@@ -48,7 +48,9 @@ release folder. It's a console program with the app's Kotlin tests ported for th
 camera (`src/camera/`: `WideCameraTest`, `WideCameraControllerTest`, `WidescreenLaunchCameraTest`,
 `LuaWideCameraRequestsTest`), the screens' placement (`src/layout/LayoutGeometry`: `ScreensDrawingTest`), the Lua scripts' side
 of the app (`src/lua/`: the header parser, options, folder content and sync, saved data, the arbiters) and the game settings' script list
-(`RomConfig`), with the same expected values. It's built from those sources alone, with no SDL, GL or core, and lives in `tests/` (a tiny harness in
+(`RomConfig`), with the same expected values, plus the RetroAchievements client's pure parts (`src/achievements/AchievementsLogic`: the
+console's memory as `rc_client` reads it, the ping's rich presence shim, the events' copies, the badges' file names and the popups'
+titles), which need only `rc_client.h`'s types. It's built from those sources alone, with no SDL, GL or core, and lives in `tests/` (a tiny harness in
 `tests/Test.h`, no test library). To run it by hand, from PowerShell:
 
     & .\build-desktop\melonade-desktop-tests.exe            # all of them
@@ -115,7 +117,7 @@ main ones:
 | `--set Name=Value` | a core debug switch on `GPU`, e.g. `--set LateBlit=0` (`--list-sets`) |
 | `--frames N` | quit after N frames and print frame time stats: the game's frames, plus the UI's while no game frame runs (the start screen, a menu over the paused game), how many presented frames had a screen at 1x (GPU::Comp1x), and with [frame pacing](#frame-pacing) on, a `pacing` line |
 | `--screenshot F.bmp` / `--window-shot F.bmp` | save the last frame (internal resolution) / the window, menus included, when `--frames` or `--ui-script` ends the run; detached, the windows as `F_top.bmp` and `F_bottom.bmp`. The window shot has the Lua drawings; the frame only with `video_lua_drawings_in_state_pictures` on, as the app's save state pictures |
-| `--open SCREEN` | open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its settings at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `settings`, `settings/video` (or `display`, `emulation`, `audio`, `controls`, `library`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown |
+| `--open SCREEN` | open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its settings at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings`, `settings/video` (or `display`, `emulation`, `audio`, `controls`, `library`, `achievements`), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown |
 | `--layout NAME\|ID` | the [layout](#layouts-and-backgrounds) for the run, over the game's own and the settings' (never stored): a layout's name in any case or its id from `layouts.json`, `default` (the app's Default), or the desktop's `vertical`, `horizontal`, `top`, `bottom`; an unknown one lists them and quits. It also means the screens together, unless `--detach` is given too (then it's the layout for when they're together again, and its detached windows' layouts) |
 | `--background FILE\|NAME` | the background for the run, over the layout's: an image (PNG, JPEG, BMP, GIF) or SVG file, a background's name (`crimson`, `pearl-tech`, `Pearl Tech`, or a user background's name from `backgrounds.json`) or id, or `none` |
 | `--background-mode MODE` | how it's placed for the run: `stretch`, `fit-center`, `fit-top`, `fit-left`, `fit-bottom`, `fit-right` (the app's `BackgroundMode`, `FIT_CENTER` style too) |
@@ -126,6 +128,10 @@ main ones:
 | `--no-sync` | no network at all for the run: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
 | `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/library`, say), with RetroAchievements' hash library fetched whatever its age |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
+| `--no-ra` | no [RetroAchievements](#retroachievements) this run: no login, no requests, no achievements |
+| `--ra-hardcore on\|off` | RetroAchievements hardcore for the run's games, over `ra_hardcore_enabled` (a game is hardcore only when its session starts logged in) |
+| `--ra-host URL` | RetroAchievements' server for the run (a test server such as `tools/fake-ra-server.py`): `URL/dorequest.php` |
+| `--ra-user NAME --ra-token TOKEN` | log in to RetroAchievements as NAME with TOKEN for the run, over the saved login; never saved |
 | `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server): `URL/dorequest.php`, `URL/API/API_GetGame.php` and `URL/Images/...` in place of retroachievements.org and media.retroachievements.org; `URL/Named_Boxarts/<name>.png` and `URL/Named_Titles/<name>.png` for the libretro thumbnails; the DAT's address |
 | `--sync-backoff S` | a sync that stopped early tries again after S seconds, then twice that (default 900, the app's 15 minutes), for tests |
 | `--ui-script F` | drive the menus from a file, see [UI scripts](#ui-scripts) |
@@ -271,12 +277,13 @@ no menu, toast or keyboard is up, so the window shows the game exactly as before
   them in its own files; they don't travel with the states. The screenshot is read from the frame the
   game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
   first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin with its screenshot.
-- **Settings**: six tabs (L / R): Video (renderer, internal resolution, the renderer settings, the screen filter in the app's list and
+- **Settings**: seven tabs (L / R): Video (renderer, internal resolution, the renderer settings, the screen filter in the app's list and
   order, smooth gradients, DS screen colors, screen shadow, the app's Frame pacing section: VSync, Force 60 Hz, Triple buffering, greyed
   out while VSync is off, and Frame interpolation, greyed out on Software; then JIT), Display (screens together or detached, the global layout's list, swap, each detached
   screen's fit, the bottom window's title bar and on-top, fullscreen mode, theme), Emulation (console, custom BIOS and its folders through the Windows folder picker, boot screen, fast-forward
   speed), Audio (on/off, volume, latency, mute while fast forwarding), Controls (the input setup, rumble) and Library (the ROM folders:
-  A changes one through the folder picker, X removes it, then Add a ROM folder and Rescan the library). A change is saved at
+  A changes one through the folder picker, X removes it, then Add a ROM folder and Rescan the library) and Achievements (the
+  [RetroAchievements](#retroachievements) account, hardcore, rich presence and the indicators). A change is saved at
   once and applied to a running game where the core allows it; the rows that wait for the next game say so, and a toast says it
   when a game runs. `--open settings/audio` opens a tab.
 - **Buttons and hotkeys** (Settings > Controls, `--open input`): one device at a time (L / R: the keyboard, the controllers plugged
@@ -452,6 +459,129 @@ images found missing that long ago asked for again); Clear downloaded art (the s
 sync downloads the art again with no API calls); and a status line ("Art: 5 of 7 games, last synced Nov 21, 01:01 AM", and what it's
 doing). Requests carry the User-Agent `melonadeDS-desktop/<version>` and nothing about the user; the key is never logged.
 
+### RetroAchievements
+
+The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client` (the app's vendored rcheevos, 12.3 by its `rc_version.h`), not on the
+app's `RetroAchievementsManager` and its `rc_runtime`, which stays empty on the desktop. `rc_client` loads a game's achievements,
+leaderboards and rich presence by its RetroAchievements hash (the library's, `rc_hash`'s DS method), runs them each frame and sends
+the unlocks, scores and pings itself. It needs rcheevos' server API (`src/rapi`), which the app's `rcheevos` target leaves out: the
+desktop builds it as `rcheevos-rapi` (`desktop/CMakeLists.txt`). Settings > Achievements has the login and the settings; the running
+game shows popups and indicators and the pause menu has the achievement list (all below). The events are also printed (`ra: ...` lines on stdout, a tracker's every change left out) and `rc_client`'s own log goes to the log at
+INFO (`ra: ...` on stderr).
+
+`Achievements` (`src/achievements/Achievements.h`, which documents its API and threads) owns the one client:
+
+- **Server calls** go to a queue served by two worker threads with their own HTTP client (`Http.h`, POST to `dorequest.php` with a
+  form body), apart from the metadata sync's, which a game starting cancels. Every request's callback runs once, also when the network
+  fails (as `rc_client`'s retryable error, so an unlock is retried and the disconnected and reconnected events come) and at exit, where
+  the requests in flight get two seconds before they're cancelled. The User-Agent is `melonadeDS-desktop/<version>` with `rc_client`'s
+  clause (`Achievements::USER_AGENT_PRODUCT`). Only the request's `r=` value is ever logged: the bodies hold the token or the password.
+- **The login**: with a password (its token is saved as `desktop_ra_token`, DPAPI-encrypted like the Web API key, and the name as
+  `ra_username`), and with the saved token at the start. An expired or refused token logs out, keeps the name and forgets the token; a
+  logout forgets it and unloads the game.
+- **A session per game**: started as the game boots. Hardcore is decided then and stays for the session: logged in (or logging in) at
+  its start, and `ra_hardcore_enabled` (off by default) or `--ra-hardcore`. A login made while a game runs loads it in softcore.
+  Unofficial achievements, encore and spectator mode are off. `rc_client` keeps leaderboards off in softcore by itself (this copy has no
+  switch for it: `allow_leaderboards_in_softcore` is never set). With `ra_rich_presence` off (on by default), a softcore session's
+  pings leave out the rich presence (the `m=` field); hardcore always sends it.
+- **The emulator thread** runs `rc_client_do_frame` after each frame and `rc_client_idle` every 200 ms while the game is paused
+  (`EmulatorThread`'s `OnIdle`, a timed wait in its pause that changes nothing once it resumes); those are the only places `rc_client`
+  reads the console (background reads are off): main RAM at `0x00xxxxxx` and the ARM9's DTCM at `0x01xxxxxx`, wrapped byte by byte as
+  the app's `PeekMemory` reads them, nothing else.
+- **Savestates** keep `rc_client`'s progress in the app's `RCHV` section, same format (`RetroAchievementsManager::SetProgressHandler`):
+  a state from the app mostly carries over, a state without the section or with progress that doesn't fit resets it, and a reset
+  (Ctrl+R) resets it too.
+
+**Hardcore rules**, as the app's `EmulatorSession`. Whether a game is hardcore is decided as it boots
+(`Achievements::WouldStartHardcore`, the rule `BeginSession` uses a moment later; a token login that fails in between leaves the game
+softcore with the scripts still off). While the session is hardcore (`Achievements::IsHardcoreSession`: hardcore at its start, and not
+logged out or with a failed login since):
+
+- **No state loads**: the pause menu has no Load state, the states screen stays on its Save tab (switching to Load toasts "Loading
+  states is off in hardcore mode"), the quick-load hotkey toasts the same, `Host::LoadSlot` refuses, `--open pause/load` opens the
+  pause menu alone, and the command line's `--state` and `--at N:state` are skipped with `ra: --state ignored in hardcore mode` (and
+  `ra: --at N:state ignored ...`) on stderr. Saving states, fast forward and the WideMelon camera stay.
+- **No Lua**: no script starts (the session gets an empty launch), `--lua-script` is skipped with `ra: --lua-script ignored in hardcore
+  mode`, the pause menu has no Mods, and a game's settings show "Lua scripts are off while hardcore mode is on." over their script rows,
+  disabled (options left out) whenever a game started now would be hardcore.
+- **Stopping with unlocks still unsent** (`HasPendingUnlocks`, between `rc_client`'s disconnected and reconnected events), in any
+  session: Quit to library, Quit melonadeDS and closing the window ask "Some unlocks haven't reached RetroAchievements yet." with Keep
+  playing (focused) and Stop anyway. A hidden run, which can't show the question, quits without asking on a window close.
+
+**Settings > Achievements** (`--open settings/achievements`): the account ("Not logged in", "Your RetroAchievements login expired.", or
+"Logged in as NAME" with the hardcore and softcore points, and Log out, asked first), then Hardcore mode (`ra_hardcore_enabled`, off),
+Rich presence (`ra_rich_presence`, on; shown on and disabled while hardcore is on, by the switch or `--ra-hardcore on`), and the
+Challenge, Progress and Leaderboard indicators (`ra_active_challenge_indicators`, `ra_progress_indicators`, `ra_leaderboard_indicators`,
+all on; each hides its indicators at once). Hardcore and rich presence apply when a game starts; changed while one runs, a toast says to
+restart it. Log in opens a panel over it (`--open settings/achievements/login`): Username and Password (the on-screen keyboard, the
+password as dots), then Log in once both are filled; a failure toasts `rc_client`'s message and stays, a success toasts and goes back.
+The password is cleared once it's sent and never printed. With `--no-ra` the tab says RetroAchievements is off for the run and nothing
+else. The Web API key stays on the Library tab.
+
+**Popups** (`src/ui/RaOverlay.cpp`, the app's `AchievementUpdatesUi`) come at the top center of the main window, queued and one at a
+time, 5.5 seconds each with a 150 ms fade in and out: a card (at most 420 wide, 16 less than the window on each side) with an image on
+the left, a small label, a title and a line or two of text. An unlock ("Achievement unlocked", the title without a trailing `[m]`, the
+description, the badge); the game loaded ("Achievements loaded", " · Hardcore" in hardcore, "Unlocked: X/Y", the game's icon), "This
+game has no achievements", "Failed to load achievements"; "RetroAchievements login expired"; a game or set completed ("Mastered" in
+hardcore, "Completed" in softcore, with the player's name); a leaderboard score sent ("<score> • Rank N of M" once the server's rank
+comes, or "Submitted: <score>" when none comes within 3 seconds) or failed ("Attempt failed"); "Can't reach RetroAchievements" and
+"RetroAchievements is back" (`rc_client`'s disconnected and reconnected events; both dropped when it's back before "Can't reach" was
+shown) and a server error's message. Each is printed as `ui:
+ra popup "LABEL" "TITLE"` when it's queued.
+
+**Indicators** stack at the top left (8 from the edges, 6 apart, at most 260 wide) for as long as `rc_client` shows them: a challenge
+(the badge and the achievement's title, while it can be earned; Challenge indicators), the progress of one achievement at a time
+(its badge and "12/50"; Progress indicators), and each leaderboard's tracker (a timer and its value; Leaderboard trackers), plus
+"Leaderboard attempt started" with the leaderboard's title for 3 seconds when one starts (also Leaderboard trackers). The switches
+apply at once. Where the column would overlap the popup (a narrow window), it starts 8 under the popup, moving with its fade. A game
+that stops takes its indicators and the popups still waiting with it.
+
+Both draw over the game without taking any input, also under the pause menu and its dimming, in the main window only when the screens
+are detached, and in `--window-shot` and the `shot` script step but never in the game's own frame (`--screenshot`, `--at F:shot`, the
+`screenshot` step, F12). While a popup is up the window is drawn every pass, as with a toast; an indicator alone is drawn with each frame
+the game presents. Nothing is allocated between events: the text is fitted once per popup and scale and kept.
+
+**The achievement list** (`src/ui/AchievementsScreen.cpp`, the app's `AchievementList`; Achievements in the pause menu, with a trophy,
+while the session has a loaded game with achievements; `--open pause/achievements`): the game's icon, title, "X of Y unlocked · P of Q
+points" for the whole game and a Hardcore or Softcore chip on top; a tab per set when the game has more than one (core first, L / R);
+then the set's achievements in `rc_client`'s progress grouping, a section each in this order, empty ones left out: Not sent yet, Active
+challenges, Recently unlocked, Almost there, Locked, Unlocked, Unsupported. A row has the badge (the locked one while it's locked), the
+title with a Missable chip, two lines of description, a locked one's progress bar and measured value, and the points. It's virtualized
+per section and moves with the controller, keyboard and mouse like the library's list. Confirm opens
+`https://retroachievements.org/achievement/<id>` in the default browser (in exclusive fullscreen a toast says to leave it first; a hidden
+run only prints `ui: open URL`). It's copied out of `rc_client`'s lists when it opens and again on an unlock, a reset or a state load,
+closes by itself on a logout or when the session ends, and Back returns to the pause menu.
+
+**Badges** (`src/achievements/BadgeCache.h`) are kept by URL in `<profile>\media\ra\badges\<the URL's file name>` (letters, digits, `-`,
+`_` and `.` only, an image's extension, at most 100 bytes); the game's icon is the library's `media\ra\<game id>\icon.png` when the sync
+saved one. They're looked for and downloaded on two threads of their own (their own HTTP client, so two downloads at most), never on the
+UI or emulator thread, checked as images before they're saved, and a URL that fails isn't tried again in the run. Until one's there a
+trophy on a grey square stands in. Each is printed once: `ra: badge NAME downloaded`, `... from the cache`, or why it failed. Clear
+downloaded art (Settings > Library) deletes them with the rest of the media folder, and once it's gone the cache forgets everything
+(`MetadataSync::OnArtCleared`; a download still in flight saves nothing), so they're downloaded again.
+
+The flags, all for the run only: `--no-ra` (no client at all, an Achievements tab with nothing on it), `--ra-hardcore on|off` (over the
+Hardcore switch for every game of the run; the tab says so under the switch, which then changes only the stored setting), `--ra-host
+URL` (`rc_client_set_host`, a test server) and `--ra-user NAME --ra-token TOKEN` (logged in with that token, never saved; the tab shows
+it logged in, and Log out leaves the saved login alone). `--ra-hardcore on` without a login is softcore: hardcore needs a login at the
+game's start.
+
+**The fake server**, `tools/fake-ra-server.py` (Python's standard library; its header lists what it answers), stands in for
+retroachievements.org: every hash is "Fake Game", with A1 unlocking 300 frames after its achievements start, A2 never, A3 with a
+measured progress, a leaderboard that starts 60 frames in and submits 600 frames in, and a constant rich presence line. `--log FILE`
+writes a JSON line per request (the password and token redacted, the `h` hardcore flag), `--fail-awards N` answers the first N
+unlocks with HTTP 503, `--delay-ms MS [--delay-api r1,r2]` holds replies, and `--scenario full` adds a challenge achievement, a
+masterable core set and a bonus subset (its header has the frames). `tools/ra-late-award-server.py` holds a mastering unlock's reply,
+for the stop-before-the-reply case. From PowerShell:
+
+    python -I tools\fake-ra-server.py --port 8765 --log ra.jsonl
+    & .\build-desktop\melonade-desktop.exe --hidden --frames 900 --ra-host http://127.0.0.1:8765 --ra-user test --ra-token t0k3n `
+        --ra-hardcore on "game.nds" 2>&1 | Out-File out.txt
+
+A1's unlock is printed as `ra: achievement triggered 101 at frame 300: ...`. The first ping comes 30 seconds after the game loads (then
+every two minutes), so a run that should show one needs about 2000 frames. The token `expired` gets the expired answer, the password
+`wrong` the refused one.
+
 ### Input
 
 Every DS button and hotkey has a primary and an alternate binding per device, like the app's `InputConfig`: the keyboard has one
@@ -530,7 +660,7 @@ app's Kotlin side ported in `src/lua/`.
 - **What they get.** The folder's modules and PNGs, within `LuaScriptFolderContent`'s caps (an image's size is read with WIC first, so
   one over 1024 a side or past the 4M pixel budget is never decoded); their saved `melon.storage` from
   `<profile>/lua-data/<game code>/<script>.bin` (homebrew by a hash of the game's settings key); and `melon.state` loads, which the app
-  only refuses under RetroAchievements hardcore, which the desktop doesn't have. A script that can't be read is reported as switched off
+  refuses under RetroAchievements hardcore as the app does (where no script runs at all). A script that can't be read is reported as switched off
   with the app's reason, as a toast and on stderr, like a script that stops on an error.
 - **Storage.** Snapshots are written on a thread of the session's own whenever native says some are waiting (every 10 s of changes, a
   `flush()`, a pause), and on the spot before the next boot reads them and when the game stops or the app quits.
