@@ -52,6 +52,8 @@
 #include "renderer/ScreenshotRenderer.h"
 #include "retroachievements/RetroAchievementsManager.h"
 
+#include "achievements/Achievements.h"
+#include "achievements/BadgeCache.h"
 #include "Audio.h"
 #include "Controls.h"
 #include "DesktopEventMessenger.h"
@@ -104,6 +106,13 @@ namespace
 constexpr ULONG kIgnoreTimerResolution = 0x4;
 
 enum class RendererType { Software, OpenGL, Compute };
+
+// The console's memory as RetroAchievements reads it (Achievements::DoFrame): main RAM wrapped by its mask (4 MB on a DS, 16 MB on a DSi)
+// and the ARM9's data TCM by its size, as RetroAchievementsManager::PeekMemory reads them
+Frontend::NdsMemoryView AchievementsMemory(NDS& nds)
+{
+    return {nds.MainRAM, nds.MainRAMMask, nds.ARM9.DTCM, DTCMPhysicalSize - 1};
+}
 
 const char* RendererName(RendererType type)
 {
@@ -260,6 +269,11 @@ struct Options
     bool NoSync = false, SyncNow = false;
     std::string MetadataBaseUrl, ThumbnailsBaseUrl, DatUrl, RaWebApiKey;
     int SyncBackoffMs = 0;     // --sync-backoff S: the first wait after a sync stopped early (tests; 15 minutes otherwise)
+    // RetroAchievements (achievements/Achievements.h), all for the run only: --no-ra, --ra-hardcore over ra_hardcore_enabled, --ra-host (a
+    // test server), and --ra-user with --ra-token to log in with (never saved)
+    bool NoRa = false;
+    std::optional<bool> RaHardcore;
+    std::string RaHost, RaUser, RaToken;
 };
 
 void Usage()
@@ -465,6 +479,14 @@ void Usage()
         "  --sync-now                  scan the library and sync its metadata at the start, without opening the\n"
         "                              library, with RetroAchievements' hash library fetched whatever its age\n"
         "  --ra-web-api-key KEY        a RetroAchievements Web API key for this run only, never stored\n"
+        "  --no-ra                     no RetroAchievements this run: no login, no requests, no achievements\n"
+        "  --ra-hardcore on|off        RetroAchievements hardcore for this run's games, over ra_hardcore_enabled\n"
+        "                              (a game is hardcore only when its session starts logged in)\n"
+        "  --ra-host URL               RetroAchievements' server for this run (a test server,\n"
+        "                              tools/fake-ra-server.py): URL/dorequest.php in place of retroachievements.org\n"
+        "  --ra-user NAME --ra-token TOKEN\n"
+        "                              log in to RetroAchievements as NAME with TOKEN for this run, over the saved\n"
+        "                              login; never saved\n"
         "  --metadata-base-url URL     RetroAchievements' hosts for this run (a test server): URL/dorequest.php,\n"
         "                              URL/API/API_GetGame.php and URL/Images/... in place of retroachievements.org\n"
         "                              and media.retroachievements.org\n"
@@ -1060,6 +1082,20 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--thumbnails-base-url") opts.ThumbnailsBaseUrl = next();
         else if (arg == "--dat-url") opts.DatUrl = next();
         else if (arg == "--ra-web-api-key") opts.RaWebApiKey = next();
+        else if (arg == "--no-ra") opts.NoRa = true;
+        else if (arg == "--ra-hardcore")
+        {
+            std::string value = next();
+            if (value != "on" && value != "off")
+            {
+                fprintf(stderr, "bad --ra-hardcore %s (on or off)\n", value.c_str());
+                return false;
+            }
+            opts.RaHardcore = value == "on";
+        }
+        else if (arg == "--ra-host") opts.RaHost = next();
+        else if (arg == "--ra-user") opts.RaUser = next();
+        else if (arg == "--ra-token") opts.RaToken = next();
         else if (arg == "--sync-backoff") opts.SyncBackoffMs = std::max(1, atoi(next().c_str())) * 1000;
         else if (arg == "--pretend-wide-tiles")
         {
@@ -1068,6 +1104,11 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "-h" || arg == "--help") { Usage(); exit(0); }
         else if (arg[0] == '-') { fprintf(stderr, "unknown option %s\n", arg.c_str()); return false; }
         else opts.RomPath = arg;
+    }
+    if (opts.RaUser.empty() != opts.RaToken.empty())
+    {
+        fprintf(stderr, "--ra-user and --ra-token go together\n");
+        return false;
     }
     // as the app's LuaBloomRequests, which drops a request for none of them
     opts.Bloom = bloom.IsOff() ? std::nullopt : std::optional<Frontend::Bloom>(bloom);
@@ -2093,9 +2134,13 @@ int main(int argc, char** argv)
     library.SetFolders(settings.GetStringList("rom_search_dirs"), settings.IsOverridden("rom_search_dirs"));
     library.PretendTitleArt = opts.PretendTitleArt;
     library.PretendWideOneIn = opts.PretendWideOneIn;
+    // the badges and game icons the menus' popups, indicators and achievement list show (achievements/BadgeCache.h), in the media
+    // folder, so Clear downloaded art forgets them too; opened once RetroAchievements is
+    Frontend::BadgeCache badges;
     // the metadata and art sync, asked for after each scan (on the library's worker)
     Frontend::MetadataSync metadata;
     library.OnScanDone = [&] { metadata.Request(); };
+    metadata.OnArtCleared = [&] { badges.Clear(); };
     library.Open(profileDir, Frontend::BannerLanguage());
     {
         Frontend::MetadataSync::Config config;
@@ -2165,6 +2210,9 @@ int main(int argc, char** argv)
     std::atomic_bool stopRequested = false; // the core asked to stop (SignalStop)
     std::atomic_bool stateFailed = false;   // an --at state load failed: the run stops
     std::atomic_bool startFailed = false;   // the --state didn't load: nothing ran
+    // the game started in RetroAchievements hardcore (Achievements::WouldStartHardcore as it boots): set by the UI thread before the
+    // emulator thread starts, read there until its session has begun (BeginSession runs after the thread started)
+    std::atomic_bool bootHardcore = false;
     std::atomic<u32> currentFrame = 0;
     // UI frames while no game frame runs (the start screen, a menu over the paused game), which --frames counts too
     std::atomic<u32> uiFrames = 0;
@@ -2390,6 +2438,52 @@ int main(int argc, char** argv)
     // before the emulator thread, which reads its tracker, so it goes after it
     Frontend::VsyncSource vsyncSource;
     Frontend::EmulatorThread emuThread;
+
+    // RetroAchievements (achievements/Achievements.h): its client and workers, and the token login with the run's token or the saved one
+    Frontend::Achievements achievements;
+    {
+        Frontend::Achievements::Config config;
+        config.Disabled = opts.NoRa;
+        config.Host = opts.RaHost;
+        config.UserName = settings.GetString("ra_username", "");
+        std::string stored = settings.GetString("desktop_ra_token", "");
+        if (!stored.empty() && !Frontend::UnprotectSecret(stored, config.Token))
+            fprintf(stderr, "ra: the saved login can't be read (another Windows account's?); logged out\n");
+        config.RunUserName = opts.RaUser;
+        config.RunToken = opts.RaToken;
+        config.HardcoreRun = opts.RaHardcore;
+        config.RichPresence = settings.GetBool("ra_rich_presence", true);
+        Frontend::Achievements::Hooks hooks;
+        hooks.PostToUi = [&](std::function<void()> task) { messenger->Post(std::move(task)); };
+        hooks.PostToEmulator = [&](std::function<void()> task) { emuThread.Post([task](MelonDSAndroid::MelonInstance&) { task(); }); };
+        hooks.SaveToken = [&](const std::string& userName, const std::string& token)
+        {
+            std::string protectedToken = Frontend::ProtectSecret(token);
+            settings.SetStored("ra_username", picojson::value(userName));
+            if (protectedToken.empty())
+                fprintf(stderr, "ra: Windows couldn't encrypt the login; it's kept for this run only\n");
+            else
+                settings.SetStored("desktop_ra_token", picojson::value(protectedToken));
+            settings.Save();
+            printf("settings: ra_username = %s, desktop_ra_token = (encrypted)\n", userName.c_str());
+        };
+        hooks.ClearToken = [&]
+        {
+            settings.SetStored("desktop_ra_token", picojson::value(std::string()));
+            settings.Save();
+            printf("settings: desktop_ra_token removed\n");
+        };
+        achievements.Open(config, std::move(hooks));
+    }
+    // the UI thread's copy of the events it takes each pass (Achievements::DrainEvents), printed and handed to the menus
+    std::vector<Frontend::AchievementEvent> achievementEvents;
+    // the badge cache's workers, with RetroAchievements (none with --no-ra)
+    if (achievements.IsEnabled())
+        badges.Open(library.ProfileDir() / "media", "melonadeDS-desktop/" MELONADE_VERSION_NAME);
+    // the game stopped (stopGame): the menus drop its indicators and popups; set once the menus are there
+    std::function<void()> onAchievementSessionEnd = [] {};
+    // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
+    bool raLoadSettled = false;
     // Frame pacing as the run has it (FramePacingOn, frame_pacing_buffer): the vsync thread on the main window's monitor, the main window's
     // swap interval and the emulator thread's pacing, at the start and when the settings change
     bool framePacingRan = false; // the vsync thread ran in this run: the summary has a pacing line
@@ -2423,13 +2517,21 @@ int main(int argc, char** argv)
         instance.setFrontendLightTextures(opts.LightTextures);
         instance.setFrontendUiTextures(opts.UiTextures);
         instance.setFrontendFocusTextures(opts.FocusTextures);
-        if (commandLineGame && !opts.StatePath.empty() && !LoadStateFile(opts, instance, opts.StatePath))
+        // the savestates' achievement progress is rc_client's (before a --state loads, so its progress goes there)
+        if (achievements.IsEnabled())
+            instance.setAchievementsProgressHandler(&achievements);
+        if (commandLineGame && !opts.StatePath.empty() && bootHardcore)
+            fprintf(stderr, "ra: --state ignored in hardcore mode\n");
+        else if (commandLineGame && !opts.StatePath.empty() && !LoadStateFile(opts, instance, opts.StatePath))
         {
             startFailed = true;
             return false;
         }
         return true;
     };
+    // hardcore now, on any thread: the session's once it has begun, before that what the game booted with (the two agree, see
+    // Achievements::WouldStartHardcore)
+    auto hardcoreNow = [&] { return achievements.GetSession().Active ? achievements.IsHardcoreSession() : bootHardcore.load(); };
     int lastShadowMode = 0, lastScene = -2;
     std::vector<s16> audioBuf(2 * 1024);
     callbacks.BeforeFrame = [&](MelonDSAndroid::MelonInstance& instance, u32 frame)
@@ -2491,6 +2593,8 @@ int main(int argc, char** argv)
             {
                 if (opts.StatePath.empty())
                     fprintf(stderr, "--at %u:state: no state to load\n", at.Frame);
+                else if (hardcoreNow())
+                    fprintf(stderr, "ra: --at %u:state ignored in hardcore mode\n", at.Frame);
                 else if (!LoadStateFile(opts, instance, opts.StatePath))
                 {
                     fprintf(stderr, "--at %u:state: the state didn't load, stopping\n", at.Frame);
@@ -2611,9 +2715,16 @@ int main(int argc, char** argv)
             audio.AfterFrame(instance);
         else
             while (instance.readAudioOutput(audioBuf.data(), (int)audioBuf.size() / 2) > 0) {}
+
+        // the achievements' frame, on the memory this frame left
+        achievements.DoFrame(AchievementsMemory(nds), frame);
     };
-    callbacks.OnStop = [&](MelonDSAndroid::MelonInstance&)
+    // rc_client's timers (an unlock's retry, the pings) while the game is paused; without RetroAchievements the parked thread just waits
+    if (achievements.IsEnabled())
+        callbacks.OnIdle = [&](MelonDSAndroid::MelonInstance& instance) { achievements.Idle(AchievementsMemory(*instance.getNds())); };
+    callbacks.OnStop = [&](MelonDSAndroid::MelonInstance& instance)
     {
+        instance.setAchievementsProgressHandler(nullptr);
         OpenGL::ShaderCacheStats cacheStats;
         OpenGL::SaveShaderCache(cacheStats);
     };
@@ -2731,8 +2842,8 @@ int main(int argc, char** argv)
         if (NDSCart::CartCommon* cart = instance.getNds()->NDSCartSlot.GetCart())
             gameCode = std::string(cart->GetHeader().GameCode, strnlen(cart->GetHeader().GameCode, 4));
         launch.DataGameKey = Frontend::LuaScriptDataStore::GetGameKey(gameCode, gameConfigKey);
-        // the app allows melon.state's loads unless RetroAchievements hardcore is on, which the desktop doesn't have
-        launch.AreStateLoadsAllowed = true;
+        // the app's areSaveStateLoadsAllowed: not in hardcore (where no script runs at all, as in the app)
+        launch.AreStateLoadsAllowed = !bootHardcore.load();
         return launch;
     };
 
@@ -2754,6 +2865,10 @@ int main(int argc, char** argv)
         }
         emuThread.Stop();
         emu = nullptr;
+        // the achievements' game unloaded, now that no frame can run
+        achievements.EndSession();
+        onAchievementSessionEnd();
+        bootHardcore = false;
         // the scripts' last storage saved, their requests undone, and their events still on the way dropped
         messenger->EndLuaSession();
         luaSession.End();
@@ -2969,8 +3084,12 @@ int main(int argc, char** argv)
             else
                 printf("GBA slot: %s\n", gbaRom.c_str());
         }
+        // hardcore is decided here, as BeginSession will decide it once the thread runs: no scripts and no state loads then, as the app
+        bootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
+        if (bootHardcore && commandLine && !opts.LuaScriptPaths.empty())
+            fprintf(stderr, "ra: --lua-script ignored in hardcore mode\n");
         // the scripts, before the emulator thread starts, whose MelonInstance::start() loads them with the game
-        luaSession.Start(*instance, makeLuaLaunch(commandLine, *instance), windows.IsSwapped());
+        luaSession.Start(*instance, bootHardcore ? Frontend::LuaLaunch() : makeLuaLaunch(commandLine, *instance), windows.IsSwapped());
         emu = instance.get();
         romPath = path;
         commandLineGame = commandLine;
@@ -3014,6 +3133,10 @@ int main(int argc, char** argv)
         MelonDSAndroid::MelonInstance* started = instance.get();
         emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
         emuThread.Start(emuWindow, emuContext, std::move(instance), callbacks);
+        // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
+        achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
+        raLoadSettled = false;
+        achievements.BeginSession(identity.RaHash, settings.GetBool("ra_hardcore_enabled", false));
         audio.SetInstance(started);
         audio.SetRunning(true);
         return true;
@@ -3038,7 +3161,8 @@ int main(int argc, char** argv)
         emu->touchScreen((u16)std::clamp(tx, 0, 255), (u16)std::clamp(ty, 0, 191));
     };
 
-    // The menus. They draw into the main window after the game, only when a screen, toast or the keyboard is up (uiBuilt)
+    // The menus. They draw into the main window after the game, only when a screen, toast, the keyboard or a RetroAchievements popup or
+    // indicator is up (uiBuilt)
     Ui::App ui;
     Ui::Host host;
     bool uiBuilt = false;
@@ -3118,6 +3242,22 @@ int main(int argc, char** argv)
     host.Library = &library;
     host.Metadata = &metadata;
     host.Lua = &luaSession;
+    host.Achievements = &achievements;
+    host.Badges = achievements.IsEnabled() ? &badges : nullptr;
+    onAchievementSessionEnd = [&] { ui.EndAchievementSession(); };
+    host.HardcoreSession = [&] { return emu != nullptr && hardcoreNow(); };
+    host.HardcoreAtNextStart = [&] { return achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false)); };
+    // the player stopping the game or quitting: asked first while an unlock or a score hasn't reached RetroAchievements yet
+    auto confirmStop = [&](std::function<void()> stop)
+    {
+        if (!emu || !achievements.HasPendingUnlocks())
+        {
+            stop();
+            return;
+        }
+        if (!ui.HasScreen("ra/pending"))
+            ui.Push(Ui::MakePendingUnlocksQuestion(std::move(stop)));
+    };
     // the key in use: the command line's (for the run), the saved one, or none
     std::string raKeySource = !opts.RaWebApiKey.empty() ? "command line" : metadata.HasApiKey() ? "saved" : "";
     host.RaKeySource = [&] { return raKeySource; };
@@ -3170,6 +3310,8 @@ int main(int argc, char** argv)
                 instance.reset();
                 SetDateTime(opts, *instance.getNds());
                 printf("reset\n");
+                // (the reset reset the achievements' progress too: the list shows it)
+                messenger->Post([&] { ui.AchievementsChanged(); });
             });
     };
     host.ListSlots = [&] { return slots.List(); };
@@ -3219,23 +3361,51 @@ int main(int argc, char** argv)
             done(false);
             return;
         }
+        // the menus and the hotkey don't offer it in hardcore; this is the last stop
+        if (hardcoreNow())
+        {
+            fprintf(stderr, "ra: loading a state is off in hardcore mode\n");
+            done(false);
+            return;
+        }
         fs::path file = slots.StatePath(slot);
         emuThread.Post([&, file, done](MelonDSAndroid::MelonInstance& instance)
         {
             std::vector<u8> data;
             bool ok = ReadPath(file, data) && LoadStateBytes(opts, instance, data, Frontend::PathToUtf8(file));
-            messenger->Post([done, ok] { done(ok); });
+            // (the state brought its achievements' progress: the list shows it)
+            messenger->Post([&, done, ok]
+            {
+                ui.AchievementsChanged();
+                done(ok);
+            });
         });
     };
     host.QuitToStart = [&]
     {
-        messenger->Post([&]
+        confirmStop([&]
         {
-            stopGame();
-            ui.ShowStart();
+            messenger->Post([&]
+            {
+                stopGame();
+                ui.ShowStart();
+            });
         });
     };
-    host.Quit = [&] { running = false; };
+    host.Quit = [&] { confirmStop([&] { running = false; }); };
+    // the main window closed, or SDL_QUIT (Ctrl+C in the console, a test harness): a hidden run quits without asking, as it can't show
+    // the question and would never quit
+    auto quitFromSystem = [&]
+    {
+        if (!opts.Hidden)
+        {
+            host.Quit();
+            return;
+        }
+        if (emu && achievements.HasPendingUnlocks())
+            printf("ra: a hidden run quits with an unlock or a score not sent yet\n");
+        running = false;
+    };
     // a game from the menus: [file] is the ROM to load (a zip or 7z's, unpacked), or empty with [error] when it couldn't be
     // a game from the menus that's being unpacked: no other one starts meanwhile
     bool menuBooting = false;
@@ -3743,6 +3913,11 @@ int main(int argc, char** argv)
             if (!emu || ui.IsOpen() || quickBusy)
                 break;
             bool save = action == Action::QuickSave;
+            if (!save && host.HardcoreSession())
+            {
+                ui.Toast("Loading states is off in hardcore mode");
+                break;
+            }
             if (!save && !std::filesystem::exists(slots.StatePath(0), ec))
             {
                 ui.Toast("The quick slot is empty");
@@ -4173,14 +4348,14 @@ int main(int argc, char** argv)
             switch (ev.type)
             {
             case SDL_QUIT:
-                running = false;
+                quitFromSystem();
                 break;
             case SDL_WINDOWEVENT:
             {
                 bool quit = false;
                 windows.OnWindowEvent(ev.window, quit);
                 if (quit)
-                    running = false;
+                    quitFromSystem();
                 // the camera's held input, whose releases go to the window that has the focus now
                 if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
                 {
@@ -4352,11 +4527,26 @@ int main(int argc, char** argv)
         // the emulator's events (its stop), what the emulator thread waits for (--at shot, --at key), and the menus' queued actions (a
         // game booted or stopped)
         messenger->Drain();
+        // the achievements' events, printed (a tracker's every change left out) and shown by the menus (popups, indicators, the list)
+        achievements.DrainEvents(achievementEvents);
+        for (const Frontend::AchievementEvent& event : achievementEvents)
+        {
+            using RaEvent = Frontend::AchievementEvent::Type;
+            if (event.Kind != RaEvent::LeaderboardTrackerUpdate)
+                printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
+            if (event.Kind == RaEvent::GameLoaded || event.Kind == RaEvent::GameHasNoAchievements || event.Kind == RaEvent::GameLoadFailed)
+                raLoadSettled = true;
+            ui.OnAchievementEvent(event);
+        }
+        if (!achievementEvents.empty())
+            fflush(stdout);
         if (!running || (emu && emuThread.IsFinished()))
             break;
 
-        // --open, once there's something to open it over
-        if (!pendingOpen.empty() && (!emu || presentedThisGame > 0))
+        // --open, once there's something to open it over; pause/achievements once the game's achievements have loaded (or not), for about
+        // ten seconds of frames at most
+        bool waitForRa = pendingOpen == "pause/achievements" && emu && achievements.IsEnabled() && !raLoadSettled && presentedThisGame < 600;
+        if (!pendingOpen.empty() && (!emu || presentedThisGame > 0) && !waitForRa)
         {
             if (!ui.OpenPath(pendingOpen))
             {
@@ -4437,8 +4627,9 @@ int main(int argc, char** argv)
                 if (std::chrono::steady_clock::now() < due)
                     std::this_thread::sleep_until(due);
             }
-            uiBuilt = uiActive;
-            if (uiActive)
+            // RetroAchievements' indicators go with each present, without drawing every pass as the screens and popups do
+            uiBuilt = uiActive || ui.HasIndicators();
+            if (uiBuilt)
                 ui.BuildFrame();
             present(frame);
             lastPresent = std::chrono::steady_clock::now();
@@ -4547,6 +4738,7 @@ int main(int argc, char** argv)
     input.StopRumble();
     emuThread.Stop();
     emu = nullptr;
+    achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox
     messenger->EndLuaSession();
     luaSession.End();
@@ -4557,7 +4749,13 @@ int main(int argc, char** argv)
     ui.Shutdown();
     // the sync stopped (its requests cancelled), then the library's worker (a scan stops between two files)
     metadata.Close();
+    badges.Close();
     library.Close();
+    // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
+    achievements.Close();
+    achievements.DrainEvents(achievementEvents);
+    for (const Frontend::AchievementEvent& event : achievementEvents)
+        printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
     MelonDSAndroid::frontendContext.eventMessenger = nullptr;
     presenter.Free();
     audio.Close();
