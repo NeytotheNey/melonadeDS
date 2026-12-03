@@ -25,6 +25,7 @@ Notes for working on melonadeDS. The user-facing overview is the [README](../REA
 - [HD2D-Plan.md](HD2D-Plan.md): an HD-2D look (bloom, real depth of field, light) driven by Lua mods, first target Pokémon White's field. Phase 1 (Lua bloom and vignette) done and checked on the Fold; phase 2 (real depth of field, OpenGL) done and checked on the desktop and the Fold; phase 3 (light: haze, 3D-only bloom, depth shading, sun shadows) steps A to D done, D checked on the desktop and a Pixel 8 but not the Fold, step E (lamps and windows) planned.
 - [hires-capture.md](hires-capture.md): upscaled display capture. Phase 1 done, Phase 2 (bitmap BGs) open.
 - [pokemon-battle-ram.md](pokemon-battle-ram.md): Pokemon battle RAM layout for the battle info mod.
+- [plan-visible-wilds.md](plan-visible-wilds.md): wild Pokémon walking around in the overworld instead of random battles, for every DS Pokémon game. White 2 prototype in `mods/visible-wilds` works on the phone; phase 1 (polish) is next.
 - [blackmagic3.md](blackmagic3.md): what we borrowed from upstream's blackmagic3 instead of porting it. Done.
 - [polish.md](polish.md): the finished cleanup pass over `material3`: leftovers and two device-free check recipes (its rules moved to coding-standards.md).
 - [test-engine-b-nohold.md](test-engine-b-nohold.md): the engine B no-hold test. Done and passed; on in release since 11-16. Kept for its rerun recipe.
