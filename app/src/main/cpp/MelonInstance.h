@@ -121,17 +121,18 @@ public:
 #ifdef MELONADE_DEBUG_TOOLS
     // Takes the capture readback stats the 3D renderer summed since the last call (compute renderer only) and zeroes them; emulator thread only
     void takeCaptureStats(CaptureStats& stats);
+#endif
     /**
-     * debug.melonade.adaptive3d: after each frame, its emulator thread [workNs] against [budgetNs], and whether it was paced at normal speed
-     * ([isSteady]: fps limited, not fast-forwarding, not the first frame after a pause). Sets GPU::Adaptive3D for the next frames and logs the
-     * ADAPT3D line; does nothing while the switch is off. Emulator thread only
+     * The "Adaptive 3D (Experimental)" setting or debug.melonade.adaptive3d (adaptive3DMode): after each frame, its emulator thread
+     * [workNs] against [budgetNs], and whether it was paced at normal speed ([isSteady]: fps limited, not fast-forwarding, not the first
+     * frame after a pause). Sets GPU::Adaptive3D for the next frames and logs the ADAPT3D line; does nothing while the mode is off. Emulator
+     * thread only
      */
     void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
     {
-        if (debugOverrides.adaptive3d != 0) [[unlikely]]
+        if (adaptive3DMode != 0) [[unlikely]]
             runAdaptive3D(workNs, budgetNs, isSteady);
     }
-#endif
 
     void updateConfiguration(std::shared_ptr<EmulatorConfiguration> newConfiguration);
     void requestNdsSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength);
@@ -209,10 +210,10 @@ private:
     // The guard band included in a frame the OpenGL renderer draws [width] wide with [margin] rows and the shift [shiftX], [shiftY] (its
     // output, which lags the view): the one the newest noted view with that size and shift was asked for (frameGuardFor)
     FrameGuard getFrameGuard(int width, int margin, int shiftX, int shiftY) const;
-#ifdef MELONADE_DEBUG_TOOLS
-    // updateAdaptive3D() while the switch is on
+    // updateAdaptive3D() while the mode is on
     void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
-#endif
+    // From updateRenderer(): the mode from the setting or the switch, and on a change the divisor, the auto mode and the log start over
+    void applyAdaptive3DMode(int mode);
 
 private:
     int instanceId;
@@ -336,12 +337,11 @@ private:
     // The debug.melonade.* switches that override settings (see DebugProperties.h), or on the desktop its command line's
     DebugProperties::Overrides debugOverrides;
 #endif
-#ifdef MELONADE_DEBUG_TOOLS
-    // debug.melonade.adaptive3d's auto mode (updateAdaptive3D), reset with the console, and the frames since the last ADAPT3D line; emulator
-    // thread only
+    // The adaptive 3D mode in effect (0 off, 1 auto, 2 or 3 a forced divisor) from applyAdaptive3DMode(), the auto mode (updateAdaptive3D),
+    // reset with the console, and the frames since the last ADAPT3D line; emulator thread only
+    int adaptive3DMode = 0;
     Adaptive3DController adaptive3DController;
     int adaptive3DLogFrames = 0;
-#endif
     int frame;
     // The frame of the rewind state whose screenshot is still being read back, or -1
     int pendingRewindScreenshotFrame = -1;

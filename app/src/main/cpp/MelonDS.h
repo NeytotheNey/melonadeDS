@@ -113,12 +113,12 @@ namespace MelonDSAndroid {
      * Fills in and zeroes the capture readback stats (MelonTypes.h); emulator thread only, after loop()
      */
     extern void takeCaptureStats(CaptureStats& stats);
+#endif
     /**
-     * debug.melonade.adaptive3d: the frame's emulator thread [workNs] against [budgetNs], and whether it was paced at normal speed
-     * (MelonInstance::updateAdaptive3D); emulator thread only, after loop()
+     * Adaptive 3D (the setting or debug.melonade.adaptive3d): the frame's emulator thread [workNs] against [budgetNs], and whether it was
+     * paced at normal speed (MelonInstance::updateAdaptive3D); emulator thread only, after loop()
      */
     extern void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
-#endif
     /**
      * Frames waiting in the SPU output ring, for the audio diagnostics; emulator thread only, between frames
      */

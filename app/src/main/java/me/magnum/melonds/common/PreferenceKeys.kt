@@ -33,6 +33,8 @@ object PreferenceKeys {
     const val ENABLE_PERF_LOGGING = "enable_perf_logging"
     const val PERF_LOG_DIR = "perf_log_dir"
     const val ENABLE_DEBUG_LOG = "enable_debug_log"
+    // 0 off, 1 auto, 2 or 3 a forced 3D scene divisor (GPU::Adaptive3D); the debug.melonade.adaptive3d switch overrides it
+    const val ADAPTIVE_3D = "adaptive_3d"
     // Debug builds only (hidden and not applied in release builds): debug.melonade.* switches set at game start, see DebugSwitches
     const val DEBUG_SWITCHES = "debug_switches"
 

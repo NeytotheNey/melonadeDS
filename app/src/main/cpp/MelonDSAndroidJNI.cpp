@@ -1199,11 +1199,11 @@ void* emulate(void*)
                 captureStatsFrames = 0;
             }
         }
+#endif
 
-        // debug.melonade.adaptive3d's auto mode only follows frames paced at normal speed
+        // Adaptive 3D's auto mode only follows frames paced at normal speed
         bool isSteadyFrame = limitFps.load(std::memory_order_relaxed) && !isFastForwardEnabled.load(std::memory_order_relaxed) && !isFirstFrameAfterPause;
         MelonDSAndroid::updateAdaptive3D(workNs, FRAME_DURATION_60FPS_NS, isSteadyFrame);
-#endif
 
         double currentTick = getCurrentMillis();
         double delay = currentTick - lastTick;

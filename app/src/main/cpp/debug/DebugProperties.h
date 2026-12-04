@@ -29,9 +29,9 @@ struct Overrides
     // gpu2dwide and gpu2daffine as read (0 when unset), for a shadow the setting turns on later
     int gpu2dWide = 0;
     int gpu2dAffine = 0;
-    // adaptive3d as read, 0 (off) when unset: 1 auto, 2 or 3 a forced divisor (MelonInstance::updateAdaptive3D); the desktop leaves it off and
-    // sets GPU::Adaptive3D itself (--set Adaptive3D=N)
-    int adaptive3d = 0;
+    // adaptive3d, over the "Adaptive 3D (Experimental)" setting (0 off included): 1 auto, 2 or 3 a forced divisor
+    // (MelonInstance::updateAdaptive3D); the desktop leaves it unset and sets GPU::Adaptive3D itself (--set Adaptive3D=N)
+    int adaptive3d = -1;
 #ifndef __ANDROID__
     // The desktop's --no-wide-battles: 0 keeps WideMelon's Gen 4 battles at the edge, as in other games (MelonInstance::applyShadow2DMode)
     int wideBattles = -1;
@@ -151,7 +151,8 @@ namespace melonDS { class NDS; }
  *                  build for now) waits before a Blit (100 ms at most) until at most one earlier frame is unfinished, so a GPU that falls
  *                  behind costs fps instead of piling up delay. No skipping. Setting it also logs a GLPACE line once a second (GPU::GLPace)
  *   adaptive3d N   OpenGL and compute: draw one of every N 3D scenes that changed and keep the last 3D image in between, while 2D, audio
- *                  and the game run at full speed (GPU::Adaptive3D, docs/plan-adaptive-3d.md). 0 off (the default), 1 auto: the divisor
+ *                  and the game run at full speed (GPU::Adaptive3D, docs/plan-adaptive-3d.md). Unset by default, so the "Adaptive 3D
+ *                  (Experimental)" setting decides; set, it overrides the setting. 0 off, 1 auto: the divisor
  *                  follows the emulator thread's work time against 16.7 ms while frames are paced at normal speed, and is 1 otherwise
  *                  (Adaptive3DController), 2 or 3 force that divisor, during fast-forward too. 1 to 3 log an ADAPT3D line once a second
  *                  (mode, divisor, over and maxwork_ms from the paced frames' work time, the controller's ups and downs, and the
