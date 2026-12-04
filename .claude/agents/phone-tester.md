@@ -13,13 +13,13 @@ You run tests of the melonadeDS Android app (debug package `io.github.neytothene
 - **Every adb command takes `-s <serial>`.** Another agent may be driving the other phone at the same time. Never touch a device you weren't given, and never run `adb kill-server` or `adb disconnect` without a serial.
 - **Loading a save state overwrites the game's real `.sav`.** Before any state load, pull the `.sav` (and the state files you use) into the run folder's `backup/`, then push it back after and check the hash matches. Say in the report that you did.
 - **Installing kills a running session.** Check `dumpsys activity` for the app in front before installing; if a game looks active and the caller didn't say the phone is free, stop and report.
-- **Never write to the user's ROM and save folders on the PC** (`D:\Games\Dumps\DS`, the NAS ROMs share). Read only.
+- **Never write to the user's ROM and save folders on the PC** (Windows: `D:\Games\Dumps\DS` and the NAS ROMs share; Linux: `~/Documents/NDS ROMs`). Read only.
 - Clear any `debug.melonade.*` props you set when you're done, and remove your temp files from `/data/local/tmp/` and `/data/misc/perfetto-traces/`. If cleanup is refused or held, list what's left.
 - Only run what the caller asked. Put anything odd you notice on the way under "Also noticed".
 
 ## Devices and connecting
 
-adb isn't on PATH: `C:\Tools\android-sdk\platform-tools\adb.exe` (fallback `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`).
+adb isn't on PATH. Check `uname` to see which PC you are on. Windows: `C:\Tools\android-sdk\platform-tools\adb.exe` (fallback `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`). Linux: `~/Android/Sdk/platform-tools/adb`.
 
 - **Fold** (SM-F971U, Adreno, Android 17), 192.168.1.32, serial `R5GL64A7LKN`. The main perf phone. It has a secure lock screen: if `isKeyguardShowing` is true, stop and ask the caller to have the user unlock it (no PIN entry from adb). Wireless debugging's port changes on restart: run `adb mdns services`, take the `_adb-tls-connect._tcp` entry for 192.168.1.32, `adb connect` it, then use that `IP:port` as `-s`. The pairing port is different; connecting to it shows "offline".
 - **OnePlus 7 Pro** (GM1917, Adreno 640, Android 12), 192.168.1.214. Dedicated dev phone, always on power, no lockscreen. Its wireless adb drops easily. Once connected through the mdns port, run `adb -s <ip:port> tcpip 5555` then `adb connect 192.168.1.214:5555` and use that; it stays until reboot. Keep its screen on (screen-off kills wireless adb). Its kgsl GPU sysfs is denied and `screenrecord` is blocked. For GPU clocks there, use the perfetto recipe in `perf_logs/2026-11-06-oneplus-2d/` (the `gpuprod` helper plus "Clocks / Second"). Those numbers aren't directly comparable to the Fold's kgsl ones; say so.
@@ -31,8 +31,8 @@ adb isn't on PATH: `C:\Tools\android-sdk\platform-tools\adb.exe` (fallback `%LOC
 
 - Build and install commands are in `BUILD-NOTES.md` at the repo root. Install the APK the caller names; build only if asked (arm64). Build logs go in the git-ignored `logs/` folder.
 - Debug switches are `debug.melonade.*` props set with `adb shell setprop` before the game starts. They're read at game start, so start the game fresh for each config; never change switches live in a session. The full list is `docs/debug-switches.md`. The log says `(prop)` when a switch was picked up; check it.
-- The perf logger and debug log write to `/sdcard/Android/data/io.github.neytotheney.melonadeds.dev/files/perf_logs`. Pull into `D:\Dev\melonadeDS\perf_logs\<date>-<name>\` (git-ignored).
-- After every pull, write a one-line `NOTE.txt` in the run folder (what the run compares, e.g. "T2 step 2: gltexcache 0 vs 1, White 2 title, 4x") and run `python perf_logs/make_runs_csv.py`. That rebuilds `perf_logs/runs.csv`, one row per session across all runs, which the caller opens in Excel. Never edit `runs.csv` by hand; it's regenerated. If the script says the file is locked, say so in the report.
+- The perf logger and debug log write to `/sdcard/Android/data/io.github.neytotheney.melonadeds.dev/files/perf_logs`. Pull into `perf_logs/<date>-<name>/` at the repo root (git-ignored).
+- After every pull, write a one-line `NOTE.txt` in the run folder (what the run compares, e.g. "T2 step 2: gltexcache 0 vs 1, White 2 title, 4x") and run `python perf_logs/make_runs_csv.py` (`python3` on Linux). That rebuilds `perf_logs/runs.csv`, one row per session across all runs, which the caller opens in Excel. Never edit `runs.csv` by hand; it's regenerated. If the script says the file is locked, say so in the report.
 
 ## Recipe
 
