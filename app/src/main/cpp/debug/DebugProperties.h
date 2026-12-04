@@ -155,7 +155,7 @@ namespace melonDS { class NDS; }
  *                  follows the emulator thread's work time against 16.7 ms while frames are paced at normal speed, and is 1 otherwise
  *                  (Adaptive3DController), 2 or 3 force that divisor, during fast-forward too. 1 to 3 log an ADAPT3D line once a second
  *                  (mode, divisor, over and maxwork_ms from the paced frames' work time, the controller's ups and downs, and the
- *                  renderers' renders, skipped, flushes and refused from GPU::Adaptive3DCount)
+ *                  renderers' renders, skipped, flushes, refused and late from GPU::Adaptive3DCount)
  *   computetile N  compute: 8, 16 or 32 forces that tile size at any scale, for A/B runs; anything else is the default (8 px up to 4x, 16 px
  *                  from 5x). A size that can't work for a target falls back to the default with one log line. It costs a second shader
  *                  compile at the first frame (GPU::ComputeTileSize)

@@ -5,7 +5,8 @@
 int Adaptive3DController::update(int64_t workNs, int64_t budgetNs)
 {
     noteWork(workNs, budgetNs);
-    bool isOver = workNs > budgetNs;
+    bool isOver = isOverBudget(workNs, budgetNs);
+    lastWorkNs = workNs;
 
     uint64_t bit = uint64_t(1) << windowPosition;
     if (window & bit)
@@ -39,8 +40,18 @@ int Adaptive3DController::update(int64_t workNs, int64_t budgetNs)
 
     if (windowOverFrames >= STEP_UP_OVER_FRAMES && divisor < MAX_DIVISOR)
     {
-        stepUp();
-        return divisor;
+        // One bad second at divisor 2 isn't a sign that the scene needs 3, so 2 to 3 takes two windows in a row
+        if (divisor == 1 || secondWindowFramesLeft > 0)
+        {
+            stepUp();
+            return divisor;
+        }
+        clearWindow();
+        secondWindowFramesLeft = WINDOW_FRAMES;
+    }
+    else if (secondWindowFramesLeft > 0)
+    {
+        secondWindowFramesLeft--;
     }
 
     if (divisor > 1 && framesWithoutOver >= holdFrames)
@@ -58,9 +69,8 @@ void Adaptive3DController::noteWork(int64_t workNs, int64_t budgetNs)
 void Adaptive3DController::reset()
 {
     divisor = 1;
-    window = 0;
-    windowPosition = 0;
-    windowOverFrames = 0;
+    clearWindow();
+    lastWorkNs = 0;
     framesWithoutOver = 0;
     holdFrames = START_HOLD_FRAMES;
     probeFramesLeft = 0;
@@ -75,11 +85,27 @@ Adaptive3DController::Stats Adaptive3DController::takeStats()
     return taken;
 }
 
+bool Adaptive3DController::isOverBudget(int64_t workNs, int64_t budgetNs) const
+{
+    // A skipped scene makes the frame after a drawn one short, so above divisor 1 a long frame only counts when its pair is over budget too;
+    // the frame itself must be over as well, so one spike counts once and not in both its pairs
+    if (divisor == 1)
+        return workNs > budgetNs;
+    return workNs > budgetNs && workNs + lastWorkNs > 2 * budgetNs;
+}
+
+void Adaptive3DController::clearWindow()
+{
+    window = 0;
+    windowPosition = 0;
+    windowOverFrames = 0;
+    secondWindowFramesLeft = 0;
+}
+
 void Adaptive3DController::stepUp()
 {
     divisor = std::min(divisor + 1, MAX_DIVISOR);
-    window = 0;
-    windowOverFrames = 0;
+    clearWindow();
     framesWithoutOver = 0;
     probeFramesLeft = 0;
     probeOverFrames = 0;

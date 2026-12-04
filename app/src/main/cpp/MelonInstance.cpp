@@ -1494,9 +1494,9 @@ void MelonInstance::runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isStead
         if (n > 0)
             whyLen += static_cast<size_t>(n);
     }
-    LOG_INFO_QUEUED(LOG_TAG_DEBUG, "ADAPT3D mode=%d div=%d over=%u maxwork_ms=%.1f ups=%u downs=%u renders=%u skipped=%u flushes=%u refused=%u why=%s",
+    LOG_INFO_QUEUED(LOG_TAG_DEBUG, "ADAPT3D mode=%d div=%d over=%u maxwork_ms=%.1f ups=%u downs=%u renders=%u skipped=%u flushes=%u refused=%u late=%u why=%s",
                     mode, gpu.Adaptive3D, stats.overFrames, stats.maxWorkNs / 1e6, stats.ups, stats.downs, counts.Renders, counts.Skipped,
-                    counts.Flushes, counts.Refused, why);
+                    counts.Flushes, counts.Refused, counts.Late, why);
     gpu.Adaptive3DCount = {};
 }
 #endif
