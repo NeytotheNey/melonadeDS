@@ -14,6 +14,7 @@
 #include "MelonTypes.h"
 #include "SaveManager.h"
 #include "RewindManager.h"
+#include "renderer/Adaptive3DController.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/Renderer.h"
 #include "renderer/ScreenshotRenderer.h"
@@ -120,6 +121,16 @@ public:
 #ifdef MELONADE_DEBUG_TOOLS
     // Takes the capture readback stats the 3D renderer summed since the last call (compute renderer only) and zeroes them; emulator thread only
     void takeCaptureStats(CaptureStats& stats);
+    /**
+     * debug.melonade.adaptive3d: after each frame, its emulator thread [workNs] against [budgetNs], and whether it was paced at normal speed
+     * ([isSteady]: fps limited, not fast-forwarding, not the first frame after a pause). Sets GPU::Adaptive3D for the next frames and logs the
+     * ADAPT3D line; does nothing while the switch is off. Emulator thread only
+     */
+    void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
+    {
+        if (debugOverrides.adaptive3d != 0) [[unlikely]]
+            runAdaptive3D(workNs, budgetNs, isSteady);
+    }
 #endif
 
     void updateConfiguration(std::shared_ptr<EmulatorConfiguration> newConfiguration);
@@ -198,6 +209,10 @@ private:
     // The guard band included in a frame the OpenGL renderer draws [width] wide with [margin] rows and the shift [shiftX], [shiftY] (its
     // output, which lags the view): the one the newest noted view with that size and shift was asked for (frameGuardFor)
     FrameGuard getFrameGuard(int width, int margin, int shiftX, int shiftY) const;
+#ifdef MELONADE_DEBUG_TOOLS
+    // updateAdaptive3D() while the switch is on
+    void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
+#endif
 
 private:
     int instanceId;
@@ -320,6 +335,12 @@ private:
 #ifdef MELONADE_DEBUG_OVERRIDES
     // The debug.melonade.* switches that override settings (see DebugProperties.h), or on the desktop its command line's
     DebugProperties::Overrides debugOverrides;
+#endif
+#ifdef MELONADE_DEBUG_TOOLS
+    // debug.melonade.adaptive3d's auto mode (updateAdaptive3D), reset with the console, and the frames since the last ADAPT3D line; emulator
+    // thread only
+    Adaptive3DController adaptive3DController;
+    int adaptive3DLogFrames = 0;
 #endif
     int frame;
     // The frame of the rewind state whose screenshot is still being read back, or -1

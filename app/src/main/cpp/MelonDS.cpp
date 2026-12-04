@@ -331,6 +331,13 @@ namespace MelonDSAndroid
         if (instance)
             instance->takeCaptureStats(stats);
     }
+
+    void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
+    {
+        // Same as above
+        if (instance)
+            instance->updateAdaptive3D(workNs, budgetNs, isSteady);
+    }
 #endif
 
     int getAudioOutputBufferFill()

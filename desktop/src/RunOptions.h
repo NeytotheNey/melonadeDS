@@ -106,6 +106,8 @@ inline const BoolSwitch kBoolSwitches[] = {
 inline const IntSwitch kIntSwitches[] = {
     {"CaptureSpinUs", &melonDS::GPU::CaptureSpinUs},
     {"GLPace", &melonDS::GPU::GLPace},
+    // the 3D scene divisor (1 draws every scene); forced, as the desktop has no auto mode
+    {"Adaptive3D", &melonDS::GPU::Adaptive3D},
     {"HiresCaptureDebug", &melonDS::GPU::HiresCaptureDebug},
     {"GLTransSkip", &melonDS::GPU::GLTransSkip},
     {"GLEdgeSkip", &melonDS::GPU::GLEdgeSkip},
