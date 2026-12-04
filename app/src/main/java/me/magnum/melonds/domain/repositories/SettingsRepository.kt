@@ -18,6 +18,7 @@ interface SettingsRepository {
     fun getTheme(): Theme
     fun isDynamicColorsEnabled(): Boolean
     fun getFastForwardSpeedMultiplier(): Float
+    fun getAdaptive3DMode(): Int
     fun isRewindEnabled(): Boolean
     fun getRewindWindowPosition(): RewindWindowPosition
     fun isSustainedPerformanceModeEnabled(): Boolean

@@ -19,6 +19,8 @@ data class EmulatorConfiguration(
         // so non-debuggable release builds can be collected too. Null in every other build
         val pgoDumpDirectory: String? = null,
         val fastForwardSpeedMultiplier: Float,
+        // 0 off, 1 auto, 2 or 3 a forced divisor: how often the OpenGL and compute renderers draw the 3D scene (MelonInstance::updateAdaptive3D)
+        val adaptive3DMode: Int,
         val framePacingVsyncEnabled: Boolean,
         val framePacingBufferEnabled: Boolean,
         val framePacingSmooth30FpsEnabled: Boolean,

@@ -210,7 +210,7 @@ Overrides apply(NDS& nds)
         gpu.GLPaceLog = true;
     }
 
-    // 1 in the core; MelonInstance::updateAdaptive3D keeps a forced divisor set and runs the auto mode
+    // 1 in the core; MelonInstance::updateRenderer puts it over the setting, and updateAdaptive3D keeps a forced divisor set and runs the auto mode
     if (read("adaptive3d", value))
     {
         overrides.adaptive3d = std::clamp(atoi(value), 0, 3);
