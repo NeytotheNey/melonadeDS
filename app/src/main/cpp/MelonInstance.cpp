@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -389,6 +390,12 @@ void MelonInstance::reset()
     rewindManager.Reset();
     retroAchievementsManager->Reset();
     gameState.reset();
+#ifdef MELONADE_DEBUG_TOOLS
+    // The auto mode starts over at full rate; a forced divisor stays
+    adaptive3DController.reset();
+    if (debugOverrides.adaptive3d == 1)
+        nds->GPU.Adaptive3D = 1;
+#endif
     nds->Start();
     // The emulator thread is parked, so the scripts are reloaded before the next frame instead
     luaEngine.notifyReset();
@@ -1444,6 +1451,53 @@ void MelonInstance::takeCaptureStats(CaptureStats& stats)
     renderer.CaptureMapWaitNs = 0;
     renderer.CaptureSpinNs = 0;
     renderer.CaptureSpanNs = 0;
+}
+
+void MelonInstance::runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
+{
+    int mode = debugOverrides.adaptive3d;
+    melonDS::GPU& gpu = nds->GPU;
+    if (mode >= 2)
+    {
+        // Forced, during fast-forward too; set every frame so nothing the core resets can drop it
+        gpu.Adaptive3D = mode;
+        if (isSteady)
+            adaptive3DController.noteWork(workNs, budgetNs);
+    }
+    else if (isSteady)
+    {
+        gpu.Adaptive3D = adaptive3DController.update(workNs, budgetNs);
+    }
+    else
+    {
+        adaptive3DController.reset();
+        gpu.Adaptive3D = 1;
+    }
+
+    if (++adaptive3DLogFrames < 60)
+        return;
+    adaptive3DLogFrames = 0;
+    Adaptive3DController::Stats stats = adaptive3DController.takeStats();
+    const auto& counts = gpu.Adaptive3DCount;
+    // the guards that refused, as name:count for the ones that did (melonDS::AdaptiveWhy_* order)
+    static constexpr const char* whyNames[melonDS::AdaptiveWhy_Count] = {
+        "line", "targets", "seams", "needsdepth", "sun", "textures", "depthwanted", "keep", "captured", "armed", "halfcam",
+        "old", "force",
+    };
+    char why[256] = "-";
+    size_t whyLen = 0;
+    for (int i = 0; i < melonDS::AdaptiveWhy_Count; i++)
+    {
+        if (counts.Why[i] == 0 || whyLen >= sizeof(why))
+            continue;
+        int n = snprintf(why + whyLen, sizeof(why) - whyLen, "%s%s:%u", whyLen ? "," : "", whyNames[i], counts.Why[i]);
+        if (n > 0)
+            whyLen += static_cast<size_t>(n);
+    }
+    LOG_INFO_QUEUED(LOG_TAG_DEBUG, "ADAPT3D mode=%d div=%d over=%u maxwork_ms=%.1f ups=%u downs=%u renders=%u skipped=%u flushes=%u refused=%u why=%s",
+                    mode, gpu.Adaptive3D, stats.overFrames, stats.maxWorkNs / 1e6, stats.ups, stats.downs, counts.Renders, counts.Skipped,
+                    counts.Flushes, counts.Refused, why);
+    gpu.Adaptive3DCount = {};
 }
 #endif
 

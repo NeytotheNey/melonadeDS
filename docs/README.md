@@ -8,6 +8,7 @@ Notes for working on melonadeDS. The user-facing overview is the [README](../REA
 - [plan-gpu-2d.md](plan-gpu-2d.md): filtered, hi-res and wide 2D, with a GPU renderer as a display-only shadow of CPU 2D. Steps 1 (counters) and 2 (filtered 2D) done; step 3 in progress.
 - [plan-gpu-2d-shadow.md](plan-gpu-2d-shadow.md): step 3, the GPU shadow 2D renderer. Increments 1, 4 and 5 done and phone-checked, and the OnePlus stall in mode `all` is fixed; next is affine BGs (increment 2).
 - [plan-compute-efficiency.md](plan-compute-efficiency.md): less GPU time, memory and battery from the Compute renderer. Phase 1 (timers, frame queue trim, render pacing, program cache) built and merged; its open list and Phase 2 (shader work) remain.
+- [plan-adaptive-3d.md](plan-adaptive-3d.md): draw the 3D scene less often when the device can't hold 60 fps. Prototype behind the `adaptive3d` debug switch, written but not built or tested.
 - [plan-gpu-discovery.md](plan-gpu-discovery.md): where the GPU's cycles go on OpenGL and Compute, and the experiments behind debug switches (T1, K4, E1, E2/D1, R1, T2). Merged; a short "Left open" list remains.
 - [plan-t2-texcache.md](plan-t2-texcache.md): the OpenGL texture cache (T2), as built.
 - [plan-k4-output-cap.md](plan-k4-output-cap.md): the output-resolution cap (K4), as built.

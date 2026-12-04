@@ -39,6 +39,7 @@ add_library(
         "${MELONADE_SHARED_DIR}/gamestate/GameState.cpp"
         "${MELONADE_SHARED_DIR}/gamestate/pk_nds_field.cpp"
         "${MELONADE_SHARED_DIR}/gamestate/pk_nds_field_gpu.cpp"
+        "${MELONADE_SHARED_DIR}/renderer/Adaptive3DController.cpp"
         "${MELONADE_SHARED_DIR}/renderer/FrameQueue.cpp"
         "${MELONADE_SHARED_DIR}/renderer/FramePacing.cpp"
         "${MELONADE_SHARED_DIR}/renderer/ScreenshotRenderer.cpp"
