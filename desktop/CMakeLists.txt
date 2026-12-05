@@ -372,6 +372,12 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp
     src/achievements/AchievementsLogic.cpp
     src/achievements/AchievementsLogic.h)
+# the app's Adaptive 3D controller (renderer/Adaptive3DController), plain logic with no GL or JNI
+target_sources(melonade-desktop-tests PRIVATE
+    tests/Adaptive3DControllerTests.cpp
+    tests/Adaptive3DReplayTraces.h
+    "${APP_CPP}/renderer/Adaptive3DController.cpp"
+    "${APP_CPP}/renderer/Adaptive3DController.h")
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)
 target_include_directories(melonade-desktop-tests PRIVATE "${CORE_LIB}/src")
