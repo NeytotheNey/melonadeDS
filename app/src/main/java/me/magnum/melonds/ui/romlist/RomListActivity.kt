@@ -30,6 +30,7 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.impl.PendingSettingsRestore
+import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.dsiwaremanager.DSiWareManagerActivity
@@ -59,12 +60,12 @@ class RomListActivity : AppCompatActivity() {
             override fun onRomValidated(rom: Rom) {
                 viewModel.setRomLastPlayedNow(rom)
                 val intent = EmulatorActivity.getRomEmulatorActivityIntent(this@RomListActivity, rom)
-                startActivity(intent)
+                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity))
             }
 
             override fun onFirmwareValidated(consoleType: ConsoleType) {
                 val intent = EmulatorActivity.getFirmwareEmulatorActivityIntent(this@RomListActivity, consoleType)
-                startActivity(intent)
+                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity))
             }
 
             override fun onValidationAborted() {
