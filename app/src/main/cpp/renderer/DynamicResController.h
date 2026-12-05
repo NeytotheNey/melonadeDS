@@ -26,6 +26,9 @@ public:
     // Frames after a step up in which PROBE_FAIL_OVER_FRAMES over frames step back down and double the hold
     static constexpr int PROBE_FRAMES = 30;
     static constexpr int PROBE_FAIL_OVER_FRAMES = 2;
+    // Frames after a step that update() notes for the stats only: the frame the new scale is applied in and the 10 after it, which pay for the
+    // switch
+    static constexpr int GRACE_FRAMES = 11;
 
     // What happened since the last takeStats(), for the DYNRES log line
     struct Stats
@@ -46,7 +49,8 @@ public:
     static int floorScale(int userScale);
 
     /**
-     * Notes a frame's [workNs] against [budgetNs] and returns the scale for the next frames.
+     * Notes a frame's [workNs] against [budgetNs] and returns the scale for the next frames. In the GRACE_FRAMES after a step the frame only
+     * counts for the stats.
      */
     int update(int64_t workNs, int64_t budgetNs);
 
@@ -91,6 +95,8 @@ private:
     int probeOverFrames = 0;
     // The frames the last step up still has to last for its hold, after which the hold goes back to START_HOLD_FRAMES; 0 when none is pending
     int holdCheckFramesLeft = 0;
+    // The frames left in the last step's grace
+    int graceFramesLeft = 0;
     Stats stats;
 };
 

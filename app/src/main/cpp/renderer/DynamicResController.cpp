@@ -35,6 +35,12 @@ int DynamicResController::floorScale(int userScale)
 int DynamicResController::update(int64_t workNs, int64_t budgetNs)
 {
     noteWork(workNs, budgetNs);
+    // A step's own frames pay for the switch, so they would fail every probe up
+    if (graceFramesLeft > 0)
+    {
+        graceFramesLeft--;
+        return scale;
+    }
     bool isOver = workNs > budgetNs;
 
     uint64_t bit = uint64_t(1) << windowPosition;
@@ -96,6 +102,7 @@ void DynamicResController::reset(int newUserScale)
     probeFramesLeft = 0;
     probeOverFrames = 0;
     holdCheckFramesLeft = 0;
+    graceFramesLeft = 0;
 }
 
 DynamicResController::Stats DynamicResController::takeStats()
@@ -120,6 +127,7 @@ void DynamicResController::stepDown()
     probeFramesLeft = 0;
     probeOverFrames = 0;
     holdCheckFramesLeft = 0;
+    graceFramesLeft = GRACE_FRAMES;
     stats.downs++;
 }
 
@@ -131,5 +139,6 @@ void DynamicResController::stepUp()
     probeFramesLeft = PROBE_FRAMES;
     probeOverFrames = 0;
     holdCheckFramesLeft = holdFrames;
+    graceFramesLeft = GRACE_FRAMES;
     stats.ups++;
 }
