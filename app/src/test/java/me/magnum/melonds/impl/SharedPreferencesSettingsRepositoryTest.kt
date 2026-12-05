@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.ControllerConfiguration
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -132,6 +133,20 @@ class SharedPreferencesSettingsRepositoryTest {
         for (value in listOf("-1", "4", "auto", "")) {
             val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.ADAPTIVE_3D to value))
             assertEquals(0, repository(preferences).getAdaptive3DMode())
+        }
+    }
+
+    // A value no list entry has (a restored backup, a hand-edited file) is off, like the default
+    @Test
+    fun widescreenDefaultFollowsThePreference() = runBlocking {
+        assertEquals(null, repository(FakeSharedPreferences()).getDefaultWidescreenAspect().first())
+        for (aspect in WidescreenAspect.entries) {
+            val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.WIDESCREEN_DEFAULT to aspect.key))
+            assertEquals(aspect, repository(preferences).getDefaultWidescreenAspect().first())
+        }
+        for (value in listOf("off", "4:3", "")) {
+            val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.WIDESCREEN_DEFAULT to value))
+            assertEquals(null, repository(preferences).getDefaultWidescreenAspect().first())
         }
     }
 

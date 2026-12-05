@@ -121,14 +121,15 @@ class RomDetailsViewModel @Inject constructor(
             val allLayouts = layoutsRepository.getLayouts()
                 .map<List<LayoutConfiguration>, List<LayoutConfiguration>?> { it }
                 .onStart { emit(null) }
-            // For the widescreen section, paired with the config since combine() takes up to 5 flows
-            val romConfigAndRenderer = combine(_romConfig, settingsRepository.getVideoRenderer()) { romConfig, renderer -> romConfig to renderer }
-            combine(romConfigAndRenderer, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, renderer), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
+            // For the widescreen section, grouped with the config since combine() takes up to 5 flows
+            val romConfigAndWidescreen = combine(_romConfig, settingsRepository.getVideoRenderer(), settingsRepository.getDefaultWidescreenAspect(), ::Triple)
+            combine(romConfigAndWidescreen, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, renderer, defaultWideAspect), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
                 val romConfigUiModel = romDetailsUiMapper.mapRomConfigToUi(romConfig)
                 // What was read from the previous folder says nothing about the new one
                 val currentFolderState = folderState?.takeIf { it.folderUri == romConfig.mods.luaScriptFolder }
                 val romModsUiModel = RomModsUiModel(
                     isWidescreenSupported = renderer != VideoRenderer.SOFTWARE,
+                    defaultWideAspect = defaultWideAspect,
                     wideLayouts = layouts?.filter { it.isWide },
                 )
                 val romConfigWithScripts = romConfigUiModel.copy(
@@ -190,7 +191,10 @@ class RomDetailsViewModel @Inject constructor(
                 }
             }
             is RomConfigUpdateEvent.CustomNameUpdate -> currentRomConfig.copy(customName = event.customName)
-            is RomConfigUpdateEvent.WideViewWidthUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideViewWidth = event.newWideViewWidth))
+            is RomConfigUpdateEvent.WideViewWidthUpdate -> {
+                val width = event.newWideViewWidth
+                currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideViewWidth = width, wideOff = width == null))
+            }
             is RomConfigUpdateEvent.WideLayoutUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideLayoutId = event.newWideLayoutId))
             is RomConfigUpdateEvent.WideCameraUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCamera = event.enabled))
             is RomConfigUpdateEvent.WideCameraMaxWidthUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCameraMaxWidth = event.maxWidth))

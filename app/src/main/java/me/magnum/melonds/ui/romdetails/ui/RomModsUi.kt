@@ -118,7 +118,10 @@ private fun WidescreenSection(
     romMods: RomModsUiModel,
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
-    val wideViewWidth = romConfig.mods.validWideViewWidth
+    // The game's own choice, or the global default when it has none
+    val wideViewWidth = romConfig.mods.getEffectiveWideViewWidth(romMods.defaultWideAspect)
+    // Switching on picks the global default's ratio, or 16:9 while that is off
+    val onWidth = (romMods.defaultWideAspect ?: WidescreenAspect.DEFAULT).viewWidth
 
     SectionTitle(stringResource(id = R.string.widescreen))
 
@@ -131,7 +134,7 @@ private fun WidescreenSection(
         name = stringResource(id = R.string.widescreen_enable),
         caption = stringResource(id = R.string.widescreen_description),
         isOn = wideViewWidth != null,
-        onToggle = { isOn -> onConfigUpdate(RomConfigUpdateEvent.WideViewWidthUpdate(if (isOn) WidescreenAspect.DEFAULT.viewWidth else null)) },
+        onToggle = { isOn -> onConfigUpdate(RomConfigUpdateEvent.WideViewWidthUpdate(if (isOn) onWidth else null)) },
     )
 
     if (wideViewWidth != null) {

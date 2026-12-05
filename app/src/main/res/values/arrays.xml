@@ -115,6 +115,15 @@
         <item>8</item>
     </string-array>
 
+    <!-- WidescreenAspect keys -->
+    <string-array name="widescreen_default_values">
+        <item>off</item>
+        <item>16:10</item>
+        <item>16:9</item>
+        <item>20:9</item>
+        <item>21:9</item>
+    </string-array>
+
     <string-array name="adaptive_3d_values">
         <item>0</item>
         <item>1</item>

@@ -27,6 +27,8 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
     // Smooth 2D edges and sharper rotated 2D are exclusive, as the lines the shadow draws lose the smoothing: turning one on turns the other off
     private lateinit var filter2dPreference: SwitchPreference
     private lateinit var sharperRotated2dPreference: SwitchPreference
+    // The software renderer only does the normal width
+    private lateinit var widescreenDefaultPreference: Preference
     private lateinit var edgeMarkingPreference: Preference
     // Only the OpenGL renderer has the floor seams fix
     private lateinit var glSeamsPreference: Preference
@@ -44,6 +46,7 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
         hiresCapturePreference = findPreference(PreferenceKeys.VIDEO_HIRES_CAPTURE)!!
         filter2dPreference = findPreference(PreferenceKeys.VIDEO_FILTER_2D)!!
         sharperRotated2dPreference = findPreference(PreferenceKeys.VIDEO_SHARPER_ROTATED_2D)!!
+        widescreenDefaultPreference = findPreference(PreferenceKeys.WIDESCREEN_DEFAULT)!!
         edgeMarkingPreference = findPreference(PreferenceKeys.VIDEO_EDGE_MARKING)!!
         glSeamsPreference = findPreference(PreferenceKeys.VIDEO_GL_SEAMS)!!
         filter2dPreference.setOnPreferenceChangeListener { _, newValue ->
@@ -87,6 +90,7 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
         hiresCapturePreference.isVisible = !isSoftwareRenderer
         filter2dPreference.isVisible = !isSoftwareRenderer
         sharperRotated2dPreference.isVisible = !isSoftwareRenderer
+        widescreenDefaultPreference.isVisible = !isSoftwareRenderer
         edgeMarkingPreference.isVisible = !isSoftwareRenderer
         glSeamsPreference.isEnabled = newRenderer == VideoRenderer.OPENGL
         smooth30FpsPreference.isEnabled = !isSoftwareRenderer

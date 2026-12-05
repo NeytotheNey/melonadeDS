@@ -55,6 +55,7 @@ import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -487,6 +488,13 @@ class SharedPreferencesSettingsRepository(
     override fun isGlSeamsEnabled(): Flow<Boolean> {
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.VIDEO_GL_SEAMS) {
             preferences.getBoolean(PreferenceKeys.VIDEO_GL_SEAMS, false)
+        }
+    }
+
+    override fun getDefaultWidescreenAspect(): Flow<WidescreenAspect?> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.WIDESCREEN_DEFAULT) {
+            // "off", or a value no list entry has (a restored backup), is off
+            WidescreenAspect.fromKey(preferences.getString(PreferenceKeys.WIDESCREEN_DEFAULT, "off"))
         }
     }
 

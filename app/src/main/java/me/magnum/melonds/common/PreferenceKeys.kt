@@ -19,6 +19,8 @@ object PreferenceKeys {
     const val FRAME_PACING_LOCK_60HZ = "frame_pacing_lock_60hz"
     const val FRAME_PACING_BUFFER = "frame_pacing_buffer"
     const val FRAME_PACING_SMOOTH_30FPS = "frame_pacing_smooth_30fps"
+    // "off" or a WidescreenAspect key: what games with no widescreen choice of their own use
+    const val WIDESCREEN_DEFAULT = "widescreen_default"
     // No screen since it was merged into VIDEO_DEBAND: only read once, to carry an old "on" over (SharedPreferencesSettingsRepository)
     const val VIDEO_COLOR_DITHERING = "video_color_dithering"
 
