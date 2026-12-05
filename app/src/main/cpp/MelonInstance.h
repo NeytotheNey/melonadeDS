@@ -15,6 +15,7 @@
 #include "SaveManager.h"
 #include "RewindManager.h"
 #include "renderer/Adaptive3DController.h"
+#include "renderer/DynamicResController.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/Renderer.h"
 #include "renderer/ScreenshotRenderer.h"
@@ -134,6 +135,17 @@ public:
             runAdaptive3D(workNs, budgetNs, isSteady);
     }
 
+    /**
+     * debug.melonade.dynres (dynResMode): after each frame, its emulator thread [workNs] against [budgetNs], and whether it was paced at normal
+     * speed ([isSteady]). Picks the OpenGL renderer's scale for the next frames and logs the DYNRES line; does nothing while the mode is off.
+     * Emulator thread only
+     */
+    void updateDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady)
+    {
+        if (dynResMode != 0) [[unlikely]]
+            runDynamicRes(workNs, budgetNs, isSteady);
+    }
+
     void updateConfiguration(std::shared_ptr<EmulatorConfiguration> newConfiguration);
     void requestNdsSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength);
     void requestGbaSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength);
@@ -214,6 +226,11 @@ private:
     void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
     // From updateRenderer(): the mode from the setting or the switch, and on a change the divisor, the auto mode and the log start over
     void applyAdaptive3DMode(int mode);
+    // updateDynamicRes() while the mode is on
+    void runDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady);
+    // From updateRenderer(), before the renderer gets its settings: the mode from the switch, off while adaptive 3D is on or the renderer
+    // isn't OpenGL, and on a change of it, of the setting's [userScale] or of the renderer ([isNewRenderer]) the scale goes back to the user's
+    void applyDynamicResMode(int adaptive3D, int userScale, bool isNewRenderer);
 
 private:
     int instanceId;
@@ -342,6 +359,18 @@ private:
     int adaptive3DMode = 0;
     Adaptive3DController adaptive3DController;
     int adaptive3DLogFrames = 0;
+    // debug.melonade.dynres's mode in effect (0 off, 1 auto, 2 flip) from applyDynamicResMode(), the scale updateRenderer() gives the OpenGL
+    // renderer in place of the setting's while it's on, whether that scale changed since updateRenderer() last ran, the paced frames since the
+    // last flip, the frames since the last DYNRES line, the longest scale change since then and whether the switch was logged as ignored;
+    // emulator thread only
+    int dynResMode = 0;
+    int dynResScale = 1;
+    bool isDynResSwitchPending = false;
+    int dynResFlipFrames = 0;
+    int dynResLogFrames = 0;
+    int64_t dynResMaxSwitchNs = 0;
+    bool isDynResIgnoredLogged = false;
+    DynamicResController dynResController;
     int frame;
     // The frame of the rewind state whose screenshot is still being read back, or -1
     int pendingRewindScreenshotFrame = -1;
