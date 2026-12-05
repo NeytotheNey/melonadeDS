@@ -5,6 +5,7 @@ import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
 import me.magnum.melonds.domain.model.camera.WideCamera
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.layout.UILayout
 import java.util.UUID
 import kotlin.math.ceil
@@ -94,10 +95,11 @@ data class WidescreenLaunch(
         val OFF = WidescreenLaunch(0, null, 0)
 
         /**
-         * Resolves the launch from the Mods config, the picked wide layout (null if not found) and the renderer.
+         * Resolves the launch from the Mods config, the picked wide layout (null if not found), the renderer and the global widescreen default
+         * (null for off), which a game with no widescreen choice of its own follows.
          */
-        fun resolve(mods: RomModsConfig, wideLayout: LayoutConfiguration?, isWideRenderer: Boolean): WidescreenLaunch {
-            val automaticWidth = mods.validWideViewWidth
+        fun resolve(mods: RomModsConfig, wideLayout: LayoutConfiguration?, isWideRenderer: Boolean, defaultAspect: WidescreenAspect?): WidescreenLaunch {
+            val automaticWidth = mods.getEffectiveWideViewWidth(defaultAspect)
             if (!isWideRenderer || automaticWidth == null) {
                 return OFF
             }

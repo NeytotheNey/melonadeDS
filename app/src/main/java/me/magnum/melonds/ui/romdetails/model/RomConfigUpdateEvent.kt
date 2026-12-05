@@ -13,6 +13,9 @@ sealed class RomConfigUpdateEvent {
     data class GbaRomPathUpdate(val gbaRomPath: Uri?) : RomConfigUpdateEvent()
     data class GbaSavePathUpdate(val gbaSavePath: Uri?) : RomConfigUpdateEvent()
     data class CustomNameUpdate(val customName: String?) : RomConfigUpdateEvent()
+    /**
+     * The game's own widescreen width, or null to switch widescreen off for the game whatever the global default is
+     */
     data class WideViewWidthUpdate(val newWideViewWidth: Int?) : RomConfigUpdateEvent()
     /**
      * The game's wide layout, or null for automatic

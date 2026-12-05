@@ -29,6 +29,17 @@ class RomModsConfigDtoTest {
         assertEquals(config, reloaded)
     }
 
+    // Configs saved before the global widescreen default have no "switched off" choice, so a null width follows the default
+    @Test
+    fun wideOffIsFalseForOldConfigsAndKeepsItsValue() {
+        val gson = Gson()
+        val old = gson.fromJson("""{"wideViewWidth":null}""", RomModsConfigDto::class.java).toModel()
+        assertEquals(false, old.wideOff)
+
+        val off = old.copy(wideOff = true)
+        assertEquals(off, gson.fromJson(gson.toJson(RomModsConfigDto.fromModel(off)), RomModsConfigDto::class.java).toModel())
+    }
+
     @Test
     fun autoZoomOnTextIsOnForOldConfigsAndKeepsItsValue() {
         val gson = Gson()

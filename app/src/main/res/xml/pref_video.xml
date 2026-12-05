@@ -46,6 +46,15 @@
                 android:title="@string/sharper_rotated_2d"
                 android:summary="@string/sharper_rotated_2d_summary"
                 android:defaultValue="false" />
+
+        <!-- Games that have their own choice in the Mods tab keep it -->
+        <ListPreference
+                android:key="widescreen_default"
+                android:title="@string/widescreen_default"
+                android:summary="@string/widescreen_default_summary"
+                android:entries="@array/widescreen_default_options"
+                android:entryValues="@array/widescreen_default_values"
+                android:defaultValue="off" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_section_accuracy">

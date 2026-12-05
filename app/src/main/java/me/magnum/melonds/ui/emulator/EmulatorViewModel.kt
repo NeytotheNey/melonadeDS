@@ -1116,7 +1116,8 @@ class EmulatorViewModel @Inject constructor(
         _wideCameraState.update { it.copy(startZoom = startZoom) }
         wideCameraRenderZoom.value = startZoom
         wideCameraRom = rom
-        return WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer)
+        val defaultAspect = settingsRepository.getDefaultWidescreenAspect().first()
+        return WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer, defaultAspect)
     }
 
     private fun getGlobalLayoutFlow(): Flow<LayoutConfiguration> {
