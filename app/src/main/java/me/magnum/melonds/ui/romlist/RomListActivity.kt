@@ -273,7 +273,7 @@ class RomListActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            startActivity(emulatorIntent)
+            startActivity(emulatorIntent, defaultDisplayLaunchOptions(this))
             true
         } catch (e: SecurityException) {
             // The sender gave no read grant for the URI, so it can't be passed on
