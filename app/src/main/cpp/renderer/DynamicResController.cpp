@@ -56,7 +56,9 @@ int DynamicResController::update(int64_t workNs, int64_t budgetNs)
         window &= ~bit;
     }
     windowPosition = (windowPosition + 1) % WINDOW_FRAMES;
-    framesWithoutOver = isOver ? 0 : framesWithoutOver + 1;
+    blockFrames++;
+    if (isOver)
+        blockOverFrames++;
 
     if (probeFramesLeft > 0)
     {
@@ -64,14 +66,14 @@ int DynamicResController::update(int64_t workNs, int64_t budgetNs)
         if (isOver && ++probeOverFrames >= PROBE_FAIL_OVER_FRAMES)
         {
             // The step up didn't fit, so the next one waits twice as long
-            holdFrames = std::min(holdFrames * 2, MAX_HOLD_FRAMES);
+            holdBlocks = std::min(holdBlocks * 2, MAX_HOLD_BLOCKS);
             stepDown();
             return scale;
         }
     }
 
-    if (holdCheckFramesLeft > 0 && --holdCheckFramesLeft == 0)
-        holdFrames = START_HOLD_FRAMES;
+    if (blockFrames == BLOCK_FRAMES)
+        endBlock();
 
     if (windowOverFrames >= STEP_DOWN_OVER_FRAMES && scale > floor)
     {
@@ -79,7 +81,7 @@ int DynamicResController::update(int64_t workNs, int64_t budgetNs)
         return scale;
     }
 
-    if (scale < userScale && framesWithoutOver >= holdFrames)
+    if (scale < userScale && quietBlocks >= holdBlocks)
         stepUp();
     return scale;
 }
@@ -97,11 +99,13 @@ void DynamicResController::reset(int newUserScale)
     floor = floorScale(userScale);
     scale = userScale;
     clearWindow();
-    framesWithoutOver = 0;
-    holdFrames = START_HOLD_FRAMES;
+    blockFrames = 0;
+    blockOverFrames = 0;
+    quietBlocks = 0;
+    holdBlocks = START_HOLD_BLOCKS;
     probeFramesLeft = 0;
     probeOverFrames = 0;
-    holdCheckFramesLeft = 0;
+    holdCheckBlocksLeft = 0;
     graceFramesLeft = 0;
 }
 
@@ -119,14 +123,25 @@ void DynamicResController::clearWindow()
     windowOverFrames = 0;
 }
 
+void DynamicResController::endBlock()
+{
+    quietBlocks = blockOverFrames <= QUIET_BLOCK_MAX_OVER_FRAMES ? quietBlocks + 1 : 0;
+    blockFrames = 0;
+    blockOverFrames = 0;
+    if (holdCheckBlocksLeft > 0 && --holdCheckBlocksLeft == 0)
+        holdBlocks = START_HOLD_BLOCKS;
+}
+
 void DynamicResController::stepDown()
 {
     scale = std::max(lowerScale(scale), floor);
     clearWindow();
-    framesWithoutOver = 0;
+    blockFrames = 0;
+    blockOverFrames = 0;
+    quietBlocks = 0;
     probeFramesLeft = 0;
     probeOverFrames = 0;
-    holdCheckFramesLeft = 0;
+    holdCheckBlocksLeft = 0;
     graceFramesLeft = GRACE_FRAMES;
     stats.downs++;
 }
@@ -135,10 +150,12 @@ void DynamicResController::stepUp()
 {
     // A user scale the setting doesn't offer is still the top
     scale = std::min(higherScale(scale), userScale);
-    framesWithoutOver = 0;
+    blockFrames = 0;
+    blockOverFrames = 0;
+    quietBlocks = 0;
     probeFramesLeft = PROBE_FRAMES;
     probeOverFrames = 0;
-    holdCheckFramesLeft = holdFrames;
+    holdCheckBlocksLeft = holdBlocks;
     graceFramesLeft = GRACE_FRAMES;
     stats.ups++;
 }

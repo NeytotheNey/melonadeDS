@@ -381,6 +381,7 @@ target_sources(melonade-desktop-tests PRIVATE
 # the app's dynamic resolution controller (renderer/DynamicResController), plain logic with no GL or JNI
 target_sources(melonade-desktop-tests PRIVATE
     tests/DynamicResControllerTests.cpp
+    tests/DynamicResReplayTraces.h
     "${APP_CPP}/renderer/DynamicResController.cpp"
     "${APP_CPP}/renderer/DynamicResController.h")
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
