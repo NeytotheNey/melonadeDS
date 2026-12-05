@@ -565,7 +565,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     {
         auto start = std::chrono::steady_clock::now();
         updateRenderer();
-        // A scale change from debug.melonade.dynres, timed for the DYNRES line
+        // A scale change from dynamic resolution, timed for the DYNRES line
         if (isDynResSwitchPending) [[unlikely]]
         {
             isDynResSwitchPending = false;
@@ -1296,14 +1296,17 @@ void MelonInstance::updateRenderer()
     }
 
     int adaptive3D = configuration->adaptive3D;
+    int dynamicRes = configuration->dynamicRes ? 1 : 0;
 #ifdef MELONADE_DEBUG_OVERRIDES
-    // debug.melonade.adaptive3d, 0 included, so the A/B scripts get the mode they set whatever the setting is
+    // debug.melonade.adaptive3d and debug.melonade.dynres, 0 included, so the A/B scripts get the mode they set whatever the setting is
     if (debugOverrides.adaptive3d >= 0)
         adaptive3D = debugOverrides.adaptive3d;
+    if (debugOverrides.dynres >= 0)
+        dynamicRes = debugOverrides.dynres;
 #endif
     // Before the renderer gets its scale below. The settings are only OpenGL ones while OpenGL is the renderer in use
     int userGlScale = currentRenderer == Renderer::OpenGl ? static_cast<OpenGlRenderSettings&>(*configuration->renderSettings).scale : 1;
-    applyDynamicResMode(adaptive3D, userGlScale, isNewRenderer);
+    applyDynamicResMode(dynamicRes, adaptive3D, userGlScale, isNewRenderer);
 
     // The internal resolution the OpenGL and compute renderers are asked for, for the GPU 2D shadow below
     int renderScale = 1;
@@ -1327,7 +1330,7 @@ void MelonInstance::updateRenderer()
             glRenderer.SetViewWidth(renderViewWidth);
             glRenderer.SetViewMargin(renderViewMargin);
             glRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
-            // debug.melonade.dynres's scale while it's on, so all that follows the scale here and later follows it too
+            // Dynamic resolution's scale while it's on, so all that follows the scale here and later follows it too
             int scale = dynResMode != 0 ? dynResScale : glRenderSettings.scale;
             glRenderer.SetRenderSettings(glRenderSettings.betterPolygons, scale);
             // The scale can resolve the view differently
@@ -1548,16 +1551,18 @@ void MelonInstance::runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isStead
     gpu.Adaptive3DCount = {};
 }
 
-void MelonInstance::applyDynamicResMode(int adaptive3D, int userScale, bool isNewRenderer)
+void MelonInstance::applyDynamicResMode(int mode, int adaptive3D, int userScale, bool isNewRenderer)
 {
-    int mode = 0;
-#ifdef MELONADE_DEBUG_OVERRIDES
-    mode = debugOverrides.dynres;
-#endif
     // One at a time with adaptive 3D, and only OpenGL changes its scale cheaply
     if (mode > 0 && (adaptive3D != 0 || currentRenderer != Renderer::OpenGl))
     {
-        if (!isDynResIgnoredLogged)
+        bool shouldLog = !isDynResIgnoredLogged;
+#ifndef MELONADE_DEBUG_TOOLS
+        // Without the debug tools only while the debug log records, as the DYNRES line, so a release build with the setting on and another
+        // renderer doesn't write to logcat
+        shouldLog = shouldLog && DebugLog::isEnabled();
+#endif
+        if (shouldLog)
         {
             LOG_INFO(LOG_TAG_DEBUG, "DYNRES ignored: adaptive 3D mode %d, renderer %d (it needs adaptive 3D off and OpenGL)", adaptive3D,
                      static_cast<int>(currentRenderer));
@@ -1565,7 +1570,6 @@ void MelonInstance::applyDynamicResMode(int adaptive3D, int userScale, bool isNe
         }
         mode = 0;
     }
-    mode = std::max(mode, 0);
     // As the controller keeps it, so a scale out of its range doesn't start it over at every call
     userScale = std::clamp(userScale, 1, DynamicResController::MAX_SCALE);
     if (mode == dynResMode && userScale == dynResController.getUserScale() && !isNewRenderer)
@@ -1613,7 +1617,11 @@ void MelonInstance::runDynamicRes(int64_t workNs, int64_t budgetNs, bool isStead
     DynamicResController::Stats stats = dynResController.takeStats();
     int64_t maxSwitchNs = dynResMaxSwitchNs;
     dynResMaxSwitchNs = 0;
-    // Only the debug switch turns dynres on, so only debug builds get here and the line can go to logcat as adaptive 3D's does there
+#ifndef MELONADE_DEBUG_TOOLS
+    // Without the debug tools the line goes only into the recorded debug log, as runAdaptive3D's ADAPT3D line
+    if (!DebugLog::isEnabled())
+        return;
+#endif
     LOG_INFO_QUEUED(LOG_TAG_DEBUG, "DYNRES mode=%d scale=%d user=%d floor=%d over=%u maxwork_ms=%.1f downs=%u ups=%u switch_ms=%.2f", dynResMode,
                     dynResScale, dynResController.getUserScale(), dynResController.getFloorScale(), stats.overFrames, stats.maxWorkNs / 1e6,
                     stats.downs, stats.ups, maxSwitchNs / 1e6);

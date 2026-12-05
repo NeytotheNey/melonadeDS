@@ -218,7 +218,7 @@ Overrides apply(NDS& nds)
             gpu.Adaptive3D = overrides.adaptive3d;
     }
 
-    // MelonInstance::updateRenderer reads it, and updateDynamicRes runs it
+    // MelonInstance::updateRenderer puts it over the setting, and updateDynamicRes runs it
     if (read("dynres", value))
         overrides.dynres = std::clamp(atoi(value), 0, 2);
 

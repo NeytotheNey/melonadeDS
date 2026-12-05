@@ -120,8 +120,8 @@ namespace MelonDSAndroid {
      */
     extern void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
     /**
-     * Dynamic resolution (debug.melonade.dynres): the same frame's work time, budget and pacing (MelonInstance::updateDynamicRes); emulator
-     * thread only, after loop()
+     * Dynamic resolution (the setting or debug.melonade.dynres): the same frame's work time, budget and pacing
+     * (MelonInstance::updateDynamicRes); emulator thread only, after loop()
      */
     extern void updateDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady);
     /**

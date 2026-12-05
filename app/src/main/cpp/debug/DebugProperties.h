@@ -32,8 +32,8 @@ struct Overrides
     // adaptive3d, over the "Adaptive 3D (Experimental)" setting (0 off included): 1 auto, 2 or 3 a forced divisor
     // (MelonInstance::updateAdaptive3D); the desktop leaves it unset and sets GPU::Adaptive3D itself (--set Adaptive3D=N)
     int adaptive3d = -1;
-    // dynres, the OpenGL scale lowered and raised between frames (MelonInstance::updateDynamicRes): 0 off, 1 auto, 2 flip; only while
-    // adaptive 3D is off
+    // dynres, over the "Dynamic resolution (Experimental)" setting (0 off included): the OpenGL scale lowered and raised between frames
+    // (MelonInstance::updateDynamicRes), 1 auto, 2 flip; only while adaptive 3D is off
     int dynres = -1;
 #ifndef __ANDROID__
     // The desktop's --no-wide-battles: 0 keeps WideMelon's Gen 4 battles at the edge, as in other games (MelonInstance::applyShadow2DMode)
@@ -161,7 +161,8 @@ namespace melonDS { class NDS; }
  *                  (mode, divisor, over and maxwork_ms from the paced frames' work time, the controller's ups and downs, and the
  *                  renderers' renders, skipped, flushes, refused and late from GPU::Adaptive3DCount)
  *   dynres N       OpenGL, a prototype (docs/plan-dynamic-res.md): lowers and raises the 3D scale between frames, between the setting's scale
- *                  and half of it rounded up. 0 off (the default), 1 auto from the emulator thread's work time against 16.7 ms while frames are
+ *                  and half of it rounded up. Unset by default, so the "Dynamic resolution (Experimental)" setting decides (on is 1); set,
+ *                  it overrides the setting. 0 off, 1 auto from the emulator thread's work time against 16.7 ms while frames are
  *                  paced at normal speed (DynamicResController), 2 flips between the two every 300 paced frames. Ignored, with one log line,
  *                  while adaptive 3D is on or the renderer isn't OpenGL. 1 and 2 log a DYNRES line once a second
  *   computetile N  compute: 8, 16 or 32 forces that tile size at any scale, for A/B runs; anything else is the default (8 px up to 4x, 16 px

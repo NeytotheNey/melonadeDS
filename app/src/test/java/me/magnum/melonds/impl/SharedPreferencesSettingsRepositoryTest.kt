@@ -146,6 +146,27 @@ class SharedPreferencesSettingsRepositoryTest {
     }
 
     @Test
+    fun dynamicResIsOffByDefault() {
+        assertFalse(repository(FakeSharedPreferences()).isDynamicResEnabled())
+    }
+
+    @Test
+    fun dynamicResFollowsThePreference() {
+        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.DYNAMIC_RES to true))
+        assertTrue(repository(preferences).isDynamicResEnabled())
+    }
+
+    // Like adaptive3DIsPassedToTheEmulatorConfigurationAndNativeCode: a wrong field name would crash at game start
+    @Test
+    fun dynamicResIsPassedToTheEmulatorConfigurationAndNativeCode() {
+        val repositorySource = File(moduleDir, "src/main/java/me/magnum/melonds/impl/SharedPreferencesSettingsRepository.kt").readText()
+        val nativeSource = File(moduleDir, "src/main/cpp/MelonDSAndroidConfiguration.cpp").readText()
+
+        assertTrue(repositorySource.contains("dynamicResEnabled = isDynamicResEnabled()"))
+        assertTrue(nativeSource.contains("\"dynamicResEnabled\", \"Z\""))
+    }
+
+    @Test
     fun glSeamsIsOffByDefault() = runBlocking {
         assertFalse(repository(FakeSharedPreferences()).isGlSeamsEnabled().first())
     }

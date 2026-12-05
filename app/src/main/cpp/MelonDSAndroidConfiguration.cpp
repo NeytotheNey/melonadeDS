@@ -31,6 +31,7 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     jstring cacheDirString = (jstring) env->GetObjectField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "cacheDirectory", "Ljava/lang/String;"));
     jfloat fastForwardMaxSpeed = env->GetFloatField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "fastForwardSpeedMultiplier", "F"));
     jint adaptive3DMode = env->GetIntField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "adaptive3DMode", "I"));
+    jboolean dynamicRes = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "dynamicResEnabled", "Z"));
     jboolean framePacingVsync = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "framePacingVsyncEnabled", "Z"));
     jboolean framePacingBuffer = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "framePacingBufferEnabled", "Z"));
     jboolean framePacingSmooth30Fps = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "framePacingSmooth30FpsEnabled", "Z"));
@@ -99,6 +100,7 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     }
     finalEmulatorConfiguration.fastForwardSpeedMultiplier = fastForwardMaxSpeed;
     finalEmulatorConfiguration.adaptive3D = std::clamp(static_cast<int>(adaptive3DMode), 0, 3);
+    finalEmulatorConfiguration.dynamicRes = dynamicRes;
     finalEmulatorConfiguration.framePacingVsync = framePacingVsync;
     finalEmulatorConfiguration.framePacingBuffer = framePacingBuffer;
     finalEmulatorConfiguration.framePacingSmooth30Fps = framePacingSmooth30Fps;

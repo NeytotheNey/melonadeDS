@@ -296,6 +296,8 @@
     <string name="fast_forward_max_speed">Fast-forward max speed</string>
     <string name="adaptive_3d">Adaptive 3D (Experimental)</string>
     <string name="adaptive_3d_summary">%s. Draws the 3D scene less often (Auto: only when the device can\'t hold full speed). OpenGL and Compute only</string>
+    <string name="dynamic_res">Dynamic resolution (Experimental)</string>
+    <string name="dynamic_res_summary">Lowers the 3D resolution while the device can\'t hold full speed, and raises it again later. OpenGL only. Off while Adaptive 3D is on</string>
     <string name="rewind_description">Saves a state every few seconds so you can jump back a little. Uses extra memory and may stutter on slower devices.</string>
     <string name="rewind_save_period">Save period</string>
     <string name="rewind_length">Rewind length</string>

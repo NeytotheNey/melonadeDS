@@ -223,6 +223,7 @@ class SharedPreferencesSettingsRepository(
             pgoDumpDirectory = if (BuildConfig.PGO_GENERATE) (context.getExternalFilesDir(null) ?: context.filesDir).absolutePath else null,
             fastForwardSpeedMultiplier = getFastForwardSpeedMultiplier(),
             adaptive3DMode = getAdaptive3DMode(),
+            dynamicResEnabled = isDynamicResEnabled(),
             framePacingVsyncEnabled = isFramePacingVsyncEnabled(),
             framePacingBufferEnabled = isFramePacingBufferEnabled(),
             framePacingSmooth30FpsEnabled = isFramePacingSmooth30FpsEnabled(),
@@ -265,6 +266,10 @@ class SharedPreferencesSettingsRepository(
         val modePreference = preferences.getString(PreferenceKeys.ADAPTIVE_3D, "0")!!
         // A value from a restored backup or an older build that isn't one of the list's falls back to off
         return modePreference.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
+    }
+
+    override fun isDynamicResEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.DYNAMIC_RES, false)
     }
 
     override fun isRewindEnabled(): Boolean {

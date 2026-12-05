@@ -92,6 +92,8 @@ typedef struct
     // The "Adaptive 3D (Experimental)" setting: 0 off, 1 auto, 2 or 3 a forced divisor (MelonInstance::updateAdaptive3D);
     // debug.melonade.adaptive3d overrides it
     int adaptive3D;
+    // The "Dynamic resolution (Experimental)" setting: on is the auto mode (MelonInstance::updateDynamicRes); debug.melonade.dynres overrides it
+    bool dynamicRes;
     bool framePacingVsync;
     bool framePacingBuffer;
     // OpenGL and compute only: in-between 3D scenes in games that run at 30 FPS (GPU3D_HalfCamera.h), applied in MelonInstance::updateRenderer()

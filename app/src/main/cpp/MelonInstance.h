@@ -136,9 +136,9 @@ public:
     }
 
     /**
-     * debug.melonade.dynres (dynResMode): after each frame, its emulator thread [workNs] against [budgetNs], and whether it was paced at normal
-     * speed ([isSteady]). Picks the OpenGL renderer's scale for the next frames and logs the DYNRES line; does nothing while the mode is off.
-     * Emulator thread only
+     * The "Dynamic resolution (Experimental)" setting or debug.melonade.dynres (dynResMode): after each frame, its emulator thread [workNs]
+     * against [budgetNs], and whether it was paced at normal speed ([isSteady]). Picks the OpenGL renderer's scale for the next frames and logs
+     * the DYNRES line; does nothing while the mode is off. Emulator thread only
      */
     void updateDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady)
     {
@@ -228,9 +228,10 @@ private:
     void applyAdaptive3DMode(int mode);
     // updateDynamicRes() while the mode is on
     void runDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady);
-    // From updateRenderer(), before the renderer gets its settings: the mode from the switch, off while adaptive 3D is on or the renderer
-    // isn't OpenGL, and on a change of it, of the setting's [userScale] or of the renderer ([isNewRenderer]) the scale goes back to the user's
-    void applyDynamicResMode(int adaptive3D, int userScale, bool isNewRenderer);
+    // From updateRenderer(), before the renderer gets its settings: the [mode] from the setting or the switch, off while [adaptive3D] is on or
+    // the renderer isn't OpenGL, and on a change of it, of the setting's [userScale] or of the renderer ([isNewRenderer]) the scale goes back to
+    // the user's
+    void applyDynamicResMode(int mode, int adaptive3D, int userScale, bool isNewRenderer);
 
 private:
     int instanceId;
@@ -359,9 +360,9 @@ private:
     int adaptive3DMode = 0;
     Adaptive3DController adaptive3DController;
     int adaptive3DLogFrames = 0;
-    // debug.melonade.dynres's mode in effect (0 off, 1 auto, 2 flip) from applyDynamicResMode(), the scale updateRenderer() gives the OpenGL
+    // Dynamic resolution's mode in effect (0 off, 1 auto, 2 flip) from applyDynamicResMode(), the scale updateRenderer() gives the OpenGL
     // renderer in place of the setting's while it's on, whether that scale changed since updateRenderer() last ran, the paced frames since the
-    // last flip, the frames since the last DYNRES line, the longest scale change since then and whether the switch was logged as ignored;
+    // last flip, the frames since the last DYNRES line, the longest scale change since then and whether the mode was logged as ignored;
     // emulator thread only
     int dynResMode = 0;
     int dynResScale = 1;
