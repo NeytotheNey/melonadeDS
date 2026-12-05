@@ -89,6 +89,9 @@ typedef struct
     // The app's cache dir, for files Android may delete (the compute program cache)
     std::string cacheDir;
     float fastForwardSpeedMultiplier;
+    // The "Adaptive 3D (Experimental)" setting: 0 off, 1 auto, 2 or 3 a forced divisor (MelonInstance::updateAdaptive3D);
+    // debug.melonade.adaptive3d overrides it
+    int adaptive3D;
     bool framePacingVsync;
     bool framePacingBuffer;
     // OpenGL and compute only: in-between 3D scenes in games that run at 30 FPS (GPU3D_HalfCamera.h), applied in MelonInstance::updateRenderer()

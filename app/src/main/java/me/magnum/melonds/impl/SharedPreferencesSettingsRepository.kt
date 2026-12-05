@@ -222,6 +222,7 @@ class SharedPreferencesSettingsRepository(
             cacheDirectory = context.cacheDir.absolutePath,
             pgoDumpDirectory = if (BuildConfig.PGO_GENERATE) (context.getExternalFilesDir(null) ?: context.filesDir).absolutePath else null,
             fastForwardSpeedMultiplier = getFastForwardSpeedMultiplier(),
+            adaptive3DMode = getAdaptive3DMode(),
             framePacingVsyncEnabled = isFramePacingVsyncEnabled(),
             framePacingBufferEnabled = isFramePacingBufferEnabled(),
             framePacingSmooth30FpsEnabled = isFramePacingSmooth30FpsEnabled(),
@@ -258,6 +259,12 @@ class SharedPreferencesSettingsRepository(
     override fun getFastForwardSpeedMultiplier(): Float {
         val speedMultiplierPreference = preferences.getString("fast_forward_speed_multiplier", "-1")!!
         return speedMultiplierPreference.toFloat()
+    }
+
+    override fun getAdaptive3DMode(): Int {
+        val modePreference = preferences.getString(PreferenceKeys.ADAPTIVE_3D, "0")!!
+        // A value from a restored backup or an older build that isn't one of the list's falls back to off
+        return modePreference.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
     }
 
     override fun isRewindEnabled(): Boolean {

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -389,6 +390,10 @@ void MelonInstance::reset()
     rewindManager.Reset();
     retroAchievementsManager->Reset();
     gameState.reset();
+    // The auto mode starts over at full rate; a forced divisor stays
+    adaptive3DController.reset();
+    if (adaptive3DMode == 1)
+        nds->GPU.Adaptive3D = 1;
     nds->Start();
     // The emulator thread is parked, so the scripts are reloaded before the next frame instead
     luaEngine.notifyReset();
@@ -1387,6 +1392,14 @@ void MelonInstance::updateRenderer()
     // Also between frames
     if (!isHalfCameraOverridden)
         nds->GPU.GPU3D.SetHalfCameraSmoothing(configuration->framePacingSmooth30Fps && isGpuRenderer);
+
+    int adaptive3D = configuration->adaptive3D;
+#ifdef MELONADE_DEBUG_OVERRIDES
+    // debug.melonade.adaptive3d, 0 included, so the A/B scripts get the mode they set whatever the setting is
+    if (debugOverrides.adaptive3d >= 0)
+        adaptive3D = debugOverrides.adaptive3d;
+#endif
+    applyAdaptive3DMode(adaptive3D);
 }
 
 void MelonInstance::applyShadow2DMode()
@@ -1445,7 +1458,76 @@ void MelonInstance::takeCaptureStats(CaptureStats& stats)
     renderer.CaptureSpinNs = 0;
     renderer.CaptureSpanNs = 0;
 }
+
 #endif
+
+void MelonInstance::applyAdaptive3DMode(int mode)
+{
+    if (mode == adaptive3DMode)
+        return;
+    adaptive3DMode = mode;
+    // A forced divisor applies from the next frame; off and auto start at full rate
+    nds->GPU.Adaptive3D = mode >= 2 ? mode : 1;
+    adaptive3DController.reset();
+    adaptive3DLogFrames = 0;
+    nds->GPU.Adaptive3DCount = {};
+}
+
+void MelonInstance::runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
+{
+    int mode = adaptive3DMode;
+    melonDS::GPU& gpu = nds->GPU;
+    if (mode >= 2)
+    {
+        // Forced, during fast-forward too; set every frame so nothing the core resets can drop it
+        gpu.Adaptive3D = mode;
+        if (isSteady)
+            adaptive3DController.noteWork(workNs, budgetNs);
+    }
+    else if (isSteady)
+    {
+        gpu.Adaptive3D = adaptive3DController.update(workNs, budgetNs);
+    }
+    else
+    {
+        adaptive3DController.reset();
+        gpu.Adaptive3D = 1;
+    }
+
+    if (++adaptive3DLogFrames < 60)
+        return;
+    adaptive3DLogFrames = 0;
+    Adaptive3DController::Stats stats = adaptive3DController.takeStats();
+#ifndef MELONADE_DEBUG_TOOLS
+    // Without the debug tools the line goes only into the recorded debug log (LOG_DEBUGLOG's check), so a release build doesn't write to logcat
+    // every second; debug builds keep it in logcat for the A/B scripts
+    if (!DebugLog::isEnabled())
+    {
+        gpu.Adaptive3DCount = {};
+        return;
+    }
+#endif
+    const auto& counts = gpu.Adaptive3DCount;
+    // the guards that refused, as name:count for the ones that did (melonDS::AdaptiveWhy_* order)
+    static constexpr const char* whyNames[melonDS::AdaptiveWhy_Count] = {
+        "line", "targets", "seams", "needsdepth", "sun", "textures", "depthwanted", "keep", "captured", "armed", "halfcam",
+        "old", "force",
+    };
+    char why[256] = "-";
+    size_t whyLen = 0;
+    for (int i = 0; i < melonDS::AdaptiveWhy_Count; i++)
+    {
+        if (counts.Why[i] == 0 || whyLen >= sizeof(why))
+            continue;
+        int n = snprintf(why + whyLen, sizeof(why) - whyLen, "%s%s:%u", whyLen ? "," : "", whyNames[i], counts.Why[i]);
+        if (n > 0)
+            whyLen += static_cast<size_t>(n);
+    }
+    LOG_INFO_QUEUED(LOG_TAG_DEBUG, "ADAPT3D mode=%d div=%d over=%u maxwork_ms=%.1f ups=%u downs=%u renders=%u skipped=%u flushes=%u refused=%u late=%u why=%s",
+                    mode, gpu.Adaptive3D, stats.overFrames, stats.maxWorkNs / 1e6, stats.ups, stats.downs, counts.Renders, counts.Skipped,
+                    counts.Flushes, counts.Refused, counts.Late, why);
+    gpu.Adaptive3DCount = {};
+}
 
 void MelonInstance::setBatteryLevels()
 {
