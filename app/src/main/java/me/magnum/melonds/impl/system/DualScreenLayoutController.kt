@@ -7,7 +7,6 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -54,8 +53,8 @@ import javax.inject.Inject
  *   panel.
  * - When an app activity pauses or stops without finishing, and after [LEAVE_CHECK_DELAY_MS] no app activity is resumed on its panel while
  *   one is started on the other panel, the user left the app from that panel. The name activity finishes and the tasks on the other panel
- *   move to the back. It's not a leave when the activity's task is still visible (a file picker or a translucent activity above it), when a
- *   menu move was requested in the last [NO_LEAVE_AFTER_MOVE_MS], or when a panel is not on.
+ *   move to the back. It's not a leave when another app's activity is on top of the activity's task (a file picker), when a menu move was
+ *   requested in the last [NO_LEAVE_AFTER_MOVE_MS], or when a panel is not on.
  *
  * The positions are evaluated when an activity's window gains focus. When Android moves an existing task to another display, the activity
  * isn't recreated and it still reports the old display at its start; the move is applied before its window gains focus. The next activity
@@ -310,6 +309,17 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     /**
+     * Whether another app's activity is on top of the task [taskId]. getRunningTasks() still lists the app's own tasks, also the menu task
+     * that the emulator's task replaced in the recents (which getAppTasks() misses), and its top activity doesn't wait for the Home animation.
+     */
+    @Suppress("DEPRECATION")
+    private fun hasOtherAppOnTop(activity: Activity, taskId: Int): Boolean {
+        val task = activity.getSystemService<ActivityManager>()?.getRunningTasks(Int.MAX_VALUE)?.firstOrNull { it.taskId == taskId } ?: return false
+        val topPackage = task.topActivity?.packageName ?: return false
+        return topPackage != activity.packageName
+    }
+
+    /**
      * Checks after [LEAVE_CHECK_DELAY_MS] whether the user left the app from the panel of [activity], which just paused or stopped.
      */
     private fun scheduleLeaveCheck(activity: Activity) {
@@ -343,9 +353,8 @@ class DualScreenLayoutController @Inject constructor(
         if (listOf(panelId, otherPanelId).any { displayManager.getDisplay(it)?.state != Display.STATE_ON }) {
             return
         }
-        // A file picker or a browser started in our task, or a translucent activity above it, keeps the task visible. getAppTasks() can
-        // miss the menu task after a game, and then only the checks above apply
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2 && findAppTaskInfo(paused, taskId)?.isVisible == true) {
+        // A file picker started in our task is another app's activity on top of it; Home leaves our activity on top
+        if (hasOtherAppOnTop(paused, taskId)) {
             return
         }
         finishNameActivity()
