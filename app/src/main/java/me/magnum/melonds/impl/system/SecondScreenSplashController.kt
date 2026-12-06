@@ -3,6 +3,8 @@ package me.magnum.melonds.impl.system
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.view.Display
+import android.view.ViewTreeObserver
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +23,10 @@ import javax.inject.Inject
 /**
  * Shows [SecondScreenSplashPresentation] on the second built-in panel while an app activity is started, when the setting is on.
  *
- * It follows start and stop rather than resume and pause: the next activity starts before the previous one stops, so the presentations overlap
- * and the launcher doesn't show between activities. The emulator and the layout editor are left out, because they use the second display themselves.
+ * The splash is placed when the activity's window gains focus. When Android moves an existing task to another display, the activity isn't
+ * recreated and it still reports the old display at its start; the move is applied before its window gains focus. The next activity gains
+ * focus before the previous one stops, so the presentations overlap and the launcher doesn't show between activities. The emulator and the
+ * layout editor are left out, because they use the second display themselves.
  */
 class SecondScreenSplashController @Inject constructor(
     private val settingsRepository: SettingsRepository,
@@ -32,6 +36,7 @@ class SecondScreenSplashController @Inject constructor(
 
     private val startedActivities = mutableSetOf<Activity>()
     private val presentations = mutableMapOf<Activity, SecondScreenSplashPresentation>()
+    private val focusListeners = mutableMapOf<Activity, ViewTreeObserver.OnWindowFocusChangeListener>()
 
     @OptIn(DelicateCoroutinesApi::class)
     fun register(application: Application) {
@@ -39,8 +44,8 @@ class SecondScreenSplashController @Inject constructor(
 
         // The setting is changed from the settings screen, which is visible, so apply it to the started activities at once
         GlobalScope.launch(Dispatchers.Main) {
-            settingsRepository.observeSecondScreenSplashEnabled().distinctUntilChanged().collect { enabled ->
-                startedActivities.toList().forEach { if (enabled) showIfNeeded(it) else dismiss(it) }
+            settingsRepository.observeSecondScreenSplashEnabled().distinctUntilChanged().collect {
+                startedActivities.toList().forEach(::update)
             }
         }
     }
@@ -52,35 +57,54 @@ class SecondScreenSplashController @Inject constructor(
             presentations.keys.toList().forEach(::dismiss)
             return
         }
-        showIfNeeded(activity)
+        // Focus loss is ignored: dialogs, menus and the notification shade take the focus while the activity stays visible
+        val listener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus -> if (hasFocus) update(activity) }
+        focusListeners[activity] = listener
+        activity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener(listener)
     }
 
     override fun onActivityStopped(activity: Activity) {
         startedActivities.remove(activity)
+        focusListeners.remove(activity)?.let { activity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(it) }
         dismiss(activity)
     }
 
-    private fun showIfNeeded(activity: Activity) {
-        if (activity in presentations || !settingsRepository.isSecondScreenSplashEnabled()) {
-            return
-        }
-        if (activity.ownsSecondDisplay()) {
+    /**
+     * Moves the activity's splash to the display it should be on now, or removes it if there's none.
+     */
+    private fun update(activity: Activity) {
+        val targetDisplay = getTargetDisplay(activity)
+        val presentation = presentations[activity]
+        if (presentation != null && presentation.display.displayId == targetDisplay?.displayId) {
             return
         }
 
-        val secondaryDisplay = secondaryDisplaySelector.getSecondaryDisplay(activity) ?: return
+        dismiss(activity)
+        if (targetDisplay == null) {
+            return
+        }
+
+        val newPresentation = SecondScreenSplashPresentation(activity, targetDisplay)
+        // show() throws if the display went away in the meantime
+        if (runCatching { newPresentation.show() }.isSuccess) {
+            presentations[activity] = newPresentation
+            // A presentation cancels itself when its display goes away; forget it so a later focus can show it again
+            newPresentation.setOnDismissListener { presentations.remove(activity, newPresentation) }
+        }
+    }
+
+    private fun getTargetDisplay(activity: Activity): Display? {
+        if (!settingsRepository.isSecondScreenSplashEnabled() || activity.ownsSecondDisplay()) {
+            return null
+        }
+
+        // The activity's display is updated in the same step as its decor view's display when Android moves it to another display
+        val secondaryDisplay = secondaryDisplaySelector.getSecondaryDisplay(activity) ?: return null
         val displays = deviceLayoutDisplayMapper.mapDisplaysToLayoutDisplays(ContextCompat.getDisplayOrDefault(activity), secondaryDisplay)
         if (displays.mainScreenDisplay.type != LayoutDisplay.Type.BUILT_IN || displays.secondaryScreenDisplay?.type != LayoutDisplay.Type.BUILT_IN) {
-            return
+            return null
         }
-
-        val presentation = SecondScreenSplashPresentation(activity, secondaryDisplay)
-        // show() throws if the display went away in the meantime
-        if (runCatching { presentation.show() }.isSuccess) {
-            presentations[activity] = presentation
-            // A presentation cancels itself when its display goes away; forget it so a later start can show it again
-            presentation.setOnDismissListener { presentations.remove(activity, presentation) }
-        }
+        return secondaryDisplay
     }
 
     private fun dismiss(activity: Activity) {
