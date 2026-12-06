@@ -149,12 +149,16 @@ class DualScreenLayoutController @Inject constructor(
         val lowerPanel = getLowerPanel(activity)
         val splashDisplay = when {
             lowerPanel == null -> null
-            // Display 0 belongs to the emulator or the layout editor, so the menus stay where they are
-            ownerAlive() -> lowerPanel.takeIf { activity.currentDisplayId == Display.DEFAULT_DISPLAY }
+            // A menu opened from the emulator or the layout editor (settings, cheats) shares its task, so moving the task would move the game too
+            ownerAliveInTask(activity.taskId) -> lowerPanel.takeIf { activity.currentDisplayId == Display.DEFAULT_DISPLAY }
             activity.currentDisplayId != Display.DEFAULT_DISPLAY -> {
-                showNameActivity(activity)
+                // A game in the background (Home during a game) doesn't own display 0, so only a visible one keeps the name activity away
+                if (!ownerStarted()) {
+                    showNameActivity(activity)
+                }
                 null
             }
+            ownerStarted() -> lowerPanel.takeIf { activity.currentDisplayId == Display.DEFAULT_DISPLAY }
             requestMoveToLowerPanel(activity, lowerPanel) -> null
             else -> lowerPanel
         }
@@ -310,6 +314,12 @@ class DualScreenLayoutController @Inject constructor(
 
     /** Whether an emulator or a layout editor is created and not finishing. */
     private fun ownerAlive() = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing }
+
+    /** Whether an emulator or a layout editor is created, not finishing, and in the task [taskId]. */
+    private fun ownerAliveInTask(taskId: Int) = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing && it.taskId == taskId }
+
+    /** Whether an emulator or a layout editor is started, so it's visible on display 0. */
+    private fun ownerStarted() = startedActivities.any { it.ownsSecondDisplay() && !it.isFinishing }
 
     private fun Activity.ownsSecondDisplay() = this is EmulatorActivity || this is LayoutEditorActivity
 
