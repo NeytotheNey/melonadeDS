@@ -8,6 +8,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
 import android.view.ViewTreeObserver
@@ -29,9 +31,17 @@ import me.magnum.melonds.ui.romlist.RomListActivity
 import javax.inject.Inject
 
 /**
- * Applies the dual-screen layout setting on a device with two built-in panels: the menus stay on the lower panel and [DualScreenNameActivity]
- * shows the app name on the upper panel (display 0). Games keep their layout: the emulator and the layout editor run on display 0 and use the
- * lower panel as their second display. A menu activity is any app activity except the emulator, the layout editor and the name activity.
+ * Applies the dual-screen layout setting on a device with two built-in panels: the upper panel (display 0) and the lower panel. The app
+ * acts as one unit across both panels:
+ *
+ * - Launch: the menus go to the lower panel and [DualScreenNameActivity] shows the app name on the upper panel, from whichever panel the
+ *   app was launched.
+ * - Leaving: when the user leaves the app from one panel (Home, a gesture, the launcher), the app leaves the other panel too.
+ * - Game: the game runs on the upper panel and its DS touch screen on the lower panel.
+ * - Menus opened from the pause menu (settings, cheats) stay on the upper panel with the app name on the lower panel.
+ *
+ * Games keep their layout: the emulator and the layout editor run on display 0 and use the lower panel as their second display. A menu
+ * activity is any app activity except the emulator, the layout editor and the name activity.
  *
  * - A menu activity that gains focus on display 0 moves its task to the lower panel, when no emulator or layout editor is alive and the
  *   task's root is the ROM list.
@@ -41,6 +51,8 @@ import javax.inject.Inject
  *   back to the menu task.
  * - A menu activity on display 0 that can't move (Settings or Cheats opened from a game) shows [SecondScreenSplashPresentation] on the lower
  *   panel.
+ * - When an app activity stops without finishing, and after [LEAVE_CHECK_DELAY_MS] no app activity is started on its panel while one is
+ *   started on the other panel, the user left the app from that panel. The name activity finishes and the other tasks move to the back.
  *
  * The positions are evaluated when an activity's window gains focus. When Android moves an existing task to another display, the activity
  * isn't recreated and it still reports the old display at its start; the move is applied before its window gains focus. The next activity
@@ -54,7 +66,17 @@ class DualScreenLayoutController @Inject constructor(
 
     private companion object {
         const val MOVE_REQUEST_INTERVAL_MS = 1000L
+
+        /**
+         * How long to wait after an activity stops before deciding that the user left the app from its panel. Our own transitions start the
+         * next activity before the previous one stops, so they don't need the wait. Only a task move between the panels starts the same
+         * activity again after its stop, within a few frames. 500 ms leaves room for a slow device, and the other panel only shows the
+         * app for that time after the user left.
+         */
+        const val LEAVE_CHECK_DELAY_MS = 500L
     }
+
+    private val handler = Handler(Looper.getMainLooper())
 
     /** Activities that are created and not destroyed yet. */
     private val createdActivities = mutableSetOf<Activity>()
@@ -135,6 +157,10 @@ class DualScreenLayoutController @Inject constructor(
         // The user left the app. A relaunch after a move to another display stops the activity too, which is not the user leaving
         if (activity.isMenu() && !activity.isChangingConfigurations && startedActivities.none { it.isMenu() }) {
             finishNameActivity()
+        }
+        // A finishing activity (Back, a game exit, the name activity) and a recreated activity are not the user leaving the app
+        if (!activity.isFinishing && !activity.isChangingConfigurations) {
+            scheduleLeaveCheck(activity)
         }
     }
 
@@ -259,6 +285,34 @@ class DualScreenLayoutController @Inject constructor(
                 data = null
             }
         }
+    }
+
+    /**
+     * Checks after [LEAVE_CHECK_DELAY_MS] whether the user left the app from the panel of [activity], which just stopped.
+     */
+    private fun scheduleLeaveCheck(activity: Activity) {
+        val lowerPanel = getLowerPanel(activity) ?: return
+        val panelId = activity.currentDisplayId
+        val otherPanelId = if (panelId == Display.DEFAULT_DISPLAY) lowerPanel.displayId else Display.DEFAULT_DISPLAY
+        handler.postDelayed({ leaveIfUserLeftFromPanel(activity, panelId, otherPanelId) }, LEAVE_CHECK_DELAY_MS)
+    }
+
+    /**
+     * Moves the app away from [otherPanelId] when no app activity is started on [panelId], where [stopped] stopped, while one is still
+     * started on [otherPanelId]. The user left the app from [panelId], so the app leaves both panels.
+     */
+    private fun leaveIfUserLeftFromPanel(stopped: Activity, panelId: Int, otherPanelId: Int) {
+        // Our task move between the panels starts the same activity again
+        if (stopped in startedActivities) {
+            return
+        }
+        val visible = startedActivities.filter { !it.isFinishing }
+        // A screen-off stops the activities on both panels, so nothing is left on the other panel
+        if (visible.any { it.currentDisplayId == panelId } || visible.none { it.currentDisplayId == otherPanelId }) {
+            return
+        }
+        finishNameActivity()
+        startedActivities.filter { !it.isFinishing }.distinctBy { it.taskId }.forEach { it.moveTaskToBack(true) }
     }
 
     /**
