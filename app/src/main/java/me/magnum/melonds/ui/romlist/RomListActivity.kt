@@ -31,6 +31,7 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.impl.PendingSettingsRestore
+import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
@@ -43,12 +44,16 @@ import me.magnum.melonds.ui.romlist.ui.ProdUpdateAvailableDialog
 import me.magnum.melonds.ui.romlist.ui.RomListScreen
 import me.magnum.melonds.ui.settings.SettingsActivity
 import me.magnum.melonds.ui.theme.MelonTheme
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class RomListActivity : AppCompatActivity() {
 
     private val viewModel: RomListViewModel by viewModels()
     private val updatesViewModel: UpdatesViewModel by viewModels()
+
+    @Inject
+    lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -75,12 +80,12 @@ class RomListActivity : AppCompatActivity() {
             override fun onRomValidated(rom: Rom) {
                 viewModel.setRomLastPlayedNow(rom)
                 val intent = EmulatorActivity.getRomEmulatorActivityIntent(this@RomListActivity, rom)
-                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity))
+                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity, deviceLayoutDisplayMapper))
             }
 
             override fun onFirmwareValidated(consoleType: ConsoleType) {
                 val intent = EmulatorActivity.getFirmwareEmulatorActivityIntent(this@RomListActivity, consoleType)
-                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity))
+                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity, deviceLayoutDisplayMapper))
             }
 
             override fun onValidationAborted() {
@@ -273,7 +278,7 @@ class RomListActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            startActivity(emulatorIntent, defaultDisplayLaunchOptions(this))
+            startActivity(emulatorIntent, defaultDisplayLaunchOptions(this, deviceLayoutDisplayMapper))
             true
         } catch (e: SecurityException) {
             // The sender gave no read grant for the URI, so it can't be passed on

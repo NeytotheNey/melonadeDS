@@ -79,6 +79,7 @@ import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.layout.UILayoutVariant
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.ui.Orientation
+import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.text.CaptionText
@@ -91,12 +92,14 @@ import me.magnum.melonds.ui.theme.MelonTheme
 import java.util.UUID
 
 /**
+ * @param deviceLayoutDisplayMapper Decides whether the layout editor starts on display 0, see [defaultDisplayLaunchOptions]
  * @param noLayoutName What the entry without a layout (null ID) is called instead of its own name, or null to keep it
  * @param newLayoutWideAspect If set, new layouts start as wide layouts at this ratio
  */
 @Composable
 fun LayoutsScreen(
     viewModel: BaseLayoutsViewModel,
+    deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper,
     onNavigateBack: () -> Unit,
     noLayoutName: String? = null,
     newLayoutWideAspect: WidescreenAspect? = null,
@@ -116,13 +119,13 @@ fun LayoutsScreen(
         onCreateLayout = {
             val intent = Intent(context, LayoutEditorActivity::class.java)
             newLayoutWideAspect?.let { intent.putExtra(LayoutEditorActivity.KEY_NEW_LAYOUT_WIDE_ASPECT, it.key) }
-            defaultDisplayLaunchOptions(context)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
+            defaultDisplayLaunchOptions(context, deviceLayoutDisplayMapper)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
             layoutEditorLauncher.launch(intent)
         },
         onEditLayout = { layoutId ->
             val intent = Intent(context, LayoutEditorActivity::class.java)
             intent.putExtra(LayoutEditorActivity.KEY_LAYOUT_ID, layoutId.toString())
-            defaultDisplayLaunchOptions(context)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
+            defaultDisplayLaunchOptions(context, deviceLayoutDisplayMapper)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
             layoutEditorLauncher.launch(intent)
         },
         onCopyLayout = { layout ->

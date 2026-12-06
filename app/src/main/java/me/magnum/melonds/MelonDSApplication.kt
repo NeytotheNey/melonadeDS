@@ -26,6 +26,7 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.LuaScriptStorage
 import me.magnum.melonds.impl.PendingSettingsRestore
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
+import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.migrations.Migrator
 import javax.inject.Inject
 
@@ -45,6 +46,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
     @Inject lateinit var uriHandler: UriHandler
     @Inject lateinit var debugLogRecorder: DebugLogRecorder
     @Inject lateinit var luaScriptStorage: LuaScriptStorage
+    @Inject lateinit var dualScreenLayoutController: DualScreenLayoutController
 
     private val activeActivities = mutableSetOf<Activity>()
 
@@ -69,6 +71,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
         createNotificationChannels()
         applyTheme()
         applyDynamicColors()
+        dualScreenLayoutController.register(this)
         performMigrations()
         deleteOldLuaScriptCopies()
         MelonDSAndroidInterface.setup(UriFileHandler(this, uriHandler))

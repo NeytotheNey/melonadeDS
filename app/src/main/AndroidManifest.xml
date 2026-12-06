@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The dual-screen layout gives the focus back to the menu task on the lower panel -->
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -144,6 +146,15 @@
             android:label="@string/layout_editor"
             android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|uiMode" >
         </activity>
+        <!-- The app name on the upper panel while the dual-screen layout keeps the menus on the lower panel -->
+        <activity
+            android:name=".ui.common.DualScreenNameActivity"
+            android:theme="@style/DualScreenNameTheme"
+            android:taskAffinity="${applicationId}.dual_screen_name"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"
+            android:exported="false" />
         <activity
             android:name=".ui.backgrounds.BackgroundsActivity"
             android:label="@string/backgrounds">

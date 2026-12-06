@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.impl.SettingsBackupManager
+import me.magnum.melonds.impl.system.DualScreenLayoutController
 
 /**
  * Folder pickers plus the off-main-thread backup and restore and their result dialogs; create it while [fragment] is being created (it registers
@@ -39,6 +40,7 @@ class SettingsBackupLauncher(
     }
 
     fun launchBackup() {
+        DualScreenLayoutController.onOpeningOtherApp()
         backupLauncher.launch(null)
     }
 
@@ -49,7 +51,10 @@ class SettingsBackupLauncher(
         MaterialAlertDialogBuilder(fragment.requireContext())
             .setTitle(R.string.restore_settings)
             .setMessage(R.string.settings_restore_confirmation)
-            .setPositiveButton(R.string.choose_folder) { _, _ -> restoreLauncher.launch(null) }
+            .setPositiveButton(R.string.choose_folder) { _, _ ->
+                DualScreenLayoutController.onOpeningOtherApp()
+                restoreLauncher.launch(null)
+            }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }

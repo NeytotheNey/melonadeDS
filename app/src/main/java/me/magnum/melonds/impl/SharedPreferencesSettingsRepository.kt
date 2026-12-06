@@ -257,6 +257,10 @@ class SharedPreferencesSettingsRepository(
         return preferences.getBoolean(PreferenceKeys.DYNAMIC_COLORS, true)
     }
 
+    override fun isDualScreenLayoutEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.DUAL_SCREEN_LAYOUT, false)
+    }
+
     override fun getFastForwardSpeedMultiplier(): Float {
         val speedMultiplierPreference = preferences.getString("fast_forward_speed_multiplier", "-1")!!
         return speedMultiplierPreference.toFloat()
@@ -806,6 +810,12 @@ class SharedPreferencesSettingsRepository(
     override fun observeDynamicColorsEnabled(): Flow<Boolean> {
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.DYNAMIC_COLORS) {
             isDynamicColorsEnabled()
+        }
+    }
+
+    override fun observeDualScreenLayoutEnabled(): Flow<Boolean> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.DUAL_SCREEN_LAYOUT) {
+            isDualScreenLayoutEnabled()
         }
     }
 
