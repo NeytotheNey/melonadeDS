@@ -184,8 +184,9 @@ class DualScreenLayoutController @Inject constructor(
         startedActivities.remove(activity)
         focusListeners.remove(activity)?.let { activity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(it) }
         dismiss(activity)
-        // The user left the app. A relaunch after a move to another display stops the activity too, which is not the user leaving
-        if (activity.isMenu() && !activity.isChangingConfigurations && startedActivities.none { it.isMenu() }) {
+        // The user left the app. A relaunch after a move to another display stops the activity too, which is not the user leaving, and a
+        // file picker in its own task covers the menus without the user leaving
+        if (activity.isMenu() && !activity.isChangingConfigurations && !otherAppOpened && startedActivities.none { it.isMenu() }) {
             finishNameActivity()
         }
         // A finishing activity (Back, a game exit, the name activity) and a recreated activity are not the user leaving the app
