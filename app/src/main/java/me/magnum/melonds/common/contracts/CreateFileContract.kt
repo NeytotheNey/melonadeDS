@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContract
+import me.magnum.melonds.impl.system.DualScreenLayoutController
 
 class CreateFileContract : ActivityResultContract<String, Uri?>() {
     override fun createIntent(context: Context, input: String): Intent {
+        DualScreenLayoutController.onOpeningOtherApp()
         return Intent(Intent.ACTION_CREATE_DOCUMENT)
             .putExtra(Intent.EXTRA_TITLE, input)
             .addCategory(Intent.CATEGORY_OPENABLE)

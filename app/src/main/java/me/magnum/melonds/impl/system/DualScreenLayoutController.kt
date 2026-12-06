@@ -53,7 +53,7 @@ import javax.inject.Inject
  *   panel.
  * - When an app activity pauses or stops without finishing, and after [LEAVE_CHECK_DELAY_MS] no app activity is resumed on its panel while
  *   one is started on the other panel, the user left the app from that panel. The name activity finishes and the tasks on the other panel
- *   move to the back. It's not a leave when another app's activity is on top of the activity's task (a file picker), when a menu move was
+ *   move to the back. It's not a leave when the app opened another app's activity (a file picker), when a menu move was
  *   requested in the last [NO_LEAVE_AFTER_MOVE_MS], or when a panel is not on.
  *
  * The positions are evaluated when an activity's window gains focus. When Android moves an existing task to another display, the activity
@@ -66,8 +66,20 @@ class DualScreenLayoutController @Inject constructor(
     private val deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper,
 ) : Application.ActivityLifecycleCallbacks {
 
-    private companion object {
-        const val MOVE_REQUEST_INTERVAL_MS = 1000L
+    companion object {
+        private const val MOVE_REQUEST_INTERVAL_MS = 1000L
+
+        /**
+         * Set when the app opens another app's activity, such as the system file picker, until an app activity resumes again. The picker
+         * runs in its own task, so it looks like the user left the app from that panel.
+         */
+        @Volatile
+        private var otherAppOpened = false
+
+        /** Call right before the app opens another app's activity (a file picker), so that it doesn't count as leaving the app. */
+        fun onOpeningOtherApp() {
+            otherAppOpened = true
+        }
 
         /**
          * How long to wait after an activity pauses or stops before deciding that the user left the app from its panel. Our own transitions
@@ -75,14 +87,14 @@ class DualScreenLayoutController @Inject constructor(
          * within a few frames. 500 ms leaves room for a slow device, and the other panel only shows the app for that time after the user
          * left.
          */
-        const val LEAVE_CHECK_DELAY_MS = 500L
+        private const val LEAVE_CHECK_DELAY_MS = 500L
 
         /**
          * How long after a menu move request a pause or a stop is not a leave. Android can bring the menu task to display 0 over the name
          * activity (recents, a launcher). The menus then move back to the lower panel and the name activity starts again only after they gain
          * focus there.
          */
-        const val NO_LEAVE_AFTER_MOVE_MS = 1500L
+        private const val NO_LEAVE_AFTER_MOVE_MS = 1500L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -140,6 +152,7 @@ class DualScreenLayoutController @Inject constructor(
 
     override fun onActivityResumed(activity: Activity) {
         resumedActivities.add(activity)
+        otherAppOpened = false
         if (activity !is DualScreenNameActivity) {
             return
         }
@@ -353,8 +366,8 @@ class DualScreenLayoutController @Inject constructor(
         if (listOf(panelId, otherPanelId).any { displayManager.getDisplay(it)?.state != Display.STATE_ON }) {
             return
         }
-        // A file picker started in our task is another app's activity on top of it; Home leaves our activity on top
-        if (hasOtherAppOnTop(paused, taskId)) {
+        // A file picker is another app's activity, in its own task or on top of ours; Home leaves our activity on top of our task
+        if (otherAppOpened || hasOtherAppOnTop(paused, taskId)) {
             return
         }
         finishNameActivity()
