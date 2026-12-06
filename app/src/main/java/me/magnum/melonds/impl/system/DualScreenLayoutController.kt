@@ -18,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import me.magnum.melonds.domain.model.layout.LayoutDisplay
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
@@ -108,11 +107,18 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityResumed(activity: Activity) {
+        if (activity !is DualScreenNameActivity) {
+            return
+        }
+        // Android restored the name activity without the menus, for example in a new process after the old one died. Its window can't
+        // take the focus, so it would hold display 0 without a menu task to give the focus to, and the keys would get no answer
+        if (createdActivities.none { it.isMenu() && it.taskId == menuTaskId && !it.isFinishing }) {
+            activity.finishAndRemoveTask()
+            return
+        }
         // The name activity's window can't take the focus, so the focus goes back to the menus now. The name task is already placed on
         // display 0 at this point, so this can't undo its start
-        if (activity is DualScreenNameActivity) {
-            moveMenuTaskToFront(activity)
-        }
+        moveMenuTaskToFront(activity)
     }
 
     override fun onActivityPaused(activity: Activity) {
@@ -177,11 +183,7 @@ class DualScreenLayoutController @Inject constructor(
             lowerPanel = currentDisplay
         }
 
-        val displays = deviceLayoutDisplayMapper.mapDisplaysToLayoutDisplays(upperPanel, lowerPanel)
-        if (displays.mainScreenDisplay.type != LayoutDisplay.Type.BUILT_IN || displays.secondaryScreenDisplay?.type != LayoutDisplay.Type.BUILT_IN) {
-            return null
-        }
-        return lowerPanel
+        return lowerPanel.takeIf { deviceLayoutDisplayMapper.areBuiltInPanels(upperPanel, lowerPanel) }
     }
 
     /**

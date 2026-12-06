@@ -47,15 +47,16 @@ internal fun Display.isBuiltInPanel(): Boolean {
 
 /**
  * Launch options that start an activity on display 0 when [context] is on another built-in panel and display 0 is a built-in panel too,
- * or null to start it on the caller's display. Only from display 0 do the emulator and the layout editor find the other panel as their second display.
+ * or null to start it on the caller's display. [deviceLayoutDisplayMapper] decides which panels are built in. Only from display 0 do the
+ * emulator and the layout editor find the other panel as their second display.
  */
-fun defaultDisplayLaunchOptions(context: Context): Bundle? {
+fun defaultDisplayLaunchOptions(context: Context, deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper): Bundle? {
     val currentDisplay = ContextCompat.getDisplayOrDefault(context)
-    if (currentDisplay.displayId == Display.DEFAULT_DISPLAY || !currentDisplay.isBuiltInPanel()) {
+    if (currentDisplay.displayId == Display.DEFAULT_DISPLAY) {
         return null
     }
     val defaultDisplay = context.getSystemService<DisplayManager>()?.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
-    if (!defaultDisplay.isBuiltInPanel()) {
+    if (!deviceLayoutDisplayMapper.areBuiltInPanels(defaultDisplay, currentDisplay)) {
         return null
     }
     return ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
