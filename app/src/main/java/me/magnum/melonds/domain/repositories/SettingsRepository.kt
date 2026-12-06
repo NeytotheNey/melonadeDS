@@ -18,7 +18,7 @@ interface SettingsRepository {
 
     fun getTheme(): Theme
     fun isDynamicColorsEnabled(): Boolean
-    fun isSecondScreenSplashEnabled(): Boolean
+    fun isDualScreenLayoutEnabled(): Boolean
     fun getFastForwardSpeedMultiplier(): Float
     fun getAdaptive3DMode(): Int
     fun isRewindEnabled(): Boolean
@@ -104,7 +104,7 @@ interface SettingsRepository {
 
     fun observeTheme(): Flow<Theme>
     fun observeDynamicColorsEnabled(): Flow<Boolean>
-    fun observeSecondScreenSplashEnabled(): Flow<Boolean>
+    fun observeDualScreenLayoutEnabled(): Flow<Boolean>
     fun observeDebugLogEnabled(): Flow<Boolean>
     fun observeRomIconFiltering(): Flow<RomIconFiltering>
     fun observeRomListViewMode(): Flow<RomListViewMode>

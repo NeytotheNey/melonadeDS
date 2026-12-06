@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.appcompat.view.ContextThemeWrapper
@@ -16,7 +17,8 @@ import com.google.android.material.color.MaterialColors
 import me.magnum.melonds.R
 
 /**
- * Shows the app name on the second built-in panel of a dual-screen device while [activity] is visible, so that panel doesn't show the launcher.
+ * Shows the app name on the lower panel of a dual-screen device while [activity] is visible on display 0, so that panel doesn't show the
+ * launcher. DualScreenLayoutController uses it for menu activities that can't move to the lower panel, such as Settings opened from a game.
  */
 class SecondScreenSplashPresentation(
     private val activity: Activity,
@@ -48,14 +50,19 @@ class SecondScreenSplashPresentation(
         // Input stays on the activity's display
         window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
 
-        val themedContext = PresentationContextWrapper(activity, context)
-        val appNameView = TextView(themedContext).apply {
-            text = themedContext.getString(R.string.app_name)
-            gravity = Gravity.CENTER
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_DisplayMedium)
-            setTextColor(MaterialColors.getColor(themedContext, com.google.android.material.R.attr.colorOnSurface, Color.WHITE))
-            setBackgroundColor(MaterialColors.getColor(themedContext, com.google.android.material.R.attr.colorSurface, Color.BLACK))
-        }
-        setContentView(appNameView)
+        setContentView(createAppNameView(PresentationContextWrapper(activity, context)))
+    }
+}
+
+/**
+ * The app name in the middle of the screen, in the on-surface color on the surface color of [themedContext]'s theme.
+ */
+fun createAppNameView(themedContext: Context): View {
+    return TextView(themedContext).apply {
+        text = themedContext.getString(R.string.app_name)
+        gravity = Gravity.CENTER
+        setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_DisplayMedium)
+        setTextColor(MaterialColors.getColor(themedContext, com.google.android.material.R.attr.colorOnSurface, Color.WHITE))
+        setBackgroundColor(MaterialColors.getColor(themedContext, com.google.android.material.R.attr.colorSurface, Color.BLACK))
     }
 }

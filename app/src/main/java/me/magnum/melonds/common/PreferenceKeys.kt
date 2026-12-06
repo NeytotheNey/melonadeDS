@@ -51,7 +51,7 @@ object PreferenceKeys {
 
     // pref_appearance.xml
     const val DYNAMIC_COLORS = "dynamic_colors"
-    const val SECOND_SCREEN_SPLASH = "second_screen_splash"
+    const val DUAL_SCREEN_LAYOUT = "second_screen_splash"
 
     // Section headers, which only exist in the preference screens and hold no value
     // The Renderer section; its key is from when it was called 3D rendering

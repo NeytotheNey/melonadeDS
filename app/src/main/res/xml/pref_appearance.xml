@@ -21,8 +21,8 @@
 
         <SwitchPreference
                 android:key="second_screen_splash"
-                android:title="@string/second_screen_splash"
-                android:summary="@string/second_screen_splash_summary"
+                android:title="@string/dual_screen_layout"
+                android:summary="@string/dual_screen_layout_summary"
                 android:defaultValue="false" />
     </PreferenceCategory>
 

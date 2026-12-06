@@ -257,8 +257,8 @@ class SharedPreferencesSettingsRepository(
         return preferences.getBoolean(PreferenceKeys.DYNAMIC_COLORS, true)
     }
 
-    override fun isSecondScreenSplashEnabled(): Boolean {
-        return preferences.getBoolean(PreferenceKeys.SECOND_SCREEN_SPLASH, false)
+    override fun isDualScreenLayoutEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.DUAL_SCREEN_LAYOUT, false)
     }
 
     override fun getFastForwardSpeedMultiplier(): Float {
@@ -813,9 +813,9 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override fun observeSecondScreenSplashEnabled(): Flow<Boolean> {
-        return getOrCreatePreferenceSharedFlow(PreferenceKeys.SECOND_SCREEN_SPLASH) {
-            isSecondScreenSplashEnabled()
+    override fun observeDualScreenLayoutEnabled(): Flow<Boolean> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.DUAL_SCREEN_LAYOUT) {
+            isDualScreenLayoutEnabled()
         }
     }
 
