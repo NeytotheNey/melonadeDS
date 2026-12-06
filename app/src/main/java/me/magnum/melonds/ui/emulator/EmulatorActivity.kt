@@ -75,6 +75,7 @@ import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.ui.Orientation
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.extensions.find60HzMode
 import me.magnum.melonds.extensions.setLayoutOrientation
 import me.magnum.melonds.extensions.setupGameSystemBars
@@ -189,6 +190,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Inject
     lateinit var performanceLogger: PerformanceLogger
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
 
     private var presentation: ExternalPresentation? = null
     private var pauseMenuDialog: AlertDialog? = null
@@ -1448,6 +1452,12 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        // With the dual-screen layout the menus wait on the lower panel, under the presentation, so a game left with Home on the upper panel
+        // would cover them. onStart() creates the presentation again, as after the app moved to the background
+        if (settingsRepository.isDualScreenLayoutEnabled()) {
+            presentation?.dismiss()
+            presentation = null
+        }
         getSystemService<DisplayManager>()?.unregisterDisplayListener(displayListener)
         getSystemService<InputManager>()?.unregisterInputDeviceListener(connectedControllerManager)
         connectedControllerManager.stopTrackingControllers()
