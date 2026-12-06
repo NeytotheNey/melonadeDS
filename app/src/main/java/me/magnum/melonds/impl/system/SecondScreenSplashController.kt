@@ -47,6 +47,11 @@ class SecondScreenSplashController @Inject constructor(
 
     override fun onActivityStarted(activity: Activity) {
         startedActivities.add(activity)
+        if (activity.ownsSecondDisplay()) {
+            // The emulator adds its presentation only once, so a splash shown by an activity it opened (cheats, settings) would stay above it
+            presentations.keys.toList().forEach(::dismiss)
+            return
+        }
         showIfNeeded(activity)
     }
 
@@ -59,7 +64,7 @@ class SecondScreenSplashController @Inject constructor(
         if (activity in presentations || !settingsRepository.isSecondScreenSplashEnabled()) {
             return
         }
-        if (activity is EmulatorActivity || activity is LayoutEditorActivity) {
+        if (activity.ownsSecondDisplay()) {
             return
         }
 
@@ -73,12 +78,16 @@ class SecondScreenSplashController @Inject constructor(
         // show() throws if the display went away in the meantime
         if (runCatching { presentation.show() }.isSuccess) {
             presentations[activity] = presentation
+            // A presentation cancels itself when its display goes away; forget it so a later start can show it again
+            presentation.setOnDismissListener { presentations.remove(activity, presentation) }
         }
     }
 
     private fun dismiss(activity: Activity) {
         presentations.remove(activity)?.dismiss()
     }
+
+    private fun Activity.ownsSecondDisplay() = this is EmulatorActivity || this is LayoutEditorActivity
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
     override fun onActivityResumed(activity: Activity) {}
