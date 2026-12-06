@@ -7,6 +7,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -51,8 +52,10 @@ import javax.inject.Inject
  *   back to the menu task.
  * - A menu activity on display 0 that can't move (Settings or Cheats opened from a game) shows [SecondScreenSplashPresentation] on the lower
  *   panel.
- * - When an app activity stops without finishing, and after [LEAVE_CHECK_DELAY_MS] no app activity is started on its panel while one is
- *   started on the other panel, the user left the app from that panel. The name activity finishes and the other tasks move to the back.
+ * - When an app activity pauses or stops without finishing, and after [LEAVE_CHECK_DELAY_MS] no app activity is resumed on its panel while
+ *   one is started on the other panel, the user left the app from that panel. The name activity finishes and the tasks on the other panel
+ *   move to the back. It's not a leave when the activity's task is still visible (a file picker or a translucent activity above it), when a
+ *   menu move was requested in the last [NO_LEAVE_AFTER_MOVE_MS], or when a panel is not on.
  *
  * The positions are evaluated when an activity's window gains focus. When Android moves an existing task to another display, the activity
  * isn't recreated and it still reports the old display at its start; the move is applied before its window gains focus. The next activity
@@ -68,12 +71,19 @@ class DualScreenLayoutController @Inject constructor(
         const val MOVE_REQUEST_INTERVAL_MS = 1000L
 
         /**
-         * How long to wait after an activity stops before deciding that the user left the app from its panel. Our own transitions start the
-         * next activity before the previous one stops, so they don't need the wait. Only a task move between the panels starts the same
-         * activity again after its stop, within a few frames. 500 ms leaves room for a slow device, and the other panel only shows the
-         * app for that time after the user left.
+         * How long to wait after an activity pauses or stops before deciding that the user left the app from its panel. Our own transitions
+         * (Settings or Cheats over a game, a task move between the panels, a recreation) resume the next activity, or the same one again,
+         * within a few frames. 500 ms leaves room for a slow device, and the other panel only shows the app for that time after the user
+         * left.
          */
         const val LEAVE_CHECK_DELAY_MS = 500L
+
+        /**
+         * How long after a menu move request a pause or a stop is not a leave. Android can bring the menu task to display 0 over the name
+         * activity (recents, a launcher). The menus then move back to the lower panel and the name activity starts again only after they gain
+         * focus there.
+         */
+        const val NO_LEAVE_AFTER_MOVE_MS = 1500L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -81,6 +91,7 @@ class DualScreenLayoutController @Inject constructor(
     /** Activities that are created and not destroyed yet. */
     private val createdActivities = mutableSetOf<Activity>()
     private val startedActivities = mutableSetOf<Activity>()
+    private val resumedActivities = mutableSetOf<Activity>()
     private val presentations = mutableMapOf<Activity, SecondScreenSplashPresentation>()
     private val focusListeners = mutableMapOf<Activity, ViewTreeObserver.OnWindowFocusChangeListener>()
     private val lastMoveRequestTimes = mutableMapOf<Int, Long>()
@@ -129,6 +140,7 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityResumed(activity: Activity) {
+        resumedActivities.add(activity)
         if (activity !is DualScreenNameActivity) {
             return
         }
@@ -144,9 +156,15 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityPaused(activity: Activity) {
+        resumedActivities.remove(activity)
         // The earliest step of a game exit: the name activity covers display 0 before the launcher shows there
         if (activity.ownsSecondDisplay() && activity.isFinishing) {
             onOwnerFinishing()
+        }
+        // The pause comes about 1 s before the stop after Home, so the other panel follows sooner. The check after the stop stays for when
+        // the task still reads as visible during the Home transition
+        if (!activity.isFinishing && !activity.isChangingConfigurations) {
+            scheduleLeaveCheck(activity)
         }
     }
 
@@ -261,9 +279,7 @@ class DualScreenLayoutController @Inject constructor(
      */
     private fun getMoveIntent(activity: Activity): Intent? {
         val taskId = activity.taskId
-        val taskInfo = activity.getSystemService<ActivityManager>()?.appTasks.orEmpty().firstNotNullOfOrNull { appTask ->
-            runCatching { appTask.taskInfo }.getOrNull()?.takeIf { it.taskId == taskId }
-        }
+        val taskInfo = findAppTaskInfo(activity, taskId)
 
         if (taskInfo == null) {
             // The emulator's task has the same affinity, so it replaces this task in the recents, and then in getAppTasks(). The launcher's
@@ -287,32 +303,55 @@ class DualScreenLayoutController @Inject constructor(
         }
     }
 
+    private fun findAppTaskInfo(activity: Activity, taskId: Int): ActivityManager.RecentTaskInfo? {
+        return activity.getSystemService<ActivityManager>()?.appTasks.orEmpty().firstNotNullOfOrNull { appTask ->
+            runCatching { appTask.taskInfo }.getOrNull()?.takeIf { it.taskId == taskId }
+        }
+    }
+
     /**
-     * Checks after [LEAVE_CHECK_DELAY_MS] whether the user left the app from the panel of [activity], which just stopped.
+     * Checks after [LEAVE_CHECK_DELAY_MS] whether the user left the app from the panel of [activity], which just paused or stopped.
      */
     private fun scheduleLeaveCheck(activity: Activity) {
         val lowerPanel = getLowerPanel(activity) ?: return
         val panelId = activity.currentDisplayId
         val otherPanelId = if (panelId == Display.DEFAULT_DISPLAY) lowerPanel.displayId else Display.DEFAULT_DISPLAY
-        handler.postDelayed({ leaveIfUserLeftFromPanel(activity, panelId, otherPanelId) }, LEAVE_CHECK_DELAY_MS)
+        val taskId = activity.taskId
+        handler.postDelayed({ leaveIfUserLeftFromPanel(activity, taskId, panelId, otherPanelId) }, LEAVE_CHECK_DELAY_MS)
     }
 
     /**
-     * Moves the app away from [otherPanelId] when no app activity is started on [panelId], where [stopped] stopped, while one is still
+     * Moves the app away from [otherPanelId] when no app activity is resumed on [panelId], where [paused] paused, while one is still
      * started on [otherPanelId]. The user left the app from [panelId], so the app leaves both panels.
      */
-    private fun leaveIfUserLeftFromPanel(stopped: Activity, panelId: Int, otherPanelId: Int) {
-        // Our task move between the panels starts the same activity again
-        if (stopped in startedActivities) {
+    private fun leaveIfUserLeftFromPanel(paused: Activity, taskId: Int, panelId: Int, otherPanelId: Int) {
+        // Our own transitions resume the same activity again (a task move between the panels) or the next one on the panel
+        if (paused in resumedActivities || resumedActivities.any { !it.isFinishing && it.currentDisplayId == panelId }) {
             return
         }
-        val visible = startedActivities.filter { !it.isFinishing }
-        // A screen-off stops the activities on both panels, so nothing is left on the other panel
-        if (visible.any { it.currentDisplayId == panelId } || visible.none { it.currentDisplayId == otherPanelId }) {
+        // A paused activity on the other panel is still visible there, so it counts
+        if (startedActivities.none { !it.isFinishing && it.currentDisplayId == otherPanelId }) {
+            return
+        }
+        // The menu task can come to display 0 over the name activity, and the name activity starts again only after the menus moved back
+        val now = SystemClock.elapsedRealtime()
+        if (lastMoveRequestTimes.values.any { now - it < NO_LEAVE_AFTER_MOVE_MS }) {
+            return
+        }
+        // Each panel can sleep on its own, and the screen-off pauses the activities on it
+        val displayManager = paused.getSystemService<DisplayManager>() ?: return
+        if (listOf(panelId, otherPanelId).any { displayManager.getDisplay(it)?.state != Display.STATE_ON }) {
+            return
+        }
+        // A file picker or a browser started in our task, or a translucent activity above it, keeps the task visible. getAppTasks() can
+        // miss the menu task after a game, and then only the checks above apply
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2 && findAppTaskInfo(paused, taskId)?.isVisible == true) {
             return
         }
         finishNameActivity()
-        startedActivities.filter { !it.isFinishing }.distinctBy { it.taskId }.forEach { it.moveTaskToBack(true) }
+        startedActivities.filter { !it.isFinishing && it.currentDisplayId == otherPanelId }
+            .distinctBy { it.taskId }
+            .forEach { it.moveTaskToBack(true) }
     }
 
     /**
