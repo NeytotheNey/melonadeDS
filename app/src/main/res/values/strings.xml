@@ -293,6 +293,8 @@
     <string name="theme">Theme</string>
     <string name="dynamic_colors">Dynamic colors</string>
     <string name="dynamic_colors_summary">Use colors based on your wallpaper (Material You)</string>
+    <string name="second_screen_splash">App name on the second screen</string>
+    <string name="second_screen_splash_summary">On dual-screen handhelds, show melonadeDS on the second screen instead of the launcher while you are in the menus</string>
     <string name="fast_forward_max_speed">Fast-forward max speed</string>
     <string name="adaptive_3d">Adaptive 3D (Experimental)</string>
     <string name="adaptive_3d_summary">%s. Draws the 3D scene less often (Auto: only when the device can\'t hold full speed). OpenGL and Compute only</string>
