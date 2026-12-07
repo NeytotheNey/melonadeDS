@@ -149,15 +149,36 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return fract((p3.x + p3.y) * p3.z);\n" +
                 "}\n" +
                 "" +
-                "// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average\n" +
+                "// Whether every channel of s is within DEBAND_THRESHOLD of center\n" +
+                "bool debandClose(vec3 s, vec3 center) {\n" +
+                "    vec3 d = abs(s - center);\n" +
+                "    return max(d.r, max(d.g, d.b)) < DEBAND_THRESHOLD;\n" +
+                "}\n" +
+                "" +
+                "// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average. It\n" +
+                "// fetches one sample at a time and stops at the first that isn't close, so a ring that fails fetches less. The result is the same\n" +
+                "// as testing all 4 at once: max() returns one of its inputs, so the 12 channel distances are all below DEBAND_THRESHOLD exactly\n" +
+                "// when their max is, and each distance is the same abs(s - center); a passing ring sums the same 4 samples in the same order with\n" +
+                "// the same precision; a failing ring's average is never read (deband() keeps center, or the next ring writes average again)\n" +
                 "bool debandRing(vec2 p, vec3 center, vec2 offset, vec2 perpendicular, vec4 band, out vec3 average) {\n" +
                 "    vec3 s1 = sampleScreen(p + offset, band);\n" +
+                "    if (!debandClose(s1, center)) {\n" +
+                "        return false;\n" +
+                "    }\n" +
                 "    vec3 s2 = sampleScreen(p - offset, band);\n" +
+                "    if (!debandClose(s2, center)) {\n" +
+                "        return false;\n" +
+                "    }\n" +
                 "    vec3 s3 = sampleScreen(p + perpendicular, band);\n" +
+                "    if (!debandClose(s3, center)) {\n" +
+                "        return false;\n" +
+                "    }\n" +
                 "    vec3 s4 = sampleScreen(p - perpendicular, band);\n" +
-                "    vec3 d = max(max(abs(s1 - center), abs(s2 - center)), max(abs(s3 - center), abs(s4 - center)));\n" +
+                "    if (!debandClose(s4, center)) {\n" +
+                "        return false;\n" +
+                "    }\n" +
                 "    average = (s1 + s2 + s3 + s4) * 0.25;\n" +
-                "    return max(d.r, max(d.g, d.b)) < DEBAND_THRESHOLD;\n" +
+                "    return true;\n" +
                 "}\n" +
                 "" +
                 "// center (RGB, as sampleScreen() reads it) debanded with the rings around p, clamped to 0-1\n" +
