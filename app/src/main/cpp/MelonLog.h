@@ -12,6 +12,27 @@
 
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <atomic>
+#include <cstring>
+
+namespace MelonLog
+{
+
+// debug.melonade.logaserror (DebugProperties::apply, debug builds): set from game start to the next game start, read by every log line
+extern std::atomic_bool isInfoAsError;
+
+/**
+ * [priority], or ERROR for a debug or info line under a melonade tag while debug.melonade.logaserror is on, so the diagnostic lines get through a
+ * logd that keeps only errors (the Retroid Pocket Duo's user build). Off, it costs one relaxed load.
+ */
+inline int linePriority(int priority, const char* tag)
+{
+    if (isInfoAsError.load(std::memory_order_relaxed) && priority < ANDROID_LOG_WARN && strncmp(tag, "melonade", 8) == 0) [[unlikely]]
+        return ANDROID_LOG_ERROR;
+    return priority;
+}
+
+}
 #else
 // The desktop's log (desktop/src/DesktopLog.cpp) with Android's priorities, so the tags and the queued macros (debug/LogQueue.h) work the same
 enum
@@ -36,8 +57,8 @@ void melonadeLogPrint(int priority, const char* tag, const char* format, ...) __
 #define LOG_TAG_DEBUG "melonade-debug"
 
 #ifdef __ANDROID__
-#define LOG_DEBUG(tag, message, ...) __android_log_print(ANDROID_LOG_DEBUG, tag, message, ##__VA_ARGS__)
-#define LOG_INFO(tag, message, ...) __android_log_print(ANDROID_LOG_INFO, tag, message, ##__VA_ARGS__)
+#define LOG_DEBUG(tag, message, ...) __android_log_print(::MelonLog::linePriority(ANDROID_LOG_DEBUG, tag), tag, message, ##__VA_ARGS__)
+#define LOG_INFO(tag, message, ...) __android_log_print(::MelonLog::linePriority(ANDROID_LOG_INFO, tag), tag, message, ##__VA_ARGS__)
 #define LOG_WARN(tag, message, ...) __android_log_print(ANDROID_LOG_WARN, tag, message, ##__VA_ARGS__)
 #define LOG_ERROR(tag, message, ...) __android_log_print(ANDROID_LOG_ERROR, tag, message, ##__VA_ARGS__)
 #else

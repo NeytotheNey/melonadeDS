@@ -8,7 +8,6 @@ import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.GLES30
 import android.opengl.GLUtils
-import android.util.Log
 import me.magnum.melonds.common.opengl.Shader
 import me.magnum.melonds.common.opengl.ShaderFactory
 import me.magnum.melonds.common.opengl.ShaderProgramSource
@@ -34,6 +33,7 @@ import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.impl.diagnostics.SvgTimingLog
@@ -366,7 +366,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         val outputScaleNeed = maxOf(topScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0, bottomScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0)
         screensDrawnPixels = (topScreen?.let { visibleArea(it.drawRect) } ?: 0L) + (bottomScreen?.let { visibleArea(it.drawRect) } ?: 0L)
         if (outputScaleNeed != screensOutputScaleNeed) {
-            Log.i(LogTags.DEBUG, "OUTCAP: surface ${width.toInt()}x${height.toInt()} need $outputScaleNeed (was $screensOutputScaleNeed): " +
+            DebugLog.info(LogTags.DEBUG, "OUTCAP: surface ${width.toInt()}x${height.toInt()} need $outputScaleNeed (was $screensOutputScaleNeed): " +
                 "top ${topScreen?.let { "${it.nativeRect.width}x${it.nativeRect.height} draw ${it.drawRect.width}x${it.drawRect.height}" } ?: "none"}, " +
                 "bottom ${bottomScreen?.let { "${it.nativeRect.width}x${it.nativeRect.height} draw ${it.drawRect.width}x${it.drawRect.height}" } ?: "none"}, " +
                 "drawn $screensDrawnPixels px, frame width $frameTopScreenWidth guard $frameTopScreenGuard")
@@ -672,7 +672,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
         if (presentFrameWrapper.isValidFrame && (debandScreenShader != null) != wasDebandFolded) {
             wasDebandFolded = debandScreenShader != null
-            Log.i(LogTags.DEBUG, "DEBANDFOLD: ${if (wasDebandFolded) "screen shader" else "pre-pass or none"} (switch ${if (isDebandFoldOn) 1 else 0}, " +
+            DebugLog.info(LogTags.DEBUG, "DEBANDFOLD: ${if (wasDebandFolded) "screen shader" else "pre-pass or none"} (switch ${if (isDebandFoldOn) 1 else 0}, " +
                 "filter ${filter?.canFoldDeband == true}, Lua effect $isLuaEffectActive, drawn $screensDrawnPixels px, frame $frameTexels texels)")
         }
 
@@ -1203,7 +1203,7 @@ private class FrontTimer {
         val elapsedNs = now - windowStartNs
         val isStale = windowStartNs == 0L || elapsedNs >= 2 * NS_PER_SECOND
         if (!isStale && elapsedNs >= NS_PER_SECOND) {
-            Log.i(LogTags.DEBUG, String.format(Locale.US, "FRONTTIME: surface %dx%d draws/s %.1f new/s %.1f samples %d pre_us %d pre_max_us %d " +
+            DebugLog.info(LogTags.DEBUG, String.format(Locale.US, "FRONTTIME: surface %dx%d draws/s %.1f new/s %.1f samples %d pre_us %d pre_max_us %d " +
                 "draw_us %d draw_max_us %d busy %d disjoint %d bad %d", surfaceWidth, surfaceHeight, draws * 1e9 / elapsedNs,
                 newFrames * 1e9 / elapsedNs, samples, preSumNs / 1000 / maxOf(samples, 1), preMaxNs / 1000,
                 drawSumNs / 1000 / maxOf(samples, 1), drawMaxNs / 1000, busy, disjoint, bad))
@@ -1250,12 +1250,12 @@ private class FrontTimer {
     // The extension, and a timer with bits, so a driver that lists it without a counter logs once and stays off
     private fun checkTimerQuery(): Boolean {
         if (GLES30.glGetString(GLES30.GL_EXTENSIONS)?.contains("GL_EXT_disjoint_timer_query") != true) {
-            Log.i(LogTags.DEBUG, "FRONTTIME: unavailable (no GL_EXT_disjoint_timer_query)")
+            DebugLog.info(LogTags.DEBUG, "FRONTTIME: unavailable (no GL_EXT_disjoint_timer_query)")
             return false
         }
         GLES30.glGetQueryiv(GL_TIME_ELAPSED_EXT, GL_QUERY_COUNTER_BITS_EXT, value, 0)
         if (value[0] == 0) {
-            Log.i(LogTags.DEBUG, "FRONTTIME: unavailable (0 counter bits)")
+            DebugLog.info(LogTags.DEBUG, "FRONTTIME: unavailable (0 counter bits)")
             return false
         }
         return true

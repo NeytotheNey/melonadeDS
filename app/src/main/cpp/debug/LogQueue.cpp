@@ -11,6 +11,13 @@
 #include "LogRing.h"
 #include "MonotonicClock.h"
 
+namespace MelonLog
+{
+
+std::atomic_bool isInfoAsError = false;
+
+}
+
 namespace LogQueue
 {
 
@@ -170,6 +177,7 @@ static void countFullDrop()
 
 void write(int priority, const char* tag, const char* text)
 {
+    priority = MelonLog::linePriority(priority, tag);
     if (!isStarted.load(std::memory_order_acquire)) [[unlikely]]
     {
         __android_log_write(priority, tag, text);
@@ -183,6 +191,7 @@ void write(int priority, const char* tag, const char* text)
 
 void vprint(int priority, const char* tag, const char* format, va_list args)
 {
+    priority = MelonLog::linePriority(priority, tag);
     if (!isStarted.load(std::memory_order_acquire)) [[unlikely]]
     {
         __android_log_vprint(priority, tag, format, args);

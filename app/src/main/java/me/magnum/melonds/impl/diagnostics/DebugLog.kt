@@ -20,6 +20,25 @@ object DebugLog {
     var isEnabled = false
         private set
 
+    // Log.ERROR while debug.melonade.logaserror is on (see [info]), set at each game start
+    @Volatile
+    private var infoPriority = Log.INFO
+
+    /**
+     * Reads debug.melonade.logaserror for the game that's starting, after [DebugSwitches.setCurrent].
+     */
+    fun readLogAsError() {
+        infoPriority = if (DebugSwitches.readInt("logaserror", 0) == 1) Log.ERROR else Log.INFO
+    }
+
+    /**
+     * Log.i for the diagnostic lines under a melonade* [tag], or at ERROR priority with the same tag and text while debug.melonade.logaserror is
+     * on, for a logd that keeps only errors (the Retroid Pocket Duo's user build).
+     */
+    fun info(tag: String, message: String) {
+        Log.println(infoPriority, tag, message)
+    }
+
     /**
      * Turns the markers and the native side (core messages, CPU heartbeat) on or off.
      */
@@ -28,7 +47,7 @@ object DebugLog {
         MelonEmulator.setDebugLogEnabled(enabled)
         if (enabled) {
             synchronized(currentStates) {
-                currentStates.forEach { (key, value) -> Log.i(TAG, "$key: $value") }
+                currentStates.forEach { (key, value) -> info(TAG, "$key: $value") }
             }
         }
     }
@@ -38,7 +57,7 @@ object DebugLog {
      */
     inline fun event(message: () -> String) {
         if (isEnabled) {
-            Log.i(TAG, message())
+            info(TAG, message())
         }
     }
 
@@ -55,7 +74,7 @@ object DebugLog {
                 return false
             }
             if (isEnabled) {
-                Log.i(TAG, "$key: $value")
+                info(TAG, "$key: $value")
             }
             return true
         }
@@ -147,9 +166,9 @@ object DebugLog {
 
         lines.add("retroachievements_hardcore" to settingsRepository.isRetroAchievementsHardcoreEnabled())
 
-        Log.i(TAG, "--- $reason ---")
+        info(TAG, "--- $reason ---")
         lines.forEach { (key, value) ->
-            Log.i(TAG, "config $key=$value")
+            info(TAG, "config $key=$value")
         }
     }
 }

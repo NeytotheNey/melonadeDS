@@ -1,6 +1,5 @@
 package me.magnum.melonds.impl.diagnostics
 
-import android.util.Log
 import me.magnum.melonds.BuildConfig
 import java.util.Locale
 
@@ -36,7 +35,7 @@ internal object SvgTimingLog {
         }
 
         val loadKind = loadKind(lastWidth, lastHeight, width, height)
-        Log.i(LogTags.SVG, formatLine(source, backgroundName, loadKind, width, height, isSvgNanos, parseNanos, rasterNanos, uploadNanos))
+        DebugLog.info(LogTags.SVG, formatLine(source, backgroundName, loadKind, width, height, isSvgNanos, parseNanos, rasterNanos, uploadNanos))
     }
 
     /**

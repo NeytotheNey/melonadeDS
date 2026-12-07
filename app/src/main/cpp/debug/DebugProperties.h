@@ -138,6 +138,9 @@ namespace melonDS { class NDS; }
  *   jitdispatch    ARM64 JIT: a block's exit finds the next block in the lookup table and jumps to it in generated code instead of
  *                  returning to the Execute loop for it, falling back to the loop for IRQs, halts, idle loops, the frame's target or a
  *                  missing block. Same emulation either way. Read at game start (ARMJIT::SetJitDispatch, default 1 since 11-16)
+ *   logaserror     write debug and info lines under the melonade* tags (native, the core's and the Kotlin diagnostic lines) at ERROR
+ *                  priority, same tag and text, for a logd that keeps only errors (the Retroid Pocket Duo's user build). Read at game
+ *                  start, here and by DebugLog.kt (MelonLog::isInfoAsError, default 0)
  *
  * Others:
  *   shadowlog N    classic OpenGL: log SHADOWSTATS and SHADOWLOG lines for the first N frames (1 means 300)

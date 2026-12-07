@@ -557,6 +557,7 @@ class AndroidEmulatorManager(
             val debugSwitches = DebugSwitches.parse(settingsRepository.getDebugSwitches())
             MelonEmulator.setDebugSwitches(debugSwitches.toNativeString())
             DebugSwitches.setCurrent(debugSwitches)
+            DebugLog.readLogAsError()
             if (debugSwitches.switches.isNotEmpty() || debugSwitches.errors.isNotEmpty()) {
                 DebugLog.event {
                     "Debug switches setting: ${debugSwitches.describe().ifEmpty { "none" }}" +
