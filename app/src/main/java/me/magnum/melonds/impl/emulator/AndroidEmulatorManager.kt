@@ -268,6 +268,7 @@ class AndroidEmulatorManager(
             val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
 
             val configuration = getRomEmulatorConfiguration(rom)
+            applyDebugSwitches()
             DebugLog.logConfiguration("rom launch", rom, configuration, cheats.size, settingsRepository)
             setupEmulator(configuration)
 
@@ -328,6 +329,7 @@ class AndroidEmulatorManager(
         endSramSession()
         return withContext(Dispatchers.IO) {
             val configuration = getFirmwareEmulatorConfiguration(consoleType)
+            applyDebugSwitches()
             DebugLog.logConfiguration("firmware launch", null, configuration, null, settingsRepository)
             setupEmulator(configuration)
             val result = MelonEmulator.bootFirmware()
@@ -550,8 +552,9 @@ class AndroidEmulatorManager(
         return achievementsSharedFlow.asSharedFlow()
     }
 
-    private fun setupEmulator(emulatorConfiguration: EmulatorConfiguration) {
-        // Debug builds only: the Debug switches setting, applied when the game's core reads its debug.melonade.* switches
+    // Debug builds only: the Debug switches setting, applied when the game's core reads its debug.melonade.* switches. Called before the
+    // launch's configuration dump, so logaserror already covers it
+    private fun applyDebugSwitches() {
         if (BuildConfig.DEBUG) {
             val debugSwitches = DebugSwitches.parse(settingsRepository.getDebugSwitches())
             MelonEmulator.setDebugSwitches(debugSwitches.toNativeString())
@@ -564,6 +567,9 @@ class AndroidEmulatorManager(
                 }
             }
         }
+    }
+
+    private fun setupEmulator(emulatorConfiguration: EmulatorConfiguration) {
         MelonEmulator.setupEmulator(
             emulatorConfiguration = emulatorConfiguration,
             dsiCameraSource = cameraManager,

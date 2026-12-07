@@ -373,6 +373,11 @@ void setOverrides(const std::string& text);
 std::string describeActive();
 
 /**
+ * Reads logaserror into MelonLog::isLogAsError; MelonInstance calls it before it builds the console, so the lines from then on use it.
+ */
+void readLogAsError();
+
+/**
  * Applies every switch that targets the core to [nds] (its GPU and JIT, before the JIT compiles anything), logs a summary line and
  * returns the frontend switches.
  */

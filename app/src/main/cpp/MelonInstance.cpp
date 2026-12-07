@@ -119,6 +119,11 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     screenshotRenderer(std::move(screenshotRenderer)),
     rewindManager(configuration->rewindEnabled, configuration->rewindLengthSeconds, configuration->rewindCaptureSpacingSeconds, REWIND_BUFFER_SIZE, REWIND_SCREENSHOT_SIZE)
 {
+#ifdef MELONADE_DEBUG_TOOLS
+    // Before the console is built, so its lines already follow logaserror
+    DebugProperties::readLogAsError();
+#endif
+
     // Software renderer is always used during initialisation. Actual renderer will be set of first frame run
     currentRenderer = Renderer::Software;
     isRenderConfigurationDirty = true;

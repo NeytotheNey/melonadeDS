@@ -18,7 +18,8 @@
 namespace MelonLog
 {
 
-// debug.melonade.logaserror (DebugProperties::apply, debug builds): set from game start to the next game start, read by every log line
+// debug.melonade.logaserror (DebugProperties::readLogAsError, debug builds): written at each game start by the JNI thread that builds the
+// MelonInstance, read by every log line on any thread
 extern std::atomic_bool isLogAsError;
 
 /**

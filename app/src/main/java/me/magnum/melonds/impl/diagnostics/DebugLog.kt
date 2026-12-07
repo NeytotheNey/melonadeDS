@@ -32,7 +32,7 @@ object DebugLog {
     }
 
     /**
-     * Log.i for the diagnostic lines under a melonade* [tag], or at ERROR priority with the same tag and text while debug.melonade.logaserror is
+     * Log.i for the diagnostic lines under a melonade* [tag] (and the debug log recorder's stop marker), or at ERROR priority with the same tag and text while debug.melonade.logaserror is
      * on, for a logd that keeps only errors (the Retroid Pocket Duo's user build).
      */
     fun info(tag: String, message: String) {
@@ -43,8 +43,12 @@ object DebugLog {
      * Log.w for the lines under a melonade* [tag], at ERROR priority while debug.melonade.logaserror is on, as [info].
      */
     fun warn(tag: String, message: String, throwable: Throwable? = null) {
-        val text = if (throwable == null) message else message + "\n" + Log.getStackTraceString(throwable)
-        Log.println(if (isLogAsError) Log.ERROR else Log.WARN, tag, text)
+        when {
+            throwable == null && isLogAsError -> Log.e(tag, message)
+            throwable == null -> Log.w(tag, message)
+            isLogAsError -> Log.e(tag, message, throwable)
+            else -> Log.w(tag, message, throwable)
+        }
     }
 
     /**

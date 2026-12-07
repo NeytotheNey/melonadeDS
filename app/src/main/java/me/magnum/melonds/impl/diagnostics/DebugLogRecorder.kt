@@ -107,7 +107,8 @@ class DebugLogRecorder(
                 return
             }
 
-            Log.i(TAG, marker)
+            // At the priority the debug lines use, so a logd that keeps only errors (logaserror) still passes it
+            DebugLog.info(TAG, marker)
             scope.launch {
                 delay(STOP_TIMEOUT_MS)
                 synchronized(this@Session) {
