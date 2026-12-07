@@ -155,11 +155,8 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return max(d.r, max(d.g, d.b)) < DEBAND_THRESHOLD;\n" +
                 "}\n" +
                 "" +
-                "// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average. It\n" +
-                "// fetches one sample at a time and stops at the first that isn't close, so a ring that fails fetches less. The result is the same\n" +
-                "// as testing all 4 at once: max() returns one of its inputs, so the 12 channel distances are all below DEBAND_THRESHOLD exactly\n" +
-                "// when their max is, and each distance is the same abs(s - center); a passing ring sums the same 4 samples in the same order with\n" +
-                "// the same precision; a failing ring's average is never read (deband() keeps center, or the next ring writes average again)\n" +
+                "// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average. Stops\n" +
+                "// at the first sample that isn't close\n" +
                 "bool debandRing(vec2 p, vec3 center, vec2 offset, vec2 perpendicular, vec4 band, out vec3 average) {\n" +
                 "    vec3 s1 = sampleScreen(p + offset, band);\n" +
                 "    if (!debandClose(s1, center)) {\n" +
