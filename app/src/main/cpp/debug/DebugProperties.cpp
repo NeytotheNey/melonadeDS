@@ -176,7 +176,7 @@ Overrides apply(NDS& nds)
 
     // first, so the lines below already go out at ERROR
     bool logAsError = readBool("logaserror") == 1;
-    MelonLog::isInfoAsError.store(logAsError, std::memory_order_relaxed);
+    MelonLog::isLogAsError.store(logAsError, std::memory_order_relaxed);
 
     // on by default (the core default too since 11-16). only an accelerated renderer holds capture
     // lines or clears the plane, so this is GL and compute

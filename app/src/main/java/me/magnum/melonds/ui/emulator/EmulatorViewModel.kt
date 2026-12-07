@@ -1,7 +1,6 @@
 package me.magnum.melonds.ui.emulator
 
 import android.net.Uri
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -788,7 +787,7 @@ class EmulatorViewModel @Inject constructor(
         return try {
             saveStatesRepository.getRomSaveStateUri(rom, slot)
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not get the file of save state slot ${slot.slot}", e)
+            DebugLog.warn(DebugLog.TAG, "Could not get the file of save state slot ${slot.slot}", e)
             null
         }
     }

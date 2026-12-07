@@ -2,7 +2,6 @@ package me.magnum.melonds.impl.emulator
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -276,7 +275,7 @@ class AndroidEmulatorManager(
             val sram = try {
                 sramProvider.getSramForRom(rom)
             } catch (exception: RomFolderUnreadableException) {
-                Log.w(DebugLog.TAG, "Not starting the game", exception)
+                DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
                 return@withContext RomLaunchResult.LaunchFailedRomFolderUnreadable
             } catch (exception: SramLoadException) {
                 return@withContext RomLaunchResult.LaunchFailedSramProblem(exception)
@@ -507,10 +506,10 @@ class AndroidEmulatorManager(
                 return
             }
             if (saveBackupManager.backUpSave(session.location) == SaveBackupManager.BackupResult.Failed) {
-                Log.w(DebugLog.TAG, "Could not back up the save $moment")
+                DebugLog.warn(DebugLog.TAG, "Could not back up the save $moment")
             }
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not back up the save $moment", e)
+            DebugLog.warn(DebugLog.TAG, "Could not back up the save $moment", e)
         }
     }
 

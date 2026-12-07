@@ -14,7 +14,7 @@
 namespace MelonLog
 {
 
-std::atomic_bool isInfoAsError = false;
+std::atomic_bool isLogAsError = false;
 
 }
 
@@ -81,7 +81,7 @@ static void reportLocked()
     // Straight to logcat, since the queue may still be full
     uint32_t dropped = fullDrops.exchange(0, std::memory_order_relaxed);
     if (dropped > 0)
-        __android_log_print(ANDROID_LOG_WARN, LOG_TAG, "(%u log lines dropped, the log queue was full)", dropped);
+        __android_log_print(MelonLog::linePriority(ANDROID_LOG_WARN, LOG_TAG), LOG_TAG, "(%u log lines dropped, the log queue was full)", dropped);
     if (countReporter != nullptr)
     {
         countReporter();

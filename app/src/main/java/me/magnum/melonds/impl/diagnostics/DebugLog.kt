@@ -20,15 +20,15 @@ object DebugLog {
     var isEnabled = false
         private set
 
-    // Log.ERROR while debug.melonade.logaserror is on (see [info]), set at each game start
+    // debug.melonade.logaserror (see [info]), set at each game start
     @Volatile
-    private var infoPriority = Log.INFO
+    private var isLogAsError = false
 
     /**
      * Reads debug.melonade.logaserror for the game that's starting, after [DebugSwitches.setCurrent].
      */
     fun readLogAsError() {
-        infoPriority = if (DebugSwitches.readInt("logaserror", 0) == 1) Log.ERROR else Log.INFO
+        isLogAsError = DebugSwitches.readInt("logaserror", 0) == 1
     }
 
     /**
@@ -36,7 +36,15 @@ object DebugLog {
      * on, for a logd that keeps only errors (the Retroid Pocket Duo's user build).
      */
     fun info(tag: String, message: String) {
-        Log.println(infoPriority, tag, message)
+        Log.println(if (isLogAsError) Log.ERROR else Log.INFO, tag, message)
+    }
+
+    /**
+     * Log.w for the lines under a melonade* [tag], at ERROR priority while debug.melonade.logaserror is on, as [info].
+     */
+    fun warn(tag: String, message: String, throwable: Throwable? = null) {
+        val text = if (throwable == null) message else message + "\n" + Log.getStackTraceString(throwable)
+        Log.println(if (isLogAsError) Log.ERROR else Log.WARN, tag, text)
     }
 
     /**
