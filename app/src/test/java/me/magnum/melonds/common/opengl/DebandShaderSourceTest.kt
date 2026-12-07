@@ -128,7 +128,7 @@ class DebandShaderSourceTest {
         val declarations = declaredNames(code).toMap()
         // topScreenEnd and bottomScreenStart are macros for frameLayout's parts, so it's frameLayout that has to come first
         for (name in listOf("tex", "texSize", "topScreenWidth", "frameLayout", "screenColumns", "screenBand", "sampleScreen",
-                "hash12", "debandRing", "deband", "DEBAND_THRESHOLD", "DEBAND_RANGE", "DEBAND_GRAIN")) {
+                "hash12", "debandClose", "debandRing", "deband", "DEBAND_THRESHOLD", "DEBAND_RANGE", "DEBAND_GRAIN")) {
             val declaredAt = declarations[name]
             if (declaredAt == null) {
                 fail("$label doesn't declare $name")

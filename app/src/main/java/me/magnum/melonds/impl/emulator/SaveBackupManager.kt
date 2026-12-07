@@ -3,7 +3,6 @@ package me.magnum.melonds.impl.emulator
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.rom.Rom
@@ -116,7 +115,7 @@ class SaveBackupManager(
             val children = listBackupFolder(target.directoryUri, folder, create = false) ?: return ListResult.Failed
             ListResult.Found(toBackups(target.sramFileName, children))
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not list the save backups", e)
+            DebugLog.warn(DebugLog.TAG, "Could not list the save backups", e)
             cachedFolder = null
             ListResult.Failed
         }
@@ -137,7 +136,7 @@ class SaveBackupManager(
                 val reportedLength = getReportedLength(backup.uri)
                 val data = readFully(backup.uri)
                 if (data == null || SaveBackupNames.checkRead(data, reportedLength) { true } != SaveBackupNames.ReadCheck.USABLE) {
-                    Log.w(DebugLog.TAG, "Not restoring the save backup: read ${data?.size ?: "no"} of $reportedLength bytes")
+                    DebugLog.warn(DebugLog.TAG, "Not restoring the save backup: read ${data?.size ?: "no"} of $reportedLength bytes")
                     return RestoreResult.FAILED
                 }
 
@@ -161,7 +160,7 @@ class SaveBackupManager(
                     RestoreResult.FAILED
                 }
             } catch (e: Exception) {
-                Log.w(DebugLog.TAG, "Could not restore the save backup", e)
+                DebugLog.warn(DebugLog.TAG, "Could not restore the save backup", e)
                 RestoreResult.FAILED
             }
         }
@@ -181,7 +180,7 @@ class SaveBackupManager(
             when (SaveBackupNames.checkRead(readData, reportedLength) { fileExists(sramUri) }) {
                 SaveBackupNames.ReadCheck.NOTHING_TO_BACK_UP -> return BackupResult.NothingToBackUp
                 SaveBackupNames.ReadCheck.UNUSABLE -> {
-                    Log.w(DebugLog.TAG, "Not backing up the save: read ${readData?.size ?: "no"} of $reportedLength bytes")
+                    DebugLog.warn(DebugLog.TAG, "Not backing up the save: read ${readData?.size ?: "no"} of $reportedLength bytes")
                     return BackupResult.Failed
                 }
                 SaveBackupNames.ReadCheck.USABLE -> Unit
@@ -210,7 +209,7 @@ class SaveBackupManager(
             val backupFile = when (created) {
                 is ExactNameFileCreation.Result.Created -> created.file
                 is ExactNameFileCreation.Result.Renamed -> {
-                    Log.w(DebugLog.TAG, "The save backup was named ${created.createdName} instead of $backupName")
+                    DebugLog.warn(DebugLog.TAG, "The save backup was named ${created.createdName} instead of $backupName")
                     return BackupResult.Failed
                 }
                 ExactNameFileCreation.Result.Failed -> {
@@ -231,7 +230,7 @@ class SaveBackupManager(
             DebugLog.event { "Save backed up to $backupName (${data.size} bytes)" }
             BackupResult.Created
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not back up the save", e)
+            DebugLog.warn(DebugLog.TAG, "Could not back up the save", e)
             // The cached folder may be what failed, so the next backup looks it up again
             cachedFolder = null
             BackupResult.Failed
@@ -248,7 +247,7 @@ class SaveBackupManager(
                 false
             }
             if (!deleted) {
-                Log.w(DebugLog.TAG, "Could not delete the old save backup ${it.fileName}")
+                DebugLog.warn(DebugLog.TAG, "Could not delete the old save backup ${it.fileName}")
             }
         }
     }
@@ -270,7 +269,7 @@ class SaveBackupManager(
         val existing = rootChildren.firstOrNull { it.name == SaveBackupNames.FOLDER_NAME }
         val folder = if (existing != null) {
             if (!existing.isDirectory) {
-                Log.w(DebugLog.TAG, "${SaveBackupNames.FOLDER_NAME} in the save folder is a file, not a folder")
+                DebugLog.warn(DebugLog.TAG, "${SaveBackupNames.FOLDER_NAME} in the save folder is a file, not a folder")
                 return null
             }
             toFolderDocument(existing.uri) ?: return null
@@ -282,7 +281,7 @@ class SaveBackupManager(
             when (created) {
                 is ExactNameFileCreation.Result.Created -> created.file
                 is ExactNameFileCreation.Result.Renamed -> {
-                    Log.w(DebugLog.TAG, "The save backup folder was named ${created.createdName} instead of ${SaveBackupNames.FOLDER_NAME}")
+                    DebugLog.warn(DebugLog.TAG, "The save backup folder was named ${created.createdName} instead of ${SaveBackupNames.FOLDER_NAME}")
                     return null
                 }
                 ExactNameFileCreation.Result.Failed -> rootDocument.findFile(SaveBackupNames.FOLDER_NAME)?.takeIf { it.isDirectory } ?: return null
@@ -336,7 +335,7 @@ class SaveBackupManager(
         val query = try {
             context.contentResolver.query(childrenUri, projection, null, null, null)
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not list $folderUri", e)
+            DebugLog.warn(DebugLog.TAG, "Could not list $folderUri", e)
             null
         }
         return query?.use { cursor ->
@@ -382,7 +381,7 @@ class SaveBackupManager(
         return try {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not read $uri", e)
+            DebugLog.warn(DebugLog.TAG, "Could not read $uri", e)
             null
         }
     }
@@ -394,7 +393,7 @@ class SaveBackupManager(
         return try {
             context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(data) } != null
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not write $uri", e)
+            DebugLog.warn(DebugLog.TAG, "Could not write $uri", e)
             false
         }
     }

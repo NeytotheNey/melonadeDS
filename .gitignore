@@ -25,3 +25,4 @@ BUILD-NOTES.md
 # Plans in docs/ stay local too
 /docs/plan-*.md
 /docs/HD2D-Plan.md
+/docs/bench.csv

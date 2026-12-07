@@ -11,6 +11,13 @@
 #include "LogRing.h"
 #include "MonotonicClock.h"
 
+namespace MelonLog
+{
+
+std::atomic_bool isLogAsError = false;
+
+}
+
 namespace LogQueue
 {
 
@@ -74,7 +81,7 @@ static void reportLocked()
     // Straight to logcat, since the queue may still be full
     uint32_t dropped = fullDrops.exchange(0, std::memory_order_relaxed);
     if (dropped > 0)
-        __android_log_print(ANDROID_LOG_WARN, LOG_TAG, "(%u log lines dropped, the log queue was full)", dropped);
+        __android_log_print(MelonLog::linePriority(ANDROID_LOG_WARN, LOG_TAG), LOG_TAG, "(%u log lines dropped, the log queue was full)", dropped);
     if (countReporter != nullptr)
     {
         countReporter();
@@ -170,6 +177,7 @@ static void countFullDrop()
 
 void write(int priority, const char* tag, const char* text)
 {
+    priority = MelonLog::linePriority(priority, tag);
     if (!isStarted.load(std::memory_order_acquire)) [[unlikely]]
     {
         __android_log_write(priority, tag, text);
@@ -183,6 +191,7 @@ void write(int priority, const char* tag, const char* text)
 
 void vprint(int priority, const char* tag, const char* format, va_list args)
 {
+    priority = MelonLog::linePriority(priority, tag);
     if (!isStarted.load(std::memory_order_acquire)) [[unlikely]]
     {
         __android_log_vprint(priority, tag, format, args);

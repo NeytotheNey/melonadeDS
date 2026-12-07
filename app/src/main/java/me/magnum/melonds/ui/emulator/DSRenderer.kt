@@ -4,9 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.opengl.EGL14
+import android.opengl.EGLContext
 import android.opengl.GLES30
 import android.opengl.GLUtils
-import android.util.Log
 import me.magnum.melonds.common.opengl.Shader
 import me.magnum.melonds.common.opengl.ShaderFactory
 import me.magnum.melonds.common.opengl.ShaderProgramSource
@@ -32,6 +33,7 @@ import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.impl.diagnostics.SvgTimingLog
@@ -43,6 +45,7 @@ import me.magnum.melonds.utils.SvgBackground
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
+import java.util.Locale
 import java.nio.FloatBuffer
 import kotlin.math.roundToInt
 
@@ -111,9 +114,12 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     // Surface pixels the screen quads cover (their draw rects inside the surface, summed), for shouldFoldDeband; GL thread only
     private var screensDrawnPixels = 0L
     // debug.melonade.debandfold (default 1: deband in the screen shader where shouldFoldDeband allows it; 0 = the pre-pass), read again for each game
-    // (DebugSwitches.generation), and whether the last valid frame folded it in, for the DEBANDFOLD log line; GL thread only
+    // (DebugSwitches.generation) with gltimers, and whether the last valid frame folded it in, for the DEBANDFOLD log line; GL thread only
     private var isDebandFoldOn = false
-    private var debandFoldGeneration = -1
+    // debug.melonade.gltimers (any non-zero value): the FRONTTIME line, see FrontTimer; GL thread only
+    private var isFrontTimeOn = false
+    private val frontTimer = FrontTimer()
+    private var switchesGeneration = -1
     private var wasDebandFolded = false
     private var screenQuadScreens = SCREENS_NONE
     // Reused for every quad rebuild, which happens every frame while the camera's window moves; GL thread only
@@ -314,6 +320,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         // Rebuilt on the next frame, since mustRebuildScreenFilter is set whenever the GL objects are created again
         screenFilter?.delete()
         screenFilter = null
+        frontTimer.free()
     }
 
     override fun release() {
@@ -359,7 +366,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         val outputScaleNeed = maxOf(topScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0, bottomScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0)
         screensDrawnPixels = (topScreen?.let { visibleArea(it.drawRect) } ?: 0L) + (bottomScreen?.let { visibleArea(it.drawRect) } ?: 0L)
         if (outputScaleNeed != screensOutputScaleNeed) {
-            Log.i(LogTags.DEBUG, "OUTCAP: surface ${width.toInt()}x${height.toInt()} need $outputScaleNeed (was $screensOutputScaleNeed): " +
+            DebugLog.info(LogTags.DEBUG, "OUTCAP: surface ${width.toInt()}x${height.toInt()} need $outputScaleNeed (was $screensOutputScaleNeed): " +
                 "top ${topScreen?.let { "${it.nativeRect.width}x${it.nativeRect.height} draw ${it.drawRect.width}x${it.drawRect.height}" } ?: "none"}, " +
                 "bottom ${bottomScreen?.let { "${it.nativeRect.width}x${it.nativeRect.height} draw ${it.drawRect.width}x${it.drawRect.height}" } ?: "none"}, " +
                 "drawn $screensDrawnPixels px, frame width $frameTopScreenWidth guard $frameTopScreenGuard")
@@ -645,9 +652,10 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
         // debug.melonade.debandfold: deband inside the screen shader, once per drawn pixel, instead of the pre-pass over every frame texel, when
         // shouldFoldDeband allows it for this frame and layout; the pre-pass otherwise, or if the deband screen shader doesn't build
-        if (debandFoldGeneration != DebugSwitches.generation) {
-            debandFoldGeneration = DebugSwitches.generation
+        if (switchesGeneration != DebugSwitches.generation) {
+            switchesGeneration = DebugSwitches.generation
             isDebandFoldOn = DebugSwitches.readInt("debandfold", 1) != 0
+            isFrontTimeOn = DebugSwitches.readInt("gltimers", 0) != 0
         }
         val frameTexels = presentFrameWrapper.textureWidth.toLong() * presentFrameWrapper.textureHeight
         // Only a Lua effect that adds passes (a tilt-shift, bloom, vignette, depth of field, shading or sun shadows, see
@@ -664,10 +672,11 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
         if (presentFrameWrapper.isValidFrame && (debandScreenShader != null) != wasDebandFolded) {
             wasDebandFolded = debandScreenShader != null
-            Log.i(LogTags.DEBUG, "DEBANDFOLD: ${if (wasDebandFolded) "screen shader" else "pre-pass or none"} (switch ${if (isDebandFoldOn) 1 else 0}, " +
+            DebugLog.info(LogTags.DEBUG, "DEBANDFOLD: ${if (wasDebandFolded) "screen shader" else "pre-pass or none"} (switch ${if (isDebandFoldOn) 1 else 0}, " +
                 "filter ${filter?.canFoldDeband == true}, Lua effect $isLuaEffectActive, drawn $screensDrawnPixels px, frame $frameTexels texels)")
         }
 
+        val isTiming = isFrontTimeOn && frontTimer.begin(presentFrameWrapper, width.toInt(), height.toInt())
         // Pre-passes must run before anything is drawn to the surface; also called for invalid frames to clear the cache
         val screenTexture = if (halvesAt1xShader == null) {
             filter?.renderPrePasses(presentFrameWrapper, isBottomScreenWideInQuads, currentTiltShift, currentBloom, currentDepthOfField,
@@ -675,9 +684,15 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         } else {
             null
         }
+        if (isTiming) {
+            frontTimer.startScreenDraw()
+        }
 
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         if (!presentFrameWrapper.isValidFrame) {
+            if (isTiming) {
+                frontTimer.end()
+            }
             return
         }
 
@@ -731,6 +746,9 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
             GLES30.glBindVertexArray(0)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        }
+        if (isTiming) {
+            frontTimer.end()
         }
     }
 
@@ -1121,5 +1139,176 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
                 }
             }
         }
+    }
+}
+
+/**
+ * debug.melonade.gltimers on the frontend: the GPU time of one surface's pre-passes and screen draw (GL_EXT_disjoint_timer_query), logged
+ * once a second as a FRONTTIME line. A ring of SLOTS query pairs is read only once its results are in, so the GL thread never waits; a slot
+ * still busy when its turn comes again loses its sample. GL thread only.
+ */
+private class FrontTimer {
+    // Whether the extension and its counter bits were checked in the current context, and the answer
+    private var isChecked = false
+    private var isUsable = false
+    // The context the queries were made in; they're gone with it
+    private var queryContext: EGLContext? = null
+    private var hasQueries = false
+    // Slot n's pre-pass query is at 2n, its screen draw query at 2n + 1
+    private val queries = IntArray(SLOTS * 2)
+    private val isPending = BooleanArray(SLOTS)
+    // disjointEvents when each slot was started
+    private val slotDisjointEvents = IntArray(SLOTS)
+    private var slot = 0
+    private val value = IntArray(1)
+    private var lastFrameSequence = 0L
+    private var windowStartNs = 0L
+    private var draws = 0
+    private var newFrames = 0
+    private var samples = 0
+    private var busy = 0
+    private var disjoint = 0
+    private var bad = 0
+    private var preSumNs = 0L
+    private var preMaxNs = 0L
+    private var drawSumNs = 0L
+    private var drawMaxNs = 0L
+
+    /** Deletes the queries, or forgets them if their context is gone; called wherever the renderer frees its GL objects. */
+    fun free() {
+        if (hasQueries && EGL14.eglGetCurrentContext() == queryContext) {
+            GLES30.glDeleteQueries(queries.size, queries, 0)
+        }
+        hasQueries = false
+        isPending.fill(false)
+        isChecked = false
+    }
+
+    /** Collects the slot's last sample, logs once a second and starts timing the pre-passes; false (and nothing done) if it can't time. */
+    fun begin(frame: PresentFrameWrapper, surfaceWidth: Int, surfaceHeight: Int): Boolean {
+        if (!isChecked) {
+            isChecked = true
+            isUsable = checkTimerQuery()
+        }
+        if (!isUsable) {
+            return false
+        }
+        if (!hasQueries) {
+            GLES30.glGenQueries(queries.size, queries, 0)
+            queryContext = EGL14.eglGetCurrentContext()
+            hasQueries = true
+        }
+
+        val now = System.nanoTime()
+        val elapsedNs = now - windowStartNs
+        val isStale = windowStartNs == 0L || elapsedNs >= 2 * NS_PER_SECOND
+        if (!isStale && elapsedNs >= NS_PER_SECOND) {
+            DebugLog.info(LogTags.DEBUG, String.format(Locale.US, "FRONTTIME: surface %dx%d draws/s %.1f new/s %.1f samples %d pre_us %d pre_max_us %d " +
+                "draw_us %d draw_max_us %d busy %d disjoint %d bad %d", surfaceWidth, surfaceHeight, draws * 1e9 / elapsedNs,
+                newFrames * 1e9 / elapsedNs, samples, preSumNs / 1000 / maxOf(samples, 1), preMaxNs / 1000,
+                drawSumNs / 1000 / maxOf(samples, 1), drawMaxNs / 1000, busy, disjoint, bad))
+        }
+        // A window over two seconds is stale (the switch was off, a new game, or nothing drew): it and the slots started in it are dropped
+        if (isStale) {
+            isPending.fill(false)
+        }
+        if (isStale || elapsedNs >= NS_PER_SECOND) {
+            windowStartNs = now
+            draws = 0
+            newFrames = 0
+            samples = 0
+            busy = 0
+            disjoint = 0
+            bad = 0
+            preSumNs = 0L
+            preMaxNs = 0L
+            drawSumNs = 0L
+            drawMaxNs = 0L
+        }
+
+        collect()
+        draws++
+        if (frame.isValidFrame && frame.frameSequence != 0L && frame.frameSequence != lastFrameSequence) {
+            newFrames++
+            lastFrameSequence = frame.frameSequence
+        }
+        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[2 * slot])
+        return true
+    }
+
+    fun startScreenDraw() {
+        GLES30.glEndQuery(GL_TIME_ELAPSED_EXT)
+        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[2 * slot + 1])
+    }
+
+    fun end() {
+        GLES30.glEndQuery(GL_TIME_ELAPSED_EXT)
+        isPending[slot] = true
+        slot = (slot + 1) % SLOTS
+    }
+
+    // The extension, and a timer with bits, so a driver that lists it without a counter logs once and stays off
+    private fun checkTimerQuery(): Boolean {
+        if (GLES30.glGetString(GLES30.GL_EXTENSIONS)?.contains("GL_EXT_disjoint_timer_query") != true) {
+            DebugLog.info(LogTags.DEBUG, "FRONTTIME: unavailable (no GL_EXT_disjoint_timer_query)")
+            return false
+        }
+        GLES30.glGetQueryiv(GL_TIME_ELAPSED_EXT, GL_QUERY_COUNTER_BITS_EXT, value, 0)
+        if (value[0] == 0) {
+            DebugLog.info(LogTags.DEBUG, "FRONTTIME: unavailable (0 counter bits)")
+            return false
+        }
+        return true
+    }
+
+    // Reads the current slot's last sample. The spec's order: results available first, then the disjoint flag, which covers everything up
+    // to the read
+    private fun collect() {
+        val wasPending = isPending[slot]
+        val isReady = wasPending && isAvailable(queries[2 * slot]) && isAvailable(queries[2 * slot + 1])
+        GLES30.glGetIntegerv(GL_GPU_DISJOINT_EXT, value, 0)
+        if (value[0] != 0) {
+            disjointEvents++
+        }
+        if (wasPending && !isReady) {
+            busy++
+        } else if (isReady && disjointEvents != slotDisjointEvents[slot]) {
+            disjoint++
+        } else if (isReady) {
+            val preNs = result(queries[2 * slot])
+            val drawNs = result(queries[2 * slot + 1])
+            // As the core's GLTIME: a range over a second is a bad read (a negative time read as unsigned), not a real draw
+            if (preNs > NS_PER_SECOND || drawNs > NS_PER_SECOND) {
+                bad++
+            } else {
+                samples++
+                preSumNs += preNs
+                preMaxNs = maxOf(preMaxNs, preNs)
+                drawSumNs += drawNs
+                drawMaxNs = maxOf(drawMaxNs, drawNs)
+            }
+        }
+        slotDisjointEvents[slot] = disjointEvents
+    }
+
+    private fun isAvailable(query: Int): Boolean {
+        GLES30.glGetQueryObjectuiv(query, GLES30.GL_QUERY_RESULT_AVAILABLE, value, 0)
+        return value[0] != 0
+    }
+
+    // GLES30 has only the 32-bit read (no glGetQueryObjectui64vEXT binding), which holds up to 4.29 s, far beyond one draw's range
+    private fun result(query: Int): Long {
+        GLES30.glGetQueryObjectuiv(query, GLES30.GL_QUERY_RESULT, value, 0)
+        return value[0].toLong() and 0xFFFFFFFFL
+    }
+
+    private companion object {
+        const val SLOTS = 3
+        const val NS_PER_SECOND = 1_000_000_000L
+        const val GL_QUERY_COUNTER_BITS_EXT = 0x8864
+        const val GL_TIME_ELAPSED_EXT = 0x88BF
+        const val GL_GPU_DISJOINT_EXT = 0x8FBB
+        // Shared by both surfaces' timers, since they draw in one context and reading the disjoint flag clears it; GL thread only
+        var disjointEvents = 0
     }
 }

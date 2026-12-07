@@ -48,15 +48,32 @@ float hash12(vec2 p) {
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
 }
-// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average
+// Whether every channel of s is within DEBAND_THRESHOLD of center
+bool debandClose(vec3 s, vec3 center) {
+    vec3 d = abs(s - center);
+    return max(d.r, max(d.g, d.b)) < DEBAND_THRESHOLD;
+}
+// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average. Stops
+// at the first sample that isn't close
 bool debandRing(vec2 p, vec3 center, vec2 offset, vec2 perpendicular, vec4 band, out vec3 average) {
     vec3 s1 = sampleScreen(p + offset, band);
+    if (!debandClose(s1, center)) {
+        return false;
+    }
     vec3 s2 = sampleScreen(p - offset, band);
+    if (!debandClose(s2, center)) {
+        return false;
+    }
     vec3 s3 = sampleScreen(p + perpendicular, band);
+    if (!debandClose(s3, center)) {
+        return false;
+    }
     vec3 s4 = sampleScreen(p - perpendicular, band);
-    vec3 d = max(max(abs(s1 - center), abs(s2 - center)), max(abs(s3 - center), abs(s4 - center)));
+    if (!debandClose(s4, center)) {
+        return false;
+    }
     average = (s1 + s2 + s3 + s4) * 0.25;
-    return max(d.r, max(d.g, d.b)) < DEBAND_THRESHOLD;
+    return true;
 }
 // center (RGB, as sampleScreen() reads it) debanded with the rings around p, clamped to 0-1
 vec3 deband(vec2 p, vec3 center, vec4 band) {

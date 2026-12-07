@@ -1,7 +1,7 @@
 package me.magnum.melonds.impl
 
 import android.content.Context
-import android.util.Log
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -36,13 +36,13 @@ class LuaScriptDataStore(private val context: Context) {
             return try {
                 // Native never makes a blob this large, so a larger file is left for native to replace
                 if (file.length() > MAX_DATA_SIZE) {
-                    Log.w(LUA_LOG_TAG, "Saved data of $scriptName is too large, so it's not used")
+                    DebugLog.warn(LUA_LOG_TAG, "Saved data of $scriptName is too large, so it's not used")
                     null
                 } else {
                     file.readBytes()
                 }
             } catch (e: IOException) {
-                Log.w(LUA_LOG_TAG, "Could not read the saved data of $scriptName", e)
+                DebugLog.warn(LUA_LOG_TAG, "Could not read the saved data of $scriptName", e)
                 null
             }
         }
@@ -70,7 +70,7 @@ class LuaScriptDataStore(private val context: Context) {
                 }
                 tempFile = null
             } catch (e: IOException) {
-                Log.w(LUA_LOG_TAG, "Could not save the data of $scriptName", e)
+                DebugLog.warn(LUA_LOG_TAG, "Could not save the data of $scriptName", e)
             } finally {
                 tempFile?.delete()
             }
@@ -92,7 +92,7 @@ class LuaScriptDataStore(private val context: Context) {
     fun delete(gameKey: String, scriptName: String) {
         synchronized(lock) {
             if (gameKey == sessionGameKey) {
-                Log.w(LUA_LOG_TAG, "Not deleting the saved data of $scriptName while its game is running")
+                DebugLog.warn(LUA_LOG_TAG, "Not deleting the saved data of $scriptName while its game is running")
                 return
             }
             getFile(gameKey, scriptName)?.delete()

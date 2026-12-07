@@ -2,7 +2,6 @@ package me.magnum.melonds.impl.emulator
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -269,6 +268,7 @@ class AndroidEmulatorManager(
             val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
 
             val configuration = getRomEmulatorConfiguration(rom)
+            applyDebugSwitches()
             DebugLog.logConfiguration("rom launch", rom, configuration, cheats.size, settingsRepository)
             setupEmulator(configuration)
 
@@ -276,7 +276,7 @@ class AndroidEmulatorManager(
             val sram = try {
                 sramProvider.getSramForRom(rom)
             } catch (exception: RomFolderUnreadableException) {
-                Log.w(DebugLog.TAG, "Not starting the game", exception)
+                DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
                 return@withContext RomLaunchResult.LaunchFailedRomFolderUnreadable
             } catch (exception: SramLoadException) {
                 return@withContext RomLaunchResult.LaunchFailedSramProblem(exception)
@@ -329,6 +329,7 @@ class AndroidEmulatorManager(
         endSramSession()
         return withContext(Dispatchers.IO) {
             val configuration = getFirmwareEmulatorConfiguration(consoleType)
+            applyDebugSwitches()
             DebugLog.logConfiguration("firmware launch", null, configuration, null, settingsRepository)
             setupEmulator(configuration)
             val result = MelonEmulator.bootFirmware()
@@ -507,10 +508,10 @@ class AndroidEmulatorManager(
                 return
             }
             if (saveBackupManager.backUpSave(session.location) == SaveBackupManager.BackupResult.Failed) {
-                Log.w(DebugLog.TAG, "Could not back up the save $moment")
+                DebugLog.warn(DebugLog.TAG, "Could not back up the save $moment")
             }
         } catch (e: Exception) {
-            Log.w(DebugLog.TAG, "Could not back up the save $moment", e)
+            DebugLog.warn(DebugLog.TAG, "Could not back up the save $moment", e)
         }
     }
 
@@ -551,12 +552,14 @@ class AndroidEmulatorManager(
         return achievementsSharedFlow.asSharedFlow()
     }
 
-    private fun setupEmulator(emulatorConfiguration: EmulatorConfiguration) {
-        // Debug builds only: the Debug switches setting, applied when the game's core reads its debug.melonade.* switches
+    // Debug builds only: the Debug switches setting, applied when the game's core reads its debug.melonade.* switches. Called before the
+    // launch's configuration dump, so logaserror already covers it
+    private fun applyDebugSwitches() {
         if (BuildConfig.DEBUG) {
             val debugSwitches = DebugSwitches.parse(settingsRepository.getDebugSwitches())
             MelonEmulator.setDebugSwitches(debugSwitches.toNativeString())
             DebugSwitches.setCurrent(debugSwitches)
+            DebugLog.readLogAsError()
             if (debugSwitches.switches.isNotEmpty() || debugSwitches.errors.isNotEmpty()) {
                 DebugLog.event {
                     "Debug switches setting: ${debugSwitches.describe().ifEmpty { "none" }}" +
@@ -564,6 +567,9 @@ class AndroidEmulatorManager(
                 }
             }
         }
+    }
+
+    private fun setupEmulator(emulatorConfiguration: EmulatorConfiguration) {
         MelonEmulator.setupEmulator(
             emulatorConfiguration = emulatorConfiguration,
             dsiCameraSource = cameraManager,

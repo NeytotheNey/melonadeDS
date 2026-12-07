@@ -3,11 +3,11 @@ package me.magnum.melonds.ui.emulator.render
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Message
-import android.util.Log
 import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DisplayPerformanceCapture
 import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.ui.emulator.EmulatorSurfaceView
@@ -218,7 +218,7 @@ class FrameRenderCoordinator {
                 // Deband lets the cap take a scale that doesn't divide the internal one (GPU::OutputCapDeband); every surface shows the same
                 // frame, so any one debanding counts
                 if (outputDeband != lastOutputDeband) {
-                    Log.i(LogTags.DEBUG, "OUTCAP: frontend sends deband $outputDeband (was $lastOutputDeband)")
+                    DebugLog.info(LogTags.DEBUG, "OUTCAP: frontend sends deband $outputDeband (was $lastOutputDeband)")
                     lastOutputDeband = outputDeband
                     MelonEmulator.setOutputDeband(outputDeband)
                 }
@@ -260,7 +260,7 @@ class FrameRenderCoordinator {
             }
 
             loggedSurfaceOutputScaleNeeds = surfaceOutputScaleNeeds.copyOf(count)
-            Log.i(LogTags.DEBUG, "OUTCAP: frontend sends need $sent, max over $count surfaces: ${loggedSurfaceOutputScaleNeeds.joinToString()}")
+            DebugLog.info(LogTags.DEBUG, "OUTCAP: frontend sends need $sent, max over $count surfaces: ${loggedSurfaceOutputScaleNeeds.joinToString()}")
         }
 
         override fun onLooperPrepared() {

@@ -20,6 +20,37 @@ object DebugLog {
     var isEnabled = false
         private set
 
+    // debug.melonade.logaserror (see [info]), set at each game start
+    @Volatile
+    private var isLogAsError = false
+
+    /**
+     * Reads debug.melonade.logaserror for the game that's starting, after [DebugSwitches.setCurrent].
+     */
+    fun readLogAsError() {
+        isLogAsError = DebugSwitches.readInt("logaserror", 0) == 1
+    }
+
+    /**
+     * Log.i for the diagnostic lines under a melonade* [tag] (and the debug log recorder's stop marker), or at ERROR priority with the same tag and text while debug.melonade.logaserror is
+     * on, for a logd that keeps only errors (the Retroid Pocket Duo's user build).
+     */
+    fun info(tag: String, message: String) {
+        Log.println(if (isLogAsError) Log.ERROR else Log.INFO, tag, message)
+    }
+
+    /**
+     * Log.w for the lines under a melonade* [tag], at ERROR priority while debug.melonade.logaserror is on, as [info].
+     */
+    fun warn(tag: String, message: String, throwable: Throwable? = null) {
+        when {
+            throwable == null && isLogAsError -> Log.e(tag, message)
+            throwable == null -> Log.w(tag, message)
+            isLogAsError -> Log.e(tag, message, throwable)
+            else -> Log.w(tag, message, throwable)
+        }
+    }
+
     /**
      * Turns the markers and the native side (core messages, CPU heartbeat) on or off.
      */
@@ -28,7 +59,7 @@ object DebugLog {
         MelonEmulator.setDebugLogEnabled(enabled)
         if (enabled) {
             synchronized(currentStates) {
-                currentStates.forEach { (key, value) -> Log.i(TAG, "$key: $value") }
+                currentStates.forEach { (key, value) -> info(TAG, "$key: $value") }
             }
         }
     }
@@ -38,7 +69,7 @@ object DebugLog {
      */
     inline fun event(message: () -> String) {
         if (isEnabled) {
-            Log.i(TAG, message())
+            info(TAG, message())
         }
     }
 
@@ -55,7 +86,7 @@ object DebugLog {
                 return false
             }
             if (isEnabled) {
-                Log.i(TAG, "$key: $value")
+                info(TAG, "$key: $value")
             }
             return true
         }
@@ -147,9 +178,9 @@ object DebugLog {
 
         lines.add("retroachievements_hardcore" to settingsRepository.isRetroAchievementsHardcoreEnabled())
 
-        Log.i(TAG, "--- $reason ---")
+        info(TAG, "--- $reason ---")
         lines.forEach { (key, value) ->
-            Log.i(TAG, "config $key=$value")
+            info(TAG, "config $key=$value")
         }
     }
 }
