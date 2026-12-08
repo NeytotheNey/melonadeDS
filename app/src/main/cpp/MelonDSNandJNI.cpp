@@ -1,7 +1,8 @@
 #include <jni.h>
+#include <algorithm>
+#include <iterator>
 #include <string>
-#include <locale>
-#include <codecvt>
+#include <string_view>
 #include "DSi_NAND.h"
 #include "ROMManager.h"
 #include "Platform.h"
@@ -208,15 +209,16 @@ jobject getTitleData(JNIEnv* env, u32 category, u32 titleId)
     jclass dsiWareTitleClass = env->FindClass("me/magnum/melonds/domain/model/DSiWareTitle");
     jmethodID dsiWareTitleConstructor = env->GetMethodID(dsiWareTitleClass, "<init>", "(Ljava/lang/String;Ljava/lang/String;J[BJJI)V");
 
-    std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> convert;
-    std::string englishTitle = convert.to_bytes(banner.EnglishTitle);
+    // The banner's UTF-16 goes to Java as is, so a bad surrogate can't throw; the producer follows the first newline
+    const char16_t* englishTitleEnd = std::find(std::begin(banner.EnglishTitle), std::end(banner.EnglishTitle), u'\0');
+    std::u16string_view englishTitle(banner.EnglishTitle, englishTitleEnd - banner.EnglishTitle);
+    size_t newline = englishTitle.find(u'\n');
+    std::u16string_view title = englishTitle.substr(0, newline);
+    size_t producerStart = newline == std::u16string_view::npos ? englishTitle.size() : newline + 1;
+    std::u16string_view producer = englishTitle.substr(producerStart);
 
-    size_t pos = englishTitle.find("\n");
-    std::string title = englishTitle.substr(0, pos);
-    std::string producer = englishTitle.substr(pos + 1);
-
-    jstring jniTitle = env->NewStringUTF(title.c_str());
-    jstring jniProducer = env->NewStringUTF(producer.c_str());
+    jstring jniTitle = env->NewString(reinterpret_cast<const jchar*>(title.data()), (jsize) title.size());
+    jstring jniProducer = env->NewString(reinterpret_cast<const jchar*>(producer.data()), (jsize) producer.size());
     jobject titleObject = env->NewObject(
         dsiWareTitleClass,
         dsiWareTitleConstructor,

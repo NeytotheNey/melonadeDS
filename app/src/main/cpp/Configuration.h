@@ -1,6 +1,8 @@
 #ifndef CONFIGURATION_H
 #define CONFIGURATION_H
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include "renderer/Renderer.h"
@@ -65,14 +67,31 @@ struct SdCardSettings
     char* folderPath;
 };
 
+// The DS firmware's nickname and message limits, in UTF-16 code units
+constexpr size_t FIRMWARE_NICKNAME_LENGTH = 10;
+constexpr size_t FIRMWARE_MESSAGE_LENGTH = 26;
+
+// How many of the first `length` UTF-16 code units of `text` to keep within `maxLength`: a high surrogate left last is dropped, so the
+// cut never splits a surrogate pair
+inline size_t firmwareTextCutLength(const char16_t* text, size_t length, size_t maxLength) noexcept
+{
+    size_t cut = std::min(length, maxLength);
+    if (cut > 0 && text[cut - 1] >= 0xD800 && text[cut - 1] <= 0xDBFF)
+        cut--;
+    return cut;
+}
+
 typedef struct
 {
-    char username[11];
+    // UTF-16, not 0-terminated; an empty one keeps the firmware's own
+    char16_t username[FIRMWARE_NICKNAME_LENGTH];
+    size_t usernameLength;
     int language;
     int birthdayMonth;
     int birthdayDay;
     int favouriteColour;
-    char message[27];
+    char16_t message[FIRMWARE_MESSAGE_LENGTH];
+    size_t messageLength;
     bool randomizeMacAddress;
     char macAddress[18];
 } FirmwareConfiguration;
