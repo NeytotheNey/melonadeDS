@@ -125,9 +125,12 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
         return renderer?.debandsOutput() ?: false
     }
 
-    fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper) {
+    /**
+     * Draws the frame on this surface; returns whether the draw was skipped as a repeat (debug.melonade.skiprepeat). Render thread only.
+     */
+    fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper): Boolean {
         synchronized(surfaceLock) {
-            surfaceRenderer?.doFrame(
+            return surfaceRenderer?.doFrame(
                 glContext = glContext,
                 surfaceView = this,
                 surface = surface,
@@ -135,7 +138,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
                 surfaceHeight = surfaceHeight,
                 renderer = renderer,
                 presentFrameWrapper = presentFrameWrapper,
-            )
+            ) ?: false
         }
     }
 

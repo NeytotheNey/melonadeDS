@@ -8,7 +8,11 @@ interface EmulatorRenderer {
     fun setLeftRotationEnabled(enabled: Boolean)
     fun onSurfaceCreated()
     fun onSurfaceChanged(width: Int, height: Int)
-    fun drawFrame(presentFrameWrapper: PresentFrameWrapper)
+    /**
+     * Draws the frame, or with [mayKeepLastDraw] (the surface shows this renderer's last draw) and debug.melonade.skiprepeat on, nothing
+     * when that draw would come out the same. Returns false when it drew nothing, so the caller doesn't swap.
+     */
+    fun drawFrame(presentFrameWrapper: PresentFrameWrapper, mayKeepLastDraw: Boolean): Boolean
 
     /**
      * Whether the frames that come next can have screens the compositor drew at 1x (PresentFrameWrapper.halvesAt1x, debug.melonade.comp1x)

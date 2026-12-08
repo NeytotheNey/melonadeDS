@@ -121,6 +121,16 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private val frontTimer = FrontTimer()
     private var switchesGeneration = -1
     private var wasDebandFolded = false
+    // debug.melonade.skiprepeat (default 0: draw every frame), read again for each game: no draw and no swap for a frame that would come out the
+    // same as the last draw, which the surface still shows. What that draw showed, drawnFrameSequence 0 for nothing to repeat; GL thread only
+    private var isSkipRepeatOn = false
+    private var drawnFrameSequence = 0L
+    private var drawnTextureId = 0
+    private var drawnTiltShift: TiltShift? = null
+    private var drawnBloom: Bloom? = null
+    private var drawnDepthOfField: DepthOfField? = null
+    private var drawnShade: Shade? = null
+    private var drawnSun: Sun? = null
     private var screenQuadScreens = SCREENS_NONE
     // Reused for every quad rebuild, which happens every frame while the camera's window moves; GL thread only
     private val screenVertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(MAX_SCREEN_VERTEX_FLOATS * Float.SIZE_BYTES)
@@ -597,7 +607,9 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
     }
 
-    override fun drawFrame(presentFrameWrapper: PresentFrameWrapper) {
+    override fun drawFrame(presentFrameWrapper: PresentFrameWrapper, mayKeepLastDraw: Boolean): Boolean {
+        // Whether the layout, the settings, the surface size or the camera's window changed for this frame
+        var hasLayoutChanged = false
         synchronized(configurationLock) {
             // The screens' UVs and the top screen's rect follow the width of the frame being presented
             if (presentFrameWrapper.isValidFrame && presentFrameWrapper.topScreenWidth != frameTopScreenWidth) {
@@ -627,8 +639,10 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             if (mustUpdateConfiguration) {
                 applyRendererConfiguration()
                 mustUpdateConfiguration = false
+                hasLayoutChanged = true
             } else if (hasWindowMoved) {
                 updateScreenCoordinates(isWindowOnly = true)
+                hasLayoutChanged = true
             }
         }
 
@@ -656,6 +670,16 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             switchesGeneration = DebugSwitches.generation
             isDebandFoldOn = DebugSwitches.readInt("debandfold", 1) != 0
             isFrontTimeOn = DebugSwitches.readInt("gltimers", 0) != 0
+            isSkipRepeatOn = DebugSwitches.readInt("skiprepeat", 0) != 0
+            // A new game restarts the frame sequence and can reuse texture names
+            drawnFrameSequence = 0L
+        }
+        if (isSkipRepeatOn && mayKeepLastDraw && !hasLayoutChanged &&
+            isLastDrawRepeated(presentFrameWrapper, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun)) {
+            if (isFrontTimeOn) {
+                frontTimer.skip(width.toInt(), height.toInt())
+            }
+            return false
         }
         val frameTexels = presentFrameWrapper.textureWidth.toLong() * presentFrameWrapper.textureHeight
         // Only a Lua effect that adds passes (a tilt-shift, bloom, vignette, depth of field, shading or sun shadows, see
@@ -693,7 +717,8 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             if (isTiming) {
                 frontTimer.end()
             }
-            return
+            drawnFrameSequence = 0L
+            return true
         }
 
         loadBackgroundIfNeeded()
@@ -749,6 +774,31 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
         if (isTiming) {
             frontTimer.end()
+        }
+        if (isSkipRepeatOn) {
+            drawnFrameSequence = presentFrameWrapper.frameSequence
+            drawnTextureId = presentFrameWrapper.textureId
+            drawnTiltShift = currentTiltShift
+            drawnBloom = currentBloom
+            drawnDepthOfField = currentDepthOfField
+            drawnShade = currentShade
+            drawnSun = currentSun
+        }
+        return true
+    }
+
+    /**
+     * debug.melonade.skiprepeat: whether [frame] with these Lua effects would draw what the last draw did. The same frame sequence is the same
+     * queued frame (texture, Lua drawings, depth and camera); the effects are data classes, so equal ones draw the same. A background still
+     * loading or being placed draws.
+     */
+    private fun isLastDrawRepeated(frame: PresentFrameWrapper, tiltShift: TiltShift?, bloom: Bloom?, depthOfField: DepthOfField?, shade: Shade?, sun: Sun?): Boolean {
+        if (!frame.isValidFrame || frame.frameSequence == 0L || frame.frameSequence != drawnFrameSequence || frame.textureId != drawnTextureId ||
+            tiltShift != drawnTiltShift || bloom != drawnBloom || depthOfField != drawnDepthOfField || shade != drawnShade || sun != drawnSun) {
+            return false
+        }
+        synchronized(backgroundLock) {
+            return !mustLoadBackground && !(isBackgroundLoaded && isBackgroundPositionDirty)
         }
     }
 
@@ -1165,6 +1215,8 @@ private class FrontTimer {
     private var windowStartNs = 0L
     private var draws = 0
     private var newFrames = 0
+    // Repeats not drawn (debug.melonade.skiprepeat), so draws plus skipped is every frame presented to the surface
+    private var skipped = 0
     private var samples = 0
     private var busy = 0
     private var disjoint = 0
@@ -1199,14 +1251,36 @@ private class FrontTimer {
             hasQueries = true
         }
 
+        rollWindow(surfaceWidth, surfaceHeight)
+        collect()
+        draws++
+        if (frame.isValidFrame && frame.frameSequence != 0L && frame.frameSequence != lastFrameSequence) {
+            newFrames++
+            lastFrameSequence = frame.frameSequence
+        }
+        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[2 * slot])
+        return true
+    }
+
+    /** Counts a repeat the renderer didn't draw (debug.melonade.skiprepeat), and logs once a second as [begin] does. */
+    fun skip(surfaceWidth: Int, surfaceHeight: Int) {
+        if (!isUsable) {
+            return
+        }
+        rollWindow(surfaceWidth, surfaceHeight)
+        skipped++
+    }
+
+    // Logs the window's line once a second and starts the next window
+    private fun rollWindow(surfaceWidth: Int, surfaceHeight: Int) {
         val now = System.nanoTime()
         val elapsedNs = now - windowStartNs
         val isStale = windowStartNs == 0L || elapsedNs >= 2 * NS_PER_SECOND
         if (!isStale && elapsedNs >= NS_PER_SECOND) {
             DebugLog.info(LogTags.DEBUG, String.format(Locale.US, "FRONTTIME: surface %dx%d draws/s %.1f new/s %.1f samples %d pre_us %d pre_max_us %d " +
-                "draw_us %d draw_max_us %d busy %d disjoint %d bad %d", surfaceWidth, surfaceHeight, draws * 1e9 / elapsedNs,
+                "draw_us %d draw_max_us %d busy %d disjoint %d bad %d skipped/s %.1f", surfaceWidth, surfaceHeight, draws * 1e9 / elapsedNs,
                 newFrames * 1e9 / elapsedNs, samples, preSumNs / 1000 / maxOf(samples, 1), preMaxNs / 1000,
-                drawSumNs / 1000 / maxOf(samples, 1), drawMaxNs / 1000, busy, disjoint, bad))
+                drawSumNs / 1000 / maxOf(samples, 1), drawMaxNs / 1000, busy, disjoint, bad, skipped * 1e9 / elapsedNs))
         }
         // A window over two seconds is stale (the switch was off, a new game, or nothing drew): it and the slots started in it are dropped
         if (isStale) {
@@ -1216,6 +1290,7 @@ private class FrontTimer {
             windowStartNs = now
             draws = 0
             newFrames = 0
+            skipped = 0
             samples = 0
             busy = 0
             disjoint = 0
@@ -1225,15 +1300,6 @@ private class FrontTimer {
             drawSumNs = 0L
             drawMaxNs = 0L
         }
-
-        collect()
-        draws++
-        if (frame.isValidFrame && frame.frameSequence != 0L && frame.frameSequence != lastFrameSequence) {
-            newFrames++
-            lastFrameSequence = frame.frameSequence
-        }
-        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[2 * slot])
-        return true
     }
 
     fun startScreenDraw() {
