@@ -1254,6 +1254,15 @@ void MelonInstance::updateRenderer()
     if (failedRenderer && *failedRenderer != newRenderer)
         failedRenderer.reset();
 
+    // SporkGL is a mode of the compute renderer, read at its next render, so switching between it and Compute keeps the renderer (and turns
+    // a session fallback off). Set before a new renderer's Reset, so its first shader batch has SporkGL's programs only when it's on
+    int sporkGL = newRenderer == Renderer::Compute && static_cast<ComputeRenderSettings&>(*configuration->renderSettings).sporkGL ? 1 : 0;
+#ifdef MELONADE_DEBUG_OVERRIDES
+    if (debugOverrides.sporkGL >= 0)
+        sporkGL = debugOverrides.sporkGL;
+#endif
+    nds->GPU.SporkGL = sporkGL;
+
     if (newRenderer != currentRenderer && !failedRenderer)
     {
         std::unique_ptr<Renderer3D> renderer;
