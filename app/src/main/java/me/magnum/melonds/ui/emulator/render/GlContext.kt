@@ -58,8 +58,9 @@ class GlContext(sharedEglContext: Long? = null) {
         EGL14.eglSwapInterval(display, 0)
     }
 
-    fun swapBuffers(surface: EGLSurface) {
-        EGL14.eglSwapBuffers(display, surface)
+    /** False if the swap failed, so the surface may not show what was drawn. */
+    fun swapBuffers(surface: EGLSurface): Boolean {
+        return EGL14.eglSwapBuffers(display, surface)
     }
 
     fun release() {

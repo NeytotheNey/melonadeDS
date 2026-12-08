@@ -26,6 +26,9 @@ class FilterOutput {
         private set
     var height = 0
         private set
+    // False when a pass couldn't make its target this frame, so the frame is shown without it and tried again on the next draw
+    var isComplete = true
+        internal set
 
     internal fun set(textureId: Int, width: Int, height: Int) {
         this.textureId = textureId
@@ -246,6 +249,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
 
         if (!isReady) {
             expandedFrameSequence = 0L
+            output.isComplete = false
             return frame.textureId
         }
         expandedFrameTextureId = frame.textureId
@@ -357,6 +361,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         foldDeband: Boolean = false,
     ): FilterOutput {
         output.set(frame.textureId, frame.textureWidth, frame.textureHeight)
+        output.isComplete = true
 
         if (!frame.isValidFrame) {
             // Cleared on the invalid frame between sessions, since a new session restarts the frame sequence and can reuse texture names. The
@@ -488,6 +493,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         if (!isComplete) {
             // Draw the frame without the pre-passes rather than nothing
             lastFrameSequence = 0L
+            output.isComplete = false
             return output
         }
 

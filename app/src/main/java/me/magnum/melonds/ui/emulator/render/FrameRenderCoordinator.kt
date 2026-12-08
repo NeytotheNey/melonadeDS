@@ -202,8 +202,11 @@ class FrameRenderCoordinator {
                 if (surfaceOutputScaleNeeds.size < managedSurfaces.size) {
                     surfaceOutputScaleNeeds = IntArray(managedSurfaces.size)
                 }
+                var skippedSurfaces = 0
                 managedSurfaces.forEachIndexed { index, surface ->
-                    surface.doFrame(glContext, presentFrameWrapper)
+                    if (surface.doFrame(glContext, presentFrameWrapper)) {
+                        skippedSurfaces++
+                    }
                     canDrawHalvesAt1x = canDrawHalvesAt1x && surface.canDrawHalvesAt1x()
                     val surfaceNeed = surface.outputScaleNeed()
                     surfaceOutputScaleNeeds[index] = surfaceNeed
@@ -224,7 +227,11 @@ class FrameRenderCoordinator {
                 }
 
                 val renderDuration = System.nanoTime() - renderStart
-                renderStatistics.trackRenderEvent(renderDuration)
+                // debug.melonade.skiprepeat: a render where every surface skipped its repeat stays out of the mean, which sets how long
+                // presentFrame() may wait for a new frame, and a new frame is always drawn. A render with no surface counts, as before
+                if (skippedSurfaces == 0 || skippedSurfaces < managedSurfaces.size) {
+                    renderStatistics.trackRenderEvent(renderDuration)
+                }
 
                 if (DisplayPerformanceCapture.isEnabled) {
                     val stateFlags = MelonEmulator.getPerformanceEmulationStateFlags()
