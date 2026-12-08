@@ -32,6 +32,8 @@ struct ComputeRenderSettings : public RenderSettings
     bool highResCoordinates;
     // Dithers polygon color gradients to 6 bits instead of dropping the low bits (ComputeRenderer::SetColorDither)
     bool colorDithering;
+    // The SporkGL setting, a mode of the compute renderer (GPU::SporkGL 1), which keeps the renderer when only this changes
+    bool sporkGL;
 };
 
 // Must match AudioLatency.latencyValue in AudioLatency.kt

@@ -3,6 +3,10 @@
 #include "MelonDSAndroidConfiguration.h"
 #include "renderer/Renderer.h"
 
+// VideoRenderer.SPORKGL's value (VideoRenderer.kt): the compute renderer with ComputeRenderSettings.sporkGL, so every Renderer::Compute path
+// keeps working for it
+static constexpr jint VIDEO_RENDERER_SPORKGL = 3;
+
 MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulatorConfiguration(JNIEnv* env, jobject emulatorConfiguration) {
     jclass emulatorConfigurationClass = env->GetObjectClass(emulatorConfiguration);
     jclass uriClass = env->FindClass("android/net/Uri");
@@ -56,7 +60,9 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     jobject micSourceEnum = env->GetObjectField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "micSource", "Lme/magnum/melonds/domain/model/MicSource;"));
     jint micSource = env->GetIntField(micSourceEnum, env->GetFieldID(micSourceEnumClass, "sourceValue", "I"));
     jobject videoRendererEnum = env->GetObjectField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "renderer", "Lme/magnum/melonds/domain/model/VideoRenderer;"));
-    MelonDSAndroid::Renderer videoRenderer = static_cast<MelonDSAndroid::Renderer>(env->GetIntField(videoRendererEnum, env->GetFieldID(videoRendererEnumClass, "renderer", "I")));
+    jint videoRendererValue = env->GetIntField(videoRendererEnum, env->GetFieldID(videoRendererEnumClass, "renderer", "I"));
+    bool sporkGL = videoRendererValue == VIDEO_RENDERER_SPORKGL;
+    MelonDSAndroid::Renderer videoRenderer = sporkGL ? MelonDSAndroid::Renderer::Compute : static_cast<MelonDSAndroid::Renderer>(videoRendererValue);
     jboolean threaded2dRendering = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "threaded2dRendering", "Z"));
     jboolean hiresCapture = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "hiresCapture", "Z"));
     jboolean filter2d = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "filter2d", "Z"));
@@ -122,7 +128,7 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     finalEmulatorConfiguration.rewindEnabled = enableRewind ? 1 : 0;
     finalEmulatorConfiguration.rewindCaptureSpacingSeconds = rewindPeriodSeconds;
     finalEmulatorConfiguration.rewindLengthSeconds = rewindWindowSeconds;
-    finalEmulatorConfiguration.renderSettings = std::move(buildRenderSettings(env, videoRenderer, rendererConfigurationObject));
+    finalEmulatorConfiguration.renderSettings = std::move(buildRenderSettings(env, videoRenderer, sporkGL, rendererConfigurationObject));
     finalEmulatorConfiguration.threaded2dRendering = threaded2dRendering;
     finalEmulatorConfiguration.hiresCapture = hiresCapture;
     finalEmulatorConfiguration.filter2d = filter2d;
@@ -181,7 +187,7 @@ MelonDSAndroid::FirmwareConfiguration MelonDSAndroidConfiguration::buildFirmware
     return finalFirmwareConfiguration;
 }
 
-std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::buildRenderSettings(JNIEnv* env, MelonDSAndroid::Renderer renderer, jobject renderSettings) {
+std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::buildRenderSettings(JNIEnv* env, MelonDSAndroid::Renderer renderer, bool sporkGL, jobject renderSettings) {
     jclass renderSettingsClass = env->GetObjectClass(renderSettings);
     jmethodID getResolutionScalingMethod = env->GetMethodID(renderSettingsClass, "getResolutionScaling", "()I");
     jboolean threadedRendering = env->GetBooleanField(renderSettings, env->GetFieldID(renderSettingsClass, "threadedRendering", "Z"));
@@ -205,6 +211,7 @@ std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::bui
                 .scale = internalResolutionScaling,
                 .highResCoordinates = true,
                 .colorDithering = (bool) colorDithering,
+                .sporkGL = sporkGL,
             }
         );
     }

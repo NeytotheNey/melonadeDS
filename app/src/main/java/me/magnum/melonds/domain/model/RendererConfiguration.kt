@@ -26,14 +26,15 @@ data class RendererConfiguration(
     val glSeams: Boolean = false,
 ) {
 
-    // Dither polygon color gradients instead of banding them: compute only, with deband, which took over its switch. A field, as it's read
-    // natively by name (MelonDSAndroidConfiguration::buildRenderSettings)
-    val colorDithering: Boolean = deband && renderer == VideoRenderer.COMPUTE
+    // Dither polygon color gradients instead of banding them: compute and SporkGL only, with deband, which took over its switch. A field, as
+    // it's read natively by name (MelonDSAndroidConfiguration::buildRenderSettings)
+    val colorDithering: Boolean = deband && (renderer == VideoRenderer.COMPUTE || renderer == VideoRenderer.SPORKGL)
 
     val resolutionScaling get() = when (renderer) {
         VideoRenderer.SOFTWARE -> 1
         VideoRenderer.OPENGL -> internalResolutionScaling
-        VideoRenderer.COMPUTE -> internalResolutionScaling.coerceAtMost(MAX_COMPUTE_RESOLUTION_SCALING)
+        // SporkGL too: its fallback renders need Compute's buffers at the same size
+        VideoRenderer.COMPUTE, VideoRenderer.SPORKGL -> internalResolutionScaling.coerceAtMost(MAX_COMPUTE_RESOLUTION_SCALING)
     }
 
     companion object {

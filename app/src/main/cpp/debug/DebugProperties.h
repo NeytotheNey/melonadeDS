@@ -24,6 +24,8 @@ struct Overrides
     int edgeMark = -1;
     // glseams, over the "Fix floor seams" setting (GPU::GLSeams)
     int glSeams = -1;
+    // sporkgl, over the SporkGL renderer setting (GPU::SporkGL, 0 to 4), whatever the renderer setting is
+    int sporkGL = -1;
     // gpu2d, over the "Sharper rotated 2D" setting: the GPU::SetShadow2D mode apply already set (0 off, 1, 2 all), -1 when the setting decides
     int gpu2d = -1;
     // gpu2dwide and gpu2daffine as read (0 when unset), for a shadow the setting turns on later
@@ -120,6 +122,10 @@ namespace melonDS { class NDS; }
  *                  downscale, compute the low res image display capture reads, software its color buffer; all three are read late without
  *                  waiting (OpenGL and compute through a ring of pixel buffers, so a frame the ring had no room for logs `dropped=ringfull`).
  *                  It costs a blit and a 192 KB readback a frame on the GPU renderers (GPU::Hash3DLogging, GPU3D_Hash3D.h, default 0)
+ *   hash3dfull     compute: log `HASH3DF frame=<n> hash=<hex> size=<w>x<h>` per frame, the same FNV-1a over the final pass's RGBA8 image at
+ *                  full resolution (the output's columns and rows, not the tile rounding), numbered like HASH3D. A ring of 3 full-size pixel
+ *                  buffers (12 MB each at 8x), read late without waiting; a ring that can't be allocated logs one `HASH3DF alloc_failed` line
+ *                  and stays off (GPU::Hash3DFullLogging, default 0)
  *   computedepth   compute: log a COMPDEPTH line once a second on what DepthBlend does per pixel: polygons walked, colored, failing the depth
  *                  test. DepthBlend is rebuilt with counters (shared-memory atomics, one SSBO add per work group), so it runs slower
  *                  (GPU::ComputeDepthStats, GPU3D_GLStats.h, default 0)
@@ -340,6 +346,14 @@ namespace melonDS { class NDS; }
  *                  atomic on a uvec4 element's component to element 0, so the per-variant work counts all land in variant 0.
  *                  1, the default in every build, has them as a flat uint array with the same bytes. Recompiles at the next
  *                  render (GPU::ComputeFlat)
+ *   sporkgl N      compute, SporkGL (docs/plan-sporkgl.md): unset follows the renderer setting ("SporkGL (Experimental)" is 1, Compute
+ *                  0); set, it overrides the setting while the compute renderer runs, and a mid-game change of the setting keeps it.
+ *                  0 Compute; 1 SporkGL, the GPU's rasteriser and a fragment shader with framebuffer fetch run Compute's per-pixel code;
+ *                  2 check mode, both draw every render, compared word by word (SPORKCHECK once a second, SPORKDIFF for the first
+ *                  mismatching pixels; slow, it waits for the GPU); 3 SporkGL with every other render falling back to Compute; 4
+ *                  SporkGL whose first program fails on purpose, so the session falls back with one `SporkGL unavailable` line. Set
+ *                  before the game starts. SporkGL on (by the setting too) logs a SPORK line once a second (GPU::SporkGL,
+ *                  GPU3D_Compute_Spork.cpp, MelonInstance::updateRenderer)
  *   cpusemu L      pin the emulator thread (and the core threads it creates) to the CPUs in the comma-separated list L (MelonDSAndroidJNI.cpp)
  *   cpus2d L       pin the core's 2D render thread to the CPUs in L (MelonDSAndroidJNI.cpp)
  *   heldworker N   threaded 2D, OpenGL/compute: draw held capture lines on the 2D thread too, a sum of bits. 1 (with bnohold) queues
