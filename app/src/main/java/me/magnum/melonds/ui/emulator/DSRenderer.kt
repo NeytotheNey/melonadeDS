@@ -121,7 +121,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private val frontTimer = FrontTimer()
     private var switchesGeneration = -1
     private var wasDebandFolded = false
-    // debug.melonade.skiprepeat (default 0: draw every frame), read again for each game: no draw and no swap for a frame that would come out the
+    // debug.melonade.skiprepeat (default 1, 0 draws every frame), read again for each game: no draw and no swap for a frame that would come out the
     // same as the last draw, which the surface still shows. What that draw showed, drawnFrameSequence 0 for nothing to repeat; GL thread only
     private var isSkipRepeatOn = false
     private var drawnFrameSequence = 0L
@@ -670,7 +670,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             switchesGeneration = DebugSwitches.generation
             isDebandFoldOn = DebugSwitches.readInt("debandfold", 1) != 0
             isFrontTimeOn = DebugSwitches.readInt("gltimers", 0) != 0
-            isSkipRepeatOn = DebugSwitches.readInt("skiprepeat", 0) != 0
+            isSkipRepeatOn = DebugSwitches.readInt("skiprepeat", 1) != 0
             // A new game restarts the frame sequence and can reuse texture names
             drawnFrameSequence = 0L
         }
