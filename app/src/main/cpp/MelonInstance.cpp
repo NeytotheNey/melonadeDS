@@ -1332,7 +1332,7 @@ void MelonInstance::updateRenderer()
             // guard band (one that's still in the render view goes before the next frame)
             computeRenderer.SetViewWidth(wideViewWidth);
             computeRenderer.SetViewMargin(wideViewMargin);
-            computeRenderer.SetRenderSettings(computeRenderSettings.scale,computeRenderSettings.highResCoordinates);
+            computeRenderer.SetRenderSettings(nds->GPU, computeRenderSettings.scale, computeRenderSettings.highResCoordinates);
             computeRenderer.SetColorDither(computeRenderSettings.colorDithering);
             renderScale = computeRenderSettings.scale;
             break;
