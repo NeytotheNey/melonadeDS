@@ -350,9 +350,6 @@ namespace melonDS { class NDS; }
  *                  slow, it waits for the GPU); 3 SporkGL with every other render falling back to Compute; 4 SporkGL whose first
  *                  program fails on purpose, so the session falls back with one `SporkGL unavailable` line. Set before the game
  *                  starts. Any nonzero value logs a SPORK line once a second (GPU::SporkGL, GPU3D_Compute_Spork.cpp)
- *   sporkdraw N    compute, SporkGL, temporary probe: how the hulls are drawn and uploaded, same triangles in all. 0 (the
- *                  default) indexed fans with primitive restart, 1 indexed triangles, 2 a triangle list in a buffer made again
- *                  at full size (P3), 3 a triangle list uploaded at the size used. Set before the game starts (GPU::SporkDraw)
  *   cpusemu L      pin the emulator thread (and the core threads it creates) to the CPUs in the comma-separated list L (MelonDSAndroidJNI.cpp)
  *   cpus2d L       pin the core's 2D render thread to the CPUs in L (MelonDSAndroidJNI.cpp)
  *   heldworker N   threaded 2D, OpenGL/compute: draw held capture lines on the 2D thread too, a sum of bits. 1 (with bnohold) queues
