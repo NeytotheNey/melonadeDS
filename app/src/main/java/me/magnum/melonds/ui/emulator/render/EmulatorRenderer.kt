@@ -10,7 +10,7 @@ interface EmulatorRenderer {
     fun onSurfaceChanged(width: Int, height: Int)
     /**
      * Draws the frame, or with [mayKeepLastDraw] (the surface shows this renderer's last draw) and debug.melonade.skiprepeat on, nothing
-     * when that draw would come out the same. Returns false when it drew nothing, so the caller doesn't swap.
+     * when that draw would come out the same. Returns whether it skipped the draw as a repeat, so the caller doesn't swap.
      */
     fun drawFrame(presentFrameWrapper: PresentFrameWrapper, mayKeepLastDraw: Boolean): Boolean
 

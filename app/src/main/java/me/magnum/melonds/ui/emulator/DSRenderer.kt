@@ -679,7 +679,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             if (isFrontTimeOn) {
                 frontTimer.skip(width.toInt(), height.toInt())
             }
-            return false
+            return true
         }
         val frameTexels = presentFrameWrapper.textureWidth.toLong() * presentFrameWrapper.textureHeight
         // Only a Lua effect that adds passes (a tilt-shift, bloom, vignette, depth of field, shading or sun shadows, see
@@ -718,7 +718,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
                 frontTimer.end()
             }
             drawnFrameSequence = 0L
-            return true
+            return false
         }
 
         loadBackgroundIfNeeded()
@@ -775,7 +775,10 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         if (isTiming) {
             frontTimer.end()
         }
-        if (isSkipRepeatOn) {
+        // A pass that couldn't draw is tried again on the next present, so a frame drawn without it isn't one to repeat
+        if (isSkipRepeatOn && screenTexture?.isComplete == false) {
+            drawnFrameSequence = 0L
+        } else if (isSkipRepeatOn) {
             drawnFrameSequence = presentFrameWrapper.frameSequence
             drawnTextureId = presentFrameWrapper.textureId
             drawnTiltShift = currentTiltShift
@@ -784,7 +787,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             drawnShade = currentShade
             drawnSun = currentSun
         }
-        return true
+        return false
     }
 
     /**

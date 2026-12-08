@@ -25,7 +25,8 @@ class ColorRenderer(private val color: Int) : EmulatorRenderer {
         val b = Color.blue(color) / 255f
         GLES30.glClearColor(r, g, b, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        return true
+        // Never skipped
+        return false
     }
 
     // The frame isn't drawn at all

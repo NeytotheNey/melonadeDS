@@ -228,7 +228,7 @@ class FrameRenderCoordinator {
 
                 val renderDuration = System.nanoTime() - renderStart
                 // debug.melonade.skiprepeat: a render where every surface skipped its repeat stays out of the mean, which sets how long
-                // presentFrame() may wait for a new frame, and a new frame is always drawn
+                // presentFrame() may wait for a new frame, and a new frame is always drawn. A render with no surface counts, as before
                 if (skippedSurfaces == 0 || skippedSurfaces < managedSurfaces.size) {
                     renderStatistics.trackRenderEvent(renderDuration)
                 }

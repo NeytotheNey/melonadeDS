@@ -19,7 +19,7 @@ class SurfaceBackRenderer : SurfaceRenderer() {
     private var lastWidth = 0
     private var lastHeight = 0
     // The viewport of the last frame and whether its swap worked, so a repeat is only skipped while the surface shows that draw as it would be
-    // drawn now (debug.melonade.skiprepeat)
+    // drawn now (debug.melonade.skiprepeat); render thread only, under EmulatorSurfaceView's surfaceLock
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var isLastSwapGood = false
@@ -76,8 +76,8 @@ class SurfaceBackRenderer : SurfaceRenderer() {
             mayKeepLastDraw = false
         }
 
-        val hasDrawn = renderer?.drawFrame(presentFrameWrapper, mayKeepLastDraw) ?: true
-        if (!hasDrawn) {
+        val isRepeatSkipped = renderer?.drawFrame(presentFrameWrapper, mayKeepLastDraw) ?: false
+        if (isRepeatSkipped) {
             // SurfaceFlinger keeps showing the last buffer
             return true
         }
