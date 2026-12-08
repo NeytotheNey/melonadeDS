@@ -7,6 +7,17 @@
 // keeps working for it
 static constexpr jint VIDEO_RENDERER_SPORKGL = 3;
 
+// Reads a Java string as UTF-16, so no conversion can fail, and returns how many code units it put in `text`
+static size_t readFirmwareText(JNIEnv* env, jstring string, char16_t* text, size_t maxLength)
+{
+    if (string == nullptr)
+        return 0;
+
+    size_t length = std::min((size_t) env->GetStringLength(string), maxLength);
+    env->GetStringRegion(string, 0, (jsize) length, reinterpret_cast<jchar*>(text));
+    return MelonDSAndroid::firmwareTextCutLength(text, length, maxLength);
+}
+
 MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulatorConfiguration(JNIEnv* env, jobject emulatorConfiguration) {
     jclass emulatorConfigurationClass = env->GetObjectClass(emulatorConfiguration);
     jclass uriClass = env->FindClass("android/net/Uri");
@@ -153,16 +164,11 @@ MelonDSAndroid::FirmwareConfiguration MelonDSAndroidConfiguration::buildFirmware
     bool randomizeMacAddress = env->GetBooleanField(firmwareConfiguration, env->GetFieldID(firmwareConfigurationClass, "randomizeMacAddress", "Z"));
     jstring macAddressString = (jstring) env->GetObjectField(firmwareConfiguration, env->GetFieldID(firmwareConfigurationClass, "internalMacAddress", "Ljava/lang/String;"));
 
-    jboolean isCopy = JNI_FALSE;
-    const char* nickname = env->GetStringUTFChars(nicknameString, &isCopy);
-    const char* message = env->GetStringUTFChars(messageString, &isCopy);
-    const char* macAddress = macAddressString ? env->GetStringUTFChars(macAddressString, &isCopy) : nullptr;
+    const char* macAddress = macAddressString ? env->GetStringUTFChars(macAddressString, nullptr) : nullptr;
 
     MelonDSAndroid::FirmwareConfiguration finalFirmwareConfiguration;
-    strncpy(finalFirmwareConfiguration.username, nickname, sizeof(finalFirmwareConfiguration.username) - 1);
-    strncpy(finalFirmwareConfiguration.message, message, sizeof(finalFirmwareConfiguration.message) - 1);
-    finalFirmwareConfiguration.username[sizeof(finalFirmwareConfiguration.username) - 1] = '\0';
-    finalFirmwareConfiguration.message[sizeof(finalFirmwareConfiguration.message) - 1] = '\0';
+    finalFirmwareConfiguration.usernameLength = readFirmwareText(env, nicknameString, finalFirmwareConfiguration.username, MelonDSAndroid::FIRMWARE_NICKNAME_LENGTH);
+    finalFirmwareConfiguration.messageLength = readFirmwareText(env, messageString, finalFirmwareConfiguration.message, MelonDSAndroid::FIRMWARE_MESSAGE_LENGTH);
     finalFirmwareConfiguration.language = language;
     finalFirmwareConfiguration.favouriteColour = colour;
     finalFirmwareConfiguration.birthdayDay = birthdayDay;
@@ -178,11 +184,7 @@ MelonDSAndroid::FirmwareConfiguration MelonDSAndroidConfiguration::buildFirmware
         finalFirmwareConfiguration.macAddress[0] = '\0';
     }
 
-    if (isCopy) {
-        env->ReleaseStringUTFChars(nicknameString, nickname);
-        env->ReleaseStringUTFChars(messageString, message);
-        if (macAddress) env->ReleaseStringUTFChars(macAddressString, macAddress);
-    }
+    if (macAddress) env->ReleaseStringUTFChars(macAddressString, macAddress);
 
     return finalFirmwareConfiguration;
 }

@@ -1,0 +1,64 @@
+/*
+ * Host test for firmwareTextCutLength in Configuration.h (the cut of the firmware nickname and message to their UTF-16 limits) that prints
+ * each failed check and exits with 1 if any failed; it isn't part of the Gradle build. From app/, with any C++20 compiler (MSYS2's MinGW, say):
+ *
+ *   g++ -std=c++20 -O2 -Wall -Wextra -Isrc/main/cpp src/test/cpp/FirmwareTextTest.cpp -o firmware-text-test && ./firmware-text-test
+ */
+
+#include <cstdio>
+#include <string>
+#include "Configuration.h"
+
+using namespace MelonDSAndroid;
+
+static int failures = 0;
+
+#define CHECK(condition) \
+    do { if (!(condition)) { std::printf("FAIL line %d: %s\n", __LINE__, #condition); failures++; } } while (0)
+
+static size_t cut(const std::u16string& text, size_t maxLength)
+{
+    return firmwareTextCutLength(text.data(), text.size(), maxLength);
+}
+
+static void testLimits()
+{
+    CHECK(cut(u"", FIRMWARE_NICKNAME_LENGTH) == 0);
+    CHECK(cut(u"Ney", FIRMWARE_NICKNAME_LENGTH) == 3);
+    CHECK(cut(u"0123456789", FIRMWARE_NICKNAME_LENGTH) == 10);
+    CHECK(cut(u"0123456789ABC", FIRMWARE_NICKNAME_LENGTH) == 10);
+    // Ten Japanese characters are ten code units, not the 30 bytes UTF-8 needs
+    CHECK(cut(u"ねいとてねいとてねい", FIRMWARE_NICKNAME_LENGTH) == 10);
+    CHECK(cut(u"ねいとてねいとてねいと", FIRMWARE_NICKNAME_LENGTH) == 10);
+    CHECK(cut(u"abcdefghijklmnopqrstuvwxyz0123", FIRMWARE_MESSAGE_LENGTH) == 26);
+}
+
+static void testSurrogatePairs()
+{
+    // U+1F600 is the pair D83D DE00
+    std::u16string emoji = u"\U0001F600";
+    CHECK(emoji.size() == 2);
+
+    // The pair at units 9 and 10 doesn't fit: its high half is dropped
+    CHECK(cut(u"012345678" + emoji, FIRMWARE_NICKNAME_LENGTH) == 9);
+    // The pair at units 8 and 9 fits whole
+    CHECK(cut(u"01234567" + emoji, FIRMWARE_NICKNAME_LENGTH) == 10);
+    CHECK(cut(u"01234567" + emoji + u"x", FIRMWARE_NICKNAME_LENGTH) == 10);
+    // Five pairs fill ten units; a sixth is cut off whole
+    CHECK(cut(emoji + emoji + emoji + emoji + emoji, FIRMWARE_NICKNAME_LENGTH) == 10);
+    CHECK(cut(emoji + emoji + emoji + emoji + emoji + emoji, FIRMWARE_NICKNAME_LENGTH) == 10);
+    CHECK(cut(u"0" + emoji + emoji + emoji + emoji + emoji, FIRMWARE_NICKNAME_LENGTH) == 9);
+    // A lone high surrogate is dropped even without a cut
+    CHECK(cut(u"a" + std::u16string(1, u'\xD83D'), FIRMWARE_NICKNAME_LENGTH) == 1);
+    CHECK(cut(std::u16string(1, u'\xD83D'), FIRMWARE_NICKNAME_LENGTH) == 0);
+}
+
+int main()
+{
+    testLimits();
+    testSurrogatePairs();
+
+    if (failures == 0)
+        std::printf("All firmware text tests passed\n");
+    return failures == 0 ? 0 : 1;
+}
