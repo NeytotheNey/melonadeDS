@@ -37,6 +37,9 @@ struct Overrides
 #ifndef __ANDROID__
     // The desktop's --no-wide-battles: 0 keeps WideMelon's Gen 4 battles at the edge, as in other games (MelonInstance::applyShadow2DMode)
     int wideBattles = -1;
+    // The desktop's --no-wide-field: 0 keeps the Pokemon field's wings as in other games, without the field edge carry
+    // (MelonInstance::applyShadow2DMode)
+    int wideField = -1;
 #endif
 };
 
@@ -290,6 +293,8 @@ namespace melonDS { class NDS; }
  *                  others weren't. 0 draws as before; 1 is the default in every build (GPU::Comp1x). With filtered 2D (K3) such a screen
  *                  is drawn at the filter map's scale instead of 1x (4x at 8x, 12x and 16x; 2x at 4x and 6x with filter2d 2), in either
  *                  view in mode 1 too; at other scales, and in filter2d 3's 256 view, both screens are drawn in full
+ *   widefield N    OpenGL and compute, wide view: the field edge carry (GPU::WideField). 0 the game's gate (the default), 1 PokeDaisy's
+ *                  rule on every frame, 2 every line carries, 3 off; +4 a readback check (WIDEFIELD lines)
  *   filter2drows N OpenGL and compute, experiment K3 (docs/plan-gpu-discovery.md): with filtered 2D, a frame whose keys changed on some
  *                  lines only redraws the map rows those lines can reach. 0 redraws the whole map as before, 2 checks: every 30th partial
  *                  redraw is read back and compared with a full one (the FILTER2D line's rowchecks and rowmismatches). 1 is the default in

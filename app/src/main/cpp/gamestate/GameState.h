@@ -3,9 +3,9 @@
 
 #include <atomic>
 #include "types.h"
+#include "pk_nds_field.h"
 
 namespace melonDS { class NDS; }
-struct PkNdsFieldGame;
 
 namespace MelonDSAndroid
 {
@@ -79,6 +79,29 @@ public:
      */
     void applyWideBattle(melonDS::NDS* nds) const;
 
+    /**
+     * Whether the cart is one the field read knows (Gen 4 and Gen 5), so the field edge carry can follow its overworld; any thread
+     */
+    bool hasWideField() const;
+    /**
+     * WideMelon's field edge carry, before each frame: reads the last frame's field bits (polling the scene, so they stay updated while this
+     * wants them) and returns whether the carry is on for this frame: the top screen wider than 256 ([isWideView]) and the overworld
+     * (isOverworld). The core then repeats the screen's edge into the wings on the rows its rule picks (GPU::SetWideFieldEdges); emulator
+     * thread
+     */
+    bool updateWideField(bool isWideView);
+    /**
+     * PokeDaisy's overworld (pk_nds.cpp, after pk_ndsm_field_bits): the field map on screen with no menu screen and no battle (a text box
+     * or the X menu over it still counts), or a battle that's all 3D like the field (Gen 5's, [isGen5]). [fieldBits] are the field read's
+     * raw PK_NDS_FIELD_* bits
+     */
+    static bool isOverworld(int fieldBits, bool isGen5)
+    {
+        bool isBattle = (fieldBits & PK_NDS_FIELD_BATTLE) != 0;
+        bool isFieldShown = (fieldBits & PK_NDS_FIELD_SCREEN) && !(fieldBits & (PK_NDS_FIELD_MENU | PK_NDS_FIELD_BATTLE));
+        return isFieldShown || (isBattle && isGen5);
+    }
+
     static const char* getSceneName(int scene);
 
 private:
@@ -96,6 +119,8 @@ private:
 
     std::atomic<const PkNdsFieldGame*> game = nullptr;
     std::atomic<int> scene = Unknown;
+    // The raw field bits the scene came from (pk_nds_field_state, with the text box's tiles checked), 0 whenever the scene is Unknown
+    std::atomic<int> fieldBits = 0;
     std::atomic<int> framesSincePoll = kPollFrames;
     std::atomic_bool isResetPending = false;
     // Emulator thread only

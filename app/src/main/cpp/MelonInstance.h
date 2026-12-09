@@ -187,7 +187,8 @@ public:
 private:
     void updateRenderer();
     // Before each frame: the GPU 2D shadow's mode from what updateRenderer() worked out, the top screen's width and whether the last frame was
-    // a Gen 4 battle (a change only), then that battle's wide modes (GameState::applyWideBattle); emulator thread
+    // a Gen 4 battle (a change only), then that battle's wide modes (GameState::applyWideBattle) and the field edge carry
+    // (GameState::updateWideField); emulator thread
     void applyShadow2DMode();
     void setBatteryLevels();
     void setDateTime();
@@ -331,6 +332,9 @@ private:
     // mode 3 without it, whether debug.melonade.gpu2d decides instead, and gpu2dwide; from updateRenderer(), for applyShadow2DMode()
     int shadow2DSettingMode = 0;
     bool canShadow2DWideBattles = false;
+    // Whether the field edge carry can be on (a known Pokemon cart, OpenGL or compute, no Smooth 2D edges); from updateRenderer(), for
+    // applyShadow2DMode()
+    bool canWideField = false;
     bool isShadow2DOverridden = false;
     int shadow2DWide = 0;
 #ifdef MELONADE_DEBUG_OVERRIDES

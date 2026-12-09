@@ -120,6 +120,7 @@ inline const IntSwitch kIntSwitches[] = {
     {"GLTexCache", &melonDS::GPU::GLTexCache},
     {"CompClear", &melonDS::GPU::CompClear},
     {"Comp1x", &melonDS::GPU::Comp1x},
+    {"WideField", &melonDS::GPU::WideField},
     {"Filter2DRows", &melonDS::GPU::Filter2DRows},
     {"OutputCap", &melonDS::GPU::OutputCap},
     {"OutputCapNeed", &melonDS::GPU::OutputCapNeed},
