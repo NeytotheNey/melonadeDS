@@ -1,6 +1,8 @@
 #include "EmulatorThread.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -28,6 +30,22 @@ double NowMs()
 // timer's resolution, which Windows keeps at 15.6 ms for a process whose window is hidden or in the background, whatever
 // timeBeginPeriod asks, and that oversleeping made the frames come in bunches, which the audio callback heard as a ring running dry and
 // then overflowing. Without that timer (older Windows): a plain sleep up to the last 1.5 ms
+#ifndef _WIN32
+// Linux's sleeps are accurate to tens of microseconds: a sleep up to the last half millisecond, then a spin
+void SleepUntilMs(double untilMs)
+{
+    for (;;)
+    {
+        double left = untilMs - NowMs();
+        if (left <= 0)
+            return;
+        if (left > 0.6)
+            std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(left - 0.5));
+        else
+            std::this_thread::yield();
+    }
+}
+#else
 // one per thread, closed when the thread ends (an emulator thread per game)
 struct WaitableTimer
 {
@@ -61,19 +79,31 @@ void SleepUntilMs(double untilMs)
             std::this_thread::yield();
     }
 }
+#endif
 }
 
 EmulatorThread::~EmulatorThread()
 {
     Stop();
+#ifdef _WIN32
     if (FramePushed)
         CloseHandle((HANDLE)FramePushed);
     if (FrameWaitTimer)
         CloseHandle((HANDLE)FrameWaitTimer);
+#endif
 }
 
 bool EmulatorThread::WaitForFrame(int64_t untilNs)
 {
+#ifndef _WIN32
+    int64_t leftNs = untilNs - monotonicNanos();
+    if (leftNs <= 0 || !FramePushed)
+        return false;
+    std::unique_lock lock(PushedLock);
+    bool pushed = PushedSignal.wait_for(lock, std::chrono::nanoseconds(leftNs), [this] { return PushedSet; });
+    PushedSet = false;
+    return pushed;
+#else
     int64_t leftNs = untilNs - monotonicNanos();
     if (leftNs <= 0 || !FramePushed)
         return false;
@@ -90,6 +120,7 @@ bool EmulatorThread::WaitForFrame(int64_t untilNs)
     if (timed && result != WAIT_OBJECT_0 + 1)
         CancelWaitableTimer((HANDLE)FrameWaitTimer);
     return result == WAIT_OBJECT_0;
+#endif
 }
 
 void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::unique_ptr<Instance> instance, Callbacks callbacks)
@@ -99,7 +130,11 @@ void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::uniqu
         Handle.join();
     // auto-reset, set after each frame (WaitForFrame)
     if (!FramePushed)
+#ifdef _WIN32
         FramePushed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+#else
+        FramePushed = &PushedSet; // only marks the event as made
+#endif
     {
         std::lock_guard guard(Lock);
         Commands.clear();
@@ -369,7 +404,17 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
         u32 lines = Emu->runFrame(pacing.NextDueNs);
         // the frame's in the queue: a present waiting for it goes on
         if (FramePushed)
+        {
+#ifdef _WIN32
             SetEvent((HANDLE)FramePushed);
+#else
+            {
+                std::lock_guard pushedGuard(PushedLock);
+                PushedSet = true;
+            }
+            PushedSignal.notify_one();
+#endif
+        }
         if (GpuSync)
             glFinish();
         auto workTime = std::chrono::steady_clock::now() - frameStart;

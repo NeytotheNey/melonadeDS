@@ -1,11 +1,14 @@
 #include "Library.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 
+#include "PosixCompat.h"
 #include "RomFile.h"
 #include "Settings.h"
 
@@ -52,6 +55,41 @@ struct FoundFile
     bool Online = false; // online-only (OneDrive and the like): reading it would download it
 };
 
+#ifndef _WIN32
+// every .nds, .dsi, .zip and .7z under [dir]; folders that are links aren't followed, so a loop can't trap it. Linux paths are bytes, so
+// every name goes back to the database as it is
+void Walk(const std::string& dir, std::vector<FoundFile>& out, const std::atomic<bool>& stop, int depth)
+{
+    if (depth > 32 || stop)
+        return;
+    std::error_code ec;
+    std::vector<std::string> subdirs;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end && !stop; it.increment(ec))
+    {
+        const fs::directory_entry& entry = *it;
+        std::error_code typeError;
+        if (entry.is_directory(typeError))
+        {
+            if (!entry.is_symlink(typeError))
+                subdirs.push_back(entry.path().native());
+            continue;
+        }
+        if (!entry.is_regular_file(typeError) || (!IsRomFileName(entry.path()) && !IsArchiveName(entry.path())))
+            continue;
+        FoundFile f;
+        f.Path = PathToUtf8(entry.path());
+        std::error_code sizeError, timeError;
+        f.Size = entry.file_size(sizeError);
+        f.Time = (int64_t)entry.last_write_time(timeError).time_since_epoch().count();
+        if (sizeError || timeError)
+            continue;
+        out.push_back(std::move(f));
+    }
+    std::sort(subdirs.begin(), subdirs.end());
+    for (const std::string& sub : subdirs)
+        Walk(sub, out, stop, depth + 1);
+}
+#else
 // FILE_ATTRIBUTE_RECALL_ON_OPEN and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, which older MinGW headers lack: a cloud file not on the disk
 constexpr DWORD kRecallOnOpen = 0x00040000, kRecallOnDataAccess = 0x00400000;
 
@@ -104,6 +142,7 @@ void Walk(const std::wstring& dir, std::vector<FoundFile>& out, const std::atomi
     for (const std::wstring& sub : subdirs)
         Walk(sub, out, stop, depth + 1);
 }
+#endif
 
 // the icon's average color, for the card it sits on
 uint32_t IconTint(const std::vector<uint8_t>& icon)

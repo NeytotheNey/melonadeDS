@@ -1,8 +1,12 @@
 #include "lua/LuaScriptDataStore.h"
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
+#else
+#include <openssl/evp.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -30,6 +34,13 @@ constexpr size_t SHORT_HASH_BYTES = 8;
 // SHA-256 through Windows' CNG (bcrypt, a system DLL, as the metadata sync's MD5 and SHA1), or none if CNG fails
 std::optional<std::array<uint8_t, 32>> Sha256(std::string_view data)
 {
+#ifndef _WIN32
+    // OpenSSL's libcrypto on Linux
+    std::array<uint8_t, 32> out {};
+    if (EVP_Digest(data.data(), data.size(), out.data(), nullptr, EVP_sha256(), nullptr) != 1)
+        return std::nullopt;
+    return out;
+#else
     BCRYPT_ALG_HANDLE algorithm = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     std::array<uint8_t, 32> digest {};
@@ -44,6 +55,7 @@ std::optional<std::array<uint8_t, 32>> Sha256(std::string_view data)
     if (!ok)
         return std::nullopt;
     return digest;
+#endif
 }
 
 // the first 8 bytes of the SHA-256 of [data] in lowercase hex, or empty if it couldn't be made

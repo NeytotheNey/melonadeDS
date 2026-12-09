@@ -1,13 +1,16 @@
 # melonadeDS for PC: an SDL2 frontend around the same core and OpenGL/Compute renderers as the
 # Android app, and the app's own native code (MelonInstance and the rest of melonade-shared,
-# app/src/main/cpp/SharedNative.cmake). Built with MSYS2 MinGW-w64 (see desktop/README.md):
+# app/src/main/cpp/SharedNative.cmake). Built with MSYS2 MinGW-w64 (see desktop/README.md), or with the system's gcc and SDL2 on Linux:
 #
 #   cmake -G Ninja -S desktop -B build-desktop -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build-desktop
 
 cmake_minimum_required(VERSION 3.16)
 
-project(melonade-desktop LANGUAGES C CXX RC)
+project(melonade-desktop LANGUAGES C CXX)
+if (WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -182,7 +185,6 @@ add_executable(melonade-desktop
     src/render/SvgBackground.h
     "${CMAKE_BINARY_DIR}/generated/shader_files.inc"
     src/Resources.h
-    src/resources.rc
     src/RomFile.cpp
     src/RomFile.h
     src/RomConfig.cpp
@@ -280,17 +282,33 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/generated/background_files.inc"
 set_source_files_properties(src/resources.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest;${CMAKE_BINARY_DIR}/generated/version.h;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Medium.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf")
 
+if (WIN32)
+    target_sources(melonade-desktop PRIVATE src/resources.rc)
+else()
+    # Linux has no resources in the executable: the menus' fonts are read from the source tree (ui/Ui.cpp)
+    target_compile_definitions(melonade-desktop PRIVATE "MELONADE_FONT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts\"")
+endif()
+
 # third_party/: vendored libraries (third_party/README.md)
 target_include_directories(melonade-desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CORE_LIB}/src" "${GL_DIR}/shim"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party" "${CMAKE_BINARY_DIR}/generated")
 # Windows 10 APIs (SetProcessInformation for power throttling)
-target_compile_definitions(melonade-desktop PRIVATE _WIN32_WINNT=0x0A00)
+if (WIN32)
+    target_compile_definitions(melonade-desktop PRIVATE _WIN32_WINNT=0x0A00)
+endif()
 # our own code builds with these warnings, and changes add none (docs/coding-standards.md, rule 7)
 target_compile_options(melonade-desktop PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 # ole32/uuid: COM for the file dialog (shell32) and the slot screenshots (windowscodecs, WIC); winhttp for the metadata sync's requests,
 # bcrypt for the ROMs' MD5 and SHA1, crypt32 for the Web API key (DPAPI), dxgi for the monitor's vsyncs (frame pacing); all system DLLs
 # rhash-rom before melonade-shared, whose rcheevos it calls into
-target_link_libraries(melonade-desktop PRIVATE rhash-rom melonade-shared core imgui sqlite3 miniz lzma7z nanosvg SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi)
+target_link_libraries(melonade-desktop PRIVATE rhash-rom melonade-shared core imgui sqlite3 miniz lzma7z nanosvg)
+if (WIN32)
+    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi)
+else()
+    # OpenSSL's libcrypto for the hashes bcrypt makes on Windows
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto)
+endif()
 
 if (MINGW)
     # a GUI program (no console window of its own; a run from a console writes to it, see AttachParentConsole in main.cpp); static so the
@@ -379,7 +397,11 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/renderer/Adaptive3DController.cpp"
     "${APP_CPP}/renderer/Adaptive3DController.h")
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
-target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)
+if (WIN32)
+    target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)
+else()
+    target_link_libraries(melonade-desktop-tests PRIVATE OpenSSL::Crypto)
+endif()
 target_include_directories(melonade-desktop-tests PRIVATE "${CORE_LIB}/src")
 target_include_directories(melonade-desktop-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/tests"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party" "${APP_CPP}")

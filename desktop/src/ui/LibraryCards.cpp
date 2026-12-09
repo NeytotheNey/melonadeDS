@@ -7,6 +7,7 @@
 
 #include "imgui_internal.h"
 #include "Icons.h"
+#include "PosixCompat.h"
 #include "RomFile.h"
 #include "Ui.h"
 #include "Widgets.h"

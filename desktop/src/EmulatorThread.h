@@ -164,6 +164,12 @@ private:
     // WaitForFrame's: an auto-reset event this thread sets after each frame, and the waiting thread's high-resolution timer (HANDLEs)
     void* FramePushed = nullptr;
     void* FrameWaitTimer = nullptr;
+#ifndef _WIN32
+    // the same auto-reset event on Linux: set after each frame under PushedLock, cleared by the wait that sees it
+    std::mutex PushedLock;
+    std::condition_variable PushedSignal;
+    bool PushedSet = false;
+#endif
 };
 
 }

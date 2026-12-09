@@ -12,6 +12,7 @@
 #include <string>
 
 #include "Icons.h"
+#include "PosixCompat.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"

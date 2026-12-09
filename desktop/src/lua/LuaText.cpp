@@ -1,7 +1,12 @@
 #include "lua/LuaText.h"
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <locale.h>
+#include <wctype.h>
+#endif
 
 #include <algorithm>
 #include <charconv>
@@ -67,6 +72,15 @@ bool IsLowSurrogate(char16_t c)
 }
 
 // Character.toUpperCase / toLowerCase for one UTF-16 unit; Windows' invariant (simple) case mapping past ASCII, surrogates unchanged
+#ifndef _WIN32
+// glibc's Unicode tables, from a UTF-8 locale whatever the process's own locale is
+locale_t Utf8Locale()
+{
+    static const locale_t utf8 = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
+    return utf8;
+}
+#endif
+
 char16_t MapCase(char16_t c, bool upper)
 {
     if (c < 0x80)
@@ -79,11 +93,20 @@ char16_t MapCase(char16_t c, bool upper)
     }
     if (IsHighSurrogate(c) || IsLowSurrogate(c))
         return c;
+#ifdef _WIN32
     wchar_t in = (wchar_t)c;
     wchar_t out = in;
     if (LCMapStringEx(LOCALE_NAME_INVARIANT, upper ? LCMAP_UPPERCASE : LCMAP_LOWERCASE, &in, 1, &out, 1, nullptr, nullptr, 0) != 1)
         return c;
     return (char16_t)out;
+#else
+    locale_t utf8 = Utf8Locale();
+    if (!utf8)
+        return c;
+    wint_t out = upper ? towupper_l((wint_t)c, utf8) : towlower_l((wint_t)c, utf8);
+    // a mapping out of the BMP doesn't fit one UTF-16 unit
+    return out <= 0xFFFF ? (char16_t)out : c;
+#endif
 }
 
 bool IsDigits(std::string_view text, size_t& position, bool hex)
@@ -256,11 +279,16 @@ bool IsLetterOrDigit(char16_t c)
     // a surrogate is category Cs: neither
     if (IsHighSurrogate(c) || IsLowSurrogate(c))
         return false;
+#ifdef _WIN32
     wchar_t in = (wchar_t)c;
     WORD type = 0;
     if (!GetStringTypeW(CT_CTYPE1, &in, 1, &type))
         return false;
     return (type & (C1_ALPHA | C1_DIGIT)) != 0;
+#else
+    locale_t utf8 = Utf8Locale();
+    return utf8 && iswalnum_l((wint_t)c, utf8);
+#endif
 }
 
 bool IsRegexDot(char16_t c)
@@ -394,15 +422,24 @@ std::optional<double> ParseDouble(std::string_view text)
 
 std::filesystem::path PathFromUtf8(std::string_view utf8)
 {
+#ifdef _WIN32
     // Windows paths are UTF-16 (wchar_t)
     std::u16string utf16 = ToUtf16(utf8);
     return std::filesystem::path(std::wstring(utf16.begin(), utf16.end()));
+#else
+    // Linux paths are bytes, UTF-8 by convention
+    return std::filesystem::path(std::string(utf8));
+#endif
 }
 
 std::string PathToUtf8(const std::filesystem::path& path)
 {
+#ifdef _WIN32
     const std::wstring& native = path.native();
     return ToUtf8(std::u16string(native.begin(), native.end()));
+#else
+    return path.native();
+#endif
 }
 
 }

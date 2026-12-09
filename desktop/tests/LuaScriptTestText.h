@@ -57,6 +57,12 @@ inline std::string Text(unsigned long long value)
     return std::to_string(value);
 }
 
+// size_t on Linux
+inline std::string Text(unsigned long value)
+{
+    return std::to_string(value);
+}
+
 inline std::string Text(double value)
 {
     char text[32];

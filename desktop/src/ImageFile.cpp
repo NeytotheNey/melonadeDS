@@ -1,5 +1,100 @@
 #include "ImageFile.h"
 
+#ifndef _WIN32
+// Linux has no WIC: miniz writes the PNG files and stb_image (built in ArtImage.cpp) reads the images
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <system_error>
+
+#include "miniz/miniz.h"
+#include "stb/stb_image.h"
+
+using namespace melonDS;
+
+namespace Frontend
+{
+
+namespace
+{
+
+bool ReadWhole(const std::filesystem::path& path, std::vector<u8>& data)
+{
+    std::error_code ec;
+    uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec || size == 0 || size > (64u << 20))
+        return false;
+    std::ifstream in(path, std::ios::binary);
+    data.resize((size_t)size);
+    return (bool)in.read((char*)data.data(), (std::streamsize)data.size());
+}
+
+}
+
+bool WritePng(const std::filesystem::path& path, const std::vector<u8>& rgba, int width, int height)
+{
+    if (width <= 0 || height <= 0 || rgba.size() < (size_t)width * height * 4)
+        return false;
+    size_t size = 0;
+    void* png = tdefl_write_image_to_png_file_in_memory(rgba.data(), width, height, 4, &size);
+    if (!png)
+        return false;
+    // written next to it first, so a failed write never leaves half a file in its place
+    std::filesystem::path temp = path;
+    temp += ".tmp";
+    bool ok = false;
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out.write((const char*)png, (std::streamsize)size);
+        out.close();
+        ok = !out.fail();
+    }
+    mz_free(png);
+    std::error_code ec;
+    if (ok)
+        std::filesystem::rename(temp, path, ec);
+    if (!ok || ec)
+    {
+        std::filesystem::remove(temp, ec);
+        return false;
+    }
+    return true;
+}
+
+bool ReadImageSize(const std::filesystem::path& path, int& width, int& height)
+{
+    std::vector<u8> data;
+    int w = 0, h = 0, n = 0;
+    if (!ReadWhole(path, data) || !stbi_info_from_memory(data.data(), (int)data.size(), &w, &h, &n) || w <= 0 || h <= 0)
+        return false;
+    width = w;
+    height = h;
+    return true;
+}
+
+bool ReadImage(const std::filesystem::path& path, std::vector<u8>& rgba, int& width, int& height)
+{
+    std::vector<u8> data;
+    int w = 0, h = 0, n = 0;
+    if (!ReadWhole(path, data))
+        return false;
+    stbi_uc* pixels = stbi_load_from_memory(data.data(), (int)data.size(), &w, &h, &n, 4);
+    if (!pixels)
+        return false;
+    bool ok = w > 0 && h > 0 && w <= 8192 && h <= 8192;
+    if (ok)
+    {
+        rgba.assign(pixels, pixels + (size_t)w * h * 4);
+        width = w;
+        height = h;
+    }
+    stbi_image_free(pixels);
+    return ok;
+}
+
+}
+#else
+
 #include <windows.h>
 #include <wincodec.h>
 
@@ -126,3 +221,4 @@ bool ReadImage(const std::filesystem::path& path, std::vector<u8>& rgba, int& wi
 }
 
 }
+#endif

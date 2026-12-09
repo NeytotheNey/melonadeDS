@@ -1,6 +1,11 @@
 #include "Settings.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
+#include <chrono>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -53,6 +58,18 @@ std::string ParseJson(const std::string& text, picojson::value& out)
     }
 }
 
+#ifndef _WIN32
+// Linux paths are bytes, UTF-8 by convention, so neither direction converts
+fs::path PathFromUtf8(const std::string& text)
+{
+    return fs::path(text);
+}
+
+std::string PathToUtf8(const fs::path& path)
+{
+    return path.native();
+}
+#else
 fs::path PathFromUtf8(const std::string& text)
 {
     if (text.empty())
@@ -75,6 +92,7 @@ std::string PathToUtf8(const fs::path& path)
         WideCharToMultiByte(CP_UTF8, 0, wide.data(), (int)wide.size(), text.data(), len, nullptr, nullptr);
     return text;
 }
+#endif
 
 fs::path ResolveProfileDir(const std::string& profileArg, bool scripted, const fs::path& exeDir, bool& temporary)
 {
@@ -90,7 +108,13 @@ fs::path ResolveProfileDir(const std::string& profileArg, bool scripted, const f
         if (ec)
             return {};
         char name[64];
+#ifdef _WIN32
         snprintf(name, sizeof(name), "melonadeDS-profile-%lu-%llu", GetCurrentProcessId(), (unsigned long long)GetTickCount64());
+#else
+        unsigned long long ms = (unsigned long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        snprintf(name, sizeof(name), "melonadeDS-profile-%ld-%llu", (long)getpid(), ms);
+#endif
         dir = base / name;
         temporary = true;
     }
@@ -98,10 +122,22 @@ fs::path ResolveProfileDir(const std::string& profileArg, bool scripted, const f
         dir = exeDir;
     else
     {
+#ifdef _WIN32
         const wchar_t* appData = _wgetenv(L"APPDATA");
         if (!appData || !*appData)
             return {};
         dir = fs::path(appData) / "melonadeDS";
+#else
+        // the XDG config folder, ~/.config by default
+        const char* config = getenv("XDG_CONFIG_HOME");
+        const char* home = getenv("HOME");
+        if (config && *config)
+            dir = fs::path(config) / "melonadeDS";
+        else if (home && *home)
+            dir = fs::path(home) / ".config" / "melonadeDS";
+        else
+            return {};
+#endif
     }
     fs::create_directories(dir, ec);
     if (!fs::is_directory(dir, ec))
@@ -154,12 +190,22 @@ bool Settings::Save()
         if (!out.good())
             return false;
     }
+#ifdef _WIN32
     // MoveFileEx replaces the old file in one step
     if (!MoveFileExW(temp.c_str(), File().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
     {
         fprintf(stderr, "settings: can't replace %s (error %lu)\n", PathToUtf8(File()).c_str(), GetLastError());
         return false;
     }
+#else
+    // rename replaces the old file in one step
+    fs::rename(temp, File(), ec);
+    if (ec)
+    {
+        fprintf(stderr, "settings: can't replace %s (%s)\n", PathToUtf8(File()).c_str(), ec.message().c_str());
+        return false;
+    }
+#endif
     Unsaved = false;
     return true;
 }

@@ -1,8 +1,12 @@
 #include "FileDialog.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <shobjidl.h>
 #include <SDL_syswm.h>
+#else
+#include <cstdio>
+#endif
 
 #include "Settings.h"
 
@@ -14,6 +18,14 @@ namespace
 
 enum class Kind { Rom, Folder, GbaRom, Image };
 
+#ifndef _WIN32
+// no file dialog on Linux: it acts as cancelled (a ROM or folder goes on the command line or in settings.json instead)
+std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string& startDir, Kind kind)
+{
+    fprintf(stderr, "file dialog: not available on Linux\n");
+    return std::nullopt;
+}
+#else
 std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string& startDir, Kind kind)
 {
     HWND owner = nullptr;
@@ -95,6 +107,7 @@ std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string&
     dialog->Release();
     return result;
 }
+#endif
 
 }
 

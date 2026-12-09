@@ -1,6 +1,13 @@
 #include "RomFile.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include "lua/LuaText.h"
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -68,6 +75,44 @@ bool Cancelled(const std::atomic<bool>* cancel)
     return cancel && cancel->load();
 }
 
+#ifndef _WIN32
+// a plain file, read at offsets (pread) without moving a shared position
+class FileData : public RomData
+{
+public:
+    explicit FileData(int fd) : Fd(fd)
+    {
+        off_t end = lseek(fd, 0, SEEK_END);
+        if (end > 0)
+            Length = (uint64_t)end;
+    }
+    ~FileData() override { close(Fd); }
+
+    size_t Read(uint64_t offset, void* out, size_t size) override
+    {
+        size_t done = 0;
+        while (done < size && offset + done < Length)
+        {
+            size_t chunk = std::min<size_t>(size - done, 1u << 24);
+            ssize_t got = pread(Fd, (uint8_t*)out + done, chunk, (off_t)(offset + done));
+            if (got <= 0)
+            {
+                ReadError = true;
+                break;
+            }
+            done += (size_t)got;
+        }
+        return done;
+    }
+    uint64_t Size() const override { return Length; }
+    bool Failed() const override { return ReadError; }
+
+private:
+    int Fd;
+    uint64_t Length = 0;
+    bool ReadError = false;
+};
+#else
 // a plain file, read at offsets without moving a shared position
 class FileData : public RomData
 {
@@ -107,6 +152,7 @@ private:
     uint64_t Length = 0;
     bool ReadError = false;
 };
+#endif
 
 // ---------- zip (miniz) ----------
 
@@ -136,12 +182,17 @@ std::string ZipName(const mz_zip_archive_file_stat& stat)
     std::string raw = stat.m_filename;
     if (stat.m_bit_flag & (1 << 11))
         return raw;
+#ifndef _WIN32
+    // no code page 437 conversion on Linux: the bytes as they are
+    return raw;
+#else
     int len = MultiByteToWideChar(437, 0, raw.data(), (int)raw.size(), nullptr, 0);
     if (len <= 0)
         return raw;
     std::wstring wide(len, L'\0');
     MultiByteToWideChar(437, 0, raw.data(), (int)raw.size(), wide.data(), len);
     return PathToUtf8(fs::path(wide));
+#endif
 }
 
 // a zip entry, decompressed as far as the reads have gone (a megabyte at a time, so a damaged size can't make it allocate more than
@@ -310,7 +361,11 @@ public:
         static std::once_flag crc;
         std::call_once(crc, [] { CrcGenerateTable(); });
         File_Construct(&Stream.file);
+#ifdef _WIN32
         if (InFile_OpenW(&Stream.file, path.c_str()) != 0)
+#else
+        if (InFile_Open(&Stream.file, path.c_str()) != 0)
+#endif
             return false;
         FileOpen = true;
         FileInStream_CreateVTable(&Stream);
@@ -435,6 +490,12 @@ private:
 
 std::string Utf16ToUtf8(const uint16_t* text, size_t count)
 {
+#ifndef _WIN32
+    std::u16string utf16;
+    for (size_t i = 0; i < count && text[i]; i++)
+        utf16.push_back((char16_t)text[i]);
+    return Frontend::LuaText::ToUtf8(utf16);
+#else
     std::wstring wide;
     for (size_t i = 0; i < count && text[i]; i++)
         wide.push_back((wchar_t)text[i]);
@@ -444,6 +505,7 @@ std::string Utf16ToUtf8(const uint16_t* text, size_t count)
     std::string out(len, '\0');
     WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), (int)wide.size(), out.data(), len, nullptr, nullptr);
     return out;
+#endif
 }
 
 std::string Trim(const std::string& text)
@@ -533,11 +595,18 @@ std::string RaHash(RomData& data)
 
 std::unique_ptr<RomData> OpenRomFile(const fs::path& path)
 {
+#ifndef _WIN32
+    int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return nullptr;
+    return std::make_unique<FileData>(fd);
+#else
     HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
         return nullptr;
     return std::make_unique<FileData>(handle);
+#endif
 }
 
 bool ReadRomInfo(RomData& data, int language, RomInfo& out)
@@ -634,6 +703,10 @@ int BannerLanguage()
     const char* forced = getenv("MELONADE_BANNER_LANGUAGE");
     if (forced && *forced >= '0' && *forced <= '7' && !forced[1])
         return *forced - '0';
+#ifndef _WIN32
+    // English on Linux unless MELONADE_BANNER_LANGUAGE says otherwise
+    return 1;
+#else
     switch (PRIMARYLANGID(GetUserDefaultUILanguage()))
     {
     case LANG_JAPANESE: return 0;
@@ -645,6 +718,7 @@ int BannerLanguage()
     case LANG_KOREAN: return 7;
     default: return 1;
     }
+#endif
 }
 
 std::string RegionName(const std::string& gameCode)
@@ -781,7 +855,11 @@ bool ExtractArchiveRom(const fs::path& archive, const ArchiveEntry& entry, const
         ok = false;
     }
     std::error_code ec;
+#ifdef _WIN32
     if (ok && !MoveFileExW(temp.c_str(), dest.c_str(), MOVEFILE_REPLACE_EXISTING))
+#else
+    if (ok && (fs::rename(temp, dest, ec), ec))
+#endif
     {
         error = "can't rename the unpacked file";
         ok = false;

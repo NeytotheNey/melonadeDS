@@ -1,13 +1,17 @@
 #include "SaveSlots.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#endif
 
 #include <sys/stat.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
+
+#include "PosixCompat.h"
 
 #include "ImageFile.h"
 #include "Settings.h"
@@ -66,8 +70,10 @@ void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs:
     fs::path where = fs::absolute(Dir / rom.stem(), ec);
     fs::path resolved = fs::weakly_canonical(where, ec);
     std::wstring key = (ec ? where : resolved).lexically_normal().make_preferred().wstring();
+#ifdef _WIN32
     if (!key.empty())
         CharLowerBuffW(key.data(), (DWORD)key.size());
+#endif
     ShotDir = profileDir / "ss_screenshots" / FolderName(fs::path(key));
 }
 
@@ -96,8 +102,13 @@ std::vector<SaveSlots::Slot> SaveSlots::List() const
         Slot slot;
         slot.Number = i;
         slot.File = StatePath(i);
+#ifdef _WIN32
         struct _stat64 st {};
         if (!Rom.empty() && _wstat64(slot.File.c_str(), &st) == 0 && (st.st_mode & _S_IFREG))
+#else
+        struct stat st {};
+        if (!Rom.empty() && stat(slot.File.c_str(), &st) == 0 && S_ISREG(st.st_mode))
+#endif
         {
             slot.Exists = true;
             // the write time to the 100 ns, so a slot saved twice in a second still gets its new picture
@@ -176,6 +187,17 @@ bool SaveSlots::Delete(int slot) const
     // one, from a ROM or --state-dir given as one, is deleted for good), and the list ends with two zeros. Where there's no bin (a network
     // share, the bin turned off, a file too big for it) Windows asks before it deletes for good (FOF_WANTNUKEWARNING), which no other
     // question would otherwise; saying no there keeps the slot
+#ifndef _WIN32
+    // Linux: deleted for good, no trash
+    if (!fs::remove(file, ec) || ec)
+    {
+        fprintf(stderr, "slot %d: can't delete %s\n", slot, PathToUtf8(file).c_str());
+        return false;
+    }
+    DeleteScreenshot(slot);
+    printf("slot %d deleted: %s\n", slot, PathToUtf8(file).c_str());
+    return true;
+#else
     std::wstring from = fs::absolute(file, ec).lexically_normal().wstring();
     if (ec || from.empty())
         return false;
@@ -193,6 +215,7 @@ bool SaveSlots::Delete(int slot) const
     DeleteScreenshot(slot);
     printf("slot %d deleted: %s (in the recycle bin)\n", slot, PathToUtf8(file).c_str());
     return true;
+#endif
 }
 
 }

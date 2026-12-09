@@ -1,7 +1,9 @@
 #include "layout/Layouts.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <objbase.h>
+#endif
 
 #include <cctype>
 #include <cstdio>
@@ -196,6 +198,7 @@ bool Layouts::Write(const fs::path& file) const
             return false;
         }
     }
+#ifdef _WIN32
     // MoveFileEx replaces the old file in one step
     if (!MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
     {
@@ -203,6 +206,16 @@ bool Layouts::Write(const fs::path& file) const
         fs::remove(temp, ec);
         return false;
     }
+#else
+    // rename replaces the old file in one step
+    fs::rename(temp, file, ec);
+    if (ec)
+    {
+        fprintf(stderr, "layouts: can't replace %s (%s)\n", PathToUtf8(file).c_str(), ec.message().c_str());
+        fs::remove(temp, ec);
+        return false;
+    }
+#endif
     return true;
 }
 
@@ -276,8 +289,13 @@ bool Layouts::Remove(const std::string& id)
 std::string Layouts::NewId()
 {
     // version 4 (random) as UUID.randomUUID; CoCreateGuid makes those
+#ifdef _WIN32
     GUID g {};
     if (CoCreateGuid(&g) != S_OK)
+#else
+    // no COM on Linux: always the random device's form below
+    struct { unsigned long Data1; unsigned short Data2, Data3; unsigned char Data4[8]; } g {};
+#endif
     {
         // no COM: the same form from the C++ random device
         std::random_device random;

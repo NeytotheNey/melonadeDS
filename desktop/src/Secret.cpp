@@ -1,5 +1,20 @@
 #include "Secret.h"
 
+#ifndef _WIN32
+// Linux has no DPAPI: nothing is protected, so the callers keep a secret for the run only and never read a saved one
+namespace Frontend
+{
+
+std::string ProtectSecret(const std::string& plain) { return ""; }
+
+bool UnprotectSecret(const std::string& stored, std::string& plain)
+{
+    plain.clear();
+    return false;
+}
+
+}
+#else
 #include <windows.h>
 #include <wincrypt.h>
 
@@ -65,3 +80,5 @@ bool UnprotectSecret(const std::string& stored, std::string& plain)
 }
 
 }
+#endif
+
