@@ -354,6 +354,10 @@ namespace melonDS { class NDS; }
  *                  SporkGL whose first program fails on purpose, so the session falls back with one `SporkGL unavailable` line. Set
  *                  before the game starts. SporkGL on (by the setting too) logs a SPORK line once a second (GPU::SporkGL,
  *                  GPU3D_Compute_Spork.cpp, MelonInstance::updateRenderer)
+ *   sporkbatch 0|1 SporkGL: unset batches the draws on Adreno only (GL_RENDERER contains "Adreno"); 1 always, 0 never. Batched,
+ *                  a draw takes each run of polygons of one program kind, each distinct texture and sampler of the run on a texture
+ *                  unit of its own (units 3 to 10); else a draw takes each run of one variant. The same image. The SPORK line's batch=
+ *                  gives the path and why. Set before the game starts (GPU::SporkBatchDraws)
  *   cpusemu L      pin the emulator thread (and the core threads it creates) to the CPUs in the comma-separated list L (MelonDSAndroidJNI.cpp)
  *   cpus2d L       pin the core's 2D render thread to the CPUs in L (MelonDSAndroidJNI.cpp)
  *   heldworker N   threaded 2D, OpenGL/compute: draw held capture lines on the 2D thread too, a sum of bits. 1 (with bnohold) queues
