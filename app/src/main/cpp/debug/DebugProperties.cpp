@@ -255,7 +255,7 @@ Overrides apply(NDS& nds)
     int sporkBatch = readBool("sporkbatch");
     if (sporkBatch >= 0)
         gpu.SporkBatchDraws = sporkBatch;
-    // SporkGL's per-row bin ranges: unset leaves the core's choice by GPU (-1)
+    // SporkGL's per-row bin ranges: unset leaves the core's default (-1, on)
     int sporkRowBin = readBool("sporkrowbin");
     if (sporkRowBin >= 0)
         gpu.SporkRowBin = sporkRowBin;

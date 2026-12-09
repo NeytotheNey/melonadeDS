@@ -358,10 +358,10 @@ namespace melonDS { class NDS; }
  *                  a draw takes each run of polygons of one program kind, each distinct texture and sampler of the run on a texture
  *                  unit of its own (units 3 to 10); else a draw takes each run of one variant. The same image. The SPORK line's batch=
  *                  gives the path and why. Set before the game starts (GPU::SporkBatchDraws)
- *   sporkrowbin 0|1 SporkGL: unset reads the bin test's x range per row on Adreno only (GL_RENDERER contains "Adreno"); 1
- *                  always, 0 never. On, a pass after InterpSpans writes each X span row's x range passing the bin test, and the
- *                  fragment shader reads that word instead of running the test. The same image. The SPORK line's rowbin= gives
- *                  the path and why. Set before the game starts (GPU::SporkRowBin)
+ *   sporkrowbin 0|1 SporkGL: unset or 1 reads the bin test's x range per row, on every GPU; 0 runs the test per fragment. On,
+ *                  a pass after InterpSpans writes each X span row's x range passing the bin test, and the fragment shader reads
+ *                  that word instead of running the test. The same image. The SPORK line's rowbin= gives the path and why. Set
+ *                  before the game starts (GPU::SporkRowBin)
  *   cpusemu L      pin the emulator thread (and the core threads it creates) to the CPUs in the comma-separated list L (MelonDSAndroidJNI.cpp)
  *   cpus2d L       pin the core's 2D render thread to the CPUs in L (MelonDSAndroidJNI.cpp)
  *   heldworker N   threaded 2D, OpenGL/compute: draw held capture lines on the 2D thread too, a sum of bits. 1 (with bnohold) queues
