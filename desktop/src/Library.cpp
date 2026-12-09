@@ -32,12 +32,18 @@ int64_t NowMs()
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
-// a folder as the start of the paths under it, lowercased, with one backslash at the end (a drive's root "E:\" has it already)
+#ifdef _WIN32
+constexpr char SEPARATOR = '\\';
+#else
+constexpr char SEPARATOR = '/';
+#endif
+
+// a folder as the start of the paths under it, lowercased, with one separator at the end (a root, "E:\" or "/", has it already)
 std::string FolderPrefix(const std::string& folder)
 {
     std::string prefix = Lower(folder);
-    if (prefix.empty() || prefix.back() != '\\')
-        prefix += '\\';
+    if (prefix.empty() || prefix.back() != SEPARATOR)
+        prefix += SEPARATOR;
     return prefix;
 }
 
@@ -210,8 +216,12 @@ std::string Library::NormalizePath(const std::string& path)
         p = absolute;
     p = p.lexically_normal().make_preferred();
     std::string text = PathToUtf8(p);
-    // no backslash at the end, but for a drive's root ("E:\", which without it would mean the drive's current folder)
+    // no separator at the end, but for a root ("E:\", which without it would mean the drive's current folder, or "/")
+#ifdef _WIN32
     while (text.size() > 3 && (text.back() == '\\' || text.back() == '/'))
+#else
+    while (text.size() > 1 && text.back() == '/')
+#endif
         text.pop_back();
     return text;
 }

@@ -19,7 +19,8 @@
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_GIF
 #define STBI_ONLY_BMP
-#define STBI_MAX_DIMENSIONS 4096
+// ImageFile.cpp's Linux reader takes images to 8192 a side, as WIC does on Windows; art keeps its own caps (WithinCaps, checked first)
+#define STBI_MAX_DIMENSIONS 8192
 #include "stb/stb_image.h"
 
 namespace Frontend

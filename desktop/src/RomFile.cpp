@@ -4,7 +4,10 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+#include <cerrno>
 
 #include "lua/LuaText.h"
 #endif
@@ -95,6 +98,8 @@ public:
         {
             size_t chunk = std::min<size_t>(size - done, 1u << 24);
             ssize_t got = pread(Fd, (uint8_t*)out + done, chunk, (off_t)(offset + done));
+            if (got < 0 && errno == EINTR)
+                continue;
             if (got <= 0)
             {
                 ReadError = true;
@@ -599,6 +604,13 @@ std::unique_ptr<RomData> OpenRomFile(const fs::path& path)
     int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return nullptr;
+    // a folder or a device opens here, where CreateFileW refuses a folder: only a regular file is a ROM
+    struct stat st {};
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode))
+    {
+        close(fd);
+        return nullptr;
+    }
     return std::make_unique<FileData>(fd);
 #else
     HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,

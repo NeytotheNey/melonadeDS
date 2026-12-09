@@ -396,6 +396,22 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DReplayTraces.h
     "${APP_CPP}/renderer/Adaptive3DController.cpp"
     "${APP_CPP}/renderer/Adaptive3DController.h")
+# the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
+if (NOT WIN32)
+    target_sources(melonade-desktop-tests PRIVATE
+        tests/LinuxPathTests.cpp
+        src/ArtImage.cpp
+        src/Http.cpp
+        src/ImageFile.cpp
+        src/Library.cpp
+        src/LibraryDb.cpp
+        src/MetadataSync.cpp
+        src/RomFile.cpp
+        src/SaveSlots.cpp
+        src/Settings.cpp
+        "${APP_CPP}/RomIconBuilder.cpp")
+    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
+endif()
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)
     target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)
