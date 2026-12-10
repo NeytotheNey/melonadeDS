@@ -26,11 +26,12 @@ import me.magnum.melonds.database.entities.retroachievements.RAGameHashEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameMetadataEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameSetMetadata
 import me.magnum.melonds.database.entities.retroachievements.RALeaderboardEntity
+import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 import me.magnum.melonds.database.entities.retroachievements.RAPendingAchievementSubmissionEntity
 import me.magnum.melonds.database.entities.retroachievements.RAUserAchievementEntity
 
 @Database(
-    version = 9,
+    version = 10,
     exportSchema = true,
     entities = [
         CheatDatabaseEntity::class,
@@ -46,6 +47,7 @@ import me.magnum.melonds.database.entities.retroachievements.RAUserAchievementEn
         RAGameSetMetadata::class,
         RAGameHashEntity::class,
         RAPendingAchievementSubmissionEntity::class,
+        RAManualMatchEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 2, to = 3, spec = MelonDatabase.Migration2to3Spec::class),
