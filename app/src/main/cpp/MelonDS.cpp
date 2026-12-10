@@ -507,6 +507,7 @@ namespace MelonDSAndroid
 
         destroyInstance();
         frontendContext.eventMessenger = nullptr;
+        setShownScreens(0);
     }
 
     void destroyInstance()

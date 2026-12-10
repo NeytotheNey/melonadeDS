@@ -35,4 +35,14 @@ bool getOutputDeband()
     return frontendContext.outputDeband.load(std::memory_order_relaxed);
 }
 
+void setShownScreens(int mask)
+{
+    frontendContext.shownScreens.store(mask, std::memory_order_relaxed);
+}
+
+int getShownScreens()
+{
+    return frontendContext.shownScreens.load(std::memory_order_relaxed);
+}
+
 }

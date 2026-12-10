@@ -132,6 +132,8 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var drawnShade: Shade? = null
     private var drawnSun: Sun? = null
     private var screenQuadScreens = SCREENS_NONE
+    // OVERLAY_SCREEN_* bitmask of screens currently shown by this renderer; GL thread only
+    private var screensShownMask = OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM
     // Reused for every quad rebuild, which happens every frame while the camera's window moves; GL thread only
     private val screenVertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(MAX_SCREEN_VERTEX_FLOATS * Float.SIZE_BYTES)
         .order(ByteOrder.nativeOrder())
@@ -391,6 +393,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             bottomScreen != null -> SCREENS_BOTTOM
             else -> SCREENS_NONE
         }
+        screensShownMask = (if (topScreen != null) OVERLAY_SCREEN_TOP else 0) or (if (bottomScreen != null) OVERLAY_SCREEN_BOTTOM else 0)
 
         val vertexBuffer = screenVertexBuffer
         vertexBuffer.clear()
@@ -735,6 +738,8 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             filter?.bindHalvesAt1xCoordinates(presentFrameWrapper.textureWidth, presentFrameWrapper.textureHeight)
         }
 
+        val drawnHalves = presentFrameWrapper.drawnHalves
+        val allShownDrawn = (screensShownMask and drawnHalves) == screensShownMask
         (halvesAt1xShader ?: debandScreenShader ?: filter?.screenShader)?.let { shader ->
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glEnable(GLES30.GL_BLEND)
@@ -749,22 +754,25 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             val screenTextureHeight = screenTexture?.height ?: presentFrameWrapper.textureHeight
             val overlayScreens = if (presentFrameWrapper.overlayTextureId != 0) presentFrameWrapper.overlayScreens else 0
 
-            if (overlayScreens == 0) {
+            if (overlayScreens == 0 && allShownDrawn) {
                 useScreenShader(shader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, screenIndices)
             } else {
-                // Each screen, then its Lua drawings, so that a screen drawn over the other one also covers the other one's drawings
+                // Each screen, then its Lua drawings, so that a screen drawn over the other one also covers the other one's drawings;
+                // skip halves the compositor omitted during a layout transition so stale pixels never show
                 screenQuadScreens.forEachIndexed { index, screen ->
-                    val firstVertex = index * VERTICES_PER_SCREEN
-                    useScreenShader(shader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
-                    GLES30.glDrawArrays(GLES30.GL_TRIANGLES, firstVertex, VERTICES_PER_SCREEN)
+                    if (drawnHalves and screen != 0) {
+                        val firstVertex = index * VERTICES_PER_SCREEN
+                        useScreenShader(shader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
+                        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, firstVertex, VERTICES_PER_SCREEN)
 
-                    if (overlayScreens and screen != 0) {
-                        useScreenQuadShader(overlayShader, presentFrameWrapper.overlayTextureId)
-                        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-                        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, screenIndices + firstVertex, VERTICES_PER_SCREEN)
-                        // Everything else (the other screen, and the next frame's background and shadows) is blended with straight alpha
-                        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+                        if (overlayScreens and screen != 0) {
+                            useScreenQuadShader(overlayShader, presentFrameWrapper.overlayTextureId)
+                            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+                            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, screenIndices + firstVertex, VERTICES_PER_SCREEN)
+                            // Everything else (the other screen, and the next frame's background and shadows) is blended with straight alpha
+                            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+                        }
                     }
                 }
             }
@@ -827,6 +835,8 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
     // The deband the screen filter was last built with (updateScreenFilter), so it follows an in-game toggle
     override fun debandsOutput(): Boolean = screenFilterDeband
+
+    override fun shownScreens(): Int = screensShownMask
 
     /**
      * Uses [shader] to draw the screen quads with [textureId] bound to its tex uniform, filtered the way the shader asks.

@@ -46,6 +46,8 @@ data class PresentFrameWrapper(
     // height) texels of its own rows (from row 0, or (topScreenHeight + SCREEN_GAP) * scaleAt1x), and the frame's internal scale. halfScaleAt1x is the
     // scale those screens were drawn at: 1, or with filtered 2D the filter map's, so their image is that many times bigger
     var halvesAt1x: Int = 0,
+    // GPU::CompSkipHidden: the OVERLAY_SCREEN_* bits of the halves the compositor drew in this frame
+    var drawnHalves: Int = OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM,
     var scaleAt1x: Int = 1,
     var halfScaleAt1x: Int = 1,
     // The top screen half's depth for a depth of field (GL_RGBA8, textureWidth by the top half's rows, see FrameRenderCallback), or 0 for none

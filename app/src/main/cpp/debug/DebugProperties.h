@@ -295,6 +295,8 @@ namespace melonDS { class NDS; }
  *                  others weren't. 0 draws as before; 1 is the default in every build (GPU::Comp1x). With filtered 2D (K3) such a screen
  *                  is drawn at the filter map's scale instead of 1x (4x at 8x, 12x and 16x; 2x at 4x and 6x with filter2d 2), in either
  *                  view in mode 1 too; at other scales, and in filter2d 3's 256 view, both screens are drawn in full
+ *   compskiphidden 0|1 OpenGL and compute: skip compositing DS halves that no active display surface shows (GPU::CompSkipHidden, default 1;
+ *                  0 draws both halves as before for A/Bs)
  *   widefield N    OpenGL and compute, wide view: the field edge carry (GPU::WideField). 0 the game's gate (the default), 1 PokeDaisy's
  *                  rule on every frame, 2 every line carries, 3 off; +4 a readback check (WIDEFIELD lines)
  *   wideweather N  OpenGL and compute, wide view, White 2: rain and snow in the wings (GPU::WideWeather). Unset or -1 the game's gate

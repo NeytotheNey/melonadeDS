@@ -126,6 +126,13 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     }
 
     /**
+     * Which DS screens this surface's renderer shows (see [EmulatorRenderer.shownScreens]); 0 without a renderer. Render thread only, after [doFrame].
+     */
+    fun shownScreens(): Int {
+        return renderer?.shownScreens() ?: 0
+    }
+
+    /**
      * Draws the frame on this surface; returns whether the draw was skipped as a repeat (debug.melonade.skiprepeat). Render thread only.
      */
     fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper): Boolean {

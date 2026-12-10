@@ -35,6 +35,11 @@ interface EmulatorRenderer {
     fun debandsOutput(): Boolean = false
 
     /**
+     * Which DS screens this renderer shows (OVERLAY_SCREEN_TOP / OVERLAY_SCREEN_BOTTOM bits, 0 when none). Render thread only.
+     */
+    fun shownScreens(): Int = 0
+
+    /**
      * Frees the renderer's GL objects when it won't draw again; called on the render thread with the GL context current.
      */
     fun release()

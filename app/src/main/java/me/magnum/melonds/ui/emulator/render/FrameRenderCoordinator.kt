@@ -6,6 +6,8 @@ import android.os.Message
 import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.domain.model.render.FrameGuard
+import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_BOTTOM
+import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_TOP
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DisplayPerformanceCapture
@@ -133,6 +135,8 @@ class FrameRenderCoordinator {
         // The output cap: whether any surface debanded last frame, as last passed to MelonEmulator.setOutputDeband(); null so the first frame
         // passes its own
         private var lastOutputDeband: Boolean? = null
+        // GPU::CompSkipHidden: bitmask of shown DS screens last passed to MelonEmulator.setShownScreens(), -1 so the first frame sends its own
+        private var lastShownScreens = -1
         // The output cap: each managed surface's need this frame and the ones last logged, in managedSurfaces' order, so a change in
         // any of them (a second surface showing up, say) logs a line without allocating every frame
         private var surfaceOutputScaleNeeds = IntArray(4)
@@ -153,6 +157,7 @@ class FrameRenderCoordinator {
                 overlayTextureId: Int,
                 overlayScreens: Int,
                 halvesAt1x: Int,
+                drawnHalves: Int,
                 scaleAt1x: Int,
                 halfScaleAt1x: Int,
                 topWingLines: Int,
@@ -179,6 +184,7 @@ class FrameRenderCoordinator {
                     this.overlayTextureId = overlayTextureId
                     this.overlayScreens = overlayScreens
                     this.halvesAt1x = halvesAt1x
+                    this.drawnHalves = drawnHalves
                     this.scaleAt1x = scaleAt1x
                     this.halfScaleAt1x = halfScaleAt1x
                     this.depthTextureId = depthTextureId
@@ -199,6 +205,7 @@ class FrameRenderCoordinator {
                 var canDrawHalvesAt1x = true
                 var outputScaleNeed = 0
                 var outputDeband = false
+                var shownScreens = 0
                 if (surfaceOutputScaleNeeds.size < managedSurfaces.size) {
                     surfaceOutputScaleNeeds = IntArray(managedSurfaces.size)
                 }
@@ -212,6 +219,7 @@ class FrameRenderCoordinator {
                     surfaceOutputScaleNeeds[index] = surfaceNeed
                     outputScaleNeed = maxOf(outputScaleNeed, surfaceNeed)
                     outputDeband = outputDeband || surface.debandsOutput()
+                    shownScreens = shownScreens or surface.shownScreens()
                 }
                 logSurfaceOutputScaleNeeds(managedSurfaces.size, outputScaleNeed)
                 if (outputScaleNeed != lastOutputScaleNeed) {
@@ -224,6 +232,15 @@ class FrameRenderCoordinator {
                     DebugLog.info(LogTags.DEBUG, "OUTCAP: frontend sends deband $outputDeband (was $lastOutputDeband)")
                     lastOutputDeband = outputDeband
                     MelonEmulator.setOutputDeband(outputDeband)
+                }
+                if (isValidFrame) {
+                    val reportedShownScreens = if (shownScreens != 0) shownScreens else (OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM)
+                    if (reportedShownScreens != lastShownScreens) {
+                        lastShownScreens = reportedShownScreens
+                        MelonEmulator.setShownScreens(reportedShownScreens)
+                    }
+                } else {
+                    lastShownScreens = -1
                 }
 
                 val renderDuration = System.nanoTime() - renderStart
