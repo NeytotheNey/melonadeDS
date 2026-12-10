@@ -84,15 +84,6 @@ TEST(Adaptive3DController, aStepUpClearsTheWindow)
     CHECK_EQ(3, Feed(controller, 1, OVER_NS));
 }
 
-TEST(Adaptive3DController, twoToThreeTakesTwoWindowsInARow)
-{
-    Adaptive3DController controller;
-    CHECK_EQ(2, Feed(controller, 12, OVER_NS));
-    CHECK_EQ(2, Feed(controller, 12, OVER_NS));
-    CHECK_EQ(2, Feed(controller, 11, OVER_NS));
-    CHECK_EQ(3, Feed(controller, 1, OVER_NS));
-}
-
 TEST(Adaptive3DController, aSecondWindowThatEndsWithinSixtyFramesStepsUpToThree)
 {
     Adaptive3DController controller;

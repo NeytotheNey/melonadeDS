@@ -424,6 +424,10 @@ target_include_directories(melonade-desktop-tests PRIVATE "${CORE_LIB}/src")
 target_include_directories(melonade-desktop-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/tests"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party" "${APP_CPP}")
 target_compile_options(melonade-desktop-tests PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+# the test files build at -O0: they compile in less than half the time and the run stays far under a second; the tested sources keep the
+# build type's flags
+file(GLOB DESKTOP_TEST_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+set_source_files_properties(${DESKTOP_TEST_FILES} PROPERTIES COMPILE_OPTIONS "-O0")
 if (MINGW)
     # a console program that runs without MSYS2 on PATH, as the exe does
     target_link_options(melonade-desktop-tests PRIVATE -static-libgcc -static-libstdc++)
