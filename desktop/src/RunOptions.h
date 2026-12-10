@@ -103,6 +103,8 @@ inline const BoolSwitch kBoolSwitches[] = {
 
 inline const IntSwitch kIntSwitches[] = {
     {"CaptureSpinUs", &melonDS::GPU::CaptureSpinUs},
+    // 0 draws every render (2, the default, leaves renders out while the GPU is behind), for frame-by-frame compares
+    {"ComputePace", &melonDS::GPU::ComputePace},
     {"GLPace", &melonDS::GPU::GLPace},
     // the 3D scene divisor (1 draws every scene); forced, as the desktop has no auto mode
     {"Adaptive3D", &melonDS::GPU::Adaptive3D},
