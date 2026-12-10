@@ -15,9 +15,7 @@ import me.magnum.melonds.ui.common.component.LuaScriptOptionSectionHeading
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
 
-/**
- * What the pause menu's script options dialog shows: the script with [scriptId] and its [options], set to [values]
- */
+/** What the pause menu's script options dialog shows: the script [scriptId] and its [options], set to [values]. */
 data class LuaScriptOptionsDialogState(
     val scriptId: Int,
     val scriptName: String,
@@ -25,9 +23,7 @@ data class LuaScriptOptionsDialogState(
     val values: Map<String, String>,
 )
 
-/**
- * The options of a running script with the Mods tab's controls ([layouts] is null while read); saving restarts the script with the new values.
- */
+/** The options of a running script with the Mods tab's controls; saving restarts the script with the new values. */
 @Composable
 fun LuaScriptOptionsDialog(
     state: LuaScriptOptionsDialogState,

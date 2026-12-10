@@ -6,10 +6,7 @@ import me.magnum.melonds.domain.model.layout.LayoutDisplay
 import me.magnum.melonds.domain.model.layout.LayoutDisplayPair
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 
-/**
- * [DeviceLayoutDisplayMapper] for the AYN Thor. This device has 2 different names for the built-in screens: "Built-in Screen" for the top display and "Screen-2" for the
- * bottom display.
- */
+/** [DeviceLayoutDisplayMapper] for the AYN Thor, whose built-in screens are named "Built-in Screen" (top) and another name (bottom). */
 class AynThorLayoutDisplayMapper(context: Context) : DeviceLayoutDisplayMapper(context) {
 
     private companion object {

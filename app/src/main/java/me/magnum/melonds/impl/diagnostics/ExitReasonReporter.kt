@@ -15,10 +15,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Writes a melonade_exit_<timestamp>.txt report (plus the ANR trace or native tombstone when the system has one) for each crash, ANR or
- * foreground kill since the last check, looking back [FIRST_RUN_LOOKBACK_MS] on the first run.
- */
+/** Writes a melonade_exit_<timestamp>.txt report for each crash, ANR or foreground kill since the last check. */
 class ExitReasonReporter(
     private val context: Context,
     private val preferences: SharedPreferences,

@@ -73,8 +73,7 @@ float Smoothstep(float p)
     return p * p * (3.f - 2.f * p);
 }
 
-// the pan drifted back toward the middle by [factor] (1 for no drift), landing on the middle exactly, where the picture is the same as
-// without a camera
+// Drifts the pan toward the middle by [factor], landing exactly on it.
 float ReturnToCenter(float pan, float factor)
 {
     if (factor == 1.f)
@@ -105,15 +104,12 @@ std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int 
     float maxZoom = GetMaxZoom(showWidth, frameWidth, maxWidth);
     if (maxWidth > 0 && showWidth > 0)
     {
-        // A known range clamps the player's zoom even on frames that go no further (a hold, a frame before the wide one), so the render
-        // zoom asked for from it (PlayerZoom) is always one the range allows. Without one, the range is the frame's, which may not be here
-        // yet
+        // A known range clamps the player's zoom even on frames that go no further.
         TargetZoom = CoerceIn(TargetZoom, 1.f, std::max(1.f, maxZoom));
     }
     if (showWidth <= DS_SCREEN_WIDTH || frameWidth < showWidth || maxZoom <= 1.f)
     {
-        // a frame from before the wide one (at launch, or a width change on its way), or no room to zoom out: back to the middle, keeping
-        // the player's zoom
+        // A pre-wide frame or no room to zoom out: go back to the middle, keeping the player's zoom.
         Zoom = 1.f;
         ResetPan();
         FreeSeconds = 0.f;
@@ -137,8 +133,7 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
     float dt = CoerceIn(deltaSeconds, 0.f, MAX_DELTA_SECONDS);
     // the widest this frame can show, less than maxZoom while a wider frame is on its way
     float frameZoom = frameWidth / (float)showWidth;
-    // The hotkey's presses count even while 1x is held (in a menu, say), so the picked step shows once the hold ends; while a script sets
-    // the zoom they're dropped
+    // Hotkey presses count while 1x is held, but are dropped while a script sets the zoom.
     if (input.ZoomPresses > 0)
     {
         if (!request.Zoom)
@@ -149,8 +144,6 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
         }
         input.ZoomPresses = 0;
     }
-    // Dual-screen 3D games aren't held: the core counts the wing hold's held lines, so their top screen has wings on every frame. Once a
-    // game drops its 3D, the holds end within 2 frames. In a known game the scene takes the wing lines' place (UpdateForScene)
     if (gameScene != GameScene::UNKNOWN)
         LastKnownScene = gameScene;
     int scene = LastKnownScene;
@@ -158,8 +151,7 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
     bool isHeldNative = request.HoldNative || areScreensSwapped || (!isKnownGame && topWingLines < MIN_WING_LINES);
     if (isHeldNative)
     {
-        // straight to 1x and the middle, since the wings are black or don't belong to this screen; the player's zoom comes back after.
-        // In a known game it comes back like after any close-up, CLOSE_RETURN_SECONDS after the hold ends, eased
+        // Go straight to 1x and the middle when wings are black; zoom returns CLOSE_RETURN_SECONDS later, eased.
         Zoom = 1.f;
         ResetPan();
         FreeSeconds = 0.f;
@@ -181,7 +173,7 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
     else if (input.PinchScale > 0.f && input.PinchScale != 1.f)
         TargetZoom /= input.PinchScale;
     TargetZoom = CoerceIn(TargetZoom, 1.f, maxZoom);
-    // a pinch follows the fingers. Either way no wider than the frame, so a zoom-out ahead of the frame eases on from it once it's wider
+    // a pinch follows the fingers, and either way the zoom is no wider than the frame
     Zoom = input.IsTouching && !request.Zoom ? TargetZoom : Approach(Zoom, TargetZoom, ZOOM_SECONDS, dt, ZOOM_SNAP);
     Zoom = CoerceAtMost(Zoom, frameZoom);
 
@@ -223,16 +215,6 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
     return {showWidth, frameWidth, x, width, frameHeight, y, height};
 }
 
-// Update for a known Pokemon game, after the holds every game has (a script's hold_native, swapped screens): PokeDaisy's
-// WideCamera.frame, with our stick speed, dead zone, touch drag, pinch and script requests kept.
-// - The scene says when to pull in to 1x: a battle, a menu screen and anything off the field always do, a text box if ZoomsInOnText, the
-//   plain field never, and a fade decides nothing (the zoom holds through a door). The player's zoom comes back CLOSE_RETURN_SECONDS after
-//   the close-up was last wanted. Ours only: a text box straight after a fade, with no field between, decides nothing for its first
-//   AFTER_FADE_TEXT_SECONDS (HG/SS's building exits; see IsAfterFade).
-// - The zoom eases with smoothstep in log space (UpdateSceneZoom).
-// - Pulled in, the look-around springs back to the middle (LOOK_SECONDS). Walking with ReturnsToCenter on, it springs back to the middle
-//   (WALK_RETURN_SECONDS), or with the right stick held follows the stick, keeping the middle PLAYER_KEEP DS pixels inside the window
-//   (LOOK_SECONDS). Standing, the stick and a drag pan as in other games, and the view stays where it's left.
 WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHeight, int gameScene, const WideCameraInput& input,
     const WideCameraRequest& request, float dt, float maxZoom, float frameZoom)
 {
@@ -327,9 +309,7 @@ WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHe
     return {showWidth, frameWidth, x, width, frameHeight, y, height};
 }
 
-// UpdateForScene's zoom: the script's, or the player's pinches (the hotkey's steps are in Move), left alone while pulled in. It eases with
-// smoothstep in log space: PULL_IN_SECONDS in (a battle too, as on PokeDaisy's DS path), ZOOM_OUT_SECONDS out. A pinch still follows the
-// fingers, and a script's zoom eases as in other games
+// Scene zoom: script's or the player's pinches, eased with smoothstep in log space; left alone while pulled in.
 void WideCamera::UpdateSceneZoom(bool isClose, const WideCameraInput& input, const WideCameraRequest& request, float dt, float maxZoom,
     float frameZoom)
 {

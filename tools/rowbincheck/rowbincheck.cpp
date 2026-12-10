@@ -1,10 +1,4 @@
-// rowbincheck: host check of SporkGL's row bin ranges (GPU::SporkRowBin; the SporkRowBin pass and the
-// SporkRowBin BinnedPixel in GPU3D_Compute_SporkShaders.h) against BinnedPixel's two BinPolygon tests
-// (GPU3D_Compute_shaders.h), pixel by pixel. both are ported line by line with GLSL's wrapping int
-// math. tile sizes as TileSizeFor gives them at scales 1 to 16 (the scale's own and the forced 8, 16
-// and 32), rows on and off the polygon, X spans and extremes from tile edges to INT_MIN and INT_MAX.
-// it prints 0 mismatches when the ranges are exact. Build and run (about 30 s):
-//   c++ -O2 -std=c++17 rowbincheck.cpp -o /tmp/rowbincheck && /tmp/rowbincheck
+// rowbincheck: host check of SporkGL's row bin ranges against BinnedPixel's two BinPolygon tests; it prints 0 mismatches when exact
 #include <algorithm>
 #include <climits>
 #include <cstdint>
@@ -169,8 +163,7 @@ int main()
                 // the polygon's rows, and rows around them where the y test fails
                 for (int y = std::max(p.YTop - coarseH, 0); y < p.YBot + coarseH; y++)
                 {
-                    // a row the fragment shader reads is a span of the polygon; around it the pass
-                    // computes the same, with the span index clamped like BinPolygon's
+                    // A row the fragment shader reads is a polygon span; the pass computes the same with the span index clamped
                     rows++;
                     uint32_t range = RowRange(p, y, tileSize, coarseW, coarseH);
                     uint32_t lo = range & 0xFFFF, hi = range >> 16;

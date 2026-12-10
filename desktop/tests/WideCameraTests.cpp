@@ -137,8 +137,7 @@ std::vector<float> Concat(std::vector<float> a, const std::vector<float>& b)
 // 768 rendered, so at 1x there's more room to pan than the player keep allows
 const WideCameraFrame ROOMY_FRAME {342, 768, 192, false};
 
-// The render width follows the player's zoom (WidescreenLaunch::GetRenderWidth): the widest view is 512, but the core renders only as wide
-// as the zoom needs, so frames can be narrower than that. 342 shown at 1x renders at 342; 1.25x renders 428 wide with 25 rows of margin
+// The core renders only as wide as the zoom needs (WidescreenLaunch::GetRenderWidth), so frames can be narrower than the widest view of 512
 const WideCameraFrame ONE_X_FRAME {342, 342, 192, false, 0, GameScene::UNKNOWN, 512};
 const WideCameraFrame STEP_FRAME {342, 428, 192, false, 25, GameScene::UNKNOWN, 512};
 const WideCameraFrame WIDEST_FRAME {342, 512, 192, false, 48, GameScene::UNKNOWN, 512};
@@ -647,8 +646,7 @@ TEST(WideCamera, aBattlePullsInAsFastAsATextBox)
 
 TEST(WideCamera, anHgssBuildingExitDoesntPumpTheZoom)
 {
-    // the desktop's SoulSilver exit (logs/expand-phase1-ss-exit-debug.log): 92 frames of fade, 46 of text (the wipe-in's field task with
-    // the town's banner on BG3), then the field
+    // the SoulSilver exit shows 92 frames of fade and 46 of text, with the town's banner on BG3, before the field
     WideCamera camera = FieldCamera();
     std::vector<float> fade = Zooms(camera, GameScene::FADE, 92);
     std::vector<float> text = Zooms(camera, GameScene::TEXT, 46);

@@ -14,8 +14,7 @@ namespace Frontend
 namespace
 {
 
-// Each schema version's changes, in order; a database at an older version gets the ones after it, each in a transaction with the new
-// user_version
+// Schema migrations in order; each runs in a transaction and bumps user_version.
 struct Migration { int Version; const char* Sql; };
 const Migration kMigrations[] = {
     {1,

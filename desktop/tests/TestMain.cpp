@@ -1,5 +1,4 @@
-// melonade-desktop-tests: runs every registered test and prints the failures; exits 1 if any failed. An argument runs only the tests whose
-// suite or name contains it
+// Runs every registered test (or those whose suite or name contains the argument), prints failures and exits 1 if any failed
 #include <cmath>
 #include <cstdio>
 #include <cstring>

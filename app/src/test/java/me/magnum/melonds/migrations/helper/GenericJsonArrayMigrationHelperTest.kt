@@ -111,7 +111,7 @@ class GenericJsonArrayMigrationHelperTest {
         dataFile.writeText(contents)
         val movedFolder = File(tempFolder.root, "moved")
 
-        // Runs between the read and the write. The parent turning into a file makes the write itself fail, while the old file stays readable in its new place
+        // Runs between the read and the write; the parent becoming a file fails the write while the old file stays readable
         helper.migrateJsonArrayData("data.json", Item::class.java) { item ->
             assertTrue(filesDir.renameTo(movedFolder))
             filesDir.writeText("")

@@ -1,5 +1,4 @@
-// Secrets kept in settings.json (the RetroAchievements Web API key): encrypted with Windows' DPAPI (CryptProtectData, for the Windows user
-// who saved it, so the file alone can't be read on another account or PC) and written as base64. Any thread
+// Secrets in settings.json are DPAPI-encrypted for the Windows user and stored as base64.
 #pragma once
 
 #include <string>

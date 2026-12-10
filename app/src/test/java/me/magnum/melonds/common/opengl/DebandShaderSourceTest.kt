@@ -6,11 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/**
- * debug.melonade.debandfold: the Sharp and Linear screen shaders with DEBAND defined, and the deband pre-pass, as they're compiled. There's no
- * GLSL compiler on the JVM, so this runs the #ifdef blocks and checks what's left: deband defined once and called once, no name declared
- * twice (COLOR_CORRECTION and DEBAND both on), and the names deband needs declared before they're used.
- */
+/** Runs the #ifdef blocks of the deband shaders, as there is no GLSL compiler on the JVM, and checks what is left. */
 class DebandShaderSourceTest {
 
     private val screenShaders = listOf("Sharp" to ShaderProgramSource.SharpShader, "Linear" to ShaderProgramSource.LinearShader)

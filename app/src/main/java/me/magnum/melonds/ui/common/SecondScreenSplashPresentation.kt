@@ -16,19 +16,13 @@ import androidx.appcompat.view.ContextThemeWrapper
 import com.google.android.material.color.MaterialColors
 import me.magnum.melonds.R
 
-/**
- * Shows the app name on the lower panel of a dual-screen device while [activity] is visible on display 0, so that panel doesn't show the
- * launcher. DualScreenLayoutController uses it for menu activities that can't move to the lower panel, such as Settings opened from a game.
- */
+/** Shows the app name on the lower panel while [activity] is visible on display 0, so it does not show the launcher. */
 class SecondScreenSplashPresentation(
     private val activity: Activity,
     display: Display,
 ) : Presentation(activity, display) {
 
-    /**
-     * The theme is built from resource ids on the presentation's own resources, like in ExternalLayoutEditorPresentation. Reusing the activity's
-     * theme object breaks: the presentation's resources use another AssetManager.
-     */
+    /** // Build the theme from resource ids on the presentation's resources, since the activity's theme object uses another AssetManager */
     private class PresentationContextWrapper(
         activityContext: Context,
         presentationContext: Context,
@@ -54,9 +48,7 @@ class SecondScreenSplashPresentation(
     }
 }
 
-/**
- * The app name in the middle of the screen, in the on-surface color on the surface color of [themedContext]'s theme.
- */
+/** The app name in the middle of the screen, in the on-surface color of [themedContext]'s theme. */
 fun createAppNameView(themedContext: Context): View {
     return TextView(themedContext).apply {
         text = themedContext.getString(R.string.app_name)

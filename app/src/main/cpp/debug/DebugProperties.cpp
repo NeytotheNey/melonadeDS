@@ -19,8 +19,7 @@ using namespace melonDS;
 namespace DebugProperties
 {
 
-// the app's switches (setOverrides) and what read found since, for describeActive. read from the emulator thread and the JNI thread that
-// starts it, so behind a lock
+// Switch values set by the app and read since; read from two threads, so behind a lock.
 struct FoundSwitch
 {
     std::string name, value;
@@ -180,8 +179,6 @@ Overrides apply(NDS& nds)
     char value[PROP_VALUE_MAX];
     Overrides overrides;
 
-    // on by default (the core default too since 11-16). only an accelerated renderer holds capture
-    // lines or clears the plane, so this is GL and compute
     gpu.EngineBNoHold = true;
     // the same (the core default since 11-16): OpenGL and compute (Renderer3D::SupportsBlitAfterRender)
     gpu.BlitAfterReadback = true;
@@ -216,7 +213,7 @@ Overrides apply(NDS& nds)
         gpu.GLPaceLog = true;
     }
 
-    // 1 in the core; MelonInstance::updateRenderer puts it over the setting, and updateAdaptive3D keeps a forced divisor set and runs the auto mode
+    // 1 in the core; MelonInstance::updateRenderer puts it over the setting and updateAdaptive3D applies it.
     if (read("adaptive3d", value))
     {
         overrides.adaptive3d = std::clamp(atoi(value), 0, 3);
@@ -234,8 +231,7 @@ Overrides apply(NDS& nds)
     if (read("computeopt", value))
         gpu.ComputeOpt = std::clamp(atoi(value), 0, 511);
 
-    // Mali diagnostics (docs/compute-on-mali.md): computecheck N checks every Nth render
-    // with polygons, 0 is off and anything else that isn't a number over 0 is 1
+    // Mali diagnostics: computecheck N checks every Nth render with polygons, 0 is off.
     if (read("computecheck", value))
     {
         int every = atoi(value);
@@ -281,8 +277,7 @@ Overrides apply(NDS& nds)
         gpu.GLClearFast = std::clamp(atoi(value), 0, 3);
     if (read("glnodiscard", value))
         gpu.GLNoDiscard = std::clamp(atoi(value), 0, 7);
-    // the floor seams fix (docs/plan-gl-floor-seams.md): the app's "Fix floor seams" setting sets GPU::GLSeams (MelonInstance::updateRenderer),
-    // so this overrides that
+    // Overrides the "Fix floor seams" setting that sets GPU::GLSeams.
     if (read("glseams", value))
         overrides.glSeams = std::clamp(atoi(value), 0, 3);
     // a measurement probe that renders wrong (T2), 0 everywhere unless set
@@ -349,8 +344,7 @@ Overrides apply(NDS& nds)
 
     gpu.GPU3D.SetWideDropLogging(readBool("widedrops") == 1);
 
-    // the GPU 2D shadow renderer: 1 = mode 1, 2 = all; log and check add the GPU2D line, check the readback. any of these (0 too) replaces
-    // the "Sharper rotated 2D" setting, which MelonInstance::updateRenderer applies when this leaves overrides.gpu2d at -1
+    // GPU 2D shadow: 1 = mode 1, 2 = all; any value (0 too) replaces the "Sharper rotated 2D" setting.
     int gpu2dMode = 0;
     bool gpu2dLog = false, gpu2dCheck = false;
     if (read("gpu2d", value))
@@ -389,20 +383,17 @@ Overrides apply(NDS& nds)
             gpu.Shadow2D->AffineDebug = gpu2dAffine;
     }
 
-    // ARM64 JIT: multi-register loads on the fastmem path (on in the core), 0 for the old store-only path.
-    // Set here, right after the NDS is made, so no block is compiled before it
+    // ARM64 JIT fastmem multi-register loads (on in the core), 0 for the old path; set before any block is compiled.
     int ldmFast = readBool("ldmfast");
     if (ldmFast >= 0)
         nds.JIT.SetFastBlockLoads(ldmFast == 1);
 
-    // JIT: slow block transfers in one plain memory region done straight in host memory (on in the core), 0 for the per-word loop.
-    // Read on every transfer, so nothing compiled depends on it
+    // JIT slow block transfers in one region go straight to host memory (on in the core); read per transfer.
     int ldmDirect = readBool("ldmdirect");
     if (ldmDirect >= 0)
         nds.JIT.SetDirectBlockTransfers(ldmDirect == 1);
 
-    // ARM64 JIT: block exits look up and jump to the next block in generated code (off in the core for now).
-    // Changes compiled code, so set here before anything compiles; a change takes a game restart
+    // ARM64 JIT: block exits jump to the next block in generated code (off in the core); set before any compile.
     int jitDispatch = readBool("jitdispatch");
     if (jitDispatch >= 0)
         nds.JIT.SetJitDispatch(jitDispatch == 1);

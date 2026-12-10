@@ -9,9 +9,7 @@ import org.junit.Test
 
 class LuaScriptFolderContentTest {
 
-    /**
-     * A folder tree for [LuaScriptFolderContent.walk]: each folder path ("" is the root) maps to its children's names, folders ending in "/"
-     */
+    /** A folder tree for [LuaScriptFolderContent.walk], mapping each folder path ("" is the root) to its children's names. */
     private class FakeTree(private val folders: Map<String, List<String>>, private val unreadable: Set<String> = emptySet()) {
         val listed = mutableListOf<String>()
 
@@ -165,9 +163,7 @@ class LuaScriptFolderContentTest {
         assertEquals(listOf("", "a"), tree.listed)
     }
 
-    /**
-     * File contents for [LuaScriptFolderContent.listScripts] by path, with the paths it read in [read]; a path not in [files] can't be read
-     */
+    /** File contents for [LuaScriptFolderContent.listScripts] by path, recording the paths it read in [read]. */
     private class FakeFiles(private val files: Map<String, String>) {
         val read = mutableListOf<String>()
 

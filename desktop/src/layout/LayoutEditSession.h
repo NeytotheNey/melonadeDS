@@ -1,9 +1,4 @@
-// The layout the editor works on, as the app's LayoutEditorViewModel keeps it: a copy of the layout with every change stored in it at once,
-// the layout as saved last (for Revert and for asking before an exit), and the variant shown in the window being edited. That variant is the
-// one made for exactly the window's size; without one, the window's pick (another size's scaled, or the default layout) is shown, and the
-// first change makes a variant for this size from it, as the app makes one for the current display. Only what was changed is written into
-// a variant (its screens, its background, its wide ratio): everything else in the layout, the on-screen buttons the desktop never draws and
-// the fields this build doesn't know included, stays as it was. Changes can be undone (the app has none; the desktop keeps 50). UI thread
+// Editor session: a working copy, the last saved layout for Revert, and the shown variant; 50 undo steps.
 #pragma once
 
 #include <functional>
@@ -21,8 +16,7 @@ namespace Frontend
 class LayoutEditSession
 {
 public:
-    // a new layout's screens for a window in place of the default layout's: what the layout in use shows there now (the pause menu's edit
-    // of a built-in arrangement starts from it), asked again for each window and size; none when it has nothing
+    // New-layout screens from what the layout in use shows there now, or none.
     using SeedSource = std::function<std::optional<UILayout>(const LayoutEditTarget& target)>;
     // [config]: the layout as saved (a new one has no id)
     void Open(const LayoutConfiguration& config, const LayoutEditTarget& target, SeedSource seed = nullptr);
@@ -49,12 +43,11 @@ public:
     // the shown screen called [name] (TOP_SCREEN or BOTTOM_SCREEN), or null
     const LayoutComponent* FindScreen(const std::string& name) const;
 
-    // Changes, each with an undo point first unless [merge] (the next step of the same drag or held button). Screens are replaced by their
-    // component name (or added); the rest of the shown components keep their order
+    // Changes get an undo point unless [merge]; screens are replaced by component name or added.
     void SetScreens(const std::vector<LayoutComponent>& screens, bool merge = false);
     void RemoveScreen(const std::string& name);
     void SetBackground(const std::optional<std::string>& id, const std::string& mode);
-    // the shown variant's widescreen ratio (none: a normal 4:3 top screen), its top screen widened the way it's drawn in game (setWideAspect)
+    // the shown variant's widescreen ratio (none: a normal 4:3 top screen), drawn as in game (setWideAspect)
     void SetWideAspect(const std::optional<std::string>& key);
     void SetName(const std::optional<std::string>& name);
     // the layout's properties the phone uses: the orientation it turns to and the on-screen buttons' opacity
@@ -68,7 +61,7 @@ public:
 
     // the layout differs from the one saved last
     bool Dirty() const { return IsDirty; }
-    // after a save: what's saved now. A new layout gets its id first
+    // after a save: what is saved now, with a new layout getting its id first
     void SetId(const std::string& id);
     void MarkSaved();
 

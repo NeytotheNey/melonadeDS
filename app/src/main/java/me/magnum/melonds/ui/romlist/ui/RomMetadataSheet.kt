@@ -81,12 +81,7 @@ private val SheetMaxWidth = 560.dp
 private val SheetArtWidth = 96.dp
 private val SheetScrollStep = 96.dp
 
-/**
- * What the library knows about a ROM, with the buttons to play it or change its settings. Nothing here reaches past [metadata], which comes from the shared
- * snapshot.
- *
- * @param isHashUnmatched Whether a loaded hash library has no entry for this ROM
- */
+/** What the library knows about a ROM, with buttons to play it or change settings; nothing reaches past [metadata]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RomMetadataSheet(
@@ -104,7 +99,7 @@ fun RomMetadataSheet(
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val scrollStep = with(LocalDensity.current) { SheetScrollStep.toPx() }
-    // The press that opened this can still be going on: a controller can keep sending repeats after the sheet opened, and they'd look like a press of Play
+    // The press that opened this may still be going on: a controller can keep sending repeats after the sheet opens, like a Play press
     val carriedOverKeyFilter = remember { CarriedOverKeyFilter() }
 
     ModalBottomSheet(
@@ -113,11 +108,10 @@ fun RomMetadataSheet(
         sheetMaxWidth = SheetMaxWidth,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        // Material's own handle is clickable, so a D-pad could land on it and close the sheet. Swipes are the sheet's own, so they work on this one as well
+        // Material's own handle is clickable, so a D-pad could land on it and close the sheet; swipes are the sheet's own and work here too
         dragHandle = null,
     ) {
-        // The sheet is a window of its own, which gets the window focus a moment after its content is composed. Touch mode has no focus to give, so a sheet
-        // opened by touch only gets it with the first key press
+        // The sheet window gets focus a moment after composing; in touch mode it only gets it on the first key press
         val windowInfo = LocalWindowInfo.current
         val inputModeManager = LocalInputModeManager.current
         LaunchedEffect(Unit) {
@@ -135,7 +129,7 @@ fun RomMetadataSheet(
                 val isDown = nativeEvent.action == KeyEvent.ACTION_DOWN
                 when {
                     carriedOverKeyFilter.shouldIgnore(nativeEvent.keyCode, isDown, nativeEvent.repeatCount) -> true
-                    // Only Play and Settings can have the focus, side by side, so up and down are free to reach what doesn't fit on the screen
+                    // Only Play and Settings can have the focus, side by side, so up and down are free to reach what does not fit on screen
                     event.key == Key.DirectionUp || event.key == Key.DirectionDown -> {
                         if (isDown) {
                             val distance = if (event.key == Key.DirectionUp) -scrollStep else scrollStep
@@ -194,9 +188,7 @@ private fun SheetDragHandle() {
     )
 }
 
-/**
- * The buttons and credit stay put, and what's above them scrolls when the sheet doesn't fit, as in landscape or on the cover screen.
- */
+/** The buttons and credit stay put and what is above them scrolls when the sheet does not fit. */
 @Composable
 private fun ColumnScope.RomMetadataSheetBody(
     content: RomSheetContent,

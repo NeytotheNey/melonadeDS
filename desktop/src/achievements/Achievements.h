@@ -1,22 +1,4 @@
-// RetroAchievements on the desktop: one rc_client (rcheevos' client, which loads a game's achievements, leaderboards and rich presence
-// from the server, runs them each frame and sends unlocks and scores back), with what it needs from this frontend:
-//
-// - Its server calls, queued for a pool of two worker threads of its own with their own Http::Client (POSTs to dorequest.php). Each
-//   request's callback runs exactly once, on a worker (one at a time), also on a network failure (as rc_client's retryable error, so its own
-//   retries and disconnect events work) and at Close() (as a plain error, before the client goes).
-// - The user: a password login (whose token is handed to Hooks::SaveToken), a token login at Open() with the saved one, an expired token
-//   (LoginState::Expired, the user name kept, the token cleared), and the logout (the token cleared, the game unloaded).
-// - A session per game run: BeginSession() right after the emulator thread starts loads the game by its RetroAchievements hash, with
-//   hardcore fixed for the session (logged in, or logging in, at its start, and ra_hardcore_enabled or --ra-hardcore); EndSession()
-//   unloads it after the thread stopped. A login made mid-game loads the running game in softcore, and a logout mid-game unloads it, both
-//   on the emulator thread (Hooks::PostToEmulator) so they can't race a frame. Unofficial, encore and spectator modes are off; rc_client
-//   itself keeps leaderboards off in softcore. The rich presence goes out with each ping unless ra_rich_presence is off in softcore.
-// - The emulator thread: DoFrame() after each frame and Idle() while it's parked (rc_client_do_frame and rc_client_idle), the only places
-//   rc_client reads the console's memory (background reads are off), and the savestates' progress (it's the instance's ProgressHandler).
-// - Events: rc_client's (from the emulator thread or a worker) and Achievements' own (login, game loaded, ...) are copied into
-//   AchievementEvent (AchievementsLogic.h) and queued; the UI thread takes them with DrainEvents().
-//
-// Threads: the UI thread owns the object and calls everything not marked otherwise. Client() is for the UI's queries, see there.
+// RetroAchievements client on the desktop: one rc_client, worker threads for requests, UI thread owns it.
 #pragma once
 
 #include <atomic>
@@ -84,8 +66,7 @@ public:
     {
         // runs [task] on the UI thread at its next turn (DesktopEventMessenger::Post); any thread
         std::function<void(std::function<void()>)> PostToUi;
-        // runs [task] on the emulator thread between frames (EmulatorThread::Post) while a session is active; any thread (the UI thread's
-        // logout, a worker's mid-game login)
+        // Runs [task] on the emulator thread between frames while a session is active; any thread.
         std::function<void(std::function<void()>)> PostToEmulator;
         // a password login's user name and token, to keep (ra_username, and desktop_ra_token through Secret.h)
         std::function<void(const std::string& userName, const std::string& token)> SaveToken;
@@ -103,8 +84,7 @@ public:
 
     // The client and its workers, and the token login when there's a token (the run's, else the saved one); nothing with Disabled
     void Open(const Config& config, Hooks hooks);
-    // Waits a moment for the requests in flight (an unlock), cancels the rest (their callbacks get an error), stops the workers and
-    // destroys the client; after the emulator thread stopped and EndSession()
+    // Waits briefly for requests in flight, cancels the rest, stops workers and destroys the client.
     void Close();
     bool IsEnabled() const { return Client_ != nullptr; }
 
@@ -115,14 +95,11 @@ public:
     // ra_rich_presence, for the pings from now on; any thread
     void SetRichPresence(bool enabled) { RichPresence = enabled; }
 
-    // Right after the emulator thread started: the session for the game with [raHash] (none when empty: nothing loads, also after a
-    // login), hardcore when [hardcoreSetting] (ra_hardcore_enabled; --ra-hardcore over it) and the user is logged in or logging in
+    // Starts the session for [raHash]; hardcore when [hardcoreSetting] and the user is logged in.
     void BeginSession(const std::string& raHash, bool hardcoreSetting);
-    // Whether a session BeginSession() started now would be hardcore, by the same rule (for what's decided before the emulator thread
-    // starts, the Lua scripts); [hardcoreSetting] as BeginSession's. Any thread
+    // Whether BeginSession() now would be hardcore, by the same rule; any thread.
     bool WouldStartHardcore(bool hardcoreSetting) const;
-    // The running session is hardcore: active, hardcore at its start, and the login hasn't failed, expired or been logged out since (no
-    // state loads, no Lua). Any thread
+    // True while the session is hardcore and the login has not failed, expired or logged out; any thread.
     bool IsHardcoreSession() const;
     // --ra-hardcore, when the run has it (over ra_hardcore_enabled)
     std::optional<bool> HardcoreRunOverride() const { return HardcoreRun; }
@@ -132,8 +109,7 @@ public:
     // an unlock or a score that couldn't be sent yet waits (between rc_client's disconnected and reconnected events); any thread
     bool HasPendingUnlocks() const { return PendingUnlocks.load(); }
 
-    // Emulator thread: after the frame numbered [frame] / while parked between frames, with the console's memory as it is then
-    // (MemoryViewOf in main.cpp: main RAM and the ARM9's DTCM)
+    // Emulator thread: runs after frame [frame] or while parked, with the console memory view.
     void DoFrame(const NdsMemoryView& memory, uint32_t frame);
     void Idle(const NdsMemoryView& memory);
 
@@ -146,16 +122,8 @@ public:
     // UI thread: the events queued since the last call, oldest first, in [out] (cleared first; its buffer is reused for the next ones)
     void DrainEvents(std::vector<AchievementEvent>& out);
 
-    // The client, null when disabled, for the UI's lists. rc_client locks itself in rc_client_create_achievement_list,
-    // rc_client_create_leaderboard_list, rc_client_create_subset_list, rc_client_has_achievements, rc_client_has_leaderboards and
-    // rc_client_get_rich_presence_message, so the UI thread may call those (and destroy the lists they make). The lists point into the
-    // game, though, which a logout mid-game frees on the emulator thread: read them under HoldGame(). rc_client_get_game_info,
-    // rc_client_get_user_info, rc_client_get_achievement_info and rc_client_get_user_game_summary return or read the client's own data without
-    // its lock while a worker or the emulator thread may change or free it: use GetUser(), GetSession() and the events instead. Nothing
-    // that loads, unloads or logs in goes through here
     rc_client_t* Client() const { return Client_; }
-    // Holds off everything that unloads or replaces the game (CallbackLock) until the lock goes: around making a list, copying what's
-    // needed out of it and destroying it. Not while calling Logout(), BeginSession() or EndSession(), which take it. UI thread
+    // Holds off every unload or replace of the game until released; UI thread only, not around Logout() or sessions.
     std::unique_lock<std::mutex> HoldGame() { return std::unique_lock(CallbackLock); }
 
 private:
@@ -200,12 +168,10 @@ private:
     int InFlight = 0;
     bool Stopping = false;
     std::vector<std::thread> Workers;
-    // the workers' calls into rc_client, one at a time, and everything that unloads or replaces the game (EndSession, the logout, a
-    // load), which rc_client doesn't order against a reply's callback; taken before any other lock here
+    // Serializes worker calls into rc_client with all game unloads and loads; taken before other locks.
     std::mutex CallbackLock;
 
-    // the user and the session: UserLock guards UserInfo; SessionLock guards SessionInfo, the session's hash, number and whether its load
-    // started, and orders a login's load against EndSession()
+    // UserLock guards UserInfo; SessionLock guards SessionInfo and orders a login's load against EndSession().
     mutable std::mutex UserLock;
     User UserInfo;
     // logged in with --ra-token: its token is never saved, and a logout or its expiry leaves the saved one alone; under UserLock
@@ -224,8 +190,7 @@ private:
     // the last frame the emulator thread ran, for the events
     std::atomic<uint32_t> LastFrame = 0;
 
-    // the thread rc_client may read memory on (the emulator thread inside DoFrame() or Idle()), and its view, which only that thread
-    // touches
+    // The thread rc_client may read memory on, and its view, which only that thread touches.
     std::atomic<std::thread::id> MemoryThread;
     NdsMemoryView Memory;
 

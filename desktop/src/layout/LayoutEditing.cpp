@@ -154,8 +154,7 @@ int SnapEdges(int start, int length, const SnapAxis& axis)
     int maxStart = axis.Limit - length;
     if (maxStart < 0)
         return ClampStart(start, length, axis.Limit);
-    // every candidate is a new start, ones outside the editor skipped, so the result is always on a line; the start edge goes first and
-    // wins ties
+    // Every candidate is a start; outside ones are skipped and the start edge wins ties.
     Nearest nearest(start, 0, maxStart);
     OfferGridLines(nearest, start, axis, 0);
     OfferGridLines(nearest, start + length, axis, -length);

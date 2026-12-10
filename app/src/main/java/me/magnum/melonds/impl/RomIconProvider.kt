@@ -13,12 +13,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import java.io.File
 import java.util.Collections
 
-/**
- * Provider for ROM icons that supports caching. Both memory and disk caches are supported. If upon
- * request an icon is not found, it is generated and, if generated successfully, it's stored on both
- * caches.
- * The name of the file for the disk cache is the hash of the ROM's URI.
- */
+/** Provider for ROM icons with a memory and disk cache; the disk file name is the hash of the ROM's URI. */
 class RomIconProvider(private val context: Context, private val romFileProcessorFactory: RomFileProcessorFactory) {
     companion object {
         private const val ICON_CACHE_DIR = "rom_icons"

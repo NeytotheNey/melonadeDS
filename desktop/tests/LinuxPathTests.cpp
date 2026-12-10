@@ -1,5 +1,4 @@
-// The Linux paths of the library's folders, the save slots' screenshot folder and the ROM file opener: "/" separators, UTF-8 names in
-// the "C" locale, and a folder where a ROM file is expected
+// The Linux paths of the library folders, the save slots' screenshot folder and the ROM file opener
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -59,8 +58,7 @@ TEST(LinuxPaths, aScannedFoldersRomIsListed)
     CHECK(listed == 1);
 }
 
-// Java's String.hashCode of "/melonade-test-none/states/pokémon 😀" (UTF-16, the emoji a surrogate pair), as the Windows build names
-// the folder for that path
+// Java's String.hashCode of a UTF-16 path with an emoji, as the Windows build names the folder for it
 TEST(LinuxPaths, screenshotFolderOfANonAsciiNameHashesAsOnWindows)
 {
     SaveSlots slots;

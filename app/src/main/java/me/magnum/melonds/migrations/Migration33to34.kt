@@ -33,8 +33,7 @@ class Migration33to34(
                 json.decodeFromStream<ControllerConfigurationDto33>(it)
             }
 
-            // Inputs added since (the camera's zoom hotkey) would be written as unmapped, so the ones with a default key get it here, the same
-            // way a newer config without them does
+            // Inputs added since (the camera zoom hotkey) get their default key here, as a newer config without them does
             val newData = ControllerConfiguration(
                 configList = withDefaultCameraZoomKey(
                     originalData.inputMapper.map {

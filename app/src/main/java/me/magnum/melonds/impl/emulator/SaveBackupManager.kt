@@ -13,16 +13,10 @@ import java.io.File
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * A backup of a game's .sav in the save-backups folder next to it (names in [SaveBackupNames])
- */
+/** A backup of a game's .sav in the save-backups folder next to it (names in [SaveBackupNames]). */
 data class SaveBackup(val uri: Uri, val fileName: String, val time: LocalDateTime, val size: Long)
 
-/**
- * Makes, lists, prunes and restores the save backups taken at game start and with each state load. Shared by the emulator and the ROM
- * details screen, and it knows which save the running game uses so a restore can't change it underneath. Every call does file work, so
- * call it off the main thread.
- */
+/** Makes, lists, prunes and restores save backups; every call does file work, so call it off the main thread. */
 class SaveBackupManager(
     private val context: Context,
     private val uriHandler: UriHandler,
@@ -55,9 +49,7 @@ class SaveBackupManager(
         FAILED,
     }
 
-    /**
-     * The save the running game uses, from [markGameRunning]
-     */
+    /** The save the running game uses, from [markGameRunning]. */
     class RunningGame internal constructor(val romUri: Uri, val directoryUri: Uri, val sramFileName: String)
 
     private class Child(val name: String, val size: Long, val uri: Uri, val isDirectory: Boolean)
@@ -72,9 +64,7 @@ class SaveBackupManager(
     @Volatile
     private var cachedFolder: CachedFolder? = null
 
-    /**
-     * Call before the game reads its .sav. Waits for a restore in progress to finish.
-     */
+    /** Call before the game reads its .sav; waits for a restore in progress to finish. */
     fun markGameRunning(rom: Rom, location: SramLocation): RunningGame {
         val game = RunningGame(rom.uri, location.directoryUri, location.sramFileName)
         synchronized(lock) {
@@ -83,9 +73,7 @@ class SaveBackupManager(
         return game
     }
 
-    /**
-     * Clears [game] if it's still the running one, so a late call from an older session can't clear a newer one
-     */
+    /** Clears [game] if it is still the running one, so a late call from an older session can't clear a newer one. */
     fun markGameStopped(game: RunningGame) {
         runningGame.compareAndSet(game, null)
     }
@@ -95,18 +83,14 @@ class SaveBackupManager(
         return game.romUri == rom.uri || (game.directoryUri == target.directoryUri && game.sramFileName == target.sramFileName)
     }
 
-    /**
-     * Backs up the running game's save, at game start or right after a state load
-     */
+    /** Backs up the running game's save, at game start or right after a state load. */
     fun backUpSave(location: SramLocation): BackupResult {
         synchronized(lock) {
             return backUpSave(SramTarget(location.directoryUri, location.sramFileName, location.sramUri), protectedName = null)
         }
     }
 
-    /**
-     * The ROM's backups, newest first
-     */
+    /** The ROM's backups, newest first. */
     fun listBackups(rom: Rom): ListResult = synchronized(lock) {
         try {
             val target = sramProvider.findSramForRom(rom)
@@ -121,9 +105,7 @@ class SaveBackupManager(
         }
     }
 
-    /**
-     * Backs up the current save, then writes [backup] over it (making the .sav if there's none). Refused while the ROM is running.
-     */
+    /** Backs up the current save, then writes [backup] over it; refused while the ROM is running. */
     fun restoreBackup(rom: Rom, backup: SaveBackup): RestoreResult {
         synchronized(lock) {
             return try {
@@ -166,15 +148,11 @@ class SaveBackupManager(
         }
     }
 
-    /**
-     * Copies the save to a new timestamped backup unless it matches the newest one, then deletes that game's oldest beyond the "Backups to
-     * keep per game" setting. [protectedName] is never deleted. Called under [lock].
-     */
+    /** Copies the save to a timestamped backup unless it matches the newest, then prunes the oldest; never deletes [protectedName]. */
     private fun backUpSave(target: SramTarget, protectedName: String?): BackupResult {
         return try {
             val sramUri = target.sramUri ?: return BackupResult.NothingToBackUp
-            // All of it first, judged by what was read, so a short or torn read never becomes a backup and an unreadable save never counts
-            // as empty
+            // Read all of it first, so a short or torn read never becomes a backup and an unreadable save never counts as empty.
             val reportedLength = getReportedLength(sramUri)
             val readData = readFully(sramUri)
             when (SaveBackupNames.checkRead(readData, reportedLength) { fileExists(sramUri) }) {
@@ -258,9 +236,7 @@ class SaveBackupManager(
         }
     }
 
-    /**
-     * The save-backups folder in the save folder, made if [create] and it's missing; null if it's missing or can't be made
-     */
+    /** The save-backups folder in the save folder, made if [create]; null if missing or can't be made. */
     private fun getBackupFolder(directoryUri: Uri, create: Boolean): DocumentFile? {
         cachedFolder?.takeIf { it.directoryUri == directoryUri }?.let { return it.folder }
 
@@ -291,10 +267,7 @@ class SaveBackupManager(
         return folder
     }
 
-    /**
-     * Lists the backup folder; a cached folder that can't be listed (deleted, say) is looked up again once. Without [create], a folder that's
-     * gone lists as empty.
-     */
+    /** Lists the backup folder, retrying once if a cached folder can't be listed; without [create] a gone folder lists empty. */
     private fun listBackupFolder(directoryUri: Uri, folder: DocumentFile, create: Boolean): List<Child>? {
         listChildren(folder)?.let { return it }
         if (cachedFolder?.folder !== folder) {
@@ -313,10 +286,7 @@ class SaveBackupManager(
         }
     }
 
-    /**
-     * Lists a folder with one query instead of DocumentFile's two per file; null if it can't be read or the provider says the list is
-     * incomplete
-     */
+    /** Lists a folder with one query instead of two per file; null if unreadable or the provider says the list is incomplete. */
     private fun listChildren(folder: DocumentFile): List<Child>? {
         val folderUri = folder.uri
         if (folderUri.scheme == "file") {
@@ -355,9 +325,7 @@ class SaveBackupManager(
         }
     }
 
-    /**
-     * The size the provider reports, or 0 when it's unknown, missing or empty
-     */
+    /** The size the provider reports, or 0 when unknown, missing or empty. */
     private fun getReportedLength(uri: Uri): Long {
         return try {
             uriHandler.getUriDocument(uri)?.length() ?: 0
@@ -366,9 +334,7 @@ class SaveBackupManager(
         }
     }
 
-    /**
-     * True unless the provider says the file isn't there; asked only after a failed read, so when in doubt it counts as there
-     */
+    /** True unless the provider says the file isn't there; asked only after a failed read, so doubt counts as there. */
     private fun fileExists(uri: Uri): Boolean {
         return try {
             uriHandler.getUriDocument(uri)?.exists() != false
@@ -386,9 +352,7 @@ class SaveBackupManager(
         }
     }
 
-    /**
-     * "wt" truncates, so an older, bigger file doesn't leave its tail behind
-     */
+    // "wt" truncates, so an older, bigger file doesn't leave its tail behind.
     private fun writeFully(uri: Uri, data: ByteArray): Boolean {
         return try {
             context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(data) } != null

@@ -19,8 +19,7 @@
 #include "layout/Layouts.h"
 #include "render/SvgBackground.h"
 
-// stb_image again, as a private copy: ArtImage.cpp's is built for the library's small art, capped at 4096 pixels a side. This one takes a
-// wallpaper's size; its functions are static (STB_IMAGE_STATIC), so the ones not called would warn as unused, which isn't ours to change
+// A private stb_image copy for wallpaper sizes; ArtImage.cpp's is capped at 4096 pixels a side.
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO
@@ -140,9 +139,7 @@ std::string PercentDecoded(const std::string& text)
     return decoded;
 }
 
-// a backgrounds.json uri as a file: a path (a relative one is in the profile folder), or a file: URI, decoded first (file:///C:/x,
-// file:///C%3A/x, file://localhost/C:/x; file://server/share/x and file:////server/share/x are the UNC path \\server\share\x); empty for a
-// content:// one, which only the phone opens
+// Turns a backgrounds.json uri into a path (relative to the profile, or file: URI, UNC forms); empty for content://.
 fs::path UriPath(const std::string& uri, const fs::path& profileDir)
 {
     if (uri.rfind("file:", 0) != 0)
@@ -520,8 +517,7 @@ void Backgrounds::Report(const std::string& key, const std::string& error)
 namespace
 {
 
-// a user's file read into [source] and told apart: an image by its PNG, JPEG, GIF or BMP signature first (a photo's XMP can have "<svg" in
-// it), else an SVG by its extension or its start; an SVG over RasterizeSvg's 16 MB is refused before it's kept
+// Reads a user's file and tells image from SVG by signature first, since a photo's XMP can contain "<svg".
 bool ReadSource(BackgroundSource& source, std::string& error)
 {
     std::error_code ec;

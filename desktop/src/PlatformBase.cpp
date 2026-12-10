@@ -1,6 +1,4 @@
-// The parts of the core's Platform layer the desktop frontend and tools/jitverify share: files, the log, threads and sync, from the
-// headless swi-harness (melonDS-android-lib/tools/swi-harness/main.cpp). The rest is each one's own: the save hooks and stubs in
-// Platform.cpp (jitverify), the desktop's in DesktopPlatform.cpp
+// Platform code shared by the desktop frontend and tools/jitverify: files, log, threads, sync.
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>

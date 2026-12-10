@@ -18,8 +18,7 @@ class SurfaceBackRenderer : SurfaceRenderer() {
     private var surfaceState = SurfaceState.UNINITIALIZED
     private var lastWidth = 0
     private var lastHeight = 0
-    // The viewport of the last frame and whether its swap worked, so a repeat is only skipped while the surface shows that draw as it would be
-    // drawn now (debug.melonade.skiprepeat); render thread only, under EmulatorSurfaceView's surfaceLock
+    // The last frame's viewport and swap result, so a repeat is skipped only while the surface shows that draw; render thread only
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var isLastSwapGood = false

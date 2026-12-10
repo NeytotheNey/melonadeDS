@@ -7,10 +7,7 @@ import kotlin.math.roundToInt
 // Tolerance in px below which a rect counts as already wide, so the editor's rounding doesn't get a rect widened again
 private const val WIDE_RECT_TOLERANCE = 2
 
-/**
- * Where a top screen drawn at [aspectRatio] goes for layout rect [rect]: centered if already wide, else grown sideways up to the surface and
- * [bottomRect], else shortened.
- */
+/** Where a top screen at [aspectRatio] goes for [rect]: centered if wide, else grown sideways, else shortened. */
 fun getWideTopScreenRect(rect: Rect, bottomRect: Rect?, aspectRatio: Float, surfaceWidth: Float): Rect {
     val centerX = rect.x + rect.width / 2f
     val wantedWidth = rect.height * aspectRatio
@@ -38,9 +35,7 @@ fun getWideTopScreenRect(rect: Rect, bottomRect: Rect?, aspectRatio: Float, surf
     return buildCenteredRect(centerX, rect.y + (rect.height - drawHeight) / 2f, drawHeight * aspectRatio, drawHeight)
 }
 
-/**
- * Biggest [aspectRatio] rect centered in [rect], or [rect] itself if within tolerance.
- */
+/** Biggest [aspectRatio] rect centered in [rect], or [rect] if within tolerance. */
 fun getLetterboxedRect(rect: Rect, aspectRatio: Float): Rect {
     if (abs(rect.width - rect.height * aspectRatio) <= WIDE_RECT_TOLERANCE) {
         return rect
@@ -50,9 +45,7 @@ fun getLetterboxedRect(rect: Rect, aspectRatio: Float): Rect {
     return buildCenteredRect(rect.x + rect.width / 2f, rect.y + (rect.height - fittedHeight) / 2f, fittedWidth, fittedHeight)
 }
 
-/**
- * [layout] with each edited screen layout's top screen widened for [aspect] on [variant]'s surfaces.
- */
+/** [layout] with each edited screen layout's top screen widened for [aspect] on [variant]'s surfaces. */
 fun widenTopScreens(layout: UILayout, variant: UILayoutVariant, aspect: WidescreenAspect): UILayout {
     return layout.copy(
         mainScreenLayout = widenTopScreen(layout.mainScreenLayout, variant.uiSize.x, aspect),

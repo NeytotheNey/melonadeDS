@@ -1,8 +1,4 @@
-// The menus: Dear ImGui (SDL2 and OpenGL3 backends, the GLES 3 shader path) drawn into the main window after the game frame, with the screen
-// stack, the input routing between the menus and the game, toasts, RetroAchievements' popups and indicators (RaOverlay.h), the on-screen
-// keyboard and the slot thumbnails' textures. Nothing is drawn and no ImGui frame is made while none of those is up, so the window shows
-// the game exactly as without the menus.
-// UI thread only
+// The menus: Dear ImGui drawn after the game frame; nothing draws while no screen is up; UI thread only.
 #pragma once
 
 #include <chrono>
@@ -34,15 +30,11 @@ namespace Ui
 class App
 {
 public:
-    // ImGui on the main window and its context (current), with the theme from the settings and the fonts. [hidden]: a scripted run, whose
-    // UI scale doesn't follow the monitor's DPI (so its window shots stay the same)
+    // Sets up ImGui and the theme; [hidden] runs do not follow monitor DPI so window shots stay equal.
     bool Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidden);
     void Shutdown();
 
-    // An SDL event, before the game sees it: true when it belongs to the menus and the game mustn't get it. While a screen is open that's
-    // every key, button and mouse event of the main window (the F-key hotkeys still go through); while none is, Esc or a controller's
-    // Start or Guide opens the pause menu over a running game, and keys and buttons that were held when the menus closed stay with the menus
-    // until they're released, so the press that closed a menu doesn't reach the game
+    // Offers an SDL event to the menus first; held inputs stay with the menus until released.
     bool ProcessEvent(const SDL_Event& event);
     // the menus' own input, for --ui-script: as the keyboard or controller would send it
     void Inject(Frontend::MenuAction action);
@@ -67,25 +59,20 @@ public:
     void CloseAll();
     // the library alone (no game), the home screen; [open] as MakeLibraryScreen's
     void ShowStart(LibraryOpen open = LibraryOpen::None);
-    // --open: "library" (or "start"), "library/details", "library/settings", "library/settings/mods", "pause", "pause/save", "pause/load",
-    // "pause/mods", "pause/mods/options/<script id>", "pause/achievements" (false until the game's achievements loaded), "settings", "settings/library", "settings/achievements",
-    // "settings/achievements/login", "keyboard", "layouts", "layout-editor" (the layout in use), "layout-editor/new",
-    // "layout-editor/<id>"; false for a name it doesn't know. In a RetroAchievements hardcore session "pause/load" is the pause menu
+    // The valid --open names are in desktop/README.md; in a RetroAchievements hardcore session "pause/load" is the pause menu.
     bool OpenPath(const std::string& path);
     void OpenPause();
 
     void Toast(const std::string& text);
 
-    // RetroAchievements: an event from Achievements::DrainEvents for the popups, the indicators and the achievement list; the game's
-    // session ended (its indicators and popups go); something the list shows changed outside the events (a state loaded, a reset)
+    // RetroAchievements hooks: events from DrainEvents, session end, and list changes outside events.
     void OnAchievementEvent(const Frontend::AchievementEvent& event) { Ra.OnEvent(*this, event); }
     void EndAchievementSession() { Ra.EndSession(); }
     void AchievementsChanged() { Ra.Changed(); }
     uint32_t AchievementChanges() const { return Ra.Changes(); }
     // an indicator is up: the menus' frame is built with each present (drawn over the game), without drawing every pass as Active() does
     bool HasIndicators() { return Ra.HasIndicators(*this); }
-    // [url] in the default browser (ShellExecuteW); a toast instead in exclusive fullscreen, which it would leave, and only printed in a
-    // hidden run
+    // Opens [url] in the browser; a toast in exclusive fullscreen, printed only in hidden runs.
     void OpenUrl(const std::string& url);
 
     // the theme from desktop_theme, again (after the setting changed)
@@ -105,26 +92,20 @@ public:
     // a save or load is running: the screens take no input until it's done
     bool Busy = false;
 
-    // widgets: after an item that can take the focus, gives it the focus when its screen opens (or comes back on top, then the item that
-    // had it), and remembers it
+    // After a focusable item, takes the focus when the screen opens (or returns) and remembers it.
     void TrackFocus(bool isDefault);
     // the screen being drawn gives the focus to its default item again (from that item on, in this frame or the next), as when it opened
     void RefocusDefault();
 
-    // the on-screen keyboard over the screen, editing [target] (kept alive by the caller until it closes); the physical keyboard types too
-    // [masked]: the text shown as dots (a key); Ctrl+V pastes into it as into any field
+    // The on-screen keyboard editing [target]; [masked] shows dots; Ctrl+V pastes.
     void OpenKeyboard(std::string* target, const std::string& title, size_t maxLength = 32, bool masked = false);
     bool KeyboardOpen() const { return KeyboardTarget != nullptr; }
 
     // a slot thumbnail's texture (the file read and uploaded once per [stamp]); 0 when it can't be read
     GLuint Thumbnail(const std::filesystem::path& file, long long stamp, int& width, int& height);
-    // a game's 32 x 32 RGBA banner icon as a texture (nearest filtering, for the pixels), made the first time it's drawn and kept for
-    // [key] (the ROM's id) until its data changes (the cache holds the data, so a new icon can never look like the old one)
+    // A 32x32 banner icon as a nearest-filtered texture, cached per [key] until its data changes.
     GLuint IconTexture(long long key, const std::shared_ptr<const std::vector<unsigned char>>& rgba);
-    // A downloaded image (the library's art, a UTF-8 path) as a texture, shrunk to at most 512 pixels a side ([topScreen]: a title screen of
-    // both screens cut to its top one): read on a worker thread the first time it's asked for and made a texture here once it's ready, so
-    // 0 until then (and for a file that can't be read). Kept while it's drawn; the ones not drawn for a while go once there are many
-    // [stamp] changes when the file is saved again: a texture of another stamp is read again
+    // A downloaded image as a texture (max 512 px), read on a worker; 0 until ready; [stamp] forces a reread.
     GLuint ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, int& width, int& height);
     // images asked for and not ready yet (what --ui-script's wait-sync also waits for)
     bool ArtPending();

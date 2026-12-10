@@ -43,7 +43,7 @@ ImU32 RowBackground(App& app, const ItemState& state, ImU32 base)
     return base;
 }
 
-// an invisible item the size of [size] at the cursor; true when it's chosen. Disabled items can't be focused or chosen
+// an invisible item the size of [size] at the cursor; true when chosen, and disabled items can't be focused or chosen
 bool Item(const char* id, ImVec2 size, bool enabled)
 {
     if (!enabled)

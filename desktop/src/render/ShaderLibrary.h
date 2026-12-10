@@ -1,5 +1,4 @@
-// The app's shaders and filter table, from desktop/shaders (exported from ShaderProgramSource.kt and VideoFilterShaderProvider.kt by the app's
-// DesktopShaderExportTest, which also fails when they drift) as the exe embeds them. Read once, on first use; any thread
+// The app's shaders and filter table from desktop/shaders, embedded in the exe; a test fails on drift.
 #pragma once
 
 #include <string>
@@ -35,8 +34,7 @@ struct FilterPrePass
     bool NativeResolutionOnly = false;
 };
 
-// VideoFilter.kt: pre-passes run in order over the whole frame texture, then the screen shader draws the last one's output; with [Deband] the
-// deband pre-pass runs in front of them, or inside the screen shader when it can take it ([CanFoldDeband])
+// Pre-passes run in order, then the screen shader; [Deband] runs first or folds into the screen shader.
 struct VideoFilter
 {
     const ShaderProgramSource* ScreenShader = nullptr;
@@ -53,8 +51,7 @@ public:
 
     // the shader named as the Kotlin property is (NoFilterShader, DebandPrePassShader, ...), null if there's none
     const ShaderProgramSource* Find(const std::string& name) const;
-    // VideoFilterShaderProvider.getFilter: the filter for [filtering], with Deband set when [deband] is (the no-filter one for a filtering
-    // the table hasn't got)
+    // The filter for [filtering] with Deband set; the no-filter one if the table lacks it.
     VideoFilter GetFilter(VideoFiltering filtering, bool deband) const;
 
 private:

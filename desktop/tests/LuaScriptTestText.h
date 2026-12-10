@@ -1,5 +1,4 @@
-// For the Lua script tests (LuaScriptHeaderParserTests.cpp and the rest): CHECK_SAME is Test.h's CHECK_EQ for the strings, maps and
-// option types those tests compare, which Test.h's Show doesn't cover, with its own Text overloads so it never clashes with them
+// CHECK_SAME is Test.h's CHECK_EQ for the strings, maps and option types the Lua script tests compare, with its own Text overloads
 #pragma once
 
 #include <cstdio>

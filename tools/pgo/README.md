@@ -2,7 +2,7 @@
 
 Clang instrumentation PGO for the arm64-v8a native code (frontend, core and libraries). You build an instrumented APK, play on the phone, merge the counters it writes into a profile, and rebuild with that profile. Other ABIs (armeabi-v7a, x86_64) build as if PGO were off.
 
-PGO is off by default for both release and debug builds, and CI builds without it. Pass `-PnativePgo=generate|use|off` to pick a mode for either. `use` reads `app/pgo/arm64-v8a-release.profdata` for release and `app/pgo/arm64-v8a.profdata` for debug; both are git-ignored and stay local. Steps 1-4 below are the debug build; "Release builds" further down is the one that ships.
+PGO is off by default for both release and debug builds, and CI builds without it. Pass `-PnativePgo=generate|use|off` to pick a mode for either. An `off` build passes nothing to CMake, so it keeps its `.cxx` folder. `use` reads `app/pgo/arm64-v8a-release.profdata` for release and `app/pgo/arm64-v8a.profdata` for debug; both are git-ignored and stay local. Steps 1-4 below are the debug build; "Release builds" further down is the one that ships.
 
 ## 1. Build the instrumented APK
 

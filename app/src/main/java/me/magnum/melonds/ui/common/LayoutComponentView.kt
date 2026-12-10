@@ -16,9 +16,7 @@ class LayoutComponentView(val view: View, val aspectRatio: Float, val component:
 
     var onTop: Boolean = false
 
-    /**
-     * See [me.magnum.melonds.domain.model.layout.PositionedLayoutComponent.spacing]; setting it does not redraw the view.
-     */
+    /** See PositionedLayoutComponent.spacing; setting it does not redraw the view. */
     var spacing: Float = 0f
 
     fun setPosition(position: Point) {

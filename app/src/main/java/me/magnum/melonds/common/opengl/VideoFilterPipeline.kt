@@ -15,10 +15,7 @@ import me.magnum.melonds.domain.model.render.TiltShift
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * The texture that a [VideoFilterPipeline]'s screen shader should draw and its size in texels, reused by every
- * [VideoFilterPipeline.renderPrePasses] call.
- */
+/** The texture the screen shader draws and its size in texels. */
 class FilterOutput {
     var textureId = 0
         private set
@@ -37,9 +34,7 @@ class FilterOutput {
     }
 }
 
-/**
- * The GL objects of a [VideoFilter] (screen shader, pre-pass shaders and textures), created, used and deleted on the GL context's thread.
- */
+/** The GL objects of a [VideoFilter], used and deleted on the GL context's thread. */
 class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorrection: Boolean = false) {
 
     private companion object {
@@ -48,9 +43,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         // The bloom's last pass without the glow, and with the haze (ShaderProgramSource.BloomCombinePrePassShader)
         const val NO_GLOW_DEFINE = "NO_GLOW"
         const val HAZE_DEFINE = "HAZE"
-        // The bloom's bright pass that only takes 3D pixels, and the one that takes the light textures by their brightest channel, which the
-        // shading's and sun shadows' apply passes also leave lit (ShaderProgramSource.BloomBrightPrePassShader, ShadeApplyPrePassShader and
-        // SunApplyPrePassShader)
+        // Bloom bright passes for 3D-only pixels and for light textures.
         const val ONLY_3D_DEFINE = "ONLY_3D"
         const val LIGHTS_DEFINE = "LIGHTS"
         // The bright pass's variants that read the frame's depth, as bits of an index into depthBrightPasses
@@ -65,11 +58,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         val COLOR_ATTACHMENTS = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
     }
 
-    // A pre-pass that fails to build is left out, so the screen shader gets its input instead
-    // Whether the filter's screen shader didn't build, so screenShader is the no-filter one, which can't take deband
+    // A pre-pass that fails to build is left out; a failed screen shader becomes the no-filter one.
     private var isScreenShaderFallback = false
     val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, colorCorrection) { isScreenShaderFallback = true }
-    // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless renderPrePasses() is told the screen shader does it
+    // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless the screen shader does it.
     private val debandPass = if (filter.deband) {
         ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DebandPrePassShader)?.let { PrePass(it, 1, false) }
     } else {
@@ -79,23 +71,15 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         ShaderFactory.createShaderProgramOrNull(prePass.source)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly) }
     }
 
-    // debug.melonade.debandfold: the screen shader with DEBAND defined, built the first time a frame folds deband in (see shouldFoldDeband), and
-    // null if it doesn't build, which leaves the pre-pass
+    // Screen shader with DEBAND defined, built on first fold; null if it fails, which keeps the pre-pass.
     private var debandScreenShader: Shader? = null
     private var isDebandScreenShaderBuilt = false
 
-    /**
-     * Whether deband can run inside the screen shader instead of the pre-pass: deband is on and its pre-pass built, the filter takes it
-     * ([VideoFilter.canFoldDeband]) and its screen shader built, and the `DEBAND` screen shader didn't fail to build. Only looks at state, so it's
-     * free to ask on every frame.
-     */
+    /** Whether deband can run in the screen shader instead of the pre-pass; reads state only. */
     val canFoldDeband: Boolean
         get() = debandPass != null && filter.canFoldDeband && !isScreenShaderFallback && !(isDebandScreenShaderBuilt && debandScreenShader == null)
 
-    /**
-     * The screen shader with deband in it, with this pipeline's color correction, built the first time it's asked for; null if it couldn't be
-     * built (then the pre-pass debands as before). Ask it before [renderPrePasses], and pass `foldDeband` only when it isn't null.
-     */
+    /** The screen shader with deband, built on first ask; null if it fails; ask before [renderPrePasses]. */
     fun getDebandScreenShader(): Shader? {
         if (!isDebandScreenShaderBuilt) {
             isDebandScreenShaderBuilt = true
@@ -107,10 +91,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return debandScreenShader
     }
 
-    // debug.melonade.comp1x: frames with screens the compositor drew at 1x (PresentFrameWrapper.halvesAt1x). This pipeline draws them with the 1x
-    // shader when it's only the no-filter shader (see canDrawHalvesAt1x); otherwise renderPrePasses() first expands them into the full frame with
-    // the expand pass. Both are built the first time such a frame needs them, so nothing is built while there are none, and stay null if they
-    // don't build
+    // comp1x frames use the 1x shader for the no-filter case, else the expand pass; both are built on demand.
     private val isNoFilter = filter.screenShader === ShaderProgramSource.NoFilterShader && debandPass == null && prePasses.isEmpty()
     private var halvesAt1xShader: Shader? = null
     private var isHalvesAt1xShaderBuilt = false
@@ -128,11 +109,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
     private var coordinatesWidth = 0
     private var coordinatesHeight = 0
 
-    /**
-     * debug.melonade.comp1x: binds the 1x shader's coordinate textures for a frame of [width] x [height] texels on units 1 (the frame's width x 1,
-     * texel x holding x) and 2 (1 x its height, texel y holding y), made again when the size changes, and leaves unit 0 active. Sampled nearest at
-     * uv, they give the texel the frame's nearest sample there picks (see ShaderProgramSource.NoFilterHalvesAt1xShader).
-     */
+    /** Binds the 1x shader's coordinate textures on units 1 and 2 for a [width] x [height] frame. */
     fun bindHalvesAt1xCoordinates(width: Int, height: Int) {
         if (coordinateTextures[0] == 0) {
             GLES30.glGenTextures(2, coordinateTextures, 0)
@@ -176,18 +153,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
 
-    /**
-     * Whether a frame with screens at 1x drawn through [getHalvesAt1xShader] looks the same as the full frame through this pipeline: only the
-     * no-filter shader with no pre-pass, as long as the 1x shader didn't fail to build. A Lua tilt-shift, bloom or vignette adds passes of its
-     * own, which the caller checks. Only looks at state, so it's free to ask on every frame.
-     */
+    /** Whether the 1x shader draws the same as the full frame: only the no-filter shader, no pre-pass. */
     val canDrawHalvesAt1x: Boolean
         get() = isNoFilter && !(isHalvesAt1xShaderBuilt && halvesAt1xShader == null)
 
-    /**
-     * The shader that draws a frame with screens at 1x, nearest and without any pre-pass, with this pipeline's color correction, built the first
-     * time it's asked for; null if it couldn't be built (then renderPrePasses() expands the frame and the screen shader draws that).
-     */
+    /** The no-filter shader for frames with screens at 1x, built on first ask; null if it fails. */
     fun getHalvesAt1xShader(): Shader? {
         if (!isHalvesAt1xShaderBuilt) {
             isHalvesAt1xShaderBuilt = true
@@ -210,11 +180,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return expandPass
     }
 
-    /**
-     * debug.melonade.comp1x: [frame]'s texture with its screens at 1x expanded, texel for texel, into the full frame the compositor would have
-     * drawn, in the expand pass's target (the frame's size); the frame's own texture if that can't be done. Saves and restores the GL state it
-     * changes, like the other passes.
-     */
+    /** Expands [frame]'s 1x screens into the full frame, or returns the frame's own texture on failure. */
     private fun expandHalvesAt1x(frame: PresentFrameWrapper): Int {
         val width = frame.textureWidth
         val height = frame.textureHeight
@@ -267,9 +233,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
     // The same for a script that only asks for the color boost right now, which needs none of the above
     private var tiltShiftColorPass: PrePass? = null
     private var isTiltShiftColorBuilt = false
-    // The same for a script's glow, its bright passes that read the depth (by BRIGHT_ONLY_3D and BRIGHT_LIGHTS bits), and each variant of
-    // the combine pass that adds the glow, the haze and the vignette (by COMBINE_GLOW and COMBINE_HAZE bits); a target that can't be made is
-    // only logged once
+    // Same for the glow, its depth-reading bright passes and the combine variants; a failed target logs once.
     private var bloomPasses: BloomPasses? = null
     private var isBloomBuilt = false
     private val depthBrightPasses = arrayOfNulls<PrePass>(BRIGHT_VARIANTS)
@@ -335,21 +299,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
     private var inputTexture = 0
     private var inputWidth = 0
     private var inputHeight = 0
-    // The frame's top screen half height in DS pixels (PresentFrameWrapper.topScreenHeight) and its guard band (topScreenGuard, which says where
-    // the native screens are), for the passes' shaders
+    // Top half height and guard band in DS pixels, for the passes' shaders.
     private var inputTopScreenHeight = 0
     private var inputTopScreenGuard = FrameGuard.NONE
     private var isStateSaved = false
 
-    /**
-     * Runs the pre-passes, then the [shade], the [sun], the [depthOfField], the [bloom] and the [tiltShift] if there are any (in that order, so
-     * the depth of field blurs the shading and the shadows, the glow is of the focused picture and the tilt-shift's blur softens the glow too),
-     * and returns the texture the screen shader should draw, whose size the caller sets as the shader's texSize (a scaled pass makes it bigger);
-     * call it before drawing to the surface and for invalid frames too, and set the program, VAO, array buffer and texture unit 0 again
-     * afterwards. The shading, the sun shadows, the depth of field, the haze, a 3D-only glow and the glow's lights need the frame's depth, so a
-     * frame without one is drawn unshaded, without shadows, sharp, without haze, and with a glow on every pixel by its luma; the sun shadows
-     * also need the frame's depth camera. With [foldDeband] the deband pre-pass is left out, for a frame drawn with [getDebandScreenShader].
-     */
+    /** Runs pre-passes, then shade, sun, depth of field, bloom, tilt-shift; returns the texture to draw. */
     fun renderPrePasses(
         frame: PresentFrameWrapper,
         isBottomScreenWide: Boolean,
@@ -364,26 +319,21 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         output.isComplete = true
 
         if (!frame.isValidFrame) {
-            // Cleared on the invalid frame between sessions, since a new session restarts the frame sequence and can reuse texture names. The
-            // depth of field's focus too, so a new session doesn't start on a focus held from the last one
+            // Cleared on the invalid frame between sessions, since a new session can reuse texture names and focus.
             lastFrameSequence = 0L
             expandedFrameSequence = 0L
             depthOfFieldPasses?.isFocusStale = true
             return output
         }
 
-        // debug.melonade.comp1x: a frame with screens at 1x that comes here (any filter but the no-filter shader alone, a Lua effect, or the
-        // 1x shader didn't build) becomes the full frame first, which then goes through everything below exactly as the full frame would
+        // comp1x frames the 1x shader can't draw are expanded to the full frame first.
         val frameTextureId = if (frame.halvesAt1x != 0) expandHalvesAt1x(frame) else frame.textureId
         output.set(frameTextureId, frame.textureWidth, frame.textureHeight)
 
-        // Without a blur, or if its passes can't be built, only the color boost is left to apply, in one pass that takes one sample per texel. So the
-        // boost doesn't jump as the bands reach or leave 0 even then. Each is only tried once
+        // With no blur only the color boost is left, in one pass, so the boost doesn't jump.
         val tiltShiftPasses = if (tiltShift != null && tiltShift.hasBlur) getTiltShiftPasses() else null
         val tiltShiftColorPass = if (tiltShift != null && tiltShiftPasses == null && tiltShift.hasColorBoost) getTiltShiftColorPass() else null
-        // The same for the bloom: without a glow, or if its passes can't be built, only the haze and the vignette are left, in a combine pass
-        // that reads no glow. The haze needs the frame's depth, and so do a 3D-only glow, which takes every pixel without it, and the lights,
-        // which are left out without it
+        // Without a glow only the haze and vignette are left, in a combine pass that reads no glow.
         val hasDepth = frame.depthTextureId != 0
         val bloomPasses = if (bloom != null && bloom.hasBloom) getBloomPasses() else null
         val combineVariant = if (bloom != null) pickCombineVariant(bloomPasses != null, bloom.hasHaze && hasDepth, bloom.hasVignette) else NO_COMBINE
@@ -516,9 +466,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return output
     }
 
-    /**
-     * Draws the current input through [pass], whose target becomes the next input, and returns false if its target can't be drawn to.
-     */
+    /** Draws the current input through [pass]; returns false if its target can't be drawn to. */
     private fun renderPass(pass: PrePass, topScreenWidth: Int, isBottomScreenWide: Boolean, tiltShift: TiltShift?): Boolean {
         beginPasses()
         val outputWidth = inputWidth * pass.scale
@@ -535,9 +483,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return true
     }
 
-    /**
-     * Saves the GL state the passes change and binds their quad, before a frame's first pass.
-     */
+    /** Saves the GL state the passes change and binds their quad. */
     private fun beginPasses() {
         if (isStateSaved) {
             return
@@ -553,12 +499,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadVbo)
     }
 
-    /**
-     * Draws [bloom] over the current input, whose size it keeps, through the combine pass [variant] (from [pickCombineVariant]): with
-     * COMBINE_GLOW the glow through [passes] first, its bright pass [depthBright] when that isn't null, and with COMBINE_HAZE the haze
-     * from the frame's depth on unit 2. A glow target that can't be made leaves the glow out (the haze and vignette stay), and a combine target
-     * that can't be made leaves the bloom out, logged once, so the frame is still drawn.
-     */
+    /** Draws [bloom] over the current input through the combine pass [variant]; failed targets drop the effect. */
     private fun renderBloom(passes: BloomPasses?, depthBright: PrePass?, variant: Int, bloom: Bloom, frame: PresentFrameWrapper, isBottomScreenWide: Boolean) {
         beginPasses()
         val glowTexture = if (passes != null && (variant and COMBINE_GLOW) != 0) {
@@ -602,10 +543,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         inputTexture = combine.texture
     }
 
-    /**
-     * The current input's bright parts, blurred, at DS-native resolution (the frame's size in DS pixels): the texture of the glow's last pass,
-     * or 0 if one of its targets can't be made. With [depthBright] that's the bright pass, reading the frame's depth on unit 1.
-     */
+    /** The current input's bright parts, blurred at DS-native resolution; 0 if a target can't be made. */
     private fun renderGlow(passes: BloomPasses, depthBright: PrePass?, bloom: Bloom, frame: PresentFrameWrapper, isBottomScreenWide: Boolean): Int {
         val width = frame.topScreenWidth
         val height = frame.frameHeight
@@ -633,9 +571,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return passes.vertical.texture
     }
 
-    /**
-     * Binds the frame's depth texture [textureId] on [unit], nearest since its values can't be mixed, and leaves unit 0 active.
-     */
+    /** Binds the frame's depth texture on [unit], nearest, and leaves unit 0 active. */
     private fun bindDepthTexture(unit: Int, textureId: Int) {
         GLES30.glActiveTexture(unit)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
@@ -650,11 +586,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
 
-    /**
-     * The combine pass variant for a frame with a glow whose passes built ([hasGlow]), the haze with the frame's depth ([hasHaze]) and the
-     * vignette, building it on first use, or NO_COMBINE for nothing to draw. A variant that doesn't build drops the glow first, then the haze, so
-     * what's left is still drawn.
-     */
+    /** Picks the combine variant, dropping the glow then the haze if a variant doesn't build. */
     private fun pickCombineVariant(hasGlow: Boolean, hasHaze: Boolean, hasVignette: Boolean): Int {
         var variant = (if (hasGlow) COMBINE_GLOW else 0) or (if (hasHaze) COMBINE_HAZE else 0)
         if ((variant and COMBINE_GLOW) != 0 && getCombinePass(variant) == null) {
@@ -669,12 +601,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return variant
     }
 
-    /**
-     * Blurs the current input by [depthOfField] through [passes], with the frame's depth texture on unit 1 (nearest, as its values can't be
-     * mixed): first the focus pass picks this frame's focus into a 1 x 1 target from the depth and the last frame's focus (so it can hold
-     * while something covers the player), then the two blur passes read it on unit 2. Returns false if a target can't be drawn to. Only called
-     * for a new frame, so a frame presented again doesn't move the focus on.
-     */
+    /** Blurs the input by [depthOfField] with the depth texture on unit 1; only called for a new frame. */
     private fun renderDepthOfField(passes: DepthOfFieldPasses, depthOfField: DepthOfField, frame: PresentFrameWrapper, isBottomScreenWide: Boolean): Boolean {
         beginPasses()
         val outputWidth = inputWidth
@@ -693,8 +620,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             passes.isFocusStale = false
         }
 
-        // The focus point in the depth texture, which is the top screen's half of the frame: the wings come before the 256 view's x 0, and the
-        // margin before its y 0 (PresentFrameWrapper.nativeLeft and nativeTop, which a guard band can make more on one side)
+        // Focus point in the depth texture: the wings come before the native x 0, the margin before y 0.
         val topScreenWidth = frame.topScreenWidth.coerceAtLeast(1)
         val focusU = (depthOfField.focusX + frame.nativeLeft) / topScreenWidth
         val focusV = (depthOfField.focusY + frame.nativeTop) / frame.topScreenHeight
@@ -732,10 +658,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return true
     }
 
-    /**
-     * Draws this frame's focus into [passes]'s next focus target from the last one, with the depth texture already on unit 1, and binds it on
-     * unit 2 for the blur passes; both targets are already prepared at 1 x 1.
-     */
+    /** Draws this frame's focus from the last one into the next focus target, bound on unit 2. */
     private fun renderFocus(passes: DepthOfFieldPasses, depthOfField: DepthOfField, topScreenWidth: Int, isBottomScreenWide: Boolean, focusU: Float, focusV: Float) {
         val focus = passes.nextFocus
         // A hold ages every other frame, so its 255 steps last about 8.5 s at 60 fps
@@ -779,19 +702,13 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return depthOfFieldPasses
     }
 
-    /**
-     * Shades the current input, whose size it keeps, by [shade] through [passes]: the frame's depth downsampled to DS resolution and blurred
-     * both ways there, then the apply pass compares each pixel's own depth with it, with the depth texture on unit 1 and the blurred depth on
-     * unit 2 (both nearest). With [lights] (a bloom whose glow takes the lights) the lights that are on stay lit. A target that can't be made
-     * leaves the shading out, logged once, so the frame is still drawn.
-     */
+    /** Shades the current input by [shade] through [passes]; a failed target leaves the shading out. */
     private fun renderShade(passes: ShadePasses, shade: Shade, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
         beginPasses()
         // Without its own apply pass, the lights are shaded like the rest
         val lightsApply = if (lights != null) getShadeLightsApplyPass() else null
         val apply = lightsApply ?: passes.apply
-        // The depth texture is the frame's width by the top screen's half's rows, at the internal scale (FrameQueue::validateDepthTexture), so
-        // over that scale it's the top screen's half in DS pixels, wings and margin included, whatever the filter scaled the input to
+        // The depth texture over the internal scale is the top half in DS pixels, wings and margin included.
         val scale = if (frame.frameHeight > 0) frame.textureHeight / frame.frameHeight else 0
         val dsWidth = frame.topScreenWidth
         val dsHeight = frame.topScreenHeight
@@ -864,12 +781,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return shadeLightsApplyPass
     }
 
-    /**
-     * Shadows the current input, whose size it keeps, by [sun] through [passes]: the march at DS resolution from the frame's depth and its
-     * camera, softened there if [sun] asks for it, then the apply pass picks each pixel's shadow by its own depth, with the depth texture on
-     * unit 1 and the shadow on unit 2 (both nearest). With [lights] (a bloom whose glow takes the lights) the lights that are on stay lit. A
-     * target that can't be made, or a camera that can't be inverted, leaves the shadows out, logged once, so the frame is still drawn.
-     */
+    /** Shadows the current input by [sun] through [passes]; a failed target or camera leaves it out. */
     private fun renderSun(passes: SunPasses, sun: Sun, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
         beginPasses()
         // Without its own apply pass, the lights are shadowed like the rest
@@ -980,11 +892,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return bloomPasses
     }
 
-    /**
-     * The bright pass [variant] (BRIGHT_ONLY_3D and BRIGHT_LIGHTS bits, not 0), built the first time it's asked for. One with the lights that
-     * doesn't build falls back to the one without them, and a 3D-only one that doesn't build to null, so the glow takes every pixel by its
-     * luma as on a frame without depth.
-     */
+    /** The bright pass [variant], built on first ask; falls back to a lights-free or null variant on failure. */
     private fun getDepthBrightPass(variant: Int): PrePass? {
         if (!isDepthBrightBuilt[variant]) {
             isDepthBrightBuilt[variant] = true
@@ -1010,9 +918,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         return pass
     }
 
-    /**
-     * The combine pass [variant] (COMBINE_GLOW and COMBINE_HAZE bits), built the first time it's asked for; null if it couldn't be built.
-     */
+    /** The combine pass [variant], built on first ask; null if it can't be built. */
     private fun getCombinePass(variant: Int): PrePass? {
         if (!isCombineBuilt[variant]) {
             isCombineBuilt[variant] = true
@@ -1183,15 +1089,14 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
 
     private class TiltShiftPasses(val horizontal: PrePass, val vertical: PrePass)
 
-    // The blur's two passes, and the focus pass twice: each frame's focus is drawn into one from the last frame's in the other, then they swap
+    // The blur's two passes, and the focus pass twice: each frame's focus is drawn into one from the last frame's in the other.
     private class DepthOfFieldPasses(val horizontal: PrePass, val vertical: PrePass, val focusA: PrePass, val focusB: PrePass) {
         private var isNextFocusA = true
         // Focus passes drawn, whose even ones age a hold
         var focusFrames = 0
-        // Whether both focus targets have to be cleared before the next one is drawn: they hold nothing yet when built, and what they hold
-        // is from before the depth of field stopped (or a new session started)
+        // Both focus targets must be cleared before the next draw: they are empty when built or stale after a stop.
         var isFocusStale = true
-        // This frame's fixed focus depth (negative for none) and its projection's depth terms (Shader.setDepthOfField), set before its passes
+        // This frame's fixed focus depth (negative for none) and its projection's depth terms, set before its passes.
         var focusDepth = -1f
         val depthProjection = FloatArray(4)
 
@@ -1218,11 +1123,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         val inverse = FloatArray(16)
         val viewport = FloatArray(4)
 
-        /**
-         * Takes [frame]'s depth camera, with its viewport moved into DS pixels of the depth texture's top half (the WideMelon wings and margin
-         * come before the native view's 0, PresentFrameWrapper.nativeLeft and nativeTop), and returns false if it can't be used: a viewport
-         * with no size or a projection with no inverse.
-         */
+        /** Takes [frame]'s depth camera in DS pixels of the top half; false if the viewport or projection is unusable. */
         fun set(frame: PresentFrameWrapper): Boolean {
             val camera = frame.depthCamera
             camera.copyInto(projection, 0, DEPTH_CAMERA_PROJECTION, DEPTH_CAMERA_PROJECTION + 16)
@@ -1242,9 +1143,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         private var height = 0
         private var isFramebufferComplete = false
 
-        /**
-         * Makes sure that the target texture has the given size, (re)creating it if needed, and returns whether the framebuffer can be drawn to.
-         */
+        /** Makes sure the target has the given size and returns whether its framebuffer can be drawn to. */
         fun prepareTarget(width: Int, height: Int): Boolean {
             if (texture != 0 && width == this.width && height == this.height) {
                 return isFramebufferComplete
@@ -1278,9 +1177,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             return isFramebufferComplete
         }
 
-        /**
-         * Draws the input texture through this pass's shader into the target; the caller binds the quad and sets the viewport and blending.
-         */
+        /** Draws the input through this pass's shader into the target; the caller sets quad, viewport and blending. */
         fun render(
             inputTexture: Int,
             inputWidth: Int,
@@ -1338,10 +1235,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         }
 
-        /**
-         * Fills the target with opaque black (0, 0, 0, 1), for a pass that reads its own last output; call after [prepareTarget]. That's the
-         * clear color DSRenderer sets once for the surface, so it's left set rather than saved and restored.
-         */
+        /** Fills the target with opaque black for a pass that reads its own last output; call after [prepareTarget]. */
         fun clear() {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
             GLES30.glClearColor(0f, 0f, 0f, 1f)

@@ -1,9 +1,4 @@
-// The windows the UI thread presents into: the main window, and with detached screens a second one, so the top and bottom screens each
-// get a window of their own. Each window keeps its own place (size, position, monitor), fullscreen and, when detached, fit, all remembered
-// in the settings. What a window shows comes from the layout in use: together, the variant its size gets (layout/LayoutGeometry.h) with
-// its background; detached, each window the layout's one-screen layout for the screen it shows, or that screen at the window's fit with the
-// together layout's background. Both windows draw the same frame with the one UI context, made current on each in turn; only the main
-// window waits for vsync, so two vsync waits never halve the frame rate. UI thread only
+// The main window plus an optional second one for detached screens; only the main one waits for vsync.
 #pragma once
 
 #include <functional>
@@ -23,8 +18,7 @@ class Settings;
 
 enum class Fullscreen { Off, Borderless, Exclusive };
 
-// A window's normal place (what it goes back to from fullscreen or maximized): size and position in pixels, the position relative to the
-// top-left of its display, which is found again by name (and index, for two of the same name) so it lands on the same monitor
+// A window's normal place; the monitor is found again by name and index.
 struct WindowPlace
 {
     int W = 0, H = 0;
@@ -34,8 +28,7 @@ struct WindowPlace
     std::string Display;
     int DisplayIndex = 0;
     bool Maximized = false;
-    // saved on exit only when it came from the settings or the user moved, resized, maximized or fullscreened the window: a default
-    // size is shaped by the run's options (--layout, --wide, --window-scale), which mustn't end up in the settings
+    // Saved on exit only if from settings or the user changed it, so run options do not leak into settings.
     bool Keep = false;
     // the window's rect as the frontend last set it, to tell the user's moves from its own
     bool HasApplied = false;
@@ -54,8 +47,7 @@ public:
         bool Hidden = false;
         bool VSync = false;
         int WindowScale = 2;
-        // the top screen's size in DS pixels (wider with WideMelon), and the run's layout as the desktop arrangement closest to it, for the
-        // default window sizes
+        // Top screen size in DS pixels and the closest desktop arrangement, for default window sizes.
         int TopW = 256, TopH = 192;
         Layout DefaultShape = Layout::Vertical;
         // --window and --window2: places for this run, never saved
@@ -64,8 +56,7 @@ public:
         bool SaveHiddenPlaces = false;
     };
 
-    // reads the screens, fit, layout and window settings and makes the main window, in the place of the mode the run starts in (hidden
-    // with Hidden); the GL context is made on it after this
+    // Reads settings and makes the main window; the GL context is made on it afterwards.
     SDL_Window* CreateMain(Settings& settings, const Options& options);
     // with the UI context made (and current on the main window): the main window's fullscreen, and the second window when detached
     void Start(SDL_GLContext context);
@@ -83,21 +74,17 @@ public:
     void ToggleSwap();
     // the swap a Lua script asks for (melon.screen.swap), not stored: desktop_swap_screens stays the player's
     void SetSwapped(bool swapped);
-    // the layout the windows show (the frontend picks it: the run's, the game's or the settings'), and the run's background over its own
-    // (--background, --background-mode)
+    // The layout the windows show, and the run's background override.
     void SetLayout(const LayoutChoice& choice);
     const LayoutChoice& GetLayout() const { return Choice; }
     void SetBackgroundOverride(const std::optional<std::string>& key, const std::optional<BackgroundMode>& mode);
     // the layout editor's layout in the window it edits, over the layout in use and the run's background, until it's taken away (none)
     void SetPreview(const std::optional<LayoutPreview>& preview);
-    // the window a surface draws (0 the main one, 1 the second one; null when there's none), its drawable size, and the surface of the window
-    // that has the keyboard focus (the main one when neither has)
+    // The window a surface draws, its drawable size, and the focused window's surface.
     SDL_Window* SurfaceWindow(int surface) const { return surface == 1 ? SecondWindow : surface == 0 ? MainWindow : nullptr; }
     void SurfaceSize(int surface, int& w, int& h) const;
     int FocusedSurface() const;
-    // what the layout in use shows in [surface] now, unswapped, as a layout to start a new one from: the desktop's arrangements on whole
-    // pixels, the app's Default for the window's size, a detached window's screen at its fit; none for a custom layout (the editor opens
-    // the layout itself)
+    // What the layout shows in [surface] now, as a base for a new layout; none for a custom layout.
     std::optional<UILayout> ShownAsLayout(int surface) const;
     // the fit of the top or the bottom screen when detached (the settings)
     void SetFit(bool top, Fit fit);
@@ -105,31 +92,26 @@ public:
     void ApplySecondStyle();
     // the fit of the screen the window [windowId] shows (0: the main window); detached only
     void CycleFit(Uint32 windowId);
-    // fullscreen on and off for the window [windowId] (0: the main window): the main one goes to desktop_fullscreen_mode (borderless or
-    // exclusive, at a multiple of 60 Hz with frame_pacing_lock_60hz), the second one is always borderless on its own monitor
+    // Fullscreen on or off for [windowId]; the second window is always borderless.
     void ToggleFullscreen(Uint32 windowId);
 
     // a window event: CLOSE of the main window sets [quit], of the second one goes back to together; moves and resizes are remembered
     void OnWindowEvent(const SDL_WindowEvent& event, bool& quit);
 
-    // draws [frame] into each window, calls [afterDraw] (the frame's present fence), then shows them: the second window without waiting,
-    // then the main window with its vsync. Leaves the main window current
+    // Draws [frame] into each window, calls [afterDraw], then shows the second window then the main.
     template <typename AfterDraw> void Present(Presenter& presenter, const FrameView& frame, AfterDraw afterDraw)
     {
         DrawAll(presenter, frame);
         afterDraw();
         SwapAll();
     }
-    // --window-shot: [path] for the main window when together, [path]_top.bmp and [path]_bottom.bmp when detached (named for the screen
-    // each shows). Each window is drawn again and read from its back buffer before any swap
+    // --window-shot: one file when together, _top and _bottom files when detached.
     void WindowShot(Presenter& presenter, const FrameView& frame, const std::string& path);
 
-    // the window that shows the bottom screen, and where the bottom screen is in that window's drawable pixels now (for the window's
-    // current size, layout, fit and swap, and the shape of the last frame drawn)
+    // The window showing the bottom screen and its rect in drawable pixels.
     SDL_Window* BottomWindow() const { return (IsDetached() && !Swap) ? SecondWindow : MainWindow; }
     Rect BottomRect() const;
-    // the same for the DS top screen: the window that shows it, and its picture in that window's drawable pixels (a camera window's
-    // picture inside its rect)
+    // The same for the top screen.
     SDL_Window* TopWindow() const { return (IsDetached() && Swap) ? SecondWindow : MainWindow; }
     Rect TopRect() const;
     // whether the DS bottom screen is in the wide rect (the app's layouts swapped, together), which keeps the WideMelon camera at 1x
@@ -218,8 +200,7 @@ private:
     ScreenRects MainRects, SecondRects;
     FrameView Shape;
     std::string Stats;
-    // whether one context's swap interval is per window (WGL_EXT_swap_control's wording) or per context (some drivers); in the latter case
-    // it's set before each swap. CurrentInterval is the last one set, -1 for unknown
+    // Whether swap interval is per window or per context; if per context it is set before each swap.
     bool IntervalPerContext = true;
     int CurrentInterval = -1;
 };

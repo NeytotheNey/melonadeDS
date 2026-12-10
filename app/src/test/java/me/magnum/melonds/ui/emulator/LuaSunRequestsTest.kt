@@ -90,8 +90,7 @@ class LuaSunRequestsTest {
         assertNull(requests.onScriptRequest(0, off))
     }
 
-    // Both the same-frame cache and the flow to the renderers tell changes apart by equality. up counts too: the march doesn't use it, but
-    // the characters' shadows will
+    // The same-frame cache and the renderer flow tell changes apart by equality, so every field counts, even ones not used yet
     @Test
     fun everyValueCountsAsAChange() {
         assertNotEquals(sunB, sunB.copy(strength = 0.6f))

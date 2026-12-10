@@ -4,9 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import me.magnum.melonds.R
 
-/**
- * The layout's [name], or "Unnamed layout" for one without, numbered with [unnamedNumber] when it's above 0
- */
+/** The layout's [name], or "Unnamed layout" numbered with [unnamedNumber] when above 0. */
 @Composable
 fun layoutDisplayName(name: String?, unnamedNumber: Int = 0): String {
     return when {

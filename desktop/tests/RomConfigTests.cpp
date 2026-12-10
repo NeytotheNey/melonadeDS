@@ -1,5 +1,4 @@
-// RomModsConfigDtoTest.kt's Lua script cases, case for case, over the rows RomConfig stores (RomConfig.cpp's mods.luaScripts JSON in the
-// DTO's shape), plus what the desktop's JSON reading drops
+// RomModsConfigDtoTest.kt's Lua script cases, case for case, over RomConfig's mods.luaScripts rows, plus what the JSON reading drops
 #include <string>
 
 #include "LuaScriptTestText.h"
@@ -33,8 +32,7 @@ TEST(RomConfig, optionsSurviveSavingAndLoading)
     CHECK(reloaded == config);
 }
 
-// not in the Kotlin: entries Gson would leave null are dropped, Gson's leniency reads a number or a boolean option as its text, and
-// what doesn't parse or nests too deep is no scripts
+// not in the Kotlin: entries Gson would leave null are dropped, and a number or boolean option reads as its text
 TEST(RomConfig, unreadableScriptEntriesAreDropped)
 {
     RomConfig config = WithScripts(R"([null,{"enabled":true},{"fileName":"a.lua","options":{"n":3,"t":true}}])");

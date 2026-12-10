@@ -60,12 +60,7 @@ import me.magnum.melonds.ui.theme.MelonTheme
 private val MosaicGutter = 6.dp
 private val MosaicRowHeight = 88.dp
 
-/**
- * The library as a dense grid of full-bleed art tiles: the most recently played games are 2x2, some of the games with a title screen 2x1, and the rest single
- * cells.
- * A lazy grid can't span rows, so the tiles are packed up front into bands that a lazy column lays out one by one, and D-pad focus then goes by where the
- * tiles really are.
- */
+/** The library as a dense mosaic of art tiles (2x2 recent, 2x1 some, 1x1 rest), in bands since a lazy grid cannot span rows. */
 @Composable
 fun RomMosaic(
     modifier: Modifier = Modifier,
@@ -104,8 +99,7 @@ fun RomMosaic(
             val listState = rememberLazyListState()
             val isAtTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
 
-            // Title art arriving during a sync mustn't move tiles under someone looking at them, so new art only makes it pack again when it packs anyway or
-            // from the top, where a new wide tile has nothing above it to move. The keys do that: away from the top the last one holds still
+            // New art during a sync must not move tiles under the user, so it repacks only when it would anyway or from the top
             val romsWideByArt = remember(loadedRoms, metadataSnapshot) {
                 loadedRoms.filter { metadataSnapshot.metadataFor(it).titleArtFile != null && isWideMosaicGame(it.retroAchievementsHash) }.map { it.uri }.toSet()
             }
@@ -124,7 +118,7 @@ fun RomMosaic(
             val firstFeaturedRom = bands.firstOrNull()?.tiles?.firstOrNull { it.size == MosaicTileSize.FEATURED }?.item
             val firstBandIndex = if (sectionLabel != null) 1 else 0
 
-            // Packing again changes which band a tile is in, which is what the list's own position goes by, so the position is kept by a tile instead
+            // Packing again changes a tile's band, which the list position goes by, so the position is kept by a tile instead
             var anchorRomUri by rememberSaveable { mutableStateOf<String?>(null) }
             val currentBands by rememberUpdatedState(bands)
             val currentFirstBandIndex by rememberUpdatedState(firstBandIndex)
@@ -152,7 +146,7 @@ fun RomMosaic(
 
             val libraryFocus = LocalLibraryFocus.current
             val pendingFocusRomUri = libraryFocus?.pendingRomUri
-            // The tile that's to take the focus back has to be there first. This comes after the anchor, which it overrules when both run
+            // The tile that takes the focus back must exist first; this runs after the anchor and overrules it.
             LaunchedEffect(pendingFocusRomUri, bands) {
                 val index = bands.indexOfFirst { band -> band.tiles.any { it.item.uri == pendingFocusRomUri } }
                 if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index + firstBandIndex }) {
@@ -228,9 +222,7 @@ private fun MosaicSectionTitle(label: MosaicSectionLabel) {
     )
 }
 
-/**
- * One band: tiles go on the band's own small grid, sized to its cells and the gaps they cover.
- */
+/** One band: tiles go on the band's own small grid, sized to its cells and gaps. */
 @Composable
 private fun MosaicBandRow(
     modifier: Modifier,

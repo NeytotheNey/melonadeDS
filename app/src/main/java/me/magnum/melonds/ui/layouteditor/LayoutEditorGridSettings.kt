@@ -12,9 +12,7 @@ enum class LayoutEditorGridSize(val dp: Int) {
     LARGE(48),
 }
 
-/**
- * Snap grid setting shared by the on-device and external editors, stored in the default shared preferences.
- */
+/** Snap grid setting shared by the on-device and external editors, stored in the default shared preferences. */
 class LayoutEditorGridSettings(context: Context) {
     private val preferences = PreferenceManager.getDefaultSharedPreferences(context)
 
@@ -29,9 +27,7 @@ class LayoutEditorGridSettings(context: Context) {
         }
         set(value) = preferences.edit { putString(PreferenceKeys.LAYOUT_EDITOR_GRID_SIZE, value.name) }
 
-    /**
-     * Registers [onChanged], whose returned listener must be kept and passed to [removeListener] since the preferences hold it weakly.
-     */
+    /** Registers [onChanged]; keep the returned listener and pass it to [removeListener], since preferences hold it weakly. */
     fun addListener(onChanged: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == PreferenceKeys.LAYOUT_EDITOR_SNAP_TO_GRID || key == PreferenceKeys.LAYOUT_EDITOR_GRID_SIZE) {

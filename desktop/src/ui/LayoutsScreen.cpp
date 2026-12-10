@@ -1,9 +1,4 @@
-// The layouts to pick from, as the app's layout list (LayoutsScreen): the Default layout, the desktop's own four arrangements and the
-// custom ones from layouts.json, the one picked marked, focused when the screen opens. Three ways in: Settings > Display picks the global
-// layout (input_layout_id), a game's settings pick its own (with "Use global layout" first, as the app's RomConfig layout choice), and the
-// pause menu picks one while the game runs, stored where the one in use came from (the game's own, the run's --layout, or the global one).
-// As in the app, New layout opens the layout editor on a new one, and a custom layout's options button (Right from its row) edits, renames,
-// copies or deletes it (asked first; the app deletes at once with an Undo); the built-in ones have none
+// The layouts list, as the app's layout list; three entry points and a custom layout's options button.
 #include <string>
 
 #include "Icons.h"
@@ -22,8 +17,7 @@ namespace
 
 using Frontend::LayoutChoice;
 
-// the settings' global layout, as the frontend resolves it without a game (input_layout_id, else the desktop's older desktop_layout, else
-// the app's Default)
+// The global layout without a game: input_layout_id, else desktop_layout, else Default.
 const LayoutChoice& GlobalLayout(const Frontend::Layouts& layouts, const Frontend::Settings& settings)
 {
     std::string id = settings.GetString("input_layout_id", "");
@@ -201,7 +195,7 @@ private:
         return pressed;
     }
 
-    // a custom layout's options, as the app's menu on its row: edit, copy (asking a name), delete; plus rename (the app renames in the editor)
+    // a custom layout's options as in the app's row menu: edit, copy (asking a name), delete, plus rename (the app renames in the editor)
     void OpenOptions(App& app, const std::string& id)
     {
         const LayoutChoice* c = app.GetHost().Layouts->Find(id);

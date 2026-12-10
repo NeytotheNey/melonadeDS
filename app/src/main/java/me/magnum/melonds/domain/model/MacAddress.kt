@@ -23,9 +23,7 @@ data class MacAddress(private val addressBytes: List<UByte>) {
         return addressBytes.size == 6
     }
 
-    /**
-     * Returns the string representation of the MAC address. The string contains the 6 address bytes represented in hexadecimal format, each one separated by a colon.
-     */
+    /** Returns the MAC address as hexadecimal bytes with separators. */
     override fun toString(): String {
         return addressBytes.joinToString(":") { it.toString(16).padStart(2, '0') }.uppercase()
     }

@@ -14,8 +14,7 @@ const char* DEBAND_DEFINE = "DEBAND";
 // the bloom's last pass without the glow, and with the haze (BloomCombinePrePassShader)
 const char* NO_GLOW_DEFINE = "NO_GLOW";
 const char* HAZE_DEFINE = "HAZE";
-// the bloom's bright pass that only takes 3D pixels, and the one that takes the light textures by their brightest channel, which the shading's
-// and sun shadows' apply passes also leave lit (BloomBrightPrePassShader, ShadeApplyPrePassShader and SunApplyPrePassShader)
+// The bloom bright passes for 3D-only and for lights, which the shade and sun apply passes also leave lit.
 const char* ONLY_3D_DEFINE = "ONLY_3D";
 const char* LIGHTS_DEFINE = "LIGHTS";
 // the bright pass's variants that read the frame's depth, as bits of an index into DepthBrightPasses
@@ -50,8 +49,7 @@ void UnbindTexture(GLenum unit)
     glActiveTexture(GL_TEXTURE0);
 }
 
-// [inverse] gets the inverse of the column-major 4x4 [m] (as android.opengl.Matrix.invertM gives it), worked out in double by cofactors;
-// false, leaving it as it was, if [m] has none
+// Inverts the column-major 4x4 [m] in double by cofactors; false and unchanged if singular.
 bool InvertMatrix(const std::array<float, 16>& m, std::array<float, 16>& inverse)
 {
     double a[16], c[16];
@@ -90,9 +88,7 @@ struct VideoFilterPipeline::SunCamera
     std::array<float, 16> Inverse {};
     std::array<float, 4> Viewport {};
 
-    // [frame]'s depth camera, with its viewport moved into DS pixels of the depth texture's top half (the WideMelon wings and margin come
-    // before the native view's 0, FrameView::NativeLeft and NativeTop); false if it can't be used: a viewport with no size or a projection
-    // with no inverse
+    // [frame]'s depth camera with its viewport in DS pixels of the depth texture; false if unusable.
     bool Set(const FrameView& frame)
     {
         Projection = frame.DepthProjection;
@@ -217,7 +213,7 @@ struct VideoFilterPipeline::TiltShiftPasses
     std::unique_ptr<PrePass> Horizontal, Vertical;
 };
 
-// the focus pass's two 1 x 1 targets, each frame reading the last frame's focus from one and writing the other, then the blur's two directions
+// the focus pass's two 1 x 1 targets, read and written in turns each frame, then the blur's two directions
 struct VideoFilterPipeline::DepthOfFieldPasses
 {
     std::unique_ptr<PrePass> Focus[2];
@@ -225,8 +221,7 @@ struct VideoFilterPipeline::DepthOfFieldPasses
     // the focus target written next, and the focus passes run, as every other one ages a hold
     int NextFocus = 0;
     unsigned FocusFrameCount = 0;
-    // whether the focus targets start over as no focus and no hold: when they're new, and after frames without the depth of field, whose last
-    // focus is no longer the player's
+    // Whether the focus targets restart as no focus: when new, and after frames without depth of field.
     bool NeedsFocusClear = true;
 };
 
@@ -420,17 +415,14 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
         return Output;
     }
 
-    // GPU::Comp1x: a frame with screens at 1x that comes here becomes the full frame first, which then goes through everything below exactly as
-    // the full frame would
+    // A 1x frame becomes the full frame first, then goes through the passes as a full frame would.
     GLuint frameTextureId = frame.HalvesAt1x != 0 ? ExpandHalvesAt1x(frame) : frame.Texture;
     Output.Set(frameTextureId, frame.Width, frame.Height);
 
-    // Without a blur, or if its passes can't be built, only the color boost is left to apply, in one pass. Each is only tried once
+    // Without a blur, or if its passes can't be built, only the color boost is left to apply, in one pass
     TiltShiftPasses* tiltShiftPasses = tiltShift && tiltShift->HasBlur() ? GetTiltShiftPasses() : nullptr;
     PrePass* tiltShiftColorPass = tiltShift && !tiltShiftPasses && tiltShift->HasColorBoost() ? GetTiltShiftColorPass() : nullptr;
-    // The same for the bloom: without a glow, or if its passes can't be built, only the haze and the vignette are left, in a combine pass that
-    // reads no glow. The haze needs the frame's depth, and so do a 3D-only glow, which takes every pixel without it, and the lights, which are
-    // left out without it
+    // Without a glow only haze and vignette remain; haze, 3D-only glow and lights need the frame's depth.
     bool hasDepth = frame.DepthTexture != 0;
     BloomPasses* bloomPasses = bloom && bloom->HasBloom() ? GetBloomPasses() : nullptr;
     int combineVariant = bloom ? PickCombineVariant(bloomPasses != nullptr, bloom->HasHaze() && hasDepth, bloom->HasVignette()) : NO_COMBINE;
@@ -570,10 +562,7 @@ void VideoFilterPipeline::BeginPasses()
     glBindBuffer(GL_ARRAY_BUFFER, QuadVbo);
 }
 
-// [bloom] over the current input, whose size it keeps, through the combine pass [variant] (from PickCombineVariant): with COMBINE_GLOW the glow
-// through [passes] first, its bright pass [depthBright] when that isn't null, and with COMBINE_HAZE the haze from the frame's depth on
-// unit 2. A glow target that can't be made leaves the glow out (the haze and vignette stay), and a combine target that can't be made leaves the
-// bloom out, logged once, so the frame is still drawn
+// Runs [bloom] through the combine pass [variant]; a target that cannot be made drops that part, logged once.
 void VideoFilterPipeline::RenderBloom(BloomPasses* passes, PrePass* depthBright, int variant, const Bloom& bloom, const FrameView& frame,
     bool isBottomScreenWide)
 {
@@ -610,8 +599,7 @@ void VideoFilterPipeline::RenderBloom(BloomPasses* passes, PrePass* depthBright,
     InputTexture = combine->Texture;
 }
 
-// the current input's bright parts, blurred, at DS-native resolution (the frame's size in DS pixels): the texture of the glow's last pass, or 0
-// if one of its targets can't be made. With [depthBright] that's the bright pass, reading the frame's depth on unit 1
+// The current input's bright parts, blurred at DS-native size; 0 if a target cannot be made.
 GLuint VideoFilterPipeline::RenderGlow(BloomPasses& passes, PrePass* depthBright, const Bloom& bloom, const FrameView& frame,
     bool isBottomScreenWide)
 {
@@ -637,9 +625,7 @@ GLuint VideoFilterPipeline::RenderGlow(BloomPasses& passes, PrePass* depthBright
     return passes.Vertical->Texture;
 }
 
-// the current input blurred by [depthOfField] through [passes]: the focus pass picks this frame's focus from the last one's and the frame's depth
-// texture on unit 1 (nearest, as its values can't be mixed), then the blur reads it on unit 2. Only for a new frame, as a frame drawn again
-// mustn't age a hold; false if a target can't be drawn to
+// Depth-of-field blur through [passes]; only for new frames so a redrawn frame does not age a hold.
 bool VideoFilterPipeline::RenderDepthOfField(DepthOfFieldPasses& passes, const DepthOfField& scriptDepthOfField, const FrameView& frame,
     bool isBottomScreenWide)
 {
@@ -662,8 +648,7 @@ bool VideoFilterPipeline::RenderDepthOfField(DepthOfFieldPasses& passes, const D
         passes.NeedsFocusClear = false;
     }
 
-    // the focus point in the depth texture, which is the top screen's half of the frame: the wings come before the 256 view's x 0, and the
-    // margin before its y 0 (FrameView::NativeLeft and NativeTop, which a guard band can make more on one side)
+    // The focus point is in the depth texture's coordinates, after wings and margin (NativeLeft and NativeTop).
     int topWidth = std::max(frame.TopWidth, 1);
     float focusU = (depthOfField.FocusX + (float)frame.NativeLeft()) / topWidth;
     float focusV = (depthOfField.FocusY + frame.NativeTop()) / frame.TopScreenHeight();
@@ -729,18 +714,14 @@ VideoFilterPipeline::DepthOfFieldPasses* VideoFilterPipeline::GetDepthOfFieldPas
     return DepthOfFieldPassesBuilt.get();
 }
 
-// the current input shaded by [shade] through [passes], keeping its size: the frame's depth downsampled to DS resolution and blurred both ways
-// there, then the apply pass compares each pixel's own depth with it, with the depth texture on unit 1 and the blurred depth on unit 2 (both
-// nearest). With [lights] (a bloom whose glow takes the lights) the lights that are on stay lit. A target that can't be made leaves the
-// shading out, logged once, so the frame is still drawn
+// Shading through [passes]: depth downsampled and blurred, then compared per pixel; a failed target skips it.
 void VideoFilterPipeline::RenderShade(ShadePasses& passes, const Shade& shade, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights)
 {
     BeginPasses();
     // Without its own apply pass, the lights are shaded like the rest
     PrePass* lightsApply = lights ? GetShadeLightsApplyPass() : nullptr;
     PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
-    // The depth texture is the frame's width by the top screen's half's rows, at the internal scale (FrameQueue::validateDepthTexture), so
-    // over that scale it's the top screen's half in DS pixels, wings and margin included, whatever the filter scaled the input to
+    // The depth texture is the frame's width by the top half's rows at internal scale, wings and margin included.
     int scale = frame.FrameHeight() > 0 ? frame.Height / frame.FrameHeight() : 0;
     int dsWidth = frame.TopWidth;
     int dsHeight = frame.TopScreenHeight();
@@ -817,10 +798,7 @@ VideoFilterPipeline::PrePass* VideoFilterPipeline::GetShadeLightsApplyPass()
     return ShadeLightsApplyPass.get();
 }
 
-// the current input shadowed by [sun] through [passes], keeping its size: the march at DS resolution from the frame's depth and its camera,
-// softened there if [sun] asks for it, then the apply pass picks each pixel's shadow by its own depth, with the depth texture on unit 1 and
-// the shadow on unit 2 (both nearest). A target that can't be made, or a camera that can't be inverted, leaves the shadows out, logged once,
-// so the frame is still drawn. With [lights] (a bloom whose glow takes the lights) the lights that are on stay lit
+// Sun shadows through [passes]: march at DS resolution, soften, apply by depth; failures skip it, logged once.
 void VideoFilterPipeline::RenderSun(SunPasses& passes, const Sun& sun, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights)
 {
     BeginPasses();
@@ -947,9 +925,7 @@ VideoFilterPipeline::BloomPasses* VideoFilterPipeline::GetBloomPasses()
     return BloomPassesBuilt.get();
 }
 
-// the bright pass [variant] (BRIGHT_ONLY_3D and BRIGHT_LIGHTS bits, not 0), built the first time it's asked for. One with the lights that
-// doesn't build falls back to the one without them, and a 3D-only one that doesn't build to null, so the glow takes every pixel by its luma
-// as on a frame without depth
+// The bright pass [variant], built on first use; falls back to lights-less, then to null.
 VideoFilterPipeline::PrePass* VideoFilterPipeline::GetDepthBrightPass(int variant)
 {
     if (!IsDepthBrightBuilt[variant])
@@ -972,9 +948,7 @@ VideoFilterPipeline::PrePass* VideoFilterPipeline::GetDepthBrightPass(int varian
     return pass;
 }
 
-// the combine pass variant for a frame with a glow whose passes built ([hasGlow]), the haze with the frame's depth ([hasHaze]) and the
-// vignette, building it on first use, or NO_COMBINE for nothing to draw. A variant that doesn't build drops the glow first, then the haze, so
-// what's left is still drawn
+// The combine pass variant, built on first use; a failed build drops the glow first, then the haze.
 int VideoFilterPipeline::PickCombineVariant(bool hasGlow, bool hasHaze, bool hasVignette)
 {
     int variant = (hasGlow ? COMBINE_GLOW : 0) | (hasHaze ? COMBINE_HAZE : 0);

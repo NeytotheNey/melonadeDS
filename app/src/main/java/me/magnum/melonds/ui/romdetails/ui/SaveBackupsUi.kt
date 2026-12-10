@@ -36,9 +36,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/**
- * The "Save backups" row; tapping it lists the game's backups, and tapping one asks before restoring it
- */
+/** The "Save backups" row; tapping lists the backups, and tapping one asks before restoring it. */
 @Composable
 fun SaveBackupsItem(
     saveBackupsUiState: SaveBackupsUiState,
@@ -154,9 +152,7 @@ private fun SaveBackupRow(backup: SaveBackupUiModel, padding: PaddingValues, onC
     }
 }
 
-/**
- * The backup's date and time in the user's locale
- */
+/** The backup's date and time in the user's locale. */
 @Composable
 private fun formatBackupTime(time: LocalDateTime): String {
     val formatter = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM) }

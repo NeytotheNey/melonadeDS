@@ -28,8 +28,7 @@ const char* const kWideAspects[] = {"16:10", "16:9", "20:9", "21:9"};
 
 using Object = picojson::object;
 
-// Reads one layout's objects as the app's Gson DTOs require them: [Ok] goes false (with the first [Error]) when a field Kotlin declares
-// non-null is missing or of the wrong type. Primitive fields (Int, Boolean) Gson leaves at 0 or false when they're missing
+// Reads a layout as the app's Gson DTOs do: Ok goes false on a missing non-null field.
 struct Reader
 {
     bool Ok = true;
@@ -316,8 +315,7 @@ bool ReadConfiguration(Reader& r, const Object& o, LayoutConfiguration& c)
     if (!r.Ok)
         return false;
 
-    // the single ratio older layouts saved, copied to their variants that have screens placed (background-only ones keep coming from the
-    // default layout), unless a variant has its own
+    // The single ratio older layouts saved goes to variants with screens placed and no ratio.
     if (legacyWide && IsKnownWideAspect(*legacyWide))
     {
         for (LayoutEntry& e : c.Variants)
@@ -330,8 +328,7 @@ bool ReadConfiguration(Reader& r, const Object& o, LayoutConfiguration& c)
     return true;
 }
 
-// Writing: objects with their keys sorted (as the app's settings backup has them), strings escaped as Gson's default writer does (HTML
-// characters too), floats as Kotlin prints them (1.0, 0.33)
+// Writes sorted keys, Gson-style escapes and Kotlin-style floats, as the app does.
 
 std::string Quote(const std::string& text)
 {

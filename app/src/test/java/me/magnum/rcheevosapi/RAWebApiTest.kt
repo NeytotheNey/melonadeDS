@@ -26,9 +26,7 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.concurrent.CountDownLatch
 
-/**
- * Nothing here goes near a network: an interceptor answers every request before OkHttp would connect.
- */
+/** Nothing here goes near a network: an interceptor answers every request before OkHttp would connect. */
 class RAWebApiTest {
 
     private companion object {

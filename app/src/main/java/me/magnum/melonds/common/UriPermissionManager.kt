@@ -10,9 +10,7 @@ class UriPermissionManager(private val context: Context) {
         context.contentResolver.takePersistableUriPermission(directoryUri, flags)
     }
 
-    /**
-     * Gives back a persisted directory permission, if the app holds it
-     */
+    /** Gives back a persisted directory permission, if the app holds it. */
     fun releaseDirectoryPermissions(directoryUri: Uri, permission: Permission) {
         val flags = permission.toFlags()
         try {

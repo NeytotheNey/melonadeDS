@@ -7,8 +7,7 @@
 
 #include <stdint.h>
 
-// A HeartGold / SoulSilver build: the US tables (pk_nds_field.cpp's HEARTGOLD_US, pk_nds_call.cpp's HEARTGOLD) with
-// these words. A menu function of 0 = that touch-screen moment isn't followed.
+// A HeartGold/SoulSilver build: the US tables with these words; a menu function of 0 means that moment is not followed.
 struct PkNdsPort4 {
     char code[5];
     int revision;
@@ -16,8 +15,7 @@ struct PkNdsPort4 {
     uint32_t fieldSystemPtr, battleTemplate, soundWork, seqPlayer, saveDataPtr, fieldMapMain, startMenu, partyInit, optionsInit, dexInit, scriptJump, messageFormatNew, stringNew, fieldMoveInit, fieldMoveCheckFly, partyGet, partyGetMon, flyNew, flyTask, createTask, scriptEnvNew, createScriptContext, taskRunScripts;
 };
 
-// A Platinum build: the US rev 1 tables (pk_nds_field.cpp's PLATINUM_US_REV1, pk_nds_call.cpp's PLATINUM) with
-// these words. partyInit / optionsInit 0 = those top-screen pages aren't followed.
+// A Platinum build: the US rev 1 tables with these words; partyInit or optionsInit 0 means not followed.
 struct PkNdsPort4P {
     char code[5];
     int revision;
@@ -25,8 +23,7 @@ struct PkNdsPort4P {
     uint32_t fieldSystemPtr, battleTemplate, soundSystem, seqPlayer, saveDataPtr, fieldMapMain, partyInit, optionsInit, scriptManagerSet, fieldTaskGetEnv, scriptContextCreateAndStart, scriptContextJump, stringTemplateNew, stringInit, scriptManagerGetMemberPtr, fieldMovesSetUsableMoves, fieldMovesCheckFly, checkFlyLocationUnlocked, saveDataGetParty, partyGetPokemonBySlotIndex, flyContextNew, fieldMovesFlyTask, fieldSystemCreateTask, journalCreateEventUsedMove, journalSaveData;
 };
 
-// A Black / White build (sequel 0) or Black 2 / White 2 (sequel 1): the US tables with these words; the BGM stack's
-// depth is bgmStack - 0xC. startMenuEvent 0 = the touch-screen moments aren't followed.
+// A Black/White (sequel 0) or Black 2/White 2 (sequel 1) build: the US tables with these words; BGM stack depth is bgmStack - 0xC.
 struct PkNdsPort5 {
     char code[5];
     int revision;

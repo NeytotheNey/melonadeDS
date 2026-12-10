@@ -1,5 +1,3 @@
-// The Material Symbols (Outlined) icons the menus use, by codepoint. third_party/fonts/material-symbols/subset.py reads this file: the
-// vendored font is cut down to exactly these codepoints, so an icon added here needs that script run again (see third_party/README.md)
 #pragma once
 
 #include "imgui.h"

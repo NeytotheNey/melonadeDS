@@ -1,7 +1,4 @@
-/*
- * Host test for scripting/LuaStorage (the melon.storage codec) that prints each failed check and exits with 1 if any failed; it isn't part of
- * the Gradle build, and MODS.md ("Testing") has the build command.
- */
+// Host test for scripting/LuaStorage (the melon.storage codec); it is not part of the Gradle build and exits 1 if a check fails.
 
 #include <cstdio>
 #include <cstring>
@@ -29,9 +26,7 @@ static void run(lua_State* L, const char* code)
     }
 }
 
-/**
- * Encodes the global [name], decodes it again and checks the copy with the Lua function deep_equal()
- */
+/** Encodes the global [name], decodes it again and compares the copy with deep_equal(). */
 static void checkRoundTrip(lua_State* L, const char* name)
 {
     lua_getglobal(L, name);

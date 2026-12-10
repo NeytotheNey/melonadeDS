@@ -7,21 +7,14 @@ import android.media.AudioManager
 import android.os.Handler
 import androidx.core.content.getSystemService
 
-/**
- * Holds audio focus for the Oboe stream, which doesn't handle focus itself, so a call or another media app pauses the game.
- *
- * @param handler The handler focus changes are delivered on, which should be the main thread since [onAudioFocusLost] touches the UI.
- * @param onAudioFocusLost Called when focus is lost permanently or transiently (not for ducking, nor when focus comes back).
- */
+/** Holds audio focus for the Oboe stream, which does not handle focus itself, so a call or other media pauses the game. */
 class EmulatorAudioFocusManager(
     context: Context,
     handler: Handler,
     private val onAudioFocusLost: () -> Unit,
 ) {
 
-    /**
-     * Whether focus was requested but isn't held right now (lost, delayed or failed); false before the first request.
-     */
+    /** Whether focus was requested but is not held now (lost, delayed or failed); false before the first request. */
     var isFocusLost = false
         private set
 
@@ -48,9 +41,7 @@ class EmulatorAudioFocusManager(
         }, handler)
         .build()
 
-    /**
-     * Requests audio focus, which is safe while it's already held.
-     */
+    /** Requests audio focus; safe while it is already held. */
     fun requestFocus() {
         val result = audioManager?.requestAudioFocus(focusRequest)
         isFocusLost = result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED

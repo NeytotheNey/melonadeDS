@@ -111,9 +111,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         return true
     }
 
-    /**
-     * Opens [fragment] as a new settings page on top of the current one, which Back returns to.
-     */
+    /** Opens [fragment] as a new settings page on top of the current one; Back returns. */
     fun showPage(fragment: Fragment) {
         supportFragmentManager.commit {
             setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push, R.anim.fragment_translate_enter_pop, R.anim.fragment_translate_exit_pop)

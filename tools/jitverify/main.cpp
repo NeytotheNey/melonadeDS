@@ -1,9 +1,4 @@
-// jitverify: runs a DS game headless and deterministically from boot (or a savestate) with scripted
-// input, and writes one line per frame with hashes of both screens, the frame's audio, the CPU
-// timestamps, the ARM9/ARM7 registers, their control state and memory. Two runs (the same backend
-// before and after a change, or a switch flipped) are then diffed with compare.py to find the first
-// frame that differs. Software 3D and 2D on the emulator thread, no window, no audio output.
-// See tools/jitverify/README.md
+// jitverify: runs a DS game headless and deterministically with scripted input and writes per-frame hashes for compare.py (README.md)
 #include <algorithm>
 #include <chrono>
 #include <cinttypes>

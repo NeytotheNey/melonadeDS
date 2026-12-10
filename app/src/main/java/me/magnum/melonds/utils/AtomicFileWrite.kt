@@ -10,11 +10,7 @@ import java.nio.file.attribute.BasicFileAttributes
 
 private const val TEMP_SUFFIX = ".tmp"
 
-/**
- * Replaces [destination] with what [write] writes, in one step: a kill or a full disk halfway leaves the old file as it was, and a reader never sees
- * a partial file. [write] returns whether it succeeded, and returning false (or throwing, which is passed on) leaves [destination] untouched. Returns
- * whether it was replaced. Each call has its own temporary file, so concurrent writes of the same file don't mix.
- */
+/** Replaces [destination] atomically with what [write] writes; a false return or throw leaves it untouched; returns whether replaced. */
 internal fun writeFileAtomically(destination: File, write: (OutputStream) -> Boolean): Boolean {
     val tempFile = File.createTempFile("${destination.name}.", TEMP_SUFFIX, destination.parentFile)
     var isReplaced = false
@@ -40,9 +36,7 @@ internal fun writeFileAtomically(destination: File, write: (OutputStream) -> Boo
     return isReplaced
 }
 
-/**
- * The size of [file], or null only if it doesn't exist. Anything else that goes wrong throws, while [File.isFile] and [File.length] report it as there being no file.
- */
+/** The size of [file], or null only if it does not exist; other failures throw. */
 internal fun sizeIfFileExists(file: File): Long? {
     val attributes = try {
         Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
@@ -55,10 +49,7 @@ internal fun sizeIfFileExists(file: File): Long? {
     return attributes.size()
 }
 
-/**
- * Deletes the temporary files that [writeFileAtomically] calls killed halfway left beside [destination]. They are never read, but each has its own name, so they would pile up. Only call this
- * while no write of [destination] is running, since it would delete that write's file too.
- */
+/** Deletes temp files left by killed writes beside [destination]; call only while no write of it runs. */
 internal fun deleteAtomicWriteLeftovers(destination: File) {
     destination.parentFile
         ?.listFiles { file -> file.name.startsWith("${destination.name}.") && file.name.endsWith(TEMP_SUFFIX) }

@@ -21,10 +21,7 @@ class BackgroundThumbnailProvider(private val context: Context) {
         return loadThumbnailFromDisk(background)
     }
 
-    /**
-     * Drops the saved thumbnail of a background whose file was replaced, so that a new one is generated when it's next needed. Returns false if it
-     * couldn't tell or do that, as when the external cache directory isn't available right now, in which case an old thumbnail may still be there.
-     */
+    /** Drops the saved thumbnail of a replaced background; false if it couldn't tell, so an old one may remain. */
     fun invalidateThumbnail(backgroundId: UUID): Boolean {
         val thumbnailFile = getThumbnailFile(backgroundId) ?: return false
         return !thumbnailFile.exists() || thumbnailFile.delete()

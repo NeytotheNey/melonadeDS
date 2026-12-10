@@ -1,8 +1,4 @@
-// The pause menu's Achievements, the app's AchievementList: the game's icon and title, what's unlocked and the mode along the top; a tab
-// per set when the game has more than one (core first, L / R); then the set's achievements in rc_client's progress grouping, a section
-// per bucket in a fixed order, each row with its badge (the locked one while it's locked), title, description, progress and points.
-// Confirming a row opens its page on retroachievements.org. Copied out of rc_client's list when the screen opens and again when an unlock,
-// a reset or a state load changes it (App::AchievementChanges), so nothing of rc_client's is held while it's drawn. Virtualized per section
+// Pause menu Achievements: the game's achievements by set and bucket, copied out of rc_client's list.
 #include <algorithm>
 #include <cstring>
 #include <unordered_map>
@@ -172,8 +168,7 @@ private:
         return sets;
     }
 
-    // each achievement's set: the progress grouping puts the ones of every set in its shared buckets (recently unlocked, ...), the lock
-    // state grouping splits all of them by set
+    // Progress grouping mixes sets in shared buckets; lock-state grouping splits by set.
     static std::unordered_map<uint32_t, uint32_t> SetOfEach(rc_client_t* client)
     {
         std::unordered_map<uint32_t, uint32_t> sets;

@@ -73,8 +73,7 @@ class FileSystemRomsRepository(
     }
 
     private fun onRomSearchDirectoriesChanged(searchDirectories: Array<Uri>) {
-        // If ROMs have not been loaded yet, there's no point in searching or discarding ROMs now.
-        // They will be scanned once needed
+        // Without loaded ROMs there is nothing to search or discard; they are scanned when needed.
         if (!areRomsLoaded.get())
             return
 
@@ -180,9 +179,7 @@ class FileSystemRomsRepository(
         }
     }
 
-    /**
-     * The scan only finds what's there, so without this a deleted ROM would stay listed until the next launch, when [loadCachedRoms] does this same check.
-     */
+    /** The scan only finds what's there, so this drops deleted ROMs; [loadCachedRoms] does the same check. */
     private fun removeMissingRoms() {
         val missingRoms = findRemovableMissingRoms(ArrayList(roms))
         if (missingRoms.isNotEmpty()) {
@@ -203,9 +200,7 @@ class FileSystemRomsRepository(
         )
     }
 
-    /**
-     * What a search directory and the ROMs found through it have in common, however deep they are: the tree they were opened from. Null for anything else.
-     */
+    /** The tree a search directory and its ROMs were opened from; null for anything else. */
     private fun treeKey(uri: Uri): String? {
         return if (DocumentsContract.isTreeUri(uri)) "${uri.authority}/${DocumentsContract.getTreeDocumentId(uri)}" else null
     }

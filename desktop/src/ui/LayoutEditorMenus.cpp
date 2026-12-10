@@ -1,8 +1,4 @@
-// The layout editor's panels, as the app's: the selected screen's panel (LayoutEditorItemControls' full panel: size, aspect ratio, the top
-// screen's widescreen ratio, the 1x/2x/3x/fit sizes, opacity, above the other screen, centering; plus swap and remove), the menu
-// (LayoutEditorActivity.MenuOption: properties, background, the snap grid, add a screen, revert, reset, save, save and exit, exit without
-// saving; plus undo and the other detached window), the properties (LayoutPropertiesDialog), the background (LayoutBackgroundDialog and the
-// picker), and saving and leaving. Every change shows at once and can be undone; the app's dialogs have OK and Cancel instead
+// The layout editor's panels and menus, as the app's; every change shows at once and can be undone.
 #include "LayoutEditor.h"
 
 #include <algorithm>

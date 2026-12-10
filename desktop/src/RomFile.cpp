@@ -180,8 +180,7 @@ public:
     bool Open = false;
 };
 
-// a zip entry's name as UTF-8: as it is with the UTF-8 flag (general purpose bit 11), otherwise in code page 437, zip's original one
-// (what Windows' own zip folders and Shift-JIS tools without the flag write differs, but 437 at least never fails)
+// Zip entry name as UTF-8, or code page 437 when the UTF-8 flag is off.
 std::string ZipName(const mz_zip_archive_file_stat& stat)
 {
     std::string raw = stat.m_filename;
@@ -200,8 +199,7 @@ std::string ZipName(const mz_zip_archive_file_stat& stat)
 #endif
 }
 
-// a zip entry, decompressed as far as the reads have gone (a megabyte at a time, so a damaged size can't make it allocate more than
-// the entry really holds)
+// Decompresses a zip entry one megabyte at a time so a damaged size cannot over-allocate.
 class ZipData : public RomData
 {
 public:
@@ -649,8 +647,6 @@ bool ReadRomInfo(RomData& data, int language, RomInfo& out)
     if ((category == 'H' || category == 'K') && got >= 0x238)
         out.DsiWare = Read32(header + 0x234) == 0x00030004;
 
-    // the banner: version, CRCs, the icon's tiles and palette, then the titles (0x100 bytes each: Japanese, English, French, German,
-    // Italian, Spanish, then Chinese from version 2 and Korean from version 3)
     uint32_t bannerOffset = Read32(header + 0x68);
     if (bannerOffset >= 0x160 && bannerOffset < data.Size())
     {

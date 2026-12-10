@@ -55,8 +55,7 @@ class PerformancePreferencesFragment : BasePreferenceFragment(), PreferenceFragm
         updateThreadedRenderingPreference()
     }
 
-    // Threaded 3D rendering is only used by the software renderer, which is picked on the Display page, so this reads the saved renderer each
-    // time the page shows
+    // Threaded 3D only applies to the software renderer picked on the Display page, so read the saved renderer on each show
     private fun updateThreadedRenderingPreference() {
         val threadedRenderingPreference = findPreference<SwitchPreference>("enable_threaded_rendering")!!
         val rendererValue = preferenceManager.sharedPreferences?.getString("video_renderer", "software")

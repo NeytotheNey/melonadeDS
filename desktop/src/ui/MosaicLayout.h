@@ -1,7 +1,4 @@
-// The library's Mosaic view packing, a port of the app's ui/romlist/MosaicLayout.kt (docs/plan-launcher.md section 1): the two most
-// recently played games lead as 2x2 featured tiles whatever the sort, games with title-screen art are 2x1 (about one in six of them, by
-// the ROM hash, so a filter or sort doesn't reshuffle them), the rest single cells, packed like CSS's dense grid and cut into bands that
-// no tile crosses. Pure logic on indexes into the caller's list
+// Library mosaic packing, ported from MosaicLayout.kt: featured, wide and single tiles in a dense grid.
 #pragma once
 
 #include <cstdint>
@@ -38,18 +35,14 @@ struct MosaicBand
     std::vector<MosaicPlacement> Tiles;
 };
 
-// whether a game with title-screen art gets a wide tile: [identity] (the ROM's RetroAchievements hash) hashed as Kotlin's
-// String.hashCode, mod 6, as the app's isWideMosaicGame, so the same games are wide on the phone and the PC
+// A game with title art is wide when its RA hash's Kotlin hashCode mod 6 is 0, as on the phone.
 bool IsWideMosaicGame(const std::string& identity);
 
-// the sizes: the [maxFeatured] most recently played items first, in play order (newest first), then the rest in their order, wide when
-// they have title art. [lastPlayed] 0 means never
+// Tile sizes: the [maxFeatured] most recent first, then the rest; [lastPlayed] 0 means never.
 std::vector<MosaicEntry> ChooseMosaicSizes(int count, const std::function<int64_t(int)>& lastPlayed, const std::function<bool(int)>& hasTitleArt,
     int maxFeatured = 2);
 
-// [entries] on a grid of [columns] (at least 2) columns: the first free cell always gets the first tile that fits there, so a later
-// single tile back-fills the gap a wide one left, and when nothing left fits, the first of them shrinks to a single cell rather than
-// leave a hole
+// Packs [entries] into [columns] columns, back-filling gaps; a tile shrinks to a single cell rather than leave a hole.
 std::vector<MosaicBand> PackMosaic(const std::vector<MosaicEntry>& entries, int columns);
 
 // whether anything in [band] sits beside [tile] on its right, in one of the rows it covers

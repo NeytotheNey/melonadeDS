@@ -22,8 +22,7 @@ struct EmbeddedShaderFile
 
 #include "shader_files.inc"
 
-// [file]'s text with any CR left out: the export writes LF (.gitattributes keeps it so, and the drift check compares exact bytes), and
-// ForDesktop matches the LF precision block, so a file saved with CRLF still draws as exported
+// Strips CR: shaders export with LF and the drift check compares exact bytes.
 std::string Text(const EmbeddedShaderFile& file)
 {
     std::string text;

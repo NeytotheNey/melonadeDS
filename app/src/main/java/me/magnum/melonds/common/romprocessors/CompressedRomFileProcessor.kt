@@ -155,9 +155,7 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
         } ?: continuation.resumeWithException(CouldNotOpenCompressedFileException())
     }
 
-    /**
-     * Retrieves the [RomFileStream] that points to the ROM in the compressed file. May return null if a ROM entry was not found in the compressed archive.
-     */
+    /** Returns the [RomFileStream] of the ROM in the archive, or null if no ROM entry is found. */
     abstract fun getNdsEntryStreamInFileStream(fileStream: InputStream): RomFileStream?
 
     class RomFileStream(stream: InputStream, val romFileSize: SizeUnit) : FilterInputStream(stream)

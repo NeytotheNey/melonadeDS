@@ -8,15 +8,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * The desktop app's copies of the shaders (desktop/shaders, embedded into its exe): every ShaderProgramSource, including the ones built on each
- * get() like the tilt-shift passes, as one .vert and one .frag file each, and shaders.json with each shader's texture filtering and the filter
- * table (each VideoFiltering's screen shader, pre-passes, scale, nativeResolutionOnly and canFoldDeband, from VideoFilterShaderProvider).
- *
- * Without the melonade.exportShaders system property it fails when the committed files differ from what the Kotlin gives, so the desktop's copies
- * can't drift. With it (Gradle: -Pmelonade.exportShaders, see app/build.gradle.kts) it writes them again. The folder comes from the
- * melonade.desktopShadersDir system property, which app/build.gradle.kts sets; without it the test has nothing to check and is skipped.
- */
+/** Fails when the desktop's committed shader copies differ from ShaderProgramSource; -Pmelonade.exportShaders rewrites them. */
 class DesktopShaderExportTest {
 
     private class Export(val files: Map<String, String>)
@@ -41,7 +33,7 @@ class DesktopShaderExportTest {
             if (!file.isFile) {
                 problems += "$name is missing"
             } else if (!file.readBytes().contentEquals(content.toByteArray(Charsets.UTF_8))) {
-                // Exact bytes, since the desktop embeds them as they are: a CRLF save would pass a text compare and still change what it draws
+                // Exact bytes, because the desktop embeds them as they are and a CRLF save would still change what it draws
                 problems += "$name differs"
             }
         }

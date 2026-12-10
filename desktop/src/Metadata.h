@@ -1,6 +1,4 @@
-// What the library knows about its games beyond the ROM files (phase 2 step C), as MetadataSync (MetadataSync.h) fills it in and the menus
-// read it: RetroAchievements' game ids and API_GetGame rows (the app's ra_game_metadata), the art on disk, and the libretro thumbnails'
-// No-Intro names. The sync publishes a MetadataIndex; Library::Publish puts what each game gets from it into its LibraryEntry
+// Metadata the library holds beyond the ROM files; the sync publishes a MetadataIndex.
 #pragma once
 
 #include <array>
@@ -14,8 +12,7 @@ namespace Frontend
 
 struct LibraryEntry;
 
-// One game's API_GetGame answer, as the app's RAGameMetadataEntity, plus its title (the app has that from the connect API's ra_game). The
-// image fields are the API's paths ("/Images/012345.png"), empty when it has none or only RetroAchievements' placeholder
+// One game's API_GetGame answer plus its title; image fields are API paths, empty if none.
 struct RaGameRow
 {
     enum Status { kOk = 0, kNotFound = 1, kFailed = 2 };
@@ -68,12 +65,10 @@ struct MetadataIndex
     std::unordered_map<int64_t, RomHashes> Hashes;
 };
 
-// what [index] says about [entry]'s game, into its metadata fields (LibraryEntry::RaGame, ArtFile, ...); [libretro]: the libretro
-// thumbnails are in use (Settings > Library)
+// Copies what [index] says about [entry]'s game into its metadata fields.
 void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& entry);
 
-// "Nov 18, 2010", "Nov 2010" or "2010" by RetroAchievements' granularity (day, month, year or none), as the app's formatReleaseDate;
-// empty when [released] isn't a date
+// Formats a release date as "Nov 18, 2010", "Nov 2010" or "2010" by granularity; empty if not a date.
 std::string FormatReleaseDate(const std::string& released, const std::string& granularity);
 
 }

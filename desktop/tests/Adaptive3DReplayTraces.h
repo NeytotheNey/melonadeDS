@@ -1,7 +1,4 @@
-// Work time per frame in microseconds (work_ms in the perf log's frames.csv), from the Pixel 8 run of 2026-12-04, NSMB world map, OpenGL 16x:
-// perf_logs/2026-12-04-adaptive3d-pixel/runs2/r2a_off (adaptive3d off, full-rate cost), frames 2876 to 5208, and r2b_div2
-// (forced divisor 2, the cost while skipping), frames 2872 to 5204. Each is its arm's first 2333 frames from the map mark
-// (48.1 s); r2a_off has no more map frames before its end mark (92.1 s)
+// Work time per frame in microseconds from Pixel 8 perf logs on the NSMB world map: full-rate and forced-divisor-2 arms
 #pragma once
 
 #include <cstdint>
@@ -348,9 +345,7 @@ inline constexpr int32_t REPLAY_DIV2_WORK_US[REPLAY_FRAMES] = {
     8528, 11378, 8478, 10665, 8087, 10427, 7113, 9060, 7669,
 };
 
-// Work time per frame in microseconds from the Pixel 8 run of 2026-12-04, NSMB world map, OpenGL 16x, adaptive3d 1 (auto):
-// perf_logs/2026-12-04-adaptive3d-pixel/runs2/r2e_auto, frames 6780 to 6840, at divisor 2. The single-frame rule found 14 over frames here
-// (6794 to 6824, the ADAPT3D line ending 12:50:57.127) and stepped 2 up to 3, which the scene doesn't need
+// Work time per frame in microseconds from a Pixel 8 auto run at divisor 2, where the single-frame rule stepped 2 up to 3 needlessly
 inline constexpr int STEP_TO_3_FRAMES = 61;
 
 inline constexpr int32_t STEP_TO_3_WORK_US[STEP_TO_3_FRAMES] = {

@@ -12,10 +12,7 @@ data class Version(val type: ReleaseType, val major: Int, val minor: Int, val pa
 
         val Nightly = Version(ReleaseType.NIGHTLY, -1, -1, -1)
 
-        /**
-         * Converts a version string in the format of `[alpha|beta-]major.minor.patch` to a [Version]. If a string with an invalid format is provided, an exception will be
-         * thrown.
-         */
+        /** Parses `[alpha|beta-]major.minor.patch` into a [Version]; throws on an invalid format. */
         fun fromString(versionString: String): Version {
             val parts = versionString.split('-')
             return if (parts.size == 1) {
@@ -39,9 +36,7 @@ data class Version(val type: ReleaseType, val major: Int, val minor: Int, val pa
             return ReleaseType.valueOf(upperCaseType)
         }
 
-        /**
-         * Ensures that the given list of version parts contains the minimum size (3). If the list has less than 3 items, 0s are added until there are 3 parts.
-         */
+        /** Pads the version parts with 0s up to the minimum size of 3. */
         private fun ensureMinimumVersionParts(parts: List<Int>): List<Int> {
             return if (parts.size == 3) {
                 parts

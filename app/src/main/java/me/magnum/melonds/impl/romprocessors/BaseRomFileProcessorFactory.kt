@@ -7,12 +7,7 @@ import me.magnum.melonds.common.romprocessors.RomFileProcessor
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 
 abstract class BaseRomFileProcessorFactory(private val context: Context) : RomFileProcessorFactory {
-    /**
-     * Returns the [RomFileProcessor] to be used on files with the given [extension]. May return null if no processor exists that supports the given [extension].
-     *
-     * @param extension The extension (in lowercase) of the string for which the [RomFileProcessor] must be returned.
-     * @return The [RomFileProcessor] to be used for the given [extension]. May be null if there's no suitable [RomFileProcessor].
-     */
+    /** Returns the RomFileProcessor for [extension] (lowercase), or null if none supports it. */
     abstract fun getRomFileProcessorForFileExtension(extension: String): RomFileProcessor?
 
     override fun getFileRomProcessorForDocument(romDocument: DocumentFile): RomFileProcessor? {

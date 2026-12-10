@@ -9,11 +9,7 @@
 namespace MelonDSAndroid
 {
 
-/**
- * What melon.draw draws into: both DS screens at 2x in the frame texture's layout, premultiplied 0xAARRGGBB, and 0 outside the drawings so that
- * any row range can be uploaded as it is. Coordinates are overlay pixels of one screen (half DS pixels), every drawing function clips, and only
- * the emulator thread uses it.
- */
+/** melon.draw's target: both screens at 2x in the frame texture's layout, premultiplied, every function clips; emulator thread only. */
 class LuaOverlay
 {
 public:
@@ -56,46 +52,30 @@ public:
 
     static Rect clipToScreen(const Rect& rect);
     static int64_t clippedArea(const Rect& rect) { Rect clipped = clipToScreen(rect); return clipped.isEmpty() ? 0 : (clipped.x1 - clipped.x0) * (clipped.y1 - clipped.y0); }
-    /**
-     * The 4 sides of a rectangle outline, one DS pixel thick and inside [rect], without overlaps (sides that don't fit come out empty)
-     */
+    /** The 4 sides of a rectangle outline, one DS pixel thick and inside [rect], without overlaps. */
     static void getOutlineSides(const Rect& rect, Rect sides[4]);
-    /**
-     * Clips the line from (x0, y0) to (x1, y1) to the part whose pixels can touch the screen, so that its ends fit in an int, or returns false
-     * if none can
-     */
+    /** Clips the line to the part that can touch the screen so its ends fit an int; false if none can. */
     static bool clipLine(int64_t& x0, int64_t& y0, int64_t& x1, int64_t& y1);
     // Pixels drawn by a clipped line
     static int64_t linePixelCount(int64_t x0, int64_t y0, int64_t x1, int64_t y1);
-    /**
-     * Size of [text] in overlay pixels: the widest line, and how many lines there are
-     */
+    /** Size of [text] in overlay pixels: the widest line and the line count. */
     static TextSize measureText(const char* text, size_t length);
-    /**
-     * Returns how many spans (up to 2) of row [y] a circle covers, clipped to the screen: the pixels whose center is at most [radius] from the
-     * corner ([middleX], [middleY]), and for an outline more than one DS pixel less; [radius], and how far the middle is off screen, are at most
-     * kMaxCircleRadius
-     */
+    /** Returns how many spans (up to 2) of row [y] a circle covers, clipped to the screen; radius is at most kMaxCircleRadius. */
     static int getCircleRowSpans(int64_t middleX, int64_t middleY, int64_t radius, bool isFilled, int y, Rect spans[2]);
     // Pixels drawn by a circle, see getCircleRowSpans()
     static int64_t circlePixelCount(int64_t middleX, int64_t middleY, int64_t radius, bool isFilled);
 
-    /**
-     * Erases every drawing, going only through the rows that have any
-     */
+    /** Erases every drawing, going only through rows that have any. */
     void clear();
     // Colors are premultiplied
     void fillRect(Screen screen, const Rect& rect, melonDS::u32 color);
     // Draws a line clipped by [clipLine], one DS pixel thick
     void drawLine(Screen screen, int x0, int y0, int x1, int y1, melonDS::u32 color);
-    // (x, y) is the top left of the text's box, which [background] fills, and each glyph pixel is [size] x [size] pixels (1 to kMaxTextSize)
+    // (x, y) is the top left of the text's box, which [background] fills; each glyph pixel is [size] x [size] pixels.
     void drawText(Screen screen, int x, int y, const char* text, size_t length, melonDS::u32 color, melonDS::u32 background, int size);
     // See getCircleRowSpans()
     void drawCircle(Screen screen, int64_t middleX, int64_t middleY, int64_t radius, bool isFilled, melonDS::u32 color);
-    /**
-     * Draws [width] x [height] image pixels from [pixels] (premultiplied, [stride] pixels from one row to the next), each one [scale] x [scale]
-     * overlay pixels (1 to kMaxImageScale, nearest neighbor), with the top left at (x, y) and [alpha] (0 to 255) times the image's own
-     */
+    /** Draws [width] x [height] image pixels scaled [scale] times (nearest) at (x, y) with [alpha] times the image's own. */
     void drawImage(Screen screen, int x, int y, const melonDS::u32* pixels, int stride, int width, int height, int scale, melonDS::u32 alpha);
 
     bool hasDrawings() const { return rowStart[Top] < rowEnd[Top] || rowStart[Bottom] < rowEnd[Bottom]; }
@@ -115,9 +95,7 @@ private:
     int rowEnd[2] = { 0, 0 };
 };
 
-/**
- * [color] (0xAARRGGBB) with premultiplied alpha
- */
+/** [color] (0xAARRGGBB) with premultiplied alpha. */
 melonDS::u32 premultiplyColor(melonDS::u32 color);
 
 }

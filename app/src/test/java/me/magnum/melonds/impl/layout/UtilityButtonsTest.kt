@@ -10,9 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The default layouts' utility button rows, built at a density of 1 so sizes are in dp: L/R are 50, the small buttons 40 and the spacing 4
- */
+/** The default layouts' utility button rows, built at a density of 1 so sizes are in dp. */
 class UtilityButtonsTest {
 
     private val builder = DefaultLayoutBuilder { it }
@@ -104,9 +102,7 @@ class UtilityButtonsTest {
         assertClearOfBottomScreen(layout, LayoutComponent.BUTTON_SWAP_SCREENS)
     }
 
-    /**
-     * The utility buttons on L's line, left to right
-     */
+    /** The utility buttons on L's line, left to right. */
     private fun getRowButtons(layout: ScreenLayout): List<PositionedLayoutComponent> {
         val rowTop = rowTop(layout)
         return layout.components.orEmpty().filter { it.component in utilityButtons && it.rect.y == rowTop }.sortedBy { it.rect.x }
@@ -120,9 +116,7 @@ class UtilityButtonsTest {
         return components.orEmpty().first { it.component == component }.rect
     }
 
-    /**
-     * Buttons may overlap the screens but nothing else
-     */
+    /** Buttons may overlap the screens but nothing else. */
     private fun assertNoOverlaps(layout: ScreenLayout) {
         val components = layout.components.orEmpty()
         assertEquals(utilityButtons, components.filter { it.component in utilityButtons }.map { it.component }.toSet())

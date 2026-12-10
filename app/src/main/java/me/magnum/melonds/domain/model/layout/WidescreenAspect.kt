@@ -6,10 +6,7 @@ import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * Widescreen ratios in R.array.widescreen_aspect_options order; [viewWidth] is the even 3D-view width that gives each, and [key] is what a
- * wide variant stores.
- */
+/** Widescreen ratios in R.array.widescreen_aspect_options order; [viewWidth] gives each, [key] is stored. */
 enum class WidescreenAspect(val key: String, widthRatio: Int, heightRatio: Int) {
     RATIO_16_10("16:10", 16, 10),
     RATIO_16_9("16:9", 16, 9),
@@ -24,16 +21,12 @@ enum class WidescreenAspect(val key: String, widthRatio: Int, heightRatio: Int) 
     companion object {
         val DEFAULT = RATIO_16_9
 
-        /**
-         * The choice whose width is closest to [viewWidth], for a valid width that was stored before (RomModsConfig.validWideViewWidth)
-         */
+        /** The choice whose width is closest to [viewWidth], for a valid width stored before. */
         fun fromViewWidth(viewWidth: Int): WidescreenAspect {
             return entries.minBy { abs(it.viewWidth - viewWidth) }
         }
 
-        /**
-         * The choice stored as [key], or null if there's none (a normal layout, or a key this version doesn't know)
-         */
+        /** The choice stored as [key], or null for a normal layout or an unknown key. */
         fun fromKey(key: String?): WidescreenAspect? {
             return entries.firstOrNull { it.key == key }
         }

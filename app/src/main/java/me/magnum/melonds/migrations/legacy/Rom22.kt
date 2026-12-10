@@ -4,9 +4,7 @@ import android.net.Uri
 import com.google.gson.annotations.SerializedName
 import java.util.*
 
-/**
- * ROM model used from app version 22.
- */
+/** ROM model used from app version 22. */
 data class Rom22(
     @SerializedName("a")
     val name: String,

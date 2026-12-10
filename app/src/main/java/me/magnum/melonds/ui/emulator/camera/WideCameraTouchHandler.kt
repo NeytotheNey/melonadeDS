@@ -5,16 +5,10 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.hypot
 
-/**
- * Drags and pinches on the DS top screen's view for the WideMelon camera: one finger drags the picture, two pinch it (and drag it by their
- * middle). Moves are reported as a fraction of the drawn picture's width and height ([pictureSizeProvider], in the view's pixels, null to use
- * the view's size), so the picture follows the finger.
- */
+/** Drags and pinches on the top screen's view for the WideMelon camera; moves are fractions of the drawn picture's size. */
 class WideCameraTouchHandler(val controller: WideCameraController, private val pictureSizeProvider: () -> PictureSize?) : View.OnTouchListener {
 
-    /**
-     * The drawn picture's size in the view's pixels
-     */
+    /** The drawn picture's size in the view's pixels. */
     data class PictureSize(val width: Float, val height: Float)
 
     private var lastX = 0f

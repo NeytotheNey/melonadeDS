@@ -223,8 +223,7 @@ int DisplayAt(int x, int y)
     return -1;
 }
 
-// the frame Windows puts around a bordered window's client area on [display] (title bar on top, resize borders), for SDL's window style
-// at the display's DPI; all 0 for a borderless window. SDL's sizes and positions are the client area's, so this is what has to fit too
+// The frame Windows puts around a bordered window's client area; 0 for borderless.
 void FrameInsets(int display, bool bordered, int& left, int& top, int& right, int& bottom)
 {
     left = top = right = bottom = 0;
@@ -249,8 +248,7 @@ void FrameInsets(int display, bool bordered, int& left, int& top, int& right, in
 #endif
 }
 
-// fits a window rect (client area) into [display]'s usable area with its frame: shrunk to fit, and moved in so the title bar and the
-// edges are on it; [center] puts it in the middle instead
+// Fits a client rect into [display]'s usable area with its frame; [center] centers it.
 void FitToDisplay(int display, bool bordered, bool center, int& x, int& y, int& w, int& h)
 {
     SDL_Rect usable {0, 0, 0, 0};
@@ -275,9 +273,7 @@ void FitToDisplay(int display, bool bordered, bool center, int& x, int& y, int& 
     }
 }
 
-// a place's window rect in desktop coordinates. [clamp] (a stored place) fits it into its display's usable area with its frame
-// ([bordered]), centered there when its monitor is gone or its title bar isn't on any display any more. false when the place has no
-// position
+// A place's window rect; [clamp] fits it on screen; false when it has no position.
 bool ResolvePlace(const WindowPlace& place, bool clamp, bool bordered, int& x, int& y, int& w, int& h)
 {
     w = place.W;
@@ -340,9 +336,7 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
     FitTop = ParseFit(settings.GetString("desktop_fit_top", "aspect"));
     FitBottom = ParseFit(settings.GetString("desktop_fit_bottom", "aspect"));
 
-    // the default sizes: the screens at the window scale, times the first monitor's scale (150% makes a 2x window 3x in pixels, the size
-    // it had before the process was DPI aware) so a first run isn't tiny on a high-DPI monitor. Hidden runs keep the plain window scale,
-    // so their window shots stay what they always were
+    // Default sizes scale by the first monitor's DPI scale; hidden runs keep plain scale.
     float scale = (float)Opts.WindowScale;
     float dpi = 0;
     if (!Opts.Hidden && SDL_GetDisplayDPI(0, &dpi, nullptr, nullptr) == 0 && dpi > 0)
@@ -375,8 +369,7 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
 
     WindowPlace& place = MainSlot();
     int x = SDL_WINDOWPOS_CENTERED, y = SDL_WINDOWPOS_CENTERED, w, h;
-    // a default size is fitted to the first monitor, title bar included, and centered there (a hidden run keeps SDL's centering and
-    // the exact size, which no one sees)
+    // Default size is fitted and centered on the first monitor; hidden runs keep SDL's.
     if (!ResolvePlace(place, clampMain, true, x, y, w, h) && !Opts.Hidden && !Opts.MainOverride)
         FitToDisplay(0, true, true, x, y, w, h);
     Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (Opts.Hidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
@@ -450,8 +443,7 @@ ScreenWindows::SurfacePlan ScreenWindows::MakePlan(bool detached, bool top, int 
     }
     else
     {
-        // detached: the layout's one-screen layouts for this screen (they go with the screen when swapped), else the screen at the
-        // window's fit with the together layout's background for the window's size
+        // Detached: one-screen layouts for this screen, else the screen at the window's fit.
         const std::vector<LayoutEntry>* entries = Choice.Config.Detached ? &(top ? Choice.Config.Detached->Top : Choice.Config.Detached->Bottom) : nullptr;
         const char* name = top ? "TOP_SCREEN" : "BOTTOM_SCREEN";
         if (entries && !entries->empty())
@@ -569,8 +561,7 @@ std::optional<UILayout> ScreenWindows::ShownAsLayout(int surface) const
         c.Component = name;
         components.push_back(c);
     };
-    // placed for a plain 256-wide frame: a layout keeps the DS's 4:3 rects (with no wideAspect), and a WideMelon frame grows its top
-    // screen when drawn, as the app's normal layouts do, where the wide frame's shape here would stretch a later 256-wide one
+    // Placed for a plain 256-wide frame; a WideMelon frame grows its top screen when drawn.
     FrameView normal;
     if (!IsDetached())
     {
@@ -676,9 +667,7 @@ void ScreenWindows::PlaceWindow(SDL_Window* window, const WindowPlace& place, bo
 namespace
 {
 
-// the mode exclusive fullscreen takes on [display]: the monitor's own, or with Force 60 Hz ([lock60], frame_pacing_lock_60hz) the one at its
-// resolution with the smallest refresh rate that's a multiple of 60 (60, then 120, 180, ...), so paced frames can lock to it, in the
-// monitor's own pixel format when there's one in it; a monitor without such a mode keeps its own
+// Picks the exclusive fullscreen mode; with Force 60 Hz, the lowest refresh that is a multiple of 60.
 bool ExclusiveMode(int display, bool lock60, SDL_DisplayMode& mode)
 {
     if (display < 0 || SDL_GetDesktopDisplayMode(display, &mode) != 0)
@@ -822,8 +811,7 @@ bool ScreenWindows::OpenSecond()
         flags |= SDL_WINDOW_ALWAYS_ON_TOP;
     if (SecondPlace.Maximized && !Opts.Hidden)
         flags |= SDL_WINDOW_MAXIMIZED;
-    // before the window exists: an exclusive fullscreen main window minimizes when it loses the focus, which a new window shown takes.
-    // Shown without taking the focus too, so the main window keeps the keyboard
+    // Shown without focus: a new window would make an exclusive fullscreen main window minimize.
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "1");
     // the same GL attributes as the main window's, so the same pixel format and the UI context can be made current on it
@@ -871,9 +859,7 @@ void ScreenWindows::CloseSecond()
 
 void ScreenWindows::CheckSwapIntervals()
 {
-    // WGL_EXT_swap_control sets the interval of the window the context is current on, but drivers have kept it per context. Set 1 on the
-    // main window and 0 on the second, then read the main one's back: still 1 means per window and nothing more to do, 0 means per context,
-    // so it's set before each swap
+    // Detects whether swap interval is per window or per context by setting 1 on main and 0 on second.
 #ifdef _WIN32
     using GetIntervalFn = int(WINAPI*)();
     auto getInterval = (GetIntervalFn)SDL_GL_GetProcAddress("wglGetSwapIntervalEXT");
@@ -1017,8 +1003,7 @@ Rect ScreenWindows::TopRect() const
 
 bool ScreenWindows::IsBottomScreenWide() const
 {
-    // the app's layouts put the DS top screen in the bottom rect when swapped; the desktop's own placements and a detached window keep it
-    // the wide one
+    // The app puts the top screen in the bottom rect when swapped; desktop placements keep it wide.
     return Swap && !IsDetached() && !Preview && ArrangementOf(Choice.BuiltIn) == Layout::Count;
 }
 

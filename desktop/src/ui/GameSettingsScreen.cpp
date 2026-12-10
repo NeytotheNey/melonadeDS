@@ -1,11 +1,4 @@
-// A game's own settings, the app's ROM settings screen (RomConfigUi) for what the desktop can apply when the game boots: its display
-// name (on the on-screen keyboard), the console it boots as (locked to DSi for a DSiWare title, as the app does), the GBA slot, its own
-// layout (or the global one) and the Mods tab's widescreen and Lua scripts sections (RomModsUi: widescreen, its ratio and the WideMelon
-// camera; the script folder, the scripts' switches, options and saved data; the app's wide layout pick is left out, as the desktop picks its
-// layouts its own way). They're kept by the ROM's RetroAchievements hash, so every copy of the game shares them. The microphone source
-// belongs to phase 6 and is listed disabled ("Coming later").
-// Changes go to library.db at once (Library::SetConfig) and apply the next time the game starts, from the library or the command line.
-// Reached from the details screen, a featured mosaic tile's menu button, or by holding confirm (or the mouse) on a tile
+// A game's own settings screen (RomConfigUi); changes go to library.db at once, apply at next boot.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -253,8 +246,7 @@ public:
     }
 
 private:
-    // RomModsUi's widescreen section, its rows and notes in its order: widescreen and its ratio, then the camera's rows while it's on. The
-    // width is kept with the software renderer, for when it's switched to OpenGL or Compute, as the app keeps it
+    // Widescreen rows in RomModsUi order; the width is kept with the software renderer.
     void DrawWidescreen(App& app, RomConfig config)
     {
         Host& host = app.GetHost();
@@ -332,9 +324,7 @@ private:
         Track("widetext");
     }
 
-    // RomModsUi's Lua scripts section: the script folder (picked, removed, or picked again when it can't be read), then each script of the
-    // synced list with its switch, its options while it's on, and its saved data. Changes apply when the game next starts. While a game
-    // started now would be RetroAchievements hardcore, which runs no scripts, the rows are there but disabled and the options left out
+    // Lua scripts rows; changes apply at next boot; disabled under RA hardcore.
     void DrawLuaScripts(App& app)
     {
         // read when the section first shows, as the app syncs when the Mods tab shows
@@ -478,7 +468,7 @@ private:
             SetLuaFolder(app, *picked);
     }
 
-    // the app's updateLuaScriptFolder: the same folder again keeps the switches and is read again, another one (or none) starts the list over
+    // the app's updateLuaScriptFolder: the same folder keeps the switches and is read again, another one (or none) starts the list over
     void SetLuaFolder(App& app, const std::string& folder)
     {
         RomConfig config = Current(app);
@@ -604,8 +594,7 @@ private:
     std::string NameBuffer;
     bool EditingName = false;
 
-    // the script folder as last read (the app's LuaScriptFolderState): which folder, whether it could be read, and each script's header by
-    // file name; then the scripts' saved data sizes, leaving out the ones that saved nothing
+    // The script folder as last read: folder, readability, each script's header, and saved data sizes.
     bool LuaSynced = false;
     std::string LuaFolderRead;
     bool LuaFolderReadable = true;

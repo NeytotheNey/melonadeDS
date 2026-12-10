@@ -3,27 +3,19 @@ package me.magnum.melonds.ui.emulator.camera
 import android.view.MotionEvent
 import kotlin.math.abs
 
-/**
- * Reads the right stick (AXIS_Z for X, AXIS_RZ for Y) for the WideMelon camera, only from devices that report AXIS_Z and AXIS_RZ as a stick pair
- * (both centered ranges) and only once that stick has been seen resting in the middle, so a trigger on AXIS_Z that rests at -1 never pans. Main
- * thread only.
- */
+/** Reads the right stick for the WideMelon camera, only from devices that report a centered stick pair; main thread only. */
 class CameraStickReader {
 
     // Devices whose right stick has been seen in the middle
     private val centeredDevices = mutableSetOf<Int>()
 
-    /**
-     * The right stick's X and Y from the last [readRight], -1 to 1 (right and down are positive), or 0 if the device's stick isn't usable (yet)
-     */
+    /** The right stick's X and Y from the last [readRight], -1 to 1 (right and down positive), or 0 if unusable. */
     var rightX = 0f
         private set
     var rightY = 0f
         private set
 
-    /**
-     * Reads the right stick from [event] into [rightX] and [rightY]
-     */
+    /** Reads the right stick from [event] into [rightX] and [rightY]. */
     fun readRight(event: MotionEvent) {
         rightX = 0f
         rightY = 0f

@@ -1,9 +1,4 @@
-/*
- * Host test for renderer/SunGuard.cpp (the sun guard band's sides and render views) that prints each failed check and exits with 1 if any
- * failed; it isn't part of the Gradle build. From app/, with any C++20 compiler (MSYS2's MinGW, say):
- *
- *   g++ -std=c++20 -O2 -Isrc/main/cpp -I../melonDS-android-lib/src src/test/cpp/SunGuardTest.cpp src/main/cpp/renderer/SunGuard.cpp -o sun-guard-test && ./sun-guard-test
- */
+// Host test for renderer/SunGuard.cpp; it is not part of the Gradle build and exits 1 if a check fails.
 
 #include <cmath>
 #include <cstdio>
@@ -141,8 +136,7 @@ static void testSteps()
     SunGuardView wideLeft = sunGuardView(640, 0, { 128, 0, 0, 0 });
     SunGuardView wideRight = sunGuardView(640, 0, { 0, 128, 0, 0 });
     CHECK(sunGuardStep(wideLeft, wideLeft, wideRight) == wideRight);
-    // Geometry being built for another view than the drawn one: the larger of the two on each side. The left drawn, the right being built,
-    // and the left going: the right is all that's asked for, as only the left shrinks then
+    // Geometry built for another view than the drawn one takes the larger of the two on each side
     CHECK(sunGuardStep(leftTop, both, rightTop) == rightTop);
     // The left drawn, a narrower top being built, and the right growing with the left going: the larger of each side
     SunGuardView lowTop = sunGuardView(256, 0, { 64, 0, 32, 0 });

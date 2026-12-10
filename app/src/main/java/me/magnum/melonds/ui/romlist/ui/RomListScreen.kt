@@ -194,8 +194,7 @@ fun RomListScreen(
     }
     libraryFocus.pendingRomUri?.let { pendingRomUri ->
         LaunchedEffect(pendingRomUri) {
-            // The tile asks for the focus and clears this as soon as it's there. One that isn't coming, say because the filter hides it now, mustn't take the
-            // focus whenever it next scrolls by, and the focus shouldn't be left nowhere
+            // The tile clears this once it takes focus, so one that never arrives cannot grab focus later or leave it nowhere
             delay(FocusReturnTimeoutMs)
             libraryFocus.pendingRomUri = null
             libraryFocus.controlsFocusRequester.requestFocus()
@@ -280,9 +279,7 @@ fun RomListScreen(
                     end = padding.calculateEndPadding(layoutDirection),
                     bottom = padding.calculateBottomPadding(),
                 )
-                // The D-pad goes by bounds, so a list drawn behind the bars would count as being above the chips as well as below them, and down would never
-                // reach it. Below the bars it's found from the chips, and this group decides what happens at its edges: up goes back to the chips, and
-                // left and right stop, rather than go on to whatever else is on that side, like the search icon
+                // D-pad goes by bounds, so this group decides its edges: up goes to the chips, left and right stop
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -398,9 +395,7 @@ fun RomListScreen(
     }
 }
 
-/**
- * Whether the system's animations are on. "Remove animations" sets the scale this reads to zero.
- */
+/** Whether the system's animations are on; "Remove animations" sets the scale this reads to zero. */
 @Composable
 private fun rememberAnimationsEnabled(): Boolean {
     val context = LocalContext.current
@@ -538,9 +533,7 @@ private fun RomListTopBar(
     )
 }
 
-/**
- * The app's name with the "DS" in the primary color, keeping whatever a build type adds to it. One line whatever the width, as the cover screen is narrow.
- */
+/** The app's name with "DS" in the primary color, keeping a build type's suffix, on one line for the narrow cover screen. */
 @Composable
 private fun RomListTitle() {
     val parts = splitAppName(stringResource(R.string.app_name))

@@ -18,10 +18,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-/**
- * Applies a restore staged by [SettingsBackupManager.restore] at app start, before anything reads the preferences or data files and before
- * the migrations run (so it's created by hand, not by Hilt), with a rollback snapshot so a failure keeps the previous settings.
- */
+/** Applies a staged restore at app start before preferences and migrations, with a rollback snapshot for failures. */
 class PendingSettingsRestore(
     private val context: Context,
     private val preferences: SharedPreferences,
@@ -42,10 +39,7 @@ class PendingSettingsRestore(
         private const val RESULT_SUCCESS = "success"
         private const val RESULT_FAILED = "failed"
 
-        /**
-         * Returns true if a restore was applied since the last call, false if one failed and the previous settings were kept, or null if
-         * there was no restore.
-         */
+        /** True if a restore was applied since the last call, false if one failed and settings were kept, null if none. */
         fun consumeResult(context: Context): Boolean? {
             val resultFile = File(context.filesDir, RESULT_FILE)
             if (!resultFile.isFile) {
@@ -145,9 +139,7 @@ class PendingSettingsRestore(
         // Otherwise the marker and the snapshot are kept, so the next start tries the rollback again
     }
 
-    /**
-     * Replaces every preference with the backup's; keys not in the backup reset, except [KEPT_PREF_KEYS].
-     */
+    /** Replaces every preference with the backup's; keys not in the backup reset, except [KEPT_PREF_KEYS]. */
     private fun applyPreferences(settingsJson: JSONObject) {
         val currentPreferences = preferences.all
         // clear() is always applied before the other changes in the same edit, whatever order they are made in
@@ -198,9 +190,7 @@ class PendingSettingsRestore(
         }
     }
 
-    /**
-     * Snapshots the data files (an empty `.absent` marker for a missing one) and the preferences into [rollbackDir].
-     */
+    /** Snapshots the data files (an empty `.absent` marker for a missing one) and the preferences into [rollbackDir]. */
     private fun createRollbackSnapshot() {
         val tempDir = File(filesDir, ROLLBACK_TEMP_DIR)
         tempDir.deleteRecursively()
@@ -223,9 +213,7 @@ class PendingSettingsRestore(
         }
     }
 
-    /**
-     * Puts back the data files and the preferences from [rollbackDir], returning true if everything was put back.
-     */
+    /** Puts back the data files and preferences from [rollbackDir]; true if everything was put back. */
     private fun rollBack(): Boolean {
         var succeeded = true
 
@@ -264,10 +252,7 @@ class PendingSettingsRestore(
         return succeeded
     }
 
-    /**
-     * Removes both markers before any folder, because deleteRecursively() has no order and a stray marker would re-run the restore or the
-     * rollback on partial data.
-     */
+    /** Removes both markers before any folder, since deleteRecursively() has no order and a stray marker would re-run on partial data. */
     private fun cleanUp() {
         readyMarker.delete()
         rollbackNeededMarker.delete()
@@ -281,9 +266,7 @@ class PendingSettingsRestore(
             .onFailure { Log.w(TAG, "Failed to save the restore result", it) }
     }
 
-    /**
-     * Copies to a temporary file first and then swaps it in, so [destination] stays intact if copying fails part way.
-     */
+    /** Copies to a temporary file, then swaps it in, so [destination] stays intact if the copy fails. */
     private fun copyFileSafely(source: File, destination: File) {
         val tempFile = File(destination.parentFile, destination.name + TEMP_SUFFIX)
         try {

@@ -4,9 +4,7 @@
 #include <cstdint>
 #include <ctime>
 
-/**
- * CLOCK_MONOTONIC now, in ns, the clock every frontend timestamp (frame pacing, vsyncs, diagnostics) is on.
- */
+/** CLOCK_MONOTONIC now in ns, the clock for every frontend timestamp. */
 inline int64_t monotonicNanos()
 {
     timespec now;

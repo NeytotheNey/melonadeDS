@@ -70,8 +70,7 @@ namespace MelonDSAndroid
         frontendContext.eventMessenger = androidEventMessenger;
         RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
 
-        // Normally cleanup() has destroyed the instance by now, but if not, stop its audio first and destroy it with the GL context current, like
-        // cleanup() does
+        // Normally cleanup() destroyed it already; if not, stop audio and destroy with the GL context current.
         if (instance)
         {
             cleanupAudio();
@@ -108,8 +107,7 @@ namespace MelonDSAndroid
             instance->loadCheats(std::move(cheats));
     }
 
-    // The RetroAchievements calls below come from coroutines that can outlive the emulator, so they hold the lock for the whole call rather than copy
-    // the pointer out, which could make this thread the last owner (the instance must be destroyed in destroyInstance(), with the GL context current)
+    // Hold the lock for the whole call so this thread cannot become the last owner; destroy only in destroyInstance().
 
     void setupAchievements(
         std::list<RetroAchievements::RAAchievement> achievements,
@@ -457,7 +455,7 @@ namespace MelonDSAndroid
             return false;
 
         Savestate state(buffer.data(), size, false);
-        // The instance backs up the current state first and goes back to it if the load fails, and the scripts only hear about a load that worked
+        // The instance backs up the current state and restores it if the load fails; scripts only hear about a load that worked.
         if (!instance->loadState(&state))
         {
             Platform::Log(Platform::LogLevel::Error, "Failed to load state file \"%s\" into emulator\n", path);
@@ -514,8 +512,7 @@ namespace MelonDSAndroid
         if (!instance)
             return;
 
-        // Destroyed with the emulator GL context current, after waking the render thread (and only then taking the lock, which it holds while it
-        // waits), so the instance's GL objects are really deleted and nothing presents a frame of it meanwhile
+        // Destroy with the GL context current and the render thread woken, so GL objects are really deleted.
         instance->abortPresentationWait();
         std::lock_guard lock(presentationMutex);
 

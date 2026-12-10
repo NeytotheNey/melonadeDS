@@ -11,9 +11,7 @@ import me.magnum.melonds.common.workers.RomMetadataSyncWorker
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 import java.util.concurrent.TimeUnit
 
-/**
- * Starts [RomMetadataSyncWorker] when there's something new for it to do. Without a key, or while a game is running, nothing gets scheduled at all.
- */
+/** Starts RomMetadataSyncWorker when there is something new to do; no key or a running game schedules nothing. */
 class RomMetadataSyncScheduler(
     private val context: Context,
     private val keyStore: RAWebApiKeyStore,
@@ -24,12 +22,10 @@ class RomMetadataSyncScheduler(
         const val BACKOFF_MINUTES = 15L
     }
 
-    // Also held around each WorkManager call, whose operations run in the order they're made, so a late scan can't enqueue after a game's cancel
+    // Also held around each WorkManager call, whose operations run in order, so a late scan cannot enqueue after a game's cancel
     private val gate = RomMetadataSyncGate()
 
-    /**
-     * Stops any sync for as long as the game runs. Saved rows and art stay, so the next sync only does what this one didn't get to.
-     */
+    /** Stops any sync while the game runs; saved rows and art stay. */
     fun onGameStarted() {
         synchronized(gate) {
             if (gate.onGameStarted(keyStore.getApiKey() != null)) {
@@ -38,9 +34,7 @@ class RomMetadataSyncScheduler(
         }
     }
 
-    /**
-     * Makes up for the sync that was cancelled and for anything that asked for one during the game.
-     */
+    /** Reschedules the sync that was cancelled or requested during the game. */
     fun onGameEnded() {
         synchronized(gate) {
             if (gate.onGameEnded(keyStore.getApiKey() != null)) {
@@ -49,17 +43,12 @@ class RomMetadataSyncScheduler(
         }
     }
 
-    /**
-     * A scan can add games. A sync that's already waiting or running will see them or the next scan will, so it stays as it is. Scans happen on
-     * every launch, and this way they can't pile up while waiting for an unmetered network.
-     */
+    /** A scan leaves a waiting or running sync alone, so launch scans cannot pile up on an unmetered-network wait. */
     fun onRomScanFinished() {
         schedule(ExistingWorkPolicy.KEEP)
     }
 
-    /**
-     * Whatever is running was started with the old key or before the refresh, so it starts over. Finished games are already stored.
-     */
+    /** Restarts the running sync because it began with the old key or before the refresh. */
     fun onKeySavedOrRefreshRequested() {
         schedule(ExistingWorkPolicy.REPLACE)
     }

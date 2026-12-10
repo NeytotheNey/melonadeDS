@@ -23,9 +23,7 @@ import me.magnum.melonds.ui.common.component.dialog.BaseDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
 import me.magnum.melonds.ui.common.component.text.CaptionText
 
-/**
- * Lists the session's [scripts], ticked while they run and toggled for this session only, each script's id being its position.
- */
+/** Lists the session's [scripts], ticked while they run and toggled for this session only. */
 @Composable
 fun LuaScriptsDialog(
     scripts: List<LuaScriptStatus>,

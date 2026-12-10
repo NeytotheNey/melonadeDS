@@ -26,10 +26,7 @@ double NowMs()
     return monotonicNanos() / 1000000.0;
 }
 
-// A high-resolution waitable timer (Windows 10 1803 and up) up to the last half millisecond, then a spin. Plain sleeps follow the system
-// timer's resolution, which Windows keeps at 15.6 ms for a process whose window is hidden or in the background, whatever
-// timeBeginPeriod asks, and that oversleeping made the frames come in bunches, which the audio callback heard as a ring running dry and
-// then overflowing. Without that timer (older Windows): a plain sleep up to the last 1.5 ms
+// Waits on a high-resolution timer, then spins; plain sleeps oversleep at 15.6 ms and starve audio.
 #ifndef _WIN32
 // Linux's sleeps are accurate to tens of microseconds: a sleep up to the last half millisecond, then a spin
 void SleepUntilMs(double untilMs)

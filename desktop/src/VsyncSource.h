@@ -1,9 +1,4 @@
-// The vsyncs of the main window's monitor, as the app's Choreographer callback gives them (onDisplayVsync): a thread of its own waits for each
-// vertical blank of the DXGI output the window is on (IDXGIOutput::WaitForVBlank), picked again when the window moves to another monitor, and
-// hands its time to a DisplayVsyncTracker. The emulator thread starts its frames on that grid (VsyncFramePacer) and the UI thread presents once
-// per vsync. Times are monotonicNanos(): MinGW's clock_gettime(CLOCK_MONOTONIC) reads QueryPerformanceCounter, as std::chrono::steady_clock
-// does, so the frame queue's steady_clock deadlines are on the same clock. Detached, the second window's monitor isn't followed. Started and
-// stopped on the UI thread; never in a hidden run
+// Vsync times from the main window's monitor via DXGI WaitForVBlank, on the monotonicNanos() clock.
 #pragma once
 
 #include <atomic>
@@ -25,8 +20,7 @@ class VsyncSource
 public:
     ~VsyncSource();
 
-    // starts the thread on the monitor [window] is on now; false when it can't (no window handle, or a thread that didn't stop is still
-    // waiting)
+    // Starts the thread on [window]'s monitor; false if no window handle or an old thread still waits.
     bool Start(SDL_Window* window);
     // stops the thread and waits for it, at most half a second: a wait that never returns (a display that's gone) is left to end on its own
     void Stop();

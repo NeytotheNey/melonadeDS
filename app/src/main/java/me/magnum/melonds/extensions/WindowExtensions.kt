@@ -9,13 +9,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 inline val Window.insetsControllerCompat: WindowInsetsControllerCompat?
     get() = WindowCompat.getInsetsController(this, decorView)
 
-/**
- * Hides the navigation bar and, unless [showStatusBar] is set, the status bar, keeping the window the same size either way (a shown status bar
- * overlays the content and, before API 35, the cutout stays outside the window).
- */
+/** Hides the navigation bar and, unless [showStatusBar], the status bar, keeping the window size. */
 @Suppress("DEPRECATION")
 fun Window.setupGameSystemBars(showStatusBar: Boolean) {
-    // This runs on every focus change and each switch relayouts the window, so only switch when the fullscreen flag doesn't match the setting
+    // This runs on every focus change and each switch relayouts the window, so only switch when the flag doesn't match.
     val isFullscreen = (attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0
     if (showStatusBar && isFullscreen) {
         clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)

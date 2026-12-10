@@ -32,12 +32,7 @@ class ExternalLayoutEditorPresentation(
     savedState: ScreenEditorState? = null,
 ) : Presentation(context, display) {
 
-    /**
-     * Wraps the presentation's context to allow views displayed in the presentation to access a [ActivityResultRegistryOwner].
-     *
-     * The theme is built from resource ids on the presentation's own resources. Reusing the activity's theme object breaks dialogs: they copy it
-     * into a theme of these resources (another AssetManager), and the copy loses the app's attributes.
-     */
+    /** Wraps the presentation's context so its views reach an ActivityResultRegistryOwner; the theme comes from its resources. */
     private class PresentationContextWrapper(
         activityContext: Context,
         presentationContext: Context,

@@ -35,8 +35,7 @@ fun AchievementListDialog(
         val achievementListState by viewModel.uiState.collectAsState()
 
         LaunchedEffect(Unit) {
-            // Perform a load immediately so that the last achievement data is discarded. This is to ensure that the latest up-to-date data is displayed and
-            // that if the user has loaded a new ROM, then the achievements of the new ROM are loaded
+            // Load now so old data is dropped and a newly loaded ROM shows its own achievements
             viewModel.retryLoadAchievements()
             viewModel.viewAchievementEvent.collectLatest {
                 val intent = Intent(Intent.ACTION_VIEW, it.toUri())

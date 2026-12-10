@@ -32,11 +32,7 @@ import me.magnum.rcheevosapi.RAWebApi
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 import me.magnum.rcheevosapi.model.RAGameId
 
-/**
- * Fills the local metadata cache: one `API_GetGame` call for each scanned game with no usable row, and the art of those games. Everything is
- * stored as it arrives and art follows after every batch of games, so a run that gets stopped, as WorkManager does after ten minutes, loses nothing
- * and the next run picks up where this one left off.
- */
+/** Fills the metadata cache one game at a time, storing as it goes so a stopped run loses nothing. */
 @HiltWorker
 class RomMetadataSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
@@ -76,8 +72,7 @@ class RomMetadataSyncWorker @AssistedInject constructor(
 
         RomMetadataSyncPlanner.gamesToFetch(gameIds, existingRows).chunked(GAMES_PER_ART_BATCH).forEach { batch ->
             val stopDecision = fetchMetadata(batch, existingRows, notFounds)
-            // Even after a stop, since being told to slow down by the API says nothing about the media host, and these rows are already stored.
-            // If the connection is what's gone, the first few downloads find out, and if WorkManager stopped this run the coroutine is already cancelled
+            // Art downloads still run after a stop, since an API slowdown says nothing about the media host.
             downloadMissingArt(batch - notFounds.heldGameIds(), artTracker)
 
             when (stopDecision) {
@@ -97,18 +92,13 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         return if (runAttemptCount + 1 < MAX_RUN_ATTEMPTS) Result.retry() else Result.success()
     }
 
-    /**
-     * The ROMs as of the end of the scan in progress, if any. Asking for them starts the first scan if this process hasn't had one yet.
-     */
+    /** The ROMs as of the end of the scan in progress; asking starts the first scan if needed. */
     private suspend fun getScannedRoms(): List<Rom> {
         romsRepository.getRoms().first()
         romsRepository.getRomScanningStatus().first { it == RomScanningStatus.NOT_SCANNING }
         return romsRepository.getRoms().first()
     }
 
-    /**
-     * @return The decision that ended the fetching early, or null if every game got its turn
-     */
     private suspend fun fetchMetadata(gameIds: List<Long>, existingRows: Map<Long, RAGameMetadataEntity>, notFounds: NotFoundHoldBack): FetchDecision? {
         gameIds.forEach { gameId ->
             val previousRow = existingRows[gameId]
@@ -158,7 +148,7 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         val gamesMissingTitle = RomMetadataSyncPlanner.titleArtToDownload(gameIds, rows, artStore::exists).mapTo(HashSet()) { it.gameId }
         val semaphore = Semaphore(MAX_CONCURRENT_ART_DOWNLOADS)
         coroutineScope {
-            // Shuffled so that images that always fail, which are all that stays on the list from one run to the next, don't line up and stop every run
+            // Shuffled so images that always fail, which stay on the list from one run to the next, don't line up and stop every run.
             (gamesMissingArt + gamesMissingTitle).shuffled().map { gameId ->
                 async {
                     semaphore.withPermit {
@@ -176,11 +166,7 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         }
     }
 
-    /**
-     * Gets the game's art, going down its images until one works.
-     *
-     * @return The game's row as it is afterward
-     */
+    /** Gets the game's art, trying its images in order until one works; returns the game's row. */
     private suspend fun downloadArt(firstRow: RAGameMetadataEntity, tracker: ArtDownloadTracker): RAGameMetadataEntity {
         var row = firstRow
         while (true) {
@@ -202,10 +188,7 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         }
     }
 
-    /**
-     * Gets the title screen, which the game may already have as its art. There's no next kind for this one: if it fails for good only its own path goes, and
-     * the game's chosen art doesn't care.
-     */
+    /** Gets the title screen; if it fails for good only its own path goes, not the game's chosen art. */
     private suspend fun downloadTitleArt(row: RAGameMetadataEntity, tracker: ArtDownloadTracker) {
         val imagePath = row.imageTitle ?: return
         if (artStore.exists(row.gameId, RetroAchievementsArtKind.TITLE)) {

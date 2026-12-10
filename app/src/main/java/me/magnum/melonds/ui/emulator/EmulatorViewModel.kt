@@ -192,14 +192,10 @@ class EmulatorViewModel @Inject constructor(
     // Changed on the main thread whenever a session starts or stops, so nothing matches it while no session runs
     private var luaUiEventSession = 0
 
-    /**
-     * Script UI overrides, kept in the VM to survive activity recreation; only the screen uses it, as it handles [luaUiEvent] in order.
-     */
+    /** Script UI overrides, kept in the VM to survive recreation; only the screen uses it, in event order. */
     val luaUiOverrides = LuaUiOverrides()
 
-    /**
-     * Current swap state as shown, restored after recreation.
-     */
+    /** Current swap state as shown, restored after recreation. */
     var areScreensSwapped = false
 
     // Layout a script asked for, or null for the player's; main thread only
@@ -238,18 +234,16 @@ class EmulatorViewModel @Inject constructor(
     private val _luaWideCamera = MutableStateFlow(WideCameraRequest.NONE)
     val luaWideCamera = _luaWideCamera.asStateFlow()
 
-    // The WideMelon camera's state: this session's number, its settings for the shown layout (null while it's off), and the zoom it starts at
-    // (the game's remembered Camera Zoom step, updated with each pick); main thread only
+    // The WideMelon camera's state: session number, settings (null while off) and start zoom; main thread only
     private val _wideCameraState = MutableStateFlow(WideCameraState(session = 0, settings = null, startZoom = 1f))
     val wideCameraState = _wideCameraState.asStateFlow()
     // The ROM the camera's picks are remembered for, the one this camera session launched; main thread only
     private var wideCameraRom: Rom? = null
-    // The zoom the core renders the camera's window for (WideCameraController's onRenderZoomNeeded): the remembered start zoom at launch, then
-    // whatever the camera asks for. The render width follows it (WidescreenLaunch.getRenderWidth)
+    // The zoom the core renders the camera window for: the remembered start zoom, then what the camera asks for
     private val wideCameraRenderZoom = MutableStateFlow(1f)
 
     init {
-        // Here and in onCleared() rather than in the activity, since this outlives a recreated activity and every way into a game goes through here
+        // Here and in onCleared(), not in the activity, since this outlives a recreated activity and every way into a game passes here
         romMetadataSyncScheduler.onGameStarted()
 
         viewModelScope.launch {
@@ -454,9 +448,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Starts or stops performance logging for the running ROM or firmware when the setting is toggled while the emulator is running.
-     */
+    /** Starts or stops performance logging when the setting is toggled while the emulator runs. */
     private fun updatePerformanceLoggingSession(currentState: EmulatorState) {
         val sessionName = getPerformanceLogSessionName(currentState) ?: return
         if (settingsRepository.isPerformanceLoggingEnabled()) {
@@ -547,9 +539,7 @@ class EmulatorViewModel @Inject constructor(
         _uiEvent.tryEmit(EmulatorUiEvent.CloseEmulator)
     }
 
-    /**
-     * Ends the session's Lua UI events and performance log, then stops its jobs and the native instance
-     */
+    /** Ends the session's Lua UI events and performance log, then stops its jobs and the native instance. */
     private fun endSession() {
         endSessionTracking()
         // Stop session jobs (RA heartbeat, FPS) so they don't outlive the native instance
@@ -614,9 +604,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * The player swapped the screens by hand, so the game (not the firmware) starts that way next time.
-     */
+    /** The player swapped the screens by hand, so the game starts that way next time. */
     fun onPlayerSwappedScreens(screensSwapped: Boolean) {
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return
         viewModelScope.launch {
@@ -779,10 +767,7 @@ class EmulatorViewModel @Inject constructor(
         return success
     }
 
-    /**
-     * The slot's file, or null when its folder can't be reached or the file can't be made (the repository throws for those), so a failed
-     * save or load shows its toast and resumes the game instead of crashing the session coroutine.
-     */
+    /** The slot's file, or null when it cannot be reached or made, so a failed save or load toasts instead of crashing. */
     private fun getRomSaveStateUriOrNull(rom: Rom, slot: SaveStateSlot): Uri? {
         return try {
             saveStatesRepository.getRomSaveStateUri(rom, slot)
@@ -916,9 +901,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * @param wideLayoutId The wide layout used in place of the ROM's own while widescreen is on.
-     */
+    /** [wideLayoutId]: The wide layout used in place of the ROM's own while widescreen is on. */
     private fun startObservingLayoutForRom(rom: Rom, wideLayoutId: UUID?) {
         val romLayoutId = rom.config.layoutId
         val normalLayoutFlow = if (romLayoutId == null) {
@@ -1017,11 +1000,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Sends the game the width the shown layout asks for whenever it changes (wider, with the camera's margin, as the camera zooms out), in wide
-     * sessions only, and keeps the camera's settings in step with the shown width. [launchRenderZoom] is the render zoom the game was launched
-     * with, so the first layout doesn't resize it again.
-     */
+    /** Sends the game the width the shown layout asks for when it changes, in wide sessions only, and syncs the camera settings. */
     private fun startObservingWideViewWidth(widescreenLaunch: WidescreenLaunch, launchRenderZoom: Float) {
         if (!widescreenLaunch.isWideSession) {
             return
@@ -1056,11 +1035,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * The camera's settings for a layout shown [showWidth] wide, or null while it's off, the shown variant isn't wide, or the max zoom-out is no
-     * wider than the shown width (no room to zoom out or pan, so the camera would do nothing). The room comes from the camera's widest view, not
-     * the width the core renders at now, which is the shown width at 1x
-     */
+    /** The camera's settings for a layout [showWidth] wide, or null while off, not wide, or with no room to zoom out. */
     private fun getWideCameraSettings(widescreenLaunch: WidescreenLaunch, showWidth: Int): WideCameraSettings? {
         val maxWidth = widescreenLaunch.getMaxRenderWidth(showWidth)
         val hasRoom = showWidth > 0 && maxWidth > showWidth
@@ -1071,10 +1046,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * The camera in camera session [session] needs the core to render for [zoom] (a hotkey step, see WideCameraController): the render width
-     * follows it. One from an earlier session (it was on its way during a ROM switch) is dropped
-     */
+    /** The camera in [session] needs the core rendered for [zoom]; one from an earlier session is dropped. */
     fun onWideCameraRenderZoomNeeded(session: Int, zoom: Float) {
         if (session != _wideCameraState.value.session) {
             return
@@ -1082,10 +1054,7 @@ class EmulatorViewModel @Inject constructor(
         wideCameraRenderZoom.value = zoom
     }
 
-    /**
-     * The player picked [zoom] with the Camera Zoom hotkey in camera session [session]: the camera starts there the next time it comes on, in
-     * this session or the next. A pick from an earlier session (it was on its way during a ROM switch) is dropped
-     */
+    /** The player picked [zoom] in [session]; the camera starts there next time; one from an earlier session is dropped. */
     fun onWideCameraZoomPicked(session: Int, zoom: Float) {
         if (session != _wideCameraState.value.session) {
             return
@@ -1102,9 +1071,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Whether the game can be wide, its wide layout and the width it starts at, decided once per launch.
-     */
+    /** Whether the game can be wide, its wide layout and starting width, decided once per launch. */
     private suspend fun getWidescreenLaunch(rom: Rom): WidescreenLaunch {
         val mods = rom.config.mods
         // The software renderer only does the normal width
@@ -1129,9 +1096,7 @@ class EmulatorViewModel @Inject constructor(
             }
     }
 
-    /**
-     * The ROM's script list brought in step with its linked folder (see [LuaScriptFolderSync]), saved to the ROM config if it changed.
-     */
+    /** The ROM's script list synced with its linked folder, saved to the ROM config if it changed. */
     private suspend fun getSyncedLuaScripts(rom: Rom): List<RomLuaScript> {
         // The ROM given may be an older copy whose config would put back stale values, so the newest one is synced and saved
         val libraryRom = getLibraryRom(rom)
@@ -1148,9 +1113,7 @@ class EmulatorViewModel @Inject constructor(
         return syncedScripts
     }
 
-    /**
-     * The library's own copy of [rom], which has the newest config, or null for a ROM opened from outside the library.
-     */
+    /** The library's copy of [rom] with the newest config, or null for a ROM opened from outside the library. */
     private suspend fun getLibraryRom(rom: Rom): Rom? {
         return romsRepository.getRoms().first().find { it.hasSameFileAsRom(rom) }
     }
@@ -1164,16 +1127,12 @@ class EmulatorViewModel @Inject constructor(
         return saveStatesRepository.getRomSaveStates(rom)
     }
 
-    /**
-     * Whether a Lua script is running, cheap enough to call for every motion event.
-     */
+    /** Whether a Lua script is running; cheap enough to call for every motion event. */
     fun areLuaScriptsRunning(): Boolean {
         return emulatorManager.areLuaScriptsRunning()
     }
 
-    /**
-     * Switches a script off for this session only, from the pause menu.
-     */
+    /** Switches a script off for this session only, from the pause menu. */
     fun disableLuaScript(scriptId: Int) {
         emulatorManager.disableLuaScript(scriptId)
         // Native doesn't send a stop event for this one, so the screen is told here to undo what the script changed
@@ -1181,11 +1140,7 @@ class EmulatorViewModel @Inject constructor(
         sendLuaUiEvent(LuaUiEvent.ScriptStopped(scriptId, scriptName, error = null))
     }
 
-    /**
-     * Switches a stopped script back on for this session only, from the pause menu.
-     *
-     * @return false if it already runs.
-     */
+    /** Switches a stopped script back on for this session only; returns false if it already runs. */
     fun enableLuaScript(scriptId: Int): Boolean {
         if (!emulatorManager.enableLuaScript(scriptId)) {
             return false
@@ -1195,11 +1150,7 @@ class EmulatorViewModel @Inject constructor(
         return true
     }
 
-    /**
-     * Saves new option values from the pause menu to the ROM config and restarts (or starts) the script with them.
-     *
-     * @return false if the script can't run.
-     */
+    /** Saves new option values to the ROM config and restarts the script with them; returns false if it cannot run. */
     fun setLuaScriptOptions(scriptId: Int, optionValues: Map<String, String>): Boolean {
         val script = emulatorManager.getLuaScript(scriptId) ?: return false
         val wasRunning = script.isRunning
@@ -1228,17 +1179,13 @@ class EmulatorViewModel @Inject constructor(
         return true
     }
 
-    /**
-     * Ends the current session's Lua UI events, dropping anything still queued from it.
-     */
+    /** Ends the current session's Lua UI events, dropping anything still queued. */
     private fun endLuaUiSession() {
         luaUiEventSession++
         sendLuaUiEvent(LuaUiEvent.SessionEnded)
     }
 
-    /**
-     * Sends a Lua UI event to the screen, tagged with the current session, and keeps the scripts' layout and blur requests up to date with it
-     */
+    /** Sends a Lua UI event to the screen, tagged with the current session, and updates the layout and blur requests. */
     private fun sendLuaUiEvent(event: LuaUiEvent) {
         when (event) {
             is LuaUiEvent.ScriptStopped -> {
@@ -1274,9 +1221,7 @@ class EmulatorViewModel @Inject constructor(
         _luaUiEvent.trySend(luaUiEventSession to event)
     }
 
-    /**
-     * A script asked for the layout its option [optionKey] names, or for the player's layout back (null).
-     */
+    /** A script asked for the layout its option [optionKey] names, or for the player's layout back (null). */
     private fun onLuaLayoutRequest(scriptId: Int, optionKey: String?) {
         val script = emulatorManager.getLuaScript(scriptId) ?: return
         // Until the layouts are read, every layout is taken to exist; a missing one is caught when it's shown
@@ -1285,9 +1230,7 @@ class EmulatorViewModel @Inject constructor(
         _luaLayoutId.value = luaLayoutRequests.onScriptRequest(scriptId, request)
     }
 
-    /**
-     * The player's layouts, for the layout options in the pause menu's script options dialog
-     */
+    /** The player's layouts, for the layout options in the script options dialog. */
     fun getLuaLayoutChoices(): Flow<List<LuaLayoutChoice>> {
         return layoutsRepository.getLayouts().map { it.toLuaLayoutChoices() }
     }

@@ -62,15 +62,13 @@ class RomListActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        // Returns before the view-models and the library UI are created, so a launch from a frontend starts no scan or dialogs.
-        // Finishing makes Back from the game return to the frontend.
+        // Return before the view models and library UI exist, so a frontend launch starts no scan; finishing makes Back go to the frontend
         if (savedInstanceState == null && forwardRomViewIntent(intent)) {
             finish()
             return
         }
 
-        // After a VIEW launch the task's base intent is not the launcher's, so the launcher icon adds this activity on top of the
-        // running game. Finishing brings that task back as it was.
+        // After a VIEW launch the launcher icon adds this activity over the running game; finishing restores that task
         if (savedInstanceState == null && !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
             finish()
             return
@@ -262,10 +260,7 @@ class RomListActivity : AppCompatActivity() {
         forwardRomViewIntent(intent)
     }
 
-    /**
-     * Starts the ROM in a VIEW intent from a frontend (such as Cocoon) in the emulator. Returns false when the intent is not
-     * such a request, or the ROM URI can't be passed on, in which case the library opens as usual.
-     */
+    /** Starts the ROM in a frontend's VIEW intent in the emulator; false when it is not such a request or the URI cannot be passed on. */
     private fun forwardRomViewIntent(intent: Intent): Boolean {
         val romUri = intent.data
         if (intent.action != Intent.ACTION_VIEW || romUri == null) {

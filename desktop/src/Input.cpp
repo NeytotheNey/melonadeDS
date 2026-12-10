@@ -58,8 +58,7 @@ InputPart Axis(SDL_GameControllerAxis axis, int dir) { return {InputPart::Kind::
 Binding One(InputPart part) { return Binding {{part}}; }
 Binding Two(InputPart a, InputPart b) { return Binding {{a, b}}; }
 
-// Ctrl, Alt and the Windows key are the same on both sides, so Ctrl + S works with either Ctrl (the shifts stay apart: Right Shift is the
-// DS's Select)
+// Ctrl, Alt and Win are the same on both sides; the shifts stay apart (Right Shift is Select).
 SDL_Keycode NormalizeKey(SDL_Keycode key)
 {
     switch (key)
@@ -227,8 +226,7 @@ void SetControllerDefaults(DeviceProfile& p)
     p.Map = {};
     auto set = [&](Action a, Binding primary, Binding alt = {}) { p.Map[(int)a] = {primary, alt}; };
     bool nintendo = p.Layout == FaceLayout::Nintendo;
-    // Nintendo: the DS's own places (east A, south B, north X, west Y); positional: as an Xbox pad's labels say (south A, east B, west X,
-    // north Y)
+    // Nintendo face layout uses the DS's places; positional follows an Xbox pad's labels.
     set(Action::A, One(Button(nintendo ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A)));
     set(Action::B, One(Button(nintendo ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B)));
     set(Action::X, One(Button(nintendo ? SDL_CONTROLLER_BUTTON_Y : SDL_CONTROLLER_BUTTON_X)));
@@ -996,8 +994,7 @@ void Input::Tick()
     // combos held long enough
     Update();
 
-    // the touch cursor: the right stick of the pad pushed furthest, unless its profile binds the right stick to something (or the stick
-    // pans the WideMelon camera)
+    // Touch cursor: the right stick pushed furthest, unless bound or panning the camera.
     float bestX = 0, bestY = 0;
     bool unusedLeft = false;
     CameraSticks(bestX, bestY, unusedLeft, 1.f);
@@ -1276,8 +1273,7 @@ bool Input::CaptureEvent(const SDL_Event& event)
     }
     else if (up && CaptureHeld.count(part))
     {
-        // the first one let go ends it, with everything that was held together (a release of what was held before the capture began, the
-        // press that chose the row, is ignored)
+        // The first release ends capture; releases of earlier-held inputs are ignored.
         FinishCapture(CaptureResult::Bound);
     }
     return true;

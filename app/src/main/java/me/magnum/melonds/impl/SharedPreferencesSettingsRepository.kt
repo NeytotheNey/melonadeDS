@@ -106,9 +106,7 @@ class SharedPreferencesSettingsRepository(
         setDefaultMacAddressIfRequired()
         moveColorDitheringIntoDeband()
 
-        // combine() takes at most 5 typed flows, so the 4 look settings (filter, deband, colors and shadow), the 2 threading ones and the 6
-        // GPU extras (hi-res capture, filtered 2D, edge marking, sharper rotated 2D, and precise depth with the floor seams fix as their own
-        // pair) are grouped first. Compute's dithering follows deband (RendererConfiguration)
+        // combine() takes at most 5 typed flows, so related settings are grouped first
         val lookSettingsFlow = combine(
             getVideoFiltering(),
             isDebandEnabled(),
@@ -162,9 +160,7 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    // "Smooth gradients" (compute's color dithering) was merged into deband: someone on Compute who had it on and deband off gets deband on,
-    // so their dithering stays on. On the other renderers it did nothing, so deband stays as it was there. The old key is removed either way,
-    // so this only does something once, also for a restored backup that still has it
+    // Old "smooth gradients" folds into deband for Compute users; the old key is removed so this runs once
     private fun moveColorDitheringIntoDeband() {
         if (!preferences.contains(PreferenceKeys.VIDEO_COLOR_DITHERING)) {
             return
@@ -429,8 +425,7 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    // The "DS screen colors" switch (video_ds_screen_colors) is gone from the settings, so it reads as off even where an old prefs file or a
-    // backup still has it on. The stored value is left alone
+    // video_ds_screen_colors is gone from settings, so it reads as off; the stored value is left alone
     override fun isDsScreenColorsEnabled(): Flow<Boolean> {
         return flowOf(false)
     }
@@ -865,8 +860,7 @@ private data class LookSettings(
     val screenShadow: Boolean,
 )
 
-// The 3D and 2D extras of a RendererConfiguration, grouped for combine(): all OpenGL and compute only, but precise depth, which every renderer
-// has, and the floor seams fix, which is OpenGL only
+// Extras of a RendererConfiguration, grouped for combine()
 private data class GpuExtras(
     val hiresCapture: Boolean,
     val filter2d: Boolean,

@@ -1,11 +1,7 @@
 #ifndef GPUFENCE_H
 #define GPUFENCE_H
 
-/**
- * A GPU fence between the emulator's and the presenter's GL contexts (Frame::renderFence and presentFence): an EGL fence sync on Android, a GL
- * sync object on the desktop, whose two contexts are in one share group (SDL_GL_SHARE_WITH_CURRENT_CONTEXT), so its fences work across them.
- * [display] is the EGL display the fence belongs to on Android and unused on the desktop.
- */
+/** A GPU fence between the emulator's and presenter's GL contexts: EGL fence sync on Android, GL sync object on desktop. */
 #ifdef __ANDROID__
 
 #include <EGL/egl.h>

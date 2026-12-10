@@ -20,15 +20,12 @@ std::atomic_bool enabled = false;
 static std::atomic_bool frameStateResetPending = false;
 
 static const int64_t ONE_SECOND_NS = 1000000000LL;
-// Core lines allowed per second from one call site (one format string) and in all, checked before the line is formatted, with anything above
-// that dropped and counted; the debug log's dedupe only sees the lines within budget. Warnings and errors only have the per call site budget, so
-// that unknown IO spam can't starve a line like "Stopping emulated console".
+// Per-second core line budgets per call site and overall, checked before formatting; excess is dropped and counted.
 static const uint32_t MAX_CORE_LINES_PER_SITE_PER_SECOND = 50;
 static const uint32_t MAX_CORE_LINES_PER_SECOND = 200;
 // Lua log() lines allowed per second, in all
 static const uint32_t MAX_LUA_LINES_PER_SECOND = 120;
-// Immediate reports allowed per second on top of the heartbeat, with separate budgets for exceptions and GPU changes so a game that changes its
-// display setup every frame can't hide an exception
+// Per-second immediate report budgets, separate for exceptions and GPU changes so one cannot hide the other.
 static const uint32_t MAX_EXCEPTION_REPORTS_PER_SECOND = 10;
 static const uint32_t MAX_GPU_CHANGE_REPORTS_PER_SECOND = 5;
 static const std::size_t MAX_LINE_LENGTH = 1024;
@@ -42,8 +39,7 @@ static std::atomic<uint32_t> coreOverBudget = 0;
 static std::atomic<uint64_t> luaBudgetWindow = 0;
 static std::atomic<uint32_t> luaOverBudget = 0;
 
-// Core message dedupe while the debug log is on: a hash of the last line in the high bits and its priority in the low 4, and how many times it
-// came again since it was written. Two threads logging at once can pin a repeat on the wrong line, which is fine for a debug log.
+// Core message dedupe state; two threads racing can pin a repeat on the wrong line, fine for a debug log.
 static std::atomic<uint64_t> lastCoreLineKey = 0;
 static std::atomic<uint32_t> coreRepeatCount = 0;
 
@@ -75,15 +71,14 @@ static int getCoreLineKeyPriority(uint64_t key)
     return priority >= ANDROID_LOG_VERBOSE ? priority : ANDROID_LOG_INFO;
 }
 
-// Counts a dropped or repeated line, waking the log writer if it's the first since its last report (it sleeps while there's nothing to report)
+// Counts a dropped or repeated line and wakes the log writer if it's the first since its last report.
 static void addPendingCount(std::atomic<uint32_t>& count, std::memory_order order = std::memory_order_relaxed)
 {
     if (count.fetch_add(1, order) == 0)
         LogQueue::nudge();
 }
 
-// Writer thread: queues the last core line's repeat count, so a line that keeps repeating still shows up once a second. The acquire pairs with the
-// release in logCoreMessage, so the count's line was queued before and comes out first.
+// Acquire pairs with the release in logCoreMessage so the repeat count's line is queued first.
 static void reportCoreRepeats()
 {
     uint32_t repeats = coreRepeatCount.exchange(0, std::memory_order_acquire);
@@ -156,7 +151,7 @@ void setEnabled(bool isEnabled)
     }
 
     enabled.store(false, std::memory_order_relaxed);
-    // Gets the last lines and the pending counts out while the recorder still runs, with the last line's key still there for its repeat count
+    // Gets the last lines and pending counts out while the recorder still runs, keeping the last line's key for its repeat count.
     LogQueue::flush();
     LogQueue::setStampingEnabled(false);
     lastCoreLineKey.store(0, std::memory_order_relaxed);
@@ -343,10 +338,7 @@ static void checkCpuExceptionState(const ARM& cpu, CpuWatch& watch, u32 frame, i
     watch.lastMode = mode;
 }
 
-/**
- * Whether the CPU is about to run code below 0x20 that isn't one of its exception vectors (usually a null pointer call), with [nextAddress] set to
- * the next instruction's address (R15 - 4 in ARM state, R15 - 2 in Thumb).
- */
+/** Whether the CPU is about to run code below 0x20 that is not an exception vector, with [nextAddress] set. */
 static bool isAtSuspiciousLowAddress(const ARM& cpu, u32& nextAddress)
 {
     bool isThumb = cpu.CPSR & 0x20;
@@ -354,12 +346,10 @@ static bool isAtSuspiciousLowAddress(const ARM& cpu, u32& nextAddress)
     if (nextAddress >= 0x20)
         return false;
 
-    // The vectors are only down here when the exception base is 0 (always on the ARM7; the ARM9 normally uses 0xFFFF0000), and they're ARM code
+    // The vectors are only down here when the exception base is 0, and they're ARM code.
     if (cpu.ExceptionBase != 0 || isThumb)
         return true;
 
-    // The core jumps to 0x04 (undefined), 0x08 (SWI), 0x0C and 0x10 (aborts, ARM9 only) and 0x18 (IRQ), while 0x1C (FIQ) is unused but harmless and
-    // 0x00 (reset) and 0x14 (reserved) are never jumped to on purpose
     switch (nextAddress)
     {
         case 0x04: case 0x08: case 0x0C: case 0x10: case 0x18: case 0x1C:

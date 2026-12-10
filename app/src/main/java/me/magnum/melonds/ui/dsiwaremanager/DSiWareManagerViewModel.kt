@@ -133,8 +133,7 @@ class DSiWareManagerViewModel @Inject constructor(
                             _state.value = DSiWareManagerUiState.Ready(titles)
                         }
                     } else {
-                        // All pre-requirements are validate beforehand and no unexpected error should occur. As such,
-                        // there's no point in providing a detailed description of the error to the UI.
+                        // The prerequisites are checked beforehand, so the UI gets no detailed error
                         withContext(Dispatchers.Main) {
                             _state.value = DSiWareManagerUiState.Error
                         }

@@ -65,8 +65,7 @@ struct Node
     }
 };
 
-// A small XML reader for SVG files: elements, attributes, text and CDATA; the prolog, comments, processing instructions and a doctype are
-// skipped. Bounded in depth and size
+// Small XML reader for SVG: elements, attributes, text, CDATA; the rest is skipped, within fixed limits.
 class XmlReader
 {
 public:
@@ -287,7 +286,7 @@ std::string Number(double v)
     return buf;
 }
 
-// a length: a number with no unit or px, or a percentage of [base]. False for anything else (em, mm, ...), which is left as it is
+// a length: a number with no unit or px, or a percentage of [base]; anything else (em, mm, ...) is left as it is
 bool ParseLength(const std::string& text, double base, double& value)
 {
     const char* s = text.c_str();
@@ -377,8 +376,7 @@ struct Viewport
     double ShiftX = 0, ShiftY = 0;
 };
 
-// percentages of the geometry attributes as user units, so bounding boxes can be worked out here and a pattern's tile document (which is
-// smaller) still sees the document's sizes
+// Geometry percentages become user units so a pattern's tile document still sees the document's sizes.
 void ResolvePercentages(Node& node, const Viewport& view)
 {
     static const struct { const char* Element; const char* Attrs[4]; char Axis[4]; } kGeometry[] = {
@@ -431,8 +429,7 @@ void ResolvePercentages(Node& node, const Viewport& view)
         ResolvePercentages(child, inner);
 }
 
-// a nested <svg> (a new viewport, which nanosvg doesn't know) as a <g> with the transform its viewBox and place mean; its clipping to the
-// viewport is left out
+// A nested <svg> becomes a <g> with its viewBox transform; viewport clipping is left out.
 void FlattenNestedSvg(Node& node, int depth)
 {
     for (Node& child : node.Children)
@@ -541,12 +538,7 @@ bool ShapeBox(const Node& node, double& x, double& y, double& w, double& h)
     return w > 0 && h > 0;
 }
 
-// Gradients as nanosvg needs them, each shape that paints with one getting its own copy where it must:
-//  - objectBoundingBox units (the default): a rect, circle or ellipse gets a copy in user space with its box as the gradient's transform,
-//    which is what the box units mean (nanosvg takes plain-number box coordinates as pixels, and draws radial ones as circles); another
-//    shape gets a copy with its coordinates made percentages, which nanosvg reads against the shape's bounds (close: radial ones stay
-//    circles);
-//  - a fill-opacity or stroke-opacity, which nanosvg applies to plain colors only: the copy's stops get it in their stop-opacity
+// Gradients rewritten for nanosvg: box units become user-space copies or percentages; opacity moves into stops.
 class GradientCopies
 {
 public:
@@ -740,10 +732,7 @@ double OpacityOf(const Node& node)
     return opacity;
 }
 
-// The document split for drawing: its defs (gradients, patterns and the rest, which every layer gets), and its top-level content in order,
-// each item either shapes nanosvg draws as they are or one shape filled with a pattern. Each layer costs a parse of the defs and a full
-// bitmap, so the whole of it has a budget (rule 2): one past it gives up with an error rather than spend seconds on a hostile file. [Cancel]
-// is checked between layers and tiles, so a decode given up on (the background changed, the app quits) ends soon
+// Splits the document into defs and ordered layers; a budget stops hostile files, [Cancel] ends decodes early.
 class Composer
 {
 public:
@@ -846,8 +835,7 @@ private:
         return true;
     }
 
-    // [shape] (a rect) filled with [pattern]'s tile repeated, each tile clipped to its cell, as SVG draws a pattern. Another shape, or a rect
-    // with a transform, is left out (true); false only when it's cancelled or over the budget
+    // Fills [shape] (a rect) with [pattern]'s tile; other shapes are left out; false if cancelled or over budget.
     bool DrawPattern(const Node& shape, const Node& pattern, std::vector<uint8_t>& out, std::string& error)
     {
         double sx, sy, sw, sh;
@@ -994,8 +982,7 @@ void ClampToMaxSize(int& width, int& height, int maxSize)
     height = std::min(std::max(1, RoundToInt(height * scale)), maxSize);
 }
 
-// the declared preserveAspectRatio a stretch mode keeps, as nanosvg applies it: the viewBox scaled evenly (meet: to fit, slice: to cover) and
-// aligned (xMin, xMid, xMax; YMin, YMid, YMax; the middle by default)
+// The preserveAspectRatio a stretch mode keeps, as nanosvg applies it.
 void ApplyPreserveAspectRatio(const std::string& par, int width, int height, Viewport& view)
 {
     if (par.find("none") != std::string::npos)
@@ -1037,8 +1024,7 @@ bool RasterizeSvg(const std::string& svg, int surfaceWidth, int surfaceHeight, B
         return false;
     }
 
-    // SvgBackground's shape: the viewBox's, else an absolute width and height (which then make the viewBox), else none, and the bitmap's
-    // size from it (SvgRasterSize.calculate)
+    // Shape from the viewBox, else absolute width and height, else none (SvgRasterSize.calculate).
     double box[4];
     bool hasViewBox = ParseViewBox(document.Attr("viewBox"), box);
     std::optional<float> aspect;
@@ -1076,8 +1062,7 @@ bool RasterizeSvg(const std::string& svg, int surfaceWidth, int surfaceHeight, B
     }
     ClampToMaxSize(width, height, maxSize);
 
-    // the root fills the bitmap: its viewBox stretched to it (the fit modes' bitmap has its shape already) unless the stretch mode keeps the
-    // document's own preserveAspectRatio; without a viewBox, a user unit is a pixel and percentages are of the bitmap
+    // The root fills the bitmap with its viewBox stretched, unless the mode keeps preserveAspectRatio.
     Viewport view;
     if (hasViewBox)
     {

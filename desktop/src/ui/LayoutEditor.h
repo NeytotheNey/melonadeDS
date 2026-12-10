@@ -1,7 +1,4 @@
-// The layout editor screen (the app's LayoutEditorActivity and its views), split over two files: LayoutEditorScreen.cpp has the canvas
-// (the screens drawn where the layout puts them, the mouse, the controller and the keyboard), LayoutEditorMenus.cpp the item panel, the menu,
-// the properties, the background, saving and leaving. The layout itself is a LayoutEditSession; the window being edited shows it through the
-// host's preview, so the real renderer draws the game (or, with none running, the background under the editor's stand-ins for the screens)
+// The layout editor screen, split into LayoutEditorScreen.cpp (canvas) and LayoutEditorMenus.cpp (panels).
 #pragma once
 
 #include <chrono>
@@ -123,7 +120,7 @@ public:
     // lives as long as the editor, for what comes back after the frame (the file dialog's answer)
     std::shared_ptr<bool> Alive = std::make_shared<bool>(true);
 
-    // the canvas: where the edited window's pixels are in the main window's ImGui units, and whether that's a small copy of the second window
+    // the canvas: where the edited window's pixels are in the main window's ImGui units, and whether it is a copy of the second window
     ImVec2 Origin {0, 0};
     float UnitsPerPx = 1;
     bool MiniMap = false;

@@ -136,11 +136,7 @@ class ConnectedControllerManager : InputManager.InputDeviceListener {
         return isEnabled && !device.isVirtual && (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))
     }
 
-    /**
-     * Check if the connected [controllers], in conjunction, have bindings for the system buttons (A B X Y, D-Pad, Start, Select, L, R) as set by the
-     * [controllerConfiguration]. Checking controllers as a whole group is beneficial due to split controllers (like JoyCons) which are always likely to be used as a pair and,
-     * as such, an individual controller would never have all the required bindings.
-     */
+    /** Checks that the [controllers] together bind the system buttons, since split controllers like JoyCons work only as a pair. */
     private fun areSystemButtonsHandledByConnectedControllers(controllers: List<InputDevice>, controllerConfiguration: ControllerConfiguration): Boolean {
         return Input.SYSTEM_BUTTONS.all {
             val controllerSupportsAssignment = controllerConfiguration.getInputAssignments(it)?.any { assignment ->

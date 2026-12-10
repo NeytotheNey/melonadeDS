@@ -116,8 +116,7 @@ class GlContext(sharedEglContext: Long? = null) {
         return eglConfig[0]!!
     }
 
-    // Because we need to use a shared EGL context, and we can't build an EGLContext instance from a native context instance, we need to perform context manipulation
-    // operations on the native side instead of using the Java wrappers
+    // Context work is native because an EGLContext cannot be built from a native context instance
 
     private external fun createContext(display: Long, config: Long, sharedGlContext: Long): Long
     private external fun makeCurrent(display: Long, surface: Long, context: Long): Boolean

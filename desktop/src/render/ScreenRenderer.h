@@ -1,8 +1,4 @@
-// Port of the screen drawing in the app's DSRenderer.kt, one per window as the app has one per surface: the background (the layout's, an
-// SVG rasterized for the surface or an image), the screen quads where the layout puts them (getScreensDrawing, with each screen's opacity
-// and the one on top drawn last), the screen filter (VideoFilterPipeline, rebuilt when the filter, deband or the DS screen colors change), the
-// screen shadows, GPU::Comp1x's 1x shader, deband in the screen shader where it's cheaper (DebandFold.kt), each screen's Lua drawings after it
-// (unfiltered, premultiplied) and the output cap's need. UI thread only, with its GL context current
+// Port of DSRenderer.kt's screen drawing, one per window; UI thread only, GL context current.
 #pragma once
 
 #include <array>
@@ -40,16 +36,13 @@ struct ScreenPlace
     bool operator==(const ScreenPlace&) const = default;
 };
 
-// what DSRenderer.updateScreenAreas gets: where the DS top and bottom screens go (the layout's rects, already traded when the screens are
-// swapped; none for a screen the layout doesn't show), whether the layout is a wide one and whether the screens are swapped
+// What DSRenderer.updateScreenAreas gets: screen rects, whether the layout is wide, whether swapped.
 struct SurfaceScreens
 {
     std::optional<ScreenPlace> Top, Bottom;
     bool IsWideLayout = false;
     bool AreScreensSwapped = false;
-    // the desktop's own placements (its four built-in layouts, and a detached window's fit): PlacedTop and PlacedBottom are where the screens
-    // are drawn, on fractional pixels and already shaped for the frame as shown (WideMelon's width), and the top screen shows its whole half,
-    // the WideMelon camera's margin rows too, but the sun's guard band (Top and Bottom say which are shown)
+    // Desktop placements: drawn on fractional pixels, shaped for the shown frame; top shows its whole half minus the guard.
     bool AsPlaced = false;
     Rect PlacedTop, PlacedBottom;
     // the background drawn while there's no frame too (the layout editor with no game running)
@@ -69,14 +62,11 @@ struct SurfaceBackground
 
 class Shader;
 
-// where a layout's [screens] (not AsPlaced) are drawn for a frame [frameTopWidth] DS pixels wide with [frameMargin] rows above and below its
-// top screen, [frameGuard] of each of them the sun's guard band that isn't shown, on a surface [surfaceWidth] wide, with the WideMelon
-// camera's [wideWindow] (getScreensDrawing)
+// Where a layout's [screens] are drawn for the frame size, margin, guard and camera window.
 ScreensDrawing DrawingFor(const SurfaceScreens& screens, int frameTopWidth, int frameMargin, const MelonDSAndroid::FrameGuard& frameGuard,
     float surfaceWidth, const WideWindow* wideWindow = nullptr);
 
-// where the screens end up, in the surface's pixels (W 0 for one not drawn): the top screen's picture, and the bottom screen's middle 256
-// columns (where touches go); the places as they are for AsPlaced, but a camera window's picture inside the top screen's
+// Where the screens end up in surface pixels: the top picture and the bottom's middle 256 columns.
 struct ScreenRects
 {
     Rect Top, Bottom;
@@ -86,8 +76,7 @@ ScreenRects RectsFor(const SurfaceScreens& screens, int frameTopWidth, int frame
 // a desktop placement's [rect] on whole pixels (its edges rounded), for GetWindowedScreenDrawing
 IntRect RoundedRect(const Rect& rect);
 
-// RuntimeRendererConfiguration.kt without the internal resolution: the video filter (video_filtering), deband (video_deband), the DS screen
-// colors (video_ds_screen_colors, Pokefan531's color profile) and the screen shadow (video_screen_shadow)
+// RuntimeRendererConfiguration.kt without internal resolution: filter, deband, DS colors, screen shadow.
 struct RendererConfig
 {
     VideoFiltering Filtering = VideoFiltering::None;
@@ -98,8 +87,7 @@ struct RendererConfig
     bool operator==(const RendererConfig&) const = default;
 };
 
-// DebandFold.kt's shouldFoldDeband: deband inside the screen shader, once per drawn pixel, when the switch is on, the filter takes it, no
-// Lua tilt-shift, bloom or vignette runs and the screens draw fewer pixels than the frame has texels
+// DebandFold.kt's shouldFoldDeband: deband in the screen shader when the filter and effects allow it.
 bool ShouldFoldDeband(bool isSwitchOn, bool canFilterFold, bool isLuaEffectActive, long long drawnPixels, long long frameTexels);
 
 class ScreenRenderer
@@ -122,16 +110,12 @@ public:
     // the backgrounds to read from, and the one to show (loaded on the next frame that needs it, as DSRenderer.setBackground)
     void SetBackgroundStore(Backgrounds* store) { Store = store; }
     void SetBackground(const SurfaceBackground& background);
-    // runs the filter's pre-passes (the Lua effects among them, on the frame's top screen half before it's placed), clears the bound
-    // framebuffer (the window, at its viewport) and draws the background and the screens; the caller sets up the state the core left behind
-    // first. A background is decoded on a worker and shows once it's ready (the one before it, placed for the new size, until then);
-    // [waitForBackground] waits for it instead, so a window shot always has it
+    // Runs pre-passes, clears the framebuffer, draws background and screens; [waitForBackground] blocks for window shots.
     void DrawFrame(const FrameView& frame, const std::optional<TiltShift>& tiltShift, const std::optional<Bloom>& bloom,
         const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade, const std::optional<Sun>& sun,
         bool waitForBackground = false);
 
-    // GPU::Comp1x: whether a frame with a screen at 1x can be drawn as it is (the no-filter shader without deband or a Lua tilt-shift, bloom
-    // or vignette)
+    // Whether a frame with a screen at 1x can use the no-filter shader (no deband or Lua blur effects).
     bool CanDrawHalvesAt1x(bool isLuaEffectOn) const;
     // GPU::OutputCap: how many times their native size the screens are shown at, at most (0 before any were placed)
     int OutputScaleNeed() const { return ScreensOutputScaleNeed; }
@@ -177,8 +161,7 @@ private:
     GLuint ShadowsVbo = 0, ShadowsVao = 0;
     int ScreenIndices = 0;
     int ShadowIndices = 0;
-    // the DS screen (bit 0 the top one, bit 1 the bottom one, as FrameView::OverlayScreens) of each screen quad in draw order; ScreenIndices
-    // vertices of screens are followed by their Lua drawings' quads in the same order
+    // The DS screen bit mask of each quad in draw order, followed by the Lua drawing quads.
     std::array<int, 2> ScreenQuadScreens {};
     int ScreenQuadCount = 0;
     // the screen quads: both screens and their Lua drawings (DSRenderer's MAX_SCREEN_VERTEX_FLOATS), and the shadows' 8 cells a screen
@@ -202,8 +185,7 @@ private:
     std::optional<Rect> ShadowTopRect, ShadowBottomRect;
     SurfaceScreens Screens;
     float Width = 0, Height = 0;
-    // AreScreensSwapped as it was when the quads were built, given to the filters so they keep the same screen's sides (the desktop's own
-    // placements keep the top screen the wide one)
+    // AreScreensSwapped when the quads were built, so filters keep the same screen's sides.
     bool IsBottomScreenWideInQuads = false;
 
     // the background: what's asked, what the texture holds (and for what surface size and mode), and whether loading it failed for that
@@ -216,8 +198,7 @@ private:
     int LoadedForWidth = 0, LoadedForHeight = 0;
     int BackgroundWidth = 0, BackgroundHeight = 0;
     GLuint BackgroundTexture = 0, BackgroundVbo = 0, BackgroundVao = 0;
-    // a background being decoded on a worker thread of its own (StartBackgroundDecode): what it's for, and the job it hands its result back
-    // through. Dropping it (the background changed, the GL objects or the renderer go) sets the job's Cancel and never waits; UI thread
+    // A background decode on a worker; dropping it sets Cancel and never waits; UI thread.
     struct BackgroundLoad
     {
         SurfaceBackground For;

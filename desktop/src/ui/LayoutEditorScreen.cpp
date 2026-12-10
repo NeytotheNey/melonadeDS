@@ -1,9 +1,4 @@
-// The layout editor's canvas, as the app's LayoutEditorView: the screens where the layout puts them (the game's frame drawn there by the
-// renderer through the host's preview; with no game the app's blue and red stand-ins), the selected one's resize handles, the snap grid, and
-// the input. Mouse: a click selects (and nothing deselects), a drag moves, a corner handle resizes with the opposite corner fixed, the wheel
-// resizes. Controller: L / R pick a screen, the D-pad moves it a pixel, the left stick 16 at a time (to the next snap line with snapping on),
-// the triggers make it smaller or bigger, A opens its panel, X undoes, Start opens the menu, B goes back. Keyboard: Tab, the arrows (Shift:
-// 16 pixels), - and + (Shift: one pixel), Enter, Ctrl+Z, M, Esc. A second window being edited is shown as a small copy in the main window
+// Layout editor canvas, as the app's LayoutEditorView; controls are listed in desktop/README.md.
 #include "LayoutEditor.h"
 
 #include <algorithm>

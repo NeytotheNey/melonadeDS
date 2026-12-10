@@ -3,8 +3,7 @@
 #include "MelonDSAndroidConfiguration.h"
 #include "renderer/Renderer.h"
 
-// VideoRenderer.SPORKGL's value (VideoRenderer.kt): the compute renderer with ComputeRenderSettings.sporkGL, so every Renderer::Compute path
-// keeps working for it
+// VideoRenderer.SPORKGL's value: the compute renderer with sporkGL set, so Compute paths keep working.
 static constexpr jint VIDEO_RENDERER_SPORKGL = 3;
 
 // Reads a Java string as UTF-16, so no conversion can fail, and returns how many code units it put in `text`

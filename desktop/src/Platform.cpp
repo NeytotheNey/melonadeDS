@@ -1,5 +1,4 @@
-// The core's Platform layer for tools/jitverify, with PlatformBase.cpp: saves are written to disk here, and the rest (multiplayer,
-// Wi-Fi, camera, mic, AAC) is stubbed out
+// Platform layer for tools/jitverify: saves go to disk, the rest is stubbed.
 #include <stdio.h>
 #include <string.h>
 #include <string>

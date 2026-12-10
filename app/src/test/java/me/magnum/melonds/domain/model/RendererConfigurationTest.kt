@@ -78,7 +78,7 @@ class RendererConfigurationTest {
         assertEquals(1, configuration(VideoRenderer.SOFTWARE, 16).resolutionScaling)
     }
 
-    // Each renderer option has a value, and each value is a VideoRenderer as the repository reads it (valueOf, which throws on an unknown one)
+    // Each renderer option value must be a VideoRenderer name, as the repository reads it with valueOf
     @Test
     fun rendererOptionsAndValuesMatch() {
         val values = items(File(moduleDir, "src/main/res/values/arrays.xml").readText(), "video_renderer_values")

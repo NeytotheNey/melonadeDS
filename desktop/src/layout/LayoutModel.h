@@ -1,8 +1,4 @@
-// The app's layouts (domain/model/layout and impl/dtos/layout): what a layout is, and its layouts.json format, which is the app's
-// InternalLayoutsRepository file (SettingsBackupFormat.LAYOUTS_FILE, a JSON list of LayoutConfigurationDto), so a file copied from the
-// phone loads here and one written here loads on the phone. Everything is kept as the file has it, the on-screen buttons the desktop never
-// draws included, and so are fields this build doesn't know: each object keeps them in Extra and they're written back. The one addition is
-// a layout's "detached" pair, the one-screen layouts of the detached windows, which the app's Gson parsing skips as an unknown field
+// layouts.json is the app's format, so files move between phone and PC; unknown fields are kept in Extra.
 #pragma once
 
 #include <optional>
@@ -32,8 +28,7 @@ const char* BackgroundModeName(BackgroundMode mode);
 // one of those in any case, or with dashes (fit-center); nothing for one it doesn't know
 std::optional<BackgroundMode> ParseBackgroundMode(const std::string& name);
 
-// PositionedLayoutComponent: a screen or an on-screen control and its rect. [Component] is the app's LayoutComponent name (TOP_SCREEN,
-// BOTTOM_SCREEN, DPAD, BUTTON_L, ...), kept as it is when this build doesn't know it
+// A screen or control and its rect; [Component] is the app's name, kept if unknown.
 struct LayoutComponent
 {
     IntRect Rect;
@@ -62,8 +57,7 @@ struct ScreenLayout
     const LayoutComponent* Find(const char* name) const;
 };
 
-// UILayout: the main display's layout, the second display's (the phone's external display or second screen) and the variant's widescreen
-// ratio (WidescreenAspect.key, "16:9"; none for a normal 4:3 top screen)
+// UILayout: main and second display layouts plus the variant's widescreen ratio key.
 struct UILayout
 {
     ScreenLayout Main, Secondary;
@@ -116,8 +110,7 @@ struct LayoutEntry
     picojson::object Extra;
 };
 
-// the desktop's own: each detached window's one-screen layouts, by the DS screen the window shows (the layout goes with the screen when
-// they're swapped), with variants for window sizes as the together layouts have. Each entry's Main has the window's one screen
+// Desktop-only: each detached window's one-screen layouts, keyed by the DS screen it shows.
 struct DetachedLayouts
 {
     std::vector<LayoutEntry> Top, Bottom;
@@ -147,13 +140,9 @@ struct LayoutConfiguration
 // WidescreenAspect: whether [key] is one this build knows ("16:10", "16:9", "20:9", "21:9")
 bool IsKnownWideAspect(const std::string& key);
 
-// layouts.json's text into [out], as the app's LayoutConfigurationDto.toModel reads it (a top-level wideAspect, from before wide variants,
-// goes to each variant that has screens placed and no ratio of its own). False with [error] when it isn't a list of layouts (then [out] is
-// empty), or when a layout misses what the app requires: that one is in [out] as Unreadable. Sizes are capped (rule 2 of the coding
-// standards)
+// Parses layouts.json as LayoutConfigurationDto.toModel does; false with [error] if not a list.
 bool ParseLayouts(const std::string& json, std::vector<LayoutConfiguration>& out, std::string& error);
-// the layouts as layouts.json, the app's fields (without the old top-level wideAspect, as the app writes it) and the unknown ones, keys
-// sorted as the app's settings backup has them
+// Writes layouts as layouts.json with the app's fields, unknown ones and sorted keys.
 std::string WriteLayouts(const std::vector<LayoutConfiguration>& layouts);
 
 }

@@ -87,8 +87,7 @@ Adaptive3DController::Stats Adaptive3DController::takeStats()
 
 bool Adaptive3DController::isOverBudget(int64_t workNs, int64_t budgetNs) const
 {
-    // A skipped scene makes the frame after a drawn one short, so above divisor 1 a long frame only counts when its pair is over budget too;
-    // the frame itself must be over as well, so one spike counts once and not in both its pairs
+    // A skipped scene shortens the next frame, so above divisor 1 a long frame counts only if its pair is over budget too.
     if (divisor == 1)
         return workNs > budgetNs;
     return workNs > budgetNs && workNs + lastWorkNs > 2 * budgetNs;

@@ -1,9 +1,6 @@
 package me.magnum.melonds.impl
 
-/**
- * Rules for which files in a linked folder are scripts, and for the modules (`require`) and PNG images (`melon.image.load`) it offers them,
- * kept free of Android so they can be unit tested.
- */
+/** Rules for which files in a linked folder are scripts, modules and PNG images, free of Android for unit tests. */
 object LuaScriptFolderContent {
 
     const val MAX_DEPTH = 4
@@ -38,28 +35,18 @@ object LuaScriptFolderContent {
     private const val INIT_MODULE = "init"
     private val NAME_PART = Regex("[A-Za-z0-9_-]+")
 
-    /**
-     * How scripts, modules and images are ordered by name: case-insensitive, then by exact name for ties
-     */
+    /** Order by name: case-insensitive, then by exact name for ties. */
     val NAME_ORDER: Comparator<String> = compareBy(String.CASE_INSENSITIVE_ORDER) { name: String -> name }.thenBy { it }
 
-    /**
-     * An entry of a folder listing, with whatever [handle] the lister needs to list or read it later
-     */
+    /** An entry of a folder listing, with the [handle] the lister needs to list or read it later. */
     class Child<T>(val name: String, val isFolder: Boolean, val size: Long?, val handle: T)
 
-    /**
-     * A script, module or image found by [walk], with its [path] relative to the linked folder and `/` between parts
-     */
+    /** A script, module or image found by [walk], with its [path] relative to the linked folder. */
     class FoundFile<T>(val path: String, val size: Long?, val handle: T)
 
     class Module<T>(val name: String, val file: FoundFile<T>)
 
-    /**
-     * What [walk] found, each list in path order: the modules and images, the top-level `.lua` files (always scripts), and every `.lua` file in
-     * the subfolders it listed (scripts only if their first line says so, see [listScripts]). [gaveUp] is set when a cap stopped it early and
-     * [skippedFolder] when a subfolder couldn't be listed.
-     */
+    /** What [walk] found, each list in path order; [gaveUp] means a cap stopped it, [skippedFolder] an unreadable subfolder. */
     class WalkResult<T>(
         val modules: List<Module<T>>,
         val images: List<FoundFile<T>>,
@@ -69,26 +56,19 @@ object LuaScriptFolderContent {
         val skippedFolder: Boolean,
     )
 
-    /**
-     * The scripts a listing found, in path order, with [isComplete] false when some could be missing (see [listScripts])
-     */
+    /** The scripts a listing found, in path order; [isComplete] is false when some could be missing. */
     class ScriptListing<T>(val scripts: List<FoundFile<T>>, val isComplete: Boolean)
 
     fun isNamePartAllowed(part: String): Boolean {
         return NAME_PART.matches(part)
     }
 
-    /**
-     * Whether [fileName] is a script or module file
-     */
+    /** Whether [fileName] is a script or module file. */
     fun isLuaScriptName(fileName: String): Boolean {
         return fileName.endsWith(LUA_EXTENSION, ignoreCase = true)
     }
 
-    /**
-     * The module name `require` uses for [path] (`lib/util.lua` is `lib.util`, `lib/init.lua` is `lib`), or null for a top-level script or a
-     * path part outside `[A-Za-z0-9_-]`
-     */
+    /** The module name `require` uses for [path] (`lib/util.lua` is `lib.util`), or null for a top-level script or bad part. */
     fun getModuleName(path: String): String? {
         val parts = path.split('/')
         if (parts.size < 2) {
@@ -102,9 +82,7 @@ object LuaScriptFolderContent {
         return if (baseName == INIT_MODULE) folders.joinToString(".") else (folders + baseName).joinToString(".")
     }
 
-    /**
-     * Whether the file at [path] is an image scripts can load
-     */
+    /** Whether the file at [path] is an image scripts can load. */
     fun isImagePath(path: String): Boolean {
         val parts = path.split('/')
         val baseName = removeExtension(parts.last(), PNG_EXTENSION) ?: return false
@@ -118,11 +96,7 @@ object LuaScriptFolderContent {
         return fileName.dropLast(extension.length)
     }
 
-    /**
-     * Walks breadth first from [root], at most [MAX_DEPTH] deep and [MAX_FOLDERS] folders; a folder [listChildren] can't read is skipped, an
-     * unreadable root returns null. A subfolder `.lua` file in [scriptPaths] (the known scripts) isn't a module and doesn't count toward
-     * [MAX_FOUND_FILES].
-     */
+    /** Walks breadth first from [root] within [MAX_DEPTH] and [MAX_FOLDERS]; skips unreadable folders, null for an unreadable root. */
     fun <T> walk(root: T, listChildren: (T) -> List<Child<T>>?, scriptPaths: Set<String> = emptySet()): WalkResult<T>? {
         val rootChildren = listChildren(root) ?: return null
 
@@ -205,12 +179,7 @@ object LuaScriptFolderContent {
         )
     }
 
-    /**
-     * The folder's scripts, or null when the root can't be listed: every top-level `.lua` file, and each subfolder one whose first line is a
-     * description (see [LuaScriptHeaderParser.startsWithDescription]), read with [readStart] (null when the file can't be read). At most
-     * [MAX_SUBFOLDER_SCRIPT_CANDIDATES] subfolder files are read, in path order. The listing is incomplete when the walk gave up or skipped a
-     * folder, there were more subfolder files than that, or one of them couldn't be read.
-     */
+    /** The folder's scripts, or null if the root can't be listed; the listing is incomplete when a cap or a read failure hit. */
     fun <T> listScripts(root: T, listChildren: (T) -> List<Child<T>>?, readStart: (FoundFile<T>) -> ByteArray?): ScriptListing<T>? {
         val walk = walk(root, listChildren) ?: return null
 
@@ -228,26 +197,20 @@ object LuaScriptFolderContent {
         return ScriptListing(scripts.sortedWith(compareBy(NAME_ORDER) { it.path }), isComplete)
     }
 
-    /**
-     * One file per module name: `x.lua` wins over `x/init.lua` like in Lua's own search order, otherwise the first in path order wins
-     */
+    /** One file per module name: `x.lua` wins over `x/init.lua` as in Lua's search order, else the first path wins. */
     private fun <T> pickModules(modules: List<Module<T>>): List<Module<T>> {
         val order = compareBy<Module<T>> { removeExtension(it.file.path.substringAfterLast('/'), LUA_EXTENSION) == INIT_MODULE }
             .thenBy(NAME_ORDER) { it.file.path }
         return modules.sortedWith(order).distinctBy { it.name }
     }
 
-    /**
-     * Takes modules in path order until a cap is hit; after the first one that doesn't fit, every later one is left out
-     */
+    /** Takes modules in path order until a cap is hit; after the first that doesn't fit, later ones are left out. */
     class ModuleBudget {
         private var consideredCount = 0
         private var bytesLeft = MAX_MODULES_SIZE
         private var isFull = false
 
-        /**
-         * Why the next module is left out before reading it (given its [listedSize] from the folder listing, if known), or null to read it
-         */
+        /** Why the next module is left out before reading it, or null to read it. */
         fun checkBeforeRead(listedSize: Long?): String? {
             if (consideredCount >= MAX_MODULE_COUNT) {
                 return REASON_TOO_MANY_MODULES
@@ -260,14 +223,10 @@ object LuaScriptFolderContent {
             }
         }
 
-        /**
-         * The most bytes to read of a module: one past what could still be taken, so a module that doesn't fit is never read whole
-         */
+        /** The most bytes to read of a module: one past what could still be taken, so an oversize module isn't read whole. */
         val readLimit: Int get() = minOf(MAX_MODULE_SIZE, bytesLeft) + 1
 
-        /**
-         * Takes a module of [size] bytes (read with [readLimit]), returning null if it fits or why it doesn't
-         */
+        /** Takes a module of [size] bytes, returning null if it fits or why it doesn't. */
         fun take(size: Int): String? {
             if (size <= MAX_MODULE_SIZE && size <= bytesLeft) {
                 bytesLeft -= size
@@ -279,9 +238,7 @@ object LuaScriptFolderContent {
         }
     }
 
-    /**
-     * Takes images in path order until a cap is hit, like [ModuleBudget], with [checkBeforeDecode] before the size is read and [take] after
-     */
+    /** Takes images in path order until a cap is hit, like [ModuleBudget]. */
     class ImageBudget {
         private var consideredCount = 0
         private var pixelsLeft = MAX_IMAGE_PIXELS
@@ -295,9 +252,7 @@ object LuaScriptFolderContent {
             return if (isFull) REASON_IMAGES_TOO_LARGE else null
         }
 
-        /**
-         * Takes an image of [width] x [height] pixels, returning null if it fits or why it doesn't
-         */
+        /** Takes an image of [width] x [height] pixels, returning null if it fits or why it doesn't. */
         fun take(width: Int, height: Int): String? {
             if (width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE) {
                 return REASON_IMAGE_TOO_LARGE

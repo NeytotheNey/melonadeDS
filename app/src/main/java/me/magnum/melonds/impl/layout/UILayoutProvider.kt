@@ -44,9 +44,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         }
     }
 
-    /**
-     * The layout picked for the current variant, with the configuration it was picked from, so the two always match
-     */
+    /** The layout picked for the current variant with the configuration it was picked from, so the two match. */
     val currentLayoutWithConfiguration = combine(_currentLayoutConfiguration, currentLayoutVariant) { layoutConfiguration, variant ->
         if (layoutConfiguration == null || variant == null) {
             null
@@ -93,9 +91,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         return defaultLayoutProvider.buildDefaultLayout(variant)
     }
 
-    /**
-     * Populates the given [layout] with default components if they were not placed by the user.
-     */
+    /** Populates [layout] with default components if the user placed none. */
     private fun populateLayoutIfRequired(layout: UILayout, variant: UILayoutVariant): UILayout {
         val mainScreenRequiresDefaultLayout = layout.mainScreenLayout.components == null
         val secondaryScreenRequiresDefaultLayout = layout.secondaryScreenLayout.components == null && variant.displays.secondaryScreenDisplay != null
@@ -119,9 +115,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         }
     }
 
-    /**
-     * Attempts to find a layout variant compatible with the given [variant]. If an exact match isn't available, this method falls back to any variant that shares the same orientation, ignoring size differences.
-     */
+    /** Finds a layout variant compatible with [variant], falling back to any variant if no exact match. */
     private fun findSimilarLayoutVariant(
         layoutConfiguration: LayoutConfiguration,
         variant: UILayoutVariant,
@@ -166,8 +160,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
                 return equivalentMatch
             }
 
-            // Find a layout without a secondary display but with a comparable main screen configuration. Reuse the main screen config, but adjust screen components to match
-            // the default layout
+            // Find a layout without a secondary display but with a comparable main screen; reuse its main screen config.
             val noSecondaryDisplayVariant = variant.copy(displays = variant.displays.copy(secondaryScreenDisplay = null))
             val noSecondaryDisplayMatch = layoutConfiguration.layoutVariants[noSecondaryDisplayVariant]
             if (noSecondaryDisplayMatch != null) {

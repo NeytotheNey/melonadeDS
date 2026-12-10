@@ -34,6 +34,8 @@ Notes for working on melonadeDS. The user-facing overview is the [README](../REA
 - [debug-switches.md](debug-switches.md): what the `debug.melonade.*` switches do and how to set them without adb.
 - [coding-standards.md](coding-standards.md): the rules coding and review agents work to, and how reviewers weigh a rule break.
 - [code-notes.md](code-notes.md): non-obvious facts about the code, and known issues left alone.
+- [comment-triage.tsv](comment-triage.tsv): every comment block of two or more lines that breaks rule 11, with a category, an action and a proposed one-line replacement. Line numbers are from app commit 04a637df and core commit 70ce3750.
+- [plan-comment-trim.md](plan-comment-trim.md): applying that list. In progress.
 - [ideas.md](ideas.md): loose feature ideas, not planned.
 - [frame-interpolation.md](frame-interpolation.md): smoothing 30 FPS games. The halfway-camera approach is merged as the "Frame interpolation (Experimental)" setting (was "Smooth 30 FPS games") on OpenGL and Compute.
 - [compute-on-mali.md](compute-on-mali.md): the Compute renderer on Mali. Fixed (a driver bug with atomics on `uvec4` arrays) and offered on every GLES 3.2 GPU since 11-13.

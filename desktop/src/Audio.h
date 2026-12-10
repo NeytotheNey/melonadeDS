@@ -1,19 +1,3 @@
-// The game's sound through an SDL audio callback, ported from the app's Oboe output (OboeCallback.cpp and MelonDSAudio.cpp): the callback
-// steers the buffered sound towards a target fill by nudging the SPU's resampling ratio (the app's AudioDriftController, RetroArch-style
-// dynamic rate control), so the sound neither runs dry nor piles up whatever the sound card's clock and the emulator's pacing do. It
-// primes before it plays (one clean gap rather than a run of tiny ones), fades in and out of gaps, and trims what fast forward left.
-//
-// Where it differs from the app, and why:
-// - The emulator thread moves each frame's sound out of the SPU's ring (2048 frames) into a ring of its own here (8192 frames), which the
-//   callback reads. A PC runs a frame in a few milliseconds and its frames come in bunches when one is slow (the timer limiter catches up),
-//   so the sound arrives ~1500 frames at a time at worst, which the SPU's ring can't hold with a callback's worth on top.
-// - The targets are larger to match (low 1500 frames, medium 2000, high 2800 at 48 kHz: 31 to 58 ms), and the drift control counts the
-//   ring as starving below a quarter of the target rather than half, since the fill's sawtooth is deeper.
-// - Every latency primes (the app's plain mode is for Bluetooth-sized bursts, which a PC's callbacks never are).
-// As in the app, the emulator runs 60 frames a second (paced to the display or on the timer), a little faster than the DS's 59.83 Hz, so the
-// base ratio is 60 / 59.83. Fast forward is the app's: sped up (and pitched up) at its speed, or silent when it's muted (the default) or unlimited.
-//
-// UI thread, apart from the emulator thread's hooks (BeforeFrame / AfterFrame) and the callback
 #pragma once
 
 #include <SDL.h>
@@ -72,8 +56,7 @@ public:
     static constexpr int FADE_FRAMES = 72;
 
     ~AudioOutput();
-    // the device opened (or closed, when sound is off or the volume is 0) for [config]; a running stream is reopened only when its latency
-    // changes
+    // Opens or closes the device for [config]; a running stream reopens only when latency changes.
     void Apply(const Config& config);
     // the device and the --audio-wav file closed
     void Close();

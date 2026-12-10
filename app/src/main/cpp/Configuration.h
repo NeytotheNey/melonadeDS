@@ -71,8 +71,7 @@ struct SdCardSettings
 constexpr size_t FIRMWARE_NICKNAME_LENGTH = 10;
 constexpr size_t FIRMWARE_MESSAGE_LENGTH = 26;
 
-// How many of the first `length` UTF-16 code units of `text` to keep within `maxLength`: a high surrogate left last is dropped, so the
-// cut never splits a surrogate pair
+// Drops a trailing high surrogate so the cut never splits a surrogate pair.
 inline size_t firmwareTextCutLength(const char16_t* text, size_t length, size_t maxLength) noexcept
 {
     size_t cut = std::min(length, maxLength);
@@ -110,12 +109,11 @@ typedef struct
     // The app's cache dir, for files Android may delete (the compute program cache)
     std::string cacheDir;
     float fastForwardSpeedMultiplier;
-    // The "Adaptive 3D (Experimental)" setting: 0 off, 1 auto, 2 or 3 a forced divisor (MelonInstance::updateAdaptive3D);
-    // debug.melonade.adaptive3d overrides it
+    // Adaptive 3D setting: 0 off, 1 auto, 2 or 3 a forced divisor; debug.melonade.adaptive3d overrides it.
     int adaptive3D;
     bool framePacingVsync;
     bool framePacingBuffer;
-    // OpenGL and compute only: in-between 3D scenes in games that run at 30 FPS (GPU3D_HalfCamera.h), applied in MelonInstance::updateRenderer()
+    // OpenGL and compute only: in-between 3D scenes in games that run at 30 FPS.
     bool framePacingSmooth30Fps;
     bool showBootScreen;
     bool useJit;
@@ -133,23 +131,19 @@ typedef struct
     bool hiresCapture;
     // OpenGL and compute, at internal resolution 2x and up: the compositor smooths 2D edges (GPU::Filter2D)
     bool filter2d;
-    // OpenGL and compute, at internal resolution 2x to 6x: rotated and scaled 2D layers drawn at that resolution, the GPU 2D shadow in mode 1
-    // (GPU::SetShadow2D, GPU_Shadow2D.h), applied in MelonInstance::updateRenderer()
+    // OpenGL and compute at 2x to 6x: sharper rotated 2D layers via the GPU 2D shadow in mode 1.
     bool sharperRotated2d;
-    // Every renderer: Z-buffered 3D depth at full precision instead of the DS's 0x200 steps (GPU::PreciseDepth, latched at the next polygon RAM
-    // swap), applied in MelonInstance::updateRenderer()
+    // Every renderer: full-precision Z-buffered 3D depth, latched at the next polygon RAM swap.
     bool preciseDepth;
-    // OpenGL and compute: draw the games' edge marking (GPU::GLEdgeMark 1, or 0 when off). Software always draws it
+    // OpenGL and compute: draw the games' edge marking; software always draws it.
     bool edgeMarking;
-    // OpenGL only: the floor seams fix, the "Fix floor seams" setting (GPU::GLSeams 3, or 0 when off or on another renderer), applied in
-    // MelonInstance::updateRenderer()
+    // OpenGL only: the "Fix floor seams" setting, 0 on other renderers.
     bool glSeams;
     // Puts the Lua scripts' drawings into savestate and rewind pictures
     bool luaDrawingsInScreenshots;
-    // WideMelon: width of the top screen's 3D view (even, 256..768; anything else, 0 when it's off, means 256), on the OpenGL and compute renderers
-    // only
+    // WideMelon top screen 3D width (even, 256..768, else 256), OpenGL and compute only.
     int wideViewWidth;
-    // WideMelon camera, stage 2: 3D rows rendered above and below the top screen's 192 (0..128, 0 when the camera is off), with wideViewWidth
+    // WideMelon camera: 3D rows rendered above and below the top screen's 192 (0..128, 0 when the camera is off).
     int wideViewMargin;
     SdCardSettings dsiSdCardSettings;
     SdCardSettings dldiSdCardSettings;

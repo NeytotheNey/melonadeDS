@@ -1,7 +1,4 @@
-// Downloaded art (MetadataSync.h) read with stb_image (third_party/stb) and, for WebP, which stb_image can't read, with Windows' own WIC
-// decoder when this Windows has one (Windows 11, and Windows 10 with the WebP Image Extensions): whether some bytes are an image at all,
-// before they're saved, and an image file decoded and shrunk for the menus' tiles. Images over kMaxArtSide pixels a side or kMaxArtPixels
-// in all don't count as images, so a hostile file can't make the decoder allocate gigabytes. Any thread
+// Decodes downloaded art (stb_image, or WIC for WebP) and rejects images over the size caps.
 #pragma once
 
 #include <cstdint>
@@ -30,8 +27,7 @@ struct ArtPixels
     int Width = 0, Height = 0;
 };
 
-// [file] decoded, then shrunk (an area average) so neither side is over [maxSide], keeping its shape. A DS title screen of both screens
-// stacked (256 x 384, as libretro's are) gives only its top screen when [topScreenOnly]. False when it can't be read or is over the caps
+// Decodes [file] and shrinks it to fit [maxSide]; [topScreenOnly] crops a stacked title screen to the top half.
 bool LoadArt(const std::filesystem::path& file, int maxSide, bool topScreenOnly, ArtPixels& out);
 
 }

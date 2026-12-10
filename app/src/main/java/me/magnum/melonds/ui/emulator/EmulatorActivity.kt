@@ -245,9 +245,7 @@ class EmulatorActivity : AppCompatActivity() {
         var fastForwardEnabled = false
             private set
         private var fastForwardHoldActive = false
-        /**
-         * Whether fast-forward is running, through the toggle or while the hold input is pressed; only the toggle shows on the on-screen button.
-         */
+        /** Whether fast-forward runs, by toggle or hold input; only the toggle shows on the on-screen button. */
         val isFastForwardActive: Boolean
             get() = fastForwardEnabled || fastForwardHoldActive
         var microphoneEnabled = true
@@ -280,26 +278,20 @@ class EmulatorActivity : AppCompatActivity() {
             setFastForwardHoldActive(false)
         }
 
-        /**
-         * Sets the fast-forward toggle, for Lua scripts (and for putting it back once they stop).
-         */
+        /** Sets the fast-forward toggle, for Lua scripts and for restoring it when they stop. */
         fun setFastForwardFromScript(enabled: Boolean) {
             if (fastForwardEnabled != enabled) {
                 setFastForwardEnabled(enabled)
             }
         }
 
-        /**
-         * Turns fast-forward off when a session starts, re-applying any request this session's scripts already made.
-         */
+        /** Turns fast-forward off when a session starts, re-applying requests this session's scripts already made. */
         fun resetFastForward() {
             fastForwardHoldActive = false
             setFastForwardEnabled(viewModel.luaUiOverrides.getScriptValue(LuaUiSetting.FAST_FORWARD) ?: false)
         }
 
-        /**
-         * Stops a held fast-forward when key events stop reaching the input handler, since the key release might never arrive.
-         */
+        /** Stops a held fast-forward when key events stop reaching the input handler, since the release may never arrive. */
         fun releaseFastForwardHold() {
             setFastForwardHoldActive(false)
         }
@@ -921,7 +913,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun updateDisplays() {
         val currentDisplay = ContextCompat.getDisplayOrDefault(this)
         val secondaryDisplay = secondaryDisplaySelector.getSecondaryDisplay(this)
-        // Mode IDs are per display (e.g. a foldable's inner and cover screens), so the 60 Hz mode has to be picked again whenever the displays change
+        // Mode IDs are per display (e.g. a foldable's inner and cover screens), so the 60 Hz mode must be picked again when displays change
         updateDisplayModeLock(currentDisplay)
 
         val displays = deviceLayoutDisplayMapper.mapDisplaysToLayoutDisplays(currentDisplay, secondaryDisplay)
@@ -1052,9 +1044,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Sets up the window, the surfaces and the FPS counter from the settings.
-     */
+    /** Sets up the window, surfaces and FPS counter from the settings. */
     private fun applyScreenSettings() {
         val settings = viewModel.getScreenSettings()
         window.setSustainedPerformanceMode(settings.isSustainedPerformanceModeEnabled)
@@ -1065,9 +1055,7 @@ class EmulatorActivity : AppCompatActivity() {
         setupFpsCounter(settings.fpsCounterPosition)
     }
 
-    /**
-     * Pins the window to the display's 60 Hz mode while the 60 Hz lock is on and fast-forward is off, since some devices ignore the surface hint.
-     */
+    /** Pins the window to the display's 60 Hz mode while the lock is on and fast-forward is off, as some devices ignore the hint. */
     private fun updateDisplayModeLock(display: Display) {
         val lockActive = displayLock60HzEnabled && !frontendInputHandler.isFastForwardActive
         val preferredModeId = if (lockActive) (display.find60HzMode()?.modeId ?: 0) else 0
@@ -1149,9 +1137,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Changes a setting for Lua scripts if it differs from what the UI shows, without counting as the player's change.
-     */
+    /** Changes a setting for Lua scripts if it differs from the UI, without counting as the player's change. */
     private fun applyLuaUiSetting(setting: LuaUiSetting, value: Boolean) {
         if (getLuaUiSetting(setting) == value) {
             return
@@ -1164,9 +1150,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Puts back the swap and controls values the scripts hold after the activity is recreated.
-     */
+    /** Puts back the swap and controls values the scripts hold after the activity is recreated. */
     private fun reapplyLuaUiSettings() {
         listOf(LuaUiSetting.SWAP_SCREENS, LuaUiSetting.SHOW_CONTROLS).forEach { setting ->
             viewModel.luaUiOverrides.getScriptValue(setting)?.let { applyLuaUiSetting(setting, it) }
@@ -1177,9 +1161,7 @@ class EmulatorActivity : AppCompatActivity() {
         values.forEach { (setting, value) -> applyLuaUiSetting(setting, value) }
     }
 
-    /**
-     * The player swapped the screens (with the button, a controller or the pause menu), so no script holds the swap anymore
-     */
+    /** The player swapped the screens, so no script holds the swap anymore. */
     private fun swapScreensForPlayer() {
         viewModel.luaUiOverrides.onPlayerChanged(LuaUiSetting.SWAP_SCREENS)
         swapScreen()
@@ -1194,9 +1176,7 @@ class EmulatorActivity : AppCompatActivity() {
         updateRendererScreenAreas()
     }
 
-    /**
-     * Gives the layouts' DS top screen to the camera's drags and pinches while the camera is on
-     */
+    /** Gives the layouts' DS top screen to the camera's drags and pinches while the camera is on. */
     private fun updateWideCameraTouch() {
         val camera = wideCameraController.takeIf { it.isEnabled }
         binding.viewLayoutControls.setWideCamera(camera)
@@ -1443,8 +1423,7 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateOrientation(newConfig)
-        // There is an issue in which, after moving the app to a different display, the app reports that it is still running on the previous display. Adding a frame of delay
-        // seems to fix the problem.
+        // After a display move the app still reports the old display; one frame of delay fixes it
         handler.post {
             updateDisplays()
         }
@@ -1452,8 +1431,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        // With the dual-screen layout the menus wait on the lower panel, under the presentation, so a game left with Home on the upper panel
-        // would cover them. onStart() creates the presentation again, as after the app moved to the background
+        // A game left with Home on the upper panel would cover the menus on the lower one; onStart() recreates the presentation
         if (settingsRepository.isDualScreenLayoutEnabled()) {
             presentation?.dismiss()
             presentation = null

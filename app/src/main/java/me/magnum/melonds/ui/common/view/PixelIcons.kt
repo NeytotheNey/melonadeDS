@@ -3,33 +3,25 @@ package me.magnum.melonds.ui.common.view
 import androidx.annotation.DrawableRes
 import me.magnum.melonds.R
 
-/**
- * A hand-drawn pixel bitmap, one string per row with '#' for ink, and an optional smaller [compact] version for small faces.
- */
+/** A hand-drawn pixel bitmap: one string per row, '#' for ink, with an optional [compact] version for small faces. */
 class PixelIcon(private val rows: List<String>, val compact: PixelIcon? = null) {
     val width = rows.first().length
     val height = rows.size
 
     operator fun get(x: Int, y: Int) = rows[y][x] == '#'
 
-    /**
-     * The same bitmap turned a quarter turn clockwise.
-     */
+    /** The same bitmap turned a quarter turn clockwise. */
     fun rotated(): PixelIcon {
         return PixelIcon(List(width) { y -> String(CharArray(height) { x -> rows[height - 1 - x][y] }) }, compact?.rotated())
     }
 
-    /**
-     * The same bitmap flipped left to right.
-     */
+    /** The same bitmap flipped left to right. */
     fun mirrored(): PixelIcon {
         return PixelIcon(rows.map { it.reversed() }, compact?.mirrored())
     }
 }
 
-/**
- * Hand-drawn icons and fonts for pixel buttons on their detail grid, looked up by drawable, with a compact version of at most 9×9 for big icons.
- */
+/** Hand-drawn icons and fonts for pixel buttons, looked up by drawable; big icons get a compact version of at most 9x9. */
 object PixelIcons {
     private fun icon(vararg rows: String, compact: PixelIcon? = null) = PixelIcon(rows.toList(), compact)
 
@@ -312,16 +304,12 @@ object PixelIcons {
         R.drawable.ic_button_microphone_off to MICROPHONE_OFF,
     )
 
-    /**
-     * The pixel version of an icon drawable, or null if it has none and should be rasterized instead.
-     */
+    /** The pixel version of an icon drawable, or null if it should be rasterized instead. */
     fun forDrawable(@DrawableRes drawable: Int): PixelIcon? = BY_DRAWABLE[drawable]
 
     private fun font(vararg glyphs: Pair<Char, List<String>>) = glyphs.associate { (char, rows) -> char to PixelIcon(rows) }
 
-    /**
-     * Big blocky 5×7 letters for the single letter labels.
-     */
+    /** Big blocky 5x7 letters for the single letter labels. */
     val LETTERS = font(
         'A' to listOf(".###.", "##.##", "##.##", "#####", "##.##", "##.##", "##.##"),
         'B' to listOf("####.", "##.##", "##.##", "####.", "##.##", "##.##", "####."),
@@ -331,9 +319,7 @@ object PixelIcons {
         'Y' to listOf("##.##", "##.##", "##.##", ".###.", "..#..", "..#..", "..#.."),
     )
 
-    /**
-     * Compact 3×5 letters for longer labels like START and SELECT.
-     */
+    /** Compact 3x5 letters for longer labels like START and SELECT. */
     val SMALL_LETTERS = font(
         'A' to listOf("###", "#.#", "###", "#.#", "#.#"),
         'C' to listOf("###", "#..", "#..", "#..", "###"),

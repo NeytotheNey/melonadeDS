@@ -1,7 +1,4 @@
-// What scripts ask of the WideMelon camera with melon.wide, ported from the app's LuaWideCameraRequests.kt, taken a part at a time: the zoom
-// and each axis of the pan come from the script that changed its requests most recently among those asking for one, and 1x is held while
-// any script holds it. A script asking for nothing drops its request, and a stopped script's requests go away. One thread only (the one
-// the scripts' requests arrive on)
+// Script requests for the WideMelon camera; the most recent asker wins per axis, and 1x holds while any script holds.
 #pragma once
 
 #include <set>

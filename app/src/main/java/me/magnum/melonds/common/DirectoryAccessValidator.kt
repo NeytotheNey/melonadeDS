@@ -4,26 +4,14 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 
-/**
- * Allows directory access to be validated. Some Android devices allow compressed files to be selected as directories, which do not grant write access. To circumvent this,
- * this class allows such directories to be identified through [getDirectoryAccessForPermission].
- */
+/** Finds directories without write access, such as compressed files picked as directories. */
 class DirectoryAccessValidator(private val context: Context) {
 
     enum class DirectoryAccessResult {
-        /**
-         * The directory has all the required permissions.
-         */
         OK,
 
-        /**
-         * The directory exists but it cannot be written to.
-         */
         READ_ONLY,
 
-        /**
-         * The directory has not been found.
-         */
         NOT_FOUND
     }
 

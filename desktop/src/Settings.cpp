@@ -19,9 +19,7 @@ namespace fs = std::filesystem;
 namespace Frontend
 {
 
-// Through Windows' own conversions, which never throw: text that isn't valid UTF-8 (a zip entry's name in another code page) or a name
-// with a lone surrogate (which NTFS allows) comes out with U+FFFD in place of what can't be converted, where std::filesystem's own
-// conversions would throw
+// Uses Windows conversions, which never throw and give U+FFFD for invalid text.
 std::string ParseJson(const std::string& text, picojson::value& out)
 {
     // the deepest the arrays and objects nest, outside strings

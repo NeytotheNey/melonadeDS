@@ -1,9 +1,4 @@
-// The desktop's emulator thread, a port of emulate() in the app's MelonDSAndroidJNI.cpp without JNI: it makes its own GL context current
-// (shared with the UI thread's through SDL, so the frames' textures and fences are seen by both), runs a MelonInstance frame after frame
-// (which pushes each frame into its FrameQueue for the UI thread), parks while paused, and paces itself as the app does: at normal speed with
-// frame pacing on, each frame starts on the display's vsync grid and carries the vsync it's due on (VsyncFramePacer), otherwise the timer
-// limiter runs it at 60 fps (fast forward at its speed, unthrottled not at all). It owns the instance, which is destroyed on this thread with
-// the context current, as the app does.
+// Desktop emulator thread, a port of emulate() in MelonDSAndroidJNI.cpp; it owns the instance.
 #pragma once
 
 #include <atomic>
@@ -41,23 +36,21 @@ public:
         std::function<void(Instance&, melonDS::u32 frame, melonDS::u32 lines, double workMs)> AfterFrame;
         // as the thread ends, before the instance's stop() and destruction
         std::function<void(Instance&)> OnStop;
-        // while it's parked (paused, or held at a frame), every IDLE_INTERVAL_MS (RetroAchievements' rc_client_idle); without it the
-        // parked thread just waits
+        // While parked, calls rc_client_idle every IDLE_INTERVAL_MS.
         std::function<void(Instance&)> OnIdle;
     };
     static constexpr int IDLE_INTERVAL_MS = 200;
 
     ~EmulatorThread();
 
-    // Starts the thread on [window] with [context] (which mustn't be current anywhere), running [instance]. After Stop() it can be started
-    // again with another instance (the menus' Quit to start screen, then another game)
+    // Starts the thread on [window] with [context]; after Stop() it can start again with another instance.
     void Start(SDL_Window* window, SDL_GLContext context, std::unique_ptr<Instance> instance, Callbacks callbacks);
     bool IsRunning() const { return Handle.joinable(); }
 
     void Pause();
     void Resume();
     bool IsPaused() const { return Paused.load(); }
-    // Off: as fast as it can, for benchmarks (--unthrottled). Fast forward (Tab) is the same while it's held
+    // Off runs as fast as it can, for benchmarks (--unthrottled), the same as holding fast forward
     void SetLimitFps(bool enabled) { LimitFps = enabled; }
     void SetFastForward(bool enabled) { FastForward = enabled; }
     // fast forward's pace, times 60 fps (fast_forward_speed_multiplier); 0 or less: as fast as it can
@@ -66,8 +59,7 @@ public:
     // glFinish after each frame, so the work time includes the GPU's (--gpu-sync)
     void SetGpuSync(bool enabled) { GpuSync = enabled; }
 
-    // Frame pacing (frame_pacing_vsync, frame_pacing_buffer): at normal speed, frames start on the vsync grid of [tracker] (the main window's
-    // monitor; null for none) whenever a lock is possible, due one frame later, or two with the buffer; any thread
+    // Frame pacing: frames start on [tracker]'s vsync grid when a lock is possible; any thread.
     void SetFramePacing(const DisplayVsyncTracker* tracker, bool vsync, bool buffer)
     {
         Tracker = tracker;
@@ -76,13 +68,9 @@ public:
     }
     // the vsync the frame being emulated now is due on, 0 when it isn't paced (the app's upcomingFrameDueNs), for the UI thread's present
     int64_t UpcomingFrameDueNs() const { return UpcomingDueNs.load(std::memory_order_relaxed); }
-    // UI thread: waits until the thread pushes a frame or monotonicNanos() reaches [untilNs]; false once it's there. The frame queue's
-    // own wait is a timed condition variable, which winpthreads wakes on the system timer's 15.6 ms ticks whatever timeBeginPeriod asks,
-    // far too late for a vsync; this waits on an event and a high-resolution timer
+    // UI thread: waits for a frame or [untilNs]; uses an event, as winpthreads' condvar wakes late.
     bool WaitForFrame(int64_t untilNs);
-    // the frames at normal speed since the program started (all games), how many of them were paced and locked to the vsync grid, how many
-    // the timer ran with pacing on (the display can't lock: a refresh rate that isn't near a multiple of 60, no recent vsyncs), and the last
-    // paced frame's refreshes per frame
+    // Frame counters at normal speed: total, vsync-locked, timer-run, and the last refreshes per frame.
     struct PacingStats
     {
         uint64_t Frames = 0, Paced = 0, Locked = 0, TimerWithPacing = 0;
@@ -90,9 +78,7 @@ public:
     };
     PacingStats GetPacingStats() const;
 
-    // Parks before the frame numbered [frame] (as BeforeFrame numbers them) when the thread gets there, for --ui-script's frame step;
-    // HeldAt() is that frame once it's parked there. The hold is apart from the pause: a Pause() and Resume() (a menu opened and closed
-    // over it) leave it held; only another HoldAt() moves it on, from wherever it is
+    // Parks before frame [frame] for --ui-script; the hold survives Pause() and Resume().
     void HoldAt(melonDS::u32 frame);
     melonDS::u32 HeldAt() const { return Held.load(); }
     // paused, or parked at a hold
@@ -125,12 +111,11 @@ private:
     void RunCommands();
     // the next frame isn't paced: it starts right away and is due at [dueNs] (0: as soon as it's ready)
     void ResetPacing(PacingState& pacing, int64_t dueNs);
-    // after a frame that took [workNs] for its [lines]: the next one locked to the vsync grid (sleeping until its start) when it can be,
-    // otherwise the timer; [lastTick] moves past any sleep
+    // Paces the next frame to the vsync grid if possible, else by the timer.
     void PaceNextFrame(PacingState& pacing, melonDS::u32 lines, int64_t workNs, double& frameLimitError, double& lastTick);
     // the app's schedulePacedFrame: false when frames can't be locked to the display, so the caller uses the timer
     bool SchedulePacedFrame(PacingState& pacing, int64_t workNs);
-    // The app's timer limiter (runTimerLimiter): sleeps off the rest of the time [lines] should take at 60 fps times [speed], carrying the error
+    // The app's timer limiter (runTimerLimiter): sleeps off the rest of the time [lines] should take at [speed], carrying the error
     void LimitFrame(melonDS::u32 lines, double speed, double& frameLimitError, double& lastTick);
 
     std::unique_ptr<Instance> Emu;

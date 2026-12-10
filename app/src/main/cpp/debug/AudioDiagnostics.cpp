@@ -20,8 +20,7 @@ CallbackCounters counters;
 DriftState driftState;
 std::atomic<uint32_t> callbackClockGeneration = 0;
 
-// Guards everything below that isn't atomic, apart from the emulator thread's stats; never taken in the output callback, and always taken after
-// audioOutputMutex when both are held
+// Guards the non-atomic state; never taken in the output callback, and taken after audioOutputMutex.
 static std::mutex stateMutex;
 static bool isDebugLogOn = false;
 static bool isPerfCaptureOn = false;
@@ -40,7 +39,7 @@ static int64_t streamErrors = 0;
 // Which stream state the debug log last showed: streamOpens while that stream is open, -1 - streamOpens once it's closed
 static int64_t lastLoggedStreamKey = INT64_MIN;
 
-// The current (or last) stream's buffer size, written by the output callback when it grows the buffer and under stateMutex when a stream opens
+// The current (or last) stream's buffer size, written by the output callback and under stateMutex when a stream opens.
 static std::atomic<int32_t> bufferSize = -1;
 static int32_t bufferSizeAtOpen = -1;
 static int32_t bufferSizeLimit = -1;
@@ -89,15 +88,13 @@ struct SecondStats
 static SecondStats second;
 static int64_t frameSilenceBaseline = 0;
 
-// The speed paced fast-forward really reaches, smoothed, in thousandths (low 32 bits, 0 means unknown), with the audio rate generation it was
-// measured under (high 32 bits); only the emulator thread writes it
+// Achieved fast-forward speed in thousandths (low 32 bits) with its rate generation (high 32 bits); emulator thread writes.
 static std::atomic<uint64_t> achievedSpeed = 0;
-// Time constant of the achieved speed's smoothing, short enough to follow a slow scene and long enough not to wobble with the frame-to-frame pacing
+// Smoothing time constant of the achieved speed, short enough to follow a slow scene and long enough to ignore frame pacing.
 static constexpr double ACHIEVED_SPEED_SECONDS = 0.35;
 // The speed is only published once it covers this much wall time
 static constexpr double ACHIEVED_SPEED_MIN_SECONDS = 0.1;
-// Emulator thread only: emulated frames and wall time, each decayed with ACHIEVED_SPEED_SECONDS, so their ratio is the frame rate over about that
-// long (by wall time, since the frames come in bursts)
+// Emulated frames and wall time, both decayed, so their ratio is the frame rate; emulator thread only.
 struct AchievedSpeedMeter
 {
     bool isActive = false;
@@ -184,7 +181,7 @@ void onBufferSizeChanged(int32_t oldSize, int32_t newSize, int32_t xruns)
     bufferSizeChangeWriteCount.store(writeCount + 1, std::memory_order_release);
 }
 
-// Logs the buffer size changes the output callback made since the last call and keeps them for the perf logger; must be called with stateMutex held
+// Logs the buffer size changes since the last call and keeps them for the perf logger; stateMutex must be held.
 static void takeBufferSizeChanges()
 {
     uint32_t readCount = bufferSizeChangeReadCount.load(std::memory_order_relaxed);
@@ -383,8 +380,7 @@ static void publishAchievedSpeed(uint32_t rateGeneration, double speed)
 
 void onEmulatorFrameEnd(double intervalMs, bool isPacedFastForward, float requestedSpeed)
 {
-    // A new fast-forward state (or speed, or unmute) or a new session bumps the generation, and a value published under the old one is ignored from
-    // then on, even if it lands after the bump
+    // A new state or session bumps the generation, and values published under the old one are ignored.
     uint32_t rateGeneration = MelonDSAndroid::getAudioRateGeneration();
     if (!isPacedFastForward)
     {

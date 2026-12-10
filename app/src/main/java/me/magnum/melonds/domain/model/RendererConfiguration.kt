@@ -26,8 +26,7 @@ data class RendererConfiguration(
     val glSeams: Boolean = false,
 ) {
 
-    // Dither polygon color gradients instead of banding them: compute and SporkGL only, with deband, which took over its switch. A field, as
-    // it's read natively by name (MelonDSAndroidConfiguration::buildRenderSettings)
+    // Dither polygon gradients (Compute and SporkGL only); a field because native code reads it by name.
     val colorDithering: Boolean = deband && (renderer == VideoRenderer.COMPUTE || renderer == VideoRenderer.SPORKGL)
 
     val resolutionScaling get() = when (renderer) {
@@ -38,12 +37,7 @@ data class RendererConfiguration(
     }
 
     companion object {
-        /**
-         * The 12x and 16x settings run Compute at 8x. Its work buffers grow with the pixel count: on the PC build (White 2's title) it took
-         * 0.6 GB of graphics memory at 8x, 1.1 GB at 12x and 1.9 GB at 16x, and the Fold already used about 0.86 GB at 8x, which phones take
-         * from their shared RAM. Its GPU time should grow about as the pixels do (2.25x and 4x of 8x's), and 8x already costs twice OpenGL's. OpenGL goes to 16x.
-         * The core also drops any scale that doesn't fit the GPU's limits on its own, for both renderers.
-         */
+        /** The 12x and 16x settings run Compute at 8x, since its work buffers and GPU time grow with pixel count. */
         const val MAX_COMPUTE_RESOLUTION_SCALING = 8
     }
 }

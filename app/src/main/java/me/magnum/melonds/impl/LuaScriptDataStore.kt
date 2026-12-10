@@ -6,10 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/**
- * Stores the blobs scripts save with melon.storage under `files/lua-data/<game key>/<script>.bin`; writes are atomic and the data outlives the
- * script leaving the folder.
- */
+/** Stores the blobs scripts save with melon.storage under `files/lua-data/<game key>/<script>.bin`, written atomically. */
 class LuaScriptDataStore(private val context: Context) {
 
     private val lock = Any()
@@ -17,16 +14,12 @@ class LuaScriptDataStore(private val context: Context) {
     @Volatile
     private var sessionGameKey: String? = null
 
-    /**
-     * Sets the game key of the session that's running scripts, or null when none is
-     */
+    /** Sets the game key of the session that runs scripts, or null when none. */
     fun setSessionGameKey(gameKey: String?) {
         sessionGameKey = gameKey
     }
 
-    /**
-     * The saved data of [scriptName], or null if there's none or it can't be read
-     */
+    /** The saved data of [scriptName], or null if there is none or it can't be read. */
     fun read(gameKey: String, scriptName: String): ByteArray? {
         synchronized(lock) {
             val file = getFile(gameKey, scriptName) ?: return null
@@ -48,9 +41,7 @@ class LuaScriptDataStore(private val context: Context) {
         }
     }
 
-    /**
-     * Saves [data] for [scriptName], deleting the file when it's empty
-     */
+    /** Saves [data] for [scriptName], deleting the file when it is empty. */
     fun write(gameKey: String, scriptName: String, data: ByteArray) {
         synchronized(lock) {
             val file = getFile(gameKey, scriptName) ?: return
@@ -77,18 +68,14 @@ class LuaScriptDataStore(private val context: Context) {
         }
     }
 
-    /**
-     * How many bytes [scriptName] has saved, 0 if nothing
-     */
+    /** How many bytes [scriptName] has saved, 0 if nothing. */
     fun getSize(gameKey: String, scriptName: String): Long {
         synchronized(lock) {
             return getFile(gameKey, scriptName)?.takeIf { it.isFile }?.length() ?: 0
         }
     }
 
-    /**
-     * Deletes [scriptName]'s data unless its game is running scripts (see [setSessionGameKey])
-     */
+    /** Deletes [scriptName]'s data unless its game is running scripts (see [setSessionGameKey]). */
     fun delete(gameKey: String, scriptName: String) {
         synchronized(lock) {
             if (gameKey == sessionGameKey) {
@@ -116,9 +103,7 @@ class LuaScriptDataStore(private val context: Context) {
         // Room for the suffix within the 255 bytes a file name can have
         private const val MAX_PLAIN_NAME_BYTES = 200
 
-        /**
-         * Native's limit for a saved blob
-         */
+        /** Native's limit for a saved blob. */
         const val MAX_DATA_SIZE = 256 * 1024
 
         // Retail codes are 4 uppercase letters or digits, and anything else (NUL bytes, spaces, ndstool's ####) is a placeholder
@@ -126,10 +111,7 @@ class LuaScriptDataStore(private val context: Context) {
         private val PLACEHOLDER_GAME_CODES = setOf("0000")
         private val GAME_KEY = Regex("[A-Z0-9]{4}|$HOMEBREW_PREFIX[0-9a-f]{16}")
 
-        /**
-         * Folder key for a game: the real game code, or a hash of the ROM URI for placeholder codes shared by homebrew; null when the header
-         * couldn't be read, so data stays session-only
-         */
+        /** Folder key for a game: the game code, or a ROM URI hash for shared homebrew codes; null keeps data session-only. */
         fun getGameKey(gameCode: String?, romUri: String): String? {
             if (gameCode == null) {
                 return null
@@ -142,9 +124,7 @@ class LuaScriptDataStore(private val context: Context) {
             return HOMEBREW_PREFIX + uriHash.toShortHex()
         }
 
-        /**
-         * The script's file name plus `.bin`, or a hash when the name can't be a file name here (a path separator, a NUL, `.`/`..`, or too long)
-         */
+        /** The script's file name plus `.bin`, or a hash when the name can't be a file name here. */
         fun getFileName(scriptName: String): String {
             val isPlainNameSafe = scriptName.isNotEmpty() && scriptName != "." && scriptName != ".." &&
                 scriptName.none { it == '/' || it == '\\' || it == '\u0000' } && scriptName.encodeToByteArray().size <= MAX_PLAIN_NAME_BYTES

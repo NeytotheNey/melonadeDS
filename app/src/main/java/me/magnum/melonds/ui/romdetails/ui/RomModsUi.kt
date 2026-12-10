@@ -167,7 +167,7 @@ private fun WidescreenSection(
             )
         }
 
-        // The width the game is shown at: the picked layout's when all its variants share one, the tab's own otherwise (null when it varies)
+        // The width the game is shown at: the picked layout's when all its variants share one, else the tab's own (null when it varies)
         val shownWidth = if (wideLayout != null) wideLayout.commonWideAspect?.viewWidth else wideViewWidth
         WideCameraItems(romConfig.mods, shownWidth, onConfigUpdate)
     }
@@ -328,9 +328,7 @@ private fun LuaScriptsSection(
     }
 }
 
-/**
- * The script's options, folded away until the player opens them
- */
+/** The script's options, folded away until the player opens them. */
 @Composable
 private fun LuaScriptOptionsSection(
     script: RomLuaScript,

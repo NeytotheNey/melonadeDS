@@ -118,8 +118,7 @@ TEST(LuaSunRequests, sunShadowsNeedStrengthStepsAndLength)
     CHECK_NONE(requests.OnScriptRequest(0, OFF));
 }
 
-// both the same-frame cache and the flow to the renderers tell changes apart by equality. up counts too: the march doesn't use it, but the
-// characters' shadows will
+// the same-frame cache and the renderer flow tell changes apart by equality, so every field counts, even ones not used yet
 TEST(LuaSunRequests, everyValueCountsAsAChange)
 {
     CHECK(!(SUN_B == With(SUN_B, [](Sun& s) { s.Strength = 0.6f; })));

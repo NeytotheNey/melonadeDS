@@ -1,5 +1,4 @@
-// nanosvg's parser and rasterizer (third_party/nanosvg, unchanged), built once here as C, in a library of its own without the warnings our
-// code builds with, like the other vendored code (desktop/CMakeLists.txt)
+// Builds nanosvg as C in its own library without our warnings, like other vendored code.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

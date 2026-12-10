@@ -1,5 +1,4 @@
-// A text field and the on-screen keyboard, to check the keyboard with a controller alone (--open keyboard). Nothing else uses a text field
-// yet; the library's search and the RetroAchievements login will
+// Text field and on-screen keyboard test screen (--open keyboard).
 #include "Icons.h"
 #include "Screens.h"
 #include "Ui.h"

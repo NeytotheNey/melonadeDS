@@ -12,9 +12,7 @@ namespace Platform
 
 melonDS::Platform::FileHandle* OpenInternalFile(const std::string path, FileMode mode);
 
-/**
- * The kernel thread ID of a thread made with Thread_Create, or 0 if it hasn't started yet.
- */
+/** Kernel thread ID of a Thread_Create thread, or 0 if it has not started. */
 pid_t GetThreadTid(Thread* thread);
 
 }

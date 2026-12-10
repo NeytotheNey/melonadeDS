@@ -1,8 +1,4 @@
-// Settings, on seven tabs (L / R switch them): Video, Display, Emulation, Audio, Controls, Library (the ROM folders, and the metadata and art
-// sync: the RetroAchievements Web API key, the libretro thumbnails, Refresh metadata, Clear downloaded art) and Achievements (the
-// RetroAchievements login, hardcore, rich presence and the indicators, as the app's RetroAchievementsPreferencesFragment). Each change goes through Host::ChangeSetting,
-// which saves it and applies it at once where the running game allows it; the rest (JIT, the console, the BIOS) wait for the next game
-// that starts, and the rows say so. The keys are the app's preference names where it has the setting, desktop_ ones otherwise
+// Settings on seven tabs; changes save and apply through Host, or wait for the next game.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -36,8 +32,7 @@ const Option kThemes[] = {{"system", "System"}, {"light", "Light"}, {"dark", "Da
 const Option kScreens[] = {{"together", "Together"}, {"detached", "Detached (two windows)"}};
 const Option kFits[] = {{"aspect", "Keep aspect"}, {"integer", "Integer scale"}, {"stretch", "Stretch"}};
 const Option kFullscreen[] = {{"borderless", "Borderless"}, {"exclusive", "Exclusive"}};
-// the app's video_filtering list (arrays.xml's video_filtering_values and strings.xml's video_filtering_options), which leaves out the
-// enum's SCANLINES; --filter scanlines shows it by name
+// The app's video_filtering list, which leaves out SCANLINES; --filter scanlines shows it.
 const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2xBR"}, {"hq2x", "HQ2X"}, {"hq4x", "HQ4X"},
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
@@ -310,8 +305,7 @@ private:
         Toggle(app, "video_deband", Icon::Tune, "Smooth gradients", "Smooths banding in gradients and backgrounds", false);
         Toggle(app, "video_ds_screen_colors", Icon::Palette, "DS screen colors", "The colors of the DS's own screen", false);
         Toggle(app, "video_screen_shadow", Icon::Monitor, "Screen shadow", "Draws a soft outer shadow around the screens", false);
-        // the app's Frame pacing section, in its order and with its words; Triple buffering needs VSync, and Frame interpolation the GPU
-        // renderers, as the app greys them out
+        // Frame pacing section as the app has it; Triple buffering needs VSync, Frame interpolation needs GPU renderers.
         SectionLabel(app, "Frame pacing");
         bool vsync = s.GetBool("frame_pacing_vsync", true);
         Toggle(app, "frame_pacing_vsync", Icon::Sync, "VSync", "Times frames to the screen for smoother motion", true);
@@ -505,8 +499,7 @@ private:
         DrawMetadata(app);
     }
 
-    // the metadata and art sync: the Web API key (typed on the keyboard, shown as dots, stored encrypted), its test, the libretro
-    // thumbnails, Refresh metadata, Clear downloaded art, and what the sync is doing
+    // The metadata sync rows: Web API key, test, libretro thumbnails, Refresh, Clear art, status.
     void DrawMetadata(App& app)
     {
         Host& host = app.GetHost();
@@ -609,8 +602,7 @@ private:
                   "media folder; nothing syncs while a game runs.");
     }
 
-    // RetroAchievements: the account (logged in, logged out, expired), hardcore and rich presence (a running game needs a restart for
-    // them, as the app says), and the indicators. With --no-ra, only that it's off
+    // RetroAchievements rows: account, hardcore, rich presence (restart needed) and indicators.
     void DrawAchievements(App& app)
     {
         Host& host = app.GetHost();

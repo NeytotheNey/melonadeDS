@@ -31,9 +31,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/**
- * Backs up the settings to a folder and stages restores from one (see [SettingsBackupFormat] for how a restore is applied).
- */
+/** Backs up settings to a folder and stages restores from one. */
 class SettingsBackupManager(
     private val context: Context,
     private val preferences: SharedPreferences,
@@ -41,9 +39,7 @@ class SettingsBackupManager(
     private val json: Json,
 ) {
 
-    /**
-     * The backup was made by a newer version of the app, whose data the migrations can't convert back.
-     */
+    /** The backup came from a newer app version whose data the migrations cannot convert back. */
     class BackupFromNewerVersionException : IOException("The backup was made by a newer version of the app")
 
     fun backup(treeUri: Uri) {
@@ -62,9 +58,7 @@ class SettingsBackupManager(
         writeDocument(root, SETTINGS_FILE, settingsJson.toString().toByteArray())
     }
 
-    /**
-     * Checks the backup in [treeUri] and stages it; nothing changes until [PendingSettingsRestore] runs on the next start.
-     */
+    /** Checks the backup in [treeUri] and stages it; nothing changes until the next start. */
     fun restore(treeUri: Uri) {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: throw IOException("Could not open the backup folder")
 
@@ -87,8 +81,7 @@ class SettingsBackupManager(
         }
 
         val stagingDir = File(context.filesDir, STAGING_DIR)
-        // Also removes an earlier unapplied restore, marker first because deleteRecursively() has no order and a marker left with only some
-        // of the files would apply a partial restore
+        // Delete the marker first: deleteRecursively() has no order and a lone marker would apply a partial restore
         File(stagingDir, READY_MARKER).delete()
         stagingDir.deleteRecursively()
         if (!stagingDir.mkdirs()) {
@@ -104,10 +97,7 @@ class SettingsBackupManager(
         }
     }
 
-    /**
-     * Checks a data file the way its loader reads it (loaders fall back to empty data and the next save would wipe it); older-format files
-     * are only checked to be JSON.
-     */
+    /** Checks a data file the way its loader reads it, since loaders fall back to empty data. */
     private fun validateDataFile(fileName: String, text: String, isCurrentFormat: Boolean) {
         if (fileName == CONTROLLER_FILE && isCurrentFormat) {
             // Read with kotlinx like SharedPreferencesSettingsRepository does, which also fails if the file isn't a single object
@@ -124,8 +114,7 @@ class SettingsBackupManager(
             return
         }
 
-        // Same parser and DTOs as InternalLayoutsRepository and FileSystemRomsRepository, on the text because Gson's tree path truncates numbers
-        // the text path rejects
+        // Use the loaders' parser on the text, because Gson's tree path truncates numbers the text path rejects
         when (fileName) {
             LAYOUTS_FILE -> {
                 val layoutListType = object : TypeToken<List<LayoutConfigurationDto>>() {}.type
@@ -140,9 +129,7 @@ class SettingsBackupManager(
         }
     }
 
-    /**
-     * Parses settings.json with the same parser [PendingSettingsRestore] uses, so anything it would reject fails here instead.
-     */
+    /** Parses settings.json with the parser PendingSettingsRestore uses, so a rejected file fails here. */
     private fun parseSettings(text: String): JSONObject {
         val tokener = JSONTokener(text)
         val settingsJson = tokener.nextValue() as? JSONObject ?: throw IOException("$SETTINGS_FILE is not a JSON object")
@@ -153,9 +140,7 @@ class SettingsBackupManager(
         return settingsJson
     }
 
-    /**
-     * Parses [text] as one JSON document and fails if anything other than whitespace comes after it, like Gson and kotlinx do.
-     */
+    /** Parses [text] as one JSON document and fails on anything but whitespace after it. */
     private fun parseWholeDocument(text: String): JsonElement = JsonParser.parseString(text)
 
     private fun getCurrentVersion(): Long {

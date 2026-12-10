@@ -4,9 +4,7 @@ import androidx.annotation.ColorInt
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.input.ControllerStyle
 
-/**
- * Colors of one button, where [edge] is the lip, the ring or the inner ring depending on the shading.
- */
+/** Colors of one button; [edge] is the lip, ring or inner ring depending on the shading. */
 class ControllerButtonColors(
     @ColorInt val face: Int,
     @ColorInt val pressedFace: Int,
@@ -14,9 +12,7 @@ class ControllerButtonColors(
     @ColorInt val label: Int,
 )
 
-/**
- * Colors of one pixel-art button by role, where [ink] is the label, arrow or icon and [inkShadow] its hard drop shadow.
- */
+/** Colors of one pixel-art button by role; [ink] is the label and [inkShadow] its drop shadow. */
 class PixelColors(
     @ColorInt val outline: Int,
     @ColorInt val lip: Int,
@@ -28,9 +24,7 @@ class PixelColors(
     @ColorInt val inkShadow: Int,
 )
 
-/**
- * Pixel-art parameters for [ControllerAppearance.Pixel]: 8-bit uses 4dp cells and three shades, 16-bit 2dp cells plus a lip side, dither and glint.
- */
+/** Pixel-art parameters for [ControllerAppearance.Pixel]; 8-bit uses 4dp cells, 16-bit 2dp cells plus lip, dither and glint. */
 class PixelArt(
     val sixteenBit: Boolean,
     private val colors: PixelColors,
@@ -51,9 +45,7 @@ class PixelArt(
     }
 }
 
-/**
- * How the on-screen buttons look: vector shapes in one of the [Shading]s, or pixel art.
- */
+/** How the on-screen buttons look: vector shapes in one of the [Shading]s, or pixel art. */
 sealed class ControllerAppearance {
     enum class Shading {
         RAISED,
@@ -61,9 +53,7 @@ sealed class ControllerAppearance {
         SOFT_TINT,
     }
 
-    /**
-     * Buttons drawn as vector shapes in [shading], in [colors] except for the inputs in [inputColors].
-     */
+    /** Buttons drawn as vector shapes in [shading], in [colors] except for [inputColors]. */
     class Vector(
         val shading: Shading,
         private val colors: ControllerButtonColors,
@@ -74,9 +64,7 @@ sealed class ControllerAppearance {
         }
     }
 
-    /**
-     * Buttons drawn as pixel art by [PixelButtonPainter].
-     */
+    /** Buttons drawn as pixel art by [PixelButtonPainter]. */
     class Pixel(val art: PixelArt) : ControllerAppearance()
 
     companion object {
@@ -134,9 +122,7 @@ sealed class ControllerAppearance {
             return ControllerButtonColors(face.toInt(), pressedFace.toInt(), edge.toInt(), label)
         }
 
-        /**
-         * A pixel style in the Classic palette, which 8-bit draws on a near-black outline and lip with the highlight as its glint.
-         */
+        /** A pixel style in the Classic palette; 8-bit draws it on a near-black outline and lip. */
         private fun pixel(sixteenBit: Boolean): ControllerAppearance {
             fun shade(colors: PixelColors) = if (sixteenBit) colors else colors.toEightBit()
             return Pixel(PixelArt(sixteenBit, shade(PIXEL_COLORS), shade(PIXEL_DPAD_COLORS), PIXEL_INPUT_COLORS.mapValues { shade(it.value) }))

@@ -80,8 +80,7 @@ int GetOutputScaleNeed(float width, float height)
     return std::max((int)std::ceil(std::max(width / (double)SCREEN_WIDTH, height / (double)SCREEN_HEIGHT) - 1e-3), 1);
 }
 
-// DSRenderer.getBackgroundCoords: the background's quad in NDC (6 vertices, x and y) for [mode], an image of [backgroundWidth] x
-// [backgroundHeight] on a [width] x [height] surface
+// DSRenderer.getBackgroundCoords: the background quad in NDC for [mode].
 void GetBackgroundCoords(BackgroundMode mode, int backgroundWidth, int backgroundHeight, float width, float height, float coords[12])
 {
     float backgroundAspectRatio = backgroundWidth / (float)backgroundHeight;
@@ -293,10 +292,7 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
     // The sun's guard band is rendered and filtered but cut off here (Frame::topScreenGuard, which MelonInstance keeps within the frame)
     const MelonDSAndroid::FrameGuard& guard = FrameTopScreenGuard;
 
-    // Each screen's quad: where it's drawn, the columns and rows of its half it shows, and the size its middle 256 columns and 192 rows are
-    // shown at (the output cap's need). The app's layouts go through getScreensDrawing; the desktop's own placements are drawn where they
-    // are, on fractional pixels as the test frontend drew them, the top screen's whole half (the camera's margin too, not the guard band)
-    // where the app shows its middle rows. Overlay is where the screen's Lua drawings go: on its native 256 x 192, cut to the picture
+    // Each screen's quad, columns and rows shown, and output cap size; Overlay is where Lua drawings go.
     struct ScreenQuad
     {
         Rect Draw;
@@ -312,8 +308,7 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
         const WideWindow* window = UsableWideWindow(wideWindow, shownWidth);
         if (Screens.Top && Screens.PlacedTop.W > 0 && Screens.PlacedTop.H > 0 && window)
         {
-            // the camera's window of the shown frame, moved in by the guard band as getScreensDrawing moves it; the output cap's need from
-            // the window at 1x, the largest it shows the middle columns, so zooming and panning never change it
+            // The camera window moved in by the guard band; the output cap uses the 1x window so zoom never changes it.
             ScreenDrawing d = GetWindowedScreenDrawing(RoundedRect(Screens.PlacedTop), *window);
             top = ScreenQuad {Rect::Of(d.DrawRect), (guard.left + d.LeftU * shownWidth) / frameWidth,
                 (guard.left + d.RightU * shownWidth) / frameWidth, d.TopRow + guard.top, d.BottomRow + guard.top, (float)d.NativeRectAt1x.W,
@@ -334,8 +329,7 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
         if (Screens.Bottom && Screens.PlacedBottom.W > 0 && Screens.PlacedBottom.H > 0)
         {
             const Rect& r = Screens.PlacedBottom;
-            // Its 256 columns are under the top screen's native ones, in the middle of the shown ones; the right edge as the left one's
-            // distance from it, so a centred screen gets 1 - left
+            // The 256 columns sit under the native ones in the middle; right edge is left's distance from it.
             int nativeLeft = guard.left + (frameWidth - guard.left - guard.right - SCREEN_WIDTH) / 2;
             float leftU = nativeLeft / (float)frameWidth;
             float rightU = 1.f - (frameWidth - nativeLeft - SCREEN_WIDTH) / (float)frameWidth;
@@ -360,8 +354,7 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
     IsBottomScreenWideInQuads = !Screens.AsPlaced && Screens.AreScreensSwapped;
     float topAlpha = Screens.Top ? Screens.Top->Alpha : 1.f, bottomAlpha = Screens.Bottom ? Screens.Bottom->Alpha : 1.f;
 
-    // The output cap (GPU::OutputCap): each screen's middle columns and rows are shown at its native size, which the frame has to be at least
-    // as big as
+    // Output cap: each screen's middle is shown at native size, so the frame must be at least that big.
     int outputScaleNeed = 0;
     if (top)
         outputScaleNeed = GetOutputScaleNeed(top->NativeW, top->NativeH);
@@ -404,7 +397,7 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
         putBottom();
     if (!topFirst && top)
         putTop();
-    // Each screen's Lua drawings after both, in the same order. The overlay keeps the frame's layout without a margin at any margin
+    // Each screen's Lua drawings go after both screens, in the same order, in the frame's layout without a margin
     FrameTextureLayout overlayLayout(0);
     for (int i = 0; i < ScreenQuadCount; i++)
     {
@@ -568,8 +561,7 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
         FrameTopScreenGuard = frame.TopGuard;
         MustUpdateConfiguration = true;
     }
-    // And the camera's window, which moves every frame while it eases or pans: then only the quads are filled again (and the shadows if a
-    // screen's drawn rect changed)
+    // When only the camera window moves, only the quads are refilled.
     bool hasWindowMoved = false;
     if (frame.IsValid() && frame.Window != FrameWideWindow)
     {
@@ -584,19 +576,16 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
     else if (hasWindowMoved)
         UpdateScreenCoordinates(true);
 
-    // GPU::Comp1x: a frame with screens the compositor drew at 1x goes through the 1x shader when the full frame would only go through the
-    // no-filter shader. Any other way, RenderPrePasses expands it into the full frame first
+    // A frame with 1x-drawn screens takes the 1x shader; otherwise RenderPrePasses expands it first.
     VideoFilterPipeline* filter = ScreenFilter.get();
     const Shader* halvesAt1xShader = nullptr;
     if (frame.IsValid() && frame.HalvesAt1x != 0 && !tiltShift && !bloom && !depthOfField && !shade && !sun && filter
         && filter->CanDrawHalvesAt1x())
         halvesAt1xShader = filter->GetHalvesAt1xShader();
 
-    // debug.melonade.debandfold: deband inside the screen shader, once per drawn pixel, instead of the pre-pass over every frame texel, when
-    // ShouldFoldDeband allows it for this frame and layout; the pre-pass otherwise, or if the deband screen shader doesn't build
+    // debandfold: deband in the screen shader when ShouldFoldDeband allows it, else in the pre-pass.
     long long frameTexels = (long long)frame.Width * frame.Height;
-    // Only a Lua effect that adds passes (a shading, sun shadows, depth of field, tilt-shift, bloom or vignette, see
-    // VideoFilterPipeline::RenderPrePasses) keeps deband in the pre-pass
+    // Only a Lua effect that adds passes keeps deband in the pre-pass.
     bool isLuaEffectActive = (tiltShift && (tiltShift->HasBlur() || tiltShift->HasColorBoost())) || (bloom && !bloom->IsOff())
         || (depthOfField && !depthOfField->IsOff()) || (shade && !shade->IsOff()) || (sun && !sun->IsOff());
     const Shader* debandScreenShader = nullptr;
@@ -745,8 +734,7 @@ void ScreenRenderer::RenderScreenShadows()
     glDrawArrays(GL_TRIANGLES, 0, ShadowIndices);
 }
 
-// ShaderProgramSource.OverlayShader, built on the first frame with drawings; null (logged once) if it doesn't build, and the drawings aren't
-// shown then
+// OverlayShader, built on the first frame with drawings; null (logged once) if it fails to build.
 const Shader* ScreenRenderer::GetOverlayShader()
 {
     if (!IsOverlayShaderTried)
@@ -790,9 +778,7 @@ void ScreenRenderer::StartBackgroundLoad()
         BackgroundFailed = true;
         return;
     }
-    // a load, not a frame's work: when the background or its mode changes, or an SVG's surface does. The app does it on its GL thread; an
-    // SVG takes 0.1 to 0.3 s at 1080p and up to a second at 4K, and a user's file is read there too, so it all runs on a worker and the
-    // frames go on meanwhile
+    // Background loads run on a worker because an SVG takes 0.1 to 1 s to rasterize.
     BackgroundLoad load;
     load.For = Background;
     load.Width = (int)std::lround(Width);

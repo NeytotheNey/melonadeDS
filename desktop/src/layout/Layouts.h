@@ -1,8 +1,4 @@
-// The layouts to choose from, as the app's InternalLayoutsRepository has them: its Default layout (built for each window size, never saved)
-// first, then the desktop's own four arrangements (the screens as the test frontend placed them, also built for each size and never saved),
-// then the custom ones from layouts.json in the profile folder, the app's file (SettingsBackupFormat.LAYOUTS_FILE), in the file's order.
-// A file that doesn't parse, or a layout in it the app couldn't read either, is never written over: the layout is left out of the list and
-// written back as it was. UI thread
+// Layout list: Default, the desktop's four, then custom ones from layouts.json; unreadable ones are written back as is.
 #pragma once
 
 #include <filesystem>
@@ -55,16 +51,14 @@ public:
     // how many custom layouts the file has
     int CustomCount() const { return (int)Custom.size(); }
 
-    // the custom layouts written as layouts.json to [file] (--export-layouts). False when it can't be written
+    // the custom layouts written as layouts.json to [file] (--export-layouts)
     bool Write(const std::filesystem::path& file) const;
     // to the profile's layouts.json, unless that file didn't parse (then it's kept as it was and this is false)
     bool Save() const;
     // layouts.json can be written (it parsed, or there's none yet)
     bool CanSave() const { return !FileBroken && !Dir.empty(); }
 
-    // The layout editor's and the list's changes, each saved at once (Save). [config] (with an id) replaces the custom layout with its id, or
-    // goes after the others; Remove takes one out. False, with nothing changed, when the file can't be written. Either rebuilds the list,
-    // so pointers from All, Find and FindByName are stale afterwards
+    // Saves at once; [config] replaces by id or is appended; false if unwritable; pointers go stale.
     bool Put(const LayoutConfiguration& config);
     bool Remove(const std::string& id);
     // a custom layout's own copy (unreadable ones aren't found), or null

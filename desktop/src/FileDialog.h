@@ -1,4 +1,4 @@
-// The Windows file dialog (IFileOpenDialog) for Open ROM, the folder settings, a game's GBA ROM and a layout's background image. UI thread; it's modal and blocks until it closes
+// The Windows file dialog (IFileOpenDialog) for ROMs, folders and background images; it is modal and runs on the UI thread
 #pragma once
 
 #include <optional>
@@ -9,8 +9,7 @@
 namespace Frontend
 {
 
-// the ROM the user picked (UTF-8), starting in [startDir] when it's given; nothing when the dialog was cancelled or couldn't open. .nds,
-// .dsi, and .zip and .7z archives with one in them (unpacked before they boot, as the library does)
+// Returns the picked ROM (UTF-8), or nothing if cancelled; .zip and .7z are unpacked before boot.
 std::optional<std::string> OpenRomDialog(SDL_Window* parent, const std::string& startDir);
 // a folder the user picked (the BIOS folders), the same way
 std::optional<std::string> OpenFolderDialog(SDL_Window* parent, const std::string& startDir);

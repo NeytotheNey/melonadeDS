@@ -1,10 +1,4 @@
-// What the library reads from a ROM, as the app's RomProcessor and ROM file processors do: the header (game code, region, DSiWare), the
-// banner's title in a language with English to fall back on, its 32x32 icon (the shared RomIconBuilder), and the RetroAchievements hash
-// (rcheevos' rc_hash Nintendo DS method, which the app's RomProcessor.getRomMetadata copies). ROMs are plain .nds / .dsi files or the first
-// .nds, .dsi or .ids file in a .zip (miniz) or .7z (the LZMA SDK's decoder), as the app's ZipRomFileProcessor and SevenZRomFileProcessor
-// pick it. The shared ROM loader only reads plain files, so a game in an archive is unpacked to a file before it boots. Any thread; the
-// RetroAchievements hash only one thread at a time (rc_hash's in-memory reader is a global). Nothing here throws: a failed allocation
-// (a damaged archive claiming gigabytes) is a failed read
+// Reads header, banner, icon and RA hash from a ROM, plain or in a zip or 7z; any thread except the hash.
 #pragma once
 
 #include <atomic>
@@ -17,8 +11,7 @@
 namespace Frontend
 {
 
-// the biggest ROM an archive's entry may claim to be: DS cartridges top out at 512 MB, so anything over this is a damaged archive or not a
-// game, and isn't decompressed
+// Largest ROM an archive entry may claim (512 MB); larger is not decompressed.
 constexpr uint64_t kMaxRomSize = 1ull << 30;
 
 // a ROM's bytes, read at any offset
@@ -48,13 +41,10 @@ struct RomInfo
     std::vector<uint8_t> Icon; // 32 x 32 RGBA, empty when the banner has none (or one of a single color, as the app treats it)
 };
 
-// The header, banner and RetroAchievements hash. False when it isn't a DS ROM by the app's rules: a header too short, or ARM9 or ARM7 code
-// bigger than 0x3BFE00 bytes (or when the data couldn't be read: RomData::Failed says which). [language] is the banner language wanted
-// (BannerLanguage())
+// Reads header, banner and RA hash; false if not a DS ROM or unreadable (RomData::Failed says which).
 bool ReadRomInfo(RomData& data, int language, RomInfo& out);
 
-// the banner language for the user's Windows display language: 0 Japanese, 1 English, 2 French, 3 German, 4 Italian, 5 Spanish,
-// 6 Chinese, 7 Korean (English for anything else). MELONADE_BANNER_LANGUAGE (0-7) sets it for a test
+// Banner language from the Windows display language (0-7, English default); env var overrides for tests.
 int BannerLanguage();
 
 // the region a game code's last letter stands for ("USA", "Europe", "Japan", ...), or "Region X" for one it doesn't know
@@ -64,7 +54,7 @@ std::string RegionName(const std::string& gameCode);
 bool IsRomFileName(const std::filesystem::path& path);
 bool IsArchiveName(const std::filesystem::path& path);
 
-// The ROM in a .zip or .7z: the first file (not a folder) whose extension is .nds, .dsi or .ids, in the archive's order, as the app takes it
+// The ROM in a .zip or .7z: the first file in archive order with extension .nds, .dsi or .ids, as the app takes it
 struct ArchiveEntry
 {
     std::string Name;    // its path inside the archive, UTF-8 (a zip's name without the UTF-8 flag is read as code page 437, as zip says)
@@ -73,8 +63,7 @@ struct ArchiveEntry
 };
 // false when the archive doesn't open, has no ROM in it, or its ROM claims more than kMaxRomSize ([error] says which)
 bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error);
-// the entry, read as it's needed: a zip entry is decompressed as far as the reads go, a 7z one all at once on the first read (the LZMA
-// SDK decodes whole blocks). [cancel], when given and set, stops a decompression partway (the read then fails)
+// Reads the entry on demand; [cancel] stops a decompression partway.
 std::unique_ptr<RomData> OpenArchiveRom(const std::filesystem::path& archive, const ArchiveEntry& entry,
     const std::atomic<bool>* cancel = nullptr);
 // the entry unpacked into [dest] (through a temporary file next to it, so a failed unpack leaves nothing)

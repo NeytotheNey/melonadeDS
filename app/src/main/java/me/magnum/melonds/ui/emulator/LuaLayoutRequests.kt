@@ -9,9 +9,7 @@ import kotlinx.coroutines.flow.map
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
 import java.util.UUID
 
-/**
- * Same rules as [LuaUiOverrides] for the layout a script asked for, with no baseline because null means the player's layout; main thread only.
- */
+/** Same rules as [LuaUiOverrides] for the layout a script asked for; null means the player's layout, so no baseline; main thread only. */
 class LuaLayoutRequests {
 
     // Ordered from oldest to most recent request
@@ -19,17 +17,11 @@ class LuaLayoutRequests {
     // Like LuaUiOverrides: a request still on its way from a stopped script is ignored
     private val stoppedScripts = mutableSetOf<Int>()
 
-    /**
-     * The layout scripts want shown now, or null for the player's own
-     */
+    /** The layout scripts want shown now, or null for the player's own. */
     val layoutId: UUID?
         get() = requests.values.lastOrNull()
 
-    /**
-     * A script asked for a layout, or for the player's layout back; [LuaLayoutRequest.None] keeps its earlier one.
-     *
-     * @return the layout scripts want shown now.
-     */
+    /** A script asked for a layout or the player's layout back; [LuaLayoutRequest.None] keeps its earlier one. */
     fun onScriptRequest(scriptId: Int, request: LuaLayoutRequest): UUID? {
         if (scriptId !in stoppedScripts && request != LuaLayoutRequest.None) {
             // Removed first, so it moves to the end as the most recent request
@@ -51,9 +43,7 @@ class LuaLayoutRequests {
         stoppedScripts.remove(scriptId)
     }
 
-    /**
-     * The player picked a layout by hand, so no script holds the layout anymore
-     */
+    /** The player picked a layout by hand, so no script holds the layout anymore. */
     fun onPlayerChanged(): UUID? {
         requests.clear()
         return layoutId
@@ -66,26 +56,18 @@ class LuaLayoutRequests {
     }
 }
 
-/**
- * What a script's `melon.screen.set_layout(optionKey)` asks for
- */
+/** What a script's melon.screen.set_layout(optionKey) asks for. */
 sealed interface LuaLayoutRequest {
-    /**
-     * set_layout(nil): the player's layout back
-     */
+    /** set_layout(nil): the player's layout back. */
     data object PlayerLayout : LuaLayoutRequest
 
     data class Layout(val id: UUID) : LuaLayoutRequest
 
-    /**
-     * Nothing to switch to (the option is "Don't change", its layout was deleted, or the key isn't a layout option), so the earlier request stays.
-     */
+    /** Nothing to switch to (option is "Don't change", layout deleted, or not a layout option), so the earlier request stays. */
     data object None : LuaLayoutRequest
 }
 
-/**
- * The request a script's `melon.screen.set_layout(optionKey)` makes: the layout the player picked for that option in [options] and [values].
- */
+/** The layout the player picked for the option in [options] and [values]. */
 fun getLuaLayoutRequest(options: List<LuaScriptOption>, values: Map<String, String>, optionKey: String?, layoutExists: (UUID) -> Boolean): LuaLayoutRequest {
     if (optionKey == null) {
         return LuaLayoutRequest.PlayerLayout
@@ -95,9 +77,7 @@ fun getLuaLayoutRequest(options: List<LuaScriptOption>, values: Map<String, Stri
     return if (layoutExists(layoutId)) LuaLayoutRequest.Layout(layoutId) else LuaLayoutRequest.None
 }
 
-/**
- * Emits when the player picks a layout by hand mid-session (global-setting change only; edits and deletions don't count).
- */
+/** Emits when the player picks a layout by hand mid-session (global setting change only). */
 fun getPlayerLayoutPicks(romLayout: Flow<*>?, selectedGlobalLayoutIds: Flow<UUID>): Flow<Unit> {
     val globalPicks = selectedGlobalLayoutIds.distinctUntilChanged().drop(1).map { }
     return if (romLayout == null) {

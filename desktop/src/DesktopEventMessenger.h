@@ -1,7 +1,4 @@
-// The desktop's MelonEventMessenger (the app's is AndroidMelonEventMessenger, which calls into Kotlin): the emulator's events, which
-// come from the emulator thread, are posted to the UI thread and run there at its next Drain(). Rumble goes to OnRumble, the Lua scripts'
-// requests to the OnLua callbacks with their values read as AndroidEmulatorManager reads the app's events, and the stop to OnStop;
-// RetroAchievements are only logged for now
+// Posts emulator-thread events to the UI thread, which runs them at its next Drain().
 #pragma once
 
 #include <atomic>
@@ -26,9 +23,7 @@ public:
     // UI thread: the Rumble Pak's motor on (for up to [durationMs]) and off
     std::function<void(int durationMs)> OnRumble;
     std::function<void()> OnRumbleStop;
-    // UI thread: what the scripts ask for, as the app's EmulatorEvent.Lua* events carry it: a script that stopped with its error, the swap,
-    // controls and fast forward, a layout option's key (none: set_layout(nil)), the screen effects, the WideMelon camera, and a state a
-    // script loaded
+    // UI thread: the Lua script requests, as the app's EmulatorEvent.Lua* events carry them.
     std::function<void(int scriptId, const std::string& error)> OnLuaScriptStopped;
     std::function<void(int scriptId, bool swapped)> OnLuaSwapScreens;
     std::function<void(int scriptId, bool visible)> OnLuaShowControls;
@@ -41,16 +36,14 @@ public:
     std::function<void(int scriptId, const Sun& sun)> OnLuaSun;
     std::function<void(int scriptId, const WideCameraRequest& request)> OnLuaWideCamera;
     std::function<void()> OnLuaStateLoaded;
-    // Any thread (the emulator thread, called there and not posted): storage snapshots are waiting in LuaStorage's outbox, so the app's
-    // IO-thread save can drain them
+    // Any thread: LuaStorage snapshots are waiting for the IO-thread save.
     std::function<void()> OnLuaStorageSaved;
 
     // Runs [task] on the UI thread at its next Drain(); any thread
     void Post(std::function<void()> task);
     // UI thread: runs what was posted since the last call, in order
     void Drain();
-    // UI thread: the Lua events of the session that ended (its instance stopped) are dropped from here on, also those still waiting for a
-    // Drain(), so an old script's request can't reach the next session's (the app's luaUiEventSession)
+    // UI thread: drops the ended session's Lua events so an old script cannot reach the next session.
     void EndLuaSession() { LuaSession++; }
 
     void onRumbleStart(int durationMs) override;

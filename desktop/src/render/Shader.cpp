@@ -79,10 +79,7 @@ std::string AddDefines(const std::string& code, const std::vector<std::string>& 
     return defines + code;
 }
 
-// The one change the app's shaders get here. ShaderProgramSource's PRECISION_HEADER picks highp with #ifdef GL_FRAGMENT_PRECISION_HIGH, which
-// phones define in GLSL ES 1.00 fragment shaders; the PC's ES driver (NVIDIA's, at least) doesn't, so those shaders ran at mediump, which it
-// runs as 16-bit float (2xBR's 65536-weighted color compares overflowed and it never blended). Every GLES 3 fragment shader has highp, so
-// the block becomes the highp line the phones take. Matched as exported; a header that changed in the app is left alone and logged
+// Replaces the app's GL_FRAGMENT_PRECISION_HIGH ifdef with highp, since PC ES drivers ran mediump as 16-bit.
 std::string ForDesktop(std::string code, const std::string& name)
 {
     static const std::string PRECISION_HEADER = "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
@@ -180,8 +177,7 @@ void Shader::SetTopScreenHeight(int height) const
 {
     if (UniformFrameLayout >= 0)
     {
-        // As v coordinates: the top screen's half's end, the bottom screen's start and the middle of the gap between, then the frame's rows.
-        // Worked out in float like the constants they replace (192 / 386, 194 / 386, 0.5 and 386 without the camera's margin)
+        // Screen band v coordinates, worked out in float like the constants they replace.
         float frameRows = (float)(height + SCREEN_GAP + SCREEN_HEIGHT);
         glUniform4f(UniformFrameLayout, height / frameRows, (height + SCREEN_GAP) / frameRows, (height + SCREEN_GAP / 2) / frameRows, frameRows);
     }

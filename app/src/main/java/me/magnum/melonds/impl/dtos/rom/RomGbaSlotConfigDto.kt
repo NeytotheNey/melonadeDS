@@ -4,9 +4,7 @@ import androidx.core.net.toUri
 import com.google.gson.annotations.SerializedName
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 
-/**
- * GBA slot config DTO holds information about all possible configs in a single object. This makes (de)serialization easier since it avoids dealing with polymorphism.
- */
+/** GBA slot config DTO that holds all possible configs in one object, which eases (de)serialization. */
 data class RomGbaSlotConfigDto(
     @SerializedName("type")
     val type: Type,

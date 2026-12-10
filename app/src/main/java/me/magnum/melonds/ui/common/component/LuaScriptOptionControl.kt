@@ -41,9 +41,7 @@ import me.magnum.melonds.ui.common.layoutDisplayName
 import me.magnum.melonds.ui.common.component.text.CaptionText
 import kotlin.math.roundToInt
 
-/**
- * A section heading in a list of script options, with less space above it when it's the list's [isFirst] item
- */
+/** A section heading in a list of script options, with less space above it when [isFirst]. */
 @Composable
 fun LuaScriptOptionSectionHeading(
     title: String,
@@ -61,9 +59,7 @@ fun LuaScriptOptionSectionHeading(
     )
 }
 
-/**
- * Switch, slider or dropdown for one script option, where [value] is the option's canonical text and sliders report only on release
- */
+/** Switch, slider or dropdown for one script option; [value] is its canonical text and sliders report on release. */
 @Composable
 fun LuaScriptOptionControl(
     option: LuaScriptOption,
@@ -184,9 +180,7 @@ private fun ChoiceControl(
     )
 }
 
-/**
- * A dropdown of "Don't change" plus the player's layouts, where a deleted layout shows as not found
- */
+/** A dropdown of "Don't change" plus the player's layouts; a deleted layout shows as not found. */
 @Composable
 private fun LayoutControl(
     option: LuaScriptOption.Layout,
@@ -223,9 +217,7 @@ private fun LayoutControl(
     )
 }
 
-/**
- * A row with [label] and [selectedLabel] that opens a menu of [itemLabels], while they're not null, and reports the index picked
- */
+/** A row with [label] and [selectedLabel] that opens a menu of [itemLabels] and reports the index picked. */
 @Composable
 private fun DropdownControl(
     label: String,

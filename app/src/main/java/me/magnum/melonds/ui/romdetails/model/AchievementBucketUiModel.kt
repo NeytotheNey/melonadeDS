@@ -7,9 +7,7 @@ data class AchievementBucketUiModel(
     val achievements: List<AchievementUiModel>,
 ) {
 
-    /**
-     * The different buckets into which displayed achievements can be inserted. The enum entries are defined in their preferred display order.
-     */
+    /** The buckets achievements are sorted into, in their preferred display order. */
     enum class Bucket(val displayOrder: Int) {
         PendingSubmissions(0),
         ActiveChallenges(1),

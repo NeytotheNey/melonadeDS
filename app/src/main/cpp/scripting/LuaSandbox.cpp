@@ -7,8 +7,7 @@ namespace MelonDSAndroid
 
 // Limits keep a buggy script from freezing the emulator; they aren't a security boundary
 
-// C functions don't count instructions, so the work they do (pattern matching and searches in lua/patched/lstrlib.c, bytes allocated, table
-// elements moved or sorted) is charged to a budget that scales with each call's instruction limit
+// C functions do not count instructions, so their work is charged to a budget scaled by each call's limit.
 static const lua_Integer kWorkPerInstruction = 20;
 // Steps per table element that table.move/insert/remove/sort go through
 static const lua_Integer kTableElementCost = 4;
@@ -22,10 +21,7 @@ static const char* const kWorkLimitError = "did too much work in one call (over 
 
 static void instructionLimitHook(lua_State* L, lua_Debug*);
 
-/**
- * Stops the current call once a limit is hit: every instruction fails from now on, so that the script can't catch the error with pcall and
- * keep going
- */
+/** Once a limit is hit every instruction fails, so a script cannot catch the error with pcall and carry on. */
 static void failRestOfCall(LuaScript& script, const char* error)
 {
     if (!script.limitError)
@@ -110,9 +106,7 @@ int LuaSandbox::messageHandler(lua_State* L)
     return 1;
 }
 
-/**
- * Calls the function the wrapper replaced (its first upvalue) with the same arguments
- */
+/** Calls the function the wrapper replaced (its first upvalue) with the same arguments. */
 static int callWrappedFunction(lua_State* L)
 {
     int argumentCount = lua_gettop(L);
@@ -122,9 +116,7 @@ static int callWrappedFunction(lua_State* L)
     return lua_gettop(L);
 }
 
-/**
- * Replaces [table].[name] (or the global [name] if [table] is null) with [wrapper], which gets the original function as its first upvalue
- */
+/** Replaces [table].[name] (or global [name] if [table] is null) with [wrapper], which gets the original as upvalue 1. */
 static void wrapFunction(lua_State* L, const char* table, const char* name, lua_CFunction wrapper)
 {
     if (table)
@@ -143,14 +135,11 @@ static void wrapFunction(lua_State* L, const char* table, const char* name, lua_
     }
 }
 
-/**
- * load() that only takes text chunks, since binary chunks can crash the VM
- */
+/** load() that takes text chunks only, since binary chunks can crash the VM. */
 static int loadTextOnly(lua_State* L)
 {
     int argumentCount = lua_gettop(L);
-    // Pad to two arguments so index 2 is the chunk name (or nil), not the original load pushed below, and pass env only if the caller gave
-    // one, since load treats an explicit nil env as "set _ENV to nil"
+    // Pad to two arguments so index 2 is the chunk name, and pass env only if given, since an explicit nil env sets _ENV to nil.
     if (argumentCount < 2)
         lua_settop(L, 2);
     int top = lua_gettop(L);
@@ -165,9 +154,7 @@ static int loadTextOnly(lua_State* L)
     return lua_gettop(L) - top;
 }
 
-/**
- * setmetatable() that refuses __gc, since finalizers run with hooks off and the instruction limit couldn't stop one that loops forever
- */
+/** setmetatable() that refuses __gc, since finalizers run with hooks off and the instruction limit cannot stop a loop. */
 static int setMetatableWithoutGc(lua_State* L)
 {
     if (lua_type(L, 2) == LUA_TTABLE)
@@ -180,9 +167,7 @@ static int setMetatableWithoutGc(lua_State* L)
     return callWrappedFunction(L);
 }
 
-/**
- * collectgarbage() without the options that change how the collector runs, like "stop", which would let memory run into the limit
- */
+/** collectgarbage() without options that change the collector, like "stop", which would let memory hit the limit. */
 static int safeCollectGarbage(lua_State* L)
 {
     static const char* const allowedOptions[] = { "collect", "count", "step", "isrunning", nullptr };
@@ -218,10 +203,7 @@ static int safeTableMove(lua_State* L)
     return callWrappedFunction(L);
 }
 
-/**
- * The length that table.insert/remove/sort go up to, capped and without __len, since a sparse table or __len can make #t huge without the table
- * holding anything
- */
+/** Capped length without __len for table.insert/remove/sort, since a sparse table or __len can make #t huge. */
 static lua_Integer checkTableLength(lua_State* L)
 {
     if (lua_type(L, 1) != LUA_TTABLE)
@@ -235,9 +217,7 @@ static lua_Integer checkTableLength(lua_State* L)
     return (lua_Integer) length;
 }
 
-/**
- * table.insert() and table.remove() shift every element up to #t
- */
+/** table.insert() and table.remove() shift every element up to #t. */
 static int safeTableShift(lua_State* L)
 {
     melonade_charge_work(L, checkTableLength(L) * kTableElementCost);

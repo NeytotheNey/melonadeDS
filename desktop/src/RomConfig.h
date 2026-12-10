@@ -1,13 +1,4 @@
-// A game's own settings, the app's RomConfig (phase 2 step B): kept in library.db's rom_config table by the ROM's RetroAchievements hash
-// (by its path when rc_hash refused it), so they survive the file being moved or renamed, two copies of a game share them, and a game
-// started from the command line has them too. Only what differs from the default is stored, one row per field under the app's
-// RomConfigDto names (runtimeConsoleType, customName, gbaSlotConfig.type, gbaSlotConfig.gbaRomPath, layoutId, and the widescreen and Lua
-// ones under mods., the script list as RomModsConfigDto's luaScripts JSON) with its enum names as values (DS, DSi, GbaRom, RumblePak,
-// MemoryExpansion), so a later import from the app maps one to one. Rows
-// with other keys (a newer build's fields) are left alone.
-//
-// What the desktop applies when a game boots: the console, the GBA slot (None, an empty slot, by default, as in the app) and widescreen
-// with the WideMelon camera, and the layout while it runs. A DSiWare title always boots as a DSi, as the app's RomConfig.forDsiWareTitle()
+// A game's own settings, stored in rom_config by RA hash (path if none); only non-default fields.
 #pragma once
 
 #include <map>
@@ -29,23 +20,18 @@ struct RomConfig
     // the name the library shows instead of the banner's title ("ROM display name" in the app); empty: the banner's
     std::string CustomName;
     GbaSlot Gba = GbaSlot::None;
-    // the GBA ROM for GbaSlot::GbaRom (UTF-8), kept while another slot is chosen so going back finds it; its save is next to it with
-    // .sav, as --gba does
+    // GBA ROM for GbaSlot::GbaRom (UTF-8), kept while another slot is chosen; save is next to it.
     std::string GbaRomPath;
-    // the game's own layout (RomConfig.layoutId, a layout's id); empty: the global layout ("Use global layout" in the app). One that's gone
-    // falls back to the global one, as the app's observeLayout does
+    // The game's own layout id; empty or missing uses the global layout.
     std::string LayoutId;
-    // the app's RomModsConfig widescreen fields: the top screen's 3D width (none: widescreen off; one the core doesn't take counts as off at
-    // launch), the WideMelon camera, its widest view (none: DEFAULT_WIDE_CAMERA_MAX_WIDTH), whether it eases back to the middle while the
-    // player moves, the zoom last picked with the Wide camera zoom hotkey (none: 1), and whether a text box pulls it in to 1x
+    // The app's RomModsConfig widescreen fields.
     std::optional<int> WideViewWidth;
     bool WideCamera = false;
     std::optional<int> WideCameraMaxWidth;
     bool WideCameraReturnToCenter = true;
     std::optional<float> WideCameraZoom;
     bool WideCameraZoomOnText = true;
-    // the app's RomModsConfig Lua fields: the folder the game's scripts are read from (a path, UTF-8; empty: none linked, where the app
-    // keeps a tree URI), and the scripts found in it with their switches and option values, kept in step with it by LuaScriptFolderSync
+    // The app's RomModsConfig Lua fields: script folder and the scripts found in it.
     std::string LuaScriptFolder;
     std::vector<RomLuaScript> LuaScripts;
 
@@ -69,10 +55,7 @@ struct RomConfig
     // the keys ToFields can write, which a store replaces (other keys stay)
     static const std::vector<std::string>& Keys();
 
-    // --rom-config KEY=VALUE: console default|ds|dsi, gba-slot none|gba-rom|rumble-pak|memory-expansion, gba-rom FILE, name TEXT,
-    // layout ID|global, and the app's names for the widescreen fields: wideViewWidth W|off, wideCamera on|off, wideCameraMaxWidth W|default,
-    // wideCameraReturnToCenter on|off, wideCameraZoom Z|default, wideCameraZoomOnText on|off. False with [error] for a key or value it
-    // doesn't know
+    // --rom-config KEY=VALUE; false with [error] for an unknown key or value.
     bool Apply(const std::string& key, const std::string& value, std::string& error);
 
     // for the menus and the log

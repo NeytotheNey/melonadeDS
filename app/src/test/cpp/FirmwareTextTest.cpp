@@ -1,9 +1,4 @@
-/*
- * Host test for firmwareTextCutLength in Configuration.h (the cut of the firmware nickname and message to their UTF-16 limits) that prints
- * each failed check and exits with 1 if any failed; it isn't part of the Gradle build. From app/, with any C++20 compiler (MSYS2's MinGW, say):
- *
- *   g++ -std=c++20 -O2 -Wall -Wextra -Isrc/main/cpp src/test/cpp/FirmwareTextTest.cpp -o firmware-text-test && ./firmware-text-test
- */
+// Host test for firmwareTextCutLength in Configuration.h; it is not part of the Gradle build and exits 1 if a check fails.
 
 #include <cstdio>
 #include <string>

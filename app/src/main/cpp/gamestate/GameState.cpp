@@ -24,24 +24,13 @@ static uint32_t mainRead32(uint32_t addr)
         ((uint32_t) m[(addr + 3) & mask] << 24);
 }
 
-// melonadeDS's own carts, not PokeDaisy's (its tables stay verbatim in pk_nds_field.cpp; these are looked up before them).
-//
-// Diamond (ADAE rev 5, the US cart, and rev 13, a European cart): from pret/pokediamond, whose US Diamond build these carts' ARM9 and
-// every overlay match byte for byte (module SHA-1s against arm9/pokediamond.us.sha1), so its address-named symbols are the carts' own.
-// The FieldSystem is Platinum's ancestor: the process manager { parent, child, pause, kill } at 0, the field task at 0x10, the player
-// avatar at 0x38 (its state at 0x18, a word before Platinum's), the field map's running flag at 0x64 (field_system.h, sub_020373AC,
-// set by the field map's init), the location at 0x1C. The battle's child process runs UNK_020F2D94 (its main the battle overlay's
-// state machine) and its data is the battle system, the battle context at 0x30 and its command at 8 as in Platinum (ov11_0222DF4C,
-// ov11_0223D238). The field text box is on BG3 (sub_020545B8), Platinum's. Not mapped: the wild encounter rates and the sound (unused
-// here: nothing writes RAM and nothing waits on the music). Pearl's ARM9 and field / battle overlays differ, so it isn't covered.
 static const PkNdsFieldGame DIAMOND = {
     "Diamond (USA rev 5 / Europe rev 13)",
     0x021C5A08,   // the FieldSystem pointer (UNK_021C5A08)
     0x020F2D94,   // the battle's OverlayManagerTemplate (UNK_020F2D94)
     0x00, 0x10, 0x38, 0x64,
     0x18,
-    0, 0, 0,      // no wild encounter rates. pk_nds_field_state doesn't treat a 0 here as unmapped: with a write32 and the
-                  // WILD ENCOUNTERS option it would write into the process manager. Map these before passing a write32.
+    0, 0, 0,      // no wild encounter rates; map these before passing a write32, as a 0 is not treated as unmapped
     0x1C,
     0x021D767D,   // the field map's main (ov05_021F64C8's)
     0, 0,         // no sound
@@ -51,8 +40,7 @@ static const PkNdsFieldGame DIAMOND = {
     0x08,
 };
 
-// pk_nds_bg3_tiles for Diamond's field text box on BG3: the tiles in its map below the map name banner, which takes the top
-// kDiamondBannerRows rows (sub_020545B8's text box is in rows 18-23, the banner slides in over rows 0-2)
+// Diamond's field text box counts BG3 tiles only below the map name banner (kDiamondBannerRows rows).
 static constexpr int kDiamondBannerRows = 3;
 
 static int diamondTextBoxTiles(melonDS::NDS* nds)
@@ -79,9 +67,6 @@ static const PkNdsFieldGame* findGame(const melonDS::u8* rom, melonDS::u32 romLe
         int revision = rom[0x1E];
         if (std::memcmp(rom + 0xC, "ADAE", 4) == 0 && (revision == 5 || revision == 13))
             return &DIAMOND;
-        // US Platinum rev 0 is rev 1's code: pret/pokeplatinum builds both, and its checksums (platinum.us/sbins_*.sha1) share the ARM9
-        // and every overlay but the GTS one, which only changes an argument (checked against the cart: ARM9 and all 122 overlays match).
-        // So it's PokeDaisy's rev 1 table as it is, touch rules too
         if (std::memcmp(rom + 0xC, "CPUE", 4) == 0 && revision == 0)
             return pk_nds_field_game("CPUE", 1);
     }
@@ -144,8 +129,7 @@ int GameState::getSceneForScript(melonDS::NDS* nds)
         current = readScene(nds, currentGame);
         scene.store(current, std::memory_order_relaxed);
     }
-    // So a script's effects on the 3D ease back in once the new map shows, not all at once where the captured frame leaves it. The camera's
-    // scene (pollScene) stays the field read's
+    // Lets a script's 3D effects ease back in once the new map shows; the camera's scene stays the field read's.
     if ((current == Field || current == Text) && isTop3DCovered(nds))
         return Fade;
     return current;
@@ -175,8 +159,7 @@ bool GameState::isTop3DCovered(melonDS::NDS* nds)
 
 int GameState::readScene(melonDS::NDS* nds, const PkNdsFieldGame* currentGame)
 {
-    // pk_nds_field_reset_wild also forgets the Gen 5 battle prompt the touch rules follow; nothing here writes RAM (write32 is null), so the
-    // WILD ENCOUNTERS hold it's named for never starts
+    // Nothing writes RAM here (write32 is null), so the WILD ENCOUNTERS hold never starts; the reset only forgets the Gen 5 prompt.
     if (isResetPending.exchange(false, std::memory_order_relaxed))
         pk_nds_field_reset_wild();
 
@@ -184,10 +167,7 @@ int GameState::readScene(melonDS::NDS* nds, const PkNdsFieldGame* currentGame)
     readNds = nds;
     int bits = pk_nds_field_state(currentGame, mainRead32, nullptr, 0);
     readNds = nullptr;
-    // A field task alone (a warp, a door) isn't a text box: the text box's BG has to show tiles. Diamond's map name banner is on that BG
-    // too, in its top rows, and stays up while the player walks out of a door (a field task), which read as a text box for 40-70 frames
-    // after the fade, longer than the camera's after-fade window once the frame rate drops (WideCamera.AFTER_FADE_TEXT_SECONDS). So in
-    // Diamond only the rows under the banner count
+    // Diamond counts only the rows under the map name banner, which stays up after a door and would read as a text box.
     if ((bits & PK_NDS_FIELD_TEXT) && !(currentGame == &DIAMOND ? diamondTextBoxTiles(nds)
                                                                  : pk_nds_bg3_tiles(nds, currentGame->textBg ? currentGame->textBg : 3)))
         bits &= ~PK_NDS_FIELD_TEXT;
@@ -197,10 +177,7 @@ int GameState::readScene(melonDS::NDS* nds, const PkNdsFieldGame* currentGame)
     // PokeDaisy's pk_ndsm_wide_scene
     if (bits & PK_NDS_FIELD_BATTLE)
         return Battle;
-    // The top screen faded all the way to black or white (master brightness mode 1 or 2 at 16): between two maps (a door, a warp; the field
-    // process stops meanwhile) or two screens. Decides nothing: the zoom holds through it. PokeDaisy reads engine A, which is the top screen in
-    // these games' field; its comment means the top screen, so this reads whichever engine POWCNT1 bit 15 puts there (GPU::ScreenSwap, set
-    // when engine A is on top)
+    // Fade means the top screen is fully black or white; read whichever engine POWCNT1 bit 15 puts on top.
     const melonDS::GPU2D::Unit& topEngine = nds->GPU.ScreenSwap ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
     melonDS::u16 masterBrightness = topEngine.MasterBrightness;
     int brightnessMode = masterBrightness >> 14;
@@ -221,9 +198,7 @@ bool GameState::hasWideBattles() const
 
 bool GameState::updateWideBattle(bool isWideView)
 {
-    // The scene read after the last frame ran, so the frame after a battle's last one still has its modes (and the output at the battle's
-    // scale). Left as it is, as it doesn't show where we've seen a battle end (running from a SoulSilver wild battle): the scene stays a battle
-    // until the top screen has faded to black, so that frame is black either way, as are the frames the shadow and the cap switch on
+    // Read the scene after the last frame so the frame after a battle keeps its modes; that frame is black either way.
     isWideBattle = isWideView && hasWideBattles() && pollScene() == Battle;
     if (isWideBattle)
         wideBattleHold = kWideBattleHoldFrames;
@@ -235,10 +210,7 @@ bool GameState::updateWideBattle(bool isWideView)
 void GameState::applyWideBattle(melonDS::NDS* nds) const
 {
     using namespace melonDS::Shadow2D;
-    // PokeDaisy's battle compose (pk_nds_wide.cpp, pk_nds_wide_frame): BG3 is the battle's background, drawn on with its scroll, BLDCNT
-    // fades and the master brightness (the shadow's composite has all three); a sprite behind the 3D is a platform or a trainer, drawn on from
-    // its tiles; a BG over BG3 showing at the screen's edge (the text box's dark frame) repeats the edge on its rows; and the HP boxes at the
-    // sides are carried a few pixels past it and closed there
+    // Battle compose: BG3 background with scroll, blend and brightness, platform and trainer sprites, edge repeat and carried HP boxes.
     static constexpr melonDS::u32 kBattleModes = WideModes(Wide_Off, Wide_Repeat, Wide_Repeat, Wide_Draw, Wide_Behind3D) | Wide_CarryBoxes;
     static constexpr melonDS::u32 kBattleExtents = 0xFFu << 24;
 
@@ -267,8 +239,7 @@ bool GameState::hasWideWeather() const
 
 int GameState::readWhite2Weather(melonDS::NDS* nds)
 {
-    // Each pointer, and the word read past it, has to be in the console's main RAM: mainRead32 only checks the top byte and wraps with the
-    // mask, so a stray pointer would read some other RAM
+    // Check each pointer is in main RAM, since mainRead32 only checks the top byte and wraps, so a stray pointer reads other RAM.
     auto isInMainRam = [nds](uint32_t p) { return p >= 0x02000000u && p - 0x02000000u <= nds->MainRAMMask; };
     auto readField = [&](uint32_t p, uint32_t offset) { return isInMainRam(p) && isInMainRam(p + offset + 3) ? mainRead32(p + offset) : 0; };
     readNds = nds;
@@ -282,8 +253,7 @@ bool GameState::updateWideWeather(melonDS::NDS* nds, bool isWideView, bool check
 {
     if (!isWideView || !hasWideWeather())
         return false;
-    // The field bits of the scene read after the last frame ran, as for the field edge carry. Gen 5's all-3D battles count as the overworld
-    // there, not here: their 2D isn't the field's
+    // Field bits of the last frame's scene; Gen 5's all-3D battles count as overworld there, not here.
     pollScene();
     return isOverworld(fieldBits.load(std::memory_order_relaxed), false) && (!checksWeather || readWhite2Weather(nds) != 0);
 }

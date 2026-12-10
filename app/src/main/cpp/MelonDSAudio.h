@@ -15,44 +15,30 @@ namespace MelonDSAndroid
 
     extern void setupAudio(AudioSettings audioSettings);
     extern void updateAudioSettings(AudioSettings audioSettings);
-    /**
-     * [speedMultiplier] is the fast-forward speed the emulator is paced at, or 0 or less if it runs unlimited; call again when it changes.
-     */
+    /** [speedMultiplier] is the fast-forward speed, 0 or less if unlimited; call again when it changes. */
     extern void setAudioFastForwardActive(bool active, float speedMultiplier = 0);
     extern bool shouldMuteAudioOutput();
     // Lock-free, for the output callback
     extern bool isAudioFastForwarding();
     // Lock-free, for the output callback: the fast-forward speed multiplier, or 0 or less if fast-forward is unlimited
     extern float getAudioFastForwardSpeed();
-    // Lock-free, for the output callback: changes whenever the drift control has to start over (fast-forward toggled or its speed changed,
-    // fast-forward unmuted, playback resumed)
+    // Lock-free for the output callback; changes when the drift control must restart.
     extern uint32_t getAudioRateGeneration();
     // Lock-free, for the output callback: changes whenever the output stream is about to (re)start, so the callback primes again
     extern uint32_t getAudioStartGeneration();
-    /**
-     * Emulator thread, right after each frame: runs the trim fast-forward ending asked for, now that the last fast-forward frame's audio is in the
-     * ring.
-     */
+    /** Emulator thread, after each frame: runs the trim that ending fast-forward asked for. */
     extern void runPendingAudioOutputTrim(MelonInstance& instance);
-    /**
-     * Lock-free, for the output callback: asks the emulator thread to trim the ring to OboeCallback::TRIM_BEFORE_FRAME_KEEP_FRAMES at the start of
-     * its next frame and returns the request, for [isAudioOutputTrimBeforeFrameDone].
-     */
+    /** Lock-free, for the callback: asks the emulator thread to trim at its next frame start and returns the request id. */
     extern uint32_t requestAudioOutputTrimBeforeFrame();
-    // Lock-free, for the output callback: whether the emulator thread ran the trim [request] asked for (only the latest request is ever answered)
+    // Lock-free, for the output callback: whether the emulator thread ran the trim [request] asked for.
     extern bool isAudioOutputTrimBeforeFrameDone(uint32_t request);
-    /**
-     * Emulator thread, right before each frame: runs the trim the output callback asked for.
-     */
+    /** Emulator thread, before each frame: runs the trim the output callback asked for. */
     extern void runAudioOutputTrimBeforeFrame(MelonInstance& instance);
     extern void setAudioActiveInstance(std::shared_ptr<MelonInstance> instance);
     extern void cleanupAudio();
     extern void startAudio();
     extern void pauseAudio();
-    /**
-     * For the audio diagnostics: passes the output stream to AudioDiagnostics::onXRunCount() if there is one, without blocking (returns false while
-     * another thread holds the stream).
-     */
+    /** Passes the output stream to AudioDiagnostics::onXRunCount() without blocking; false if another thread holds it. */
     extern bool pollAudioOutputXRuns();
 }
 

@@ -32,8 +32,7 @@ std::string Lower(std::string text)
     return text;
 }
 
-// a list over the screen to pick one of [labels] from, the one at [current] marked (none for -1); [picked] gets the index once the list
-// has closed
+// A list over the screen to pick one of [labels]; [picked] gets the index once closed.
 void OpenPickList(App& app, const std::string& title, std::vector<std::string> labels, int current, std::function<void(App&, int)> picked)
 {
     app.Push(MakePanelScreen("lua-option/pick", title, "", [labels = std::move(labels), current, picked = std::move(picked)](App& app)
