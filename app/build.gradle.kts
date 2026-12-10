@@ -62,12 +62,13 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags("-std=c++20 -Wno-write-strings")
-                // Native build flags, on by default since the 11-03 Fold profile (docs/plan-optimization.md). Turn one off with -PnativeO3=false, -PnativeLto=false or -PnativeArmv82=false
-                fun nativeFlag(property: String) = if (providers.gradleProperty(property).getOrElse("true").toBoolean()) "ON" else "OFF"
+                // Native build flags: -O3 and ThinLTO are on by default; armv8.2-a is off by default so ARMv8.0 devices (e.g. Shield TV) don't crash with SIGILL. Override with -PnativeO3=false, -PnativeLto=false or -PnativeArmv82=true
+                fun nativeFlag(property: String, default: Boolean = true) =
+                    if (providers.gradleProperty(property).orNull?.let { it.isEmpty() || it.toBoolean() } ?: default) "ON" else "OFF"
                 arguments(
                     "-DMELONADE_O3=${nativeFlag("nativeO3")}",
                     "-DMELONADE_LTO=${nativeFlag("nativeLto")}",
-                    "-DMELONADE_ARMV82=${nativeFlag("nativeArmv82")}",
+                    "-DMELONADE_ARMV82=${nativeFlag("nativeArmv82", default = false)}",
                 )
             }
         }
