@@ -39,6 +39,8 @@ data class RomLibraryMetadata(
     val fetchStatus: RomMetadataFetchStatus? = null,
     /** When [fetchStatus] was last updated, in epoch ms. */
     val fetchedAt: Long? = null,
+    /** True when the user picked the game; achievements still come from the ROM's own hash, so they can be missing here. */
+    val isManualMatch: Boolean = false,
 ) {
 
     /** True when anything here came from RetroAchievements rather than the banner. */

@@ -298,4 +298,35 @@ class RomSheetContentTest {
         assertTrue(RomLibraryMetadata(fetchStatus = RomMetadataFetchStatus.OK, fetchedAt = now).hasRetroAchievementsData)
         assertTrue(RomLibraryMetadata(title = "Comet Courier").hasRetroAchievementsData)
     }
+
+    @Test
+    fun aManualMatchSaysSoAndIsNotCalledNotFound() {
+        val sheet = content(RomLibraryMetadata(title = "Picked Title", isManualMatch = true), isHashUnmatched = true)
+
+        assertEquals("Picked Title", sheet.manualMatchTitle)
+        assertNull(sheet.note)
+        assertEquals(RomSheetCredit.TitleOnlyNotDownloaded, sheet.credit)
+        assertNull(content(RomLibraryMetadata(title = "RA Title")).manualMatchTitle)
+    }
+
+    @Test
+    fun aManualMatchOfAnUnregisteredHashHasNoSet() {
+        val sheet = content(RomLibraryMetadata(title = "Picked Title", isManualMatch = true), isHashUnmatched = true)
+
+        assertEquals(RomSheetFactValue.NoAchievementSet, sheet.value(RomSheetFactLabel.ACHIEVEMENTS))
+    }
+
+    @Test
+    fun aManualMatchOfARegisteredHashWithNothingCachedSaysNothingAboutAchievements() {
+        val sheet = content(RomLibraryMetadata(title = "Picked Title", isManualMatch = true))
+
+        assertNull(sheet.value(RomSheetFactLabel.ACHIEVEMENTS))
+    }
+
+    @Test
+    fun aManualMatchShowsTheAchievementsOfTheRomsOwnHash() {
+        val sheet = content(RomLibraryMetadata(title = "Picked Title", isManualMatch = true, hasAchievements = true, achievementsInSet = 10))
+
+        assertEquals(RomSheetFactValue.AchievementCount(10, null), sheet.value(RomSheetFactLabel.ACHIEVEMENTS))
+    }
 }

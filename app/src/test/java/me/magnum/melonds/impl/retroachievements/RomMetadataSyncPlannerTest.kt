@@ -536,4 +536,33 @@ class RomMetadataSyncPlannerTest {
 
         assertEquals(now - twoWeeksMs, RomMetadataSyncPlanner.refreshCutoff(now))
     }
+
+    @Test
+    fun aManualMatchWinsOverTheHashLibrary() {
+        val gameIds = RomMetadataSyncPlanner.resolveGameIds(
+            romHashes = listOf("hack", "registered", "changed", "unknown"),
+            libraryGameIds = mapOf("registered" to 1L, "changed" to 2L),
+            manualGameIds = mapOf("hack" to 10L, "changed" to 20L),
+        )
+
+        assertEquals(listOf(10L, 1L, 20L), gameIds)
+    }
+
+    @Test
+    fun aManualMatchForAHashNotInTheLibraryIsLeftOut() {
+        val gameIds = RomMetadataSyncPlanner.resolveGameIds(listOf("a"), emptyMap(), mapOf("removed rom" to 10L))
+
+        assertEquals(emptyList<Long>(), gameIds)
+    }
+
+    @Test
+    fun removingAMatchKeepsTheGameOnlyWhileAnotherRomStillShowsIt() {
+        val library = mapOf("other" to 10L)
+
+        // What the repository asks after removing the "hack" row: is game 10 still shown by any ROM?
+        assertTrue(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack", "other"), library, emptyMap()))
+        assertTrue(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack", "second hack"), emptyMap(), mapOf("second hack" to 10L)))
+        assertTrue(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack"), mapOf("hack" to 10L), emptyMap()))
+        assertFalse(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack", "other"), mapOf("other" to 11L), emptyMap()))
+    }
 }

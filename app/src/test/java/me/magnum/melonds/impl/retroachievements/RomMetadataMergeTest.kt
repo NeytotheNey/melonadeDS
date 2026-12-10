@@ -4,6 +4,7 @@ import me.magnum.melonds.database.entities.retroachievements.RAGameAchievementCo
 import me.magnum.melonds.database.entities.retroachievements.RAGameEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameHashEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameMetadataEntity
+import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.RomMetadataFetchStatus
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
@@ -267,5 +268,75 @@ class RomMetadataMergeTest {
         val metadata = RomLibraryMetadata(publisher = "Publisher", developer = "Developer", genre = "RPG", releaseYear = 2009)
 
         assertEquals("Publisher · Developer · RPG · 2009", metadata.details())
+    }
+
+    @Test
+    fun aManualMatchShowsThePickedGameInsteadOfTheHashLibrarysOne() {
+        val picked = row().copy(gameId = 2, publisher = "Picked Publisher")
+        val snapshot = buildRomMetadataSnapshot(
+            gameHashes = listOf(RAGameHashEntity("hash", 1)),
+            games = listOf(game),
+            gameMetadata = listOf(row(), picked),
+            achievementCounts = emptyMap(),
+            artFiles = mapOf(1L to File("1_box_art.png"), 2L to File("2_box_art.png")),
+            manualMatches = listOf(RAManualMatchEntity("hash", 2, "Picked Title")),
+        )
+
+        val found = snapshot.metadataFor("hash", "Banner Publisher")
+        assertTrue(found.isManualMatch)
+        assertEquals("Picked Title", found.title)
+        assertEquals("Picked Publisher", found.publisher)
+        assertEquals(File("2_box_art.png"), found.artFile)
+    }
+
+    @Test
+    fun aManualMatchOfAnUnregisteredHashHasNoAchievementsEvenWhenThePickedGameHasThem() {
+        val snapshot = buildRomMetadataSnapshot(
+            gameHashes = emptyList(),
+            games = listOf(game),
+            gameMetadata = emptyList(),
+            achievementCounts = mapOf(1L to RAGameAchievementCounts(1, 10, 0, false)),
+            artFiles = emptyMap(),
+            manualMatches = listOf(RAManualMatchEntity("hack", 1, "Picked Title")),
+        )
+
+        val found = snapshot.metadataFor("hack", "")
+        assertEquals("RA Title", found.title)
+        assertFalse(found.hasAchievements)
+        assertNull(found.achievementsInSet)
+    }
+
+    @Test
+    fun aManualMatchKeepsTheAchievementsOfTheRomsOwnHash() {
+        val snapshot = buildRomMetadataSnapshot(
+            gameHashes = emptyList(),
+            games = emptyList(),
+            gameMetadata = emptyList(),
+            achievementCounts = mapOf(1L to RAGameAchievementCounts(1, 10, 3, true), 2L to RAGameAchievementCounts(2, 50, 0, true)),
+            artFiles = emptyMap(),
+            manualMatches = listOf(RAManualMatchEntity("hash", 2, "Picked Title")),
+            manualMatchLibraryEntries = listOf(RAGameHashEntity("hash", 1)),
+        )
+
+        val found = snapshot.metadataFor("hash", "")
+        assertTrue(found.hasAchievements)
+        assertEquals(10, found.achievementsInSet)
+        assertEquals(3, found.achievementsEarned)
+    }
+
+    @Test
+    fun withoutItsManualMatchARomShowsTheHashLibrarysGameAgain() {
+        val snapshot = buildRomMetadataSnapshot(
+            gameHashes = listOf(RAGameHashEntity("hash", 1)),
+            games = listOf(game),
+            gameMetadata = emptyList(),
+            achievementCounts = emptyMap(),
+            artFiles = emptyMap(),
+            manualMatches = emptyList(),
+        )
+
+        val found = snapshot.metadataFor("hash", "")
+        assertFalse(found.isManualMatch)
+        assertEquals("RA Title", found.title)
     }
 }

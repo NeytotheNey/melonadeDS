@@ -14,6 +14,8 @@ data class RomSheetContent(
     val facts: List<RomSheetFact>,
     val note: RomSheetNote?,
     val credit: RomSheetCredit,
+    /** The RetroAchievements title the user picked for this ROM, or null when it matches by its hash. */
+    val manualMatchTitle: String? = null,
 )
 
 data class RomSheetFact(val label: RomSheetFactLabel, val value: RomSheetFactValue)
@@ -99,7 +101,7 @@ fun buildRomSheetContent(
             metadata.developer?.let { RomSheetFact(RomSheetFactLabel.DEVELOPER, RomSheetFactValue.Text(it)) },
             metadata.genre?.let { RomSheetFact(RomSheetFactLabel.GENRE, RomSheetFactValue.Text(it)) },
             formatReleaseDate(metadata.released, metadata.releasedGranularity, locale)?.let { RomSheetFact(RomSheetFactLabel.RELEASED, RomSheetFactValue.Text(it)) },
-            achievementsFact(metadata),
+            achievementsFact(metadata, isHashUnmatched),
             lastPlayed,
         )
     } else {
@@ -115,15 +117,19 @@ fun buildRomSheetContent(
         subtitle = metadata.caption() ?: fileName,
         facts = facts,
         note = if (metadata.hasRetroAchievementsData) null else sheetNote(metadata, style, isHashUnmatched, isHashMissing, hasWebApiKey),
-        credit = sheetCredit(metadata, isHashUnmatched, isHashMissing, hasWebApiKey, now),
+        // A picked game has its own row to credit, while the hash still being unknown is said by the match line
+        credit = sheetCredit(metadata, isHashUnmatched && !metadata.isManualMatch, isHashMissing, hasWebApiKey, now),
+        manualMatchTitle = metadata.title.takeIf { metadata.isManualMatch },
     )
 }
 
 /** A game never opened with a login has no local cache entry, so its achievement set is left out as unknown. */
-private fun achievementsFact(metadata: RomLibraryMetadata): RomSheetFact? {
+private fun achievementsFact(metadata: RomLibraryMetadata, isHashUnmatched: Boolean): RomSheetFact? {
     val value = when {
         metadata.achievementsInSet != null -> RomSheetFactValue.AchievementCount(metadata.achievementsInSet, metadata.achievementsEarned)
         metadata.hasAchievements -> RomSheetFactValue.HasAchievements
+        // A picked game's title says nothing about the set, which follows the ROM's own hash
+        metadata.isManualMatch -> RomSheetFactValue.NoAchievementSet.takeIf { isHashUnmatched }
         metadata.title != null -> RomSheetFactValue.NoAchievementSet
         else -> null
     }

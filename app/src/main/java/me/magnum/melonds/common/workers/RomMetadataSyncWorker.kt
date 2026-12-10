@@ -60,7 +60,9 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         }
 
         val gameHashes = getScannedRoms().map { it.retroAchievementsHash }.filter { it.isNotBlank() }.distinct()
-        val gameIds = retroAchievementsRepository.getGameIds(gameHashes).values.map { it.id }
+        val libraryGameIds = retroAchievementsRepository.getGameIds(gameHashes).mapValues { it.value.id }
+        val manualGameIds = gameMetadataDao.getManualMatches().associate { it.gameHash to it.gameId }
+        val gameIds = RomMetadataSyncPlanner.resolveGameIds(gameHashes, libraryGameIds, manualGameIds)
         val artTracker = ArtDownloadTracker()
         val notFounds = NotFoundHoldBack()
 

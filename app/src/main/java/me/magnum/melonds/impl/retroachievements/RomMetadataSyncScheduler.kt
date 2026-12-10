@@ -53,6 +53,11 @@ class RomMetadataSyncScheduler(
         schedule(ExistingWorkPolicy.REPLACE)
     }
 
+    /** Restarts the running sync, which began with the ROMs' old games. */
+    fun onManualMatchChanged() {
+        schedule(ExistingWorkPolicy.REPLACE)
+    }
+
     fun cancelSync() {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
     }
