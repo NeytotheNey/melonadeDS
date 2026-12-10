@@ -260,6 +260,34 @@ bool GameState::updateWideField(bool isWideView)
     return isOverworld(fieldBits.load(std::memory_order_relaxed), pk_nds_battle_3d(currentGame) != 0);
 }
 
+bool GameState::hasWideWeather() const
+{
+    return game.load(std::memory_order_relaxed) == pk_nds_field_game("IRDO", 0);
+}
+
+int GameState::readWhite2Weather(melonDS::NDS* nds)
+{
+    // Each pointer, and the word read past it, has to be in the console's main RAM: mainRead32 only checks the top byte and wraps with the
+    // mask, so a stray pointer would read some other RAM
+    auto isInMainRam = [nds](uint32_t p) { return p >= 0x02000000u && p - 0x02000000u <= nds->MainRAMMask; };
+    auto readField = [&](uint32_t p, uint32_t offset) { return isInMainRam(p) && isInMainRam(p + offset + 3) ? mainRead32(p + offset) : 0; };
+    readNds = nds;
+    uint32_t block = readField(readField(mainRead32(0x02141134), 0x14), 0x20);
+    int weather = (int) (readField(block, 0x0C) & 0xFFFF);
+    readNds = nullptr;
+    return weather;
+}
+
+bool GameState::updateWideWeather(melonDS::NDS* nds, bool isWideView, bool checksWeather)
+{
+    if (!isWideView || !hasWideWeather())
+        return false;
+    // The field bits of the scene read after the last frame ran, as for the field edge carry. Gen 5's all-3D battles count as the overworld
+    // there, not here: their 2D isn't the field's
+    pollScene();
+    return isOverworld(fieldBits.load(std::memory_order_relaxed), false) && (!checksWeather || readWhite2Weather(nds) != 0);
+}
+
 const char* GameState::getSceneName(int scene)
 {
     switch (scene)

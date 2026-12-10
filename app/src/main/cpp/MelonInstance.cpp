@@ -1399,6 +1399,9 @@ void MelonInstance::updateRenderer()
     canShadow2DWideBattles = filter2d == 0 && isGpuRenderer && gameState.hasWideBattles();
     // The field edge carry (applyShadow2DMode) has the battles' limits: only the GL compositor draws it, and Smooth 2D edges wins
     canWideField = filter2d == 0 && isGpuRenderer && gameState.hasWideField();
+    // White 2's weather in the wings (applyShadow2DMode): only the GL compositor draws it, in the main draw's wings, so Smooth 2D edges
+    // can stay on
+    canWideWeather = isGpuRenderer && gameState.hasWideWeather();
 
     bool isHalfCameraOverridden = false;
 #ifdef MELONADE_DEBUG_OVERRIDES
@@ -1458,6 +1461,13 @@ void MelonInstance::applyShadow2DMode()
     bool isWideField = gameState.updateWideField(canWideField && wideViewWidth > 256 && debugOverrides.wideField != 0);
 #endif
     nds->GPU.SetWideFieldEdges(isWideField);
+
+    // White 2's rain and snow in the wings, on the field with the weather on: debug switch wideweather 0 turns it off, 1 drops the weather
+    // check. Only while the renderer's output is wide too (not while it fell back to 256). Only the CPU 2D's weather layer and the
+    // compositor's wings change, so the shadow and the output cap stay as they are
+    int wideWeatherSwitch = nds->GPU.WideWeather;
+    bool isOutputWide = wideViewWidth > 256 && nds->GPU.GetRenderer3D().GetOutputWidth() > 256;
+    nds->GPU.SetWideWeather(gameState.updateWideWeather(nds, canWideWeather && isOutputWide && wideWeatherSwitch != 0, wideWeatherSwitch != 1));
 }
 
 void MelonInstance::logDebugFrameState(bool isFastForward, float fps, int64_t lastFrameWorkNs)
