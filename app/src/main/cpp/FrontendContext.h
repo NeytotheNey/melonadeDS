@@ -16,10 +16,12 @@ struct FrontendContext
     std::string internalFilesDir;
     // Where the emulator's events go (rumble, RetroAchievements, Lua requests, stops)
     std::shared_ptr<MelonEventMessenger> eventMessenger;
-    // See setHalvesAt1xSupported(), setOutputScaleNeed() and setOutputDeband()
+    // See setHalvesAt1xSupported(), setOutputScaleNeed(), setOutputDeband() and setShownScreens()
     std::atomic_bool halvesAt1xSupported = false;
     std::atomic_int outputScaleNeed = 0;
     std::atomic_bool outputDeband = false;
+    // Bit 0 top, bit 1 bottom, 0 when unknown/unreported; render thread writes, emulator thread reads
+    std::atomic_int shownScreens = 0;
 };
 
 extern FrontendContext frontendContext;
@@ -33,6 +35,9 @@ int getOutputScaleNeed();
 /** True if any presenting surface debands, set by the render thread, read each frame. */
 void setOutputDeband(bool deband);
 bool getOutputDeband();
+/** Which DS screens active surfaces show (bit 0 top, bit 1 bottom; 0 when unknown), set by the render thread and read before each frame. */
+void setShownScreens(int mask);
+int getShownScreens();
 
 }
 

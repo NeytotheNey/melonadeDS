@@ -48,6 +48,8 @@ struct Frame {
     TextureRows overlayRows[2]{};
     // GPU::Comp1x bits: screens the compositor drew at 1x, shown nearest-upscaled; halfScaleAt1x is the scale they were drawn at.
     int halvesAt1x = 0;
+    // GPU::CompSkipHidden (melonDS::OutputLayout::DrawnHalves): bit 0 top, bit 1 bottom — which halves the compositor drew in this frame
+    int drawnHalves = 3;
     int scaleAt1x = 1;
     int halfScaleAt1x = 1;
     // The WideMelon camera's per-frame data (melonDS::OutputLayout): the top screen's lines with 3D wings, held ones included.

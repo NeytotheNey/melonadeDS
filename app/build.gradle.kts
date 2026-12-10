@@ -59,12 +59,13 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags("-std=c++20 -Wno-write-strings")
-                // Native flags are on by default; turn one off with -PnativeO3=false, -PnativeLto=false or -PnativeArmv82=false
-                fun nativeFlag(property: String) = if (providers.gradleProperty(property).getOrElse("true").toBoolean()) "ON" else "OFF"
+                // armv8.2-a stays off by default so ARMv8.0 devices (e.g. Shield TV) don't crash with SIGILL
+                fun nativeFlag(property: String, default: Boolean = true) =
+                    if (providers.gradleProperty(property).orNull?.let { it.isEmpty() || it.toBoolean() } ?: default) "ON" else "OFF"
                 arguments(
                     "-DMELONADE_O3=${nativeFlag("nativeO3")}",
                     "-DMELONADE_LTO=${nativeFlag("nativeLto")}",
-                    "-DMELONADE_ARMV82=${nativeFlag("nativeArmv82")}",
+                    "-DMELONADE_ARMV82=${nativeFlag("nativeArmv82", default = false)}",
                 )
             }
         }

@@ -33,6 +33,8 @@ data class PresentFrameWrapper(
     var overlayScreens: Int = 0,
     // comp1x: OVERLAY_SCREEN_* bits of the screens the compositor drew at 1x, and the frame's internal scale.
     var halvesAt1x: Int = 0,
+    // GPU::CompSkipHidden: the OVERLAY_SCREEN_* bits of the halves the compositor drew in this frame
+    var drawnHalves: Int = OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM,
     var scaleAt1x: Int = 1,
     var halfScaleAt1x: Int = 1,
     // The top screen half's depth for a depth of field (GL_RGBA8, textureWidth by the top half's rows), or 0 for none.

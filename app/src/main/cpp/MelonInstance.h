@@ -307,7 +307,9 @@ private:
     int frame;
     // The frame of the rewind state whose screenshot is still being read back, or -1
     int pendingRewindScreenshotFrame = -1;
-    // Rewind settings are applied by the emulator thread before its next frame, since a change can free states in use.
+    // Set when a mid-frame takeScreenshot() waits one frame for both halves to be composited; emulator thread only
+    bool screenshotDeferredForFullFrame = false;
+    // Rewind settings from other threads, applied by the emulator thread before its next frame because a change can free the states in use
     struct RewindSettings
     {
         bool enabled;

@@ -262,4 +262,7 @@ object MelonEmulator {
 
     /** Sets whether any surface debands the frame, for the output cap; call only on change. */
     external fun setOutputDeband(deband: Boolean)
+
+    /** Sets which DS screens active surfaces show (OVERLAY_SCREEN_* bits) so the compositor can skip hidden halves. */
+    external fun setShownScreens(mask: Int)
 }

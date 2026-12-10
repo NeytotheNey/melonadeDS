@@ -389,6 +389,7 @@ void MelonInstance::reset()
     rewindManager.Reset();
     retroAchievementsManager->Reset();
     gameState.reset();
+    screenshotDeferredForFullFrame = false;
     // The auto mode starts over at full rate; a forced divisor stays
     adaptive3DController.reset();
     if (adaptive3DMode == 1)
@@ -694,7 +695,20 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     // GPU::Comp1x: the compositor only draws a screen at 1x when every surface can show it (the render thread's last word on it)
     nds->GPU.Comp1xFrontend = MelonDSAndroid::areHalvesAt1xSupported();
+    bool needsFullFrame = screenshotRenderer->isScreenshotPending() || rewindManager.ShouldCaptureState(frame + 1);
+    int frontendShown = MelonDSAndroid::getShownScreens();
+    bool restoreCompShownHalves = false;
+    int savedCompShownHalves = nds->GPU.CompShownHalves;
+    if (frontendShown != 0)
+        nds->GPU.CompShownHalves = needsFullFrame ? 3 : (frontendShown & 3);
+    else if (needsFullFrame)
+    {
+        nds->GPU.CompShownHalves = 3;
+        restoreCompShownHalves = true;
+    }
     u32 nLines = nds->RunFrame();
+    if (restoreCompShownHalves)
+        nds->GPU.CompShownHalves = savedCompShownHalves;
     retroAchievementsManager->FrameUpdate();
     // Returns at once for a game the field read doesn't know, or one nothing asked about
     gameState.update(nds);
@@ -709,6 +723,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 192 + 2, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][1].get());
             glBindTexture(GL_TEXTURE_2D, 0);
             renderFrame->halvesAt1x = 0;
+            renderFrame->drawnHalves = 3;
             renderFrame->topWingLines = 0;
             renderFrame->hasDepth = false;
             renderFrame->depthCameraValid = false;
@@ -722,6 +737,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         if (nds->GPU.GetRenderer3D().TakeOutputLayout(outputBuffer, outputLayout))
         {
             renderFrame->halvesAt1x = outputLayout.HalvesAt1x;
+            renderFrame->drawnHalves = outputLayout.DrawnHalves;
             renderFrame->scaleAt1x = outputLayout.Scale;
             renderFrame->halfScaleAt1x = outputLayout.HalfScale;
             renderFrame->topWingLines = outputLayout.TopWingLines;
@@ -787,6 +803,16 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
     bool needsScreenshot = screenshotRenderer->isScreenshotPending();
+    // A screenshot taken mid-frame while a hidden half was skipped waits one frame (once, never in DS sleep) so both halves get drawn.
+    if (needsScreenshot && !isSleeping && isRendererAccelerated && (renderFrame->drawnHalves & 3) != 3 && !screenshotDeferredForFullFrame)
+    {
+        screenshotDeferredForFullFrame = true;
+        needsScreenshot = false;
+    }
+    else if (needsScreenshot)
+    {
+        screenshotDeferredForFullFrame = false;
+    }
 
 #ifdef MELONADE_DEBUG_TOOLS
     auto captureStart = std::chrono::steady_clock::now();

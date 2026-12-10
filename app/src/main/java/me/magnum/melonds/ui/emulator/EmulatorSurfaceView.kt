@@ -114,7 +114,12 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
         return renderer?.debandsOutput() ?: false
     }
 
-    /** Draws the frame on this surface; returns true if skipped as a repeat; render thread only. */
+    /** Which DS screens this surface's renderer shows, 0 without one; render thread only, after [doFrame]. */
+    fun shownScreens(): Int {
+        return renderer?.shownScreens() ?: 0
+    }
+
+    /** Draws the frame on this surface and returns whether the draw was skipped as a repeat; render thread only. */
     fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper): Boolean {
         synchronized(surfaceLock) {
             return surfaceRenderer?.doFrame(

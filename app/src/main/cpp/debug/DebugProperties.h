@@ -47,7 +47,7 @@ struct Overrides
 
 namespace melonDS { class NDS; }
 
-/** What each switch does is in docs/debug-switches.md. */
+/** Debug builds only: debug.melonade.<switch> properties (or the app setting) change a switch at game start; unset means default. */
 namespace DebugProperties
 {
 

@@ -5,7 +5,7 @@ import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_BOTTOM
 import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_TOP
 
 fun interface FrameRenderCallback {
-    /** Presents one emulator frame; each parameter's unit and encoding is in docs/code-notes.md. */
+    /** Presents one emulator frame; the sizes and frameSequence are 0 if the frame is not valid. */
     fun renderFrame(
         isValidFrame: Boolean,
         frameTextureId: Int,
@@ -20,6 +20,7 @@ fun interface FrameRenderCallback {
         overlayTextureId: Int,
         overlayScreens: Int,
         halvesAt1x: Int,
+        drawnHalves: Int,
         scaleAt1x: Int,
         halfScaleAt1x: Int,
         topWingLines: Int,

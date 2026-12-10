@@ -20,6 +20,9 @@ interface EmulatorRenderer {
     /** Whether this renderer debands the frame it shows, for the output cap; render thread only. */
     fun debandsOutput(): Boolean = false
 
-    /** Frees the renderer's GL objects; call on the render thread with the GL context current. */
+    /** Which DS screens this renderer shows (OVERLAY_SCREEN_* bits, 0 when none); render thread only. */
+    fun shownScreens(): Int = 0
+
+    /** Frees the renderer's GL objects when it won't draw again; call on the render thread with the GL context current. */
     fun release()
 }
