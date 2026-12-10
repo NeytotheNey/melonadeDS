@@ -251,6 +251,8 @@ namespace melonDS { class NDS; }
  *                  when none of their texels comes out under alpha 31, cached until texture VRAM under them changes, so
  *                  3 is steps 1 and 2; 4 is a check that drops that cache every frame (7 vs 3 must hash the same). any
  *                  nonzero value turns step 1 on, so 2 acts as 3
+ *   glbuforphan N  OpenGL: orphan ShaderConfigUBO with GL_MAP_INVALIDATE_BUFFER_BIT before mapping each frame
+ *                  (GPU::GLBufOrphan, default 1; 0 is the old GL_MAP_WRITE_BIT map for A/Bs)
  *   glseams N      OpenGL, the floor seams fix (docs/plan-gl-floor-seams.md), a sum of bits: 1 keeps the hi-res vertex positions'
  *                  fraction at scales above 1x instead of truncating them to whole target pixels; 2 gives opaque polygons
  *                  (not lines, translucent, wireframe, depth-equal or shadow polygons) a skirt a target pixel wide (half a DS
