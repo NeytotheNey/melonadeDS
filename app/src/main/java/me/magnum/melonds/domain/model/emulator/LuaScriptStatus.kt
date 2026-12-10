@@ -1,8 +1,6 @@
 package me.magnum.melonds.domain.model.emulator
 
-/**
- * A session script's header data, running state, last error and option values.
- */
+/** A session script's header data, running state, last error and option values. */
 data class LuaScriptStatus(
     val name: String,
     val description: String?,

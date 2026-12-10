@@ -85,16 +85,7 @@ class EmulatorRumbleManager(
         return CompositeVibratorDelegate(delegates)
     }
 
-    /**
-     * The DS Rumble Pak works weirdly. Rumble is triggered by changing a value in the pak's "memory". To create a continuous rumble effect, this value is changed every frame.
-     * This means that there's no event to trigger a rumble stop. Rumbling is stopped by simply not changing the value anymore. This means that melonDS cannot accurately track
-     * when the rumble starts and stops, firing stop and start events every frame the value is changed. If we were to start and stop the vibrator using these events, it would
-     * do so every frame, creating an inconsistent feeling.
-     *
-     * The [me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager.RumbleEventMixer] attempts to create a smooth rumble feeling by receiving the emulator events and
-     * updating the [vibratorState] when an actual change is detected. The rumble "on" state is detected immediately, but the rumble "stop" events occur after 50ms have passed
-     * without receiving any event.
-     */
+    /** Turns the emulator's per-frame rumble events into steady vibrator on and off states. */
     @OptIn(FlowPreview::class)
     private class RumbleEventMixer(coroutineScope: CoroutineScope) {
 

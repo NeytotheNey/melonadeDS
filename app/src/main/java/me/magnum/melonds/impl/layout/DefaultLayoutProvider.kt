@@ -42,8 +42,7 @@ class DefaultLayoutProvider(
         val (mainScreenLayout, secondaryScreenLayout) = if (secondaryDisplay != null) {
             val secondaryDisplayInsets = getDisplaySafeInsets(secondaryDisplay)
 
-            // Prioritise scenarios where a secondary display is present. In this scenario, one screen is shown in each display, and they should take the maximum available
-            // space, independently of orientation or folds.
+            // A secondary display comes first: each screen takes one display at maximum size, whatever the orientation or fold.
 
             // Check if it's a dual-screen device (both displays are built-in) or it's using an external display
             if (mainDisplay.type == LayoutDisplay.Type.BUILT_IN && secondaryDisplay.type == LayoutDisplay.Type.BUILT_IN) {
@@ -122,9 +121,7 @@ class DefaultLayoutProvider(
     }
 }
 
-/**
- * Geometry of the default layouts, kept free of Android so it can be unit tested; sizes are in dp, turned into pixels with [dpToPixels]
- */
+/** Geometry of the default layouts, free of Android for unit tests; sizes are in dp, see [dpToPixels]. */
 internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
 
     fun buildDefaultPortraitLayout(width: Int, height: Int, insets: Insets, singleScreenComponent: LayoutComponent? = null): ScreenLayout {
@@ -246,9 +243,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         return ScreenLayout(components + buildLandscapeUtilityButtons(safeArea, width / 2, safeTop, lrButtonsSize, smallButtonsSize, spacing4dp, components))
     }
 
-    /**
-     * Creates a portrait layout that supports a horizontal fold. Screens are attached to either sides of the fold and as large as they can be to fit the screen.
-     */
+    /** Creates a portrait layout for a horizontal fold, with screens on either side as large as they fit. */
     fun buildDefaultFoldingPortraitLayout(width: Int, height: Int, folds: List<ScreenFold>, insets: Insets): ScreenLayout {
         // Only one fold is supported for now
         val mainFold = folds.first()
@@ -296,9 +291,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         return ScreenLayout(components + buildUtilityButtons(safeArea, mainFold.foldBounds.bottom, lrButtonsSize, smallButtonsSize, spacing4dp, components))
     }
 
-    /**
-     * Creates a landscape layout that supports a vertical fold. Screens are attached to either sides of the fold and as large as they can be to fit the screen.
-     */
+    /** Creates a landscape layout for a vertical fold, with screens on either side as large as they fit. */
     fun buildDefaultFoldingLandscapeLayout(width: Int, height: Int, folds: List<ScreenFold>, insets: Insets): ScreenLayout {
         // Only one fold is supported for now
         val mainFold = folds.first()
@@ -385,9 +378,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         }
     }
 }
-/**
- * Row of small utility buttons centered between L and R at [rowTop]; buttons that don't fit (menu, then swap) move together to the nearest free spot above or below.
- */
+/** Row of small utility buttons centered between L and R at [rowTop]; buttons that don't fit move to the nearest free spot. */
 private fun buildUtilityButtons(
     safeArea: Rect,
     rowTop: Int,
@@ -430,10 +421,7 @@ private fun buildUtilityButtons(
     return row + buildCenteredButtonRow(movedRowComponents, movedRowRect.x + movedRowWidth / 2, movedRowRect.y, buttonSize, spacing)
 }
 
-/**
- * Landscape utility row anchored so soft-input and mic flank [centerX] and the rest runs left over the top screen; buttons that would hit L each move to the nearest
- * free spot below.
- */
+/** Landscape utility row with soft-input and mic flanking [centerX]; buttons that would hit L move to a free spot below. */
 private fun buildLandscapeUtilityButtons(
     safeArea: Rect,
     centerX: Int,
@@ -476,9 +464,7 @@ private fun buildLandscapeUtilityButtons(
     }
 }
 
-/**
- * Nearest spot at or below [preferredRect] that overlaps none of [placedRects], scanning line by line from the preferred x outwards.
- */
+/** Nearest spot at or below [preferredRect] that overlaps none of [placedRects], scanning from the preferred x outwards. */
 private fun findFreeSpotUnderRow(safeArea: Rect, preferredRect: Rect, spacing: Int, placedRects: List<Rect>): Rect? {
     val step = spacing.coerceAtLeast(1)
     val xs = (safeArea.x..safeArea.right - preferredRect.width).let { range ->
@@ -505,9 +491,7 @@ private fun buildCenteredButtonRow(components: List<LayoutComponent>, centerX: I
     }
 }
 
-/**
- * Spot [width] wide at [x] just above or below the row at [rowTop] that overlaps nothing, [spacing] away or centered if there isn't room.
- */
+/** Spot [width] wide at [x] above or below the row at [rowTop] that overlaps nothing, centered if no room. */
 private fun findFreeSpotAboveOrBelowRow(safeArea: Rect, x: Int, width: Int, rowTop: Int, buttonSize: Int, spacing: Int, placedComponents: List<PositionedLayoutComponent>): Rect? {
     val rowBottom = rowTop + buttonSize
     val columnRects = placedComponents.map { it.rect }.filter { it.x < x + width && x < it.right }

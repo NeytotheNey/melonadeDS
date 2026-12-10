@@ -47,7 +47,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     private var isSoftInputVisible = true
     private var areScreensSwapped = false
     private var connectedControllersState: ConnectedControllersState = ConnectedControllersState.NoControllers
-    // The width of the frames the screens are drawn from, in DS pixels (DSRenderer.frameTopScreenWidth), for where touches go
+    // The shown frame width in DS pixels without the sun's guard band, for touch placement
     private var frameWidthProvider: () -> Int = { SCREEN_WIDTH }
     // The WideMelon camera's window the renderer draws with (DSRenderer.frameWideWindow), for where touches go when it's the touch screen
     private var wideWindowProvider: () -> WideWindow? = { null }
@@ -65,7 +65,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     // How far a shown status bar reaches down into this view
     private var topSystemBarInset = 0
-    // The top of each control as the layout placed it, so the push is always worked out from there and going back to 0 puts them back exactly
+    // The top of each control as the layout placed it, so the push is worked out from there and going back to 0 restores them exactly
     private val layoutTops = mutableMapOf<LayoutComponent, Int>()
 
     fun setFrontendInputHandler(frontendInputHandler: FrontendInputHandler) {
@@ -78,23 +78,17 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         updateInputs()
     }
 
-    /**
-     * Sets where the width of the frames being drawn comes from, so that touches go where the renderer draws the bottom screen
-     */
+    /** Sets where the frame width comes from, so touches go where the renderer draws the bottom screen. */
     fun setFrameWidthProvider(provider: () -> Int) {
         frameWidthProvider = provider
     }
 
-    /**
-     * Sets where the WideMelon camera's window comes from, which also moves the touch screen when it's the one drawn wide
-     */
+    /** Sets where the WideMelon camera's window comes from; it moves the touch screen when that is the wide one. */
     fun setWideWindowProvider(provider: () -> WideWindow?) {
         wideWindowProvider = provider
     }
 
-    /**
-     * Sets the camera that drags and pinches on the DS top screen go to while it's drawn wide (not swapped), or null for none
-     */
+    /** Sets the camera that top-screen drags and pinches go to while it is drawn wide, or null for none. */
     fun setWideCamera(camera: WideCameraController?) {
         if (camera !== wideCamera) {
             wideCamera = camera
@@ -132,9 +126,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         buttonView.setToggleState(isEnabled)
     }
 
-    /**
-     * Pushes the controls (not the screens) that would sit under the status bar down to just below it, so taps on them don't go to the system.
-     */
+    /** Pushes controls that would sit under the status bar down below it, so taps do not go to the system. */
     fun setTopSystemBarInset(inset: Int) {
         if (inset == topSystemBarInset) {
             return
@@ -237,17 +229,14 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
         val isHandled = super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN && !isHandled) {
-            // No view took it, so the rest of this gesture won't come here, and it mustn't be kept or a later layout change would replay it
-            // and press whatever is there then
+            // No view took it, so do not keep it: a later layout change would replay it and press whatever is there
             currentTouches?.recycle()
             currentTouches = null
         }
         return isHandled
     }
 
-    /**
-     * Replays the touches still down onto the new views and then sends the releases the old views made, except for inputs held again.
-     */
+    /** Replays the touches still down onto the new views, then sends the releases the old views made, except for inputs held again. */
     private fun finishCarryingTouches() {
         if (!isCarryingTouches) {
             return
@@ -375,8 +364,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         systemInputHandler?.let {
             getLayoutComponentView(touchScreenComponent)?.view?.setOnTouchListener(TouchscreenInputHandler(it, ::getTouchScreenArea))
         }
-        // The top screen takes no DS touch, so it can steer the camera while it's the wide one. Not where it overlaps the touch screen, though:
-        // a top screen stacked over it would take the touches meant for the game, so there the camera has the stick and hotkeys only
+        // The top screen takes no DS touch, so it can steer the camera while wide, except where it overlaps the touch screen
         val nonTouchScreenView = getLayoutComponentView(nonTouchScreenComponent)
         val touchScreenRect = getLayoutComponentView(touchScreenComponent)?.getRect()
         val camera = wideCamera
@@ -396,9 +384,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         nonTouchScreenView?.view?.setOnTouchListener(handler)
     }
 
-    /**
-     * How big the DS top screen's picture is drawn while it's the wide one, so a drag moves it with the finger; must match the renderer
-     */
+    /** How big the top screen's picture is drawn while wide, so a drag follows the finger; must match the renderer. */
     private fun getWideScreenPictureSize(): WideCameraTouchHandler.PictureSize? {
         val (topScreen, bottomScreen) = getDrawnScreens()
         val drawing = getScreensDrawing(
@@ -414,11 +400,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         return WideCameraTouchHandler.PictureSize(drawRect.width.toFloat(), drawRect.height.toFloat())
     }
 
-    /**
-     * Gives [renderer] the screens' areas, opacity and stacking as this layout shows them.
-     *
-     * @return the bottom screen's area for the gesture exclusion rects, empty if the layout has none.
-     */
+    /** Gives [renderer] the screens' areas, opacity and stacking; returns the bottom screen's area for gesture exclusion. */
     fun applyScreenAreasTo(renderer: DSRenderer): List<android.graphics.Rect> {
         val (topScreen, bottomScreen) = getDrawnScreens()
         val topView = getLayoutComponentView(topScreen)
@@ -439,9 +421,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }.orEmpty()
     }
 
-    /**
-     * The layout components the DS top and bottom screens are drawn in, in that order.
-     */
+    /** The layout components the DS top and bottom screens are drawn in, in that order. */
     private fun getDrawnScreens(): Pair<LayoutComponent, LayoutComponent> {
         return if (areScreensSwapped) {
             LayoutComponent.BOTTOM_SCREEN to LayoutComponent.TOP_SCREEN
@@ -450,9 +430,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }
     }
 
-    /**
-     * Where the renderer draws the bottom screen's middle SCREEN_WIDTH columns in [touchScreenView]; must match what the renderer is given.
-     */
+    /** Where the renderer draws the bottom screen's middle columns in [touchScreenView]; must match the renderer. */
     private fun getTouchScreenArea(touchScreenView: View): Rect? {
         val (topScreen, bottomScreen) = getDrawnScreens()
         val bottomScreenRect = getLayoutComponentView(bottomScreen)?.getRect() ?: return null
@@ -523,9 +501,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }
     }
 
-    /**
-     * Passes input on to [listener], holding back releases while touches are carried over (see [finishCarryingTouches]) so nothing new is pressed.
-     */
+    /** Passes input to [listener], holding back releases while touches are carried over so nothing new is pressed. */
     private inner class TouchCarryingInputListener(private val listener: IInputListener) : IInputListener {
         private val heldBackReleases = mutableSetOf<Input>()
 

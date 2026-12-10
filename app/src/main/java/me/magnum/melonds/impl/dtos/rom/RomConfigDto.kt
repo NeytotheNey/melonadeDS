@@ -7,9 +7,7 @@ import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.model.rom.config.RuntimeMicSource
 import java.util.UUID
 
-/**
- * Nullable fields here and in [RomModsConfigDto] are missing in configs saved before their feature, which Gson leaves null.
- */
+/** Nullable fields here and in [RomModsConfigDto] are missing in configs saved before their feature; Gson leaves them null. */
 data class RomConfigDto(
     @SerializedName("runtimeConsoleType")
     val runtimeConsoleType: RuntimeConsoleType,

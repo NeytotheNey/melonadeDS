@@ -28,8 +28,6 @@ class PreferenceFragmentHelper(
         private val sBindPreferenceSummaryToValueListener = Preference.OnPreferenceChangeListener { preference, value ->
             when (preference) {
                 is ListPreference -> {
-                    // For list preferences, look up the correct display value in
-                    // the preference's 'entries' list.
                     val index = preference.findIndexOfValue(value.toString())
 
                     // Set the summary to reflect the new value.
@@ -56,8 +54,6 @@ class PreferenceFragmentHelper(
                     preference.summary = addressString ?: preference.context.getString(R.string.not_set)
                 }
                 else -> {
-                    // For all other preferences, set the summary to the value's
-                    // simple string representation.
                     preference.summary = value.toString()
                 }
             }
@@ -72,8 +68,7 @@ class PreferenceFragmentHelper(
         // Set the listener to watch for value changes.
         preference.addOnPreferenceChangeListener(sBindPreferenceSummaryToValueListener)
 
-        // Trigger the listener immediately with the preference's current value. Special handling
-        // for directory pickers since they can't be converted to string
+        // Fire the listener now with the current value; directory pickers cannot be converted to string
         val initialValue: Any? = when (preference) {
             is StoragePickerPreference -> PreferenceManager.getDefaultSharedPreferences(preference.context).getStringSet(preference.key, null)
             else -> PreferenceManager.getDefaultSharedPreferences(preference.context).getString(preference.key, null)

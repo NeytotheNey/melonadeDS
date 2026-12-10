@@ -3,11 +3,14 @@ package me.magnum.melonds.domain.model.rom.config
 import android.net.Uri
 import me.magnum.melonds.domain.model.MAX_WIDE_VIEW_WIDTH
 import me.magnum.melonds.domain.model.MIN_WIDE_VIEW_WIDTH
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import java.util.UUID
 
 data class RomModsConfig(
-    // Width of the top screen's 3D view in pixels, or null when widescreen is off
+    // Width of the top screen's 3D view in pixels, or null when the game has no width of its own.
     val wideViewWidth: Int? = null,
+    // Whether widescreen was switched off for this game, so it stays off whatever the global default is
+    val wideOff: Boolean = false,
     // Tree URI of the folder the game's scripts are read from, or null if none is linked
     val luaScriptFolder: Uri? = null,
     // The scripts found in that folder, kept in step with it by LuaScriptFolderSync
@@ -22,12 +25,23 @@ data class RomModsConfig(
     val wideCameraReturnToCenter: Boolean = true,
     // The zoom (1 = native) last picked with the Camera Zoom hotkey, which the camera starts at, or null for 1
     val wideCameraZoom: Float? = null,
+    // Whether a text box pulls the camera in to 1x, in the Pokemon games the native field read knows
+    val wideCameraZoomOnText: Boolean = true,
 ) {
     // wideCameraZoom if it's a usable zoom (the camera clamps it to the game's range), otherwise 1
     val validWideCameraZoom: Float get() = wideCameraZoom?.takeIf { it.isFinite() && it >= 1f } ?: 1f
 
     // wideViewWidth if the core takes it, otherwise null (off)
     val validWideViewWidth: Int? get() = wideViewWidth?.takeIf { it in MIN_WIDE_VIEW_WIDTH..MAX_WIDE_VIEW_WIDTH && it % 2 == 0 }
+
+    /** The width the game is wide at, or null when widescreen is off: the game's own choice, else [defaultAspect]. */
+    fun getEffectiveWideViewWidth(defaultAspect: WidescreenAspect?): Int? {
+        return when {
+            wideOff -> null
+            wideViewWidth != null -> validWideViewWidth
+            else -> defaultAspect?.viewWidth
+        }
+    }
 
     // wideCameraMaxWidth if the core takes it, otherwise the default
     val validWideCameraMaxWidth: Int

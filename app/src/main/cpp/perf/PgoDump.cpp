@@ -26,19 +26,14 @@ namespace
 
     std::string currentPath;
 
-    /**
-     * Points the runtime at the next unused file. The runtime copies the name (compiler-rt's parseAndSetFilename with copy on; the header's "not
-     * copied" note is out of date), and currentPath keeps it alive until the next call anyway.
-     */
+    /** Points the runtime at the next unused file; the runtime copies the name, so the header's "not copied" note is out of date. */
     void setNextFilename()
     {
         currentPath = dumpPrefix + std::to_string(dumpIndex) + ".profraw";
         __llvm_profile_set_filename(currentPath.c_str());
     }
 
-    /**
-     * Files are <dir>/pgo/<pid>-<process start time>-<dump index>.profraw, so a later session that reuses the pid doesn't overwrite them.
-     */
+    /** Files are <dir>/pgo/<pid>-<start time>-<index>.profraw so a reused pid does not overwrite them. */
     void init(const std::string& filesDir)
     {
         std::lock_guard<std::mutex> lock(dumpMutex);
@@ -56,11 +51,7 @@ namespace
         LOG_INFO(LOG_TAG_DEBUG, "PGO: instrumented build, profiles go to %s*.profraw", dumpPrefix.c_str());
     }
 
-    /**
-     * Writes the counters since the last dump to the current file, then resets them and moves on to the next file (which is also where the
-     * runtime's own atexit dump would go, if the process ever exits normally). Each dump resets the counters, so llvm-profdata merge adds the files
-     * up without counting anything twice.
-     */
+    /** Writes and resets the counters, then moves to the next file; llvm-profdata merge adds the files without double counting. */
     void dump(const char* reason)
     {
         std::lock_guard<std::mutex> lock(dumpMutex);
@@ -86,7 +77,7 @@ namespace
 
 void PgoDump::onSetup(JNIEnv* env, jobject emulatorConfiguration)
 {
-    std::string dumpDir = MelonDSAndroid::internalFilesDir;
+    std::string dumpDir = MelonDSAndroid::frontendContext.internalFilesDir;
     jclass configurationClass = env->GetObjectClass(emulatorConfiguration);
     jfieldID pgoDirField = env->GetFieldID(configurationClass, "pgoDumpDirectory", "Ljava/lang/String;");
     if (!pgoDirField)

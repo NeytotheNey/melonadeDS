@@ -1,24 +1,15 @@
 package me.magnum.melonds.impl.diagnostics
 
-import android.util.Log
 import me.magnum.melonds.BuildConfig
 import java.util.Locale
 
-/**
- * One logcat line for each time an SVG background is loaded or rasterized, for benchmarking them on a phone. Always on in debug builds; in release
- * builds only while the debug log is on. Only runs on loads, never per frame.
- */
+/** One logcat line per SVG background load or rasterize, for benchmarking; debug builds, or release with the debug log. */
 internal object SvgTimingLog {
     const val SOURCE_RENDERER = "renderer"
     const val SOURCE_THUMBNAIL = "thumbnail"
     const val SOURCE_EDITOR = "editor"
 
-    /**
-     * @param lastWidth Width it was last rasterized at from the same parse, or 0 if this is the first time
-     * @param lastHeight Height it was last rasterized at from the same parse, or 0 if this is the first time
-     * @param parseNanos How long parsing took, or null if an earlier parse was used
-     * @param uploadNanos How long the GL upload took, or null if there was none
-     */
+    /** Timings of one SVG rasterization; [lastWidth] and [lastHeight] are 0 the first time. */
     fun log(
         source: String,
         backgroundName: String?,
@@ -36,13 +27,10 @@ internal object SvgTimingLog {
         }
 
         val loadKind = loadKind(lastWidth, lastHeight, width, height)
-        Log.i(LogTags.SVG, formatLine(source, backgroundName, loadKind, width, height, isSvgNanos, parseNanos, rasterNanos, uploadNanos))
+        DebugLog.info(LogTags.SVG, formatLine(source, backgroundName, loadKind, width, height, isSvgNanos, parseNanos, rasterNanos, uploadNanos))
     }
 
-    /**
-     * "first" for the first rasterization of a parse, "resize" for another one at a new size, and "reload" for one at the same size, which happens
-     * when the background mode or the GL context changes.
-     */
+    /** "first", "resize" (new size) or "reload" (same size, after a mode or GL context change). */
     fun loadKind(lastWidth: Int, lastHeight: Int, width: Int, height: Int): String {
         return when {
             lastWidth <= 0 || lastHeight <= 0 -> "first"

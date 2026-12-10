@@ -82,7 +82,7 @@ namespace Platform
     {
         // The lines that led up to the stop (a bad exception region, say) go out before the app reacts to it
         LogQueue::flush();
-        MelonDSAndroid::eventMessenger->onEmulatorStop(reason);
+        MelonDSAndroid::frontendContext.eventMessenger->onEmulatorStop(reason);
     }
 
     constexpr char AccessMode(FileMode mode, bool fileExists)
@@ -172,7 +172,7 @@ namespace Platform
 
     FileHandle* OpenInternalFile(const std::string path, FileMode mode)
     {
-        std::filesystem::path fullFilePath = MelonDSAndroid::internalFilesDir;
+        std::filesystem::path fullFilePath = MelonDSAndroid::frontendContext.internalFilesDir;
         fullFilePath /= path;
         return OpenFile(fullFilePath, mode);
     }
@@ -227,11 +227,6 @@ namespace Platform
         else
         {
             // if the file does not exist, create a temporary file to check, to avoid creating an empty file.
-            /*if (QTemporaryFile(filepath.c_str()).open())
-            {
-                return true;
-            }
-            else return false;*/
             // TODO: Check if folder is writable?
             return true;
         }
@@ -319,14 +314,11 @@ namespace Platform
         if (fmt == nullptr)
             return;
 
-        // Debug lines (the core's unknown IO reads and writes, which chatty games hit thousands of times a second) only matter in the debug log,
-        // so without it they cost nothing more than this check. The game's own debug prints (NO$GBA string out, NDS::NocashPrint) are kept:
-        // they're the only Debug lines formatted as just "%s" or "%s\n" (the CP15 protection unit setup too, which is a few lines at boot).
+        // Debug lines cost one check unless the debug log is on; the game's own NO$GBA prints are kept.
         if (level == LogLevel::Debug && !DebugLog::isEnabled() && !isPlainStringFormat(fmt))
             return;
 
-        // Budgeted, then queued for the log writer thread; while the debug log is on, core messages get their own tag and repeated lines are
-        // collapsed
+        // Budgeted, then queued for the log writer thread; repeated core lines collapse while the debug log is on.
         va_list args;
         va_start(args, fmt);
         DebugLog::logCoreMessage(level, fmt, args);
@@ -490,6 +482,20 @@ namespace Platform
             emulatorInstance->requestGbaSaveWrite(savedata, savelen, writeoffset, writelen);
     }
 
+    void SyncNDSSave(const u8* savedata, u32 savelen, void* userdata)
+    {
+        auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
+        if (emulatorInstance)
+            emulatorInstance->syncNdsSaveFromState(savedata, savelen);
+    }
+
+    void SyncGBASave(const u8* savedata, u32 savelen, void* userdata)
+    {
+        auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
+        if (emulatorInstance)
+            emulatorInstance->syncGbaSaveFromState(savedata, savelen);
+    }
+
     void WriteFirmware(const Firmware& firmware, u32 writeoffset, u32 writelen, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
@@ -639,12 +645,12 @@ namespace Platform
 
     void Addon_RumbleStart(u32 len, void* userdata)
     {
-        MelonDSAndroid::eventMessenger->onRumbleStart(len);
+        MelonDSAndroid::frontendContext.eventMessenger->onRumbleStart(len);
     }
 
     void Addon_RumbleStop(void* userdata)
     {
-        MelonDSAndroid::eventMessenger->onRumbleStop();
+        MelonDSAndroid::frontendContext.eventMessenger->onRumbleStop();
     }
 
     float Addon_MotionQuery(MotionQueryType type, void* userdata)

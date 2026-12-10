@@ -1,6 +1,7 @@
 #ifndef LUAENGINEINTERNAL_H
 #define LUAENGINEINTERNAL_H
 
+#include <array>
 #include <new>
 #include <optional>
 #include <string>
@@ -9,10 +10,7 @@
 #include "MelonLog.h"
 #include "lua.hpp"
 
-/**
- * Shared only by the files that make up LuaEngine: the sandbox (LuaSandbox.cpp) and the API files (Lua*Api.cpp), one per part of the melon
- * module
- */
+/** Shared only by the files that make up LuaEngine: the sandbox and the Lua*Api.cpp files. */
 namespace MelonDSAndroid
 {
 
@@ -23,10 +21,7 @@ constexpr int kStateSlotCount = 4;
 // The melon.image metatable's name
 constexpr const char* kImageType = "melon.image";
 
-/**
- * A melon.image userdata, whose premultiplied [pixels] are the folder's for loaded images (LuaFolderContent, which outlives every state) and
- * follow this struct inside the userdata for new() ones
- */
+/** A melon.image userdata; pixels are the folder's for loaded images and follow the struct for new() ones. */
 struct LuaImage
 {
     int width;
@@ -34,9 +29,7 @@ struct LuaImage
     const melonDS::u32* pixels;
 };
 
-/**
- * A recorded melon.draw call, drawn once every script's on_frame_end() has run
- */
+/** A recorded melon.draw call, drawn after every script's on_frame_end() has run. */
 struct LuaDrawCommand
 {
     enum class Type : melonDS::u8
@@ -73,9 +66,7 @@ struct LuaDrawCommand
     int imageHeight = 0;
 };
 
-/**
- * What melon.screen.tilt_shift() asks for, clamped; a default one is off, and every call that means off makes a default one so that they compare equal
- */
+/** What melon.screen.tilt_shift() asks for, clamped; every off call makes the default so they compare equal. */
 struct LuaTiltShift
 {
     float top = 0.0f;
@@ -91,10 +82,85 @@ struct LuaTiltShift
     bool operator==(const LuaTiltShift&) const = default;
 };
 
-/**
- * What a script's melon.wide calls ask of the WideMelon camera, clamped to what any game could take (the app clamps further); a default one
- * asks for nothing
- */
+/** What bloom, vignette and haze ask for, clamped; an off part becomes the default so they compare equal. */
+struct LuaBloom
+{
+    float strength = 0.0f;
+    float threshold = 0.7f;
+    float radius = 3.0f;
+    // Whether the glow only picks up 3D pixels, which needs the frame's depth (LuaEngine::wantsDepth)
+    bool onlyThreeD = true;
+    float vignette = 0.0f;
+    float vignetteSize = 0.6f;
+    float haze = 0.0f;
+    // 0xRRGGBB
+    melonDS::u32 hazeColor = 0xDCE6F0;
+    // Raw depth, 0..1
+    float hazeStart = 0.9968f;
+    float hazeFalloff = 0.0008f;
+    // Whether the glow takes the light textures by brightest channel; needs the frame's depth; defaults while off.
+    bool lights = false;
+    float lightThreshold = 0.65f;
+    float lightStrength = 1.0f;
+
+    bool operator==(const LuaBloom&) const = default;
+};
+
+/** What melon.screen.depth_of_field() asks for, clamped; every off call makes the default so they compare equal. */
+struct LuaDepthOfField
+{
+    float strength = 0.0f;
+    float radius = 4.0f;
+    // DS pixels of the top screen's 256 x 192 view, whose depth is the focus unless focusDepth isn't negative
+    float focusX = 128.0f;
+    float focusY = 96.0f;
+    float focusDepth = -1.0f;
+    // Relative to the focus's distance from the camera, as |1 - focus distance / pixel distance|
+    float range = 0.045f;
+    float falloff = 0.33f;
+
+    bool operator==(const LuaDepthOfField&) const = default;
+};
+
+/** What melon.screen.shade() asks for, clamped; every off call makes the default so they compare equal. */
+struct LuaShade
+{
+    float strength = 0.0f;
+    // DS pixels
+    float radius = 8.0f;
+    // Raw depth, 0..1
+    float range = 0.0008f;
+    // The shadow's tint, 0xRRGGBB
+    melonDS::u32 color = 0x33384F;
+
+    bool operator==(const LuaShade&) const = default;
+};
+
+/** What melon.screen.sun() asks for, clamped and normalized; off is the default; defaults suit Pokemon White's field. */
+struct LuaSun
+{
+    float strength = 0.0f;
+    // Towards the sun, in the depth camera's view space
+    std::array<float, 3> direction = { 0.50f, 0.83f, 0.26f };
+    // The world's up in view space, unused by the march but kept for the characters' shadows.
+    std::array<float, 3> up = { 0.0006f, 0.607f, 0.794f };
+    // View-space units (a tile is 16 in White)
+    float length = 96.0f;
+    int steps = 64;
+    float bias = 1.0f;
+    // DS pixels
+    float softness = 1.5f;
+    // The shadow's tint, 0xRRGGBB
+    melonDS::u32 color = 0x33384F;
+    // View-space units: nearer occluders cast nothing (0 for none)
+    float nearLimit = 0.0f;
+    // DS pixels drawn past each side the march can leave through, so off-screen casters still cast; 0 for none.
+    int guard = 0;
+
+    bool operator==(const LuaSun&) const = default;
+};
+
+/** What melon.wide calls ask of the WideMelon camera, clamped to what any game takes; default asks for nothing. */
 struct LuaWideCamera
 {
     // set_zoom(): the zoom factor, or negative for the player's
@@ -139,6 +205,31 @@ struct LuaScript
     std::optional<LuaTiltShift> tiltShift;
     // What the app was last told, so that a script can call tilt_shift() every frame and only changes cost an event
     LuaTiltShift sentTiltShift;
+    // Kept until the script changes or stops, since each call sets only its part; also decides whether frames keep depth.
+    LuaBloom bloom;
+    LuaBloom sentBloom;
+    // Kept until the script changes it or stops; also decides whether frames keep depth.
+    LuaDepthOfField depthOfField;
+    LuaDepthOfField sentDepthOfField;
+    // melon.screen.shade(): the same as the depth of field
+    LuaShade shade;
+    LuaShade sentShade;
+    // melon.screen.sun(): the same, and when the app was told of it (LuaEngine::sunShadows), as the newest request is the one shown
+    LuaSun sun;
+    LuaSun sentSun;
+    unsigned int sentSunOrder = 0;
+    // Hashes OpenGL leaves out, with when they last changed to non-empty (newest list wins); native only, app not told.
+    std::vector<melonDS::u32> hiddenTextures;
+    unsigned int hiddenTexturesOrder = 0;
+    // melon.gpu.light_textures(): the same for the texture hashes the OpenGL renderer flags as lights in the depth.
+    std::vector<melonDS::u32> lightTextures;
+    unsigned int lightTexturesOrder = 0;
+    // melon.gpu.ui_textures(): and for the texture hashes whose polygons the depth hands over as 2D on top (LuaEngine::uiTextures)
+    std::vector<melonDS::u32> uiTextures;
+    unsigned int uiTexturesOrder = 0;
+    // melon.gpu.focus_textures(): and for the texture hashes whose biggest polygon the depth of field focuses on (LuaEngine::focusTextures)
+    std::vector<melonDS::u32> focusTextures;
+    unsigned int focusTexturesOrder = 0;
     // melon.wide: kept until the script changes it or stops (not a per-call request), and what the app was last told of it
     LuaWideCamera wideCamera;
     LuaWideCamera sentWideCamera;
@@ -152,7 +243,7 @@ struct LuaScript
         tiltShift.reset();
     }
 
-    // melon.state slots: whole savestates, empty when unused, kept outside the Lua state so they survive a reset (until the script is switched off)
+    // melon.state slots: whole savestates, kept outside the Lua state so they survive a reset until the script is switched off.
     std::vector<melonDS::u8> stateSlots[kStateSlotCount];
     // LuaEngine::framePass of the last save, for the cooldown
     std::optional<int64_t> lastStateSaveFramePass;
@@ -173,15 +264,10 @@ inline LuaScript& getScript(lua_State* L)
     return **static_cast<LuaScript**>(lua_getextraspace(L));
 }
 
-/**
- * Charges [amount] steps of work done in C to the running script's budget and raises an error once it's used up; lua/patched/lstrlib.c
- * calls it too
- */
+/** Charges [amount] steps of C work to the running script's budget and errors when used up; lstrlib.c calls it too. */
 extern "C" void melonade_charge_work(lua_State* L, lua_Integer amount);
 
-/**
- * Runs a LuaSavestateHost call, which allocates a whole savestate, counting out of memory as a failed call
- */
+/** Runs a LuaSavestateHost call, counting out of memory as a failed call. */
 template <typename Call>
 inline bool callSavestateHost(Call&& call)
 {
@@ -195,9 +281,7 @@ inline bool callSavestateHost(Call&& call)
     }
 }
 
-/**
- * What every script's state runs in: its allocator, the instruction and work limits, and the standard library with the unsafe parts taken out
- */
+/** What every script's state runs in: allocator, instruction and work limits, and the trimmed standard library. */
 namespace LuaSandbox
 {
 
@@ -214,9 +298,6 @@ int messageHandler(lua_State* L);
 
 }
 
-/**
- * melon.mem
- */
 struct LuaMemoryApi
 {
     static const luaL_Reg arm9Functions[];
@@ -227,9 +308,7 @@ private:
     template <typename T, bool isArm9> static int write(lua_State* L);
 };
 
-/**
- * melon.draw: the calls record LuaDrawCommands for the script, which [rasterize] draws once the frame has run
- */
+/** melon.draw: calls record LuaDrawCommands that [rasterize] draws after the frame. */
 struct LuaDrawApi
 {
     static const luaL_Reg functions[];
@@ -251,9 +330,7 @@ private:
     static int image(lua_State* L);
 };
 
-/**
- * require() and melon.image: what the scripts get from their folder (LuaFolderContent)
- */
+/** require() and melon.image: what scripts get from their folder (LuaFolderContent). */
 struct LuaFolderApi
 {
     static const luaL_Reg imageFunctions[];
@@ -268,9 +345,6 @@ private:
     static int imageSize(lua_State* L);
 };
 
-/**
- * melon.state
- */
 struct LuaStateApi
 {
     static const luaL_Reg functions[];
@@ -281,9 +355,6 @@ private:
     static int has(lua_State* L);
 };
 
-/**
- * melon.wide (LuaWideApi.cpp): the WideMelon camera
- */
 struct LuaWideApi
 {
     static const luaL_Reg functions[];
@@ -295,9 +366,12 @@ private:
     static int holdNative(lua_State* L);
 };
 
-/**
- * melon.storage
- */
+/** melon.game.state() (LuaGameApi.cpp): the field read's scene for a known Pokemon game. */
+struct LuaGameApi
+{
+    static int state(lua_State* L);
+};
+
 struct LuaStorageApi
 {
     static const luaL_Reg functions[];

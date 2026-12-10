@@ -1,8 +1,6 @@
 package me.magnum.melonds.domain.model.emulator
 
-/**
- * One value of `melon.options`, typed the way the script sees it; read by native code, so the fields can't be renamed.
- */
+/** One `melon.options` value, typed as the script sees it; read by native code, so fields can't be renamed. */
 class LuaScriptOptionValue(
     val key: String,
     val optionType: LuaScriptOptionType,

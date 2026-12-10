@@ -6,14 +6,10 @@ import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.InputConfig
 
-// The WideMelon camera's zoom hotkey by default: the right stick's click, as in PokeDaisy. Configs saved before it existed get it too, if it's free
-// (withDefaultCameraZoomKey)
+// The WideMelon camera zoom hotkey defaults to the right stick's click; old configs get it if free.
 const val CAMERA_ZOOM_DEFAULT_KEY = KeyEvent.KEYCODE_BUTTON_THUMBR
 
-/**
- * [configs], a stored mapping, with the camera's zoom hotkey on its default key if the mapping has no entry for the hotkey (it was saved before the
- * hotkey existed) and nothing else uses that key. An entry that leaves the hotkey unmapped is kept as it is
- */
+/** [configs] with the camera zoom hotkey on its default key if it has no entry and the key is free. */
 fun withDefaultCameraZoomKey(configs: List<InputConfig>): List<InputConfig> {
     val hasCameraZoom = configs.any { it.input == Input.CAMERA_ZOOM }
     val isDefaultKeyTaken = configs.any { config ->

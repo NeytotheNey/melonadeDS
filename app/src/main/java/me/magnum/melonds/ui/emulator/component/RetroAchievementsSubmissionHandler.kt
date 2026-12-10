@@ -112,9 +112,7 @@ class RetroAchievementsSubmissionHandler @Inject constructor(
                             it - submission + submissionResult.nextSubmissionAttempt
                         }
 
-                        // Wait for a connectivity switch from disconnected to connected. A switch is required instead of simply waiting for a connected state because there
-                        // may be scenarios where the user is actually connected to the internet but submissions are failing (e.g.: RetroAchievements' servers are down) and we
-                        // don't want to be constantly retrying
+                        // Wait for a disconnected-to-connected switch, so a server outage while online does not cause constant retries
                         val connectivitySwitchFlow = networkConnectivityObserver.networkState.dropWhile { it == NetworkConnectivityObserver.NetworkState.CONNECTED }
                             .dropWhile { it == NetworkConnectivityObserver.NetworkState.DISCONNECTED }
 

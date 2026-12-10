@@ -19,6 +19,8 @@
 #ifndef SAVEMANAGER_H
 #define SAVEMANAGER_H
 
+#include <atomic>
+#include <memory>
 #include <string>
 #include <unistd.h>
 #include <time.h>
@@ -41,7 +43,10 @@ public:
     void RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen);
     void CheckFlush();
 
-    // Returns false if the data could not be flushed (a failed file flush leaves it pending to be retried), true if there was nothing to flush.
+    // Takes the state's save image as the in-memory copy without writing it; a pending save is written first.
+    void SyncFromState(const u8* savedata, u32 savelen);
+
+    // Returns false if the data could not be flushed and is left pending for a retry, true if there was nothing to flush.
     bool FlushSecondaryBuffer();
 
 private:

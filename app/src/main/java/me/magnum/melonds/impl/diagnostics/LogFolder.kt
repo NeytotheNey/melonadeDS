@@ -11,10 +11,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 
-/**
- * Creates files in the log folder picked in the performance settings, or in the default log directory if no folder was picked or it can't be
- * written to.
- */
+/** Creates files in the picked log folder, or the default log directory if none or it isn't writable. */
 class LogFolder(private val context: Context, private val settingsRepository: SettingsRepository) {
 
     companion object {
@@ -24,24 +21,18 @@ class LogFolder(private val context: Context, private val settingsRepository: Se
         // A generic MIME type prevents providers from changing the extension of the file
         const val GENERIC_MIME_TYPE = "application/octet-stream"
 
-        /**
-         * Directory used when the user hasn't picked a log folder.
-         */
+        /** Directory used when the user hasn't picked a log folder. */
         fun getDefaultLogDirectory(context: Context): File {
             return context.getExternalFilesDir(LOG_DIRECTORY_NAME) ?: File(context.filesDir, LOG_DIRECTORY_NAME)
         }
     }
 
-    /**
-     * Creates [fileName] and opens it for writing; a [mimeType] of "text/plain" keeps a .txt name, other extensions need a generic type.
-     */
+    /** Creates [fileName] for writing; a "text/plain" [mimeType] keeps a .txt name, others need a generic type. */
     fun createFile(fileName: String, mimeType: String = TEXT_MIME_TYPE): OutputStream {
         return resolve().openStream(fileName, mimeType)
     }
 
-    /**
-     * Picks the folder to write to: the one from the settings if it can be written to, otherwise the default log directory.
-     */
+    /** Picks the settings folder if writable, otherwise the default log directory. */
     internal fun resolve(): LogDestination {
         val selectedDirectory = settingsRepository.getPerformanceLogDirectory()
         if (selectedDirectory != null) {
@@ -66,17 +57,13 @@ class LogFolder(private val context: Context, private val settingsRepository: Se
     }
 }
 
-/**
- * The folder picked by [LogFolder.resolve], which log files are created in.
- */
+/** The folder picked by [LogFolder.resolve], which log files are created in. */
 internal interface LogDestination {
     val description: String
 
     fun openStream(fileName: String, mimeType: String = LogFolder.GENERIC_MIME_TYPE): OutputStream
 
-    /**
-     * Writes [content] to [fileName], replacing the previous contents if the file was already written by this destination.
-     */
+    /** Writes [content] to [fileName], replacing earlier contents written by this destination. */
     fun writeReplacing(fileName: String, content: String)
 
     fun openWriter(fileName: String): BufferedWriter {

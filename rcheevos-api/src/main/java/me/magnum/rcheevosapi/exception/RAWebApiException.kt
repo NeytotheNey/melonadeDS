@@ -1,9 +1,6 @@
 package me.magnum.rcheevosapi.exception
 
-/**
- * The ways a Web API call can fail. Request URLs carry the user's key, so these never hold a URL, a response body or a cause that might
- * (OkHttp's own exceptions are reduced to their type).
- */
+/** The ways a Web API call can fail; request URLs carry the user's key, so these never hold a URL, a response body or a cause. */
 sealed class RAWebApiException(message: String) : Exception(message) {
     class MissingKey : RAWebApiException("No Web API key is set")
     class InvalidKey : RAWebApiException("RetroAchievements rejected the Web API key")

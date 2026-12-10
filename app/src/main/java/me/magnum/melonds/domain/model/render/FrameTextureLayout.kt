@@ -3,11 +3,7 @@ package me.magnum.melonds.domain.model.render
 import me.magnum.melonds.domain.model.SCREEN_GAP
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 
-/**
- * Where the screens' rows are in a frame texture, as texture v coordinates (DSRenderer draws the screens with these): the DS top screen's half
- * is [topScreenRows] tall, SCREEN_HEIGHT plus the WideMelon camera's [topScreenMargin] above and below (stage 2), then SCREEN_GAP empty rows and
- * the bottom screen's SCREEN_HEIGHT. Without a margin it's the old FRAME_TEXTURE_HEIGHT layout, with exactly the old v coordinates.
- */
+/** Where the screens' rows are in a frame texture as v coordinates; without a margin it is the old layout. */
 class FrameTextureLayout(val topScreenMargin: Int) {
 
     val topScreenRows = SCREEN_HEIGHT + 2 * topScreenMargin.coerceAtLeast(0)
@@ -22,19 +18,14 @@ class FrameTextureLayout(val topScreenMargin: Int) {
     val topScreenBottomV = split - lineRelativeSize
     val bottomScreenTopV = split + lineRelativeSize
 
-    /**
-     * The v of [row] of the top screen's half (0 to topScreenRows, ScreenDrawing.topRow or bottomRow); its edges are exactly 0 and
-     * [topScreenBottomV]
-     */
+    /** The v of [row] of the top screen's half; its edges are exactly 0 and [topScreenBottomV]. */
     fun topScreenV(row: Float): Float = when {
         row <= 0f -> 0f
         row >= topScreenRows -> topScreenBottomV
         else -> row / frameRows
     }
 
-    /**
-     * The v of [row] of the bottom screen's half (0 to SCREEN_HEIGHT); its edges are exactly [bottomScreenTopV] and 1
-     */
+    /** The v of [row] of the bottom screen's half; its edges are exactly [bottomScreenTopV] and 1. */
     fun bottomScreenV(row: Float): Float = when {
         row <= 0f -> bottomScreenTopV
         row >= SCREEN_HEIGHT -> 1f

@@ -29,10 +29,7 @@ class MosaicLayoutTest {
         }
     }
 
-    /**
-     * Fills in the whole grid, checking that nothing overlaps or leaves the grid and that a tile can't hang out of its band, and that going through it in
-     * reading order no empty cell comes before the start of the last tile.
-     */
+    /** Fills in the whole grid and checks that tiles stay in the grid and their band, with no hole before the last tile. */
     private fun assertHolesOnlyAfterTheLastTile(bands: List<MosaicBand<String>>, columns: Int) {
         val filled = HashSet<Pair<Int, Int>>()
         var lastTileStart = -1 to -1

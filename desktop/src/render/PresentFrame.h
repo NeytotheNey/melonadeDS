@@ -1,0 +1,142 @@
+// What the presentation reads of a frame, plus the Lua screen effects.
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <optional>
+
+#include "PlatformOGL.h"
+#include "camera/WideCamera.h"
+#include "renderer/SunGuard.h"
+#include "types.h"
+
+struct Frame;
+
+namespace Frontend
+{
+
+// a Frame (renderer/FrameQueue.h) as the presenter draws it; Texture 0 is no frame (the app's isValidFrame false)
+struct FrameView
+{
+    GLuint Texture = 0;
+    // the texture's size in texels
+    int Width = 0, Height = 0;
+    // the top screen's width in DS pixels (wider than 256 with WideMelon), and its margin rows above and below (WideMelon camera stage 2)
+    int TopWidth = 256, TopMargin = 0;
+    // The sun guard band: rendered and filtered but not shown; native screens sit in the middle.
+    MelonDSAndroid::FrameGuard TopGuard {};
+    // GPU::Comp1x: the halves the compositor drew at 1x (bit 0 the top one), the frame's scale and the scale they were drawn at
+    int HalvesAt1x = 0, Scale = 1, HalfScale = 1;
+    // the frame queue's sequence, so a frame presented again isn't filtered again (0: none)
+    melonDS::u64 Sequence = 0;
+    // the top screen half's depth (Frame::depthTexture, GL_RGBA8), 0 when the frame has none
+    GLuint DepthTexture = 0;
+    std::array<float, 16> DepthProjection {};
+    std::array<float, 4> DepthViewport {};
+    bool DepthCameraValid = false;
+    // Depth of field focus: 0 to 1 as DepthTexture holds it, negative for none.
+    float DepthFocus = -1.f;
+    // the DS top screen's lines with 3D wings (Frame::topWingLines), for the WideMelon camera
+    int TopWingLines = 0;
+    // The camera window for this present, set once per frame so every window shows the same; none without it.
+    std::optional<WideWindow> Window;
+    // The frame's Lua drawings texture and a bit mask of screens that have some (bit 0 top, bit 1 bottom).
+    GLuint OverlayTexture = 0;
+    int OverlayScreens = 0;
+
+    bool IsValid() const { return Texture != 0; }
+    // the top screen's half of the frame in DS pixels (192 plus the margin on both sides), and the whole frame's
+    int TopScreenHeight() const { return 192 + 2 * TopMargin; }
+    int FrameHeight() const { return TopScreenHeight() + 2 + 192; }
+    // the top screen's shown width and margin rows: the guard band left out
+    int ShownTopWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
+    int ShownTopMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }
+    // the frame's columns left of the native screens and the top half's rows above DS line 0
+    int NativeLeft() const { return TopGuard.left + (ShownTopWidth() - 256) / 2; }
+    int NativeTop() const { return TopGuard.top + ShownTopMargin(); }
+
+    static FrameView Of(const Frame& frame);
+};
+
+// TiltShift.kt: blur outside a sharp band, with a saturation and contrast boost.
+struct TiltShift
+{
+    float Top = 0, Bottom = 0, Center = 0.5f, Width = 0, Radius = 0;
+    float Saturation = 1, Contrast = 1;
+    std::optional<float> Color;
+
+    bool operator==(const TiltShift&) const = default;
+
+    // where the sharp band starts and ends, as fractions of the screen's height from its top
+    float BandTop() const { return std::max(Center - Width / 2.f, 0.f); }
+    float BandBottom() const { return std::min(Center + Width / 2.f, 1.f); }
+    // the blur's radius at the screen's top and bottom edges in DS pixels, 0 when the band leaves no room for it
+    float TopRadius() const { return BandTop() > 0.f ? Radius * Top : 0.f; }
+    float BottomRadius() const { return BandBottom() < 1.f ? Radius * Bottom : 0.f; }
+    bool HasBlur() const { return TopRadius() > 0.f || BottomRadius() > 0.f; }
+    float AppliedSaturation() const { return 1.f + (Saturation - 1.f) * Color.value_or(std::max(Top, Bottom)); }
+    float AppliedContrast() const { return 1.f + (Contrast - 1.f) * Color.value_or(std::max(Top, Bottom)); }
+    bool HasColorBoost() const { return AppliedSaturation() != 1.f || AppliedContrast() != 1.f; }
+};
+
+// Bloom.kt: glow, vignette and haze over the top screen (parameter ranges are in the code).
+struct Bloom
+{
+    float Strength = 0, Threshold = 0.7f, Radius = 3;
+    bool OnlyThreeD = true;
+    float Vignette = 0, VignetteSize = 0.6f;
+    float Haze = 0;
+    melonDS::u32 HazeColor = 0xDCE6F0;
+    float HazeStart = 0.9968f, HazeFalloff = 0.0008f;
+    bool Lights = false;
+    float LightThreshold = 0.65f, LightStrength = 1;
+
+    bool operator==(const Bloom&) const = default;
+
+    bool HasBloom() const { return Strength > 0.f && Radius > 0.f; }
+    bool HasVignette() const { return Vignette > 0.f; }
+    bool HasHaze() const { return Haze > 0.f; }
+    bool HasLights() const { return Lights && HasBloom(); }
+    bool IsOff() const { return !HasBloom() && !HasVignette() && !HasHaze(); }
+};
+
+// DepthOfField.kt: depth-based blur of the top screen's 3D around a focus.
+struct DepthOfField
+{
+    float Strength = 0, Radius = 4, FocusX = 128, FocusY = 96, FocusDepth = -1, Range = 0.045f, Falloff = 0.33f;
+
+    bool operator==(const DepthOfField&) const = default;
+
+    bool IsOff() const { return Strength <= 0.f || Radius <= 0.f; }
+    float AppliedRadius() const { return Strength * Radius; }
+};
+
+// Shade.kt: contact shadows on the top screen's 3D from unsharp masking its depth.
+struct Shade
+{
+    float Strength = 0, Radius = 8, Range = 0.0008f;
+    melonDS::u32 Color = 0x33384F;
+
+    bool operator==(const Shade&) const = default;
+
+    bool IsOff() const { return Strength <= 0.f || Radius <= 0.f; }
+};
+
+// Sun.kt: screen-space sun shadows from depth and camera; [Up] is kept for later character shadows.
+struct Sun
+{
+    float Strength = 0;
+    std::array<float, 3> Direction {0.50f, 0.83f, 0.26f};
+    std::array<float, 3> Up {0.0006f, 0.607f, 0.794f};
+    float Length = 96;
+    int Steps = 64;
+    float Bias = 1, Softness = 1.5f;
+    melonDS::u32 Color = 0x33384F;
+    float Near = 0;
+
+    bool operator==(const Sun&) const = default;
+
+    bool IsOff() const { return Strength <= 0.f || Steps <= 0 || Length <= 0.f; }
+};
+
+}

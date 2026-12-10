@@ -27,6 +27,7 @@ class RomConfigParcelable : Parcelable {
             customName = parcel.readString(),
             mods = RomModsConfig(
                 wideViewWidth = parcel.readInt().takeIf { it > 0 },
+                wideOff = parcel.readInt() != 0,
                 luaScriptFolder = parcel.readString()?.toUri(),
                 luaScripts = List(parcel.readInt()) {
                     RomLuaScript(
@@ -40,6 +41,7 @@ class RomConfigParcelable : Parcelable {
                 wideCameraMaxWidth = parcel.readInt().takeIf { it > 0 },
                 wideCameraReturnToCenter = parcel.readInt() != 0,
                 wideCameraZoom = parcel.readFloat().takeIf { it > 0f },
+                wideCameraZoomOnText = parcel.readInt() != 0,
             ),
             screensSwapped = parcel.readInt() != 0,
         )
@@ -51,8 +53,9 @@ class RomConfigParcelable : Parcelable {
         dest.writeString(romConfig.layoutId?.toString())
         dest.writeParcelable(RomGbaSlotConfigParcelable(romConfig.gbaSlotConfig), 0)
         dest.writeString(romConfig.customName)
-        // 0 means widescreen is off
+        // 0 means the game has no width of its own
         dest.writeInt(romConfig.mods.wideViewWidth ?: 0)
+        dest.writeInt(if (romConfig.mods.wideOff) 1 else 0)
         dest.writeString(romConfig.mods.luaScriptFolder?.toString())
         dest.writeInt(romConfig.mods.luaScripts.size)
         romConfig.mods.luaScripts.forEach {
@@ -71,6 +74,7 @@ class RomConfigParcelable : Parcelable {
         dest.writeInt(if (romConfig.mods.wideCameraReturnToCenter) 1 else 0)
         // 0 means none
         dest.writeFloat(romConfig.mods.wideCameraZoom ?: 0f)
+        dest.writeInt(if (romConfig.mods.wideCameraZoomOnText) 1 else 0)
         dest.writeInt(if (romConfig.screensSwapped) 1 else 0)
     }
 

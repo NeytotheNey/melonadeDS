@@ -13,10 +13,7 @@ import java.net.URL
 
 private val RELEASE_YEAR = Regex("^(\\d{4})(?:\\D.*)?$")
 
-/**
- * Layers what's known about a ROM's game over its [banner]. Each source can be missing or have blanks: RetroAchievements wins where it has a
- * value, the banner's publisher fills in where it doesn't, and everything else stays null so the card shows less.
- */
+/** Layers a ROM's game data over its [banner]: RetroAchievements wins, the banner's publisher fills gaps, else null. */
 fun mergeRomMetadata(
     banner: RomLibraryMetadata,
     game: RAGameEntity?,
@@ -45,9 +42,7 @@ fun mergeRomMetadata(
     )
 }
 
-/**
- * Merges everything once, per game, so that a tile only has to look its result up. The banner comes in at the lookup, since it belongs to the ROM.
- */
+/** Merges once per game so a tile only looks its result up; the banner joins at the lookup. */
 fun buildRomMetadataSnapshot(
     gameHashes: List<RAGameHashEntity>,
     games: List<RAGameEntity>,
@@ -70,10 +65,7 @@ fun buildRomMetadataSnapshot(
     return RomMetadataSnapshot(metadataByGameHash, unmatchedRomHashes)
 }
 
-/**
- * The year of a release date, which comes as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS". Years come first whatever the granularity, and anything else
- * isn't a date we understand.
- */
+/** The year of a "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS" release date; anything else isn't a date we understand. */
 fun parseReleaseYear(released: String): Int? {
     return RELEASE_YEAR.matchEntire(released.trim())?.groupValues?.get(1)?.toInt()
 }

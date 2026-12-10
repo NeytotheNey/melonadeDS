@@ -1,0 +1,22 @@
+// Fixed menu controls; in game, Input.h decides the mapping.
+#pragma once
+
+#include <SDL.h>
+
+#include "types.h"
+
+namespace Frontend
+{
+
+// what a key or a button does in the menus
+enum class MenuAction { None, Up, Down, Left, Right, Confirm, Back, TabPrev, TabNext, Menu, Clear };
+
+// a controller button in the menus (Nintendo's face layout); Menu (Start, Guide) goes back to the game
+MenuAction MenuButtonAction(int button);
+// Keys the frontend handles itself; arrows, Enter and Space go to the menus' own navigation.
+MenuAction MenuKeyAction(SDL_Keycode key);
+
+// the left stick's dead zone, for the focus it moves in the menus
+constexpr int kStickDeadZone = 16000;
+
+}

@@ -29,11 +29,7 @@ enum class LibraryEmptyReason {
     NO_ACHIEVEMENTS,
 }
 
-/**
- * Why nothing is showing.
- *
- * @param hasRomsBeforeFilter Whether the search, if any, left anything for the filter to work on
- */
+/** Why nothing is showing; [hasRomsBeforeFilter] says whether the search left anything for the filter. */
 fun libraryEmptyReason(hasRomsBeforeFilter: Boolean, filter: RomLibraryFilter, isSearching: Boolean): LibraryEmptyReason {
     return when {
         !hasRomsBeforeFilter -> if (isSearching) LibraryEmptyReason.NO_SEARCH_RESULTS else LibraryEmptyReason.NO_ROMS
@@ -54,10 +50,7 @@ enum class MosaicSectionLabel {
     Z_TO_A,
 }
 
-/**
- * Names the order the tiles are really in, or nothing when that order has nothing to do with playing and nothing was played. The featured tiles lead
- * whatever the sort, but they carry their own "Continue" and "Recent" labels.
- */
+/** Names the order the tiles are really in, or nothing when it is unrelated to playing; featured tiles carry their own labels. */
 fun mosaicSectionLabel(sortingMode: SortingMode, sortingOrder: SortingOrder, hasPlayedGames: Boolean): MosaicSectionLabel? {
     return when (sortingMode) {
         SortingMode.ALPHABETICALLY -> if (sortingOrder == SortingOrder.ASCENDING) MosaicSectionLabel.A_TO_Z else MosaicSectionLabel.Z_TO_A
@@ -78,9 +71,7 @@ enum class RomTileStyle {
     NO_METADATA,
 }
 
-/**
- * @param name The ROM's name, which a scan makes up from the file name when the banner has no title
- */
+/** [name]: The ROM's name, which a scan makes up from the file name when the banner has no title. */
 fun romTileStyle(customName: String?, name: String, fileName: String, metadata: RomLibraryMetadata, hasArt: Boolean): RomTileStyle {
     val hasOwnTitle = customName != null || metadata.title != null || (name.isNotBlank() && name != romFileStem(fileName))
     return when {
@@ -95,18 +86,14 @@ fun romFileStem(fileName: String): String {
     return fileName.substringBeforeLast('.')
 }
 
-/**
- * A ROM with no real banner still decodes to an icon, of one single color or nothing at all.
- */
+/** A ROM with no real banner still decodes to an icon of one single color or nothing. */
 fun isBlankIcon(pixels: IntArray): Boolean {
     return pixels.all { it == pixels[0] }
 }
 
 data class AppNameParts(val prefix: String, val accent: String, val suffix: String)
 
-/**
- * Splits "melonadeDS Dev" around the part the app bar colors, keeping whatever a build type added to the name.
- */
+/** Splits "melonadeDS Dev" around the part the app bar colors, keeping a build type's suffix. */
 fun splitAppName(appName: String): AppNameParts {
     val accentStart = appName.indexOf(APP_NAME_ACCENT)
     if (accentStart < 0) {

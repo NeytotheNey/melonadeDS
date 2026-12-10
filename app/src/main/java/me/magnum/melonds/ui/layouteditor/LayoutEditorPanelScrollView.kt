@@ -6,9 +6,7 @@ import android.widget.ScrollView
 import me.magnum.melonds.impl.dpToPixels
 import kotlin.math.min
 
-/**
- * Scroll view for the layout editor's item panel, capped at 480dp wide and half its parent's height.
- */
+/** Scroll view for the item panel, capped at 480dp wide and half its parent's height. */
 class LayoutEditorPanelScrollView(context: Context, attrs: AttributeSet?) : ScrollView(context, attrs) {
 
     private val maxWidth = context.dpToPixels(480f).toInt()

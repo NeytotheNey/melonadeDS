@@ -12,9 +12,7 @@ import kotlin.math.roundToLong
 private const val AUDIO_BUFFER_CAPACITY_FRAMES = 2048
 private const val AUDIO_BUFFER_SAMPLE_RATE = 48000
 
-/**
- * One "key: value" line of the summary, whose [description] is printed in the summary's key list.
- */
+/** One "key: value" line of the summary; [description] goes in the key list. */
 internal class SummaryEntry(val key: String, val value: Any?, val description: String?)
 
 internal class SummarySection(val title: String) {
@@ -25,9 +23,7 @@ internal class SummarySection(val title: String) {
     }
 }
 
-/**
- * The summary's lines: a "complete" flag, the described keys, then the sections.
- */
+/** The summary's lines: a "complete" flag, the described keys, then the sections. */
 internal class SummaryTable(private val complete: SummaryEntry) {
     val sections = ArrayList<SummarySection>()
 
@@ -56,9 +52,7 @@ internal class SummaryTable(private val complete: SummaryEntry) {
     }
 }
 
-/**
- * Renders the summary text file of a performance log session from its statistics and the emulator's counters.
- */
+/** Renders the summary text file of a session from its statistics and the emulator's counters. */
 internal fun PerformanceLogger.Session.buildSummary(context: Context, isComplete: Boolean): String {
     val durationNs = System.nanoTime() - startNs
 
@@ -343,9 +337,7 @@ internal fun PerformanceLogger.Session.buildSummary(context: Context, isComplete
     return table.render()
 }
 
-/**
- * The xruns since the session started: null before any stream was opened, "unsupported" when the device doesn't report them.
- */
+/** The xruns since the session started: null before any stream opened, "unsupported" if not reported. */
 private fun audioXRunsDuringSession(xRuns: Long, xRunsAtStart: Long, hasOpenedStream: Boolean): Any? {
     return when {
         !hasOpenedStream -> null

@@ -2,15 +2,7 @@ package me.magnum.melonds.impl.diagnostics
 
 import me.magnum.melonds.BuildConfig
 
-/**
- * The debug-only "Debug switches" setting: debug.melonade.* switches (see DebugProperties.h) typed in the app, so A/B runs work without adb.
- * They're given to the native side at game start and replace setprop values of the same name for that game.
- *
- * The text is `name=value` pairs separated by commas, spaces or new lines (the form [Result.describe] prints works too), each name with or
- * without the `debug.melonade.` prefix, and spaces around `=` allowed. A piece without `=` right after a comma continues the value before
- * it, so CPU lists still work: `cpusemu=4,5,6,7 hash3d=1`. Lines starting with `#` are skipped.
- * Names are lowercased; a name given twice keeps its last value.
- */
+/** The debug-only Debug switches setting: `name=value` pairs, with or without the debug.melonade. prefix. */
 object DebugSwitches {
     private const val PREFIX = "debug.melonade."
     // Android's PROP_VALUE_MAX, with room for the terminator
@@ -22,14 +14,10 @@ object DebugSwitches {
     private val WHITESPACE = Regex("""\s+""")
 
     data class Result(val switches: List<Pair<String, String>>, val errors: List<String>) {
-        /**
-         * The form the native side reads (DebugProperties::setOverrides): one `name=value` per line, names without the prefix.
-         */
+        /** The form the native side reads (DebugProperties::setOverrides): one `name=value` per line, no prefix. */
         fun toNativeString(): String = switches.joinToString("\n") { (name, value) -> "$name=$value" }
 
-        /**
-         * One line for logs and the setting's summary.
-         */
+        /** One line for logs and the setting's summary. */
         fun describe(): String = switches.joinToString(" ") { (name, value) -> "$name=$value" }
     }
 
@@ -94,30 +82,22 @@ object DebugSwitches {
         return Result(switches.toList(), errors)
     }
 
-    // Switches the frontend reads itself instead of the core (debandfold, see docs/debug-switches.md): the Debug switches setting of the game
-    // that started last, then setprop, the same order the native side reads them in
+    // Switches the frontend reads itself: the Debug switches setting of the last game started, then setprop.
     @Volatile
     private var current = Result(emptyList(), emptyList())
 
-    /**
-     * Goes up every time [setCurrent] is called, so a reader on another thread knows when to read its switches again (once per game).
-     */
+    /** Goes up on every [setCurrent], so a reader on another thread knows to reread its switches. */
     @Volatile
     var generation = 0
         private set
 
-    /**
-     * The Debug switches setting as it was given to the native side for the game that's starting.
-     */
+    /** The Debug switches setting as given to the native side for the game that's starting. */
     fun setCurrent(result: Result) {
         current = result
         generation++
     }
 
-    /**
-     * Debug builds only (release builds always get [default]): the frontend-side switch [name] (without the prefix) as an int, from the Debug
-     * switches setting, else `debug.melonade.<name>`, else [default]. Reads a system property, so ask it once per game, not every frame.
-     */
+    /** Debug builds only: frontend switch [name] as an int from the setting, else the property, else [default]; ask once per game. */
     fun readInt(name: String, default: Int): Int {
         if (!BuildConfig.DEBUG) {
             return default

@@ -14,9 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.common.component.text.CaptionText
 
-/**
- * A switch row, as tall as an [ActionLauncherItem] when [isTwoLine], whose [enabled] grays out only the switch and not the [name] or [caption].
- */
+/** A switch row, as tall as an ActionLauncherItem when [isTwoLine]; [enabled] grays out only the switch. */
 @Composable
 fun SwitchItem(
     name: String,

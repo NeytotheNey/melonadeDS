@@ -13,28 +13,24 @@ sealed class RomConfigUpdateEvent {
     data class GbaRomPathUpdate(val gbaRomPath: Uri?) : RomConfigUpdateEvent()
     data class GbaSavePathUpdate(val gbaSavePath: Uri?) : RomConfigUpdateEvent()
     data class CustomNameUpdate(val customName: String?) : RomConfigUpdateEvent()
+    /** The game's own widescreen width, or null to switch widescreen off for the game. */
     data class WideViewWidthUpdate(val newWideViewWidth: Int?) : RomConfigUpdateEvent()
-    /**
-     * The game's wide layout, or null for automatic
-     */
+    /** The game's wide layout, or null for automatic. */
     data class WideLayoutUpdate(val newWideLayoutId: UUID?) : RomConfigUpdateEvent()
     data class WideCameraUpdate(val enabled: Boolean) : RomConfigUpdateEvent()
-    /**
-     * The widest the camera zooms out to, in DS pixels
-     */
+    /** The widest the camera zooms out to, in DS pixels. */
     data class WideCameraMaxWidthUpdate(val maxWidth: Int) : RomConfigUpdateEvent()
     data class WideCameraReturnToCenterUpdate(val enabled: Boolean) : RomConfigUpdateEvent()
+    data class WideCameraZoomOnTextUpdate(val enabled: Boolean) : RomConfigUpdateEvent()
     data class LuaScriptToggle(val fileName: String, val enabled: Boolean) : RomConfigUpdateEvent()
-    /**
-     * Links a picked folder as the game's script folder, or unlinks it if [folderUri] is null
-     */
+    /** Links a picked folder as the game's script folder, or unlinks it if [folderUri] is null. */
     data class LuaScriptFolderUpdate(val folderUri: Uri?) : RomConfigUpdateEvent()
-    /**
-     * A new [value] for the option [key] of the script [fileName], as LuaScriptOption.resolve() gives it
-     */
+    /** A new [value] for option [key] of script [fileName], as LuaScriptOption.resolve() gives it. */
     data class LuaScriptOptionUpdate(val fileName: String, val key: String, val value: String) : RomConfigUpdateEvent()
-    /**
-     * Deletes what the script [fileName] saved with melon.storage for this game
-     */
+    /** Deletes what script [fileName] saved with melon.storage for this game. */
     data class LuaScriptDataClear(val fileName: String) : RomConfigUpdateEvent()
+    /** The save backups list was opened, so it is read again. */
+    data object SaveBackupsShown : RomConfigUpdateEvent()
+    /** Restores the backup [fileName] over the game's save. */
+    data class SaveBackupRestore(val fileName: String) : RomConfigUpdateEvent()
 }

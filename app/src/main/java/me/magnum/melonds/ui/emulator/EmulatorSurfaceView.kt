@@ -49,9 +49,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
         }
     }
 
-    /**
-     * While enabled, the surface asks for a 60 FPS-compatible refresh rate so each frame stays up for the same number of refreshes; main thread only.
-     */
+    /** While enabled, the surface asks for a 60 FPS-compatible refresh rate; main thread only. */
     fun setPacedFrameRateEnabled(enabled: Boolean) {
         if (enabled == isPacedFrameRateEnabled) {
             return
@@ -101,33 +99,30 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
         }
     }
 
-    /**
-     * Whether this surface's renderer can draw a frame with screens at 1x (see [EmulatorRenderer.canDrawHalvesAt1x]); one without a renderer
-     * draws nothing. Render thread only, after [doFrame].
-     */
+    /** Whether this surface's renderer can draw a frame with screens at 1x; false without a renderer; render thread only. */
     fun canDrawHalvesAt1x(): Boolean {
         return renderer?.canDrawHalvesAt1x() ?: true
     }
 
-    /**
-     * How big this surface's renderer shows the screens (see [EmulatorRenderer.outputScaleNeed]); 0 without a renderer, which draws nothing.
-     * Render thread only, after [doFrame].
-     */
+    /** How big this surface's renderer shows the screens; 0 without a renderer; render thread only, after [doFrame]. */
     fun outputScaleNeed(): Int {
         return renderer?.outputScaleNeed() ?: 0
     }
 
-    /**
-     * Whether this surface's renderer debands what it shows (see [EmulatorRenderer.debandsOutput]); false without a renderer. Render thread
-     * only, after [doFrame].
-     */
+    /** Whether this surface's renderer debands what it shows; false without a renderer; render thread only, after [doFrame]. */
     fun debandsOutput(): Boolean {
         return renderer?.debandsOutput() ?: false
     }
 
-    fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper) {
+    /** Which DS screens this surface's renderer shows, 0 without one; render thread only, after [doFrame]. */
+    fun shownScreens(): Int {
+        return renderer?.shownScreens() ?: 0
+    }
+
+    /** Draws the frame on this surface and returns whether the draw was skipped as a repeat; render thread only. */
+    fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper): Boolean {
         synchronized(surfaceLock) {
-            surfaceRenderer?.doFrame(
+            return surfaceRenderer?.doFrame(
                 glContext = glContext,
                 surfaceView = this,
                 surface = surface,
@@ -135,7 +130,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
                 surfaceHeight = surfaceHeight,
                 renderer = renderer,
                 presentFrameWrapper = presentFrameWrapper,
-            )
+            ) ?: false
         }
     }
 
@@ -145,9 +140,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
         }
     }
 
-    /**
-     * Stops the surface and frees the renderer's GL objects for when it won't draw again; render thread only.
-     */
+    /** Stops the surface and frees the renderer's GL objects; render thread only. */
     fun releaseRenderer(glContext: GlContext) {
         synchronized(surfaceLock) {
             surfaceRenderer?.stop(glContext)

@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.romlist
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,6 +31,8 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.impl.PendingSettingsRestore
+import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
+import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.dsiwaremanager.DSiWareManagerActivity
@@ -41,12 +44,16 @@ import me.magnum.melonds.ui.romlist.ui.ProdUpdateAvailableDialog
 import me.magnum.melonds.ui.romlist.ui.RomListScreen
 import me.magnum.melonds.ui.settings.SettingsActivity
 import me.magnum.melonds.ui.theme.MelonTheme
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class RomListActivity : AppCompatActivity() {
 
     private val viewModel: RomListViewModel by viewModels()
     private val updatesViewModel: UpdatesViewModel by viewModels()
+
+    @Inject
+    lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -55,16 +62,28 @@ class RomListActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        // Return before the view models and library UI exist, so a frontend launch starts no scan; finishing makes Back go to the frontend
+        if (savedInstanceState == null && forwardRomViewIntent(intent)) {
+            finish()
+            return
+        }
+
+        // After a VIEW launch the launcher icon adds this activity over the running game; finishing restores that task
+        if (savedInstanceState == null && !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
+
         val emulatorLauncherValidatorDelegate = EmulatorLaunchValidatorDelegate(this, object : EmulatorLaunchValidatorDelegate.Callback {
             override fun onRomValidated(rom: Rom) {
                 viewModel.setRomLastPlayedNow(rom)
                 val intent = EmulatorActivity.getRomEmulatorActivityIntent(this@RomListActivity, rom)
-                startActivity(intent)
+                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity, deviceLayoutDisplayMapper))
             }
 
             override fun onFirmwareValidated(consoleType: ConsoleType) {
                 val intent = EmulatorActivity.getFirmwareEmulatorActivityIntent(this@RomListActivity, consoleType)
-                startActivity(intent)
+                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity, deviceLayoutDisplayMapper))
             }
 
             override fun onValidationAborted() {
@@ -234,5 +253,36 @@ class RomListActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        forwardRomViewIntent(intent)
+    }
+
+    /** Starts the ROM in a frontend's VIEW intent in the emulator; false when it is not such a request or the URI cannot be passed on. */
+    private fun forwardRomViewIntent(intent: Intent): Boolean {
+        val romUri = intent.data
+        if (intent.action != Intent.ACTION_VIEW || romUri == null) {
+            return false
+        }
+
+        // The frontend granted read access to this activity only, so pass the grant on to the emulator
+        val emulatorIntent = Intent(this, EmulatorActivity::class.java).apply {
+            data = romUri
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return try {
+            startActivity(emulatorIntent, defaultDisplayLaunchOptions(this, deviceLayoutDisplayMapper))
+            true
+        } catch (e: SecurityException) {
+            // The sender gave no read grant for the URI, so it can't be passed on
+            Log.w(TAG, "Could not forward the ROM URI to the emulator", e)
+            false
+        }
+    }
+
+    private companion object {
+        const val TAG = "RomListActivity"
     }
 }

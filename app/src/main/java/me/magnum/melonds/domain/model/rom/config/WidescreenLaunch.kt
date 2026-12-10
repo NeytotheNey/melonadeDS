@@ -3,46 +3,47 @@ package me.magnum.melonds.domain.model.rom.config
 import me.magnum.melonds.domain.model.MAX_WIDE_VIEW_MARGIN
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
+import me.magnum.melonds.domain.model.camera.WideCamera
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.layout.UILayout
 import java.util.UUID
+import kotlin.math.ceil
 
-/**
- * How widescreen starts for a session; [isWideSession] is fixed at launch and the width follows the shown layout.
- *
- * @param automaticViewWidth The Mods tab's width for a normal layout, or 0 when the session is never wide
- * @param wideLayoutId The wide layout the game uses instead of its normal one, or null to use the normal one
- * @param viewWidth The width the game is shown at when it starts (the layout's), or 0 for the normal width
- * @param cameraMaxWidth The widest the WideMelon camera zooms out to, which the core renders at, or 0 when the camera is off
- * @param cameraReturnsToCenter Whether the camera eases back to the middle while the player moves
- */
+/** How widescreen starts for a session; [isWideSession] is fixed at launch and the width follows the layout. */
 data class WidescreenLaunch(
     val automaticViewWidth: Int,
     val wideLayoutId: UUID?,
     val viewWidth: Int,
     val cameraMaxWidth: Int = 0,
     val cameraReturnsToCenter: Boolean = true,
+    val cameraZoomsInOnText: Boolean = true,
 ) {
 
     val isWideSession get() = automaticViewWidth > 0
 
     val isCameraOn get() = isWideSession && cameraMaxWidth > 0
 
-    /**
-     * The width the core renders at for a layout shown at [showWidth] (getViewWidth): the same without the camera or for a normal width, the
-     * camera's widest view otherwise (never narrower than the shown width)
-     */
-    fun getRenderWidth(showWidth: Int): Int {
+    /** The widest the core renders at for a layout shown at [showWidth]; above [showWidth] the camera can zoom out. */
+    fun getMaxRenderWidth(showWidth: Int): Int {
         return if (isCameraOn && showWidth > 0) maxOf(showWidth, cameraMaxWidth) else showWidth
     }
 
-    /**
-     * The camera's margin for a layout shown at [showWidth] (camera stage 2): the 3D rows the core renders above and below the top screen, so the
-     * widest window (the render width) fills the screen's rect instead of being letterboxed. ceil(96 * (Wr / Wd - 1)), at most
-     * MAX_WIDE_VIEW_MARGIN (342 shown with 512 rendered gives 48), and 0 without the camera, for a normal width or with no room to zoom out
-     */
-    fun getRenderMargin(showWidth: Int): Int {
-        val renderWidth = getRenderWidth(showWidth)
+    /** The width the core renders at for player zoom [zoom], rounded up to the next hotkey step. */
+    fun getRenderWidth(showWidth: Int, zoom: Float): Int {
+        val maxWidth = getMaxRenderWidth(showWidth)
+        if (maxWidth <= showWidth) {
+            return showWidth
+        }
+        val renderZoom = WideCamera.getRenderZoom(zoom, maxWidth / showWidth.toFloat())
+        // Less a little, so a step that lands on a column exactly isn't rounded up by float error
+        val width = ceil(showWidth * renderZoom - 0.01f).toInt()
+        return (width + (width and 1)).coerceIn(showWidth, maxWidth)
+    }
+
+    /** The camera's margin: 3D rows above and below the top screen, ceil(96 * (Wr / Wd - 1)) up to the cap. */
+    fun getRenderMargin(showWidth: Int, zoom: Float): Int {
+        val renderWidth = getRenderWidth(showWidth, zoom)
         if (!isCameraOn || showWidth <= SCREEN_WIDTH || renderWidth <= showWidth) {
             return 0
         }
@@ -52,9 +53,7 @@ data class WidescreenLaunch(
         return margin.coerceAtMost(MAX_WIDE_VIEW_MARGIN)
     }
 
-    /**
-     * Width for the shown variant [layout]: its ratio, 0 for an unwide variant of a wide layout, else the Mods tab's width.
-     */
+    /** Width for the shown variant [layout]: its ratio, 0 for an unwide variant of a wide layout, else the Mods tab's. */
     fun getViewWidth(layoutConfiguration: LayoutConfiguration, layout: UILayout): Int {
         if (!isWideSession) {
             return 0
@@ -70,11 +69,9 @@ data class WidescreenLaunch(
     companion object {
         val OFF = WidescreenLaunch(0, null, 0)
 
-        /**
-         * Resolves the launch from the Mods config, the picked wide layout (null if not found) and the renderer.
-         */
-        fun resolve(mods: RomModsConfig, wideLayout: LayoutConfiguration?, isWideRenderer: Boolean): WidescreenLaunch {
-            val automaticWidth = mods.validWideViewWidth
+        /** Resolves the launch from the Mods config, the picked wide layout, the renderer and the global default. */
+        fun resolve(mods: RomModsConfig, wideLayout: LayoutConfiguration?, isWideRenderer: Boolean, defaultAspect: WidescreenAspect?): WidescreenLaunch {
+            val automaticWidth = mods.getEffectiveWideViewWidth(defaultAspect)
             if (!isWideRenderer || automaticWidth == null) {
                 return OFF
             }
@@ -83,9 +80,9 @@ data class WidescreenLaunch(
             val cameraMaxWidth = if (mods.wideCamera) mods.validWideCameraMaxWidth else 0
             return if (pickedLayout != null) {
                 val viewWidth = pickedLayout.commonWideAspect?.viewWidth ?: automaticWidth
-                WidescreenLaunch(automaticWidth, pickedLayout.id, viewWidth, cameraMaxWidth, mods.wideCameraReturnToCenter)
+                WidescreenLaunch(automaticWidth, pickedLayout.id, viewWidth, cameraMaxWidth, mods.wideCameraReturnToCenter, mods.wideCameraZoomOnText)
             } else {
-                WidescreenLaunch(automaticWidth, null, automaticWidth, cameraMaxWidth, mods.wideCameraReturnToCenter)
+                WidescreenLaunch(automaticWidth, null, automaticWidth, cameraMaxWidth, mods.wideCameraReturnToCenter, mods.wideCameraZoomOnText)
             }
         }
     }

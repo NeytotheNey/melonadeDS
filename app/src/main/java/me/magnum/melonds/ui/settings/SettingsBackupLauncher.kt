@@ -16,11 +16,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.impl.SettingsBackupManager
+import me.magnum.melonds.impl.system.DualScreenLayoutController
 
-/**
- * Folder pickers plus the off-main-thread backup and restore and their result dialogs; create it while [fragment] is being created (it registers
- * activity results), while [settingsBackupManager] is only called after a folder is picked so it can return a later-injected property.
- */
+/** Folder pickers plus off-main-thread backup and restore and their dialogs; create it while [fragment] is created. */
 class SettingsBackupLauncher(
     private val fragment: Fragment,
     private val settingsBackupManager: () -> SettingsBackupManager,
@@ -39,17 +37,19 @@ class SettingsBackupLauncher(
     }
 
     fun launchBackup() {
+        DualScreenLayoutController.onOpeningOtherApp()
         backupLauncher.launch(null)
     }
 
-    /**
-     * Asks for confirmation first, since the restore replaces all settings and restarts the app.
-     */
+    /** Asks for confirmation first, since the restore replaces all settings and restarts the app. */
     fun launchRestore() {
         MaterialAlertDialogBuilder(fragment.requireContext())
             .setTitle(R.string.restore_settings)
             .setMessage(R.string.settings_restore_confirmation)
-            .setPositiveButton(R.string.choose_folder) { _, _ -> restoreLauncher.launch(null) }
+            .setPositiveButton(R.string.choose_folder) { _, _ ->
+                DualScreenLayoutController.onOpeningOtherApp()
+                restoreLauncher.launch(null)
+            }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
@@ -99,9 +99,7 @@ class SettingsBackupLauncher(
         Runtime.getRuntime().exit(0)
     }
 
-    /**
-     * [runCatching] that rethrows [CancellationException] and still catches Errors such as a StackOverflowError from a deeply nested file.
-     */
+    /** runCatching that rethrows CancellationException but still catches Errors such as StackOverflowError. */
     private inline fun runCatchingNonCancellation(block: () -> Unit): Result<Unit> {
         return try {
             Result.success(block())

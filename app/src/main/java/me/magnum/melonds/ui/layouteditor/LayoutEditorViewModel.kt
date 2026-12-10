@@ -42,9 +42,7 @@ class LayoutEditorViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    /**
-     * The configuration as opened or last saved, for revert and unsaved-change detection.
-     */
+    /** The configuration as opened or last saved, for revert and unsaved-change detection. */
     private var initialLayoutConfiguration: LayoutConfiguration? = null
     private var currentLayoutVariant: UILayoutVariant? = null
     // Ratio of a new wide layout, applied to each variant it's shown in until the first save
@@ -117,7 +115,7 @@ class LayoutEditorViewModel @Inject constructor(
                     val newWideAspect = newLayoutWideAspect
                     if (newWideAspect != null && currentLayoutConfig.id == null && currentLayoutConfig.layoutVariants[variant] == null) {
                         val widenedLayout = currentLayoutConfig.copy(layoutVariants = getVariantsWithShownAspect(currentLayoutConfig.layoutVariants, newWideAspect))
-                        // The widened layout is where the new layout starts, so it counts as unchanged unless something else was changed already
+                        // The widened layout is where the new layout starts, so it counts as unchanged unless something else changed
                         if (currentLayoutConfig == initialLayoutConfiguration) {
                             initialLayoutConfiguration = widenedLayout
                         }
@@ -220,9 +218,7 @@ class LayoutEditorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Whether the configuration differs from the opened or saved one; editor changes must be stored in it first.
-     */
+    /** Whether the configuration differs from the opened or saved one; store editor changes first. */
     fun hasUnsavedChanges(): Boolean {
         val currentConfiguration = _currentLayoutConfiguration.value ?: return false
         return currentConfiguration != initialLayoutConfiguration
@@ -288,9 +284,7 @@ class LayoutEditorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Sets the shown variant's widescreen ratio (re-placing its top screen) and returns whether the shown layout changes; store editor changes first.
-     */
+    /** Sets the shown variant's widescreen ratio and returns whether the shown layout changes; store editor changes first. */
     fun setWideAspect(wideAspect: WidescreenAspect?): Boolean {
         val currentConfiguration = _currentLayoutConfiguration.value ?: return false
         val variant = currentLayoutVariant ?: return false
@@ -301,9 +295,7 @@ class LayoutEditorViewModel @Inject constructor(
         return newLayout != currentConfiguration.layoutVariants[variant] && newLayout != _currentLayout.value?.layout
     }
 
-    /**
-     * [layoutVariants] with the shown variant saved at [wideAspect], its top screen widened the way it is in game.
-     */
+    /** [layoutVariants] with the shown variant saved at [wideAspect], its top screen widened as in game. */
     private fun getVariantsWithShownAspect(layoutVariants: Map<UILayoutVariant, UILayout>, wideAspect: WidescreenAspect?): Map<UILayoutVariant, UILayout> {
         val currentVariant = currentLayoutVariant ?: return layoutVariants
         val shownLayout = _currentLayout.value?.layout ?: return layoutVariants

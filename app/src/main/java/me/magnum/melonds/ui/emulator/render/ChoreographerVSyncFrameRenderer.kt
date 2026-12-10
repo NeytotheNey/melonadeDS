@@ -30,9 +30,7 @@ class ChoreographerVSyncFrameRenderer(
         Choreographer.getInstance().postVsyncCallback(this)
     }
 
-    /**
-     * The system's vsync period for this app, from the spacing of the frame timelines (one vsync apart), or 0 if it can't be told.
-     */
+    /** The system's vsync period for this app, from the spacing of the frame timelines, or 0 if unknown. */
     private fun getVsyncPeriodNanos(data: Choreographer.FrameData): Long {
         // The array is reused by Choreographer, so this doesn't allocate
         val timelines = data.frameTimelines

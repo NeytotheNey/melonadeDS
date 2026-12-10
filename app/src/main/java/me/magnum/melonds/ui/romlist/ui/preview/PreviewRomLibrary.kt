@@ -16,13 +16,10 @@ import me.magnum.melonds.ui.romlist.RomIcon
 import java.io.File
 import java.util.Date
 
-/**
- * Fictional games for the launcher previews. The metadata mirrors what RetroAchievements would give: some games have everything, some have a title
- * screen as well, some only a publisher, and some are unknown to it.
- */
+/** Fictional games for the launcher previews, mirroring RetroAchievements metadata from full to unknown. */
 object PreviewRomLibrary {
 
-    // Which games are wide goes by the hash, and these two are. They're the ones with title art below
+    // Which games are wide goes by the hash, and these two are the ones with title art below.
     private const val WIDE_TILE_HASH_1 = "preview-3-5"
     private const val WIDE_TILE_HASH_2 = "preview-5-3"
 

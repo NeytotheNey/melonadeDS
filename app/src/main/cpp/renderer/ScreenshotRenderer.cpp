@@ -96,8 +96,9 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
 
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        if (renderFrame->topScreenWidth != vertexBufferTopScreenWidth || renderFrame->topScreenMargin != vertexBufferTopScreenMargin)
-            fillVertexBuffer(renderFrame->topScreenWidth, renderFrame->topScreenMargin);
+        if (renderFrame->topScreenWidth != vertexBufferTopScreenWidth || renderFrame->topScreenMargin != vertexBufferTopScreenMargin
+            || renderFrame->nativeLeft() != vertexBufferNativeLeft || renderFrame->nativeTop() != vertexBufferNativeTop)
+            fillVertexBuffer(renderFrame->topScreenWidth, renderFrame->topScreenMargin, renderFrame->nativeLeft(), renderFrame->nativeTop());
         glEnableVertexAttribArray(posAttribLocation);
         glEnableVertexAttribArray(texCoordAttribLocation);
         glVertexAttribPointer(posAttribLocation, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
@@ -116,8 +117,7 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         if (intoPixelBuffer)
         {
-            // Only queued: the GPU copies the image once the frame is drawn and finishScreenshotReadback() collects it, since reading straight into
-            // screenshotBuffer would wait for the whole frame's GPU work (3-17 ms on the Fold with the compute renderer at 8x)
+            // Only queued: the GPU copies the image after the frame, since reading directly would wait for the whole frame.
             if (readbackFence)
                 glDeleteSync(readbackFence);
 
@@ -142,9 +142,7 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
 
 void ScreenshotRenderer::copyHalvesAt1x(Frame* renderFrame)
 {
-    // The screenshot is at 1x, so such a screen's image is copied over what the quads drew from the old frames in the rest of its rows: its middle
-    // 256 columns, from the first row of its rows. The frame's rows go down from the top screen's first one, as the screenshot's do. A screen drawn
-    // with filtered 2D at the filter map's scale (halfScaleAt1x) is scaled down to 1x on the way, nearest
+    // The 1x screenshot copies such a screen's image over the middle 256 columns, scaling filtered 2D down nearest.
     if (!frameReadBuffer)
         glGenFramebuffers(1, &frameReadBuffer);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, frameReadBuffer);
@@ -152,15 +150,16 @@ void ScreenshotRenderer::copyHalvesAt1x(Frame* renderFrame)
     glReadBuffer(GL_COLOR_ATTACHMENT0);
 
     int halfScale = std::max(renderFrame->halfScaleAt1x, 1);
-    int left = ((int) renderFrame->topScreenWidth - 256) / 2 * halfScale;
-    // With the WideMelon camera's margin the top screen's half is taller, and its native rows start margin rows into its image
+    int left = renderFrame->nativeLeft() * halfScale;
+    // With the WideMelon camera's margin the top screen's half is taller, and its native rows start Frame::nativeTop rows into its image
     int margin = (int) renderFrame->topScreenMargin;
+    int nativeTop = renderFrame->nativeTop();
     for (int screen = 0; screen < 2; screen++)
     {
         if (!(renderFrame->halvesAt1x & (1 << screen)))
             continue;
 
-        int sourceRow = screen == 0 ? margin * halfScale : (192 + 2 * margin + 2) * renderFrame->scaleAt1x;
+        int sourceRow = screen == 0 ? nativeTop * halfScale : (192 + 2 * margin + 2) * renderFrame->scaleAt1x;
         glBlitFramebuffer(left, sourceRow, left + 256 * halfScale, sourceRow + 192 * halfScale, 0, screen * 192, 256, screen * 192 + 192, GL_COLOR_BUFFER_BIT,
                           GL_NEAREST);
     }
@@ -174,8 +173,7 @@ void ScreenshotRenderer::renderOverlay(GLuint overlayTexture)
     if (!overlayRenderShader)
         return;
 
-    // Premultiplied over the frame, keeping the frame's alpha; the blend state is put back afterwards except GL_BLEND itself, which
-    // renderScreenshot() leaves off anyway
+    // Premultiplied over the frame keeping its alpha; blend state is restored except GL_BLEND, which stays off.
     GLint blendSourceRgb, blendDestinationRgb, blendSourceAlpha, blendDestinationAlpha, blendEquationRgb, blendEquationAlpha;
     glGetIntegerv(GL_BLEND_SRC_RGB, &blendSourceRgb);
     glGetIntegerv(GL_BLEND_DST_RGB, &blendDestinationRgb);
@@ -187,8 +185,7 @@ void ScreenshotRenderer::renderOverlay(GLuint overlayTexture)
     glBlendEquation(GL_FUNC_ADD);
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
 
-    // The shader uses texelFetch(), so the texture's filter is left alone while the render thread may be presenting this frame, and it reuses the
-    // frame's quads (which cover the whole screenshot) for its position attribute
+    // texelFetch() ignores the texture filter, so it is left alone while the render thread may present this frame.
     glUseProgram(overlayRenderShader);
     glBindTexture(GL_TEXTURE_2D, overlayTexture);
     glUniform1i(overlayTextureUniformLocation, 0);
@@ -403,9 +400,7 @@ static GLuint compileShader(GLenum type, const char* source)
 
 void ScreenshotRenderer::setupOverlayShader()
 {
-    // GLSL ES 3.00 for texelFetch(); gl_FragCoord rows go up from the top screen's first row (the image is read back upside down), the bottom screen
-    // starts 4 rows further down the overlay than twice its row (the gap between the screens), and the overlay keeps the frame texture's byte order,
-    // so unlike the app's overlay shader there's no swizzle
+    // GLSL ES 3.00 for texelFetch(); rows go up from the top screen (image is read upside down) and the overlay needs no swizzle.
     const char* vertexShaderSource =
             "#version 300 es\n"
             "in vec2 aPosition;\n"
@@ -468,26 +463,24 @@ void ScreenshotRenderer::setupVertexBuffers()
 
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    fillVertexBuffer(256, 0);
+    fillVertexBuffer(256, 0, 0, 0);
 }
 
-void ScreenshotRenderer::fillVertexBuffer(int topScreenWidth, int topScreenMargin)
+void ScreenshotRenderer::fillVertexBuffer(int topScreenWidth, int topScreenMargin, int nativeLeft, int nativeTop)
 {
     float margin = 1.0f / 192.0f;
-    // Both screens take the center 256 columns of the frame: all of a 256 wide top screen, or the middle of a wider one, which is also where the
-    // bottom screen is
-    float left = (topScreenWidth - 256) / (2.0f * topScreenWidth);
-    float right = 1.0f - left;
-    // The rows of each screen: the old 386 row layout's without the WideMelon camera's margin (kept exactly), otherwise the top screen's native
-    // 192 rows in the middle of its taller half (the margin rows are left out), and the bottom screen's after the gap
+    // Both screens take the native 256 columns: all of a 256 wide top screen, or nativeLeft columns into a wider one.
+    float left = nativeLeft / (float) topScreenWidth;
+    float right = 1.0f - (topScreenWidth - nativeLeft - 256) / (float) topScreenWidth;
+    // Rows: the old 386 row layout with no margin, else the native 192 rows nativeTop into the taller top half, then the bottom screen.
     float topScreenTopV = 0.0f;
     float topScreenBottomV = 0.5f - margin;
     float bottomScreenTopV = 0.5f + margin;
     if (topScreenMargin > 0)
     {
         float frameRows = (float) (192 + 2 * topScreenMargin + 2 + 192);
-        topScreenTopV = topScreenMargin / frameRows;
-        topScreenBottomV = (topScreenMargin + 192) / frameRows;
+        topScreenTopV = nativeTop / frameRows;
+        topScreenBottomV = (nativeTop + 192) / frameRows;
         bottomScreenTopV = (192 + 2 * topScreenMargin + 2) / frameRows;
     }
     // Image is vertically flipped
@@ -513,6 +506,8 @@ void ScreenshotRenderer::fillVertexBuffer(int topScreenWidth, int topScreenMargi
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
     vertexBufferTopScreenWidth = topScreenWidth;
     vertexBufferTopScreenMargin = topScreenMargin;
+    vertexBufferNativeLeft = nativeLeft;
+    vertexBufferNativeTop = nativeTop;
 }
 
 void ScreenshotRenderer::notifyScreenshotReady()

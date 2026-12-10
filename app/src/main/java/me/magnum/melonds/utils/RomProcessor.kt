@@ -166,8 +166,7 @@ object RomProcessor {
 	}
 
 	private fun byteArrayToInt(intData: ByteArray, offset: Int = 0): Int {
-		// NDS is little endian. Reorder bytes as needed
-		// Also make sure that every byte is treated as an unsigned integer
+		// NDS is little endian: reorder bytes and treat each as unsigned
 		return  (intData[offset + 0].toInt() and 0xFF) or
 				(intData[offset + 1].toInt() and 0xFF).shl(8) or
 				(intData[offset + 2].toInt() and 0xFF).shl(16) or
@@ -245,10 +244,7 @@ object RomProcessor {
 		return (color.toInt().shr(offset) and 0x1F).toByte()
 	}
 
-	/**
-	 * Custom made way to skip bytes in an input stream. When dealing with zipped files, the internal implementations (ZipInputStream and BufferedInputStream) don't work very
-	 * well. This one seems to work when dealing with a BufferedInputStream
-	 */
+	/** // Custom skip, because ZipInputStream and BufferedInputStream skipping fails on zipped files */
 	private fun InputStream.skipStreamBytes(bytes: Long) {
 		val buffer = ByteArray(1024)
 		var remaining = bytes

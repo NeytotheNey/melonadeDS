@@ -7,10 +7,7 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-/**
- * What the metadata sheet says about a ROM, chosen without any UI so that "what's true and what's left out" can be tested. Everything here is either
- * read from the ROM and the metadata snapshot or left out.
- */
+/** What the metadata sheet says about a ROM, chosen without UI so it can be tested; each item is read from the ROM or left out. */
 data class RomSheetContent(
     val title: String,
     val subtitle: String,
@@ -33,7 +30,7 @@ enum class RomSheetFactLabel {
 
 sealed interface RomSheetFactValue {
     data class Text(val text: String) : RomSheetFactValue
-    /** @param earned Null when the user's data for this game was never fetched */
+    /** [earned]: Null when the user's data for this game was never fetched */
     data class AchievementCount(val total: Int, val earned: Int?) : RomSheetFactValue
     data object HasAchievements : RomSheetFactValue
     data object NoAchievementSet : RomSheetFactValue
@@ -41,9 +38,7 @@ sealed interface RomSheetFactValue {
     data object NeverPlayed : RomSheetFactValue
 }
 
-/**
- * The full-width explanation on the sheet of a ROM RetroAchievements gave nothing for.
- */
+/** The full-width explanation for a ROM RetroAchievements gave nothing for. */
 enum class RomSheetNote {
     NOT_FOUND_SHOWING_FILE_NAME,
     NOT_FOUND_SHOWING_BANNER,
@@ -53,10 +48,7 @@ enum class RomSheetNote {
     FETCH_PENDING,
 }
 
-/**
- * The small line that says where the sheet's data came from. No key and no answer yet aren't the same as RetroAchievements not knowing a game. Ages are in
- * days, and null when the row doesn't say.
- */
+/** The small line saying where the sheet's data came from; ages are in days, null when the row does not say. */
 sealed interface RomSheetCredit {
     data class Cached(val days: Long?) : RomSheetCredit
     data object DueForRefresh : RomSheetCredit
@@ -83,12 +75,6 @@ sealed interface RelativeAge {
     data class Years(val years: Int) : RelativeAge
 }
 
-/**
- * @param name The ROM's name, which a scan makes up from the file name when the banner has no title
- * @param isHashUnmatched Whether a loaded hash library has no entry for this ROM
- * @param isHashMissing Whether this ROM has no hash at all, so that it can never be looked up
- * @param now The current time, in epoch ms
- */
 fun buildRomSheetContent(
     customName: String?,
     name: String,
@@ -133,10 +119,7 @@ fun buildRomSheetContent(
     )
 }
 
-/**
- * A game RetroAchievements knows but that was never opened with a login has nothing in the local cache, which says nothing about whether it has a set,
- * so that's left out. Opening it with a login stores the game together with its achievements, so a game on file without any really has none.
- */
+/** A game never opened with a login has no local cache entry, so its achievement set is left out as unknown. */
 private fun achievementsFact(metadata: RomLibraryMetadata): RomSheetFact? {
     val value = when {
         metadata.achievementsInSet != null -> RomSheetFactValue.AchievementCount(metadata.achievementsInSet, metadata.achievementsEarned)
@@ -204,9 +187,7 @@ private fun ageInDays(timestamp: Long, now: Long): Long {
     return TimeUnit.MILLISECONDS.toDays((now - timestamp).coerceAtLeast(0))
 }
 
-/**
- * Shows no more of a date than RetroAchievements vouches for. A date with no granularity could be anything from a real day to a placeholder for a year.
- */
+/** Shows no more of a date than RetroAchievements vouches for; a date with no granularity may be a placeholder. */
 fun formatReleaseDate(released: String?, granularity: String?, locale: Locale = Locale.getDefault()): String? {
     val parts = released?.trim()?.let(RELEASE_DATE::matchEntire)?.groupValues ?: return null
     val year = parts[1]

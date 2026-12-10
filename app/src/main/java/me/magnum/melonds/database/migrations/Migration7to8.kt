@@ -3,10 +3,7 @@ package me.magnum.melonds.database.migrations
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-/**
- * Migration to RetroAchievements multi-sets. Alters `ra_achievement` and `ra_leaderboard` tables by changing the `game_id` columns to `set_id`. Add new `ra_achievement_set`
- * table.
- */
+/** Migrates `ra_achievement` and `ra_leaderboard` from `game_id` to `set_id` for multi-sets. */
 class Migration7to8 : Migration(7, 8) {
 
     override fun migrate(db: SupportSQLiteDatabase) {

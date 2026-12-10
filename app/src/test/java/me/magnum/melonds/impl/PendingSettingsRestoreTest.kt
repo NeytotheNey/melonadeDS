@@ -25,9 +25,7 @@ class PendingSettingsRestoreTest {
         }
     }
 
-    /**
-     * Stages a backup the way SettingsBackupManager does, then applies it like the app does on start.
-     */
+    /** Stages a backup the way SettingsBackupManager does, then applies it like the app does on start. */
     private fun restore(settingsJson: String, preferences: FakeSharedPreferences) {
         val stagingDir = File(filesDir, SettingsBackupFormat.STAGING_DIR).apply { mkdirs() }
         File(stagingDir, SettingsBackupFormat.SETTINGS_FILE).writeText(settingsJson)
@@ -126,7 +124,7 @@ class PendingSettingsRestoreTest {
 
     @Test
     fun oldUntypedDecimalParsedAsDoubleComesBackAsFloat() {
-        // The JVM org.json parses 0.5 to a BigDecimal where Android's gives a Double, so a real Double goes to applyPreferences() by reflection
+        // The JVM org.json parses 0.5 to a BigDecimal, unlike Android, so a real Double goes to applyPreferences() by reflection
         val oldBackup = JSONObject().put("float_fraction", 0.5)
         val preferences = FakeSharedPreferences()
         val restore = PendingSettingsRestore(context, preferences)

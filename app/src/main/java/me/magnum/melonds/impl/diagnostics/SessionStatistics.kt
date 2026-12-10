@@ -93,8 +93,7 @@ internal class SessionStatistics {
     var refreshRateChangedOnLastSample = false
         private set
     private var previousSampleRefreshRate: RefreshRateStatistics? = null
-    // Rate-weighted stats only use counted non-fast-forward samples, since fast-forward drops the 60Hz lock and shows a new frame almost every
-    // refresh
+    // Rate-weighted stats use only counted non-fast-forward samples, since fast-forward drops the 60Hz lock.
     var cadenceCountedFrames = 0L
         private set
     var cadenceRepeatedFrames = 0L
@@ -233,9 +232,7 @@ internal class SessionStatistics {
         return if (audioFillSamples > 0) audioSkewSumPpm.toDouble() / audioFillSamples else null
     }
 
-    /**
-     * Sets the rate used until the display samples carry their own vsync period.
-     */
+    /** Sets the rate used until the display samples carry their own vsync period. */
     fun setInitialRefreshRate(refreshRate: Float?) {
         val rate = refreshRate?.toDouble()?.takeIf { it > 0 } ?: return
         currentRefreshRate = findRefreshRate(rate)
@@ -245,9 +242,7 @@ internal class SessionStatistics {
         return refreshRates.firstOrNull { it.matches(refreshRate) } ?: RefreshRateStatistics(refreshRate).also { refreshRates.add(it) }
     }
 
-    /**
-     * Moves to the refresh rate given by [refreshPeriodNs] (0 if unknown, which keeps the current one) and returns the rate in effect.
-     */
+    /** Moves to the rate given by [refreshPeriodNs] (0 keeps the current one) and returns the rate in effect. */
     private fun updateRefreshRate(refreshPeriodNs: Long): RefreshRateStatistics? {
         val current = currentRefreshRate
         val rate = when {
@@ -286,9 +281,7 @@ internal class SessionStatistics {
         }
     }
 
-    /**
-     * Returns how many refreshes the previous frame was held if this sample is a new frame and that hold could be measured, or 0 otherwise.
-     */
+    /** Returns how many refreshes the previous frame was held for a new frame whose hold could be measured, else 0. */
     fun trackDisplayFrame(
         timestamp: Long,
         renderDuration: Long,
@@ -418,10 +411,7 @@ internal class SessionStatistics {
         return judderWindowOffCadence.sum() * 100.0 / frames
     }
 
-    /**
-     * Worst off-cadence percentage over any [JUDDER_WINDOW_SECONDS] window with at least [JUDDER_WINDOW_MIN_FRAMES] holds, including the
-     * current one.
-     */
+    /** Worst off-cadence percentage over any [JUDDER_WINDOW_SECONDS] window with enough holds, including the current. */
     fun worstJudderWindowPct(): Double? {
         val current = currentJudderWindowPct()
         val worst = worstJudderPct.takeUnless { it.isNaN() }
@@ -432,10 +422,7 @@ internal class SessionStatistics {
         }
     }
 
-    /**
-     * Compact histogram such as "1:2918 2:17640 3:2873 4:37 5+:6": every hold up to 2 above the longest on-cadence one (at least 4), then the
-     * rest.
-     */
+    /** Compact histogram such as "1:2918 2:17640 3:2873 4:37 5+:6" of hold lengths. */
     fun formatHoldHistogram(): String {
         val longestOnCadenceHold = refreshRates.filter { it.holdFrames > 0 }.maxOfOrNull { it.onCadenceMaxHold } ?: currentRefreshRate?.onCadenceMaxHold ?: 0L
         val lastListed = maxOf(4L, longestOnCadenceHold + 2).coerceAtMost(HOLD_HISTOGRAM_SIZE - 2L).toInt()
@@ -451,17 +438,13 @@ internal class SessionStatistics {
         return builder.toString()
     }
 
-    /**
-     * Time-weighted average rate of the counted non-fast-forward samples, or null if none had a known rate.
-     */
+    /** Time-weighted average rate of the counted non-fast-forward samples, or null if none had a known rate. */
     fun averageRefreshRate(): Double? {
         val countedTimeNs = refreshRates.sumOf { it.countedSamples * it.periodNs }
         return if (countedTimeNs > 0) ratedCountedSamples * 1e9 / countedTimeNs else null
     }
 
-    /**
-     * Expected repeat share from each counted sample's rate, or the current rate's before any sample.
-     */
+    /** Expected repeat share from each counted sample's rate, or the current rate's before any sample. */
     fun expectedRepeatRatio(): Double? {
         return if (ratedCountedSamples > 0) expectedRepeatSum / ratedCountedSamples else currentRefreshRate?.expectedRepeatRatio
     }
@@ -476,9 +459,7 @@ internal class SessionStatistics {
         return refreshRates.filter { it.countedSamples > 0 }.maxOfOrNull { it.expectedLongestRepeatRun } ?: currentRefreshRate?.expectedLongestRepeatRun
     }
 
-    /**
-     * Expected hold averaged over the measured holds, or the current rate's if none was measured.
-     */
+    /** Expected hold averaged over the measured holds, or the current rate's if none was measured. */
     fun expectedHoldRefreshes(): Double? {
         if (displayHoldFrames == 0L) {
             return currentRefreshRate?.expectedHold
@@ -486,9 +467,7 @@ internal class SessionStatistics {
         return refreshRates.sumOf { it.holdFrames * it.expectedHold } / displayHoldFrames
     }
 
-    /**
-     * On-cadence holds, e.g. "2", or per rate (most holds first) when measured at several, e.g. "1 at 60.00 Hz, 2 at 120.00 Hz".
-     */
+    /** On-cadence holds, e.g. "2", or per rate when measured at several, e.g. "1 at 60.00 Hz, 2 at 120.00 Hz". */
     fun formatOnCadenceHolds(): String? {
         val ratesWithHolds = refreshRates.filter { it.holdFrames > 0 }.sortedByDescending { it.holdFrames }
         if (ratesWithHolds.size > 1) {
@@ -507,18 +486,14 @@ internal class SessionStatistics {
         }
     }
 
-    /**
-     * Counted samples outside fast-forward at each refresh rate, in the order the rates were first seen, for example "120.00:12 60.00:2400".
-     */
+    /** Counted samples outside fast-forward per refresh rate, in first-seen order, e.g. "120.00:12 60.00:2400". */
     fun formatRefreshRateSamples(): String? {
         return refreshRates.filter { it.countedSamples > 0 }.takeIf { it.isNotEmpty() }?.joinToString(" ") {
             "${formatRefreshRate(it.refreshRate)}:${it.countedSamples}"
         }
     }
 
-    /**
-     * Share of the time (in %) of the counted samples outside fast-forward at each refresh rate, for example "120.00:0.2 60.00:99.8".
-     */
+    /** Share of time in % of the counted samples per refresh rate, e.g. "120.00:0.2 60.00:99.8". */
     fun formatRefreshRateTimeShares(): String? {
         val counted = refreshRates.filter { it.countedSamples > 0 }
         val countedTimeNs = counted.sumOf { it.countedSamples * it.periodNs }
@@ -569,9 +544,7 @@ internal class SessionStatistics {
     }
 }
 
-/**
- * What the display cadence is expected to be at one refresh rate, and the counted samples and measured holds at it.
- */
+/** The expected display cadence at one refresh rate, with the counted samples and measured holds at it. */
 internal class RefreshRateStatistics(val refreshRate: Double) {
     val periodNs = 1e9 / refreshRate
     // Refreshes each frame is expected to stay on screen at 60 FPS
@@ -601,9 +574,7 @@ internal class RefreshRateStatistics(val refreshRate: Double) {
     }
 }
 
-/**
- * Fixed-size duration histogram: 0.05 ms buckets up to 250 ms plus an overflow bucket; count, sum, sum of squares, min and max are exact.
- */
+/** Fixed-size duration histogram: 0.05 ms buckets up to 250 ms plus overflow; count, sum, min and max are exact. */
 internal class DurationHistogram {
     companion object {
         const val BUCKET_WIDTH_NS = 50_000L
@@ -648,9 +619,7 @@ internal class DurationHistogram {
         return sqrt(maxOf(0.0, sumOfSquares / count - mean * mean))
     }
 
-    /**
-     * Nearest-rank percentile, approximating values by the bucket midpoint (overflow bucket: its average).
-     */
+    /** Nearest-rank percentile, approximating values by the bucket midpoint (overflow bucket: its average). */
     fun percentile(percentile: Double): Long {
         val rank = ceil(percentile * count).toLong().coerceIn(1L, count)
         var cumulative = 0L
@@ -663,9 +632,7 @@ internal class DurationHistogram {
         return max
     }
 
-    /**
-     * Average of the [sampleCount] largest values, approximated in the same way as [percentile].
-     */
+    /** Average of the [sampleCount] largest values, approximated as in [percentile]. */
     fun meanOfSlowest(sampleCount: Long): Double {
         val target = sampleCount.coerceIn(1L, count)
         var remaining = target

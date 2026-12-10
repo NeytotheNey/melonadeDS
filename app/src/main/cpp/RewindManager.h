@@ -47,10 +47,7 @@ public:
     void UpdateRewindSettings(bool enabled, int rewindLengthSeconds, int rewindCapturingIntervalSeconds);
     bool ShouldCaptureState(int currentFrame);
     RewindSaveState* GetNextRewindSaveState(int currentFrame);
-    /**
-     * Emulator thread, once per frame: while the window isn't full, allocates the next capture's state ahead and writes its buffer a slice per frame
-     * (up to a bit more than the biggest state so far), so the capture doesn't page-fault a fresh buffer on its frame
-     */
+    /** Emulator thread, per frame: allocates the next capture ahead and writes its buffer a slice per frame. */
     void PrepareNextRewindSaveState();
     // The window's state for [frame], or null
     RewindSaveState* FindRewindSaveState(int frame);

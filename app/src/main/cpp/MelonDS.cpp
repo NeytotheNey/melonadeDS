@@ -35,8 +35,6 @@ namespace MelonDSAndroid
     OpenGLContext *openGlContext;
     AndroidFileHandler* fileHandler;
     AndroidCameraHandler* cameraHandler;
-    std::string internalFilesDir;
-    std::shared_ptr<MelonEventMessenger> eventMessenger;
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;
     std::shared_ptr<Net> net;
 
@@ -54,7 +52,7 @@ namespace MelonDSAndroid
      */
     void setConfiguration(EmulatorConfiguration emulatorConfiguration) {
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
-        internalFilesDir = currentConfiguration->internalFilesDir;
+        frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
         // Read at the compute renderer's first compile, on the emulator thread, which this runs before
         melonDS::OpenGL::SetShaderCachePath(currentConfiguration->cacheDir.empty() ? std::string() : currentConfiguration->cacheDir + "/compute_programs.bin");
         // The same for the work buffer rooms each game grew to, read when the targets are set up
@@ -69,11 +67,10 @@ namespace MelonDSAndroid
     void setup(AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId)
     {
         cameraHandler = androidCameraHandler;
-        eventMessenger = androidEventMessenger;
+        frontendContext.eventMessenger = androidEventMessenger;
         RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
 
-        // Normally cleanup() has destroyed the instance by now, but if not, stop its audio first and destroy it with the GL context current, like
-        // cleanup() does
+        // Normally cleanup() destroyed it already; if not, stop audio and destroy with the GL context current.
         if (instance)
         {
             cleanupAudio();
@@ -110,8 +107,7 @@ namespace MelonDSAndroid
             instance->loadCheats(std::move(cheats));
     }
 
-    // The RetroAchievements calls below come from coroutines that can outlive the emulator, so they hold the lock for the whole call rather than copy
-    // the pointer out, which could make this thread the last owner (the instance must be destroyed in destroyInstance(), with the GL context current)
+    // Hold the lock for the whole call so this thread cannot become the last owner; destroy only in destroyInstance().
 
     void setupAchievements(
         std::list<RetroAchievements::RAAchievement> achievements,
@@ -335,6 +331,13 @@ namespace MelonDSAndroid
     }
 #endif
 
+    void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
+    {
+        // Same as above
+        if (instance)
+            instance->updateAdaptive3D(workNs, budgetNs, isSteady);
+    }
+
     int getAudioOutputBufferFill()
     {
         return instance ? instance->getAudioOutputBufferFill() : 0;
@@ -359,40 +362,14 @@ namespace MelonDSAndroid
         return instance->isSleeping();
     }
 
-    static std::atomic_bool halvesAt1xSupported = false;
-
-    void setHalvesAt1xSupported(bool supported)
+    int getGameScene()
     {
-        halvesAt1xSupported.store(supported, std::memory_order_relaxed);
-    }
+        // The render thread asks while presenting a frame, which already holds the (recursive) lock
+        std::lock_guard lock(presentationMutex);
+        if (!instance)
+            return GameState::Unknown;
 
-    bool areHalvesAt1xSupported()
-    {
-        return halvesAt1xSupported.load(std::memory_order_relaxed);
-    }
-
-    static std::atomic_int outputScaleNeed = 0;
-
-    void setOutputScaleNeed(int need)
-    {
-        outputScaleNeed.store(need, std::memory_order_relaxed);
-    }
-
-    int getOutputScaleNeed()
-    {
-        return outputScaleNeed.load(std::memory_order_relaxed);
-    }
-
-    static std::atomic_bool outputDeband = false;
-
-    void setOutputDeband(bool deband)
-    {
-        outputDeband.store(deband, std::memory_order_relaxed);
-    }
-
-    bool getOutputDeband()
-    {
-        return outputDeband.load(std::memory_order_relaxed);
+        return instance->pollGameScene();
     }
 
     void pause()
@@ -478,7 +455,7 @@ namespace MelonDSAndroid
             return false;
 
         Savestate state(buffer.data(), size, false);
-        // The instance backs up the current state first and goes back to it if the load fails, and the scripts only hear about a load that worked
+        // The instance backs up the current state and restores it if the load fails; scripts only hear about a load that worked.
         if (!instance->loadState(&state))
         {
             Platform::Log(Platform::LogLevel::Error, "Failed to load state file \"%s\" into emulator\n", path);
@@ -527,7 +504,8 @@ namespace MelonDSAndroid
         cleanupAudio();
 
         destroyInstance();
-        eventMessenger = nullptr;
+        frontendContext.eventMessenger = nullptr;
+        setShownScreens(0);
     }
 
     void destroyInstance()
@@ -535,8 +513,7 @@ namespace MelonDSAndroid
         if (!instance)
             return;
 
-        // Destroyed with the emulator GL context current, after waking the render thread (and only then taking the lock, which it holds while it
-        // waits), so the instance's GL objects are really deleted and nothing presents a frame of it meanwhile
+        // Destroy with the GL context current and the render thread woken, so GL objects are really deleted.
         instance->abortPresentationWait();
         std::lock_guard lock(presentationMutex);
 

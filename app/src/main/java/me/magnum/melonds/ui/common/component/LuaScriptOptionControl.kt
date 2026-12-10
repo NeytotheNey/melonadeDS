@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,9 +41,25 @@ import me.magnum.melonds.ui.common.layoutDisplayName
 import me.magnum.melonds.ui.common.component.text.CaptionText
 import kotlin.math.roundToInt
 
-/**
- * Switch, slider or dropdown for one script option, where [value] is the option's canonical text and sliders report only on release
- */
+/** A section heading in a list of script options, with less space above it when [isFirst]. */
+@Composable
+fun LuaScriptOptionSectionHeading(
+    title: String,
+    isFirst: Boolean,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 16.dp,
+) {
+    Text(
+        text = title,
+        modifier = modifier
+            .padding(start = horizontalPadding, end = horizontalPadding, top = if (isFirst) 8.dp else 20.dp, bottom = 4.dp)
+            .semantics { heading() },
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** Switch, slider or dropdown for one script option; [value] is its canonical text and sliders report on release. */
 @Composable
 fun LuaScriptOptionControl(
     option: LuaScriptOption,
@@ -162,9 +180,7 @@ private fun ChoiceControl(
     )
 }
 
-/**
- * A dropdown of "Don't change" plus the player's layouts, where a deleted layout shows as not found
- */
+/** A dropdown of "Don't change" plus the player's layouts; a deleted layout shows as not found. */
 @Composable
 private fun LayoutControl(
     option: LuaScriptOption.Layout,
@@ -201,9 +217,7 @@ private fun LayoutControl(
     )
 }
 
-/**
- * A row with [label] and [selectedLabel] that opens a menu of [itemLabels], while they're not null, and reports the index picked
- */
+/** A row with [label] and [selectedLabel] that opens a menu of [itemLabels] and reports the index picked. */
 @Composable
 private fun DropdownControl(
     label: String,

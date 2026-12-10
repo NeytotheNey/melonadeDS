@@ -6,12 +6,16 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.ControllerConfiguration
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,8 +103,7 @@ class SharedPreferencesSettingsRepositoryTest {
         assertTrue(repository(preferences).isFramePacingSmooth30FpsEnabled())
     }
 
-    // getEmulatorConfiguration() can't run on the JVM, as the JIT's default reads Build.SUPPORTED_64_BIT_ABIS, which is a null constant in android.jar's
-    // stubs. So this reads the source, like PreferenceKeysTest. The native side looks the field up by name, and a wrong name would crash at game start
+    // getEmulatorConfiguration() fails on the JVM (no SUPPORTED_64_BIT_ABIS), so this reads the source native code looks up by name
     @Test
     fun smooth30FpsIsPassedToTheEmulatorConfigurationAndNativeCode() {
         val repositorySource = File(moduleDir, "src/main/java/me/magnum/melonds/impl/SharedPreferencesSettingsRepository.kt").readText()
@@ -108,5 +111,80 @@ class SharedPreferencesSettingsRepositoryTest {
 
         assertTrue(repositorySource.contains("framePacingSmooth30FpsEnabled = isFramePacingSmooth30FpsEnabled()"))
         assertTrue(nativeSource.contains("\"framePacingSmooth30FpsEnabled\""))
+    }
+
+    @Test
+    fun adaptive3DIsOffByDefault() {
+        assertEquals(0, repository(FakeSharedPreferences()).getAdaptive3DMode())
+    }
+
+    @Test
+    fun adaptive3DFollowsThePreference() {
+        for (mode in 0..3) {
+            val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.ADAPTIVE_3D to mode.toString()))
+            assertEquals(mode, repository(preferences).getAdaptive3DMode())
+        }
+    }
+
+    // A value no list entry has (a restored backup, a hand-edited file) is off
+    @Test
+    fun adaptive3DOutOfRangeIsOff() {
+        for (value in listOf("-1", "4", "auto", "")) {
+            val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.ADAPTIVE_3D to value))
+            assertEquals(0, repository(preferences).getAdaptive3DMode())
+        }
+    }
+
+    // A value no list entry has (a restored backup, a hand-edited file) is off, like the default
+    @Test
+    fun widescreenDefaultFollowsThePreference() = runBlocking {
+        assertEquals(null, repository(FakeSharedPreferences()).getDefaultWidescreenAspect().first())
+        for (aspect in WidescreenAspect.entries) {
+            val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.WIDESCREEN_DEFAULT to aspect.key))
+            assertEquals(aspect, repository(preferences).getDefaultWidescreenAspect().first())
+        }
+        for (value in listOf("off", "4:3", "")) {
+            val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.WIDESCREEN_DEFAULT to value))
+            assertEquals(null, repository(preferences).getDefaultWidescreenAspect().first())
+        }
+    }
+
+    // Like smooth30FpsIsPassedToTheEmulatorConfigurationAndNativeCode: a wrong field name would crash at game start
+    @Test
+    fun adaptive3DIsPassedToTheEmulatorConfigurationAndNativeCode() {
+        val repositorySource = File(moduleDir, "src/main/java/me/magnum/melonds/impl/SharedPreferencesSettingsRepository.kt").readText()
+        val nativeSource = File(moduleDir, "src/main/cpp/MelonDSAndroidConfiguration.cpp").readText()
+
+        assertTrue(repositorySource.contains("adaptive3DMode = getAdaptive3DMode()"))
+        assertTrue(nativeSource.contains("\"adaptive3DMode\", \"I\""))
+    }
+
+    @Test
+    fun glSeamsIsOffByDefault() = runBlocking {
+        assertFalse(repository(FakeSharedPreferences()).isGlSeamsEnabled().first())
+    }
+
+    @Test
+    fun glSeamsFollowsThePreference() = runBlocking {
+        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.VIDEO_GL_SEAMS to true))
+
+        assertTrue(repository(preferences).isGlSeamsEnabled().first())
+    }
+
+    // The native side reads it from RendererConfiguration by name, and a wrong name would crash at game start
+    @Test
+    fun glSeamsIsReadByNativeCode() {
+        val nativeSource = File(moduleDir, "src/main/cpp/MelonDSAndroidConfiguration.cpp").readText()
+
+        assertTrue(nativeSource.contains("\"glSeams\", \"Z\""))
+    }
+
+    // "DS screen colors" left the settings: an old "on" reads as off, and the stored value stays as it was
+    @Test
+    fun dsScreenColorsReadsAsOffAndKeepsTheStoredValue() = runBlocking {
+        val preferences = FakeSharedPreferences(mapOf("video_ds_screen_colors" to true))
+
+        assertFalse(repository(preferences).isDsScreenColorsEnabled().first())
+        assertTrue(preferences.getBoolean("video_ds_screen_colors", false))
     }
 }

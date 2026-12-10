@@ -19,13 +19,7 @@ interface EmulatorManager {
 
     val emulatorEvents: Flow<EmulatorEvent>
 
-    /**
-     * @param luaScripts The enabled Lua scripts to run, empty when scripts aren't allowed
-     * @param luaScriptFolder The game's linked script folder, or null if none is linked
-     * @param areLuaStateLoadsAllowed Whether the scripts may load savestates (false in RetroAchievements hardcore)
-     * @param wideViewWidth The width the game starts at (WidescreenLaunch.viewWidth), or 0 for the normal width
-     * @param wideViewMargin The WideMelon camera's margin it starts with (WidescreenLaunch.getRenderMargin), or 0
-     */
+    /** Launch parameters: enabled Lua scripts and folder, whether scripts may load states, wide width and margin. */
     suspend fun loadRom(
         rom: Rom,
         cheats: List<Cheat>,
@@ -36,44 +30,29 @@ interface EmulatorManager {
         wideViewMargin: Int = 0,
     ): RomLaunchResult
 
-    /**
-     * Whether any Lua script sent at launch is still running; safe to call from any thread.
-     */
+    /** Whether any Lua script sent at launch is still running; safe to call from any thread. */
     fun areLuaScriptsRunning(): Boolean
 
-    /**
-     * The Lua scripts of this session by ID: the ones sent at launch, then the ones that couldn't be read.
-     */
+    /** The session's Lua scripts by ID: the ones sent at launch, then the ones that couldn't be read. */
     fun getLuaScripts(): List<LuaScriptStatus>
 
-    /**
-     * The Lua script with this ID, or null if the session has none
-     */
+    /** The Lua script with this ID, or null if the session has none. */
     fun getLuaScript(scriptId: Int): LuaScriptStatus?
 
-    /**
-     * Switches a running Lua script off for this session without changing the ROM config.
-     */
+    /** Switches a running Lua script off for this session without changing the ROM config. */
     fun disableLuaScript(scriptId: Int)
 
-    /**
-     * Switches a stopped Lua script back on for this session; returns false if it doesn't exist, couldn't be read or already runs.
-     */
+    /** Switches a stopped Lua script back on; false if it doesn't exist, can't be read or already runs. */
     fun enableLuaScript(scriptId: Int): Boolean
 
-    /**
-     * Restarts (or starts) a script with new option values; returns false if it doesn't exist or couldn't be read.
-     */
+    /** Restarts or starts a script with new option values; false if it doesn't exist or can't be read. */
     fun restartLuaScript(scriptId: Int, optionValues: Map<String, String>): Boolean
 
     suspend fun loadFirmware(consoleType: ConsoleType): FirmwareLaunchResult
 
     suspend fun updateRomEmulatorConfiguration(rom: Rom)
 
-    /**
-     * Changes the running game's widescreen width (0 for the normal width) and the WideMelon camera's margin (0 for none), when the layout shown
-     * asks for others
-     */
+    /** Changes the running game's widescreen width and the camera's margin (0 for none) when the layout asks. */
     fun setWideView(width: Int, margin: Int)
 
     suspend fun updateFirmwareEmulatorConfiguration(consoleType: ConsoleType)

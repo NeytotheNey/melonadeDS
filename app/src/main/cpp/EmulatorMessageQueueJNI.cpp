@@ -75,8 +75,7 @@ namespace MelonDSAndroid {
         if (dataLength > 0)
             memcpy(event.data, data, dataLength);
 
-        // A single write (under PIPE_BUF bytes, so it's atomic), so that the reader never sees a header without its data, and events written
-        // from different threads can't interleave
+        // One write under PIPE_BUF is atomic, so events from different threads never interleave.
         write(messagePipes[1], &event, 2 * sizeof(int) + dataLength);
     }
 }

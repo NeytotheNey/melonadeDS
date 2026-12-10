@@ -1,10 +1,10 @@
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <chrono>
-#include <EGL/egl.h>
-#include <EGL/eglext.h>
 #include <filesystem>
 #include <GLES3/gl3.h>
 #include "Args.h"
@@ -17,7 +17,7 @@
 #include "GPU3D_OpenGL.h"
 // Shadow2D::MaxSharpAffineScale for the "Sharper rotated 2D" setting, and Shadow2DRecorder::AffineDebug for debug.melonade.gpu2daffine
 #include "GPU_Shadow2D.h"
-#include "MelonDS.h"
+#include "FrontendContext.h"
 #include "MelonInstance.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -26,6 +26,14 @@
 #include "PlatformAndroid.h"
 #include "SDCardArgsBuilder.h"
 #include "debug/DebugLog.h"
+#ifdef _WIN32
+// MinGW has neither localtime_r nor timegm (setDateTime, syncDateTimeToDevice)
+static std::tm* localtime_r(const std::time_t* time, std::tm* result)
+{
+    return localtime_s(result, time) == 0 ? result : nullptr;
+}
+#define timegm _mkgmtime
+#endif
 #ifdef MELONADE_DEBUG_TOOLS
 #include "MelonLog.h"
 #include "debug/DebugProperties.h"
@@ -42,6 +50,47 @@ const int REWIND_BUFFER_SIZE = 1024 * 1024 * 20; // Use 20MB per savestate
 const int REWIND_SCREENSHOT_SIZE = 256 * 384 * 4;
 // GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::runFrame)
 const int OUTPUT_NEED_STABLE_FRAMES = 30;
+// Frames a lower sun guard band must hold before the render view shrinks (3 s of game time).
+const int SUN_GUARD_HOLD_FRAMES = 180;
+// Depth focus easing: how far it moves per scene and how many frames it holds once none is drawn.
+const float DEPTH_FOCUS_EASE = 0.35f;
+const int DEPTH_FOCUS_HOLD_FRAMES = 8;
+// View distance of a depth value (W-buffered or via the projection's depth rows); negative without a camera.
+static double depthDistance(double value, bool wbuffer, const std::array<float, 16>& proj)
+{
+    if (wbuffer)
+        return value / 4096.0;
+    double ndc = (value - 0x7FFE00) / 8388608.0;
+    double denominator = proj[10] - ndc * proj[11];
+    if (std::abs(denominator) < 1e-9)
+        return -1.0;
+    double distance = (proj[14] - ndc * proj[15]) / denominator;
+    return std::isfinite(distance) && distance > 0.0 ? distance : -1.0;
+}
+
+static double distanceDepth(double distance, bool wbuffer, const std::array<float, 16>& proj)
+{
+    if (wbuffer)
+        return distance * 4096.0;
+    double denominator = proj[15] - distance * proj[11];
+    if (std::abs(denominator) < 1e-9)
+        return -1.0;
+    return (proj[14] - distance * proj[10]) / denominator * 8388608.0 + 0x7FFE00;
+}
+
+// Free atomic functions because the NDK's libc++ has no std::atomic<std::shared_ptr> and libstdc++ deprecates them in C++20.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+static std::shared_ptr<EmulatorConfiguration> loadConfiguration(const std::shared_ptr<EmulatorConfiguration>& configuration)
+{
+    return std::atomic_load(&configuration);
+}
+
+static void storeConfiguration(std::shared_ptr<EmulatorConfiguration>& configuration, const std::shared_ptr<EmulatorConfiguration>& newConfiguration)
+{
+    std::atomic_store(&configuration, newConfiguration);
+}
+#pragma GCC diagnostic pop
 
 // The player's touch in one word (MelonInstance::userTouch): a down flag, x and y
 struct PackedTouch
@@ -58,12 +107,17 @@ struct PackedTouch
 
 MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfiguration> configuration, std::unique_ptr<melonDS::NDSArgs> args, std::shared_ptr<Net> net, std::unique_ptr<ScreenshotRenderer> screenshotRenderer, int consoleType) :
     instanceId(instanceId),
-    currentConfiguration(configuration),
-    net(net),
-    screenshotRenderer(std::move(screenshotRenderer)),
     consoleType(consoleType),
+    net(net),
+    currentConfiguration(configuration),
+    screenshotRenderer(std::move(screenshotRenderer)),
     rewindManager(configuration->rewindEnabled, configuration->rewindLengthSeconds, configuration->rewindCaptureSpacingSeconds, REWIND_BUFFER_SIZE, REWIND_SCREENSHOT_SIZE)
 {
+#ifdef MELONADE_DEBUG_TOOLS
+    // Before the console is built, so its lines already follow logaserror
+    DebugProperties::readLogAsError();
+#endif
+
     // Software renderer is always used during initialisation. Actual renderer will be set of first frame run
     currentRenderer = Renderer::Software;
     isRenderConfigurationDirty = true;
@@ -73,6 +127,8 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     wideViewWidth = configuration->wideViewWidth;
     wideViewMargin = configuration->wideViewMargin;
     requestedWideView = packWideView(wideViewWidth, wideViewMargin);
+    renderViewWidth = wideViewWidth;
+    renderViewMargin = wideViewMargin;
 
     net->RegisterInstance(instanceId);
 
@@ -92,9 +148,9 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
 
     if (configuration->userInternalFirmwareAndBios)
     {
-        std::filesystem::path firmwarePath = MelonDSAndroid::internalFilesDir;
+        std::filesystem::path firmwarePath = frontendContext.internalFilesDir;
         firmwarePath /= "wfcsettings.bin";
-        firmwareSave = std::make_unique<SaveManager>(firmwarePath);
+        firmwareSave = std::make_unique<SaveManager>(firmwarePath.string());
     }
     else
     {
@@ -190,6 +246,9 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
 
     nds->SetNDSCart(std::move(cart));
     ndsSave = std::make_unique<SaveManager>(sramPath);
+    // The field read's tables know a few Pokemon carts by their header (and one hack by its ARM9)
+    auto loadedCart = nds->NDSCartSlot.GetCart();
+    gameState.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
 
     return true;
 }
@@ -290,12 +349,12 @@ bool MelonInstance::bootFirmware()
 void MelonInstance::start()
 {
     auto cart = nds->NDSCartSlot.GetCart();
-    if (nds->ConsoleType == 1 && cart != nullptr && cart->GetHeader().IsDSiWare() && !std::atomic_load(&currentConfiguration)->showBootScreen)
+    if (nds->ConsoleType == 1 && cart != nullptr && cart->GetHeader().IsDSiWare() && !loadConfiguration(currentConfiguration)->showBootScreen)
     {
         auto dsi = (DSi*) nds;
         DSiSupport::SetupDSiDirectBoot(dsi);
     }
-    else if (!std::atomic_load(&currentConfiguration)->showBootScreen || nds->NeedsDirectBoot())
+    else if (!loadConfiguration(currentConfiguration)->showBootScreen || nds->NeedsDirectBoot())
     {
         // This seems to be unused, but it's required
         std::string romName;
@@ -304,7 +363,7 @@ void MelonInstance::start()
     nds->Start();
 
     screenshotRenderer->init();
-    luaEngine.start(nds, MelonDSAndroid::eventMessenger, this);
+    luaEngine.start(nds, frontendContext.eventMessenger, this, &gameState);
 
     if (DebugLog::isEnabled()) [[unlikely]]
         DebugLog::logGameStart(*nds, "start", hasRomCrc32, romCrc32);
@@ -319,7 +378,7 @@ void MelonInstance::reset()
     // If there is a cart inserted, check if direct boot is required
     if (nds->GetNDSCart())
     {
-        if (!std::atomic_load(&currentConfiguration)->showBootScreen || nds->NeedsDirectBoot())
+        if (!loadConfiguration(currentConfiguration)->showBootScreen || nds->NeedsDirectBoot())
         {
             // This seems to be unused, but it's required
             std::string romName;
@@ -329,6 +388,12 @@ void MelonInstance::reset()
 
     rewindManager.Reset();
     retroAchievementsManager->Reset();
+    gameState.reset();
+    screenshotDeferredForFullFrame = false;
+    // The auto mode starts over at full rate; a forced divisor stays
+    adaptive3DController.reset();
+    if (adaptive3DMode == 1)
+        nds->GPU.Adaptive3D = 1;
     nds->Start();
     // The emulator thread is parked, so the scripts are reloaded before the next frame instead
     luaEngine.notifyReset();
@@ -337,40 +402,164 @@ void MelonInstance::reset()
         DebugLog::logGameStart(*nds, "reset", hasRomCrc32, romCrc32);
 }
 
-u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
+void MelonInstance::updateSunGuard()
 {
-    // A width or margin change only needs the existing GL or Compute renderer told, since updateRenderer() applies them to one that's about to be
-    // set up again
-    u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
-    int requestedWidth = (int) (requestedView & 0xFFFF);
-    int requestedMargin = (int) (requestedView >> 16);
-    if (requestedWidth != wideViewWidth || requestedMargin != wideViewMargin)
+    // Compute and Software have no guard band, and their render view drops it at once
+    if (currentRenderer != Renderer::OpenGl)
     {
-        wideViewWidth = requestedWidth;
-        wideViewMargin = requestedMargin;
-        if (!isRenderConfigurationDirty && currentRenderer == Renderer::OpenGl)
+        sunGuard = {};
+        pendingSunGuard = {};
+        pendingSunGuardFrames = {};
+        return;
+    }
+    // The newest script's sun request, else the frontend's, only while on; the script value lags one frame.
+    std::optional<int> scriptGuard = luaEngine.sunGuard();
+    int guard = scriptGuard ? *scriptGuard : (frontendSun.On ? frontendSunGuard : 0);
+    // Shrunk above 4x by the renderer scale, so the band follows a settings change a frame later via the hold.
+    guard = sunGuardForScale(guard, static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).GetScaleFactor());
+    // The sides that sun's march can leave the shown screen through, all four until a scene had a camera
+    SunGuardSides sides;
+    if (guard > 0 && hasSunCamera && !isSunGuardOnAllSides)
+    {
+        SunShadows sun = luaEngine.sunShadows();
+        int shownWidth = WideMelon::SanitizeWidth(wideViewWidth);
+        int shownMargin = WideMelon::SanitizeMargin(wideViewMargin, shownWidth);
+        sides = pickSunGuardSides(sun.On ? sun.Direction : frontendSun.Direction, sunCameraProjection, sunCameraViewport, shownWidth, shownMargin);
+    }
+    const FrameGuard wanted { sides.left ? guard : 0, sides.right ? guard : 0, sides.top ? guard : 0, sides.bottom ? guard : 0 };
+
+    // Each side on its own
+    static constexpr int FrameGuard::* SIDES[] = { &FrameGuard::left, &FrameGuard::right, &FrameGuard::top, &FrameGuard::bottom };
+    for (int i = 0; i < 4; i++)
+    {
+        int FrameGuard::* side = SIDES[i];
+        if (wanted.*side >= sunGuard.*side)
         {
-            auto& glRenderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
-            glRenderer.SetViewWidth(wideViewWidth);
-            glRenderer.SetViewMargin(wideViewMargin);
+            sunGuard.*side = wanted.*side;
+            pendingSunGuard.*side = wanted.*side;
+            pendingSunGuardFrames[i] = 0;
+            continue;
         }
-        else if (!isRenderConfigurationDirty && currentRenderer == Renderer::Compute)
+        if (wanted.*side != pendingSunGuard.*side)
         {
-            auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
-            computeRenderer.SetViewWidth(wideViewWidth);
-            computeRenderer.SetViewMargin(wideViewMargin);
+            pendingSunGuard.*side = wanted.*side;
+            pendingSunGuardFrames[i] = 0;
+        }
+        if (++pendingSunGuardFrames[i] >= SUN_GUARD_HOLD_FRAMES)
+            sunGuard.*side = wanted.*side;
+    }
+}
+
+void MelonInstance::updateRenderView()
+{
+    int shownWidth = WideMelon::SanitizeWidth(wideViewWidth);
+    int shownMargin = WideMelon::SanitizeMargin(wideViewMargin, shownWidth);
+    SunGuardView next = sunGuardView(shownWidth, shownMargin, sunGuard);
+    SunGuardView view = next;
+    if (currentRenderer == Renderer::OpenGl && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
+    {
+        const GPU3D& gpu3d = nds->GPU.GPU3D;
+        SunGuardView drawn { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX - debugViewShiftX,
+                             gpu3d.RenderViewShiftY - debugViewShiftY, {} };
+        SunGuardView building { gpu3d.GetViewWidth(), gpu3d.GetViewMargin(), gpu3d.GetViewShiftX() - debugViewShiftX,
+                                gpu3d.GetViewShiftY() - debugViewShiftY, {} };
+        view = sunGuardStep(drawn, building, next);
+    }
+    int width = wideViewWidth;
+    int margin = wideViewMargin;
+    if (view.guard != FrameGuard {})
+    {
+        width = view.width;
+        margin = view.margin;
+    }
+    // Debug: a line for each change of the band
+    if (view.guard != renderViewGuard)
+    {
+        LOG_INFO(LOG_TAG_DEBUG, "SUNGUARD %d %d %d %d: view %d margin %d shift %d,%d (shown %d margin %d)", view.guard.left, view.guard.right,
+                 view.guard.top, view.guard.bottom, width, margin, view.shiftX, view.shiftY, shownWidth, shownMargin);
+    }
+    bool isViewChanged = width != renderViewWidth || margin != renderViewMargin;
+    renderViewWidth = width;
+    renderViewMargin = margin;
+    renderViewShiftX = view.shiftX;
+    renderViewShiftY = view.shiftY;
+    renderViewGuard = view.guard;
+    // Only an existing GL or Compute renderer needs telling, since updateRenderer() applies the view to a new one.
+    if (isRenderConfigurationDirty)
+        return;
+    if (currentRenderer == Renderer::OpenGl)
+    {
+        auto& glRenderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
+        if (isViewChanged)
+        {
+            glRenderer.SetViewWidth(renderViewWidth);
+            glRenderer.SetViewMargin(renderViewMargin);
+        }
+        // Every frame, as it only clamps
+        glRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
+        // Also when only the guard changed, as the same render then crops differently
+        noteRenderView(renderViewGuard);
+    }
+    else if (currentRenderer == Renderer::Compute && isViewChanged)
+    {
+        auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
+        computeRenderer.SetViewWidth(renderViewWidth);
+        computeRenderer.SetViewMargin(renderViewMargin);
+    }
+}
+
+void MelonInstance::noteRenderView(const FrameGuard& guard)
+{
+    auto& glRenderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
+    RenderViewNote note { glRenderer.GetViewWidth(), glRenderer.GetViewMargin(), glRenderer.GetViewShiftX(), glRenderer.GetViewShiftY(), guard };
+    int size = (int) renderViewNotes.size();
+    if (renderViewNoteCount > 0)
+    {
+        const RenderViewNote& newest = renderViewNotes[(renderViewNoteNext + size - 1) % size];
+        if (newest.width == note.width && newest.margin == note.margin && newest.shiftX == note.shiftX && newest.shiftY == note.shiftY
+            && newest.guard == note.guard)
+            return;
+    }
+    renderViewNotes[renderViewNoteNext] = note;
+    renderViewNoteNext = (renderViewNoteNext + 1) % size;
+    renderViewNoteCount = std::min(renderViewNoteCount + 1, size);
+}
+
+FrameGuard MelonInstance::getFrameGuard(int width, int margin, int shiftX, int shiftY) const
+{
+    // A view no note has (the renderer fell back to another) gets the least guard its shift needs
+    const FrameGuard* noted = nullptr;
+    int size = (int) renderViewNotes.size();
+    for (int i = 1; i <= renderViewNoteCount; i++)
+    {
+        const RenderViewNote& note = renderViewNotes[(renderViewNoteNext + size - i) % size];
+        if (note.width == width && note.margin == margin && note.shiftX == shiftX && note.shiftY == shiftY)
+        {
+            noted = &note.guard;
+            break;
         }
     }
+    return frameGuardFor(width, margin, shiftX, shiftY, noted);
+}
+
+u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
+{
+    u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
+    wideViewWidth = (int) (requestedView & 0xFFFF);
+    wideViewMargin = (int) (requestedView >> 16);
+    updateSunGuard();
+    updateRenderView();
 
     // Cleared first, so a configuration that arrives during updateRenderer() is applied on the next frame
     if (isRenderConfigurationDirty.exchange(false))
         updateRenderer();
+    // Runs after updateRenderer() and before SetOutputNeed, because the output cap follows the shadow.
+    applyShadow2DMode();
 
     if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
         applyRewindSettings();
 
-    // GPU::OutputCap: the screens' size only counts once it held for a while, so a fold, a rotation or a layout change resizes the frame once
-    // Whether the frontend debands holds along with it (GPU::OutputCapDeband lets the cap take a ratio that isn't whole)
+    // The screens' size counts only once it held for a while, so fold, rotation or layout changes resize once.
     int frontendOutputNeed = MelonDSAndroid::getOutputScaleNeed();
     bool frontendDeband = MelonDSAndroid::getOutputDeband();
     // Each change logs a line (debug), so a frontend that flips between two values shows up as a run of them with no "accepted"
@@ -394,12 +583,14 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     nds->GPU.OutputCapDeband = outputDeband;
 
     int screenWidth;
-    // The whole frame's height: the top screen's half (192 + 2 * margin rows), the 2 row gap and the bottom screen's 192, at the frame's scale
+    // The whole frame's height: the top half (192 + 2 * margin rows), the 2 row gap and the bottom screen's 192, at the frame's scale.
     int frameHeight;
     // In DS pixels, with the 256 wide bottom screen centered under it between black bars when this is wider
     int topScreenWidth = 256;
     // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
     int topScreenMargin = 0;
+    // The sun's guard band in both of those (OpenGL only)
+    FrameGuard topScreenGuard {};
     if (currentRenderer == Renderer::OpenGl)
     {
         auto& glRenderer = static_cast<GLRenderer &>(nds->GPU.GetRenderer3D());
@@ -411,6 +602,8 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         topScreenWidth = glRenderer.GetOutputWidth();
         // Lags like the width, along with the compositor's layout
         topScreenMargin = glRenderer.GetOutputMargin();
+        // And so the guard band in them is the one that view was asked with
+        topScreenGuard = getFrameGuard(topScreenWidth, topScreenMargin, glRenderer.GetOutputShiftX(), glRenderer.GetOutputShiftY());
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }
@@ -418,8 +611,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     {
         auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
         computeRenderer.SetOutputNeed(nds->GPU, outputScaleNeed);
-        // The renderer's, not the setting's, as it drops to the largest scale that fits the GPU's limits, as OpenGL does, and the compositor's
-        // like OpenGL's, which is below the 3D's while GPU::OutputCap caps it
+        // Use the renderer's scale, not the setting's, since it drops to the largest scale the GPU allows.
         int scale = computeRenderer.GetOutputScale();
         // Same as OpenGL, the compositor's width can lag behind the requested one
         topScreenWidth = computeRenderer.GetOutputWidth();
@@ -435,24 +627,30 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     Frame* renderFrame = frameQueue.getRenderFrame();
 
-    EGLDisplay currentDisplay = eglGetCurrentDisplay();
+    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
     // Delete old render fence
     if (renderFrame->renderFence)
     {
-        eglDestroySyncKHR(currentDisplay, renderFrame->renderFence);
+        destroyGpuFence(currentDisplay, renderFrame->renderFence);
         renderFrame->renderFence = 0;
     }
 
     // Ensure presentation is finished
     if (renderFrame->presentFence)
     {
-        eglWaitSyncKHR(currentDisplay, renderFrame->presentFence, 0);
+        waitGpuFence(currentDisplay, renderFrame->presentFence);
     }
 
     // Validate frame after ensuring that the frame has finished presenting
     frameQueue.validateRenderFrame(renderFrame, screenWidth, frameHeight);
     renderFrame->topScreenWidth = topScreenWidth;
     renderFrame->topScreenMargin = topScreenMargin;
+    renderFrame->topScreenGuard = topScreenGuard;
+    // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
+    bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
+    // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
+    int depthRows = isDepthWanted ? frameHeight / (386 + 2 * topScreenMargin) * (192 + 2 * topScreenMargin) : 0;
+    frameQueue.validateDepthTexture(renderFrame, depthRows);
 
     [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
     {
@@ -472,6 +670,23 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     if (isRendererAccelerated)
     {
         nds->GPU.GetRenderer3D().SetOutputTexture(outputBuffer, renderFrame->frameTexture);
+        // 0 when none is wanted, which tells the renderer to keep no depth
+        nds->GPU.GetRenderer3D().SetOutputDepthTexture(outputBuffer, renderFrame->depthTexture);
+        // Sun shadows go into the depth flags, from the newest script request else the frontend; lags one frame.
+        SunShadows sun = luaEngine.sunShadows();
+        nds->GPU.GetRenderer3D().SetSunShadows(sun.On ? sun : frontendSun);
+        // And the textures it leaves out, the same way
+        const std::vector<u32>& hidden = luaEngine.hiddenTextures().empty() ? frontendHiddenTextures : luaEngine.hiddenTextures();
+        nds->GPU.GetRenderer3D().SetHiddenTextures(hidden.data(), (u32) hidden.size());
+        // And the ones it flags as lights
+        const std::vector<u32>& lights = luaEngine.lightTextures().empty() ? frontendLightTextures : luaEngine.lightTextures();
+        nds->GPU.GetRenderer3D().SetLightTextures(lights.data(), (u32) lights.size());
+        // And the ones the depth hands over as 2D
+        const std::vector<u32>& ui = luaEngine.uiTextures().empty() ? frontendUiTextures : luaEngine.uiTextures();
+        nds->GPU.GetRenderer3D().SetUiTextures(ui.data(), (u32) ui.size());
+        // And the ones the depth of field focuses on
+        const std::vector<u32>& focus = luaEngine.focusTextures().empty() ? frontendFocusTextures : luaEngine.focusTextures();
+        nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
     }
 
     bool hasLuaFrameRun = false;
@@ -480,8 +695,23 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     // GPU::Comp1x: the compositor only draws a screen at 1x when every surface can show it (the render thread's last word on it)
     nds->GPU.Comp1xFrontend = MelonDSAndroid::areHalvesAt1xSupported();
+    bool needsFullFrame = screenshotRenderer->isScreenshotPending() || rewindManager.ShouldCaptureState(frame + 1);
+    int frontendShown = MelonDSAndroid::getShownScreens();
+    bool restoreCompShownHalves = false;
+    int savedCompShownHalves = nds->GPU.CompShownHalves;
+    if (frontendShown != 0)
+        nds->GPU.CompShownHalves = needsFullFrame ? 3 : (frontendShown & 3);
+    else if (needsFullFrame)
+    {
+        nds->GPU.CompShownHalves = 3;
+        restoreCompShownHalves = true;
+    }
     u32 nLines = nds->RunFrame();
+    if (restoreCompShownHalves)
+        nds->GPU.CompShownHalves = savedCompShownHalves;
     retroAchievementsManager->FrameUpdate();
+    // Returns at once for a game the field read doesn't know, or one nothing asked about
+    gameState.update(nds);
 
     if (!isRendererAccelerated)
     {
@@ -493,29 +723,46 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 192 + 2, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][1].get());
             glBindTexture(GL_TEXTURE_2D, 0);
             renderFrame->halvesAt1x = 0;
+            renderFrame->drawnHalves = 3;
             renderFrame->topWingLines = 0;
+            renderFrame->hasDepth = false;
+            renderFrame->depthCameraValid = false;
+            renderFrame->depthFocus = NO_DEPTH_FOCUS;
         }
     }
     else
     {
-        // The emulator already rendered into the texture, which was set up above. What the compositor drew there, if it drew this frame (otherwise
-        // the texture and its layout stay as they were)
+        // Use the compositor's texture and layout only if it drew this frame.
         OutputLayout outputLayout;
         if (nds->GPU.GetRenderer3D().TakeOutputLayout(outputBuffer, outputLayout))
         {
             renderFrame->halvesAt1x = outputLayout.HalvesAt1x;
+            renderFrame->drawnHalves = outputLayout.DrawnHalves;
             renderFrame->scaleAt1x = outputLayout.Scale;
             renderFrame->halfScaleAt1x = outputLayout.HalfScale;
             renderFrame->topWingLines = outputLayout.TopWingLines;
+            renderFrame->hasDepth = outputLayout.HasDepth && renderFrame->depthTexture != 0;
+            renderFrame->depthProjection = outputLayout.Camera.Proj;
+            renderFrame->depthViewport = outputLayout.Camera.Viewport;
+            renderFrame->depthCameraValid = renderFrame->hasDepth && outputLayout.Camera.Valid;
+            renderFrame->depthFocus = updateDepthFocus(outputLayout.Camera);
+            if (!renderFrame->hasDepth)
+                renderFrame->depthFocus = NO_DEPTH_FOCUS;
+            // The sun guard band's sides go by the last scene with a camera, as one without (a W-buffered menu, say) tells nothing
+            if (renderFrame->depthCameraValid)
+            {
+                sunCameraProjection = outputLayout.Camera.Proj;
+                sunCameraViewport = outputLayout.Camera.Viewport;
+                hasSunCamera = true;
+            }
         }
     }
 
-    // on_frame_end(), which also draws the frame's Lua drawings (endFrame() leaves a stopping script's drawings out, so the overlay is empty once
-    // none runs)
+    // on_frame_end() also draws Lua drawings; a stopping script's drawings are left out so the overlay empties.
     if (hasLuaFrameRun) [[unlikely]]
         luaEngine.endFrame();
 
-    // Lua drawings, before the fence so they're presented with this frame (with no script running this only clears the frame's old drawings)
+    // Lua drawings, before the fence so they're presented with this frame.
     const LuaOverlay& luaOverlay = luaEngine.getOverlay();
     if (luaOverlay.hasDrawings() || renderFrame->overlayTexture) [[unlikely]]
     {
@@ -530,7 +777,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     sleeping.store(isSleeping, std::memory_order_relaxed);
     if (!isSleeping) [[likely]]
     {
-        renderFrame->renderFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
+        renderFrame->renderFence = createGpuFence(currentDisplay);
         glFlush();
         frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
     }
@@ -556,6 +803,16 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
     bool needsScreenshot = screenshotRenderer->isScreenshotPending();
+    // A screenshot taken mid-frame while a hidden half was skipped waits one frame (once, never in DS sleep) so both halves get drawn.
+    if (needsScreenshot && !isSleeping && isRendererAccelerated && (renderFrame->drawnHalves & 3) != 3 && !screenshotDeferredForFullFrame)
+    {
+        screenshotDeferredForFullFrame = true;
+        needsScreenshot = false;
+    }
+    else if (needsScreenshot)
+    {
+        screenshotDeferredForFullFrame = false;
+    }
 
 #ifdef MELONADE_DEBUG_TOOLS
     auto captureStart = std::chrono::steady_clock::now();
@@ -568,7 +825,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         if (needsRewindCapture)
             finishRewindScreenshot(true);
 
-        // A rewind capture doesn't wait for the GPU (its screenshot is copied in a frame or so later), but a player's screenshot is waited for
+        // A rewind capture doesn't wait for the GPU, but a player's screenshot does.
         if (needsScreenshot)
             screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
         else
@@ -587,6 +844,39 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     }
 
     return nLines;
+}
+
+float MelonInstance::updateDepthFocus(const melonDS::DepthCamera& camera)
+{
+    const melonDS::DepthFocus& focus = camera.Focus;
+    double target = focus.Found ? depthDistance(focus.Depth, focus.WBuffer, camera.Proj) : -1.0;
+    if (target <= 0.0)
+    {
+        // Held for a door's first frames, which don't draw the player yet; longer, the camera may have moved without her
+        focusMissingFrames = std::min(focusMissingFrames + 1, DEPTH_FOCUS_HOLD_FRAMES + 1);
+        if (focusMissingFrames > DEPTH_FOCUS_HOLD_FRAMES)
+            focusDistance = -1.0f;
+    }
+    else
+    {
+        // Ease the view distance per scene; take a new one as is after the hold ran out or a W-buffer change.
+        if (focus.Scene != focusScene)
+        {
+            bool snap = focusDistance < 0.0f || focus.WBuffer != isFocusWBuffer;
+            focusDistance = snap ? (float) target : focusDistance + ((float) target - focusDistance) * DEPTH_FOCUS_EASE;
+            isFocusWBuffer = focus.WBuffer;
+            focusScene = focus.Scene;
+        }
+        focusMissingFrames = 0;
+    }
+    if (focusDistance < 0.0f)
+        return NO_DEPTH_FOCUS;
+
+    // As this frame's depth holds it, which a held focus from a scene with another buffer still maps onto
+    double value = distanceDepth(focusDistance, focus.WBuffer, camera.Proj);
+    if (!std::isfinite(value) || value <= 0.0)
+        return NO_DEPTH_FOCUS;
+    return (float) (std::clamp(value, 1.0, 16777214.0) / 16777215.0);
 }
 
 void MelonInstance::applyRewindSettings()
@@ -609,8 +899,7 @@ void MelonInstance::applyRewindSettings()
 
 void MelonInstance::finishRewindScreenshot(bool wait)
 {
-    // No state waits for it if its save failed, and then the screenshot is dropped (resets and rewinds can't get in the way, since they only happen
-    // while the emulator thread is parked, and it finishes this first)
+    // If the save failed no state waits for it and the screenshot is dropped; resets and rewinds cannot interleave.
     RewindSaveState* state = rewindManager.FindRewindSaveState(pendingRewindScreenshotFrame);
     if (screenshotRenderer->finishScreenshotReadback(state ? state->screenshot : nullptr, wait))
         pendingRewindScreenshotFrame = -1;
@@ -620,8 +909,7 @@ void MelonInstance::stop()
 {
     luaEngine.stop();
 
-    // The RetroAchievements manager is kept until the instance is destroyed, since other threads use it under presentationMutex, which isn't held
-    // here
+    // Keep the manager until the instance is destroyed, because other threads use it under presentationMutex.
     screenshotRenderer->cleanup();
 }
 
@@ -759,7 +1047,7 @@ void MelonInstance::updateConfiguration(std::shared_ptr<EmulatorConfiguration> n
     }
 
     luaDrawingsInScreenshots.store(newConfiguration->luaDrawingsInScreenshots, std::memory_order_relaxed);
-    std::atomic_store(&currentConfiguration, newConfiguration);
+    storeConfiguration(currentConfiguration, newConfiguration);
     isRenderConfigurationDirty = true;
 }
 
@@ -773,6 +1061,18 @@ void MelonInstance::requestGbaSaveWrite(const u8* saveData, u32 saveLength, u32 
 {
     if (gbaSave)
         gbaSave->RequestFlush(saveData, saveLength, writeOffset, writeLength);
+}
+
+void MelonInstance::syncNdsSaveFromState(const u8* saveData, u32 saveLength)
+{
+    if (ndsSave)
+        ndsSave->SyncFromState(saveData, saveLength);
+}
+
+void MelonInstance::syncGbaSaveFromState(const u8* saveData, u32 saveLength)
+{
+    if (gbaSave)
+        gbaSave->SyncFromState(saveData, saveLength);
 }
 
 void MelonInstance::requestFirmwareSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength)
@@ -807,6 +1107,7 @@ bool MelonInstance::restoreState(Savestate* state)
     if (!nds->DoSavestate(state))
         return false;
 
+    gameState.reset();
     setBatteryLevels();
     setDateTime();
     return true;
@@ -867,8 +1168,7 @@ bool MelonInstance::saveLuaState(std::vector<u8>& data)
 
 bool MelonInstance::loadLuaState(const std::vector<u8>& data)
 {
-    // Like a player's load, backed up and restored on failure, and run between frames on the emulator thread like a rewind save, so the renderers
-    // resync as after any load (the const_cast is safe: reading never writes to the buffer)
+    // Like a player load: backed up, restored on failure, run between frames; the const_cast is safe as reading never writes.
     Savestate state(const_cast<u8*>(data.data()), (u32) data.size(), false);
     if (!loadStateWithBackup(&state))
     {
@@ -948,12 +1248,20 @@ std::vector<RetroAchievements::RARuntimeAchievement> MelonInstance::getRuntimeAc
 void MelonInstance::updateRenderer()
 {
     // One configuration for all of this, as the renderer it asks for decides the type of its render settings
-    std::shared_ptr<EmulatorConfiguration> configuration = std::atomic_load(&currentConfiguration);
+    std::shared_ptr<EmulatorConfiguration> configuration = loadConfiguration(currentConfiguration);
     Renderer newRenderer = configuration->renderer;
 
     // A renderer that failed is only tried again once something else was asked for in between
     if (failedRenderer && *failedRenderer != newRenderer)
         failedRenderer.reset();
+
+    // SporkGL is a compute renderer mode, so set it before the new renderer's Reset to get its programs on the first batch.
+    int sporkGL = newRenderer == Renderer::Compute && static_cast<ComputeRenderSettings&>(*configuration->renderSettings).sporkGL ? 1 : 0;
+#ifdef MELONADE_DEBUG_OVERRIDES
+    if (debugOverrides.sporkGL >= 0)
+        sporkGL = debugOverrides.sporkGL;
+#endif
+    nds->GPU.SporkGL = sporkGL;
 
     if (newRenderer != currentRenderer && !failedRenderer)
     {
@@ -971,8 +1279,7 @@ void MelonInstance::updateRenderer()
                 break;
             default: __builtin_unreachable();
         }
-        // New() returns nullptr if the GL setup failed and the core puts a software renderer in its place, so track that: nothing below may cast it
-        // to the requested renderer, and other settings changes mustn't run the failing New() again
+        // New() returns nullptr on GL failure and the core falls back to software, so track it and do not retry.
         if (!renderer && newRenderer != Renderer::Software)
         {
             Platform::Log(Platform::LogLevel::Error, "Failed to create the %s renderer, using the software renderer\n", newRenderer == Renderer::OpenGl ? "OpenGL" : "Compute");
@@ -984,6 +1291,8 @@ void MelonInstance::updateRenderer()
             currentRenderer = newRenderer;
         }
         nds->GPU.SetRenderer3D(std::move(renderer));
+        // An old renderer's views mean nothing to the new one's output
+        renderViewNoteCount = 0;
     }
 
     // The internal resolution the OpenGL and compute renderers are asked for, for the GPU 2D shadow below
@@ -1005,9 +1314,12 @@ void MelonInstance::updateRenderer()
             auto glRenderSettings = static_cast<OpenGlRenderSettings&>(*configuration->renderSettings);
             auto& glRenderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
             // Every time, since the renderer may be a new one at 256, and first so a new renderer's targets are only sized once
-            glRenderer.SetViewWidth(wideViewWidth);
-            glRenderer.SetViewMargin(wideViewMargin);
+            glRenderer.SetViewWidth(renderViewWidth);
+            glRenderer.SetViewMargin(renderViewMargin);
+            glRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
             glRenderer.SetRenderSettings(glRenderSettings.betterPolygons, glRenderSettings.scale);
+            // The scale can resolve the view differently
+            noteRenderView(renderViewGuard);
             renderScale = glRenderSettings.scale;
             break;
         }
@@ -1015,10 +1327,10 @@ void MelonInstance::updateRenderer()
         {
             auto computeRenderSettings = static_cast<ComputeRenderSettings&>(*configuration->renderSettings);
             auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
-            // Like OpenGL, every time and first, so that a new renderer's shaders are only compiled once
+            // Same order as OpenGL so a new renderer's shaders compile once; Compute has no guard band.
             computeRenderer.SetViewWidth(wideViewWidth);
             computeRenderer.SetViewMargin(wideViewMargin);
-            computeRenderer.SetRenderSettings(computeRenderSettings.scale,computeRenderSettings.highResCoordinates);
+            computeRenderer.SetRenderSettings(nds->GPU, computeRenderSettings.scale, computeRenderSettings.highResCoordinates);
             computeRenderer.SetColorDither(computeRenderSettings.colorDithering);
             renderScale = computeRenderSettings.scale;
             break;
@@ -1030,9 +1342,13 @@ void MelonInstance::updateRenderer()
     bool hiresCapture = configuration->hiresCapture;
     int filter2d = configuration->filter2d ? 1 : 0;
     int edgeMark = configuration->edgeMarking ? 1 : 0;
-#ifdef MELONADE_DEBUG_TOOLS
+    // The full fix (both of its bits), and only for the renderer that draws it: OpenGL, not the software fallback after a failed New()
+    int glSeams = configuration->glSeams && currentRenderer == Renderer::OpenGl ? 3 : 0;
+#ifdef MELONADE_DEBUG_OVERRIDES
     if (debugOverrides.edgeMark >= 0)
         edgeMark = debugOverrides.edgeMark;
+    if (debugOverrides.glSeams >= 0)
+        glSeams = debugOverrides.glSeams;
     if (debugOverrides.threaded2d >= 0)
         threaded2d = debugOverrides.threaded2d == 1;
     if (debugOverrides.hiresCapture >= 0)
@@ -1048,47 +1364,94 @@ void MelonInstance::updateRenderer()
     nds->GPU.Filter2D = filter2d;
     // Read by the OpenGL and compute renderers at their next frame; software always marks edges
     nds->GPU.GLEdgeMark = edgeMark;
+    // Read by the OpenGL renderer as each frame starts (a change draws the frame again); software and compute ignore it
+    nds->GPU.GLSeams = glSeams;
+    // Every renderer gets it through the polygons' depth, from the next scene the game builds (latched at the polygon RAM swap)
+    nds->GPU.PreciseDepth = configuration->preciseDepth;
 
     // Only the OpenGL and compute renderers can draw the in-between scenes or the GPU 2D shadow, so software doesn't pay for them
     bool isGpuRenderer = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Compute;
 
-    // "Sharper rotated 2D": the GPU 2D shadow in mode 1, the lines with a rotated or scaled BG (GPU_Shadow2D.h). Between frames, which is where
-    // a savestate load resets it too. Only from 2x, where those lines gain something, up to the scale the compositor still draws them sharp at
-    // (Shadow2D::MaxSharpAffineScale; above it they'd cost the shadow for native pixels). A resolution change comes through here, so it turns on
-    // and off with it
-    bool isShadow2DOverridden = false;
-    int shadow2DWide = 0;
+    // "Sharper rotated 2D": shadow mode 1 from 2x up to the scale the compositor still draws sharp (MaxSharpAffineScale).
+    isShadow2DOverridden = false;
+    shadow2DWide = 0;
     bool isSharpAffineCapLifted = false;
-#ifdef MELONADE_DEBUG_TOOLS
-    // debug.melonade.gpu2d: DebugProperties::apply already set the mode (with its log and check) for this game, and it stays through renderer
-    // and setting changes
+#ifdef MELONADE_DEBUG_OVERRIDES
+    // debug.melonade.gpu2d already set the mode for this game and it stays through renderer and setting changes.
     isShadow2DOverridden = debugOverrides.gpu2d >= 0;
     shadow2DWide = debugOverrides.gpu2dWide;
     // gpu2daffine -1 lifts the compositor's cap, so the setting runs above it too
     isSharpAffineCapLifted = debugOverrides.gpu2dAffine < 0;
 #endif
     bool isShadow2DScale = renderScale >= 2 && (renderScale <= Shadow2D::MaxSharpAffineScale || isSharpAffineCapLifted);
-    // Smooth 2D edges wins when both are on (an old prefs file or a backup), as the lines the shadow draws would lose its smoothing. The
-    // settings screen turns one off when the other's turned on
+    // Smooth 2D edges wins when both are on, since the shadow's lines would lose its smoothing.
     bool wantsShadow2D = configuration->sharperRotated2d && filter2d == 0 && isGpuRenderer && isShadow2DScale;
-    // Only on a change, as SetShadow2D resets the recorder, which leaves that frame's 2D on the CPU
-    if (!isShadow2DOverridden && wantsShadow2D != (nds->GPU.Shadow2D != nullptr))
-    {
-        nds->GPU.SetShadow2D(wantsShadow2D ? 1 : 0, false, false, shadow2DWide);
-#ifdef MELONADE_DEBUG_TOOLS
-        if (nds->GPU.Shadow2D)
-            nds->GPU.Shadow2D->AffineDebug = debugOverrides.gpu2dAffine;
-#endif
-    }
+    shadow2DSettingMode = wantsShadow2D ? 1 : 0;
+    // WideMelon Gen 4 battles use the shadow too, in mode 3 without the setting; Smooth 2D edges wins here as well.
+    canShadow2DWideBattles = filter2d == 0 && isGpuRenderer && gameState.hasWideBattles();
+    // The field edge carry (applyShadow2DMode) has the battles' limits: only the GL compositor draws it, and Smooth 2D edges wins
+    canWideField = filter2d == 0 && isGpuRenderer && gameState.hasWideField();
+    // White 2's weather in the wings is drawn only by the GL compositor, so Smooth 2D edges can stay on.
+    canWideWeather = isGpuRenderer && gameState.hasWideWeather();
 
     bool isHalfCameraOverridden = false;
-#ifdef MELONADE_DEBUG_TOOLS
+#ifdef MELONADE_DEBUG_OVERRIDES
     // DebugProperties::apply already set the mode for this game, and it stays through renderer changes
     isHalfCameraOverridden = debugOverrides.halfCamera >= 0;
 #endif
     // Also between frames
     if (!isHalfCameraOverridden)
         nds->GPU.GPU3D.SetHalfCameraSmoothing(configuration->framePacingSmooth30Fps && isGpuRenderer);
+
+    int adaptive3D = configuration->adaptive3D;
+#ifdef MELONADE_DEBUG_OVERRIDES
+    // debug.melonade.adaptive3d, 0 included, so the A/B scripts get the mode they set whatever the setting is
+    if (debugOverrides.adaptive3d >= 0)
+        adaptive3D = debugOverrides.adaptive3d;
+#endif
+    applyAdaptive3DMode(adaptive3D);
+}
+
+void MelonInstance::applyShadow2DMode()
+{
+    // Polled only for Gen 4 games with a wide top screen; wide as shown, since the sun guard also widens the render.
+#ifdef __ANDROID__
+    bool isWideBattle = gameState.updateWideBattle(wideViewWidth > 256);
+#else
+    // The desktop's --no-wide-battles reads every top screen as 256 wide here, which leaves the battles at the edge
+    bool isWideBattle = gameState.updateWideBattle(wideViewWidth > 256 && debugOverrides.wideBattles != 0);
+#endif
+    if (!isShadow2DOverridden)
+    {
+        // Mode 3 only around a battle with a wide top screen; gpu2dwide rides along and wins over the battle's modes.
+        int mode = shadow2DSettingMode ? shadow2DSettingMode : (canShadow2DWideBattles && isWideBattle ? 3 : 0);
+        int currentMode = nds->GPU.Shadow2D ? nds->GPU.Shadow2D->Mode : 0;
+        // Only on change, because SetShadow2D resets the recorder and leaves that frame's 2D on the CPU.
+        if (mode != currentMode)
+        {
+            nds->GPU.SetShadow2D(mode, false, false, shadow2DWide);
+#ifdef MELONADE_DEBUG_OVERRIDES
+            if (nds->GPU.Shadow2D)
+                nds->GPU.Shadow2D->AffineDebug = debugOverrides.gpu2dAffine;
+#endif
+        }
+    }
+    // After the mode, which drops them while the shadow is off; nothing outside a battle
+    gameState.applyWideBattle(nds);
+
+    // Field edge carry changes only the 2D lines' control words and the wings, so the shadow and output cap stay.
+#ifdef __ANDROID__
+    bool isWideField = gameState.updateWideField(canWideField && wideViewWidth > 256);
+#else
+    // The desktop's --no-wide-field reads every top screen as 256 wide here, which leaves the field's wings as in other games
+    bool isWideField = gameState.updateWideField(canWideField && wideViewWidth > 256 && debugOverrides.wideField != 0);
+#endif
+    nds->GPU.SetWideFieldEdges(isWideField);
+
+    // White 2 weather in the wings: wideweather 0 turns it off, 1 skips the weather check; only while output is wide.
+    int wideWeatherSwitch = nds->GPU.WideWeather;
+    bool isOutputWide = wideViewWidth > 256 && nds->GPU.GetRenderer3D().GetOutputWidth() > 256;
+    nds->GPU.SetWideWeather(gameState.updateWideWeather(nds, canWideWeather && isOutputWide && wideWeatherSwitch != 0, wideWeatherSwitch != 1));
 }
 
 void MelonInstance::logDebugFrameState(bool isFastForward, float fps, int64_t lastFrameWorkNs)
@@ -1115,7 +1478,75 @@ void MelonInstance::takeCaptureStats(CaptureStats& stats)
     renderer.CaptureSpinNs = 0;
     renderer.CaptureSpanNs = 0;
 }
+
 #endif
+
+void MelonInstance::applyAdaptive3DMode(int mode)
+{
+    if (mode == adaptive3DMode)
+        return;
+    adaptive3DMode = mode;
+    // A forced divisor applies from the next frame; off and auto start at full rate
+    nds->GPU.Adaptive3D = mode >= 2 ? mode : 1;
+    adaptive3DController.reset();
+    adaptive3DLogFrames = 0;
+    nds->GPU.Adaptive3DCount = {};
+}
+
+void MelonInstance::runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
+{
+    int mode = adaptive3DMode;
+    melonDS::GPU& gpu = nds->GPU;
+    if (mode >= 2)
+    {
+        // Forced, during fast-forward too; set every frame so nothing the core resets can drop it
+        gpu.Adaptive3D = mode;
+        if (isSteady)
+            adaptive3DController.noteWork(workNs, budgetNs);
+    }
+    else if (isSteady)
+    {
+        gpu.Adaptive3D = adaptive3DController.update(workNs, budgetNs);
+    }
+    else
+    {
+        adaptive3DController.reset();
+        gpu.Adaptive3D = 1;
+    }
+
+    if (++adaptive3DLogFrames < 60)
+        return;
+    adaptive3DLogFrames = 0;
+    Adaptive3DController::Stats stats = adaptive3DController.takeStats();
+#ifndef MELONADE_DEBUG_TOOLS
+    // Release builds log this only to the debug log, so logcat is not written every second.
+    if (!DebugLog::isEnabled())
+    {
+        gpu.Adaptive3DCount = {};
+        return;
+    }
+#endif
+    const auto& counts = gpu.Adaptive3DCount;
+    // the guards that refused, as name:count for the ones that did (melonDS::AdaptiveWhy_* order)
+    static constexpr const char* whyNames[melonDS::AdaptiveWhy_Count] = {
+        "line", "targets", "seams", "needsdepth", "sun", "textures", "depthwanted", "keep", "captured", "armed", "halfcam",
+        "old", "force",
+    };
+    char why[256] = "-";
+    size_t whyLen = 0;
+    for (int i = 0; i < melonDS::AdaptiveWhy_Count; i++)
+    {
+        if (counts.Why[i] == 0 || whyLen >= sizeof(why))
+            continue;
+        int n = snprintf(why + whyLen, sizeof(why) - whyLen, "%s%s:%u", whyLen ? "," : "", whyNames[i], counts.Why[i]);
+        if (n > 0)
+            whyLen += static_cast<size_t>(n);
+    }
+    LOG_INFO_QUEUED(LOG_TAG_DEBUG, "ADAPT3D mode=%d div=%d over=%u maxwork_ms=%.1f ups=%u downs=%u renders=%u skipped=%u flushes=%u refused=%u late=%u why=%s",
+                    mode, gpu.Adaptive3D, stats.overFrames, stats.maxWorkNs / 1e6, stats.ups, stats.downs, counts.Renders, counts.Skipped,
+                    counts.Flushes, counts.Refused, counts.Late, why);
+    gpu.Adaptive3DCount = {};
+}
 
 void MelonInstance::setBatteryLevels()
 {
@@ -1143,16 +1574,14 @@ void MelonInstance::setDateTime()
 
 void MelonInstance::syncDateTimeToDevice()
 {
-    // The RTC stops while emulation is paused and falls behind the device's time, so only ever move it forward: some games (like Pokemon) treat the
-    // clock going backward as tampering
-    if (!nds || !std::atomic_load(&currentConfiguration)->syncRtcToDevice)
+    // Only move the RTC forward, since games like Pokemon treat a backward clock as tampering.
+    if (!nds || !loadConfiguration(currentConfiguration)->syncRtcToDevice)
         return;
 
     int year, month, day, hour, minute, second;
     nds->RTC.GetDateTime(year, month, day, hour, minute, second);
 
-    // Compare wall-clock readings (the local time setDateTime() writes) with timegm so DST plays no part, or the clock could still go backward during
-    // the DST fall-back hour
+    // Compare with timegm so DST plays no part, or the clock could go backward in the fall-back hour.
     std::tm dsTime = {};
     dsTime.tm_year = year - 1900;
     dsTime.tm_mon = month - 1;

@@ -8,6 +8,7 @@ import me.magnum.melonds.domain.model.*
 import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.input.SoftInputBehaviour
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.Theme
@@ -17,7 +18,9 @@ interface SettingsRepository {
 
     fun getTheme(): Theme
     fun isDynamicColorsEnabled(): Boolean
+    fun isDualScreenLayoutEnabled(): Boolean
     fun getFastForwardSpeedMultiplier(): Float
+    fun getAdaptive3DMode(): Int
     fun isRewindEnabled(): Boolean
     fun getRewindWindowPosition(): RewindWindowPosition
     fun isSustainedPerformanceModeEnabled(): Boolean
@@ -56,6 +59,10 @@ interface SettingsRepository {
     fun isEdgeMarkingEnabled(): Flow<Boolean>
     fun isFilter2dEnabled(): Flow<Boolean>
     fun isSharperRotated2dEnabled(): Flow<Boolean>
+    fun isPreciseDepthEnabled(): Flow<Boolean>
+    fun isGlSeamsEnabled(): Flow<Boolean>
+    // The widescreen ratio games with no choice of their own start at, or null for off
+    fun getDefaultWidescreenAspect(): Flow<WidescreenAspect?>
     fun getFpsCounterPosition(): FpsCounterPosition
     fun showStatusBar(): Boolean
     fun getDSiCameraSource(): DSiCameraSourceType
@@ -74,6 +81,9 @@ interface SettingsRepository {
     fun getSaveFileDirectory(rom: Rom): Uri
     fun getSaveStateLocation(rom: Rom): SaveStateLocation
     fun getSaveStateDirectory(rom: Rom): Uri?
+    fun isSaveBackupOnGameStartEnabled(): Boolean
+    fun isSaveBackupOnStateLoadEnabled(): Boolean
+    fun getSaveBackupsToKeep(): Int
 
     fun getControllerConfiguration(): ControllerConfiguration
     fun observeControllerConfiguration(): StateFlow<ControllerConfiguration>
@@ -94,6 +104,7 @@ interface SettingsRepository {
 
     fun observeTheme(): Flow<Theme>
     fun observeDynamicColorsEnabled(): Flow<Boolean>
+    fun observeDualScreenLayoutEnabled(): Flow<Boolean>
     fun observeDebugLogEnabled(): Flow<Boolean>
     fun observeRomIconFiltering(): Flow<RomIconFiltering>
     fun observeRomListViewMode(): Flow<RomListViewMode>

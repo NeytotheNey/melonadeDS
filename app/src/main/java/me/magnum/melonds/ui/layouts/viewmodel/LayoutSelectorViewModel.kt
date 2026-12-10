@@ -42,8 +42,7 @@ class LayoutSelectorViewModel @Inject constructor(
                 .map { layouts -> if (isWideLayoutsOnly) layouts.filter { it.isWide } else layouts }
                 .onEach { layouts ->
                     val currentSelectedLayoutId = _currentSelectedLayoutId.value.layoutId
-                    // If the currently selected layout cannot be found in the layouts list, it was deleted (or, for wide layouts, it isn't marked
-                    // wide anymore). Fall back to the global layout (null ID), which is "Automatic" for wide layouts
+                    // A selected layout not in the list was deleted (or no longer wide), so fall back to the global layout (null ID)
                     if (!layouts.any { it.id == currentSelectedLayoutId }) {
                         applyFallbackLayout()
                     }

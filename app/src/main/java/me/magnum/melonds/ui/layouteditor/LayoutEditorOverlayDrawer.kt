@@ -12,10 +12,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.impl.dpToPixels
 import kotlin.math.max
 
-/**
- * Draws what the layout editor shows besides its items: the snap grid and fold lines behind them, and the selected item's resize handles and size
- * label in front of them.
- */
+/** Draws the snap grid and fold lines behind the items, and the selected item's resize handles and size label in front. */
 internal class LayoutEditorOverlayDrawer(private val context: Context) {
     private val handleSize = context.dpToPixels(10f)
     private val cornerHandleSize = context.dpToPixels(18f)
@@ -44,9 +41,7 @@ internal class LayoutEditorOverlayDrawer(private val context: Context) {
         strokeWidth = max(1f, context.dpToPixels(2f))
     }
 
-    /**
-     * Draws the grid of an editor of [width] by [height] with cells of [cellSize], and the edges of the given vertical and horizontal folds.
-     */
+    /** Draws the grid of [width] by [height] with cells of [cellSize], and the edges of the given folds. */
     fun drawGrid(canvas: Canvas, width: Int, height: Int, cellSize: Int, verticalFolds: List<SnapSpan>, horizontalFolds: List<SnapSpan>) {
         val viewWidth = width.toFloat()
         val viewHeight = height.toFloat()
@@ -69,9 +64,7 @@ internal class LayoutEditorOverlayDrawer(private val context: Context) {
         }
     }
 
-    /**
-     * Draws the resize handles of an item with the given bounds, or only the bottom-right one with [cornerOnly].
-     */
+    /** Draws the resize handles of an item, or only the bottom-right one with [cornerOnly]. */
     fun drawHandles(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, cornerOnly: Boolean) {
         if (!cornerOnly) {
             drawHandle(canvas, left, top, left + handleSize, top + handleSize)
@@ -86,9 +79,7 @@ internal class LayoutEditorOverlayDrawer(private val context: Context) {
         }
     }
 
-    /**
-     * Draws an item's size, [itemWidth] by [itemHeight], as a label in the middle of its bounds.
-     */
+    /** Draws an item's size as a label in the middle of its bounds. */
     fun drawSizeLabel(canvas: Canvas, itemWidth: Int, itemHeight: Int, left: Float, top: Float, right: Float, bottom: Float) {
         val label = context.getString(R.string.layout_editor_size_value, itemWidth, itemHeight)
         val centerX = (left + right) / 2f
@@ -106,9 +97,7 @@ internal class LayoutEditorOverlayDrawer(private val context: Context) {
         canvas.drawText(label, centerX, centerY - (fontMetrics.ascent + fontMetrics.descent) / 2f, sizeLabelTextPaint)
     }
 
-    /**
-     * Moves lines at the editor edges inwards by half the stroke, so they aren't half cut off.
-     */
+    /** Moves lines at the editor edges inwards by half the stroke so they are not half cut off. */
     private fun insetLine(position: Int, limit: Int, paint: Paint): Float {
         val halfStroke = paint.strokeWidth / 2f
         return position.toFloat().coerceIn(halfStroke, max(halfStroke, limit - halfStroke))

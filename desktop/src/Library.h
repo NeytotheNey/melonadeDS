@@ -1,0 +1,182 @@
+// Library: scans ROM folders on a worker thread into library.db; the UI thread reads a snapshot.
+#pragma once
+
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "LibraryDb.h"
+#include "Metadata.h"
+#include "RomConfig.h"
+
+namespace Frontend
+{
+
+struct LibraryEntry
+{
+    // what a row of the database holds
+    enum Status { kRead = 0, kNotRom = 1, kNotRead = 2, kFailed = 3 };
+    int64_t Id = 0;            // the row's id, kept when the file is read again (negative: a row the database couldn't store)
+    std::string Path;          // the file, absolute (UTF-8)
+    std::string Entry;         // the ROM inside a zip or 7z; empty for a plain file (and for an archive not read yet)
+    uint64_t FileSize = 0;     // the file's size on disk
+    int64_t FileTime = 0;      // its last write time (FILETIME, 100 ns since 1601)
+    // Skip reasons: kNotRom (hidden), kNotRead (online-only file), kFailed (rescanned next time).
+    int State = kRead;
+    uint64_t RomSize = 0;      // the ROM's own size (an archive's entry uncompressed)
+    std::string GameCode, Region, HeaderTitle, Title, Developer, RaHash;
+    int TitleLanguage = -1;    // the banner language asked for when it was read
+    bool DsiWare = false;
+    std::shared_ptr<const std::vector<uint8_t>> Icon; // 32 x 32 RGBA, null without one
+    int64_t ScannedAt = 0;
+
+    // for the menus
+    std::string FileName;      // the file's name (the archive's for a ROM in one)
+    int64_t LastPlayed = 0;    // ms since 1970, 0 when never played
+    uint32_t Tint = 0;         // the icon's average color (RGBA), 0 without an icon
+    RomConfig Config;          // the game's own settings (rom_config)
+    // True when the game has title art on disk, which gives its mosaic tile a wide size.
+    bool HasTitleArt = false;
+
+    // Fields filled in from the metadata sync (RA game, hash, art files, No-Intro name, CRC32).
+    int64_t RaGameId = 0;
+    int RaHashState = kRaHashUnknown;
+    std::shared_ptr<const RaGameRow> RaGame;
+    ArtRef ArtFile, TitleArtFile;
+    int ArtSource = kArtNone;
+    std::string LibretroName, Crc32;
+
+    // Display name: settings name, else banner title, else RA title, else file name.
+    std::string Name() const;
+    // a banner title was read (otherwise there's nothing but the file: "No metadata")
+    bool HasMetadata() const { return !Title.empty(); }
+    bool IsArchive() const;
+};
+
+class Library
+{
+public:
+    ~Library() { Close(); }
+
+    // the database in [profileDir], its rows loaded, and the worker started. [banner language]: BannerLanguage()
+    void Open(const std::filesystem::path& profileDir, int bannerLanguage);
+    void Close();
+
+    // Folders to scan from the next scan on; [forRun] hides, not deletes, rows of other folders.
+    void SetFolders(const std::vector<std::string>& folders, bool forRun);
+    std::vector<std::string> Folders() const;
+    // a scan, queued on the worker (one already queued covers it)
+    void Rescan();
+    // the first scan of the run, once: when the library is first shown, so a game started from the command line doesn't scan
+    void EnsureScanned();
+
+    struct Progress
+    {
+        bool Scanning = false;   // a scan is queued or running
+        bool Scanned = false;    // one has finished this run
+        int Found = 0, Done = 0; // files found in the folders, and looked at so far
+        std::string Current;     // the file being read
+        bool Preparing = false;  // a game is being unpacked
+        std::string PreparingName;
+    };
+    Progress GetProgress() const;
+    // the list as the worker last published it (the ROMs in the current folders, kNotRom rows left out), and a number that changes with it
+    std::shared_ptr<const std::vector<LibraryEntry>> Entries() const;
+    uint64_t Generation() const { return Gen.load(); }
+    // a scan or an unpack is queued or running (what --ui-script's wait-scan waits for)
+    bool Busy() const;
+
+    // a game booted from [path] (the archive's path for one in an archive): its last-played time now, in play_history
+    void MarkPlayed(const std::string& path);
+    // Stores a game's own settings by ConfigKey; false if the database could not store them.
+    static std::string ConfigKey(const std::string& raHash, const std::string& path);
+    static std::string ConfigKey(const LibraryEntry& e) { return ConfigKey(e.RaHash, e.Path); }
+    RomConfig GetConfig(const std::string& key) const;
+    bool SetConfig(const std::string& key, const RomConfig& config);
+
+    // Returns the game's RA hash and DSiWare flag, from the list or read from [romFile].
+    struct Identity
+    {
+        std::string RaHash;
+        bool DsiWare = false;
+        bool Read = false; // known: from the list, or [romFile] was a DS ROM
+    };
+    Identity IdentityFor(const std::string& path, const std::string& romFile);
+
+    // the absolute, normalized form paths are stored in (a drive's root keeps its backslash: "E:\")
+    static std::string NormalizePath(const std::string& path);
+    // the same folder, however it's written
+    static bool SameFolder(const std::string& a, const std::string& b);
+
+    // Returns the ROM file to boot for [path]; archives are unpacked to rom-cache and [done] runs on the UI thread.
+    void Prepare(const std::string& path, std::function<void(const std::string& file, const std::string& error)> done);
+    // the same, on the calling thread (the command line's game)
+    std::string PrepareNow(const std::string& path, std::string& error);
+
+    // runs a task on the UI thread (main.cpp sets it: the event messenger's Post)
+    std::function<void(std::function<void()>)> PostToUi;
+    // the game the library's focus was on last, by id, so the library can go back to it after a game
+    int64_t LastFocused = 0;
+    // --pretend-title-art: every game counts as having title art, to test wide tiles.
+    bool PretendTitleArt = false;
+    // --pretend-wide-tiles N: makes one in N games with title art wide, to test packing.
+    int PretendWideOneIn = 0;
+
+    // Puts the metadata sync's results into entries from the next publish; any thread.
+    void SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libretro);
+    // runs on the worker after each scan (main.cpp: the metadata sync is asked for)
+    std::function<void()> OnScanDone;
+    // the database, which the metadata sync shares (its calls take its own lock)
+    LibraryDb& Database() { return Db; }
+    const std::filesystem::path& ProfileDir() const { return Profile; }
+
+private:
+    void Run();
+    void Scan();
+    // a prepare queued while a scan runs, between two of its files
+    void RunPrepares();
+    void Publish();
+    std::string PrepareFile(const std::string& path, std::string& error);
+
+    LibraryDb Db;
+    std::filesystem::path Profile, CacheDir;
+    // (under Lock)
+    std::shared_ptr<const MetadataIndex> Meta;
+    bool MetaLibretro = true;
+    int Language = 1;
+
+    mutable std::mutex Lock;
+    std::condition_variable Wake;
+    std::thread Worker;
+    // set by Close(): the scan and an unpack stop at the next file, directory or block of data they read
+    std::atomic<bool> Stopping = false;
+    bool ScanQueued = false, ScanRunning = false, FirstScanAsked = false;
+    struct PrepareJob { std::string Path; std::function<void(const std::string&, const std::string&)> Done; };
+    std::deque<PrepareJob> Prepares;
+    std::vector<std::string> FolderList;
+    bool FoldersForRun = false;
+    Progress State;
+    std::shared_ptr<const std::vector<LibraryEntry>> Snapshot = std::make_shared<std::vector<LibraryEntry>>();
+    std::atomic<uint64_t> Gen = 1;
+
+    // the worker's own copy of every row (Publish reads it under Lock), and the last-played times (under Lock)
+    std::vector<LibraryEntry> Rows;
+    std::map<std::string, int64_t> Plays;
+    // the games' own settings, by ConfigKey (under Lock)
+    std::map<std::string, RomConfig> Configs;
+    // rc_hash reads through a global: one ROM at a time (the scan, and a game booted from outside the list)
+    std::mutex HashLock;
+    // ids for rows the database couldn't store, unique for the run
+    int64_t NextTempId = -1;
+};
+
+}

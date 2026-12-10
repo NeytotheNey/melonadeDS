@@ -1,8 +1,6 @@
 package me.magnum.melonds.impl.diagnostics
 
-/**
- * The logcat tags listed in the debug log's header; the native side writes under the same names (MelonLog.h), plus melonade and melonade-gl.
- */
+/** The logcat tags in the debug log header; the native side uses the same names (MelonLog.h). */
 internal object LogTags {
     const val DEBUG = "melonade-debug"
     const val CPU = "melonade-cpu"

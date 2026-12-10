@@ -13,10 +13,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
+import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.ui.layouts.model.SelectedLayout
 import me.magnum.melonds.ui.layouts.ui.LayoutsScreen
 import me.magnum.melonds.ui.layouts.viewmodel.LayoutSelectorViewModel
 import me.magnum.melonds.ui.theme.MelonTheme
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class LayoutSelectorActivity : AppCompatActivity() {
@@ -30,6 +32,9 @@ class LayoutSelectorActivity : AppCompatActivity() {
 
     private val viewModel by viewModels<LayoutSelectorViewModel>()
 
+    @Inject
+    lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -37,6 +42,7 @@ class LayoutSelectorActivity : AppCompatActivity() {
             MelonTheme {
                 LayoutsScreen(
                     viewModel = viewModel,
+                    deviceLayoutDisplayMapper = deviceLayoutDisplayMapper,
                     onNavigateBack = ::finish,
                     noLayoutName = if (viewModel.isWideLayoutsOnly) stringResource(R.string.wide_layout_automatic) else null,
                     newLayoutWideAspect = viewModel.newLayoutWideAspect,

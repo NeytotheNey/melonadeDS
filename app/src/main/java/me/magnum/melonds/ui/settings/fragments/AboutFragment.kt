@@ -58,10 +58,7 @@ import me.magnum.melonds.ui.theme.MelonTheme
 private const val SOURCE_CODE_URL = "https://github.com/NeytotheNey/melonadeDS"
 private const val UPSTREAM_SOURCE_CODE_URL = "https://github.com/rafaelvcaetano/melonDS-android"
 
-/**
- * Settings → About: version, credits, the license notices and source links that the GPL-3 and the bundled code's licenses require the app to
- * show.
- */
+/** Settings > About: version, credits, license notices and source links that the GPL-3 and bundled licenses require. */
 class AboutFragment : Fragment(), PreferenceFragmentTitleProvider {
 
     private companion object {
@@ -199,10 +196,7 @@ private fun AppHeader() {
     }
 }
 
-/**
- * The launcher icon drawn from its adaptive layers (Compose can't load the mipmap), with the 108 dp foreground scaled 1.5 times inside the
- * clipping circle like a launcher does.
- */
+/** The launcher icon from its adaptive layers, with the 108 dp foreground scaled 1.5x inside the clip circle like a launcher. */
 @Composable
 private fun AppIcon() {
     val iconSize = 80.dp
@@ -221,9 +215,7 @@ private fun AppIcon() {
     }
 }
 
-/**
- * Where a card sits in its group, which decides which corners are large (see PreferenceCardDecoration).
- */
+/** Where a card sits in its group, which decides which corners are large. */
 private enum class CardPosition {
     FIRST,
     MIDDLE,
@@ -262,9 +254,7 @@ private fun AboutCard(position: CardPosition, onClick: (() -> Unit)? = null, con
     }
 }
 
-/**
- * Icon, title and summary laid out like the settings rows (preference_card.xml), with an "open in new" icon for web links.
- */
+/** Icon, title and summary laid out like the settings rows, with an "open in new" icon for web links. */
 @Composable
 private fun AboutRow(
     position: CardPosition,

@@ -7,21 +7,14 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.IOException
 
-/**
- * The art kinds in the order a tile prefers them.
- */
+/** The art kinds in the order a tile prefers them. */
 enum class RetroAchievementsArtKind(val fileSuffix: String) {
     BOX_ART("box_art"),
     TITLE("title"),
     ICON("icon"),
 }
 
-/**
- * Downloaded art, one file per game and kind as `<game id>_<kind>.png`. Coil's own disk cache is an LRU that could evict it, so this store is
- * separate. File names never hold API text. The extension is fixed whatever the image's real format, since decoders go by its content.
- *
- * @param getRootDir The art's folder, or null while no storage is available
- */
+/** Downloaded art, one `<game id>_<kind>.png` per game and kind, apart from Coil's LRU cache, which could evict it. */
 class RetroAchievementsArtStore(private val getRootDir: () -> File?) {
 
     enum class SaveResult {
@@ -49,16 +42,12 @@ class RetroAchievementsArtStore(private val getRootDir: () -> File?) {
         return fileFor(gameId, kind)?.isFile == true
     }
 
-    /**
-     * The best art there is for the game.
-     */
+    /** The best art there is for the game. */
     fun findArt(gameId: Long): File? {
         return findArt(listOf(gameId))[gameId]
     }
 
-    /**
-     * The best art there is for each of the games that have any, looking through the folder once rather than for every game.
-     */
+    /** The best art for each game that has any, looking through the folder once. */
     fun findArt(gameIds: Collection<Long>): Map<Long, File> {
         val rootDir = getRootDir() ?: return emptyMap()
         val fileNames = rootDir.list()?.toSet() ?: return emptyMap()
@@ -70,9 +59,7 @@ class RetroAchievementsArtStore(private val getRootDir: () -> File?) {
         }.toMap()
     }
 
-    /**
-     * The art of one [kind] for each of the games that have it, whatever else they have.
-     */
+    /** The art of one [kind] for each game that has it. */
     fun findArt(gameIds: Collection<Long>, kind: RetroAchievementsArtKind): Map<Long, File> {
         val rootDir = getRootDir() ?: return emptyMap()
         val fileNames = rootDir.list()?.toSet() ?: return emptyMap()
@@ -82,12 +69,7 @@ class RetroAchievementsArtStore(private val getRootDir: () -> File?) {
             .associateWith { File(rootDir, fileName(it, kind)) }
     }
 
-    /**
-     * Stores [bytes] if they look like an image, so an error page saved by mistake never becomes a game's art. The file appears only once
-     * it's complete, so an interrupted write can't count as already downloaded.
-     *
-     * @param expectedClearCount [clearCount] from before the download started
-     */
+    /** Stores [bytes] if they look like an image; the file appears only when complete, so a partial write isn't a download. */
     fun save(gameId: Long, kind: RetroAchievementsArtKind, bytes: ByteArray, expectedClearCount: Int = clearCount): SaveResult {
         if (!looksLikeImage(bytes)) {
             return SaveResult.NOT_AN_IMAGE

@@ -11,11 +11,17 @@
 #include "LogRing.h"
 #include "MonotonicClock.h"
 
+namespace MelonLog
+{
+
+std::atomic_bool isLogAsError = false;
+
+}
+
 namespace LogQueue
 {
 
-// 256 KB: a 1 KB slot holds the longest line (the audio heartbeat, about 700-850 characters), and 256 of them cover a burst of a few hundred
-// lines while the writer is descheduled
+// 256 KB: a 1 KB slot holds the longest line and 256 slots cover a burst while the writer is descheduled.
 static constexpr uint32_t SLOT_COUNT = 256;
 static constexpr std::size_t SLOT_SIZE = 1024;
 // How long pending drop and repeat counts wait to be reported, so they come out about once a second
@@ -25,8 +31,6 @@ static constexpr std::size_t MAX_STAMP_LENGTH = 48;
 
 using Ring = LogRing<SLOT_COUNT, SLOT_SIZE>;
 
-// Nothing here may have a destructor: Runtime.exit() (the settings backup restore) runs static destructors while the writer thread still runs,
-// and bionic aborts on a destroyed mutex. So the mutex is allocated and never freed, and everything else is trivially destructible.
 static_assert(std::is_trivially_destructible_v<Ring>);
 static_assert(std::is_trivially_destructible_v<std::once_flag>);
 static Ring ring;
@@ -74,7 +78,7 @@ static void reportLocked()
     // Straight to logcat, since the queue may still be full
     uint32_t dropped = fullDrops.exchange(0, std::memory_order_relaxed);
     if (dropped > 0)
-        __android_log_print(ANDROID_LOG_WARN, LOG_TAG, "(%u log lines dropped, the log queue was full)", dropped);
+        __android_log_print(MelonLog::linePriority(ANDROID_LOG_WARN, LOG_TAG), LOG_TAG, "(%u log lines dropped, the log queue was full)", dropped);
     if (countReporter != nullptr)
     {
         countReporter();
@@ -84,10 +88,10 @@ static void reportLocked()
 
 static void* writerMain(void*)
 {
-    // Left at the normal priority: lines still in the ring when the process dies never reach logd (or a tombstone), so the writer shouldn't lag
+    // Left at the normal priority: lines still in the ring when the process dies never reach logd, so the writer shouldn't lag.
     pthread_setname_np(pthread_self(), "melonade-log");
 
-    // When the pending counts get reported (a second after the writer first saw them, so a burst is summed up in one report), -1 if none are
+    // When the pending counts get reported, -1 if none are.
     int64_t reportDueNs = -1;
     while (true)
     {
@@ -104,8 +108,7 @@ static void* writerMain(void*)
             if (!ring.prepareToWait())
                 continue;
 
-            // Checked after prepareToWait()'s fence, so a count bumped from now on comes with a nudge. Nothing pending means nothing to wake up
-            // for until the next push or nudge.
+            // Checked after prepareToWait()'s fence so a later count comes with a nudge; nothing pending means nothing to wake for.
             if (hasPendingCounts())
             {
                 if (reportDueNs < 0)
@@ -170,6 +173,7 @@ static void countFullDrop()
 
 void write(int priority, const char* tag, const char* text)
 {
+    priority = MelonLog::linePriority(priority, tag);
     if (!isStarted.load(std::memory_order_acquire)) [[unlikely]]
     {
         __android_log_write(priority, tag, text);
@@ -183,6 +187,7 @@ void write(int priority, const char* tag, const char* text)
 
 void vprint(int priority, const char* tag, const char* format, va_list args)
 {
+    priority = MelonLog::linePriority(priority, tag);
     if (!isStarted.load(std::memory_order_acquire)) [[unlikely]]
     {
         __android_log_vprint(priority, tag, format, args);

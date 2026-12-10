@@ -10,9 +10,7 @@
 
 namespace melonDS { class NDS; }
 
-/**
- * Opt-in debug logging, turned on from Kotlin while the debug log recorder runs, which costs callers only the [isEnabled] check while it's off.
- */
+/** Opt-in debug logging, on while the debug log recorder runs; off costs only the [isEnabled] check. */
 namespace DebugLog
 {
 
@@ -25,14 +23,10 @@ inline bool isEnabled()
 
 void setEnabled(bool isEnabled);
 
-/**
- * Starts the log queue's writer thread (LogQueue::start) with the debug log's drop reports; safe to call more than once.
- */
+/** Starts the log queue's writer thread with the drop reports; safe to call more than once. */
 void startLogQueue();
 
-/**
- * LOG_INFO_QUEUED([tag], ...) while the debug log is on, and nothing otherwise
- */
+/** LOG_INFO_QUEUED([tag], ...) while the debug log is on, nothing otherwise. */
 #define LOG_DEBUGLOG(tag, ...) \
     do \
     { \
@@ -40,27 +34,16 @@ void startLogQueue();
             LOG_INFO_QUEUED(tag, __VA_ARGS__); \
     } while (0)
 
-/**
- * Queues a message from the core (melonDS::Platform::Log) for logcat, after a per call site and an overall per-second budget (warnings and errors
- * only have the first) that is checked before the line is formatted, so a core that spams the log can't flood logcat or slow the emulator down. While the debug log is on it goes under the
- * melonade-core tag with identical lines in a row collapsed, otherwise under melonade.
- */
+/** Queues a core message for logcat after per-call-site and overall budgets, collapsing repeats while the debug log is on. */
 void logCoreMessage(melonDS::Platform::LogLevel level, const char* format, va_list args);
 
-/**
- * Takes one line from Lua log()'s per-second budget, counting the line as dropped if there's none left.
- */
+/** Takes one line from Lua log()'s per-second budget, counting it as dropped if none is left. */
 bool takeLuaLogBudget();
 
-/**
- * Emulator thread, after every frame while the debug log is on: logs a CPU heartbeat, the GPU state and the audio stats once a second, and reports
- * exception modes and vectors, null pointer calls and VRAM or display setup changes right away (rate limited).
- */
+/** Emulator thread, after every frame while the debug log is on: heartbeat, GPU and audio stats, plus rate-limited reports. */
 void onFrame(melonDS::NDS& nds, bool isFastForward, float fps, int64_t lastFrameWorkNs);
 
-/**
- * Logs what the core was set up with when a game (or the firmware) starts or is reset, on the emulator thread or while it's parked (reset).
- */
+/** Logs what the core was set up with at game start or reset; emulator thread or while parked. */
 void logGameStart(melonDS::NDS& nds, const char* reason, bool hasRomCrc32, uint32_t romCrc32);
 
 }

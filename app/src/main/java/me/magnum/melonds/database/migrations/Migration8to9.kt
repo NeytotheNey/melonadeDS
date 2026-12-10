@@ -3,9 +3,7 @@ package me.magnum.melonds.database.migrations
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-/**
- * Adds the `ra_game_metadata` table, the local cache of the RetroAchievements Web API.
- */
+/** Adds `ra_game_metadata`, the local cache of the RetroAchievements Web API. */
 class Migration8to9 : Migration(8, 9) {
 
     companion object {

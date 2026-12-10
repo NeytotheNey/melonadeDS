@@ -302,9 +302,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Pushes changed variant inputs to the view model after storing the shown layout, only when one changed since storing deselects the item.
-     */
+    /** Pushes changed variant inputs to the view model after storing the shown layout, only when one changed. */
     private fun updateLayoutVariantInputs() {
         if (shownEditorDialogs > 0 || isWaitingForEditorToSettle) return
 
@@ -323,9 +321,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         changed.displays?.let { viewModel.setConnectedDisplays(it) }
     }
 
-    /**
-     * After the dialogs close, waits until the keyboard is gone or the editor is back to size.
-     */
+    /** After the dialogs close, waits until the keyboard is gone or the editor is back to size. */
     private fun checkEditorSettled() {
         if (!isWaitingForEditorToSettle || shownEditorDialogs > 0) return
 
@@ -423,9 +419,7 @@ class LayoutEditorActivity : AppCompatActivity() {
     }
 }
 
-/**
- * What the layout editor's shown layout variant is picked for, with null for not known yet (or unchanged, in [changedSince]'s result).
- */
+/** What the shown layout variant is picked for; null means not known yet or unchanged. */
 private data class LayoutVariantInputs(
     val uiSize: Point? = null,
     val uiInsets: Insets? = null,
@@ -433,9 +427,7 @@ private data class LayoutVariantInputs(
     val orientation: Orientation? = null,
     val displays: LayoutDisplayPair? = null,
 ) {
-    /**
-     * Returns the known inputs that differ from [reported], with the rest null.
-     */
+    /** Returns the known inputs that differ from [reported], with the rest null. */
     fun changedSince(reported: LayoutVariantInputs) = LayoutVariantInputs(
         uiSize = uiSize?.takeIf { it != reported.uiSize },
         uiInsets = uiInsets?.takeIf { it != reported.uiInsets },
@@ -444,9 +436,7 @@ private data class LayoutVariantInputs(
         displays = displays?.takeIf { it != reported.displays },
     )
 
-    /**
-     * Returns these inputs with the known ones of [changed] put in.
-     */
+    /** Returns these inputs with the known ones of [changed] put in. */
     fun updatedWith(changed: LayoutVariantInputs) = LayoutVariantInputs(
         uiSize = changed.uiSize ?: uiSize,
         uiInsets = changed.uiInsets ?: uiInsets,

@@ -23,11 +23,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
 
-/**
- * Records this process' logcat to melonade_debug_<timestamp>.txt in the log folder while the debug log setting is on, flushing whenever logcat
- * catches up or sends an error line (at most every [MIN_FLUSH_GAP_MS]) so that a hang, crash or kill keeps the lines so far without a file write
- * per line. Its threads (and the logcat process) run at a slightly lower priority than normal.
- */
+/** Records this process' logcat to melonade_debug_<timestamp>.txt while the debug log setting is on. */
 class DebugLogRecorder(
     private val context: Context,
     private val settingsRepository: SettingsRepository,
@@ -41,8 +37,7 @@ class DebugLogRecorder(
         const val FLUSH_INTERVAL_MS = 500L
         const val MIN_FLUSH_GAP_MS = 75L
         const val STOP_TIMEOUT_MS = 500L
-        // Nice 4: lower than the UI and emulator threads, but under THREAD_PRIORITY_BACKGROUND (10), from which setThreadPriority also moves the
-        // thread (and so the logcat process it starts) into the background group, where logcat can fall behind and logd prune lines
+        // Nice 4 keeps the recorder out of the background group, where logcat falls behind.
         const val RECORDER_THREAD_PRIORITY = Process.THREAD_PRIORITY_DEFAULT + 4 * Process.THREAD_PRIORITY_LESS_FAVORABLE
         // The buffers an app can read its own lines from
         const val LOGCAT_BUFFERS = "main,system,crash"
@@ -51,9 +46,7 @@ class DebugLogRecorder(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var session: Session? = null
 
-    /**
-     * Starts recording if the setting is on and follows it from then on; call once from the main thread at app start.
-     */
+    /** Starts recording if the setting is on and follows it from then on; call once from the main thread at app start. */
     fun start() {
         setRecording(settingsRepository.isDebugLogEnabled())
         // The flow is created here because the settings repository's flow map isn't thread safe
@@ -76,8 +69,7 @@ class DebugLogRecorder(
             scope.launch { exitReasonReporter.reportNewExits() }
         } else {
             DebugLog.event { "Debug log turned off" }
-            // Turned off first, since the native side writes out its queued lines and drop counts then; the session then stops once logcat
-            // has passed its stop marker, logged after them
+            // Turn the log off first so the native side writes its queued lines, then stop once logcat passes the stop marker.
             DebugLog.setEnabled(false)
             session?.requestStop()
             session = null
@@ -91,10 +83,7 @@ class DebugLogRecorder(
         @Volatile
         private var stopMarker: String? = null
 
-        /**
-         * Logs a stop marker and lets the read loop run until logcat passes it, so that the lines logged before this call make it to the file;
-         * logcat is stopped after [STOP_TIMEOUT_MS] if the marker never shows up.
-         */
+        /** Logs a stop marker and runs the read loop until logcat passes it; stops after [STOP_TIMEOUT_MS] otherwise. */
         fun requestStop() {
             val marker = "Debug log recording stops here (${UUID.randomUUID()})"
             val isLogcatRunning = synchronized(this) {
@@ -107,7 +96,8 @@ class DebugLogRecorder(
                 return
             }
 
-            Log.i(TAG, marker)
+            // At the priority the debug lines use, so a logd that keeps only errors (logaserror) still passes it
+            DebugLog.info(TAG, marker)
             scope.launch {
                 delay(STOP_TIMEOUT_MS)
                 synchronized(this@Session) {
@@ -182,7 +172,7 @@ class DebugLogRecorder(
             }
 
             try {
-                // logcat first prints what the buffers still hold for this process (usually everything since the app started), then follows it
+                // logcat first prints what the buffers still hold for this process, then follows it.
                 val reader = process.inputStream.bufferedReader()
                 while (true) {
                     val line = reader.readLine() ?: break
@@ -196,9 +186,7 @@ class DebugLogRecorder(
                         writer.write("\n")
                         hasUnflushedLines = true
 
-                        // Flushes once logcat has caught up (a crash or kill keeps everything up to then) and after an error or fatal line (a
-                        // crash's stack trace), at most every MIN_FLUSH_GAP_MS so that spam isn't a file write per line, with a flush on the
-                        // flusher thread for one that comes too soon; and every FLUSH_INTERVAL_MS while logcat keeps sending
+                        // Flush when logcat catches up or after an error line, at most every MIN_FLUSH_GAP_MS, and every FLUSH_INTERVAL_MS.
                         val now = SystemClock.uptimeMillis()
                         if (!reader.ready() || isErrorOrFatal(line) || now - lastFlushMs >= FLUSH_INTERVAL_MS) {
                             if (now - lastFlushMs >= MIN_FLUSH_GAP_MS) {
@@ -232,9 +220,7 @@ class DebugLogRecorder(
             }
         }
 
-        /**
-         * Whether a threadtime line ("MM-DD HH:MM:SS.mmm  PID  TID P TAG: message") has the E or F priority.
-         */
+        /** Whether a threadtime line has the E or F priority. */
         private fun isErrorOrFatal(line: String): Boolean {
             var index = 0
             repeat(4) {

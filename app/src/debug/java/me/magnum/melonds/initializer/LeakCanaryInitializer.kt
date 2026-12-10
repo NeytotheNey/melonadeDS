@@ -12,20 +12,14 @@ import me.magnum.melonds.ui.emulator.EmulatorActivity
 import shark.IgnoredReferenceMatcher
 import shark.ReferencePattern
 
-/**
- * Debug-only LeakCanary setup that never dumps the heap on its own while a game is open, since a dump freezes the app for a few seconds:
- * dumps are off while an [EmulatorActivity] exists (retained objects are checked once the game closes, which also skips LeakCanary's forced
- * GC every 2 s), otherwise a visible app only dumps from the notification or after a few seconds in the background, and "Dump Heap Now" in
- * the Leaks app always works.
- */
+/** Debug-only LeakCanary setup that never dumps the heap while a game is open, because a dump freezes the app. */
 class LeakCanaryInitializer : Initializer<Unit> {
 
     override fun create(context: Context) {
         LeakCanary.config = LeakCanary.config.copy(
             // A threshold that is never reached: dumps while the app is visible only happen when the notification is tapped
             retainedVisibleThreshold = Int.MAX_VALUE,
-            // Android framework singleton that keeps the first text field's activity and predates our code: through its static
-            // instance, and on newer Android versions also through the show-secrets setting observer it registers
+            // Android framework singleton that keeps the first text field's activity and predates our code.
             referenceMatchers = LeakCanary.config.referenceMatchers + listOf(
                 IgnoredReferenceMatcher(
                     ReferencePattern.StaticFieldPattern("android.text.method.TextKeyListener", "sInstance"),
@@ -40,9 +34,7 @@ class LeakCanaryInitializer : Initializer<Unit> {
 
     override fun dependencies(): List<Class<out Initializer<*>>> = emptyList()
 
-    /**
-     * Disables heap dumps while an [EmulatorActivity] exists, counting them on the main thread where lifecycle callbacks run.
-     */
+    /** Disables heap dumps while an [EmulatorActivity] exists. */
     private class EmulatorHeapDumpBlocker : Application.ActivityLifecycleCallbacks {
 
         private companion object {

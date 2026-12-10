@@ -9,13 +9,13 @@ import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.emulator.LuaLayoutChoice
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
+import me.magnum.melonds.domain.model.emulator.sectionHeadingBefore
 import me.magnum.melonds.ui.common.component.LuaScriptOptionControl
+import me.magnum.melonds.ui.common.component.LuaScriptOptionSectionHeading
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
 
-/**
- * What the pause menu's script options dialog shows: the script with [scriptId] and its [options], set to [values]
- */
+/** What the pause menu's script options dialog shows: the script [scriptId] and its [options], set to [values]. */
 data class LuaScriptOptionsDialogState(
     val scriptId: Int,
     val scriptName: String,
@@ -23,9 +23,7 @@ data class LuaScriptOptionsDialogState(
     val values: Map<String, String>,
 )
 
-/**
- * The options of a running script with the Mods tab's controls ([layouts] is null while read); saving restarts the script with the new values.
- */
+/** The options of a running script with the Mods tab's controls; saving restarts the script with the new values. */
 @Composable
 fun LuaScriptOptionsDialog(
     state: LuaScriptOptionsDialogState,
@@ -40,7 +38,10 @@ fun LuaScriptOptionsDialog(
         onDismiss = onDismiss,
         content = {
             Column {
-                state.options.forEach { option ->
+                state.options.forEachIndexed { index, option ->
+                    state.options.sectionHeadingBefore(index)?.let {
+                        LuaScriptOptionSectionHeading(title = it, isFirst = index == 0, horizontalPadding = 24.dp)
+                    }
                     LuaScriptOptionControl(
                         option = option,
                         value = values[option.key] ?: option.resolve(null),

@@ -7,7 +7,9 @@
 #include "AndroidFileHandler.h"
 #include "AndroidCameraHandler.h"
 #include "Configuration.h"
+#include "FrontendContext.h"
 #include "MelonEventMessenger.h"
+#include "MelonTypes.h"
 #include "RewindManager.h"
 #include "RomGbaSlotConfig.h"
 #include "retroachievements/RAAchievement.h"
@@ -21,10 +23,6 @@
 using namespace melonDS;
 
 namespace MelonDSAndroid {
-    typedef struct {
-        std::vector<u32> code;
-    } Cheat;
-
     typedef enum {
         ROM,
         FIRMWARE
@@ -33,13 +31,7 @@ namespace MelonDSAndroid {
     extern OpenGLContext *openGlContext;
     extern AndroidFileHandler* fileHandler;
     extern AndroidCameraHandler* cameraHandler;
-    extern std::string internalFilesDir;
-    extern std::shared_ptr<MelonEventMessenger> eventMessenger;
-    /**
-     * Held while the instance is replaced or destroyed and by any other thread that uses it (the render thread presenting a frame, savestate and
-     * RetroAchievements calls from coroutines), so it can't be destroyed under them; recursive because the frame render callback can call back into
-     * the native code (isSleeping()) while presentFrame holds it.
-     */
+    /** Held while the instance is replaced, destroyed or used by another thread; recursive because presentFrame calls back. */
     extern std::recursive_mutex presentationMutex;
 
     extern void setConfiguration(EmulatorConfiguration emulatorConfiguration);
@@ -67,91 +59,42 @@ namespace MelonDSAndroid {
     extern void pressKey(u32 key);
     extern void releaseKey(u32 key);
     extern void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz);
-    /**
-     * A new width and margin for the top screen's 3D view during play (see MelonInstance::setWideView)
-     */
+    /** New width and margin for the top screen's 3D view during play. */
     extern void setWideView(int width, int margin);
-    /**
-     * Gives the instance the game's Lua scripts and the modules and images they can use, after setup() and before the emulator starts;
-     * [areStateLoadsAllowed] is false when savestates can't be loaded (RetroAchievements hardcore), which melon.state.load() checks too
-     */
+    /** Gives the instance the game's Lua scripts, modules and images; [areStateLoadsAllowed] is false in hardcore. */
     extern void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed);
-    /**
-     * Switches a Lua script off until the player switches it back on, from any thread
-     */
+    /** Switches a Lua script off until the player switches it on; any thread. */
     extern void disableLuaScript(int scriptId);
-    /**
-     * Switches a stopped Lua script back on, from any thread
-     */
+    /** Switches a stopped Lua script back on; any thread. */
     extern void enableLuaScript(int scriptId);
-    /**
-     * Restarts a Lua script with new option values (starting it if it was off), from any thread
-     */
+    /** Restarts a Lua script with new option values, starting it if off; any thread. */
     extern void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options);
-    /**
-     * Snapshots the Lua scripts' changed storage for the app to save; emulator thread only, between frames
-     */
+    /** Snapshots changed Lua storage for the app to save; emulator thread only, between frames. */
     extern void flushLuaStorage();
-    /**
-     * Copies the last rewind capture's screenshot, read back from the GPU after the capture, into its state; emulator thread only, between frames
-     */
+    /** Copies the last rewind capture's screenshot into its state; emulator thread only, between frames. */
     extern void finishRewindScreenshot();
     extern void updateLuaSticks(float leftX, float leftY, float rightX, float rightY);
     // The WideMelon camera's window for melon.wide.camera() (LuaEngine::updateWideCamera)
     extern void updateWideCamera(float x, float zoom, float y);
     extern void start();
-    /**
-     * Runs one frame, to be presented on the vsync at [presentDueTimeNs] (CLOCK_MONOTONIC, ns), or as soon as possible if that's 0
-     */
+    /** Runs one frame for the vsync at [presentDueTimeNs] (CLOCK_MONOTONIC ns), or ASAP if 0. */
     extern u32 loop(int64_t presentDueTimeNs);
-    /**
-     * Logs the CPU heartbeat and exception checks for the debug log; emulator thread only, after loop(), while the debug log is on
-     */
+    /** Logs CPU heartbeat and exception checks; emulator thread only, after loop(), debug log on. */
     extern void logDebugFrameState(bool isFastForward, float fps, int64_t lastFrameWorkNs);
-    /**
-     * The kernel thread ID of the core's 2D render thread, or 0 while threaded 2D is off; emulator thread only, after loop()
-     */
+    /** Kernel thread ID of the core's 2D render thread, or 0 when threaded 2D is off; emulator thread only. */
     extern pid_t getGpu2DThreadId();
 #ifdef MELONADE_DEBUG_TOOLS
-    /**
-     * Debug builds only: the capture readback stats summed since the last call (compute renderer only): readback maps, ns waited in the
-     * map, ns spent polling the capspin fence first, and the ns from each RenderFrame start to its map's return
-     */
-    struct CaptureStats {
-        int64_t maps = 0;
-        int64_t waitNs = 0;
-        int64_t spinNs = 0;
-        int64_t spanNs = 0;
-    };
-    /**
-     * Fills in and zeroes the capture readback stats; emulator thread only, after loop()
-     */
+    /** Fills in and zeroes the capture readback stats; emulator thread only, after loop(). */
     extern void takeCaptureStats(CaptureStats& stats);
 #endif
-    /**
-     * Frames waiting in the SPU output ring, for the audio diagnostics; emulator thread only, between frames
-     */
+    /** Adaptive 3D input: frame work vs budget and whether paced at normal speed; emulator thread only. */
+    extern void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
+    /** Frames waiting in the SPU output ring for the audio diagnostics; emulator thread only. */
     extern int getAudioOutputBufferFill();
     extern Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs);
     extern bool isSleeping();
-    /**
-     * GPU::Comp1x: whether every surface presenting frames can draw a screen the compositor drew at 1x (Frame::halvesAt1x), as the render thread
-     * last found after presenting; read by the emulator thread before each frame (GPU::Comp1xFrontend). Off until a presentation says so
-     */
-    extern void setHalvesAt1xSupported(bool supported);
-    extern bool areHalvesAt1xSupported();
-    /**
-     * GPU::OutputCap: how many times the native size the screens are shown at, at most, over every surface presenting frames (0 for unknown),
-     * as the render thread last worked it out (FrameRenderCoordinator); read by the emulator thread before each frame (MelonInstance::runFrame)
-     */
-    extern void setOutputScaleNeed(int need);
-    extern int getOutputScaleNeed();
-    /**
-     * GPU::OutputCapDeband: whether any surface presenting frames debands them (its renderer configuration's deband), as the render thread
-     * last saw it (FrameRenderCoordinator); read by the emulator thread before each frame along with the need (MelonInstance::runFrame)
-     */
-    extern void setOutputDeband(bool deband);
-    extern bool getOutputDeband();
+    /** The Pokemon game's scene for the WideMelon camera, -1 for other games; any thread. */
+    extern int getGameScene();
     extern void pause();
     extern void resume();
     extern void syncDateTimeToDevice();

@@ -52,6 +52,11 @@
         <item name="melonDynamicColorsApplied">true</item>
     </style>
 
+    <!-- DualScreenNameActivity: the app name on the upper panel of a dual-screen device -->
+    <style name="DualScreenNameTheme" parent="Base.AppTheme">
+        <item name="android:windowFullscreen">true</item>
+    </style>
+
     <style name="SplashTheme" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splashBackground</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/logo_splash</item>

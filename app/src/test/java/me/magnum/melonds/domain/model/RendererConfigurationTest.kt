@@ -22,13 +22,23 @@ class RendererConfigurationTest {
         internalResolutionScaling = scaling,
     )
 
-    // "Smooth gradients" is one switch: deband on every renderer, and compute's color dithering with it
+    // "Smooth gradients" is one switch: deband on every renderer, and compute's color dithering with it (SporkGL runs compute's programs)
     @Test
     fun colorDitheringFollowsDebandOnComputeOnly() {
         assertEquals(true, configuration(VideoRenderer.COMPUTE, 4, deband = true).colorDithering)
         assertEquals(false, configuration(VideoRenderer.COMPUTE, 4, deband = false).colorDithering)
+        assertEquals(true, configuration(VideoRenderer.SPORKGL, 4, deband = true).colorDithering)
+        assertEquals(false, configuration(VideoRenderer.SPORKGL, 4, deband = false).colorDithering)
         assertEquals(false, configuration(VideoRenderer.OPENGL, 4, deband = true).colorDithering)
         assertEquals(false, configuration(VideoRenderer.SOFTWARE, 1, deband = true).colorDithering)
+    }
+
+    // The native side reads glSeams as a boolean field by name (MelonDSAndroidConfiguration::buildEmulatorConfiguration)
+    @Test
+    fun glSeamsIsABooleanFieldAndOffByDefault() {
+        val field = RendererConfiguration::class.java.getDeclaredField("glSeams")
+        assertEquals(Boolean::class.javaPrimitiveType, field.type)
+        assertEquals(false, configuration(VideoRenderer.OPENGL, 4).glSeams)
     }
 
     // The native side reads colorDithering as a boolean field by name, so it has to stay a field, not just a getter
@@ -59,11 +69,23 @@ class RendererConfigurationTest {
         assertEquals(8, configuration(VideoRenderer.COMPUTE, 8).resolutionScaling)
         assertEquals(8, configuration(VideoRenderer.COMPUTE, 12).resolutionScaling)
         assertEquals(8, configuration(VideoRenderer.COMPUTE, 16).resolutionScaling)
+        assertEquals(4, configuration(VideoRenderer.SPORKGL, 4).resolutionScaling)
+        assertEquals(8, configuration(VideoRenderer.SPORKGL, 16).resolutionScaling)
     }
 
     @Test
     fun softwareIsAlways1x() {
         assertEquals(1, configuration(VideoRenderer.SOFTWARE, 16).resolutionScaling)
+    }
+
+    // Each renderer option value must be a VideoRenderer name, as the repository reads it with valueOf
+    @Test
+    fun rendererOptionsAndValuesMatch() {
+        val values = items(File(moduleDir, "src/main/res/values/arrays.xml").readText(), "video_renderer_values")
+        val options = items(File(moduleDir, "src/main/res/values/strings.xml").readText(), "video_renderer_options")
+
+        assertEquals(values.size, options.size)
+        assertEquals(VideoRenderer.entries.toList(), values.map { VideoRenderer.valueOf(it.uppercase()) })
     }
 
     // Each internal resolution option has a value, and the values parse as the scales the repository reads (toIntOrNull)

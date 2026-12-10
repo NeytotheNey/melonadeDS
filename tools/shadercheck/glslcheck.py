@@ -1,6 +1,4 @@
-"""glslcheck.py DIR...: for every dumped compute program (MELONADE_SHADER_DUMP), (1) no compute built-in is
-used before the program's layout(local_size_*) in; declaration (Mali-G715 rejects that, Nvidia doesn't),
-and (2) glslc (the NDK's, glslang) accepts it as a GLSL ES 3.20 compute shader for OpenGL."""
+"""glslcheck.py DIR...: checks every MELONADE_SHADER_DUMP program for built-ins before its work group size, and with glslc."""
 import glob, os, re, subprocess, sys, tempfile
 
 GLSLC = r'C:\Tools\android-sdk\ndk\28.0.13004108\shader-tools\windows-x86_64\glslc.exe'

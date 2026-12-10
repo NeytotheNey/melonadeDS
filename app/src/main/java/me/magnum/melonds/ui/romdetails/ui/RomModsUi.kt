@@ -45,6 +45,7 @@ import me.magnum.melonds.common.contracts.DirectoryPickerContract
 import me.magnum.melonds.domain.model.emulator.LuaLayoutChoice
 import me.magnum.melonds.domain.model.emulator.LuaScriptHeader
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
+import me.magnum.melonds.domain.model.emulator.sectionHeadingBefore
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
@@ -52,6 +53,7 @@ import me.magnum.melonds.domain.model.rom.config.RomModsConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.layoutDisplayName
 import me.magnum.melonds.ui.common.component.LuaScriptOptionControl
+import me.magnum.melonds.ui.common.component.LuaScriptOptionSectionHeading
 import me.magnum.melonds.ui.common.component.text.CaptionText
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
 import me.magnum.melonds.ui.common.preference.SingleChoiceItem
@@ -116,7 +118,10 @@ private fun WidescreenSection(
     romMods: RomModsUiModel,
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
-    val wideViewWidth = romConfig.mods.validWideViewWidth
+    // The game's own choice, or the global default when it has none
+    val wideViewWidth = romConfig.mods.getEffectiveWideViewWidth(romMods.defaultWideAspect)
+    // Switching on picks the global default's ratio, or 16:9 while that is off
+    val onWidth = (romMods.defaultWideAspect ?: WidescreenAspect.DEFAULT).viewWidth
 
     SectionTitle(stringResource(id = R.string.widescreen))
 
@@ -129,7 +134,7 @@ private fun WidescreenSection(
         name = stringResource(id = R.string.widescreen_enable),
         caption = stringResource(id = R.string.widescreen_description),
         isOn = wideViewWidth != null,
-        onToggle = { isOn -> onConfigUpdate(RomConfigUpdateEvent.WideViewWidthUpdate(if (isOn) WidescreenAspect.DEFAULT.viewWidth else null)) },
+        onToggle = { isOn -> onConfigUpdate(RomConfigUpdateEvent.WideViewWidthUpdate(if (isOn) onWidth else null)) },
     )
 
     if (wideViewWidth != null) {
@@ -162,7 +167,7 @@ private fun WidescreenSection(
             )
         }
 
-        // The width the game is shown at: the picked layout's when all its variants share one, the tab's own otherwise (null when it varies)
+        // The width the game is shown at: the picked layout's when all its variants share one, else the tab's own (null when it varies)
         val shownWidth = if (wideLayout != null) wideLayout.commonWideAspect?.viewWidth else wideViewWidth
         WideCameraItems(romConfig.mods, shownWidth, onConfigUpdate)
     }
@@ -199,6 +204,12 @@ private fun WideCameraItems(mods: RomModsConfig, shownWidth: Int?, onConfigUpdat
             caption = stringResource(id = R.string.wide_camera_return_to_center_description),
             isOn = mods.wideCameraReturnToCenter,
             onToggle = { onConfigUpdate(RomConfigUpdateEvent.WideCameraReturnToCenterUpdate(it)) },
+        )
+        SwitchItem(
+            name = stringResource(id = R.string.wide_camera_zoom_on_text),
+            caption = stringResource(id = R.string.wide_camera_zoom_on_text_description),
+            isOn = mods.wideCameraZoomOnText,
+            onToggle = { onConfigUpdate(RomConfigUpdateEvent.WideCameraZoomOnTextUpdate(it)) },
         )
     }
 }
@@ -317,9 +328,7 @@ private fun LuaScriptsSection(
     }
 }
 
-/**
- * The script's options, folded away until the player opens them
- */
+/** The script's options, folded away until the player opens them. */
 @Composable
 private fun LuaScriptOptionsSection(
     script: RomLuaScript,
@@ -352,7 +361,10 @@ private fun LuaScriptOptionsSection(
     }
 
     if (isExpanded) {
-        header.options.forEach { option ->
+        header.options.forEachIndexed { index, option ->
+            header.options.sectionHeadingBefore(index)?.let {
+                LuaScriptOptionSectionHeading(title = it, isFirst = index == 0, modifier = Modifier.padding(start = 16.dp))
+            }
             LuaScriptOptionControl(
                 option = option,
                 value = option.resolve(script.options[option.key]),

@@ -23,7 +23,7 @@ class InternalBackgroundsRepositoryTest {
     private val filesDir by lazy { tempFolder.newFolder("files") }
     private val dataFile by lazy { File(filesDir, "backgrounds.json") }
 
-    // Only filesDir is used: the built-in backgrounds' copies fail on the rest of the Context being stubbed, which leaves them out, and that's fine here
+    // Only filesDir is used; the rest of the stubbed Context fails, which leaves the built-in backgrounds out
     private val context by lazy {
         object : ContextWrapper(null) {
             override fun getFilesDir(): File = this@InternalBackgroundsRepositoryTest.filesDir

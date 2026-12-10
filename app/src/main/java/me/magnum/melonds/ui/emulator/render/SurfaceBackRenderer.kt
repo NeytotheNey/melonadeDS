@@ -18,6 +18,10 @@ class SurfaceBackRenderer : SurfaceRenderer() {
     private var surfaceState = SurfaceState.UNINITIALIZED
     private var lastWidth = 0
     private var lastHeight = 0
+    // The last frame's viewport and swap result, so a repeat is skipped only while the surface shows that draw; render thread only
+    private var lastViewportWidth = 0
+    private var lastViewportHeight = 0
+    private var isLastSwapGood = false
 
     override fun doFrame(
         glContext: GlContext,
@@ -27,25 +31,36 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         surfaceHeight: Int,
         renderer: EmulatorRenderer?,
         presentFrameWrapper: PresentFrameWrapper,
-    ) {
+    ): Boolean {
+        // A new window surface shows nothing yet
+        var mayKeepLastDraw = isLastSwapGood
         if (windowSurface == null) {
-            val currentSurface = surface ?: return
+            val currentSurface = surface ?: return false
             windowSurface = glContext.createWindowSurface(currentSurface)
+            mayKeepLastDraw = false
         } else if (surface == null) {
             // Surface was destroyed
             windowSurface?.let {
                 glContext.destroyWindowSurface(it)
                 windowSurface = null
             }
-            return
+            return false
         }
 
         glContext.use(windowSurface!!)
-        GLES30.glViewport(0, 0, surfaceView.width, surfaceView.height)
+        val viewportWidth = surfaceView.width
+        val viewportHeight = surfaceView.height
+        GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
+        if (viewportWidth != lastViewportWidth || viewportHeight != lastViewportHeight) {
+            lastViewportWidth = viewportWidth
+            lastViewportHeight = viewportHeight
+            mayKeepLastDraw = false
+        }
 
         if (surfaceState == SurfaceState.UNINITIALIZED && renderer != null) {
             renderer.onSurfaceCreated()
             surfaceState = SurfaceState.DIRTY
+            mayKeepLastDraw = false
         }
 
         if (surfaceWidth != lastWidth || surfaceHeight != lastHeight) {
@@ -57,10 +72,16 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         if (surfaceState == SurfaceState.DIRTY && renderer != null) {
             renderer.onSurfaceChanged(surfaceWidth, surfaceHeight)
             surfaceState = SurfaceState.READY
+            mayKeepLastDraw = false
         }
 
-        renderer?.drawFrame(presentFrameWrapper)
-        glContext.swapBuffers(windowSurface!!)
+        val isRepeatSkipped = renderer?.drawFrame(presentFrameWrapper, mayKeepLastDraw) ?: false
+        if (isRepeatSkipped) {
+            // SurfaceFlinger keeps showing the last buffer
+            return true
+        }
+        isLastSwapGood = glContext.swapBuffers(windowSurface!!)
+        return false
     }
 
     override fun stop(glContext: GlContext) {
@@ -71,5 +92,6 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         surfaceState = SurfaceState.UNINITIALIZED
         lastWidth = 0
         lastHeight = 0
+        isLastSwapGood = false
     }
 }

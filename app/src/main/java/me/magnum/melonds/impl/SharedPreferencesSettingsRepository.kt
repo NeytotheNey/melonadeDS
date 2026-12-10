@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -54,11 +55,13 @@ import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
+import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
+import me.magnum.melonds.impl.emulator.SaveBackupNames
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import me.magnum.melonds.ui.Theme
 import me.magnum.melonds.utils.enumValueOfIgnoreCase
@@ -103,9 +106,7 @@ class SharedPreferencesSettingsRepository(
         setDefaultMacAddressIfRequired()
         moveColorDitheringIntoDeband()
 
-        // combine() takes at most 5 typed flows, so the 4 look settings (filter, deband, colors and shadow), the 2 threading ones and the 4
-        // GPU extras (hi-res capture, filtered 2D, edge marking and sharper rotated 2D) are grouped first. Compute's dithering follows deband
-        // (RendererConfiguration)
+        // combine() takes at most 5 typed flows, so related settings are grouped first
         val lookSettingsFlow = combine(
             getVideoFiltering(),
             isDebandEnabled(),
@@ -120,13 +121,20 @@ class SharedPreferencesSettingsRepository(
         ) { threadedRenderingEnabled, threaded2dRenderingEnabled ->
             Pair(threadedRenderingEnabled, threaded2dRenderingEnabled)
         }
+        val accuracySettingsFlow = combine(
+            isPreciseDepthEnabled(),
+            isGlSeamsEnabled(),
+        ) { preciseDepthEnabled, glSeamsEnabled ->
+            Pair(preciseDepthEnabled, glSeamsEnabled)
+        }
         val gpuExtrasFlow = combine(
             isHiresCaptureEnabled(),
             isFilter2dEnabled(),
             isEdgeMarkingEnabled(),
             isSharperRotated2dEnabled(),
-        ) { hiresCaptureEnabled, filter2dEnabled, edgeMarkingEnabled, sharperRotated2dEnabled ->
-            GpuExtras(hiresCaptureEnabled, filter2dEnabled, edgeMarkingEnabled, sharperRotated2dEnabled)
+            accuracySettingsFlow,
+        ) { hiresCaptureEnabled, filter2dEnabled, edgeMarkingEnabled, sharperRotated2dEnabled, (preciseDepthEnabled, glSeamsEnabled) ->
+            GpuExtras(hiresCaptureEnabled, filter2dEnabled, edgeMarkingEnabled, sharperRotated2dEnabled, preciseDepthEnabled, glSeamsEnabled)
         }
         renderConfigurationFlow = combine(
             getVideoRenderer(),
@@ -138,6 +146,7 @@ class SharedPreferencesSettingsRepository(
             RendererConfiguration(
                 renderer, look.filtering, look.deband, look.dsScreenColors, look.screenShadow, threadedRenderingEnabled, threaded2dRenderingEnabled,
                 gpuExtras.hiresCapture, gpuExtras.filter2d, resolutionScaling, gpuExtras.edgeMarking, gpuExtras.sharperRotated2d,
+                gpuExtras.preciseDepth, gpuExtras.glSeams,
             )
         }.conflate().shareIn(preferencesCoroutineScope, SharingStarted.Lazily, replay = 1)
     }
@@ -151,9 +160,7 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    // "Smooth gradients" (compute's color dithering) was merged into deband: someone on Compute who had it on and deband off gets deband on,
-    // so their dithering stays on. On the other renderers it did nothing, so deband stays as it was there. The old key is removed either way,
-    // so this only does something once, also for a restored backup that still has it
+    // Old "smooth gradients" folds into deband for Compute users; the old key is removed so this runs once
     private fun moveColorDitheringIntoDeband() {
         if (!preferences.contains(PreferenceKeys.VIDEO_COLOR_DITHERING)) {
             return
@@ -212,6 +219,7 @@ class SharedPreferencesSettingsRepository(
             cacheDirectory = context.cacheDir.absolutePath,
             pgoDumpDirectory = if (BuildConfig.PGO_GENERATE) (context.getExternalFilesDir(null) ?: context.filesDir).absolutePath else null,
             fastForwardSpeedMultiplier = getFastForwardSpeedMultiplier(),
+            adaptive3DMode = getAdaptive3DMode(),
             framePacingVsyncEnabled = isFramePacingVsyncEnabled(),
             framePacingBufferEnabled = isFramePacingBufferEnabled(),
             framePacingSmooth30FpsEnabled = isFramePacingSmooth30FpsEnabled(),
@@ -245,9 +253,19 @@ class SharedPreferencesSettingsRepository(
         return preferences.getBoolean(PreferenceKeys.DYNAMIC_COLORS, true)
     }
 
+    override fun isDualScreenLayoutEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.DUAL_SCREEN_LAYOUT, false)
+    }
+
     override fun getFastForwardSpeedMultiplier(): Float {
         val speedMultiplierPreference = preferences.getString("fast_forward_speed_multiplier", "-1")!!
         return speedMultiplierPreference.toFloat()
+    }
+
+    override fun getAdaptive3DMode(): Int {
+        val modePreference = preferences.getString(PreferenceKeys.ADAPTIVE_3D, "0")!!
+        // A value from a restored backup or an older build that isn't one of the list's falls back to off
+        return modePreference.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
     }
 
     override fun isRewindEnabled(): Boolean {
@@ -407,10 +425,9 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
+    // video_ds_screen_colors is gone from settings, so it reads as off; the stored value is left alone
     override fun isDsScreenColorsEnabled(): Flow<Boolean> {
-        return getOrCreatePreferenceSharedFlow(PreferenceKeys.VIDEO_DS_SCREEN_COLORS) {
-            preferences.getBoolean(PreferenceKeys.VIDEO_DS_SCREEN_COLORS, false)
-        }
+        return flowOf(false)
     }
 
     override fun isDebandEnabled(): Flow<Boolean> {
@@ -458,6 +475,25 @@ class SharedPreferencesSettingsRepository(
     override fun isSharperRotated2dEnabled(): Flow<Boolean> {
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.VIDEO_SHARPER_ROTATED_2D) {
             preferences.getBoolean(PreferenceKeys.VIDEO_SHARPER_ROTATED_2D, false)
+        }
+    }
+
+    override fun isPreciseDepthEnabled(): Flow<Boolean> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.VIDEO_PRECISE_DEPTH) {
+            preferences.getBoolean(PreferenceKeys.VIDEO_PRECISE_DEPTH, false)
+        }
+    }
+
+    override fun isGlSeamsEnabled(): Flow<Boolean> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.VIDEO_GL_SEAMS) {
+            preferences.getBoolean(PreferenceKeys.VIDEO_GL_SEAMS, false)
+        }
+    }
+
+    override fun getDefaultWidescreenAspect(): Flow<WidescreenAspect?> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.WIDESCREEN_DEFAULT) {
+            // "off", or a value no list entry has (a restored backup), is off
+            WidescreenAspect.fromKey(preferences.getString(PreferenceKeys.WIDESCREEN_DEFAULT, "off"))
         }
     }
 
@@ -564,6 +600,18 @@ class SharedPreferencesSettingsRepository(
                 Uri.fromFile(saveFileDirectory)
             }
         }
+    }
+
+    override fun isSaveBackupOnGameStartEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.SAVE_BACKUP_ON_GAME_START, true)
+    }
+
+    override fun isSaveBackupOnStateLoadEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.SAVE_BACKUP_ON_STATE_LOAD, true)
+    }
+
+    override fun getSaveBackupsToKeep(): Int {
+        return SaveBackupNames.parseKeepCount(preferences.getString(PreferenceKeys.SAVE_BACKUPS_TO_KEEP, "10"))
     }
 
     override fun getSaveStateLocation(rom: Rom): SaveStateLocation {
@@ -760,6 +808,12 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
+    override fun observeDualScreenLayoutEnabled(): Flow<Boolean> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.DUAL_SCREEN_LAYOUT) {
+            isDualScreenLayoutEnabled()
+        }
+    }
+
     override fun observeDebugLogEnabled(): Flow<Boolean> {
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.ENABLE_DEBUG_LOG) {
             isDebugLogEnabled()
@@ -806,10 +860,12 @@ private data class LookSettings(
     val screenShadow: Boolean,
 )
 
-// The OpenGL and compute extras of a RendererConfiguration, grouped for combine()
+// Extras of a RendererConfiguration, grouped for combine()
 private data class GpuExtras(
     val hiresCapture: Boolean,
     val filter2d: Boolean,
     val edgeMarking: Boolean,
     val sharperRotated2d: Boolean,
+    val preciseDepth: Boolean,
+    val glSeams: Boolean,
 )

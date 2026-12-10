@@ -25,8 +25,7 @@ class CheatsImportProgressDialog : DialogFragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Launched once here (onStart() would add a collector per restart), and it only collects while started, after onCreateDialog()
-        // created the binding
+        // Launch once here, since onStart() would add a collector per restart; it collects only while started
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.observeCheatsImportProgress().collect {

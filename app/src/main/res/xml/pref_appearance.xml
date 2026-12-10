@@ -18,6 +18,12 @@
                 android:title="@string/dynamic_colors"
                 android:summary="@string/dynamic_colors_summary"
                 android:defaultValue="true" />
+
+        <SwitchPreference
+                android:key="second_screen_splash"
+                android:title="@string/dual_screen_layout"
+                android:summary="@string/dual_screen_layout_summary"
+                android:defaultValue="false" />
     </PreferenceCategory>
 
     <!-- Shown or hidden by settings_backup_restore_enabled in feature_switches.xml -->

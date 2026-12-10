@@ -7,8 +7,7 @@ import me.magnum.melonds.domain.model.InputConfig
 
 @Serializable
 data class InputConfigDto(
-    // Input's name, kept as text so a name this version doesn't know (one that was removed, like the camera's old CAMERA_ZOOM_IN) only drops its
-    // own entry instead of failing the whole configuration
+    // Kept as text so a removed input name (like CAMERA_ZOOM_IN) drops only its own entry, not the whole config.
     @SerialName("input") val input: String,
     @SerialName("assignment") val assignment: AssignmentDto,
     @SerialName("altAssignment") val altAssignment: AssignmentDto = AssignmentDto.None,
@@ -58,9 +57,7 @@ data class InputConfigDto(
         }
     }
 
-    /**
-     * The entry as an InputConfig, or null if its input is one this version doesn't have
-     */
+    /** The entry as an InputConfig, or null if its input is not in this version. */
     fun toInputConfig(): InputConfig? {
         val knownInput = Input.entries.firstOrNull { it.name == input } ?: return null
         return InputConfig(

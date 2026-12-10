@@ -7,8 +7,7 @@
 #include "debug/LogQueue.h"
 #endif
 
-// A frame that stayed free while this many others were rendered to (30 seconds at normal speed) has its textures deleted, so the ones that
-// fast-forward or a slow stretch needed aren't kept for the rest of the session
+// A frame free for this many renders (30 s at normal speed) has its textures deleted, freeing fast-forward leftovers.
 constexpr u64 IDLE_FRAME_RELEASE_COUNT = 1800;
 
 FrameQueue::FrameQueue()
@@ -32,8 +31,7 @@ Frame* FrameQueue::getRenderFrame()
 
     Frame* frame = takeFreeFrame();
 
-    // With no free frame, reuse the oldest present frame, which only happens without pacing (in fast-forward, say); the frame being presented
-    // (previousFrame) is never in the present queue
+    // With no free frame, reuse the oldest present frame, which only happens unpaced; the presented frame is never queued.
     if (!frame)
     {
         frame = presentQueue.back();
@@ -46,12 +44,7 @@ Frame* FrameQueue::getRenderFrame()
     return frame;
 }
 
-// Frame textures are big (6 MiB each at 4x), so a free frame that already has one goes first, and of those the first in the array, so that the
-// same few frames are used over and over and the others stay without a texture or lose it again (releaseIdleFrame): about 3 at normal speed (one
-// being rendered to, one on screen, one in between), all of them in fast-forward. A frame whose last present the GPU hasn't finished is skipped,
-// since the emulator thread waits for that before it renders to the frame (its presentFence) and a new texture costs less than the wait. Only when
-// every free frame has a texture and none is finished does the one released longest ago go out, which is the order they all went out in before.
-// Must be called with the queue lock held
+// Prefer a free frame that already has a texture (first in the array), skipping any the GPU still presents; call with the queue lock held.
 Frame* FrameQueue::takeFreeFrame()
 {
     auto chosen = freeFrames.end();
@@ -87,12 +80,11 @@ Frame* FrameQueue::takeFreeFrame()
 // Only for free frames: the presenter replaces the fence of the frame it's presenting without the queue lock
 bool FrameQueue::isPresentFinished(const Frame& frame) const
 {
-    // Only asks, without waiting. A fence that the presenter's context hasn't flushed yet (it's created after the swap) isn't signaled either
-    return !frame.presentFence || eglClientWaitSyncKHR(display, frame.presentFence, 0, 0) == EGL_CONDITION_SATISFIED_KHR;
+    // Only asks, without waiting; a fence the presenter's context hasn't flushed yet isn't signaled either.
+    return !frame.presentFence || isGpuFenceSignaled(display, frame.presentFence);
 }
 
-// At most one frame per call, as deleting a texture isn't free, and only one the GPU is done presenting. Must be called with the queue lock held,
-// on the emulator thread
+// At most one frame per call, only one the GPU finished presenting; call with the queue lock held on the emulator thread.
 void FrameQueue::releaseIdleFrame()
 {
     for (Frame* frame : freeFrames)
@@ -177,8 +169,7 @@ int FrameQueue::findDueFrameIndex(int64_t vsyncTimeNs, int64_t dueToleranceNs)
 
 typedef void (GL_APIENTRY* ColorMaskiFn)(GLuint, GLboolean, GLboolean, GLboolean, GLboolean);
 
-// glColorMaski on GLES 3.2, the EXT or OES one on 3.0/3.1 with indexed draw buffers, null otherwise. Read once, with a context current: every
-// context the app makes is a client version 3 one on the same display, so they all give the same answer
+// glColorMaski on GLES 3.2, the EXT or OES one on 3.0/3.1, null otherwise; read once since all contexts agree.
 static ColorMaskiFn getColorMaski()
 {
     static const ColorMaskiFn colorMaski = []() -> ColorMaskiFn
@@ -201,8 +192,13 @@ static ColorMaskiFn getColorMaski()
                 entryPoint = "glColorMaskiOES";
             if (entryPoint)
             {
+#ifdef __ANDROID__
                 if (auto function = (ColorMaskiFn) eglGetProcAddress(entryPoint))
                     return function;
+#else
+                // The desktop's context is always GLES 3.2, which returned above
+                (void) entryPoint;
+#endif
             }
         }
         return nullptr;
@@ -210,11 +206,7 @@ static ColorMaskiFn getColorMaski()
     return colorMaski;
 }
 
-// Clears all of [texture] to 0 (transparent black) with a draw-framebuffer clear, on the emulator thread with its GL context current. That's
-// the context the frame is then rendered in, after the present fence wait in MelonInstance::runFrame, so the clear comes after the last present's
-// reads and before the frame's own draws and its render fence, which the presenter waits on before it reads the texture. The framebuffer is
-// made and deleted here (framebuffers aren't shared between contexts and this only runs on a new size), and the draw framebuffer, scissor
-// test and color mask are put back. False when the framebuffer isn't complete, so the caller uploads zeros instead
+// Clears [texture] to transparent black on the emulator thread's GL context, between the last present's reads and the frame's draws.
 static bool clearTexture(GLuint texture)
 {
     GLint previousFramebuffer = 0;
@@ -231,9 +223,7 @@ static bool clearTexture(GLuint texture)
         glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
         if (scissor)
             glDisable(GL_SCISSOR_TEST);
-        // draw buffer 0's mask only (GL_COLOR_WRITEMASK reads it): glColorMask would set every buffer's and put buffer 0's back on all of
-        // them, overwriting the masks the core's passes left on the others. Without indexed masks (below GLES 3.2, neither extension) the app
-        // only offers the software renderer, so no other buffer has a mask to keep
+        // Read draw buffer 0's mask only, since glColorMask would overwrite the masks the core left on the other buffers.
         ColorMaskiFn colorMaski = getColorMaski();
         if (colorMaski)
             colorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -260,7 +250,7 @@ void FrameQueue::validateRenderFrame(Frame* frame, int requiredWidth, int requir
         // Update frame texture to have the required size
         if (!frame->frameTexture)
         {
-            display = eglGetCurrentDisplay();
+            display = getCurrentGpuFenceDisplay();
             glGenTextures(1, &frame->frameTexture);
             glBindTexture(GL_TEXTURE_2D, frame->frameTexture);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -272,11 +262,6 @@ void FrameQueue::validateRenderFrame(Frame* frame, int requiredWidth, int requir
         {
             glBindTexture(GL_TEXTURE_2D, frame->frameTexture);
         }
-        // New storage starts out cleared, as it isn't guaranteed to be and frames get theirs at any point of a session. The padding lines between
-        // the two screens are never drawn but filtering reads them at the screens' edges, and a frame can be pushed without the compositor having
-        // drawn it (one that resumes from sleep past line 192, say), which would show whatever the driver handed back. Only on a new size, which
-        // the output cap (GPU::OutputCap) makes on every fold and unfold, so it's cleared on the GPU (clearTexture) instead of uploading a
-        // zeroed image of the whole frame (100 MB at 16x); the upload is only the fallback
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, requiredWidth, requiredHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         if (!clearTexture(frame->frameTexture))
         {
@@ -293,11 +278,50 @@ void FrameQueue::validateRenderFrame(Frame* frame, int requiredWidth, int requir
         frame->height = requiredHeight;
         // The new storage is the whole (cleared) image
         frame->halvesAt1x = 0;
+        frame->drawnHalves = 3;
         frame->topWingLines = 0;
 #ifdef MELONADE_DEBUG_TOOLS
         logTextureCount(isResize ? "resize" : "alloc", frame->width, frame->height);
 #endif
     }
+}
+
+void FrameQueue::validateDepthTexture(Frame* frame, int rows)
+{
+    if (rows <= 0)
+    {
+        if (frame->depthTexture)
+        {
+            glDeleteTextures(1, &frame->depthTexture);
+            frame->depthTexture = 0;
+            frame->depthWidth = 0;
+            frame->depthHeight = 0;
+            frame->hasDepth = false;
+        }
+        return;
+    }
+    if (frame->depthTexture && frame->depthWidth == frame->width && frame->depthHeight == (u32) rows)
+        return;
+
+    if (!frame->depthTexture)
+    {
+        glGenTextures(1, &frame->depthTexture);
+        glBindTexture(GL_TEXTURE_2D, frame->depthTexture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    else
+    {
+        glBindTexture(GL_TEXTURE_2D, frame->depthTexture);
+    }
+    // Not cleared: hasDepth stays false until the compositor has drawn all of it
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei) frame->width, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    frame->depthWidth = frame->width;
+    frame->depthHeight = (u32) rows;
+    frame->hasDepth = false;
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
@@ -426,10 +450,16 @@ void FrameQueue::releaseFrameResources(Frame& frame)
     glDeleteTextures(1, &frame.frameTexture);
     if (frame.overlayTexture)
         glDeleteTextures(1, &frame.overlayTexture);
+    if (frame.depthTexture)
+        glDeleteTextures(1, &frame.depthTexture);
+    frame.depthTexture = 0;
+    frame.depthWidth = 0;
+    frame.depthHeight = 0;
+    frame.hasDepth = false;
     if (frame.renderFence)
-        eglDestroySyncKHR(display, frame.renderFence);
+        destroyGpuFence(display, frame.renderFence);
     if (frame.presentFence)
-        eglDestroySyncKHR(display, frame.presentFence);
+        destroyGpuFence(display, frame.presentFence);
     frame.frameTexture = 0;
     frame.overlayTexture = 0;
     frame.overlayRows[0] = {};

@@ -19,11 +19,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.Locale
 
-/**
- * Samples the process's per-thread CPU time, the CPU and GPU clocks, the GPU's busy time and the battery about once a second, on the performance
- * logger's thread. Everything is read from /proc, sysfs and the battery service; sources the app isn't allowed to read are probed once at the
- * start and left out of the columns and the summary.
- */
+/** Samples per-thread CPU time, CPU and GPU clocks, GPU busy time and battery about once a second; unreadable sources are left out. */
 internal class SystemSampler(private val context: Context) {
 
     companion object {
@@ -37,20 +33,14 @@ internal class SystemSampler(private val context: Context) {
         private const val CPUFREQ_DIR = "/sys/devices/system/cpu/cpufreq"
         private const val MAX_GPU_LEVELS = 32
 
-        /**
-         * utime + stime (in clock ticks) of a /proc stat line in [buffer], or -1 if it can't be parsed. The name in parentheses may contain spaces
-         * and parentheses, so the fields are counted from the last ')'.
-         */
+        /** utime + stime in clock ticks of a /proc stat line, or -1; fields count from the last ')' since the name may hold parentheses. */
         @VisibleForTesting
         fun parseStatCpuTicks(buffer: ByteArray, length: Int): Long {
             val fields = LongArray(2)
             return if (parseStatFields(buffer, length, fields, needsStartTime = false)) fields[0] else -1L
         }
 
-        /**
-         * Fills [out] with utime + stime (out[0]) and, if [needsStartTime], the start time since boot (out[1], field 22), both in clock ticks;
-         * returns false if the line can't be parsed.
-         */
+        /** Fills [out] with utime + stime and, if [needsStartTime], the start time since boot; false if unparsable. */
         @VisibleForTesting
         fun parseStatFields(buffer: ByteArray, length: Int, out: LongArray, needsStartTime: Boolean = true): Boolean {
             var close = -1
@@ -89,9 +79,7 @@ internal class SystemSampler(private val context: Context) {
             return false
         }
 
-        /**
-         * The name between the first '(' and the last ')' of a /proc stat line, as [start, end) offsets packed in a long, or -1.
-         */
+        /** The name between the first '(' and the last ')' of a /proc stat line, as packed [start, end) offsets, or -1. */
         @VisibleForTesting
         fun findStatName(buffer: ByteArray, length: Int): Long {
             var open = -1
@@ -118,9 +106,7 @@ internal class SystemSampler(private val context: Context) {
             return byte == ' '.code.toByte() || byte == '\n'.code.toByte() || byte == '\t'.code.toByte()
         }
 
-        /**
-         * The non-negative decimal number in [start, end) (stopping at the first non-digit), or -1 if it doesn't start with a digit.
-         */
+        /** The non-negative decimal number in [start, end), or -1 if it doesn't start with a digit. */
         @VisibleForTesting
         fun parseLong(buffer: ByteArray, start: Int, end: Int): Long {
             var value = 0L
@@ -136,9 +122,7 @@ internal class SystemSampler(private val context: Context) {
             return if (digits > 0) value else -1L
         }
 
-        /**
-         * Splits the whitespace-separated numbers in [buffer] into [out], returning how many were read (up to out.size).
-         */
+        /** Splits the whitespace-separated numbers in [buffer] into [out]; returns how many were read. */
         @VisibleForTesting
         fun parseLongs(buffer: ByteArray, length: Int, out: LongArray): Int {
             var count = 0
@@ -228,9 +212,7 @@ internal class SystemSampler(private val context: Context) {
     private var thermalHeadroomMax = Double.NaN
     private var thermalHeadroomLast = Double.NaN
 
-    /**
-     * Finds the readable sources and takes the baselines; returns the sources that couldn't be read, for a one-time note in the logs.
-     */
+    /** Finds the readable sources and takes baselines; returns the unreadable sources for a one-time log note. */
     fun start(): List<String> {
         isProcessCpuAvailable = readProcessTicks() >= 0
         isThreadCpuAvailable = File("/proc/self/task").list()?.isNotEmpty() == true
@@ -248,9 +230,7 @@ internal class SystemSampler(private val context: Context) {
         return unavailableSources.toList()
     }
 
-    /**
-     * The columns this sampler adds to each per-second row, each with a leading comma.
-     */
+    /** The columns this sampler adds to each per-second row, each with a leading comma. */
     fun csvHeader(): String {
         val header = StringBuilder()
         if (isProcessCpuAvailable) header.append(",process_cpu_cores")
@@ -263,18 +243,12 @@ internal class SystemSampler(private val context: Context) {
         return header.toString()
     }
 
-    /**
-     * Takes the baselines the first [sample] measures from, without writing anything; call it right when frame capture starts, so that the
-     * CPU and GPU totals cover the same time as the frames counted by [trackFrame].
-     */
+    /** Takes the baselines the first [sample] measures from; call it when frame capture starts. */
     fun takeBaseline(nowNs: Long) {
         sample(nowNs, nowNs, StringBuilder(), StringBuilder(), isBaselineOnly = true)
     }
 
-    /**
-     * Counts an emulated frame (by its end timestamp, System.nanoTime() clock) towards the per-frame values if it falls inside the sampled
-     * window: after the baseline and at or before the last sample. Frames are drained in time order after each sample.
-     */
+    /** Counts an emulated frame towards the per-frame values if it falls inside the sampled window. */
     fun trackFrame(timestampNs: Long) {
         if (!hasBaseline || timestampNs < windowStartNs) {
             return
@@ -282,10 +256,7 @@ internal class SystemSampler(private val context: Context) {
         if (timestampNs <= lastSampleNs) windowFrames++ else pendingWindowFrames++
     }
 
-    /**
-     * Takes a sample: appends this sampler's columns (with leading commas, matching [csvHeader]) to [row] and the busiest threads' rows to
-     * [threadRows]. The first call (normally [takeBaseline]) only takes the baselines.
-     */
+    /** Takes a sample into [row] and [threadRows]; the first call (normally [takeBaseline]) only takes baselines. */
     fun sample(nowNs: Long, sessionStartNs: Long, row: StringBuilder, threadRows: StringBuilder, isBaselineOnly: Boolean = false) {
         val intervalNs = if (hasBaseline) nowNs - lastSampleNs else 0L
         val hasInterval = intervalNs > 0
@@ -446,8 +417,7 @@ internal class SystemSampler(private val context: Context) {
             thread.deltaTicks = when {
                 thread.lastTicks >= 0 -> maxOf(0L, ticks - thread.lastTicks)
                 !hasBaseline -> 0L
-                // No baseline yet: a thread that started after the last sample used all of its CPU time in this interval, an older one
-                // only gets its baseline now
+                // No baseline yet: a thread started since the last sample used all its CPU time in this interval.
                 ticksToNs(startTime) >= previousSampleBootNs -> ticks
                 else -> 0L
             }
@@ -525,9 +495,7 @@ internal class SystemSampler(private val context: Context) {
         }
     }
 
-    /**
-     * Battery current in mA, as the device reports it (the sign for discharging differs between vendors), or null if not supported.
-     */
+    /** Battery current in mA as the device reports it (sign varies by vendor), or null if unsupported. */
     private fun readBatteryCurrentMa(): Long? {
         val microAmps = try {
             batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: return null
@@ -540,10 +508,7 @@ internal class SystemSampler(private val context: Context) {
         return microAmps / 1000L
     }
 
-    /**
-     * Adds this sampler's summary keys to [section]. Per-frame values are divided by the frames that ended inside the sampled window
-     * ([windowFrames]), which starts at the baseline taken when capture starts and ends at the last sample.
-     */
+    /** Adds this sampler's summary keys to [section], dividing per-frame values by [windowFrames]. */
     fun addSummaryEntries(section: SummarySection) {
         val emulatedFrames = windowFrames
         val sampledSeconds = sampledWallNs / 1e9
@@ -716,9 +681,7 @@ internal class SystemSampler(private val context: Context) {
         }
     }
 
-    /**
-     * Reads a GPU clock node, normalizing Hz, kHz or MHz values to MHz.
-     */
+    /** Reads a GPU clock node, normalizing Hz, kHz or MHz values to MHz. */
     private fun readGpuClockMhz(path: String): Long? {
         val value = readFirstNumber(path) ?: return null
         return when {
@@ -742,9 +705,7 @@ internal class SystemSampler(private val context: Context) {
         return if (length > 0) String(readBuffer, 0, length, Charsets.US_ASCII) else null
     }
 
-    /**
-     * Reads [path] into [readBuffer], returning the byte count, or -1 if it can't be read (missing, or denied by SELinux).
-     */
+    /** Reads [path] into [readBuffer]; returns the byte count, or -1 if missing or denied by SELinux. */
     private fun readFile(path: String): Int {
         return try {
             FileInputStream(path).use { stream ->
@@ -797,9 +758,7 @@ internal class SystemSampler(private val context: Context) {
         var deltaTicks = 0L
         var seenGeneration = 0
 
-        /**
-         * Picks up the name from a stat line, only allocating a new String when it changed (threads are often renamed after they start).
-         */
+        /** Picks up the name from a stat line, allocating a String only when it changed. */
         fun updateName(buffer: ByteArray, length: Int) {
             val range = findStatName(buffer, length)
             if (range < 0) return

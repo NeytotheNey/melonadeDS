@@ -10,9 +10,19 @@
 .kotlin
 /logs
 # PC frontend build (desktop/)
-/build-desktop
+/build-desktop*
 # tools/jitverify builds
 /build-jitverify
 
 # PGO profiles (tools/pgo/README.md) stay local; PGO is opt-in with -PnativePgo=use
 /app/pgo/*
+
+# Maintainer's local notes, kept out of git
+HANDOFF.md
+HANDOFF-gpu-2d.md
+PERF-NOTES.md
+BUILD-NOTES.md
+# Plans in docs/ stay local too
+/docs/plan-*.md
+/docs/HD2D-Plan.md
+/docs/bench.csv

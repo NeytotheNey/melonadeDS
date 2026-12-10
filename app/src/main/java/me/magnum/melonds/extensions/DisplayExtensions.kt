@@ -8,9 +8,7 @@ private const val TARGET_REFRESH_RATE = EMULATOR_TARGET_FPS.toFloat()
 // Accept modes within 0.5% of 60Hz (e.g. 59.94Hz)
 private const val TARGET_REFRESH_RATE_TOLERANCE = TARGET_REFRESH_RATE * 0.005f
 
-/**
- * Returns the display's modes at the current resolution, i.e. the refresh rates it can switch to without changing resolution.
- */
+/** The display's modes at the current resolution, i.e. the refresh rates it can switch to. */
 fun Display.getModesAtCurrentResolution(): List<Display.Mode> {
     val currentMode = mode
     return supportedModes.filter {
@@ -18,9 +16,7 @@ fun Display.getModesAtCurrentResolution(): List<Display.Mode> {
     }
 }
 
-/**
- * Returns the display's 60Hz mode with the same resolution as the current mode, or null if there isn't one.
- */
+/** The display's 60Hz mode at the current resolution, or null if there is none. */
 fun Display.find60HzMode(): Display.Mode? {
     return getModesAtCurrentResolution()
         .filter { abs(it.refreshRate - TARGET_REFRESH_RATE) <= TARGET_REFRESH_RATE_TOLERANCE }

@@ -10,9 +10,7 @@ import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
-/**
- * The backup rules name the key's file in XML, where nothing else would notice them going out of step with the code.
- */
+/** The backup rules name the key's file in XML, where nothing else would notice them drifting from the code. */
 class WebApiKeyBackupRulesTest {
 
     private val moduleDir = listOf(File("."), File("app")).first { File(it, "src/main/res/xml").isDirectory }

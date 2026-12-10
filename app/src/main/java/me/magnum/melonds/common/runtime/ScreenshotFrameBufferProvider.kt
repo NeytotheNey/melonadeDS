@@ -24,8 +24,7 @@ class ScreenshotFrameBufferProvider {
             for (x in 0 until SCREEN_WIDTH) {
                 for (y in 0 until SCREEN_HEIGHT) {
                     val pixelPosition = (y * SCREEN_WIDTH + x) * 4
-                    // There's no need to do a manual pixel format conversion. Since getInt() uses the buffer's byte order, which is little endian, it will automatically
-                    // convert the internal BGRA format into the ARGB format, which is what we need to build the bitmap
+                    // getInt() uses the buffer's little endian order, so BGRA becomes ARGB without a manual conversion.
                     val argbPixel = frameBuffer.getInt(pixelPosition)
                     setPixel(x, y, argbPixel)
                 }

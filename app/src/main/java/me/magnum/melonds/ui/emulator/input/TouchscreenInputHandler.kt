@@ -8,9 +8,7 @@ import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.Point
 import me.magnum.melonds.domain.model.Rect
 
-/**
- * @param getScreenArea Where the bottom screen's middle SCREEN_WIDTH columns are drawn in the view, or null for the whole view.
- */
+/** [getScreenArea]: Where the bottom screen's middle SCREEN_WIDTH columns are drawn, or null for the whole view. */
 class TouchscreenInputHandler(
     inputListener: IInputListener,
     private val getScreenArea: (View) -> Rect?,
@@ -50,9 +48,7 @@ class TouchscreenInputHandler(
         var averageTouchY = 0f
         val pointerCoordinates = PointerCoords()
 
-        // Average out touch positions. Even though the DS has a resistive touch screen, some games rely on the nuances
-        // of this technology for some mechanics. Averaging out the coordinates of the touch position allows us to
-        // simulate those nuances to some degree
+        // Average touch positions to mimic the resistive touch screen's nuances that some games rely on
         for (i in 0 until event.pointerCount) {
             event.getPointerCoords(i, pointerCoordinates)
             averageTouchX += pointerCoordinates.x
@@ -61,7 +57,7 @@ class TouchscreenInputHandler(
         averageTouchX /= event.pointerCount
         averageTouchY /= event.pointerCount
 
-        // A touch beside the screen's middle (on the bars beside a fitted screen, or on a wide one's sides) counts as one on its nearest edge
+        // A touch beside the screen's middle (on the bars beside a fitted screen, or a wide one's sides) counts as one on its nearest edge
         touchPoint.x = ((averageTouchX - screenRect.x) / screenRect.width * 256).toInt().coerceIn(0, 255)
         touchPoint.y = ((averageTouchY - screenRect.y) / screenRect.height * 192).toInt().coerceIn(0, 191)
         return touchPoint

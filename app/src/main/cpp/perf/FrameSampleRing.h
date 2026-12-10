@@ -5,10 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-/**
- * Lock-free single-producer, single-consumer ring of fixed-size int64 samples that drops (and counts) samples when full, allocated up front so
- * a push never allocates, blocks or does I/O.
- */
+/** Lock-free single-producer single-consumer ring of int64 samples; drops and counts when full, allocated up front. */
 template<std::size_t Capacity, std::size_t Fields>
 class FrameSampleRing
 {
@@ -17,9 +14,7 @@ class FrameSampleRing
 public:
     static constexpr std::size_t FIELDS = Fields;
 
-    /**
-     * Producer side: returns false if the sample was dropped because the buffer is full.
-     */
+    /** Producer side: false if the sample was dropped because the buffer is full. */
     inline bool push(const int64_t (&sample)[Fields])
     {
         uint64_t write = writeIndex.load(std::memory_order_relaxed);
@@ -38,10 +33,7 @@ public:
         return true;
     }
 
-    /**
-     * Consumer side: hands up to [maxSamples] samples to [copyRegion] (source pointer, destination offset in samples, count) in at most two
-     * contiguous regions and returns how many it consumed.
-     */
+    /** Consumer side: hands up to [maxSamples] to [copyRegion] in at most two regions; returns how many. */
     template<typename CopyFunction>
     std::size_t drain(std::size_t maxSamples, CopyFunction copyRegion)
     {
@@ -65,9 +57,7 @@ public:
         return count;
     }
 
-    /**
-     * Consumer side: discards all pending samples and resets the dropped sample counter.
-     */
+    /** Consumer side: discards pending samples and resets the dropped counter. */
     void discardAll()
     {
         readIndex.store(writeIndex.load(std::memory_order_acquire), std::memory_order_release);

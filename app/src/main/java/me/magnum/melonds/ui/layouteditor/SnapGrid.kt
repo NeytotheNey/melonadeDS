@@ -8,9 +8,7 @@ import kotlin.math.roundToInt
 
 private const val MIN_GRID_CELL_PX = 4
 
-/**
- * The snap grid setting as one editor uses it, calling [onChanged] between [attach] and [detach] after every change from either display.
- */
+/** The snap grid setting as one editor uses it, calling [onChanged] between [attach] and [detach] after any change. */
 internal class SnapGrid(private val context: Context, private val onChanged: () -> Unit) {
     private val settings = LayoutEditorGridSettings(context)
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null

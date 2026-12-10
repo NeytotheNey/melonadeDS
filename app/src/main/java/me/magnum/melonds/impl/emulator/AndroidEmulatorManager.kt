@@ -2,7 +2,6 @@ package me.magnum.melonds.impl.emulator
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +33,10 @@ import me.magnum.melonds.domain.model.emulator.RomLaunchResult
 import me.magnum.melonds.domain.model.emulator.resolveValues
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
 import me.magnum.melonds.domain.model.camera.WideCameraRequest
+import me.magnum.melonds.domain.model.render.Bloom
+import me.magnum.melonds.domain.model.render.DepthOfField
+import me.magnum.melonds.domain.model.render.Shade
+import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
 import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.rom.Rom
@@ -56,6 +59,7 @@ class AndroidEmulatorManager(
     private val context: Context,
     private val settingsRepository: SettingsRepository,
     private val sramProvider: SramProvider,
+    private val saveBackupManager: SaveBackupManager,
     private val screenshotFrameBufferProvider: ScreenshotFrameBufferProvider,
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val permissionHandler: PermissionHandler,
@@ -69,8 +73,7 @@ class AndroidEmulatorManager(
 
     private val achievementsSharedFlow = MutableSharedFlow<RAEvent>(replay = 0, extraBufferCapacity = Int.MAX_VALUE)
 
-    // The session's Lua scripts, changed by the message queue and UI threads under luaScriptsLock as whole-state replacements that readers
-    // take without the lock
+    // The session's Lua scripts: replaced whole under luaScriptsLock by writers, read without the lock.
     private val luaScriptsLock = Any()
     @Volatile
     private var luaScriptsState = LuaScriptsState.EMPTY
@@ -80,6 +83,13 @@ class AndroidEmulatorManager(
     private var romWideViewWidth = 0
     @Volatile
     private var romWideViewMargin = 0
+
+    // The running game's save file, backed up at game start and with each state load; null for a firmware boot
+    @Volatile
+    private var currentSram: SramSession? = null
+
+    /** The running game's save, and the mark that stops the ROM details screen restoring a backup over it. */
+    private class SramSession(val location: SramLocation, val runningGame: SaveBackupManager.RunningGame)
 
     // Writes the scripts' storage snapshots, drained and written under luaDataLock so an older one can't overwrite a newer one
     private val luaDataScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -174,6 +184,67 @@ class AndroidEmulatorManager(
                 val request = WideCameraRequest(zoom = zoom, pan = pan, holdNative = holdNative, panY = panY)
                 _emulatorEvents.tryEmit(EmulatorEvent.LuaWideCamera(scriptId, request))
             }
+            EmulatorEventType.EventLuaBloom -> {
+                val scriptId = data.getInt()
+                val bloom = Bloom(
+                    strength = data.getFloat(),
+                    threshold = data.getFloat(),
+                    radius = data.getFloat(),
+                    vignette = data.getFloat(),
+                    vignetteSize = data.getFloat(),
+                    onlyThreeD = data.getInt() != 0,
+                    haze = data.getFloat(),
+                    hazeColor = data.getInt(),
+                    hazeStart = data.getFloat(),
+                    hazeFalloff = data.getFloat(),
+                    lights = data.getInt() != 0,
+                    lightThreshold = data.getFloat(),
+                    lightStrength = data.getFloat(),
+                )
+                _emulatorEvents.tryEmit(EmulatorEvent.LuaBloom(scriptId, bloom))
+            }
+            EmulatorEventType.EventLuaDepthOfField -> {
+                val scriptId = data.getInt()
+                val depthOfField = DepthOfField(
+                    strength = data.getFloat(),
+                    radius = data.getFloat(),
+                    focusX = data.getFloat(),
+                    focusY = data.getFloat(),
+                    focusDepth = data.getFloat(),
+                    range = data.getFloat(),
+                    falloff = data.getFloat(),
+                )
+                _emulatorEvents.tryEmit(EmulatorEvent.LuaDepthOfField(scriptId, depthOfField))
+            }
+            EmulatorEventType.EventLuaShade -> {
+                val scriptId = data.getInt()
+                val shade = Shade(
+                    strength = data.getFloat(),
+                    radius = data.getFloat(),
+                    range = data.getFloat(),
+                    color = data.getInt(),
+                )
+                _emulatorEvents.tryEmit(EmulatorEvent.LuaShade(scriptId, shade))
+            }
+            EmulatorEventType.EventLuaSun -> {
+                val scriptId = data.getInt()
+                val sun = Sun(
+                    strength = data.getFloat(),
+                    directionX = data.getFloat(),
+                    directionY = data.getFloat(),
+                    directionZ = data.getFloat(),
+                    upX = data.getFloat(),
+                    upY = data.getFloat(),
+                    upZ = data.getFloat(),
+                    length = data.getFloat(),
+                    steps = data.getInt(),
+                    bias = data.getFloat(),
+                    softness = data.getFloat(),
+                    color = data.getInt(),
+                    near = data.getFloat(),
+                )
+                _emulatorEvents.tryEmit(EmulatorEvent.LuaSun(scriptId, sun))
+            }
         }
     }
 
@@ -194,17 +265,25 @@ class AndroidEmulatorManager(
             val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
 
             val configuration = getRomEmulatorConfiguration(rom)
+            applyDebugSwitches()
             DebugLog.logConfiguration("rom launch", rom, configuration, cheats.size, settingsRepository)
             setupEmulator(configuration)
 
+            endSramSession()
             val sram = try {
                 sramProvider.getSramForRom(rom)
             } catch (exception: RomFolderUnreadableException) {
-                Log.w(DebugLog.TAG, "Not starting the game", exception)
+                DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
                 return@withContext RomLaunchResult.LaunchFailedRomFolderUnreadable
             } catch (exception: SramLoadException) {
                 return@withContext RomLaunchResult.LaunchFailedSramProblem(exception)
             }
+
+            // Set before the game reads its .sav, so a restore from the ROM details screen waits for it or is refused
+            currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
+
+            // Before the core reads the .sav, so nothing is writing it: the last game's SaveManager already flushed.
+            backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
 
             val gbaSlotRomConfig = rom.config.gbaSlotConfig
             val gbaSlotType = when (gbaSlotRomConfig) {
@@ -218,7 +297,7 @@ class AndroidEmulatorManager(
 
             val loadResult = MelonEmulator.loadRom(
                 romUri = romUri,
-                sramUri = sram,
+                sramUri = sram.sramUri,
                 gbaSlotType = gbaSlotType,
                 gbaRomUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.romPath,
                 gbaSramUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.savePath
@@ -227,6 +306,7 @@ class AndroidEmulatorManager(
             if (loadResult.isTerminal || !isActive) {
                 cameraManager.stopCurrentCameraSource()
                 MelonEmulator.stopEmulation()
+                endSramSession()
                 RomLaunchResult.LaunchFailed(loadResult)
             } else {
                 messageQueue.start()
@@ -242,8 +322,10 @@ class AndroidEmulatorManager(
     }
 
     override suspend fun loadFirmware(consoleType: ConsoleType): FirmwareLaunchResult {
+        endSramSession()
         return withContext(Dispatchers.IO) {
             val configuration = getFirmwareEmulatorConfiguration(consoleType)
+            applyDebugSwitches()
             DebugLog.logConfiguration("firmware launch", null, configuration, null, settingsRepository)
             setupEmulator(configuration)
             val result = MelonEmulator.bootFirmware()
@@ -400,14 +482,35 @@ class AndroidEmulatorManager(
     }
 
     override suspend fun loadState(saveStateFileUri: Uri): Boolean = withContext(Dispatchers.IO) {
-        MelonEmulator.loadState(saveStateFileUri).also {
+        val success = MelonEmulator.loadState(saveStateFileUri).also {
             DebugLog.event { "Save state loaded from ${getSaveStateName(saveStateFileUri)} (success=$it)" }
+        }
+        // After the load, so the save writer is idle and the backup can't catch a write halfway; callers resume after.
+        backUpSram("after a state load") { settingsRepository.isSaveBackupOnStateLoadEnabled() }
+        success
+    }
+
+    /** Backs up the .sav to its save-backups folder; a failed backup is only logged. */
+    private fun backUpSram(moment: String, isEnabled: () -> Boolean) {
+        try {
+            val session = currentSram ?: return
+            if (!isEnabled()) {
+                return
+            }
+            if (saveBackupManager.backUpSave(session.location) == SaveBackupManager.BackupResult.Failed) {
+                DebugLog.warn(DebugLog.TAG, "Could not back up the save $moment")
+            }
+        } catch (e: Exception) {
+            DebugLog.warn(DebugLog.TAG, "Could not back up the save $moment", e)
         }
     }
 
-    /**
-     * The save state's file name, without the folder it's in.
-     */
+    private fun endSramSession() {
+        currentSram?.let { saveBackupManager.markGameStopped(it.runningGame) }
+        currentSram = null
+    }
+
+    /** The save state's file name, without the folder it's in. */
     private fun getSaveStateName(saveStateFileUri: Uri): String {
         return saveStateFileUri.lastPathSegment?.substringAfterLast('/') ?: "?"
     }
@@ -419,7 +522,8 @@ class AndroidEmulatorManager(
     override fun stopEmulator() {
         DebugLog.event { "Stop" }
         MelonEmulator.stopEmulation()
-        // Written before this returns, so the ROM details screen shown next sees the newest data and a Clear there can't be undone by a late write
+        endSramSession()
+        // Written before this returns, so the ROM details screen sees the newest data and a Clear can't be undone by a late write.
         saveLuaData()
         clearLuaScripts()
         cameraManager.stopCurrentCameraSource()
@@ -427,6 +531,7 @@ class AndroidEmulatorManager(
     }
 
     override fun cleanEmulator() {
+        // The running mark stays: this path doesn't stop the native emulator, so stopEmulator() and the next loadRom() clear it
         cameraManager.dispose()
         messageQueue.cleanup()
     }
@@ -435,12 +540,13 @@ class AndroidEmulatorManager(
         return achievementsSharedFlow.asSharedFlow()
     }
 
-    private fun setupEmulator(emulatorConfiguration: EmulatorConfiguration) {
-        // Debug builds only: the Debug switches setting, applied when the game's core reads its debug.melonade.* switches
+    // Debug builds only: apply the Debug switches setting before the launch's configuration dump, so logaserror covers it.
+    private fun applyDebugSwitches() {
         if (BuildConfig.DEBUG) {
             val debugSwitches = DebugSwitches.parse(settingsRepository.getDebugSwitches())
             MelonEmulator.setDebugSwitches(debugSwitches.toNativeString())
             DebugSwitches.setCurrent(debugSwitches)
+            DebugLog.readLogAsError()
             if (debugSwitches.switches.isNotEmpty() || debugSwitches.errors.isNotEmpty()) {
                 DebugLog.event {
                     "Debug switches setting: ${debugSwitches.describe().ifEmpty { "none" }}" +
@@ -448,6 +554,9 @@ class AndroidEmulatorManager(
                 }
             }
         }
+    }
+
+    private fun setupEmulator(emulatorConfiguration: EmulatorConfiguration) {
         MelonEmulator.setupEmulator(
             emulatorConfiguration = emulatorConfiguration,
             dsiCameraSource = cameraManager,
@@ -455,10 +564,7 @@ class AndroidEmulatorManager(
         )
     }
 
-    /**
-     * Reads the enabled scripts from the game's linked folder (see [LuaScriptStorage]) and gives them to the emulator, reporting unreadable ones
-     * as stopped.
-     */
+    /** Reads the enabled scripts from the game's linked folder and gives them to the emulator; unreadable ones show as stopped. */
     private fun setupLuaScripts(luaScripts: List<RomLuaScript>, luaScriptFolder: Uri?, areStateLoadsAllowed: Boolean, getDataGameKey: () -> String?) {
         val enabledScripts = luaScripts.filter { it.enabled }
         if (enabledScripts.isEmpty()) {
@@ -492,11 +598,12 @@ class AndroidEmulatorManager(
         if (loadedScripts.isNotEmpty()) {
             // Anything left from the last session is written first, so the data read below is the newest
             saveLuaData()
-            // Null if the ROM's header couldn't be read, in which case the scripts' data lives for the session only rather than under a guessed key
+            // Null if the ROM's header couldn't be read, so the scripts' data lives for the session only rather than under a guessed key.
             val dataGameKey = getDataGameKey()
             luaScriptDataStore.setSessionGameKey(dataGameKey)
-            // Modules and images come from the whole folder tree; without them require() or image.load() say what's missing
-            val folderContent = luaScriptFolder?.let { luaScriptStorage.readFolderContent(it) }
+            // Modules and images come from the whole folder tree; every script the game has is left out of the modules.
+            val scriptPaths = luaScripts.map { it.fileName }.toSet()
+            val folderContent = luaScriptFolder?.let { luaScriptStorage.readFolderContent(it, scriptPaths) }
             DebugLog.event {
                 val modules = folderContent?.modules.orEmpty()
                 val images = folderContent?.images.orEmpty()
@@ -528,9 +635,7 @@ class AndroidEmulatorManager(
         return options.map { it.toNativeValue(values[it.key] ?: it.resolve(null)) }.toTypedArray()
     }
 
-    /**
-     * Writes the storage snapshots native has waiting, on an IO thread or before a launch reads the saved data.
-     */
+    /** Writes the storage snapshots native has waiting, on an IO thread or before a launch reads saved data. */
     private fun saveLuaData() {
         synchronized(luaDataLock) {
             val snapshots = try {
@@ -615,10 +720,7 @@ class AndroidEmulatorManager(
         }
     }
 
-    /**
-     * The session's Lua scripts: first the ones sent at launch (their position is the ID native uses), then the ones that couldn't be read,
-     * which native never sees
-     */
+    /** The session's Lua scripts: the ones sent at launch (their position is the native ID), then the unreadable ones. */
     private data class LuaScriptsState(
         val names: List<String>,
         // How many of names were sent to native
@@ -656,9 +758,7 @@ class AndroidEmulatorManager(
         }
     }
 
-    /**
-     * The values of the different stop reasons, as defined in the emulator's core (in `melonDS::Platform::StopReason`)
-     */
+    /** The stop reason values, as in the core's `melonDS::Platform::StopReason`. */
     companion object InternalStopReason {
         private const val GBAModeNotSupported = 2
         private const val BadExceptionRegion = 3

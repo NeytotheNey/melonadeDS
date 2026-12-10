@@ -1,5 +1,6 @@
 #include <assert.h>
-#include <codecvt>
+#include <cstring>
+#include <string>
 #include <optional>
 #include "Args.h"
 #include "Configuration.h"
@@ -99,12 +100,11 @@ void customizeFirmware(const EmulatorConfiguration& configuration, Firmware& fir
         auto &currentData = firmware.GetEffectiveUserData();
 
         // setting up username
-        std::u16string username = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(firmwareConfig.username);
-        if (!username.empty())
+        if (firmwareConfig.usernameLength > 0)
         { // If the frontend defines a username, take it. If not, leave the existing one.
-            size_t usernameLength = std::min((int) username.length(), 10);
+            size_t usernameLength = std::min(firmwareConfig.usernameLength, FIRMWARE_NICKNAME_LENGTH);
             currentData.NameLength = usernameLength;
-            memcpy(currentData.Nickname, username.data(), usernameLength * sizeof(char16_t));
+            memcpy(currentData.Nickname, firmwareConfig.username, usernameLength * sizeof(char16_t));
         }
 
         auto language = static_cast<Firmware::Language>(firmwareConfig.language);
@@ -134,12 +134,11 @@ void customizeFirmware(const EmulatorConfiguration& configuration, Firmware& fir
         }
 
         // setup message
-        std::u16string message = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(firmwareConfig.message);
-        if (!message.empty())
+        if (firmwareConfig.messageLength > 0)
         {
-            size_t messageLength = std::min((int) message.length(), 26);
+            size_t messageLength = std::min(firmwareConfig.messageLength, FIRMWARE_MESSAGE_LENGTH);
             currentData.MessageLength = messageLength;
-            memcpy(currentData.Message, message.data(), messageLength * sizeof(char16_t));
+            memcpy(currentData.Message, firmwareConfig.message, messageLength * sizeof(char16_t));
         }
     }
 
@@ -373,14 +372,10 @@ std::optional<DSi_NAND::NANDImage> loadNAND(const EmulatorConfiguration& configu
         {
             auto firmcfg = configuration.firmwareConfiguration;
 
-            // we store relevant strings as UTF-8, so we need to convert them to UTF-16
-            //auto converter = wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{};
-
             // setting up username
-            auto username = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(firmcfg.username);
-            size_t usernameLength = std::min((int) username.length(), 10);
+            size_t usernameLength = std::min(firmcfg.usernameLength, FIRMWARE_NICKNAME_LENGTH);
             memset(&settings.Nickname, 0, sizeof(settings.Nickname));
-            memcpy(&settings.Nickname, username.data(), usernameLength * sizeof(char16_t));
+            memcpy(&settings.Nickname, firmcfg.username, usernameLength * sizeof(char16_t));
 
             // setting language
             settings.Language = static_cast<Firmware::Language>(firmcfg.language);
@@ -393,10 +388,9 @@ std::optional<DSi_NAND::NANDImage> loadNAND(const EmulatorConfiguration& configu
             settings.BirthdayDay = firmcfg.birthdayDay;
 
             // setup message
-            auto message = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(firmcfg.message);;
-            size_t messageLength = std::min((int) message.length(), 26);
+            size_t messageLength = std::min(firmcfg.messageLength, FIRMWARE_MESSAGE_LENGTH);
             memset(&settings.Message, 0, sizeof(settings.Message));
-            memcpy(&settings.Message, message.data(), messageLength * sizeof(char16_t));
+            memcpy(&settings.Message, firmcfg.message, messageLength * sizeof(char16_t));
 
             // TODO: make other items configurable?
         }

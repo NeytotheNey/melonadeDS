@@ -10,19 +10,13 @@ class TouchVibrator(private val delegate: VibratorDelegate, private val settings
 
     fun supportsVibration() = delegate.supportsVibration()
 
-    /**
-     * Vibrates the device to provide touch feedback with the strength provided by the [SettingsRepository].
-     */
+    /** Vibrates for touch feedback with the strength from the [SettingsRepository]. */
     fun performTouchHapticFeedback() {
         val vibrationStrength = settingsRepository.getTouchHapticFeedbackStrength()
         performTouchHapticFeedback(vibrationStrength)
     }
 
-    /**
-     * Vibrates the device to provide touch feedback.
-     *
-     * @param vibrationStrength The strength of the vibration (between 1 and 255)
-     */
+    /** Vibrates for touch feedback; [vibrationStrength] is 1 to 255. */
     fun performTouchHapticFeedback(vibrationStrength: Int) {
         val duration = if (delegate.supportsVibrationAmplitude()) {
             VIBRATION_DURATION

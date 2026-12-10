@@ -3,10 +3,13 @@ package me.magnum.melonds.ui.emulator.render
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Message
-import android.util.Log
 import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.domain.model.render.FrameGuard
+import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_BOTTOM
+import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_TOP
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DisplayPerformanceCapture
 import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.ui.emulator.EmulatorSurfaceView
@@ -47,9 +50,7 @@ class FrameRenderCoordinator {
         }
     }
 
-    /**
-     * @param releaseRenderer Whether to also free the GL objects of the surface's renderer, for surfaces that won't be added again
-     */
+    /** [releaseRenderer]: Also free the surface renderer's GL objects, for surfaces that won't be added again. */
     fun removeSurface(surface: EmulatorSurfaceView, releaseRenderer: Boolean = false) {
         synchronized(surfacesLock) {
             val wasManaged = managedSurfaces.remove(surface)
@@ -66,28 +67,19 @@ class FrameRenderCoordinator {
         }
     }
 
-    /**
-     * Called from the Choreographer callback (main thread) on every vsync.
-     *
-     * @param vsyncTimeNanos The vsync's timestamp (Choreographer's frame time, CLOCK_MONOTONIC)
-     * @param vsyncPeriodNanos The vsync period, or 0 if unknown
-     */
+    /** Called from the Choreographer callback (main thread) on every vsync with its timestamp and period (0 if unknown). */
     fun renderFrame(frameDeadlineNanos: Long?, vsyncTimeNanos: Long, vsyncPeriodNanos: Long) {
         MelonEmulator.onDisplayVsync(vsyncTimeNanos)
         frameRenderThread.requestFrameRender(frameDeadlineNanos, vsyncTimeNanos, vsyncPeriodNanos)
     }
 
-    /**
-     * Asks the system to run the emulator surfaces at a refresh rate compatible with 60 FPS while frame pacing is enabled; main thread only.
-     */
+    /** Asks the system for a 60 FPS-compatible refresh rate while frame pacing is on; main thread only. */
     fun setFramePacingEnabled(enabled: Boolean) {
         framePacingEnabled = enabled
         updateSurfaceFrameRateVote()
     }
 
-    /**
-     * Drops the 60 FPS frame rate vote while fast-forward is active, since it isn't paced; main thread only.
-     */
+    /** Drops the 60 FPS rate vote while fast-forward is active, since it is not paced; main thread only. */
     fun setFastForwardActive(active: Boolean) {
         fastForwardActive = active
         updateSurfaceFrameRateVote()
@@ -118,7 +110,7 @@ class FrameRenderCoordinator {
         @Volatile private var running = true
         private val renderStatistics = RenderStatistics()
 
-        // Latest frame render request, written by the main thread and taken by this one on MSG_RENDER_FRAME so no Bundle is allocated per vsync
+        // Latest frame render request, written by the main thread and taken here on MSG_RENDER_FRAME so no Bundle is allocated per vsync
         private val renderRequestLock = Any()
         private var hasPendingRenderRequest = false
         private var pendingFrameDeadlineNanos = 0L
@@ -126,14 +118,13 @@ class FrameRenderCoordinator {
         private var pendingVsyncPeriodNanos = 0L
         // Vsync period of the request being rendered, for the display samples
         private var renderingVsyncPeriodNanos = 0L
-        // The output cap (GPU::OutputCap, on by default): the need last passed to MelonEmulator.setOutputScaleNeed(), -1 so the first frame
-        // passes its own over whatever an earlier session left there
+        // Last need passed to setOutputScaleNeed(); -1 so the first frame passes its own
         private var lastOutputScaleNeed = -1
-        // The output cap: whether any surface debanded last frame, as last passed to MelonEmulator.setOutputDeband(); null so the first frame
-        // passes its own
+        // Whether any surface debanded last frame, as last passed to setOutputDeband(); null so the first frame passes its own
         private var lastOutputDeband: Boolean? = null
-        // The output cap: each managed surface's need this frame and the ones last logged, in managedSurfaces' order, so a change in
-        // any of them (a second surface showing up, say) logs a line without allocating every frame
+        // Bitmask of shown DS screens last passed to MelonEmulator.setShownScreens(); -1 so the first frame sends its own
+        private var lastShownScreens = -1
+        // Each managed surface's output scale need now and as last logged, so a change logs a line without allocating every frame
         private var surfaceOutputScaleNeeds = IntArray(4)
         private var loggedSurfaceOutputScaleNeeds = IntArray(0)
 
@@ -145,12 +136,20 @@ class FrameRenderCoordinator {
                 frameTextureHeight: Int,
                 topScreenWidth: Int,
                 topScreenMargin: Int,
+                topScreenGuardLeft: Int,
+                topScreenGuardRight: Int,
+                topScreenGuardTop: Int,
+                topScreenGuardBottom: Int,
                 overlayTextureId: Int,
                 overlayScreens: Int,
                 halvesAt1x: Int,
+                drawnHalves: Int,
                 scaleAt1x: Int,
                 halfScaleAt1x: Int,
                 topWingLines: Int,
+                depthTextureId: Int,
+                isDepthCameraValid: Boolean,
+                depthFocus: Float,
                 frameSequence: Long,
             ): Boolean {
                 val renderStart = System.nanoTime()
@@ -162,47 +161,77 @@ class FrameRenderCoordinator {
                     this.textureHeight = frameTextureHeight
                     this.topScreenWidth = topScreenWidth
                     this.topScreenMargin = topScreenMargin
+                    // A new one only when it changed, as this runs every frame
+                    val guard = this.topScreenGuard
+                    if (guard.left != topScreenGuardLeft || guard.right != topScreenGuardRight || guard.top != topScreenGuardTop ||
+                        guard.bottom != topScreenGuardBottom) {
+                        this.topScreenGuard = FrameGuard(topScreenGuardLeft, topScreenGuardRight, topScreenGuardTop, topScreenGuardBottom)
+                    }
                     this.overlayTextureId = overlayTextureId
                     this.overlayScreens = overlayScreens
                     this.halvesAt1x = halvesAt1x
+                    this.drawnHalves = drawnHalves
                     this.scaleAt1x = scaleAt1x
                     this.halfScaleAt1x = halfScaleAt1x
+                    this.depthTextureId = depthTextureId
+                    // depthCamera itself was just filled by presentFrame()
+                    this.isDepthCameraValid = isDepthCameraValid
+                    this.depthFocus = depthFocus
                     this.frameSequence = frameSequence
                     // Moved once per presented frame, here, so every surface shows the same window
-                    this.wideWindow = if (isValidFrame) wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines) else null
+                    this.wideWindow = if (isValidFrame) {
+                        wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, this.topScreenGuard)
+                    } else {
+                        null
+                    }
                 }
 
-                // debug.melonade.comp1x: the emulator only draws screens at 1x while every surface can show them. The output cap (on by
-                // default): the frame's scale is capped by the biggest any surface shows a screen at
+                // The emulator draws screens at 1x only while every surface can show them; the output cap uses the biggest scale shown
                 var canDrawHalvesAt1x = true
                 var outputScaleNeed = 0
                 var outputDeband = false
+                var shownScreens = 0
                 if (surfaceOutputScaleNeeds.size < managedSurfaces.size) {
                     surfaceOutputScaleNeeds = IntArray(managedSurfaces.size)
                 }
+                var skippedSurfaces = 0
                 managedSurfaces.forEachIndexed { index, surface ->
-                    surface.doFrame(glContext, presentFrameWrapper)
+                    if (surface.doFrame(glContext, presentFrameWrapper)) {
+                        skippedSurfaces++
+                    }
                     canDrawHalvesAt1x = canDrawHalvesAt1x && surface.canDrawHalvesAt1x()
                     val surfaceNeed = surface.outputScaleNeed()
                     surfaceOutputScaleNeeds[index] = surfaceNeed
                     outputScaleNeed = maxOf(outputScaleNeed, surfaceNeed)
                     outputDeband = outputDeband || surface.debandsOutput()
+                    shownScreens = shownScreens or surface.shownScreens()
                 }
                 logSurfaceOutputScaleNeeds(managedSurfaces.size, outputScaleNeed)
                 if (outputScaleNeed != lastOutputScaleNeed) {
                     lastOutputScaleNeed = outputScaleNeed
                     MelonEmulator.setOutputScaleNeed(outputScaleNeed)
                 }
-                // Deband lets the cap take a scale that doesn't divide the internal one (GPU::OutputCapDeband); every surface shows the same
-                // frame, so any one debanding counts
+                // Every surface shows the same frame, so any one debanding lets the cap take a non-dividing scale
                 if (outputDeband != lastOutputDeband) {
-                    Log.i(LogTags.DEBUG, "OUTCAP: frontend sends deband $outputDeband (was $lastOutputDeband)")
+                    DebugLog.info(LogTags.DEBUG, "OUTCAP: frontend sends deband $outputDeband (was $lastOutputDeband)")
                     lastOutputDeband = outputDeband
                     MelonEmulator.setOutputDeband(outputDeband)
                 }
+                if (isValidFrame) {
+                    val reportedShownScreens = if (shownScreens != 0) shownScreens else (OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM)
+                    if (reportedShownScreens != lastShownScreens) {
+                        lastShownScreens = reportedShownScreens
+                        MelonEmulator.setShownScreens(reportedShownScreens)
+                    }
+                } else {
+                    lastShownScreens = -1
+                }
 
                 val renderDuration = System.nanoTime() - renderStart
-                renderStatistics.trackRenderEvent(renderDuration)
+                // A render where every surface skipped its repeat stays out of the mean that sets the presentFrame() wait
+                if (skippedSurfaces == 0 || skippedSurfaces < managedSurfaces.size) {
+                    renderStatistics.trackRenderEvent(renderDuration)
+                }
 
                 if (DisplayPerformanceCapture.isEnabled) {
                     val stateFlags = MelonEmulator.getPerformanceEmulationStateFlags()
@@ -222,9 +251,7 @@ class FrameRenderCoordinator {
             }
         }
 
-        /**
-         * The output cap: logs the [count] surfaces' needs and the [sent] one, their max, when any of them changed since the last line.
-         */
+        /** Logs the [count] surfaces' needs and the [sent] max when any changed since the last line. */
         private fun logSurfaceOutputScaleNeeds(count: Int, sent: Int) {
             val logged = loggedSurfaceOutputScaleNeeds
             var changed = logged.size != count
@@ -238,7 +265,7 @@ class FrameRenderCoordinator {
             }
 
             loggedSurfaceOutputScaleNeeds = surfaceOutputScaleNeeds.copyOf(count)
-            Log.i(LogTags.DEBUG, "OUTCAP: frontend sends need $sent, max over $count surfaces: ${loggedSurfaceOutputScaleNeeds.joinToString()}")
+            DebugLog.info(LogTags.DEBUG, "OUTCAP: frontend sends need $sent, max over $count surfaces: ${loggedSurfaceOutputScaleNeeds.joinToString()}")
         }
 
         override fun onLooperPrepared() {
@@ -297,13 +324,12 @@ class FrameRenderCoordinator {
 
             synchronized(surfacesLock) {
                 val deadline = if (frameDeadlineNanos > 0) {
-                    // Use 2 times the average render duration to be safe. A large margin is required because only the CPU time is being measured and the GPU is performing
-                    // additional work, which is not being measured. As a future improvement, GPU time can be taken into account as well to obtain a more accurate deadline
+                    // Use 2x the average render time: only CPU time is measured, so the GPU work needs a large margin
                     frameDeadlineNanos - (renderStatistics.getMeanRenderDurationNs() * 2f).toLong()
                 } else {
                     0L
                 }
-                MelonEmulator.presentFrame(deadline, vsyncTimeNanos, frameRenderCallback)
+                MelonEmulator.presentFrame(deadline, vsyncTimeNanos, presentFrameWrapper.depthCamera, frameRenderCallback)
             }
         }
 

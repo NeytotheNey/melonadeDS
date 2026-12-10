@@ -5,10 +5,7 @@ import me.magnum.melonds.common.Permission
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 
-/**
- * Deals with cases where users would have selected a ROM search directory that was actually a compressed file, which would not allow write operations. If such a directory is
- * detected in this migration, that directory will be removed so that the user can search a new one.
- */
+/** Removes a ROM search directory that was a compressed file, so the user can pick a new one. */
 class Migration20to21(
     private val settingsRepository: SettingsRepository,
     private val romsRepository: RomsRepository,

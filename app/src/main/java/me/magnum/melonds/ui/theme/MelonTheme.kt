@@ -42,9 +42,7 @@ fun MelonTheme(
     }
 }
 
-/**
- * Whether dynamic colors were applied to this context's theme at activity creation (see MelonDSApplication), so Compose and Views match.
- */
+/** Whether dynamic colors were applied to this context's theme at activity creation, so Compose and Views match. */
 private fun Context.isDynamicColorsApplied(): Boolean {
     val typedValue = TypedValue()
     return theme.resolveAttribute(R.attr.melonDynamicColorsApplied, typedValue, true) && typedValue.data != 0

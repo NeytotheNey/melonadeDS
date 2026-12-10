@@ -58,13 +58,7 @@ class NdsRomCache(private val context: Context, private val settingsRepository: 
         }
     }
 
-    /**
-     * Caches the file of the provided ROM. The caller is responsible for copying the contents of the file into the [FileOutputStream] provided by the [romExtractor].
-     *
-     * @param rom The ROM whose file will be cached
-     * @param romExtractor The handler that caller should use to provided the contents of the ROM's file. The callback should return true if the operation was successful
-     * or false if a problem occurred or the operation was interrupted. If false is returned, the cached file is deleted
-     */
+    /** Caches the ROM's file; [romExtractor] copies the contents and returns false on failure, which deletes the cached file. */
     fun cacheRom(rom: Rom, romExtractor: RomExtractor) {
         val romCacheDir = context.externalCacheDir?.let { File(it, ROMS_CACHE_DIR) }
         if (romCacheDir == null || !(romCacheDir.isDirectory || romCacheDir.mkdirs())) {
@@ -127,15 +121,10 @@ class NdsRomCache(private val context: Context, private val settingsRepository: 
     }
 
     interface RomExtractor {
-        /**
-         * Returns the uncompressed size of the ROM file to be extracted.
-         */
+        /** Returns the uncompressed size of the ROM file to be extracted. */
         fun getExtractedRomFileSize(): SizeUnit
 
-        /**
-         * Requests the ROM to be extracted into the given [FileOutputStream]. This function should return true if the operation was successful or false if a problem occurred
-         * or the operation was interrupted. If false is returned, the cached file is deleted.
-         */
+        /** Extracts the ROM into [FileOutputStream]; returns false on failure or interruption, which deletes the cached file. */
         fun saveRomFile(fileStream: FileOutputStream): Boolean
     }
 }

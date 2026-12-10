@@ -1,6 +1,8 @@
 #ifndef CONFIGURATION_H
 #define CONFIGURATION_H
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include "renderer/Renderer.h"
@@ -32,6 +34,8 @@ struct ComputeRenderSettings : public RenderSettings
     bool highResCoordinates;
     // Dithers polygon color gradients to 6 bits instead of dropping the low bits (ComputeRenderer::SetColorDither)
     bool colorDithering;
+    // The SporkGL setting, a mode of the compute renderer (GPU::SporkGL 1), which keeps the renderer when only this changes
+    bool sporkGL;
 };
 
 // Must match AudioLatency.latencyValue in AudioLatency.kt
@@ -63,14 +67,30 @@ struct SdCardSettings
     char* folderPath;
 };
 
+// The DS firmware's nickname and message limits, in UTF-16 code units
+constexpr size_t FIRMWARE_NICKNAME_LENGTH = 10;
+constexpr size_t FIRMWARE_MESSAGE_LENGTH = 26;
+
+// Drops a trailing high surrogate so the cut never splits a surrogate pair.
+inline size_t firmwareTextCutLength(const char16_t* text, size_t length, size_t maxLength) noexcept
+{
+    size_t cut = std::min(length, maxLength);
+    if (cut > 0 && text[cut - 1] >= 0xD800 && text[cut - 1] <= 0xDBFF)
+        cut--;
+    return cut;
+}
+
 typedef struct
 {
-    char username[11];
+    // UTF-16, not 0-terminated; an empty one keeps the firmware's own
+    char16_t username[FIRMWARE_NICKNAME_LENGTH];
+    size_t usernameLength;
     int language;
     int birthdayMonth;
     int birthdayDay;
     int favouriteColour;
-    char message[27];
+    char16_t message[FIRMWARE_MESSAGE_LENGTH];
+    size_t messageLength;
     bool randomizeMacAddress;
     char macAddress[18];
 } FirmwareConfiguration;
@@ -89,9 +109,11 @@ typedef struct
     // The app's cache dir, for files Android may delete (the compute program cache)
     std::string cacheDir;
     float fastForwardSpeedMultiplier;
+    // Adaptive 3D setting: 0 off, 1 auto, 2 or 3 a forced divisor; debug.melonade.adaptive3d overrides it.
+    int adaptive3D;
     bool framePacingVsync;
     bool framePacingBuffer;
-    // OpenGL and compute only: in-between 3D scenes in games that run at 30 FPS (GPU3D_HalfCamera.h), applied in MelonInstance::updateRenderer()
+    // OpenGL and compute only: in-between 3D scenes in games that run at 30 FPS.
     bool framePacingSmooth30Fps;
     bool showBootScreen;
     bool useJit;
@@ -109,17 +131,19 @@ typedef struct
     bool hiresCapture;
     // OpenGL and compute, at internal resolution 2x and up: the compositor smooths 2D edges (GPU::Filter2D)
     bool filter2d;
-    // OpenGL and compute, at internal resolution 2x to 6x: rotated and scaled 2D layers drawn at that resolution, the GPU 2D shadow in mode 1
-    // (GPU::SetShadow2D, GPU_Shadow2D.h), applied in MelonInstance::updateRenderer()
+    // OpenGL and compute at 2x to 6x: sharper rotated 2D layers via the GPU 2D shadow in mode 1.
     bool sharperRotated2d;
-    // OpenGL and compute: draw the games' edge marking (GPU::GLEdgeMark 1, or 0 when off). Software always draws it
+    // Every renderer: full-precision Z-buffered 3D depth, latched at the next polygon RAM swap.
+    bool preciseDepth;
+    // OpenGL and compute: draw the games' edge marking; software always draws it.
     bool edgeMarking;
+    // OpenGL only: the "Fix floor seams" setting, 0 on other renderers.
+    bool glSeams;
     // Puts the Lua scripts' drawings into savestate and rewind pictures
     bool luaDrawingsInScreenshots;
-    // WideMelon: width of the top screen's 3D view (even, 256..768; anything else, 0 when it's off, means 256), on the OpenGL and compute renderers
-    // only
+    // WideMelon top screen 3D width (even, 256..768, else 256), OpenGL and compute only.
     int wideViewWidth;
-    // WideMelon camera, stage 2: 3D rows rendered above and below the top screen's 192 (0..128, 0 when the camera is off), with wideViewWidth
+    // WideMelon camera: 3D rows rendered above and below the top screen's 192 (0..128, 0 when the camera is off).
     int wideViewMargin;
     SdCardSettings dsiSdCardSettings;
     SdCardSettings dldiSdCardSettings;

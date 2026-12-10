@@ -79,6 +79,8 @@ import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.layout.UILayoutVariant
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.ui.Orientation
+import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
+import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.text.CaptionText
 import me.magnum.melonds.ui.common.component.dialog.TextInputDialog
@@ -89,13 +91,10 @@ import me.magnum.melonds.ui.layouts.viewmodel.BaseLayoutsViewModel
 import me.magnum.melonds.ui.theme.MelonTheme
 import java.util.UUID
 
-/**
- * @param noLayoutName What the entry without a layout (null ID) is called instead of its own name, or null to keep it
- * @param newLayoutWideAspect If set, new layouts start as wide layouts at this ratio
- */
 @Composable
 fun LayoutsScreen(
     viewModel: BaseLayoutsViewModel,
+    deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper,
     onNavigateBack: () -> Unit,
     noLayoutName: String? = null,
     newLayoutWideAspect: WidescreenAspect? = null,
@@ -115,11 +114,13 @@ fun LayoutsScreen(
         onCreateLayout = {
             val intent = Intent(context, LayoutEditorActivity::class.java)
             newLayoutWideAspect?.let { intent.putExtra(LayoutEditorActivity.KEY_NEW_LAYOUT_WIDE_ASPECT, it.key) }
+            defaultDisplayLaunchOptions(context, deviceLayoutDisplayMapper)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
             layoutEditorLauncher.launch(intent)
         },
         onEditLayout = { layoutId ->
             val intent = Intent(context, LayoutEditorActivity::class.java)
             intent.putExtra(LayoutEditorActivity.KEY_LAYOUT_ID, layoutId.toString())
+            defaultDisplayLaunchOptions(context, deviceLayoutDisplayMapper)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
             layoutEditorLauncher.launch(intent)
         },
         onCopyLayout = { layout ->
@@ -345,8 +346,7 @@ private fun LayoutItem(
                 }
             }
         } else {
-            // Placeholder box to ensure the UI has the same height for all items, even if they don't display the options dropdown. This height is equal to the minimum
-            // interactive component size as defined by the minimumInteractiveComponentSize() modifier
+            // Placeholder box so every item has the same height as ones with the dropdown (minimum interactive size)
             Box(Modifier.height(48.dp))
         }
     }

@@ -25,7 +25,7 @@ import me.magnum.melonds.impl.dpToPixels
 import kotlin.math.*
 
 private const val UNSELECTED_ALPHA = 0.5f
-// The handle touch areas take up at most this much of the view's smaller side, which leaves the middle of each side free for dragging the view
+// The handle touch areas take up at most this much of the view's smaller side, which leaves the middle of each side free for dragging
 private const val HANDLE_TOUCH_FRACTION = 0.25f
 // Small views only get the bottom-right handle, so it can take up more of them
 private const val SMALL_VIEW_HANDLE_TOUCH_FRACTION = 0.4f
@@ -53,15 +53,11 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         /** The y of this corner of [rect] */
         fun yOf(rect: Rect) = if (isTop) rect.y else rect.bottom
 
-        /**
-         * Returns the rect of the given size whose corner on this side is at ([x], [y]).
-         */
+        /** Returns the rect of the given size whose corner on this side is at ([x], [y]). */
         fun place(x: Int, y: Int, width: Int, height: Int) = Rect(if (isLeft) x else x - width, if (isTop) y else y - height, width, height)
     }
 
-    /**
-     * How the selected screen's size is locked when it's resized.
-     */
+    /** How the selected screen's size is locked when resized. */
     enum class ScreenAspectRatio(val ratio: Float?) {
         RATIO_4_3(consoleAspectRatio),
         RATIO_16_9(16 / 9f),
@@ -70,17 +66,13 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         UNRESTRICTED(null)
     }
 
-    /**
-     * A resize handle being dragged, with the corner opposite to [corner] staying in place.
-     */
+    /** A resize handle being dragged; the corner opposite [corner] stays in place. */
     private class ResizeGesture(val corner: Anchor, val startRect: Rect, val downX: Float, val downY: Float, val modifiedBeforeDown: Boolean) {
         /** Whether the finger has moved past the touch slop, before which nothing is resized */
         var isDragging = false
     }
 
-    /**
-     * Baseline rect and spacing the spacing slider works from, retaken if the view was moved or resized since [lastRect].
-     */
+    /** Baseline rect and spacing the slider works from, retaken if the view moved or resized since [lastRect]. */
     private class SpacingBaseline(val view: LayoutComponentView, val rect: Rect, val spacing: Float, var lastRect: Rect)
 
     private var onViewSelectedListener: ((LayoutComponentView) -> Unit)? = null
@@ -99,19 +91,13 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     private var spacingBaseline: SpacingBaseline? = null
     private val updateAnchorRunnable = Runnable { updateSelectedViewAnchor() }
 
-    /**
-     * How the selected screen's size is locked; controls always keep their own ratio.
-     */
+    /** How the selected screen's size is locked; controls always keep their own ratio. */
     var selectedScreenAspect = ScreenAspectRatio.RATIO_4_3
 
-    /**
-     * The wide variant's ratio while its top screen is selected, otherwise null.
-     */
+    /** The wide variant's ratio while its top screen is selected, otherwise null. */
     var selectedScreenWideAspect: WidescreenAspect? = null
 
-    /**
-     * The width/height ratio kept when resizing the selected screen, or null to resize it freely.
-     */
+    /** The width/height ratio kept when resizing the selected screen, or null to resize freely. */
     val selectedScreenAspectRatio: Float?
         get() = if (selectedScreenAspect == ScreenAspectRatio.WIDE) selectedScreenWideAspect?.aspectRatio else selectedScreenAspect.ratio
 
@@ -144,9 +130,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         removeCallbacks(updateAnchorRunnable)
     }
 
-    /**
-     * Sets the device's folds in window coordinates, whose edges are drawn and snapped to while snapping is on.
-     */
+    /** Sets the device's folds in window coordinates, drawn and snapped to while snapping is on. */
     fun setScreenFolds(folds: List<ScreenFold>) {
         screenFolds = folds
         invalidate()
@@ -162,9 +146,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /**
-     * Selects [component] if the layout shown has it and returns whether it's selected.
-     */
+    /** Selects [component] if the layout has it and returns whether it is selected. */
     fun selectComponent(component: LayoutComponent): Boolean {
         val view = views[component] ?: return false
         if (selectedView === view) return true
@@ -176,9 +158,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         return true
     }
 
-    /**
-     * Selects [component] again once the layout is next shown, or cancels that when null.
-     */
+    /** Selects [component] again when the layout is next shown, or cancels that when null. */
     fun reselectAfterNextLayout(component: LayoutComponent?) {
         componentToReselect = component
     }
@@ -191,10 +171,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         super.destroyLayout()
     }
 
-    /**
-     * Selects [component] again if it was only deselected because the layout was shown again, not because something else was selected or it was
-     * deselected by hand since.
-     */
+    /** Reselects [component] if it was deselected only because the layout was reshown. */
     fun reselectIfDeselectedByLayout(component: LayoutComponent) {
         if (selectedView == null && componentDeselectedByLayout == component) {
             selectComponent(component)
@@ -328,23 +305,17 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         return true
     }
 
-    /**
-     * Whether a finger has moved far enough from where it went down to start a drag or a resize.
-     */
+    /** Whether a finger moved far enough from where it went down to start a drag or resize. */
     private fun isPastTouchSlop(offsetX: Float, offsetY: Float): Boolean {
         return hypot(offsetX, offsetY) >= touchSlop
     }
 
-    /**
-     * Small views only get the bottom-right handle, so that their middle can still be grabbed to move them.
-     */
+    /** Small views only get the bottom-right handle, so their middle can still be grabbed to move them. */
     private fun isSmallForHandles(viewWidth: Int, viewHeight: Int): Boolean {
         return min(viewWidth, viewHeight) * HANDLE_TOUCH_FRACTION < minHandleTouchSize
     }
 
-    /**
-     * Returns the corner whose handle is at the given position, if any.
-     */
+    /** Returns the corner whose handle is at the given position, if any. */
     private fun findHandleAt(view: LayoutComponentView, x: Float, y: Float): Anchor? {
         val rect = view.getRect()
         if (x < rect.x || x > rect.right || y < rect.y || y > rect.bottom) {
@@ -387,12 +358,10 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         applyRect(view, fixedCorner.place(fixedX, fixedY, newWidth, newHeight))
     }
 
-    /**
-     * Snaps the dragged corner of a resize to the nearest lines while the opposite corner stays at [fixedX], [fixedY].
-     */
+    /** Snaps the dragged corner of a resize to the nearest lines while the opposite corner stays at [fixedX], [fixedY]. */
     private fun snapResize(view: LayoutComponentView, corner: Anchor, fixedX: Int, fixedY: Int, desiredWidth: Float, desiredHeight: Float, ratio: Float?): Pair<Float, Float> {
         val (xAxis, yAxis) = getSnapAxes(view)
-        // The desired size can be negative when the finger goes past the fixed corner, so the side always comes from the corner being dragged
+        // The desired size can be negative when the finger passes the fixed corner, so the side always comes from the corner being dragged
         val edgeX = if (corner.isLeft) fixedX - desiredWidth else fixedX + desiredWidth
         val edgeY = if (corner.isTop) fixedY - desiredHeight else fixedY + desiredHeight
         // So the snapped size isn't bumped off its line again by constrainSize
@@ -409,10 +378,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /**
-     * Snaps an item that was moved, or resized to an explicit size: controls put their center on the grid, screens put their nearest edge on a
-     * line.
-     */
+    /** Snaps a moved or explicitly resized item: controls put their center on the grid, screens their nearest edge on a line. */
     private fun snapPosition(view: LayoutComponentView, rect: Rect, editorWidth: Int = width, editorHeight: Int = height): Rect {
         val (xAxis, yAxis) = getSnapAxes(view, editorWidth, editorHeight)
         return if (view.component.isScreen()) {
@@ -422,9 +388,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /**
-     * Returns the snap lines for the given item along the x and y axes, including the other screen's for a screen.
-     */
+    /** Returns the snap lines for an item on x and y, including the other screen's for a screen. */
     private fun getSnapAxes(view: LayoutComponentView, editorWidth: Int = width, editorHeight: Int = height): Pair<SnapAxis, SnapAxis> {
         val otherScreen = getOtherScreen(view.component)?.getRect()
         val xAxis = SnapAxis(editorWidth, snapGrid.cellSize, getFoldGaps(vertical = true), otherScreen?.let { SnapSpan(it.x, it.width) })
@@ -432,9 +396,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         return xAxis to yAxis
     }
 
-    /**
-     * Returns the view of the other screen when [component] is a screen, or null.
-     */
+    /** Returns the view of the other screen when [component] is a screen, or null. */
     private fun getOtherScreen(component: LayoutComponent): LayoutComponentView? {
         return when (component) {
             LayoutComponent.TOP_SCREEN -> views[LayoutComponent.BOTTOM_SCREEN]
@@ -443,9 +405,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /**
-     * Returns every fold that runs in the given direction as spans in editor coordinates (along x for vertical folds, y for horizontal).
-     */
+    /** Returns every fold in the given direction as spans in editor coordinates. */
     private fun getFoldGaps(vertical: Boolean): List<SnapSpan> {
         if (screenFolds.isEmpty()) return emptyList()
 
@@ -468,9 +428,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         return if (view.component.isScreen()) selectedScreenAspectRatio else view.aspectRatio
     }
 
-    /**
-     * Clamps a size to the minimum component size and the given maximum, deriving the height from the width under a locked aspect ratio.
-     */
+    /** Clamps a size to the minimum and the given maximum, deriving height from width under a locked ratio. */
     private fun constrainSize(view: LayoutComponentView, desiredWidth: Float, desiredHeight: Float, maxWidth: Int, maxHeight: Int): Size {
         return constrainSize(getLockedAspectRatio(view), desiredWidth, desiredHeight, maxWidth, maxHeight)
     }
@@ -488,16 +446,12 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /**
-     * Returns the smallest width an item can have, which with a locked [ratio] keeps both sides at least the minimum component size.
-     */
+    /** Returns the smallest width that keeps both sides at least the minimum size under a locked [ratio]. */
     private fun getMinWidth(ratio: Float?): Float {
         return if (ratio == null) minComponentSize.toFloat() else max(minComponentSize.toFloat(), minComponentSize * ratio)
     }
 
-    /**
-     * Returns the ranges of widths and heights the selected view can have inside the editor, taking its locked aspect ratio into account.
-     */
+    /** Returns the width and height ranges the selected view can have inside the editor, given its locked ratio. */
     fun getSelectedViewSizeRanges(): Pair<IntRange, IntRange> {
         val view = selectedView ?: return IntRange.EMPTY to IntRange.EMPTY
         val (minWidth, minHeight) = constrainSize(view, 0f, 0f, width, height)
@@ -520,7 +474,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
                 if (view == null || motionEvent == null)
                     return false
 
-                // Let touches that start in the system gesture area (e.g. the back gesture) go through to the system instead of grabbing the view
+                // Let touches that start in the system gesture area (e.g. the back gesture) go to the system instead of grabbing the view
                 if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN && isInSystemGestureArea(view, motionEvent)) {
                     return false
                 }
@@ -603,17 +557,13 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         onViewSelectedListener?.invoke(view)
     }
 
-    /**
-     * Anchors the selected view to the editor corner closest to it, which resizing from the controls keeps in place.
-     */
+    /** Anchors the selected view to the nearest editor corner, which resizing from the controls keeps in place. */
     private fun updateSelectedViewAnchor() {
         val view = selectedView ?: return
         selectedViewAnchor = getNearestAnchor(view.getRect(), width, height)
     }
 
-    /**
-     * Returns the corner of an editor of the given size that's closest to [rect].
-     */
+    /** Returns the corner of an editor of the given size that is closest to [rect]. */
     private fun getNearestAnchor(rect: Rect, editorWidth: Int, editorHeight: Int): Anchor {
         val distanceLeft = rect.x.toDouble()
         val distanceRight = (editorWidth - rect.right).toDouble()
@@ -629,9 +579,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         return anchorDistances.minBy { it.value }.key
     }
 
-    /**
-     * Updates the anchor after the next layout pass, once the moved view's bounds have changed.
-     */
+    /** Updates the anchor after the next layout pass, once the moved view's bounds have changed. */
     private fun updateSelectedViewAnchorAfterLayout() {
         removeCallbacks(updateAnchorRunnable)
         post(updateAnchorRunnable)
@@ -658,17 +606,13 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         modifiedByUser = true
     }
 
-    /**
-     * Moves a dragged view to [startRect] plus the finger's total offset, snapping that unsnapped position so the view doesn't stick to a line.
-     */
+    /** Moves a dragged view to [startRect] plus the finger's total offset, snapping the unsnapped position so it does not stick. */
     private fun dragView(view: LayoutComponentView, startRect: Rect, offsetX: Float, offsetY: Float) {
         val rect = clampInside(startRect.copy(x = (startRect.x + offsetX).toInt(), y = (startRect.y + offsetY).toInt()))
         applyRect(view, if (snapGrid.isEnabled) snapPosition(view, rect) else rect)
     }
 
-    /**
-     * Moves a view by the given offset without snapping, for the nudge arrows and the D-pad.
-     */
+    /** Moves a view by the given offset without snapping, for the nudge arrows and the D-pad. */
     private fun moveView(view: LayoutComponentView, offsetX: Int, offsetY: Int) {
         val rect = view.getRect()
         applyRect(view, clampInside(rect.copy(x = rect.x + offsetX, y = rect.y + offsetY)))
@@ -680,9 +624,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         updateSelectedViewAnchorAfterLayout()
     }
 
-    /**
-     * Moves a rect back inside the editor, where one that's bigger than the editor sticks out on the left or top.
-     */
+    /** Moves a rect back inside the editor; one bigger than the editor sticks out on the left or top. */
     private fun clampInside(rect: Rect, editorWidth: Int = width, editorHeight: Int = height): Rect {
         return rect.copy(
             x = rect.x.coerceAtLeast(0).coerceAtMost(editorWidth - rect.width),
@@ -697,9 +639,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /**
-     * Sets the selected D-pad/ABXY spacing, growing the view around its center and clamping it to the editor.
-     */
+    /** Sets the D-pad/ABXY spacing, growing the view around its center and clamping it to the editor. */
     fun setSelectedViewSpacing(spacing: Float) {
         val view = selectedView ?: return
         // The layout params are up to date even before the next layout pass, which the slider doesn't wait for
@@ -745,7 +685,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         if (topScreen != null && bottomScreen != null) {
             removeView(topScreen.view)
             removeView(bottomScreen.view)
-            // Index 0 inserts underneath, matching DSRenderer's stacking (the bottom screen is drawn over the top one only when marked on top)
+            // Index 0 inserts underneath, matching DSRenderer's stacking (the bottom screen draws over the top one only when marked on top)
             if (bottomScreen.onTop) {
                 addView(bottomScreen.view, 0)
                 addView(topScreen.view, 0)
@@ -770,17 +710,13 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         updateSelectedViewAnchorAfterLayout()
     }
 
-    /**
-     * Resizes the selected view, keeping its anchor corner in place and the view inside the editor.
-     */
+    /** Resizes the selected view, keeping its anchor corner and staying inside the editor. */
     fun resizeSelectedView(newWidth: Float, newHeight: Float) {
         val view = selectedView ?: return
         resizeView(view, newWidth, newHeight, getLockedAspectRatio(view), selectedViewAnchor, width, height)
     }
 
-    /**
-     * Resizes [view] to a value-dialog size, keeping its nearest corner, for an [editorWidth] by [editorHeight] editor it may not be back to yet.
-     */
+    /** Resizes [view] to a value-dialog size keeping its nearest corner, for an editor that may not be back to size yet. */
     fun resizeView(view: LayoutComponentView, newWidth: Float, newHeight: Float, screenAspectRatio: Float?, editorWidth: Int, editorHeight: Int) {
         val ratio = if (view.component.isScreen()) screenAspectRatio else view.aspectRatio
         resizeView(view, newWidth, newHeight, ratio, getNearestAnchor(view.getRect(), editorWidth, editorHeight), editorWidth, editorHeight)
@@ -793,9 +729,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         applyRect(view, if (snapGrid.isEnabled) snapPosition(view, newRect, editorWidth, editorHeight) else newRect)
     }
 
-    /**
-     * Grows or shrinks the selected view by the given width, scaling the height along until either side hits the minimum or the editor bounds.
-     */
+    /** Grows or shrinks the selected view by width, scaling height along until a side hits the minimum or the editor bounds. */
     fun resizeSelectedViewBy(widthOffset: Int) {
         val view = selectedView ?: return
         val currentWidth = view.getWidth()
@@ -826,9 +760,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         modifiedByUser = true
     }
 
-    /**
-     * Returns the view's rect as set in its layout params, which already hold a new position and size before the next layout pass.
-     */
+    /** Returns the view's rect from its layout params, which hold the new position and size before the next layout pass. */
     private fun getParamsRect(view: LayoutComponentView): Rect {
         val params = view.view.layoutParams as LayoutParams
         return Rect(params.leftMargin, params.topMargin, params.width, params.height)

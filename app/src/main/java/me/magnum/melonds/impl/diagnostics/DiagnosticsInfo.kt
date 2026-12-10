@@ -12,16 +12,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * The settings and the app and device facts that the performance summary and the debug log header both report, as key/value pairs with the
- * performance log's key spellings.
- */
+/** The settings and app and device facts that the performance summary and the debug log header both report. */
 internal object DiagnosticsInfo {
 
-    /**
-     * The settings both logs report, with [renderer] passed in because the debug log has the launched configuration's copy and the performance
-     * logger the current one.
-     */
+    /** The settings both logs report; [renderer] is passed in because each log holds a different copy. */
     fun settings(renderer: RendererConfiguration, settingsRepository: SettingsRepository): List<Pair<String, String>> {
         return listOf(
             "video_renderer" to renderer.renderer.name,
@@ -36,6 +30,8 @@ internal object DiagnosticsInfo {
             "filter_2d" to renderer.filter2d.toString(),
             "sharper_rotated_2d" to renderer.sharperRotated2d.toString(),
             "edge_marking" to renderer.edgeMarking.toString(),
+            "precise_depth" to renderer.preciseDepth.toString(),
+            "gl_seams" to renderer.glSeams.toString(),
             "color_dithering" to renderer.colorDithering.toString(),
             "jit_enabled" to settingsRepository.isJitEnabled().toString(),
             "sustained_performance_mode" to settingsRepository.isSustainedPerformanceModeEnabled().toString(),
@@ -44,15 +40,14 @@ internal object DiagnosticsInfo {
             "frame_pacing_buffer" to settingsRepository.isFramePacingBufferEnabled().toString(),
             "frame_pacing_smooth_30fps" to settingsRepository.isFramePacingSmooth30FpsEnabled().toString(),
             "fast_forward_multiplier" to settingsRepository.getFastForwardSpeedMultiplier().toString(),
+            "adaptive_3d" to settingsRepository.getAdaptive3DMode().toString(),
             "default_console_type" to settingsRepository.getDefaultConsoleType().name,
             "sound_enabled" to settingsRepository.isSoundEnabled().toString(),
             "rewind_enabled" to settingsRepository.isRewindEnabled().toString(),
         )
     }
 
-    /**
-     * The build that is running: package, versions, flavor and install time.
-     */
+    /** The running build: package, versions, flavor and install time. */
     fun app(context: Context): List<Pair<String, String?>> {
         val packageInfo = runCatching { PackageManagerCompat.getPackageInfo(context.packageManager, context.packageName, 0) }.getOrNull()
         val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0

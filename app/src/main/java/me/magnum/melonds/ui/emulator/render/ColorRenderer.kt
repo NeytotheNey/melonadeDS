@@ -19,12 +19,14 @@ class ColorRenderer(private val color: Int) : EmulatorRenderer {
     override fun onSurfaceChanged(width: Int, height: Int) {
     }
 
-    override fun drawFrame(presentFrameWrapper: PresentFrameWrapper) {
+    override fun drawFrame(presentFrameWrapper: PresentFrameWrapper, mayKeepLastDraw: Boolean): Boolean {
         val r = Color.red(color) / 255f
         val g = Color.green(color) / 255f
         val b = Color.blue(color) / 255f
         GLES30.glClearColor(r, g, b, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        // Never skipped
+        return false
     }
 
     // The frame isn't drawn at all

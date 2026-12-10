@@ -5,9 +5,7 @@
 namespace MelonDSAndroid
 {
 
-/**
- * The key at index 1, which must be a real string (numbers aren't turned into keys)
- */
+/** The key at index 1, which must be a real string (numbers are not turned into keys). */
 static std::string_view checkStorageKey(lua_State* L)
 {
     luaL_checktype(L, 1, LUA_TSTRING);
@@ -23,8 +21,7 @@ static size_t getStorageEntrySize(std::string_view key, std::string_view value)
     return LuaStorage::kBlobEntryOverhead + key.size() + value.size();
 }
 
-// Lua errors are longjmps, which skip C++ destructors, so these functions keep no C++ object with memory of its own across a call that can
-// raise one: encoding goes into the store's scratch string, and the error is raised once nothing is left to clean up
+// Lua errors are longjmps that skip destructors, so no C++ object that owns memory lives across a call that can raise.
 
 int LuaStorageApi::get(lua_State* L)
 {

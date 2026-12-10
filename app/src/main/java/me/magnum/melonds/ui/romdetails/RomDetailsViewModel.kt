@@ -43,12 +43,17 @@ import me.magnum.melonds.impl.LuaScriptDataStore
 import me.magnum.melonds.impl.LuaScriptFolderSync
 import me.magnum.melonds.impl.LuaScriptStorage
 import me.magnum.melonds.impl.RomIconProvider
+import me.magnum.melonds.impl.emulator.SaveBackup
+import me.magnum.melonds.impl.emulator.SaveBackupManager
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.romdetails.model.LuaScriptEvent
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiState
 import me.magnum.melonds.ui.romdetails.model.RomConfigUpdateEvent
 import me.magnum.melonds.ui.romdetails.model.RomGbaSlotConfigUiModel
 import me.magnum.melonds.ui.romdetails.model.RomModsUiModel
+import me.magnum.melonds.ui.romdetails.model.SaveBackupEvent
+import me.magnum.melonds.ui.romdetails.model.SaveBackupUiModel
+import me.magnum.melonds.ui.romdetails.model.SaveBackupsUiState
 import me.magnum.melonds.ui.romlist.RomIcon
 import javax.inject.Inject
 
@@ -64,6 +69,7 @@ class RomDetailsViewModel @Inject constructor(
     private val luaScriptDataStore: LuaScriptDataStore,
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val layoutsRepository: LayoutsRepository,
+    private val saveBackupManager: SaveBackupManager,
     romMetadataRepository: RomMetadataRepository,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -91,11 +97,17 @@ class RomDetailsViewModel @Inject constructor(
     private val _luaScriptEvent = Channel<LuaScriptEvent>(Channel.UNLIMITED)
     val luaScriptEvent = _luaScriptEvent.receiveAsFlow()
 
-    /**
-     * @param folderUri The folder that was read; the rest only applies while the ROM is still linked to it
-     * @param isReadable False if the folder couldn't be read, in which case the script list was kept as it was
-     * @param headers Each script's header, by file name
-     */
+    private val _saveBackups = MutableStateFlow<SaveBackupsUiState>(SaveBackupsUiState.Loading)
+    val saveBackups = _saveBackups.asStateFlow()
+    // The backups last listed, by file name, for the restore
+    private var listedSaveBackups: Map<String, SaveBackup> = emptyMap()
+    private var saveBackupsJob: Job? = null
+    private var isRestoringSaveBackup = false
+
+    private val _saveBackupEvent = Channel<SaveBackupEvent>(Channel.UNLIMITED)
+    val saveBackupEvent = _saveBackupEvent.receiveAsFlow()
+
+    /** [folderUri]: The folder that was read; the rest applies only while the ROM is still linked to it. */
     private data class LuaScriptFolderState(val folderUri: Uri, val isReadable: Boolean, val headers: Map<String, LuaScriptHeader>)
 
     val romConfigUiState by lazy {
@@ -105,14 +117,15 @@ class RomDetailsViewModel @Inject constructor(
             val allLayouts = layoutsRepository.getLayouts()
                 .map<List<LayoutConfiguration>, List<LayoutConfiguration>?> { it }
                 .onStart { emit(null) }
-            // For the widescreen section, paired with the config since combine() takes up to 5 flows
-            val romConfigAndRenderer = combine(_romConfig, settingsRepository.getVideoRenderer()) { romConfig, renderer -> romConfig to renderer }
-            combine(romConfigAndRenderer, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, renderer), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
+            // For the widescreen section, grouped with the config since combine() takes up to 5 flows
+            val romConfigAndWidescreen = combine(_romConfig, settingsRepository.getVideoRenderer(), settingsRepository.getDefaultWidescreenAspect(), ::Triple)
+            combine(romConfigAndWidescreen, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, renderer, defaultWideAspect), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
                 val romConfigUiModel = romDetailsUiMapper.mapRomConfigToUi(romConfig)
                 // What was read from the previous folder says nothing about the new one
                 val currentFolderState = folderState?.takeIf { it.folderUri == romConfig.mods.luaScriptFolder }
                 val romModsUiModel = RomModsUiModel(
                     isWidescreenSupported = renderer != VideoRenderer.SOFTWARE,
+                    defaultWideAspect = defaultWideAspect,
                     wideLayouts = layouts?.filter { it.isWide },
                 )
                 val romConfigWithScripts = romConfigUiModel.copy(
@@ -134,9 +147,7 @@ class RomDetailsViewModel @Inject constructor(
         uiStateFlow.asStateFlow()
     }
 
-    /**
-     * Reads the hardcore setting again whenever the screen resumes, since it can change in between
-     */
+    /** Reads the hardcore setting again whenever the screen resumes, since it can change in between. */
     fun refreshLuaScriptsHardcoreState() {
         viewModelScope.launch {
             _areLuaScriptsBlockedByHardcore.value = settingsRepository.isRetroAchievementsHardcoreEnabled() && retroAchievementsRepository.isUserAuthenticated()
@@ -174,12 +185,18 @@ class RomDetailsViewModel @Inject constructor(
                 }
             }
             is RomConfigUpdateEvent.CustomNameUpdate -> currentRomConfig.copy(customName = event.customName)
-            is RomConfigUpdateEvent.WideViewWidthUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideViewWidth = event.newWideViewWidth))
+            is RomConfigUpdateEvent.WideViewWidthUpdate -> {
+                val width = event.newWideViewWidth
+                currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideViewWidth = width, wideOff = width == null))
+            }
             is RomConfigUpdateEvent.WideLayoutUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideLayoutId = event.newWideLayoutId))
             is RomConfigUpdateEvent.WideCameraUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCamera = event.enabled))
             is RomConfigUpdateEvent.WideCameraMaxWidthUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCameraMaxWidth = event.maxWidth))
             is RomConfigUpdateEvent.WideCameraReturnToCenterUpdate -> {
                 currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCameraReturnToCenter = event.enabled))
+            }
+            is RomConfigUpdateEvent.WideCameraZoomOnTextUpdate -> {
+                currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCameraZoomOnText = event.enabled))
             }
             is RomConfigUpdateEvent.LuaScriptToggle -> currentRomConfig.withLuaScripts { luaScripts ->
                 luaScripts.map { if (it.fileName == event.fileName) it.copy(enabled = event.enabled) else it }
@@ -195,14 +212,20 @@ class RomDetailsViewModel @Inject constructor(
                 clearLuaScriptData(event.fileName)
                 null
             }
+            RomConfigUpdateEvent.SaveBackupsShown -> {
+                loadSaveBackups()
+                null
+            }
+            is RomConfigUpdateEvent.SaveBackupRestore -> {
+                restoreSaveBackup(event.fileName)
+                null
+            }
         }
 
         newRomConfig?.let { applyRomConfig(it) }
     }
 
-    /**
-     * Reads the ROM again on resume, since the emulator on top can change its config and the next change here would otherwise write the old one back
-     */
+    /** Reads the ROM again on resume, since the emulator can change its config and a stale write would undo it. */
     fun reloadRom() {
         romReloadJob?.cancel()
         romReloadJob = viewModelScope.launch {
@@ -229,9 +252,7 @@ class RomDetailsViewModel @Inject constructor(
         return RomIcon(romIconBitmap, iconFiltering)
     }
 
-    /**
-     * Syncs the script list with the linked folder (see [LuaScriptFolderSync]) and reads the scripts' headers and saved-data sizes
-     */
+    /** Syncs the script list with the linked folder and reads the scripts' headers and saved-data sizes. */
     fun syncLuaScripts() {
         luaScriptSyncJob?.cancel()
         val pendingRomReload = romReloadJob
@@ -239,12 +260,12 @@ class RomDetailsViewModel @Inject constructor(
             // Synced against the newest config, or the sync would save the old one back
             pendingRomReload?.join()
             val folderUri = _romConfig.value.mods.luaScriptFolder
-            val (listedScriptFiles, headers) = withContext(Dispatchers.IO) {
-                val scriptFiles = folderUri?.let { luaScriptStorage.listScripts(it) }
-                val headers = scriptFiles.orEmpty().mapNotNull { scriptFile ->
+            val (listing, headers) = withContext(Dispatchers.IO) {
+                val folderListing = folderUri?.let { luaScriptStorage.listScripts(it) }
+                val headers = folderListing?.scripts.orEmpty().mapNotNull { scriptFile ->
                     luaScriptStorage.readHeader(scriptFile)?.let { scriptFile.name to it }
                 }.toMap()
-                scriptFiles to headers
+                folderListing to headers
             }
 
             // Applied to the config as it is now, so switches flipped while the folder was read are kept
@@ -252,9 +273,10 @@ class RomDetailsViewModel @Inject constructor(
             if (romConfig.mods.luaScriptFolder != folderUri) {
                 return@launch
             }
-            // An empty listing with scripts known is taken as a hidden folder (see LuaScriptFolderSync.sync), so the screen says it can't be read
-            val scriptFiles = listedScriptFiles?.takeUnless { LuaScriptFolderSync.isSuspiciouslyEmpty(romConfig.mods.luaScripts.size, it.map { file -> file.name }) }
-            val syncedScripts = LuaScriptFolderSync.sync(romConfig.mods.luaScripts, folderUri != null, scriptFiles?.map { it.name })
+            // An empty listing with scripts known is taken as a hidden folder, so the screen says it is unreadable
+            val scriptFiles = listing?.scripts?.takeUnless { LuaScriptFolderSync.isSuspiciouslyEmpty(romConfig.mods.luaScripts.size, it.map { file -> file.name }) }
+            val isListingComplete = listing?.isComplete ?: true
+            val syncedScripts = LuaScriptFolderSync.sync(romConfig.mods.luaScripts, folderUri != null, scriptFiles?.map { it.name }, isListingComplete)
             if (syncedScripts != romConfig.mods.luaScripts) {
                 applyRomConfig(romConfig.withLuaScripts { syncedScripts })
             }
@@ -287,9 +309,7 @@ class RomDetailsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Same key as the emulator uses, or null if the ROM's header can't be read; it reads the header, so call it only on an IO thread
-     */
+    /** Same key as the emulator uses, or null if the header cannot be read; call only on an IO thread. */
     private fun getLuaDataGameKey(): String? {
         luaDataGameKey?.let { return it }
         val rom = _rom.value
@@ -299,6 +319,43 @@ class RomDetailsViewModel @Inject constructor(
             null
         }
         return LuaScriptDataStore.getGameKey(gameCode, rom.uri.toString())?.also { luaDataGameKey = it }
+    }
+
+    private fun loadSaveBackups() {
+        saveBackupsJob?.cancel()
+        _saveBackups.value = SaveBackupsUiState.Loading
+        saveBackupsJob = viewModelScope.launch {
+            val rom = _rom.value
+            val result = withContext(Dispatchers.IO) { saveBackupManager.listBackups(rom) }
+            _saveBackups.value = when (result) {
+                is SaveBackupManager.ListResult.Found -> {
+                    listedSaveBackups = result.backups.associateBy { it.fileName }
+                    SaveBackupsUiState.Ready(result.backups.map { SaveBackupUiModel(it.fileName, it.time, it.size) })
+                }
+                SaveBackupManager.ListResult.Failed -> SaveBackupsUiState.Failed
+            }
+        }
+    }
+
+    private fun restoreSaveBackup(fileName: String) {
+        val backup = listedSaveBackups[fileName] ?: return
+        if (isRestoringSaveBackup) {
+            return
+        }
+        isRestoringSaveBackup = true
+        val rom = _rom.value
+        viewModelScope.launch {
+            // Finished even if the screen closes meanwhile, so the result is always the whole restore or none of it
+            val result = withContext(NonCancellable + Dispatchers.IO) { saveBackupManager.restoreBackup(rom, backup) }
+            isRestoringSaveBackup = false
+            val event = when (result) {
+                SaveBackupManager.RestoreResult.RESTORED -> SaveBackupEvent.RESTORED
+                SaveBackupManager.RestoreResult.GAME_RUNNING -> SaveBackupEvent.GAME_RUNNING
+                SaveBackupManager.RestoreResult.BACKUP_FAILED -> SaveBackupEvent.BACKUP_FAILED
+                SaveBackupManager.RestoreResult.FAILED -> SaveBackupEvent.FAILED
+            }
+            _saveBackupEvent.trySend(event)
+        }
     }
 
     private fun updateLuaScriptFolder(newFolderUri: Uri?) {
@@ -334,10 +391,7 @@ class RomDetailsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Gives back the read permission of a folder that was unlinked, unless something else still uses it: another game's script folder, or
-     * one of the app's own folders (picking the same folder there gives the same permission, so releasing it would break that one too)
-     */
+    /** Releases the read permission of an unlinked folder unless another game or an app folder still uses it. */
     private fun releaseLuaScriptFolderPermission(folderUri: Uri) {
         val currentRom = _rom.value
         viewModelScope.launch {
@@ -375,8 +429,7 @@ class RomDetailsViewModel @Inject constructor(
     private fun applyRomConfig(newConfig: RomConfig) {
         _romConfig.value = newConfig
         _rom.update { it.copy(config = newConfig) }
-        // Otherwise the ROM from the intent comes back after the process is killed, and a folder linked before that would look like it was
-        // never linked, so its permission wouldn't be given back when it's replaced
+        // Otherwise the ROM comes back from the intent after process death and a folder linked before would look never linked
         savedStateHandle[RomDetailsActivity.KEY_ROM] = RomParcelable(_rom.value)
         saveRomConfig(newConfig)
     }

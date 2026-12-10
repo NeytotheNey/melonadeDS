@@ -19,8 +19,7 @@ using namespace melonDS;
 namespace DebugProperties
 {
 
-// the app's switches (setOverrides) and what read found since, for describeActive. read from the emulator thread and the JNI thread that
-// starts it, so behind a lock
+// Switch values set by the app and read since; read from two threads, so behind a lock.
 struct FoundSwitch
 {
     std::string name, value;
@@ -124,6 +123,7 @@ static const BoolSwitch BOOL_SWITCHES[] = {
     { "blitafterread", &GPU::BlitAfterReadback },
     { "bnohold", &GPU::EngineBNoHold },
     { "hash3d", &GPU::Hash3DLogging },
+    { "hash3dfull", &GPU::Hash3DFullLogging },
     { "computedepth", &GPU::ComputeDepthStats },
     { "computessbo", &GPU::ComputeSSBO },
     { "widepolys", &GPU::WidePolys },
@@ -168,14 +168,17 @@ static int readBool(const char* name)
     return -1;
 }
 
+void readLogAsError()
+{
+    MelonLog::isLogAsError.store(readBool("logaserror") == 1, std::memory_order_relaxed);
+}
+
 Overrides apply(NDS& nds)
 {
     GPU& gpu = nds.GPU;
     char value[PROP_VALUE_MAX];
     Overrides overrides;
 
-    // on by default (the core default too since 11-16). only an accelerated renderer holds capture
-    // lines or clears the plane, so this is GL and compute
     gpu.EngineBNoHold = true;
     // the same (the core default since 11-16): OpenGL and compute (Renderer3D::SupportsBlitAfterRender)
     gpu.BlitAfterReadback = true;
@@ -194,7 +197,7 @@ Overrides apply(NDS& nds)
     }
 
     if (read("capspin", value))
-        gpu.CaptureSpinUs = std::clamp(atoi(value), 0, 20000);
+        gpu.CaptureSpinUs = std::clamp(atoi(value), -1, 20000);
 
     // on (2) in the core, so only the log depends on the property being set
     if (read("computepace", value))
@@ -210,6 +213,14 @@ Overrides apply(NDS& nds)
         gpu.GLPaceLog = true;
     }
 
+    // 1 in the core; MelonInstance::updateRenderer puts it over the setting and updateAdaptive3D applies it.
+    if (read("adaptive3d", value))
+    {
+        overrides.adaptive3d = std::clamp(atoi(value), 0, 3);
+        if (overrides.adaptive3d >= 2)
+            gpu.Adaptive3D = overrides.adaptive3d;
+    }
+
     if (read("computetile", value))
     {
         int tileSize = atoi(value);
@@ -220,8 +231,7 @@ Overrides apply(NDS& nds)
     if (read("computeopt", value))
         gpu.ComputeOpt = std::clamp(atoi(value), 0, 511);
 
-    // Mali diagnostics (docs/compute-on-mali.md): computecheck N checks every Nth render
-    // with polygons, 0 is off and anything else that isn't a number over 0 is 1
+    // Mali diagnostics: computecheck N checks every Nth render with polygons, 0 is off.
     if (read("computecheck", value))
     {
         int every = atoi(value);
@@ -234,6 +244,17 @@ Overrides apply(NDS& nds)
     // on (1) in the core
     if (read("computeflat", value))
         gpu.ComputeFlat = std::clamp(atoi(value), 0, 1);
+    // SporkGL (docs/plan-sporkgl.md): the renderer setting sets GPU::SporkGL (MelonInstance::updateRenderer), so this overrides that
+    if (read("sporkgl", value))
+        overrides.sporkGL = std::clamp(atoi(value), 0, 4);
+    // SporkGL's batched draws: unset leaves the core's choice by GPU (-1)
+    int sporkBatch = readBool("sporkbatch");
+    if (sporkBatch >= 0)
+        gpu.SporkBatchDraws = sporkBatch;
+    // SporkGL's per-row bin ranges: unset leaves the core's default (-1, on)
+    int sporkRowBin = readBool("sporkrowbin");
+    if (sporkRowBin >= 0)
+        gpu.SporkRowBin = sporkRowBin;
 
     if (read("vertexid", value))
         gpu.GPU3D.SetVertexIdLogging(std::clamp(atoi(value), 0, 2));
@@ -256,6 +277,11 @@ Overrides apply(NDS& nds)
         gpu.GLClearFast = std::clamp(atoi(value), 0, 3);
     if (read("glnodiscard", value))
         gpu.GLNoDiscard = std::clamp(atoi(value), 0, 7);
+    if (read("glbuforphan", value))
+        gpu.GLBufOrphan = std::clamp(atoi(value), 0, 1);
+    // Overrides the app's "Fix floor seams" setting
+    if (read("glseams", value))
+        overrides.glSeams = std::clamp(atoi(value), 0, 3);
     // a measurement probe that renders wrong (T2), 0 everywhere unless set
     if (read("gltexprobe", value))
         gpu.GLTexProbe = std::clamp(atoi(value), 0, 4);
@@ -266,6 +292,13 @@ Overrides apply(NDS& nds)
         gpu.CompClear = std::clamp(atoi(value), 0, 2);
     if (read("comp1x", value))
         gpu.Comp1x = std::clamp(atoi(value), 0, 3);
+    if (read("compskiphidden", value))
+        gpu.CompSkipHidden = std::clamp(atoi(value), 0, 1);
+    if (read("widefield", value))
+        gpu.WideField = std::clamp(atoi(value), 0, 7);
+    // -1 (the gate, the default), 0 or 1
+    if (read("wideweather", value))
+        gpu.WideWeather = std::clamp(atoi(value), -1, 1);
     if (read("filter2drows", value))
         gpu.Filter2DRows = std::clamp(atoi(value), 0, 2);
     if (read("outcap", value))
@@ -315,8 +348,7 @@ Overrides apply(NDS& nds)
 
     gpu.GPU3D.SetWideDropLogging(readBool("widedrops") == 1);
 
-    // the GPU 2D shadow renderer: 1 = mode 1, 2 = all; log and check add the GPU2D line, check the readback. any of these (0 too) replaces
-    // the "Sharper rotated 2D" setting, which MelonInstance::updateRenderer applies when this leaves overrides.gpu2d at -1
+    // GPU 2D shadow: 1 = mode 1, 2 = all; any value (0 too) replaces the "Sharper rotated 2D" setting.
     int gpu2dMode = 0;
     bool gpu2dLog = false, gpu2dCheck = false;
     if (read("gpu2d", value))
@@ -355,20 +387,17 @@ Overrides apply(NDS& nds)
             gpu.Shadow2D->AffineDebug = gpu2dAffine;
     }
 
-    // ARM64 JIT: multi-register loads on the fastmem path (on in the core), 0 for the old store-only path.
-    // Set here, right after the NDS is made, so no block is compiled before it
+    // ARM64 JIT fastmem multi-register loads (on in the core), 0 for the old path; set before any block is compiled.
     int ldmFast = readBool("ldmfast");
     if (ldmFast >= 0)
         nds.JIT.SetFastBlockLoads(ldmFast == 1);
 
-    // JIT: slow block transfers in one plain memory region done straight in host memory (on in the core), 0 for the per-word loop.
-    // Read on every transfer, so nothing compiled depends on it
+    // JIT slow block transfers in one region go straight to host memory (on in the core); read per transfer.
     int ldmDirect = readBool("ldmdirect");
     if (ldmDirect >= 0)
         nds.JIT.SetDirectBlockTransfers(ldmDirect == 1);
 
-    // ARM64 JIT: block exits look up and jump to the next block in generated code (off in the core for now).
-    // Changes compiled code, so set here before anything compiles; a change takes a game restart
+    // ARM64 JIT: block exits jump to the next block in generated code (off in the core); set before any compile.
     int jitDispatch = readBool("jitdispatch");
     if (jitDispatch >= 0)
         nds.JIT.SetJitDispatch(jitDispatch == 1);
@@ -380,9 +409,9 @@ Overrides apply(NDS& nds)
     int length = snprintf(summary, sizeof(summary), "Debug switches:");
     for (const BoolSwitch& boolSwitch : BOOL_SWITCHES)
         length += snprintf(summary + length, sizeof(summary) - length, " %s=%d", boolSwitch.name, gpu.*boolSwitch.target ? 1 : 0);
-    snprintf(summary + length, sizeof(summary) - length, " shadowlog=%d capspin=%d computepace=%d glpace=%d computetile=%d computeopt=%d hirescap=%d hirescapdebug=%d filter2d=%d capreads=%d gpu2dstats=%d widedrops=%d threaded2d=%d vertexid=%d halfcam=%d gpu2d=%s gpu2dwide=%d gpu2daffine=%d gltimers=%d scenestats=%d gltrans=%d gledgeskip=%d gledgemark=%d gledgefast=%d glclear=%d glnodiscard=%d gltexprobe=%d gltexcache=%d compclear=%d comp1x=%d filter2drows=%d outcap=%d outcapneed=%d outcap3d=%d computecheck=%d computebin=%d computecalc=%d computeflat=%d ldmfast=%d ldmdirect=%d ldmstats=%d jitdispatch=%d heldworker=%d",
-             gpu.ShadowLogFrames, gpu.CaptureSpinUs, gpu.ComputePace, gpu.GLPace, gpu.ComputeTileSize, gpu.ComputeOpt, overrides.hiresCapture, gpu.HiresCaptureDebug, overrides.filter2d, captureReads ? 1 : 0, gpu2dStats ? 1 : 0, gpu.GPU3D.GetWideDropLogging() ? 1 : 0, overrides.threaded2d, gpu.GPU3D.GetVertexIdLogging(), overrides.halfCamera,
-             gpu2dCheck ? "check" : gpu2dLog ? "log" : gpu2dMode == 2 ? "all" : gpu2dMode == 1 ? "1" : overrides.gpu2d == 0 ? "0" : "-1", gpu2dWide, gpu2dAffine, gpu.GLTimers, gpu.SceneStats, gpu.GLTransSkip, gpu.GLEdgeSkip, overrides.edgeMark, gpu.GLEdgeFast, gpu.GLClearFast, gpu.GLNoDiscard, gpu.GLTexProbe, gpu.GLTexCache, gpu.CompClear, gpu.Comp1x, gpu.Filter2DRows, gpu.OutputCap, gpu.OutputCapNeed, gpu.OutputCap3D, gpu.ComputeCheck, gpu.ComputeBin, gpu.ComputeCalc, gpu.ComputeFlat, nds.JIT.FastBlockLoadsEnabled() ? 1 : 0, nds.JIT.DirectBlockTransfersEnabled() ? 1 : 0, nds.JIT.LdmStatsEnabled() ? 1 : 0, nds.JIT.JitDispatchEnabled() ? 1 : 0, gpu.HeldTo2DThread);
+    snprintf(summary + length, sizeof(summary) - length, " shadowlog=%d capspin=%d computepace=%d glpace=%d adaptive3d=%d computetile=%d computeopt=%d hirescap=%d hirescapdebug=%d filter2d=%d capreads=%d gpu2dstats=%d widedrops=%d threaded2d=%d vertexid=%d halfcam=%d gpu2d=%s gpu2dwide=%d gpu2daffine=%d gltimers=%d scenestats=%d gltrans=%d gledgeskip=%d gledgemark=%d gledgefast=%d glclear=%d glnodiscard=%d glbuforphan=%d glseams=%d gltexprobe=%d gltexcache=%d compclear=%d comp1x=%d compskiphidden=%d widefield=%d wideweather=%d filter2drows=%d outcap=%d outcapneed=%d outcap3d=%d computecheck=%d computebin=%d computecalc=%d computeflat=%d sporkgl=%d sporkbatch=%d sporkrowbin=%d ldmfast=%d ldmdirect=%d ldmstats=%d jitdispatch=%d heldworker=%d logaserror=%d",
+             gpu.ShadowLogFrames, gpu.CaptureSpinUs, gpu.ComputePace, gpu.GLPace, overrides.adaptive3d, gpu.ComputeTileSize, gpu.ComputeOpt, overrides.hiresCapture, gpu.HiresCaptureDebug, overrides.filter2d, captureReads ? 1 : 0, gpu2dStats ? 1 : 0, gpu.GPU3D.GetWideDropLogging() ? 1 : 0, overrides.threaded2d, gpu.GPU3D.GetVertexIdLogging(), overrides.halfCamera,
+             gpu2dCheck ? "check" : gpu2dLog ? "log" : gpu2dMode == 2 ? "all" : gpu2dMode == 1 ? "1" : overrides.gpu2d == 0 ? "0" : "-1", gpu2dWide, gpu2dAffine, gpu.GLTimers, gpu.SceneStats, gpu.GLTransSkip, gpu.GLEdgeSkip, overrides.edgeMark, gpu.GLEdgeFast, gpu.GLClearFast, gpu.GLNoDiscard, gpu.GLBufOrphan, overrides.glSeams, gpu.GLTexProbe, gpu.GLTexCache, gpu.CompClear, gpu.Comp1x, gpu.CompSkipHidden, gpu.WideField, gpu.WideWeather, gpu.Filter2DRows, gpu.OutputCap, gpu.OutputCapNeed, gpu.OutputCap3D, gpu.ComputeCheck, gpu.ComputeBin, gpu.ComputeCalc, gpu.ComputeFlat, overrides.sporkGL, gpu.SporkBatchDraws, gpu.SporkRowBin, nds.JIT.FastBlockLoadsEnabled() ? 1 : 0, nds.JIT.DirectBlockTransfersEnabled() ? 1 : 0, nds.JIT.LdmStatsEnabled() ? 1 : 0, nds.JIT.JitDispatchEnabled() ? 1 : 0, gpu.HeldTo2DThread, MelonLog::isLogAsError.load(std::memory_order_relaxed) ? 1 : 0);
     LOG_INFO(LOG_TAG_DEBUG, "%s", summary);
     // what was set, and where from: the app's Debug switches setting or setprop
     std::string active = describeActive();

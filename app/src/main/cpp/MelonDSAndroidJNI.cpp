@@ -55,8 +55,7 @@ pthread_t emuThread;
 pthread_mutex_t emuThreadMutex;
 pthread_cond_t emuThreadCond;
 
-// The emulation state is written from the UI side and read by the emulator and render threads (the perf logger doesn't take emuThreadMutex), so it's
-// atomic; paused is still only changed under emuThreadMutex for the pause wait, and stop only accessed under it while the emulator thread runs
+// Atomic because the UI writes it and other threads read it; paused and stop change only under emuThreadMutex.
 std::atomic_bool started = false;
 bool stop;
 std::atomic_bool paused = false;
@@ -75,8 +74,7 @@ static const int64_t FRAME_DURATION_60FPS_NS = 1000000000LL / EMULATOR_TARGET_FP
 static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // 1ms. Used as frame time when fast-forward is enabled
 ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
-// Performance logging: one sample per frame, with room for over a second at 16x between drains; the field order and flags must match
-// MelonEmulator.PERF_FRAME_* (the count is checked at startup)
+// One sample per frame; field order and flags must match MelonEmulator.PERF_FRAME_*.
 static constexpr std::size_t PERF_FRAME_SAMPLE_FIELDS = 10;
 static const int64_t PERF_FRAME_FLAG_FAST_FORWARD = 1;
 static const int64_t PERF_FRAME_FLAG_AFTER_PAUSE = 2;
@@ -92,28 +90,27 @@ static const jint PERF_STATE_FLAG_FAST_FORWARD = 4;
 static FrameSampleRing<16384, PERF_FRAME_SAMPLE_FIELDS> perfFrameSamples;
 static std::atomic_bool isPerfCaptureEnabled = false;
 
-// Frame pacing: vsync timestamps are published by the UI thread and used by the emulator thread to schedule frames and by the render thread to pick
-// which frame to present
+// Vsync timestamps come from the UI thread; the emulator and render threads use them to pace and pick frames.
 static DisplayVsyncTracker displayVsyncTracker;
 static std::atomic_bool isFramePacingEnabled = false;
 static std::atomic_bool isFramePacingBufferEnabled = false;
-// Due vsync of the frame the emulator thread is about to run (or is running), or 0 if it isn't paced, so the render thread knows whether to wait for
-// a frame that hasn't been pushed yet
+// Due vsync of the running frame, or 0 if unpaced, so the render thread knows whether to wait.
 static std::atomic<int64_t> upcomingFrameDueNs = 0;
-// Paced frames are due a fixed offset after a vsync, and this fraction of a refresh (half) of tolerance absorbs that offset and any phase error
+// Paced frames are due a fixed offset after a vsync, so half a refresh of tolerance absorbs that offset and phase error.
 static const int64_t PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR = 2;
+// PresentFrameWrapper.depthCamera's layout (PresentFrameWrapper.kt's DEPTH_CAMERA_*): the projection's 16 floats, then the viewport's 4
+static const jsize DEPTH_CAMERA_PROJECTION = 0;
+static const jsize DEPTH_CAMERA_VIEWPORT = 16;
+static const jsize DEPTH_CAMERA_SIZE = 20;
 
-/**
- * FrameRenderCallback.renderFrame(), looked up on the first call (always from Java, so FindClass() uses the app's class loader) through a global
- * reference that's never released, which keeps the method ID valid.
- */
+/** Looked up on first call through a never-released global ref, which keeps the method ID valid. */
 static jmethodID getRenderFrameMethodId(JNIEnv* env)
 {
     static const jmethodID renderFrameMethodId = [env]() {
         jclass localCallbackClass = env->FindClass("me/magnum/melonds/ui/emulator/render/FrameRenderCallback");
         jclass callbackClass = (jclass) env->NewGlobalRef(localCallbackClass);
         env->DeleteLocalRef(localCallbackClass);
-        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIJ)Z");
+        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIZFJ)Z");
     }();
     return renderFrameMethodId;
 }
@@ -331,7 +328,7 @@ Java_me_magnum_melonds_MelonEmulator_onDisplayVsync(JNIEnv* env, jobject thiz, j
 }
 
 JNIEXPORT void JNICALL
-Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlong deadlineNs, jlong vsyncTimeNs, jobject renderFrameCallback)
+Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlong deadlineNs, jlong vsyncTimeNs, jfloatArray depthCamera, jobject renderFrameCallback)
 {
     jmethodID renderFrameMethodId = getRenderFrameMethodId(env);
 
@@ -364,15 +361,26 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
         eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
         // Bit 0: the top screen has Lua drawings, bit 1: the bottom screen has
         jint overlayScreens = (presentationFrame->overlayRows[0].isEmpty() ? 0 : 1) | (presentationFrame->overlayRows[1].isEmpty() ? 0 : 2);
+        // Only a depth the compositor wrote this frame, since the texture outlives a switch to a draw that doesn't
+        jint depthTexture = presentationFrame->hasDepth ? (jint) presentationFrame->depthTexture : 0;
+        // The camera is written whenever there is depth, valid or not, because depth of field needs the projection either way.
+        bool hasDepthCamera = depthTexture != 0 && depthCamera != nullptr && env->GetArrayLength(depthCamera) >= DEPTH_CAMERA_SIZE;
+        jboolean depthCameraValid = hasDepthCamera && presentationFrame->depthCameraValid;
+        jfloat depthFocus = depthTexture != 0 ? presentationFrame->depthFocus : NO_DEPTH_FOCUS;
+        if (hasDepthCamera)
+        {
+            env->SetFloatArrayRegion(depthCamera, DEPTH_CAMERA_PROJECTION, 16, presentationFrame->depthProjection.data());
+            env->SetFloatArrayRegion(depthCamera, DEPTH_CAMERA_VIEWPORT, 4, presentationFrame->depthViewport.data());
+        }
         // GPU::Comp1x: the screens at 1x in the texture (Frame::halvesAt1x); the callback says whether every surface can draw such a frame
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, (jlong) presentationFrame->sequence);
+        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->topScreenGuard.left, (jint) presentationFrame->topScreenGuard.right, (jint) presentationFrame->topScreenGuard.top, (jint) presentationFrame->topScreenGuard.bottom, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->drawnHalves, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, depthTexture, depthCameraValid, depthFocus, (jlong) presentationFrame->sequence);
         MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
         EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
         presentationFrame->presentFence = presentFence;
     }
     else
     {
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, (jlong) 0);
+        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, JNI_FALSE, (jfloat) NO_DEPTH_FOCUS, (jlong) 0);
         MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
     }
 }
@@ -419,6 +427,7 @@ Java_me_magnum_melonds_MelonEmulator_setDebugSwitches(JNIEnv* env, jobject thiz,
     DebugProperties::setOverrides(text);
 #endif
 }
+
 
 JNIEXPORT jstring JNICALL
 Java_me_magnum_melonds_MelonEmulator_getActiveDebugSwitches(JNIEnv* env, jobject thiz)
@@ -537,8 +546,7 @@ Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
     }
 
     if (!stop) {
-        // Update the RTC before the emulator thread is released, which is only safe while it's parked in its pause wait (it can't leave while we hold
-        // the mutex)
+        // Safe only while the emulator thread is parked in its pause wait, which it cannot leave while we hold the mutex.
         if (started && paused && isThreadReallyPaused) {
             MelonDSAndroid::syncDateTimeToDevice();
         }
@@ -556,10 +564,7 @@ Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
     MelonDSAndroid::resume();
 }
 
-/**
- * Pauses the emulator and waits for its thread to park between frames, so a player's save or load can't overlap a frame's Lua state save or load;
- * returns false if the emulator isn't running or is stopping, and sets wasPaused to whether it was already paused.
- */
+/** Pauses and waits for the emulator thread to park between frames; false if not running or stopping. */
 static bool pauseAndWaitForEmulatorThread(JNIEnv* env, jobject thiz, bool& wasPaused)
 {
     if (!started)
@@ -667,8 +672,7 @@ Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, 
 
 JNIEXPORT jobject JNICALL
 Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) {
-    // The window is read while paused, so if the pause was just asked for, wait for the emulator thread to park (after its frame and the last
-    // capture's screenshot) until a resume or a stop
+    // Wait for the emulator thread to park after its frame and the last capture screenshot, until resume or stop.
     while (started && paused && !isThreadReallyPaused)
         std::this_thread::yield();
 
@@ -714,7 +718,7 @@ Java_me_magnum_melonds_MelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
     }
 
     MelonDSAndroid::cleanup();
-    // After the emulator thread has ended. Empty unless this is a PGO generate build (perf/PgoDump.h)
+    // After the emulator thread has ended; empty unless this is a PGO generate build.
     PgoDump::onStop();
 
     env->DeleteGlobalRef(globalCameraManager);
@@ -775,16 +779,19 @@ Java_me_magnum_melonds_MelonEmulator_setOutputDeband(JNIEnv* env, jobject thiz, 
     MelonDSAndroid::setOutputDeband(deband);
 }
 
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setShownScreens(JNIEnv* env, jobject thiz, jint mask)
+{
+    MelonDSAndroid::setShownScreens(mask);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz)
 {
     return MelonDSAndroid::takeScreenshot();
 }
 
-/**
- * Sets the frame limiter, the audio side and the performance hint target for fast-forward being [enabled] at [speedMultiplier] (0 or less means
- * unlimited), changing the pacing before the audio side hears about it, since that side trims once more after the frame now running.
- */
+/** Sets the frame limiter, audio and perf hint for fast-forward; pacing changes before audio, which trims after this frame. */
 static void applyFastForwardPacing(bool enabled, float speedMultiplier)
 {
     if (enabled) {
@@ -887,9 +894,7 @@ struct FramePacingState
     // Whether the next frame's start is locked to the vsync grid (overloaded frames have a due time but aren't locked)
     bool isNextFrameLocked = false;
 
-    /**
-     * The next frame isn't paced: it starts right away and is due at [dueNs] (0 to present it as soon as it's ready).
-     */
+    /** The next frame is unpaced: it starts now and is due at [dueNs] (0 means as soon as ready). */
     void reset(int64_t dueNs)
     {
         nextFrameDueNs = dueNs;
@@ -899,19 +904,13 @@ struct FramePacingState
     }
 };
 
-/**
- * Used when the next frame falls back to the timer: the first frame after pacing stops is kept behind a buffered frame that may still be queued, and
- * later ones are presented right away.
- */
+/** For the timer fallback: the first frame after pacing stops stays behind a buffered frame, later ones present at once. */
 static void unlockPacingFromRunning(FramePacingState& pacing)
 {
     pacing.reset(pacing.framePacer.unlockFromRunning());
 }
 
-/**
- * Locks the next frame's start to the vsync grid and sleeps until it (moving [currentTick] and setting [sleepDuration] in ms), given the [workNs] the
- * last frame took; returns false when frames can't be locked to the display, so the caller uses the timer.
- */
+/** Locks the next frame start to the vsync grid and sleeps until it; false when frames cannot be locked. */
 static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, double& currentTick, double& sleepDuration)
 {
     int64_t lastVsyncNs = displayVsyncTracker.getLastVsyncNs();
@@ -946,10 +945,7 @@ static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, double&
     return true;
 }
 
-/**
- * Timer frame limiter for unpaced frames: sleeps off the rest of the time the [nLines] that just ran should take ([delay] is the time since the
- * previous frame ended, all in ms), carrying the error over, and returns how long it slept, with [currentTick] moved past the sleep.
- */
+/** Timer limiter for unpaced frames: sleeps off the time the [nLines] should take and returns how long it slept. */
 static double runTimerLimiter(double& frameLimitError, u32 nLines, double delay, double& currentTick)
 {
     double sleepDuration = 0;
@@ -979,10 +975,7 @@ static double runTimerLimiter(double& frameLimitError, u32 nLines, double delay,
     return sleepDuration;
 }
 
-/**
- * Records the frame that just ran for the performance logger, with [frameBeginTick], [frameEndTick] and [sleepDuration] in ms, and [isFrameLocked]
- * and [frameDivisor] its vsync lock and refresh divisor.
- */
+/** Records the frame that just ran for the perf logger (times in ms, vsync lock and refresh divisor). */
 static void pushPerfSample(double frameBeginTick, double frameEndTick, int64_t workNs, double sleepDuration, u32 nLines, bool isFirstFrameAfterPause, bool isFrameLocked, int frameDivisor, const AudioDiagnostics::FrameSample& audioSample)
 {
     int64_t flags = (isFastForwardEnabled.load(std::memory_order_relaxed) ? PERF_FRAME_FLAG_FAST_FORWARD : 0) | (isFirstFrameAfterPause ? PERF_FRAME_FLAG_AFTER_PAUSE : 0);
@@ -1007,10 +1000,7 @@ static void pushPerfSample(double frameBeginTick, double frameEndTick, int64_t w
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
-/**
- * Debug builds only: pins [tid] to the CPUs listed in the debug.melonade.[property] switch (see DebugProperties.h), setting only the affinity and not
- * the ADPF hint session, and returns whether it did.
- */
+/** Debug builds only: pins [tid] to the CPUs in the debug.melonade.[property] switch; returns whether it did. */
 static bool debugPinThreadToCpus(const char* property, pid_t tid, const char* threadName)
 {
     char value[PROP_VALUE_MAX];
@@ -1047,9 +1037,7 @@ static bool debugPinThreadToCpus(const char* property, pid_t tid, const char* th
     return true;
 }
 
-/**
- * Lets a thread run on every CPU again, undoing the mask it inherited from a pinned emulator thread.
- */
+/** Lets a thread run on every CPU again, undoing the mask inherited from a pinned emulator thread. */
 static void debugUnpinThread(pid_t tid, const char* threadName)
 {
     cpu_set_t cpus;
@@ -1098,13 +1086,11 @@ void* emulate(void*)
     {
         pthread_mutex_lock(&emuThreadMutex);
         if (paused && !stop) {
-            // Changed Lua storage is snapshotted (the app may be killed while paused) and the last rewind capture's screenshot copied in, outside the
-            // mutex so a resume doesn't wait for them
+            // Snapshot Lua storage and copy the screenshot outside the mutex so a resume does not wait.
             pthread_mutex_unlock(&emuThreadMutex);
             MelonDSAndroid::flushLuaStorage();
             MelonDSAndroid::finishRewindScreenshot();
-            // Here rather than in pauseEmulation(), so the core's counters are written between frames. Empty unless this is a PGO generate build
-            // (perf/PgoDump.h)
+            // Done here so the core's counters are written between frames; empty unless this is a PGO generate build.
             PgoDump::onPause();
             pthread_mutex_lock(&emuThreadMutex);
         }
@@ -1151,8 +1137,7 @@ void* emulate(void*)
             if (gpu2DThreadId != sessionGpu2DThreadId) [[unlikely]]
             {
 #ifdef MELONADE_DEBUG_TOOLS
-                // A new 2D thread (re-created when the setting changes) is pinned again, or without cpus2d reset to every CPU rather than keeping the
-                // cpusemu mask it inherited
+                // A new 2D thread is pinned again, or reset to every CPU without cpus2d, instead of keeping the cpusemu mask.
                 if (gpu2DThreadId != 0 && !debugPinThreadToCpus("cpus2d", gpu2DThreadId, "GPU2DThread") && emulatorThreadPinned)
                     debugUnpinThread(gpu2DThreadId, "GPU2DThread");
 #endif
@@ -1182,6 +1167,10 @@ void* emulate(void*)
             }
         }
 #endif
+
+        // Adaptive 3D's auto mode only follows frames paced at normal speed
+        bool isSteadyFrame = limitFps.load(std::memory_order_relaxed) && !isFastForwardEnabled.load(std::memory_order_relaxed) && !isFirstFrameAfterPause;
+        MelonDSAndroid::updateAdaptive3D(workNs, FRAME_DURATION_60FPS_NS, isSteadyFrame);
 
         double currentTick = getCurrentMillis();
         double delay = currentTick - lastTick;

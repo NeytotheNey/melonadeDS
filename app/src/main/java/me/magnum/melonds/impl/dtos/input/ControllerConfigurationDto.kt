@@ -17,10 +17,7 @@ data class ControllerConfigurationDto(
         }
     }
 
-    /**
-     * The stored mapping, without entries for inputs this version doesn't have. A configuration saved before the camera's zoom hotkey existed
-     * gets its default key, unless that key is already mapped to something else
-     */
+    /** The stored mapping without unknown inputs; an old config gets the default camera zoom key unless it is taken. */
     fun toControllerConfiguration(): ControllerConfiguration {
         return ControllerConfiguration(withDefaultCameraZoomKey(inputMapper.mapNotNull { it.toInputConfig() }))
     }

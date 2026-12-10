@@ -54,8 +54,7 @@ class LayoutEditorSnappingTest {
 
     @Test
     fun controlNearAnEdgeStepsBackInsideOnTheGrid() {
-        // The nearest grid point would put the 160 px control 12 px past the edge, so it moves one cell inwards, still on the grid (centers at
-        // 116 and 884, 8 cells either side of the middle)
+        // The nearest grid point would put the 160 px control 12 px past the edge, so it moves one cell inwards
         assertEquals(36, LayoutEditorSnapping.snapCenter(0, 160, axis))
         assertEquals(804, LayoutEditorSnapping.snapCenter(840, 160, axis))
     }

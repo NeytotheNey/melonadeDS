@@ -102,10 +102,7 @@ class LayoutEditorManagerView(
         private var lastRenderedWidth = 0
         private var lastRenderedHeight = 0
 
-        /**
-         * Logs the timing of a finished render, where the first one also reports what it took to read the file. Renders of an old size can
-         * overlap newer ones.
-         */
+        /** Logs the timing of a finished render; the first also reports the file read time; old-size renders can overlap newer ones. */
         @Synchronized
         fun logRender(width: Int, height: Int, rasterNanos: Long) {
             SvgTimingLog.log(
@@ -145,7 +142,7 @@ class LayoutEditorManagerView(
     private var wideAspectJob: Job? = null
     // Finds out whether the background is an SVG and parses it
     private var backgroundLoadJob: Job? = null
-    // The background whose load hasn't finished, which is started again on attach since detaching cancels it. Rendering an SVG isn't part of this
+    // The background whose load has not finished, started again on attach since detaching cancels it; SVG rendering is not part of this
     private var unfinishedBackground: RuntimeBackground? = null
     private var svgRenderJob: Job? = null
     // Null while a raster background, or none, is shown
@@ -315,8 +312,7 @@ class LayoutEditorManagerView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         viewTreeObserver.addOnGlobalLayoutListener(globalLayoutListener)
-        // The item controls read the widescreen ratio of the variant shown, which the Wide menu, a fold or a rotation can change while an item is
-        // selected
+        // The item controls read the variant's widescreen ratio, which the Wide menu, a fold or a rotation can change while selected
         wideAspectJob = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
             viewModel.currentLayout.map { it?.layout?.wideAspect }.distinctUntilChanged().drop(1).collect {
                 itemControls.refresh()
@@ -361,9 +357,7 @@ class LayoutEditorManagerView(
         }
     }
 
-    /**
-     * Called by the host once the dialogs are closed and the editor is back to size.
-     */
+    /** Called by the host once the dialogs are closed and the editor is back to size. */
     fun onEditorSettled() {
         editorSizeBeforeDialogs = null
     }
@@ -429,10 +423,7 @@ class LayoutEditorManagerView(
         }
     }
 
-    /**
-     * Rasterizes the SVG background at the background view's current size, unless it already was. Called again whenever the view's size
-     * changes, so it stays sharp through rotations and folds.
-     */
+    /** Rasterizes the SVG background at the view's current size unless already done; called on each size change to stay sharp. */
     private fun renderSvgBackground() {
         val shownBackground = shownSvgBackground ?: return
         val imageView = binding.imageBackground
@@ -589,9 +580,7 @@ class LayoutEditorManagerView(
         }
     }
 
-    /**
-     * Places the floating menu button at its saved position for the current orientation, or at the top center if it was never moved.
-     */
+    /** Places the floating menu button at its saved position for the orientation, or top center if never moved. */
     private fun positionFloatingMenuButton() {
         val button = binding.buttonFloatingMenu
         val parentWidth = binding.root.width
@@ -696,9 +685,7 @@ class LayoutEditorManagerView(
         showBackgroundPropertiesDialog = true
     }
 
-    /**
-     * Shows the snap grid setting, saved straight to the preferences the editors read.
-     */
+    /** Shows the snap grid setting, saved straight to the preferences the editors read. */
     private fun openGridDialog() {
         val gridSettings = LayoutEditorGridSettings(context)
         val gridSizeButtons = mapOf(
@@ -725,9 +712,7 @@ class LayoutEditorManagerView(
             .showInCurrentWindow()
     }
 
-    /**
-     * Runs [action] straight away if the layout has a name, otherwise once the user has given it one.
-     */
+    /** Runs [action] now if the layout has a name, otherwise once the user gives it one. */
     private fun withLayoutName(action: () -> Unit) {
         if (viewModel.currentLayoutHasName()) {
             action()
@@ -747,9 +732,7 @@ class LayoutEditorManagerView(
         )
     }
 
-    /**
-     * Allows an [AlertDialog] to be shown on a window that is not the main application window. This is required when the layout editor is being shown on a secondary display.
-     */
+    /** Shows an [AlertDialog] on a window that is not the main app window, as needed on a secondary display. */
     private fun AlertDialog.Builder.showInCurrentWindow(): AlertDialog {
         val dialog = create()
         dialog.window?.apply {

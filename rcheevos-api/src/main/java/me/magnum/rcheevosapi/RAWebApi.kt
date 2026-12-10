@@ -23,11 +23,7 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/**
- * The RetroAchievements Web API (`/API/`), which unlike the connect API in [RAApi] has no `Success` envelope and is authenticated with the
- * user's own key in the URL. That URL must never reach a log or an exception, so don't log [Request]s, [Response]s or [Call]s here, and
- * don't add a logging interceptor to the client this gets.
- */
+/** The Web API carries the user's key in the URL, so never log [Request]s, [Response]s or [Call]s or add a logging interceptor. */
 class RAWebApi(
     okHttpClient: OkHttpClient,
     private val json: Json,
@@ -52,10 +48,7 @@ class RAWebApi(
         private val PLACEHOLDER_IMAGES = setOf("/Images/000001.png", "/Images/000002.png")
         private val IMAGE_PATH = Regex("/Images/([A-Za-z0-9_-]+\\.(?:png|jpe?g|gif|webp))", RegexOption.IGNORE_CASE)
 
-        /**
-         * The URL of the image at [imagePath] on the media host, or null if the path is anything but a plain image name. The path comes from
-         * the API, so it's never appended to the host as text: "@evil.example/x.png" or "/../x" could then point somewhere else.
-         */
+        /** The media host URL for [imagePath], or null unless the API gave a plain image name. */
         fun imageUrl(imagePath: String): HttpUrl? {
             val imageName = IMAGE_PATH.matchEntire(imagePath)?.groupValues?.get(1) ?: return null
             return HttpUrl.Builder()
@@ -73,23 +66,16 @@ class RAWebApi(
         .followSslRedirects(false)
         .build()
 
-    /**
-     * Calls `API_GetGame` with the stored key. The result is null when RetroAchievements says it doesn't know the game, which is a 200 with nothing in
-     * it rather than a 404, and a failure is always a [RAWebApiException].
-     */
+    /** Calls `API_GetGame` with the stored key; null when RetroAchievements doesn't know the game (a 200 with nothing in it). */
     suspend fun getGame(gameId: RAGameId): Result<RAGameDetails?> {
         val apiKey = keyStore.getApiKey() ?: return Result.failure(RAWebApiException.MissingKey())
         return getGame(gameId, apiKey)
     }
 
-    /**
-     * Asks for a game that exists with the stored key, to tell whether "not found" answers can be believed.
-     */
+    /** Asks for a game that exists, to tell whether "not found" answers can be believed. */
     suspend fun getControlGame(): Result<RAGameDetails?> = getGame(CONTROL_GAME_ID)
 
-    /**
-     * Tries [apiKey] with one `API_GetGame` call. Fails with [RAWebApiException.InvalidKey] if RetroAchievements rejects it.
-     */
+    /** Tries [apiKey] with one `API_GetGame` call, failing with [RAWebApiException.InvalidKey] if it is rejected. */
     suspend fun testApiKey(apiKey: String): Result<Unit> {
         return getGame(CONTROL_GAME_ID, apiKey).mapCatching { game ->
             if (game == null) {
@@ -98,9 +84,7 @@ class RAWebApi(
         }
     }
 
-    /**
-     * Downloads an image from the media host. [imagePath] is the value of one of the API's image fields.
-     */
+    /** Downloads an image from the media host, where [imagePath] is the value of one of the API's image fields. */
     suspend fun downloadImage(imagePath: String): Result<ByteArray> {
         val url = imageUrl(imagePath) ?: return Result.failure(RAWebApiException.InvalidImagePath())
         return request(Request.Builder().get().url(url).build()) { response ->
@@ -172,12 +156,11 @@ class RAWebApi(
         } catch (_: SerializationException) {
             throw RAWebApiException.UnexpectedResponse()
         }
-        // Only an empty answer means an unknown game. The parser takes a lone unquoted word as a value, so garbage can get this far, and it mustn't pass
-        // for "not found" because that's never retried
+        // Only an empty answer means an unknown game, and garbage the parser lets through mustn't pass for it because that is never retried
         if ((element is JsonArray && element.isEmpty()) || (element is JsonObject && element.isEmpty())) {
             return null
         }
-        // An object about something else, such as an error message, isn't an answer about the game at all. One with an empty title is, so that's handled below
+        // An object about something else, such as an error message, isn't an answer about the game; one with an empty title is
         if (element !is JsonObject || TITLE_FIELD !in element) {
             throw RAWebApiException.UnexpectedResponse()
         }

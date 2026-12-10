@@ -1,6 +1,21 @@
 #include <jni.h>
+#include <algorithm>
 #include "MelonDSAndroidConfiguration.h"
 #include "renderer/Renderer.h"
+
+// VideoRenderer.SPORKGL's value: the compute renderer with sporkGL set, so Compute paths keep working.
+static constexpr jint VIDEO_RENDERER_SPORKGL = 3;
+
+// Reads a Java string as UTF-16, so no conversion can fail, and returns how many code units it put in `text`
+static size_t readFirmwareText(JNIEnv* env, jstring string, char16_t* text, size_t maxLength)
+{
+    if (string == nullptr)
+        return 0;
+
+    size_t length = std::min((size_t) env->GetStringLength(string), maxLength);
+    env->GetStringRegion(string, 0, (jsize) length, reinterpret_cast<jchar*>(text));
+    return MelonDSAndroid::firmwareTextCutLength(text, length, maxLength);
+}
 
 MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulatorConfiguration(JNIEnv* env, jobject emulatorConfiguration) {
     jclass emulatorConfigurationClass = env->GetObjectClass(emulatorConfiguration);
@@ -29,6 +44,7 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     jstring internalFilesDir = (jstring) env->GetObjectField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "internalDirectory", "Ljava/lang/String;"));
     jstring cacheDirString = (jstring) env->GetObjectField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "cacheDirectory", "Ljava/lang/String;"));
     jfloat fastForwardMaxSpeed = env->GetFloatField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "fastForwardSpeedMultiplier", "F"));
+    jint adaptive3DMode = env->GetIntField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "adaptive3DMode", "I"));
     jboolean framePacingVsync = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "framePacingVsyncEnabled", "Z"));
     jboolean framePacingBuffer = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "framePacingBufferEnabled", "Z"));
     jboolean framePacingSmooth30Fps = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "framePacingSmooth30FpsEnabled", "Z"));
@@ -54,12 +70,16 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     jobject micSourceEnum = env->GetObjectField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "micSource", "Lme/magnum/melonds/domain/model/MicSource;"));
     jint micSource = env->GetIntField(micSourceEnum, env->GetFieldID(micSourceEnumClass, "sourceValue", "I"));
     jobject videoRendererEnum = env->GetObjectField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "renderer", "Lme/magnum/melonds/domain/model/VideoRenderer;"));
-    MelonDSAndroid::Renderer videoRenderer = static_cast<MelonDSAndroid::Renderer>(env->GetIntField(videoRendererEnum, env->GetFieldID(videoRendererEnumClass, "renderer", "I")));
+    jint videoRendererValue = env->GetIntField(videoRendererEnum, env->GetFieldID(videoRendererEnumClass, "renderer", "I"));
+    bool sporkGL = videoRendererValue == VIDEO_RENDERER_SPORKGL;
+    MelonDSAndroid::Renderer videoRenderer = sporkGL ? MelonDSAndroid::Renderer::Compute : static_cast<MelonDSAndroid::Renderer>(videoRendererValue);
     jboolean threaded2dRendering = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "threaded2dRendering", "Z"));
     jboolean hiresCapture = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "hiresCapture", "Z"));
     jboolean filter2d = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "filter2d", "Z"));
     jboolean edgeMarking = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "edgeMarking", "Z"));
     jboolean sharperRotated2d = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "sharperRotated2d", "Z"));
+    jboolean preciseDepth = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "preciseDepth", "Z"));
+    jboolean glSeams = env->GetBooleanField(rendererConfigurationObject, env->GetFieldID(renderConfigurationClass, "glSeams", "Z"));
     jboolean isCopy = JNI_FALSE;
     jstring dsBios7String = dsBios7Uri ? (jstring) env->CallObjectMethod(dsBios7Uri, uriToStringMethod) : nullptr;
     jstring dsBios9String = dsBios9Uri ? (jstring) env->CallObjectMethod(dsBios9Uri, uriToStringMethod) : nullptr;
@@ -94,6 +114,7 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
         env->ReleaseStringUTFChars(cacheDirString, cacheDir);
     }
     finalEmulatorConfiguration.fastForwardSpeedMultiplier = fastForwardMaxSpeed;
+    finalEmulatorConfiguration.adaptive3D = std::clamp(static_cast<int>(adaptive3DMode), 0, 3);
     finalEmulatorConfiguration.framePacingVsync = framePacingVsync;
     finalEmulatorConfiguration.framePacingBuffer = framePacingBuffer;
     finalEmulatorConfiguration.framePacingSmooth30Fps = framePacingSmooth30Fps;
@@ -117,12 +138,14 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     finalEmulatorConfiguration.rewindEnabled = enableRewind ? 1 : 0;
     finalEmulatorConfiguration.rewindCaptureSpacingSeconds = rewindPeriodSeconds;
     finalEmulatorConfiguration.rewindLengthSeconds = rewindWindowSeconds;
-    finalEmulatorConfiguration.renderSettings = std::move(buildRenderSettings(env, videoRenderer, rendererConfigurationObject));
+    finalEmulatorConfiguration.renderSettings = std::move(buildRenderSettings(env, videoRenderer, sporkGL, rendererConfigurationObject));
     finalEmulatorConfiguration.threaded2dRendering = threaded2dRendering;
     finalEmulatorConfiguration.hiresCapture = hiresCapture;
     finalEmulatorConfiguration.filter2d = filter2d;
     finalEmulatorConfiguration.edgeMarking = edgeMarking;
     finalEmulatorConfiguration.sharperRotated2d = sharperRotated2d;
+    finalEmulatorConfiguration.preciseDepth = preciseDepth;
+    finalEmulatorConfiguration.glSeams = glSeams;
     finalEmulatorConfiguration.dsiSdCardSettings = MelonDSAndroid::SdCardSettings { .enabled = false };
     finalEmulatorConfiguration.dldiSdCardSettings = MelonDSAndroid::SdCardSettings { .enabled = false };
     finalEmulatorConfiguration.renderer = videoRenderer;
@@ -140,16 +163,11 @@ MelonDSAndroid::FirmwareConfiguration MelonDSAndroidConfiguration::buildFirmware
     bool randomizeMacAddress = env->GetBooleanField(firmwareConfiguration, env->GetFieldID(firmwareConfigurationClass, "randomizeMacAddress", "Z"));
     jstring macAddressString = (jstring) env->GetObjectField(firmwareConfiguration, env->GetFieldID(firmwareConfigurationClass, "internalMacAddress", "Ljava/lang/String;"));
 
-    jboolean isCopy = JNI_FALSE;
-    const char* nickname = env->GetStringUTFChars(nicknameString, &isCopy);
-    const char* message = env->GetStringUTFChars(messageString, &isCopy);
-    const char* macAddress = macAddressString ? env->GetStringUTFChars(macAddressString, &isCopy) : nullptr;
+    const char* macAddress = macAddressString ? env->GetStringUTFChars(macAddressString, nullptr) : nullptr;
 
     MelonDSAndroid::FirmwareConfiguration finalFirmwareConfiguration;
-    strncpy(finalFirmwareConfiguration.username, nickname, sizeof(finalFirmwareConfiguration.username) - 1);
-    strncpy(finalFirmwareConfiguration.message, message, sizeof(finalFirmwareConfiguration.message) - 1);
-    finalFirmwareConfiguration.username[sizeof(finalFirmwareConfiguration.username) - 1] = '\0';
-    finalFirmwareConfiguration.message[sizeof(finalFirmwareConfiguration.message) - 1] = '\0';
+    finalFirmwareConfiguration.usernameLength = readFirmwareText(env, nicknameString, finalFirmwareConfiguration.username, MelonDSAndroid::FIRMWARE_NICKNAME_LENGTH);
+    finalFirmwareConfiguration.messageLength = readFirmwareText(env, messageString, finalFirmwareConfiguration.message, MelonDSAndroid::FIRMWARE_MESSAGE_LENGTH);
     finalFirmwareConfiguration.language = language;
     finalFirmwareConfiguration.favouriteColour = colour;
     finalFirmwareConfiguration.birthdayDay = birthdayDay;
@@ -165,16 +183,12 @@ MelonDSAndroid::FirmwareConfiguration MelonDSAndroidConfiguration::buildFirmware
         finalFirmwareConfiguration.macAddress[0] = '\0';
     }
 
-    if (isCopy) {
-        env->ReleaseStringUTFChars(nicknameString, nickname);
-        env->ReleaseStringUTFChars(messageString, message);
-        if (macAddress) env->ReleaseStringUTFChars(macAddressString, macAddress);
-    }
+    if (macAddress) env->ReleaseStringUTFChars(macAddressString, macAddress);
 
     return finalFirmwareConfiguration;
 }
 
-std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::buildRenderSettings(JNIEnv* env, MelonDSAndroid::Renderer renderer, jobject renderSettings) {
+std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::buildRenderSettings(JNIEnv* env, MelonDSAndroid::Renderer renderer, bool sporkGL, jobject renderSettings) {
     jclass renderSettingsClass = env->GetObjectClass(renderSettings);
     jmethodID getResolutionScalingMethod = env->GetMethodID(renderSettingsClass, "getResolutionScaling", "()I");
     jboolean threadedRendering = env->GetBooleanField(renderSettings, env->GetFieldID(renderSettingsClass, "threadedRendering", "Z"));
@@ -198,6 +212,7 @@ std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::bui
                 .scale = internalResolutionScaling,
                 .highResCoordinates = true,
                 .colorDithering = (bool) colorDithering,
+                .sporkGL = sporkGL,
             }
         );
     }

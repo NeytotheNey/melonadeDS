@@ -2,19 +2,34 @@
 # Drives the melonade_fold Android emulator for testing melonadeDS; `emu.sh help` lists the commands
 set -u
 export MSYS_NO_PATHCONV=1
-# Windows-style paths: path conversion is off (adb needs device paths left alone), so native tools need C:/ forms
-HERE="$(cygpath -m "$(cd "$(dirname "$0")" && pwd)")"
-REPO="$(cygpath -m "$(cd "$(dirname "$0")/../.." && pwd)")"
-SDK="$(cygpath -m "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-C:/Tools/android-sdk}}")"
+if command -v cygpath > /dev/null; then
+  # Git Bash on Windows: path conversion is off (adb needs device paths left alone), so native tools need C:/ forms
+  winpath() { cygpath -m "$1"; }
+  unixpath() { cygpath -u "$1"; }
+  EXE=.exe
+  DEFAULT_SDK=C:/Tools/android-sdk
+  DEFAULT_JDK="C:/Program Files/Java/jdk-25"
+  PYTHON=py
+else
+  winpath() { echo "$1"; }
+  unixpath() { echo "$1"; }
+  EXE=
+  DEFAULT_SDK="$HOME/Android/Sdk"
+  DEFAULT_JDK=/usr/lib/jvm/java-25-openjdk
+  PYTHON=python3
+fi
+HERE="$(winpath "$(cd "$(dirname "$0")" && pwd)")"
+REPO="$(winpath "$(cd "$(dirname "$0")/../.." && pwd)")"
+SDK="$(winpath "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$DEFAULT_SDK}}")"
 # Own variable rather than JAVA_HOME, which may point at an older JDK the build rejects
-JDK="$(cygpath -u "${EMU_JAVA_HOME:-C:/Program Files/Java/jdk-25}")"
-ADB="$SDK/platform-tools/adb.exe"
+JDK="$(unixpath "${EMU_JAVA_HOME:-$DEFAULT_JDK}")"
+ADB="$SDK/platform-tools/adb$EXE"
 PORT=5580
 A=("$ADB" -s "emulator-$PORT")
 OUT="$REPO/logs/emulator"
 APK="$REPO/app/build/intermediates/apk/gitHubProd/debug/app-gitHub-prod-debug.apk"
-PKG=me.magnum.melonds.dev
-PY=(py -I -X utf8 "$HERE/emu_ui.py")
+PKG=io.github.neytotheney.melonadeds.dev
+PY=("$PYTHON" -I -X utf8 "$HERE/emu_ui.py")
 mkdir -p "$OUT/shots"
 
 booted() { [ "$("${A[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; }
@@ -23,7 +38,7 @@ folded() { "${A[@]}" shell cmd device_state state 2>/dev/null | grep -q "name='C
 case "${1:-help}" in
   start)
     if booted; then echo "already running"; exit 0; fi
-    nohup "$SDK/emulator/emulator.exe" -avd melonade_fold -no-window -no-audio -no-snapshot-save -no-boot-anim -port $PORT \
+    nohup "$SDK/emulator/emulator$EXE" -avd melonade_fold -no-window -no-audio -no-snapshot-save -no-boot-anim -port $PORT \
       > "$OUT/emulator.log" 2>&1 < /dev/null &
     disown
     for i in $(seq 1 60); do booted && { echo "booted after ~$((i * 3))s"; exit 0; }; sleep 3; done

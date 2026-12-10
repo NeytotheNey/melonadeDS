@@ -1,81 +1,92 @@
-// Draws a frame's two screens into the window, from the renderer's own output texture (OpenGL,
-// Compute) or the software framebuffer, and reads frames back for screenshots
+// Draws a frame's screens from FrameQueue into the current framebuffer and reads frames back.
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "PlatformOGL.h"
-#include "GPU3D.h"
+#include "render/PresentFrame.h"
+#include "render/ScreenRenderer.h"
 #include "types.h"
-
-namespace melonDS { class NDS; }
 
 namespace Frontend
 {
 
+// The desktop's own screen arrangements: both (vertical or horizontal) or one screen.
 enum class Layout { Vertical, Horizontal, TopOnly, BottomOnly, Count };
 
-struct Rect
-{
-    float X = 0, Y = 0, W = 0, H = 0;
-};
+// Fit modes: aspect fit, whole-multiple fit (aspect fit if 1x does not fit), or stretch.
+enum class Fit { Aspect, Integer, Stretch, Count };
+
 
 class Presenter
 {
 public:
+    // the windows that draw (the main one, and the second one when detached)
+    static constexpr int SURFACE_COUNT = 2;
+
     bool Init();
     void Free();
 
-    // topWidth is the top screen's width in DS pixels (wider than 256 with WideMelon)
-    void Draw(melonDS::NDS& nds, int windowW, int windowH, int topWidth, Layout layout, bool linear);
+    // Filter settings every window draws with, from the next Draw on.
+    void SetRendererConfig(const RendererConfig& config)
+    {
+        Config = config;
+        for (ScreenRenderer& surface : Surfaces)
+            surface.UpdateRendererConfiguration(config);
+    }
+    const RendererConfig& GetRendererConfig() const { return Config; }
+    // the Lua tilt-shift over the top screen (none by default; --tilt-shift for tests until the scripts drive it)
+    void SetTiltShift(const std::optional<TiltShift>& tiltShift) { CurrentTiltShift = tiltShift; }
+    // the Lua bloom and vignette over the top screen (none by default; --bloom for tests until the scripts drive them)
+    void SetBloom(const std::optional<Bloom>& bloom) { CurrentBloom = bloom; }
+    // the Lua depth of field over the top screen (none by default; --dof for tests), drawn on frames that have depth
+    void SetDepthOfField(const std::optional<DepthOfField>& depthOfField) { CurrentDepthOfField = depthOfField; }
+    // the Lua shading over the top screen (none by default; --shade for tests), drawn on frames that have depth
+    void SetShade(const std::optional<Shade>& shade) { CurrentShade = shade; }
+    // the Lua sun shadows over the top screen (none by default; --sun for tests), drawn on frames that have depth and a depth camera
+    void SetSun(const std::optional<Sun>& sun) { CurrentSun = sun; }
 
-    // GPU::Comp1x: forgets the output layouts, when a new renderer (with textures of its own, which it
-    // draws into before they're shown) replaces the old one
-    void ResetLayouts();
+    // Screen rects for [layout] in a windowW x windowH drawable; [swap] trades the screens' places.
+    static ScreenRects Place(const FrameView& frame, int windowW, int windowH, Layout layout, Fit fit = Fit::Aspect, bool swap = false);
 
-    // where the bottom screen was last drawn, in window pixels, for touch
-    const Rect& BottomRect() const { return Bottom; }
+    // the backgrounds the surfaces read their layouts' from
+    void SetBackgrounds(Backgrounds* backgrounds)
+    {
+        for (ScreenRenderer& surface : Surfaces)
+            surface.SetBackgroundStore(backgrounds);
+    }
 
-    // the last drawn frame as RGBA rows, top row first, at the renderer's internal size. a half the
-    // compositor drew at 1x (GPU::Comp1x) is upscaled into its rows, as Draw shows it
-    bool ReadFrame(std::vector<melonDS::u8>& pixels, int& width, int& height);
+    // Clears the window to black and draws [frame] through [surface]'s ScreenRenderer.
+    ScreenRects Draw(const FrameView& frame, int windowW, int windowH, const SurfaceScreens& screens, const SurfaceBackground& background,
+        int surface = 0, bool waitForBackground = false);
+
+    // Asks the first [surfaces] windows whether 1x draws as is, how big screens show and whether debanded.
+    bool CanDrawHalvesAt1x(int surfaces) const;
+    int OutputScaleNeed(int surfaces) const;
+    bool DebandsOutput() const { return Config.Deband; }
+
+    // Reads a frame back as top-first RGBA at the internal size; [withDrawings] blends Lua drawings.
+    bool ReadFrame(const FrameView& frame, std::vector<melonDS::u8>& pixels, int& width, int& height, bool withDrawings = false);
+
+    // the touch cursor at x,y (the current window's drawable pixels, y down), [radius] pixels, filled while [pressed]
+    void DrawCursor(float x, float y, float radius, bool pressed, int windowW, int windowH);
 
 private:
-    GLuint BindFrame(melonDS::NDS& nds);
+    RendererConfig Config;
+    std::optional<TiltShift> CurrentTiltShift;
+    std::optional<Bloom> CurrentBloom;
+    std::optional<DepthOfField> CurrentDepthOfField;
+    std::optional<Shade> CurrentShade;
+    std::optional<Sun> CurrentSun;
+    ScreenRenderer Surfaces[SURFACE_COUNT];
 
-    // GPU::Comp1x: what the renderer last drew into each of its output buffers (OutputLayout), kept
-    // until it draws into that one again (or ResetLayouts), and the drawn frame's
-    melonDS::OutputLayout Layouts[2] {};
-    melonDS::OutputLayout LastLayout {};
-    // draws a frame with a half at 1x without linear filtering, and expands one into the full frame
-    // (ExpandTexture, the frame's size) for it. made the first time such a frame is drawn
-    bool PrepareHalvesAt1x();
-    GLuint ExpandHalvesAt1x(GLuint texture);
-    GLuint HalvesAt1xProgram = 0;
-    GLint HalvesAt1xTexLoc = -1;
-    GLint HalvesAt1xLoc = -1;
-    GLuint ExpandProgram = 0;
-    GLint ExpandTexLoc = -1;
-    GLint ExpandHalvesLoc = -1;
-    GLuint ExpandTexture = 0;
-    GLuint ExpandFB = 0;
-    int ExpandW = 0, ExpandH = 0;
-    bool HalvesAt1xFailed = false;
-    // the 1x program's coordinate textures (see kHalvesAt1xFS) on units 1 and 2, for [texture]'s size,
-    // made again when it changes; leaves [texture] bound on unit 0, which is active
-    void BindCoordTextures(GLuint texture);
-    GLuint CoordTex[2] {};
-    int CoordW = 0, CoordH = 0;
-
-    GLuint Program = 0;
+    GLuint CursorProgram = 0;
+    GLint CursorRectLoc = -1, CursorStateLoc = -1;
+    bool CursorFailed = false;
+    // the cursor's vertex array (no attributes: its quad comes from gl_VertexID)
     GLuint VertexArray = 0;
-    GLuint VertexBuffer = 0;
-    GLuint Sampler[2] = {};
-    GLuint SoftTexture = 0;
     GLuint ReadFB = 0;
-    GLuint LastTexture = 0;
-    GLint TexLoc = -1;
-    Rect Top, Bottom;
 };
 
 // writes RGBA rows (top row first) as a 24-bit BMP

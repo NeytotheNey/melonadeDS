@@ -33,7 +33,7 @@ class GenericJsonArrayMigrationHelper(
         }
 
         val dataFile = File(context.filesDir, jsonFile)
-        // Catches everything because migrations run during app start and last_version only moves on after they finish: an exception here would crash every start
+        // Catches everything because migrations run during app start and last_version only moves on after they finish.
         try {
             val newData = getOriginalData(dataFile, fromClass).mapNotNull { data ->
                 dataMapper(data)

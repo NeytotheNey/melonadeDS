@@ -1,9 +1,6 @@
 package me.magnum.melonds.domain.model
 
-/**
- * @param gameTitle The short ROM title as present in the ROM header
- * @param gameName The ROM name as displayed in the system
- */
+/** [gameTitle] is the ROM header's short title; [gameName] is the name the system shows. */
 data class RomInfo(
     val gameCode: String,
     val headerChecksum: UInt,

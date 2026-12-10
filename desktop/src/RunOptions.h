@@ -1,5 +1,4 @@
-// What the desktop frontend and tools/jitverify share for scripted runs: the --press parser, the
-// --set switch table, file reading and the --bios setup. Header-only, no SDL or GL
+// Shared by the desktop frontend and tools/jitverify: --press, --set, file reading, --bios.
 #pragma once
 
 #include <algorithm>
@@ -21,8 +20,7 @@ namespace Frontend
 // --press FRAME[-LAST]:key[+key...]: keys held over frames FROM..TO
 struct KeyPress { melonDS::u32 From, To, Mask; };
 
-// keys a b x y l r start select up down left right; held for FRAME..LAST, or 6 frames without a
-// LAST. frames count from 0 after the reset (or --state)
+// --press keys held for FRAME..LAST, or 6 frames; frames count from 0 after reset or --state.
 inline bool ParsePress(const std::string& spec, KeyPress& press)
 {
     static const struct { const char* Name; melonDS::u32 Bit; } kKeys[] = {
@@ -66,8 +64,7 @@ inline melonDS::u32 PressMask(const std::vector<KeyPress>& presses, melonDS::u32
     return mask;
 }
 
-// the core's debug switches that --set can change, all on GPU. they're read as the frame runs
-// or when a renderer is made, and are applied before the first frame
+// Core debug switches --set can change; applied before the first frame.
 struct BoolSwitch { const char* Name; bool melonDS::GPU::* Field; };
 struct IntSwitch { const char* Name; int melonDS::GPU::* Field; };
 
@@ -98,6 +95,7 @@ inline const BoolSwitch kBoolSwitches[] = {
     {"ComputeSSBO", &melonDS::GPU::ComputeSSBO},
     {"WidePolys", &melonDS::GPU::WidePolys},
     {"WideY", &melonDS::GPU::WideY},
+    {"PreciseDepth", &melonDS::GPU::PreciseDepth},
     // the frontend's deband flag (GPU::OutputCap): the window doesn't deband, so this stands in for the app's
     {"OutputCapDeband", &melonDS::GPU::OutputCapDeband},
 };
@@ -105,6 +103,8 @@ inline const BoolSwitch kBoolSwitches[] = {
 inline const IntSwitch kIntSwitches[] = {
     {"CaptureSpinUs", &melonDS::GPU::CaptureSpinUs},
     {"GLPace", &melonDS::GPU::GLPace},
+    // the 3D scene divisor (1 draws every scene); forced, as the desktop has no auto mode
+    {"Adaptive3D", &melonDS::GPU::Adaptive3D},
     {"HiresCaptureDebug", &melonDS::GPU::HiresCaptureDebug},
     {"GLTransSkip", &melonDS::GPU::GLTransSkip},
     {"GLEdgeSkip", &melonDS::GPU::GLEdgeSkip},
@@ -112,10 +112,16 @@ inline const IntSwitch kIntSwitches[] = {
     {"GLEdgeFast", &melonDS::GPU::GLEdgeFast},
     {"GLClearFast", &melonDS::GPU::GLClearFast},
     {"GLNoDiscard", &melonDS::GPU::GLNoDiscard},
+    {"GLBufOrphan", &melonDS::GPU::GLBufOrphan},
+    {"GLSeams", &melonDS::GPU::GLSeams},
     {"GLTexProbe", &melonDS::GPU::GLTexProbe},
     {"GLTexCache", &melonDS::GPU::GLTexCache},
     {"CompClear", &melonDS::GPU::CompClear},
     {"Comp1x", &melonDS::GPU::Comp1x},
+    {"CompSkipHidden", &melonDS::GPU::CompSkipHidden},
+    {"CompShownHalves", &melonDS::GPU::CompShownHalves},
+    {"WideField", &melonDS::GPU::WideField},
+    {"WideWeather", &melonDS::GPU::WideWeather},
     {"Filter2DRows", &melonDS::GPU::Filter2DRows},
     {"OutputCap", &melonDS::GPU::OutputCap},
     {"OutputCapNeed", &melonDS::GPU::OutputCapNeed},
@@ -176,9 +182,7 @@ inline bool ReadFile(const std::string& path, std::vector<melonDS::u8>& out)
     return ok;
 }
 
-// --bios DIR: the official bios9.bin and bios7.bin into args, and firmware.bin if DIR has one.
-// returns false when the BIOS can't be read; haveFirmware says whether a firmware dump was loaded
-// (otherwise the caller generates one). an empty DIR leaves FreeBIOS in args
+// --bios DIR loads bios9.bin, bios7.bin and firmware.bin if present; false if unreadable.
 inline bool LoadBiosDir(const std::string& dir, melonDS::NDSArgs& args, bool& haveFirmware)
 {
     haveFirmware = false;

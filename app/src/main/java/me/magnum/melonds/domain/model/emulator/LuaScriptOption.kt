@@ -7,24 +7,26 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
-/**
- * An option a script declares in its header (see LuaScriptHeader), stored as text in the canonical form [resolve] gives.
- */
+/** An option a script declares in its header, stored as text in the canonical form [resolve] gives. */
 sealed class LuaScriptOption {
     abstract val key: String
     abstract val label: String
 
-    /**
-     * [stored] as canonical text if it's valid for this option (a number is moved onto the slider's steps), otherwise the default.
-     */
+    /** The heading of the `section:` line before this option, or null. */
+    abstract val section: String?
+
+    /** [stored] as canonical text if valid for this option, otherwise the default. */
     abstract fun resolve(stored: String?): String
 
-    /**
-     * The value as the script sees it, for a value [resolve] gave
-     */
+    /** The value as the script sees it, for a value [resolve] gave. */
     abstract fun toNativeValue(value: String): LuaScriptOptionValue
 
-    data class Toggle(override val key: String, override val label: String, val default: Boolean) : LuaScriptOption() {
+    data class Toggle(
+        override val key: String,
+        override val label: String,
+        val default: Boolean,
+        override val section: String? = null,
+    ) : LuaScriptOption() {
         override fun resolve(stored: String?): String {
             return when (stored) {
                 "true" -> "true"
@@ -38,9 +40,7 @@ sealed class LuaScriptOption {
         }
     }
 
-    /**
-     * A slider from [min] to the last step that fits before [max], in steps of [step], rounded to the header's [decimals].
-     */
+    /** A slider from [min] to the last step that fits before [max], rounded to [decimals]. */
     data class Number(
         override val key: String,
         override val label: String,
@@ -49,20 +49,16 @@ sealed class LuaScriptOption {
         val step: Double,
         val default: Double,
         val decimals: Int,
+        override val section: String? = null,
     ) : LuaScriptOption() {
 
-        /**
-         * How many steps the slider has.
-         */
         val stepCount: Int = getStepCount(min, max, step)
 
         fun valueAt(stepIndex: Int): Double {
             return round(min + stepIndex.coerceIn(0, stepCount) * step)
         }
 
-        /**
-         * The step closest to [value], or null if it's off the slider
-         */
+        /** The step closest to [value], or null if it's off the slider. */
         fun stepOf(value: Double): Int? {
             if (!value.isFinite()) {
                 return null
@@ -105,9 +101,7 @@ sealed class LuaScriptOption {
             private const val STEP_TOLERANCE = 1e-6
             private const val MAX_EXACT_INTEGER = 9007199254740992.0
 
-            /**
-             * Whole steps from [min] that fit before [max], or 0 if none fits.
-             */
+            /** Whole steps from [min] that fit before [max], or 0. */
             fun getStepCount(min: Double, max: Double, step: Double): Int {
                 if (!(step > 0) || !(max > min)) {
                     return 0
@@ -118,7 +112,13 @@ sealed class LuaScriptOption {
         }
     }
 
-    data class Choice(override val key: String, override val label: String, val values: List<String>, val default: String) : LuaScriptOption() {
+    data class Choice(
+        override val key: String,
+        override val label: String,
+        val values: List<String>,
+        val default: String,
+        override val section: String? = null,
+    ) : LuaScriptOption() {
         override fun resolve(stored: String?): String {
             return stored?.takeIf { it in values } ?: default
         }
@@ -128,10 +128,8 @@ sealed class LuaScriptOption {
         }
     }
 
-    /**
-     * A layout option whose value is a layout UUID or empty for "Don't change"; existence is checked only when the script asks.
-     */
-    data class Layout(override val key: String, override val label: String) : LuaScriptOption() {
+    /** A layout option whose value is a layout UUID or empty for "Don't change"; existence is checked on ask. */
+    data class Layout(override val key: String, override val label: String, override val section: String? = null) : LuaScriptOption() {
         override fun resolve(stored: String?): String {
             return getLayoutId(stored)?.toString() ?: DONT_CHANGE
         }
@@ -144,9 +142,7 @@ sealed class LuaScriptOption {
         companion object {
             const val DONT_CHANGE = ""
 
-            /**
-             * The layout a value names, or null for "Don't change" (or anything that isn't a UUID)
-             */
+            /** The layout a value names, or null for "Don't change" or a non-UUID. */
             fun getLayoutId(value: String?): UUID? {
                 if (value.isNullOrEmpty()) {
                     return null
@@ -161,9 +157,14 @@ sealed class LuaScriptOption {
     }
 }
 
-/**
- * Every declared option's value for the script, from [stored] or the default, dropping undeclared keys.
- */
+/** Every declared option's value, from [stored] or the default, dropping undeclared keys. */
 fun List<LuaScriptOption>.resolveValues(stored: Map<String, String>): Map<String, String> {
     return associate { it.key to it.resolve(stored[it.key]) }
+}
+
+/** The section heading to show before the option at [index], or null if same section as the previous. */
+fun List<LuaScriptOption>.sectionHeadingBefore(index: Int): String? {
+    val section = getOrNull(index)?.section ?: return null
+    val previousSection = getOrNull(index - 1)?.section
+    return section.takeIf { it != previousSection }
 }

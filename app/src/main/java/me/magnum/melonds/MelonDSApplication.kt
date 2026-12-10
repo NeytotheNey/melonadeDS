@@ -26,6 +26,7 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.LuaScriptStorage
 import me.magnum.melonds.impl.PendingSettingsRestore
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
+import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.migrations.Migrator
 import javax.inject.Inject
 
@@ -45,6 +46,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
     @Inject lateinit var uriHandler: UriHandler
     @Inject lateinit var debugLogRecorder: DebugLogRecorder
     @Inject lateinit var luaScriptStorage: LuaScriptStorage
+    @Inject lateinit var dualScreenLayoutController: DualScreenLayoutController
 
     private val activeActivities = mutableSetOf<Activity>()
 
@@ -57,8 +59,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        // A settings restore is applied here because this runs before the content providers (whose androidx.startup initializers already
-        // resolve Hilt singletons), Hilt injection and the migrations, so it's created by hand
+        // Built by hand: a settings restore must run before content providers, Hilt injection and migrations
         PendingSettingsRestore(this, PreferenceManager.getDefaultSharedPreferences(this)).applyIfPending()
     }
 
@@ -69,6 +70,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
         createNotificationChannels()
         applyTheme()
         applyDynamicColors()
+        dualScreenLayoutController.register(this)
         performMigrations()
         deleteOldLuaScriptCopies()
         MelonDSAndroidInterface.setup(UriFileHandler(this, uriHandler))
@@ -116,8 +118,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
         })
 
-        // Dynamic colors are applied when an activity is created, so recreate the existing ones on a change, except those that handle UI mode
-        // changes themselves (the emulator and the layout editor)
+        // Dynamic colors apply at creation, so recreate activities on change except those handling UI mode changes
         GlobalScope.launch(Dispatchers.Main) {
             settingsRepository.observeDynamicColorsEnabled().distinctUntilChanged().drop(1).collect {
                 activeActivities.filterNot { it.handlesUiModeChanges() }.forEach { it.recreate() }

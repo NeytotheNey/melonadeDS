@@ -8,16 +8,10 @@
 #include "Configuration.h"
 #include "MonotonicClock.h"
 
-/**
- * Opt-in audio output diagnostics, on while the debug log or a performance capture is: while off the output callback only pays for the [isEnabled]
- * check, and while on it only reads the clock and touches relaxed atomics (no locks, allocation or logging). The fills logged here are of the core's
- * SPU output ring, sampled on the emulator thread.
- */
+/** Opt-in audio diagnostics: off costs one check in the output callback, on uses only relaxed atomics. */
 namespace AudioDiagnostics
 {
 
-// SPU::InitOutput at the 48 kHz output rate (EmulatorArgsBuilder) gives a 2048 frame ring, which holds one frame less than that when full and drops
-// the oldest samples from then on
 constexpr int SPU_OUTPUT_SAMPLE_RATE = 48000;
 constexpr int SPU_OUTPUT_BUFFER_FRAMES = 2048;
 
@@ -38,20 +32,19 @@ enum Total
     // The part of TOTAL_UNDERRUN_CALLBACKS and TOTAL_SILENCE_FRAMES that happened while fast-forwarding
     TOTAL_FAST_FORWARD_UNDERRUN_CALLBACKS,
     TOTAL_FAST_FORWARD_SILENCE_FRAMES,
-    // The output stream's AAudio buffer size now and when the stream opened, in frames: the last stream's if none is open, -1 if there never was one
+    // The output stream's AAudio buffer size in frames: the last stream's if none is open, -1 if there never was one.
     TOTAL_BUFFER_SIZE,
     TOTAL_BUFFER_SIZE_AT_OPEN,
     // How many times a stream's buffer grew after an xrun
     TOTAL_BUFFER_GROWS,
-    // Frames of silence the callback played while priming (waiting for the ring to fill after a start or after it ran dry), which aren't underruns
+    // Frames of silence played while priming, which aren't underruns.
     TOTAL_PRIME_WAIT_FRAMES,
     // How many times the ring ran dry, so the callback primed again
     TOTAL_REPRIMES,
     // How many times the callback trimmed the ring when priming ended, and the frames it dropped
     TOTAL_PRIME_TRIMS,
     TOTAL_PRIME_TRIM_FRAMES,
-    // TOTAL_PRIME_WAIT_FRAMES, TOTAL_REPRIMES, TOTAL_PRIME_TRIMS and TOTAL_PRIME_TRIM_FRAMES since the emulation session's audio was set up
-    // (onAudioSessionStart())
+    // Totals since the audio session was set up (onAudioSessionStart()).
     TOTAL_SESSION_PRIME_WAIT_FRAMES,
     TOTAL_SESSION_REPRIMES,
     TOTAL_SESSION_PRIME_TRIMS,
@@ -67,9 +60,7 @@ inline bool isEnabled()
 }
 
 void setDebugLogEnabled(bool isEnabled);
-/**
- * Also resets the maxima reported by getTotals() when [isEnabled] is true.
- */
+/** Also resets the maxima from getTotals() when [isEnabled] is true. */
 void setPerfCaptureEnabled(bool isEnabled);
 
 struct CallbackCounters
@@ -95,9 +86,7 @@ struct CallbackCounters
 
 extern CallbackCounters counters;
 
-/**
- * The output callback's drift control, as of its last callback (only updated while [isEnabled]).
- */
+/** The output callback's drift control as of its last callback, updated only while [isEnabled]. */
 struct DriftState
 {
     // How far the skew is from its base, in parts per million
@@ -110,9 +99,7 @@ extern DriftState driftState;
 // Bumped whenever the time since the last callback stops meaning anything (stream started or paused, diagnostics turned on)
 extern std::atomic<uint32_t> callbackClockGeneration;
 
-/**
- * Owned by one output callback object and only touched by its callback.
- */
+/** Owned by one output callback object and touched only by its callback. */
 struct CallbackClock
 {
     int64_t lastCallbackNs = 0;
@@ -125,9 +112,7 @@ inline void storeMax(std::atomic<int64_t>& target, int64_t value)
     while (value > current && !target.compare_exchange_weak(current, value, std::memory_order_relaxed)) {}
 }
 
-/**
- * Output callback, on entry; only call while [isEnabled].
- */
+/** Output callback, on entry; call only while [isEnabled]. */
 inline void onCallback(CallbackClock& clock, int32_t numFrames)
 {
     int64_t nowNs = monotonicNanos();
@@ -148,10 +133,7 @@ inline void onCallback(CallbackClock& clock, int32_t numFrames)
     clock.lastCallbackNs = nowNs;
 }
 
-/**
- * Output callback: the emulator had fewer than [numFrames] frames ready, so [missingFrames] were filled with silence or a repeated sample; only call
- * while [isEnabled].
- */
+/** Output callback: the ring had fewer than [numFrames] ready, so [missingFrames] were filled; only while [isEnabled]. */
 inline void onUnderrun(int32_t missingFrames, bool isFastForward)
 {
     counters.underruns.fetch_add(1, std::memory_order_relaxed);
@@ -163,56 +145,41 @@ inline void onUnderrun(int32_t missingFrames, bool isFastForward)
     }
 }
 
-/**
- * Output callback, after it set the skew ([adjustment] is the skew's relative distance from its base); only call while [isEnabled].
- */
+/** Output callback, after it set the skew ([adjustment] is its relative distance from base); only while [isEnabled]. */
 inline void onDriftUpdate(double adjustment, int filteredFill)
 {
     driftState.skewPpm.store((int32_t) (adjustment * 1000000.0), std::memory_order_relaxed);
     driftState.filteredFill.store(filteredFill, std::memory_order_relaxed);
 }
 
-/**
- * Output callback, lock-free: it grew the stream's buffer from [oldSize] to [newSize] frames after the xrun count reached [xruns], for the emulator
- * thread and the perf logger to log later.
- */
+/** Output callback, lock-free: records a buffer growth from [oldSize] to [newSize] at [xruns], logged later. */
 void onBufferSizeChanged(int32_t oldSize, int32_t newSize, int32_t xruns);
 
-/**
- * Output callback: it played [numFrames] of silence while priming, counted whether or not the diagnostics are on.
- */
+/** Output callback: played [numFrames] of silence while priming; counted even when diagnostics are off. */
 inline void onPrimeWait(int32_t numFrames)
 {
     counters.primeWaitFrames.fetch_add(numFrames, std::memory_order_relaxed);
 }
 
-/**
- * Output callback: the ring ran dry, so it primes again, counted whether or not the diagnostics are on.
- */
+/** Output callback: the ring ran dry so it primes again; counted even when diagnostics are off. */
 inline void onReprime()
 {
     counters.reprimes.fetch_add(1, std::memory_order_relaxed);
 }
 
-/**
- * Output callback: priming ended with the ring over the target, so it dropped [droppedFrames], counted whether or not the diagnostics are on.
- */
+/** Output callback: priming ended over target and dropped [droppedFrames]; counted even when diagnostics are off. */
 inline void onPrimeTrim(int droppedFrames)
 {
     counters.primeTrims.fetch_add(1, std::memory_order_relaxed);
     counters.primeTrimFrames.fetch_add(droppedFrames, std::memory_order_relaxed);
 }
 
-/**
- * A new emulation session set its audio up (MelonDSAndroid::setupAudio()), which starts the TOTAL_SESSION_* counts.
- */
+/** A new emulation session set up its audio, which starts the TOTAL_SESSION_* counts. */
 void onAudioSessionStart();
 
 // Stream lifecycle, called with audioOutputMutex held (MelonDSAudio.cpp) except onStreamError, which runs on Oboe's error thread
 
-/**
- * [bufferSizeLimit] is the largest size the buffer may grow to, [isBufferTuned] whether it grows on xruns (low latency streams).
- */
+/** [bufferSizeLimit] is the largest buffer size, [isBufferTuned] whether it grows on xruns. */
 void onStreamOpened(oboe::AudioStream& stream, MelonDSAndroid::AudioLatency requestedLatency, const char* reason, int32_t bufferSizeLimit, bool isBufferTuned);
 void onStreamOpenFailed(oboe::Result result, MelonDSAndroid::AudioLatency requestedLatency, const char* reason);
 void onStreamClosing(oboe::AudioStream& stream);
@@ -222,15 +189,10 @@ void onStreamStarting();
 void onStreamStarted();
 void onStreamPaused();
 void onStreamError(oboe::Result result);
-/**
- * Called with audioOutputMutex held, by MelonDSAndroid::pollAudioOutputXRuns().
- */
+/** Called with audioOutputMutex held, by pollAudioOutputXRuns(). */
 void onXRunCount(oboe::AudioStream& stream);
 
-/**
- * Emulator thread, once per frame while [isEnabled]: [fillAfterFrame] is the SPU ring's fill in frames right after the frame ran (the high point),
- * [fillBeforeNextFrame] the one after the frame's sleep (the low point).
- */
+/** Emulator thread, per frame while [isEnabled]: ring fill right after the frame (high) and after its sleep (low). */
 struct FrameSample
 {
     // -1 when the frame wasn't sampled (the diagnostics were off when it ran)
@@ -247,38 +209,24 @@ struct FrameSample
 
 FrameSample onFrame(int fillAfterFrame, int fillBeforeNextFrame);
 
-/**
- * Emulator thread, after each frame's sleep: measures the speed paced fast-forward really reaches from the frames' wall time [intervalMs], with
- * [requestedSpeed] the limit when [isPacedFastForward].
- */
+/** Emulator thread, after each frame's sleep: measures the real paced fast-forward speed from [intervalMs]. */
 void onEmulatorFrameEnd(double intervalMs, bool isPacedFastForward, float requestedSpeed);
 // Emulator thread, when it parks for a pause, which starts the achieved speed over
 void onEmulatorPaused();
-/**
- * Lock-free: the speed paced fast-forward really reaches (1 is normal speed), smoothed over about 0.35 s, or 0 if it isn't known yet for the current
- * fast-forward state.
- */
+/** Lock-free: the real paced fast-forward speed, smoothed, or 0 if not yet known. */
 float getAchievedSpeed();
 
-/**
- * Emulator thread, from the debug log's heartbeat: logs this second's audio line and the buffer size changes since the last one.
- */
+/** Emulator thread, from the heartbeat: logs this second's audio line and buffer size changes. */
 void logSecond(uint32_t frame);
 
-/**
- * Emulator thread (or while it's parked): starts the per-second stats from scratch and logs the current stream's facts.
- */
+/** Emulator thread or parked: restarts the per-second stats and logs the current stream's facts. */
 void resetForDebugLog();
-// resetForDebugLog() runs on recording start and on game start, so the stream's facts are only logged if they weren't since the stream opened
+// resetForDebugLog() runs on recording start and game start, so the stream's facts log only if not yet logged.
 
-/**
- * Fills [totals] (TOTAL_COUNT entries), cumulative since the process started apart from the maxima.
- */
+/** Fills [totals] (TOTAL_COUNT entries), cumulative since process start apart from the maxima. */
 void getTotals(int64_t* totals);
 
-/**
- * The current stream's facts as "key=value" pairs separated by spaces, or an empty string if no stream is open.
- */
+/** The current stream's facts as space-separated key=value pairs, or empty if no stream is open. */
 std::size_t getStreamInfo(char* buffer, std::size_t size);
 
 constexpr std::size_t MAX_STREAM_INFO_LENGTH = 320;
@@ -292,10 +240,7 @@ struct StreamEvent
     char detail[MAX_STREAM_INFO_LENGTH];
 };
 
-/**
- * Takes up to [maxEvents] of the stream events (opens, failures, errors) recorded while a performance capture was on, oldest first, and returns how
- * many were copied into [events] (at most MAX_PENDING_EVENTS are kept).
- */
+/** Copies up to [maxEvents] stream events recorded during a perf capture, oldest first; returns the count. */
 std::size_t takeEvents(StreamEvent* events, std::size_t maxEvents);
 
 }
