@@ -1,7 +1,22 @@
 """glslcheck.py DIR...: checks every MELONADE_SHADER_DUMP program for built-ins before its work group size, and with glslc."""
-import glob, os, re, subprocess, sys, tempfile
+import glob, os, re, shutil, subprocess, sys
 
-GLSLC = r'C:\Tools\android-sdk\ndk\28.0.13004108\shader-tools\windows-x86_64\glslc.exe'
+
+def find_glslc():
+    # GLSLC if set, else the newest NDK's under ANDROID_HOME or ANDROID_SDK_ROOT, else glslc on the PATH.
+    if os.environ.get('GLSLC'):
+        return os.environ['GLSLC']
+    sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
+    if sdk:
+        host, exe = ('windows-x86_64', 'glslc.exe') if sys.platform == 'win32' else ('linux-x86_64', 'glslc')
+        found = glob.glob(os.path.join(sdk, 'ndk', '*', 'shader-tools', host, exe))
+        if found:
+            # ndk/<version>/shader-tools/<host>/glslc: the highest version, compared number by number
+            return max(found, key=lambda f: [int(x) for x in re.findall(r'\d+', f.split(os.sep)[-4])])
+    return shutil.which('glslc') or sys.exit('glslc not found: set GLSLC, or ANDROID_HOME to an SDK with an NDK')
+
+
+GLSLC = find_glslc()
 BUILTINS = re.compile(r'\bgl_(GlobalInvocationID|LocalInvocationID|LocalInvocationIndex|WorkGroupID|WorkGroupSize|NumWorkGroups)\b')
 LAYOUT = re.compile(r'layout\s*\(\s*local_size_x[^)]*\)\s*in\s*;')
 
