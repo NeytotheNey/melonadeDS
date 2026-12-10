@@ -200,7 +200,7 @@ Overrides apply(NDS& nds)
     }
 
     if (read("capspin", value))
-        gpu.CaptureSpinUs = std::clamp(atoi(value), 0, 20000);
+        gpu.CaptureSpinUs = std::clamp(atoi(value), -1, 20000);
 
     // on (2) in the core, so only the log depends on the property being set
     if (read("computepace", value))
@@ -281,6 +281,8 @@ Overrides apply(NDS& nds)
         gpu.GLClearFast = std::clamp(atoi(value), 0, 3);
     if (read("glnodiscard", value))
         gpu.GLNoDiscard = std::clamp(atoi(value), 0, 7);
+    if (read("glbuforphan", value))
+        gpu.GLBufOrphan = std::clamp(atoi(value), 0, 1);
     // the floor seams fix (docs/plan-gl-floor-seams.md): the app's "Fix floor seams" setting sets GPU::GLSeams (MelonInstance::updateRenderer),
     // so this overrides that
     if (read("glseams", value))
@@ -295,6 +297,8 @@ Overrides apply(NDS& nds)
         gpu.CompClear = std::clamp(atoi(value), 0, 2);
     if (read("comp1x", value))
         gpu.Comp1x = std::clamp(atoi(value), 0, 3);
+    if (read("compskiphidden", value))
+        gpu.CompSkipHidden = std::clamp(atoi(value), 0, 1);
     if (read("widefield", value))
         gpu.WideField = std::clamp(atoi(value), 0, 7);
     // -1 (the gate, the default), 0 or 1
@@ -414,9 +418,9 @@ Overrides apply(NDS& nds)
     int length = snprintf(summary, sizeof(summary), "Debug switches:");
     for (const BoolSwitch& boolSwitch : BOOL_SWITCHES)
         length += snprintf(summary + length, sizeof(summary) - length, " %s=%d", boolSwitch.name, gpu.*boolSwitch.target ? 1 : 0);
-    snprintf(summary + length, sizeof(summary) - length, " shadowlog=%d capspin=%d computepace=%d glpace=%d adaptive3d=%d computetile=%d computeopt=%d hirescap=%d hirescapdebug=%d filter2d=%d capreads=%d gpu2dstats=%d widedrops=%d threaded2d=%d vertexid=%d halfcam=%d gpu2d=%s gpu2dwide=%d gpu2daffine=%d gltimers=%d scenestats=%d gltrans=%d gledgeskip=%d gledgemark=%d gledgefast=%d glclear=%d glnodiscard=%d glseams=%d gltexprobe=%d gltexcache=%d compclear=%d comp1x=%d widefield=%d wideweather=%d filter2drows=%d outcap=%d outcapneed=%d outcap3d=%d computecheck=%d computebin=%d computecalc=%d computeflat=%d sporkgl=%d sporkbatch=%d sporkrowbin=%d ldmfast=%d ldmdirect=%d ldmstats=%d jitdispatch=%d heldworker=%d logaserror=%d",
+    snprintf(summary + length, sizeof(summary) - length, " shadowlog=%d capspin=%d computepace=%d glpace=%d adaptive3d=%d computetile=%d computeopt=%d hirescap=%d hirescapdebug=%d filter2d=%d capreads=%d gpu2dstats=%d widedrops=%d threaded2d=%d vertexid=%d halfcam=%d gpu2d=%s gpu2dwide=%d gpu2daffine=%d gltimers=%d scenestats=%d gltrans=%d gledgeskip=%d gledgemark=%d gledgefast=%d glclear=%d glnodiscard=%d glbuforphan=%d glseams=%d gltexprobe=%d gltexcache=%d compclear=%d comp1x=%d compskiphidden=%d widefield=%d wideweather=%d filter2drows=%d outcap=%d outcapneed=%d outcap3d=%d computecheck=%d computebin=%d computecalc=%d computeflat=%d sporkgl=%d sporkbatch=%d sporkrowbin=%d ldmfast=%d ldmdirect=%d ldmstats=%d jitdispatch=%d heldworker=%d logaserror=%d",
              gpu.ShadowLogFrames, gpu.CaptureSpinUs, gpu.ComputePace, gpu.GLPace, overrides.adaptive3d, gpu.ComputeTileSize, gpu.ComputeOpt, overrides.hiresCapture, gpu.HiresCaptureDebug, overrides.filter2d, captureReads ? 1 : 0, gpu2dStats ? 1 : 0, gpu.GPU3D.GetWideDropLogging() ? 1 : 0, overrides.threaded2d, gpu.GPU3D.GetVertexIdLogging(), overrides.halfCamera,
-             gpu2dCheck ? "check" : gpu2dLog ? "log" : gpu2dMode == 2 ? "all" : gpu2dMode == 1 ? "1" : overrides.gpu2d == 0 ? "0" : "-1", gpu2dWide, gpu2dAffine, gpu.GLTimers, gpu.SceneStats, gpu.GLTransSkip, gpu.GLEdgeSkip, overrides.edgeMark, gpu.GLEdgeFast, gpu.GLClearFast, gpu.GLNoDiscard, overrides.glSeams, gpu.GLTexProbe, gpu.GLTexCache, gpu.CompClear, gpu.Comp1x, gpu.WideField, gpu.WideWeather, gpu.Filter2DRows, gpu.OutputCap, gpu.OutputCapNeed, gpu.OutputCap3D, gpu.ComputeCheck, gpu.ComputeBin, gpu.ComputeCalc, gpu.ComputeFlat, overrides.sporkGL, gpu.SporkBatchDraws, gpu.SporkRowBin, nds.JIT.FastBlockLoadsEnabled() ? 1 : 0, nds.JIT.DirectBlockTransfersEnabled() ? 1 : 0, nds.JIT.LdmStatsEnabled() ? 1 : 0, nds.JIT.JitDispatchEnabled() ? 1 : 0, gpu.HeldTo2DThread, MelonLog::isLogAsError.load(std::memory_order_relaxed) ? 1 : 0);
+             gpu2dCheck ? "check" : gpu2dLog ? "log" : gpu2dMode == 2 ? "all" : gpu2dMode == 1 ? "1" : overrides.gpu2d == 0 ? "0" : "-1", gpu2dWide, gpu2dAffine, gpu.GLTimers, gpu.SceneStats, gpu.GLTransSkip, gpu.GLEdgeSkip, overrides.edgeMark, gpu.GLEdgeFast, gpu.GLClearFast, gpu.GLNoDiscard, gpu.GLBufOrphan, overrides.glSeams, gpu.GLTexProbe, gpu.GLTexCache, gpu.CompClear, gpu.Comp1x, gpu.CompSkipHidden, gpu.WideField, gpu.WideWeather, gpu.Filter2DRows, gpu.OutputCap, gpu.OutputCapNeed, gpu.OutputCap3D, gpu.ComputeCheck, gpu.ComputeBin, gpu.ComputeCalc, gpu.ComputeFlat, overrides.sporkGL, gpu.SporkBatchDraws, gpu.SporkRowBin, nds.JIT.FastBlockLoadsEnabled() ? 1 : 0, nds.JIT.DirectBlockTransfersEnabled() ? 1 : 0, nds.JIT.LdmStatsEnabled() ? 1 : 0, nds.JIT.JitDispatchEnabled() ? 1 : 0, gpu.HeldTo2DThread, MelonLog::isLogAsError.load(std::memory_order_relaxed) ? 1 : 0);
     LOG_INFO(LOG_TAG_DEBUG, "%s", summary);
     // what was set, and where from: the app's Debug switches setting or setprop
     std::string active = describeActive();

@@ -3,7 +3,7 @@
 Notes for working on melonadeDS. The user-facing overview is the [README](../README.md) at the root, and the mods (WideMelon and Lua) are documented in [MODS.md](../MODS.md).
 
 - [plan-audio.md](plan-audio.md): the audio pass. Steps 1, 2 and 4 done (no phone listening check on record yet), step 3 and the rest open.
-- [plan-optimization.md](plan-optimization.md): build flags, hot spots and the JIT. Build flags on, late Blit and held 2D lines done, dispatcher stub on, linking shelved; PGO built but off by default (11-17, opt-in with `-PnativePgo=use`). Left: scheduler and DMA.
+- [plan-optimization.md](plan-optimization.md): build flags, hot spots and the JIT. -O3 and ThinLTO on (armv8.2 opt-in), late Blit and held 2D lines done, dispatcher stub on, linking shelved; PGO built but off by default (11-17, opt-in with `-PnativePgo=use`). Left: scheduler and DMA.
 - [plan-vulkan.md](plan-vulkan.md): a Vulkan 3D renderer. Plan only, waiting on its gate.
 - [plan-gpu-2d.md](plan-gpu-2d.md): filtered, hi-res and wide 2D, with a GPU renderer as a display-only shadow of CPU 2D. Steps 1 (counters) and 2 (filtered 2D) done; step 3 in progress.
 - [plan-gpu-2d-shadow.md](plan-gpu-2d-shadow.md): step 3, the GPU shadow 2D renderer. Increments 1, 4 and 5 done and phone-checked, and the OnePlus stall in mode `all` is fixed; next is affine BGs (increment 2).
@@ -22,7 +22,7 @@ Notes for working on melonadeDS. The user-facing overview is the [README](../REA
 - [plan-desktop-app.md](plan-desktop-app.md): melonadeDS as a Windows app, in phases. Phases 0 to 2 merged (shared native layer, app shell, game library with art sync); phase 3 (presentation parity) is next. How to build and run it: [desktop/README.md](../desktop/README.md).
 - [plan-pc-mod-runner.md](plan-pc-mod-runner.md): running per-game Lua mods on the PC.
 - [plan-launcher.md](plan-launcher.md): the game library and RetroAchievements views. Built; picking a match by hand is open.
-- [plan-shield.md](plan-shield.md): the NVIDIA Shield TV (Tegra X1+, ARMv8.0), the slowest CPU we've tested. First runs done; the armv8.2 rollback is still open.
+- [plan-shield.md](plan-shield.md): the NVIDIA Shield TV (Tegra X1+, ARMv8.0), the slowest CPU we've tested. Steps 0-4 completed on `perf/shield`.
 - [plan-swi-test-rom.md](plan-swi-test-rom.md): the clean-room SWI test ROM for FreeBIOS. Built and run; the DSi follow-ups are open.
 - [HD2D-Plan.md](HD2D-Plan.md): an HD-2D look (bloom, real depth of field, light) driven by Lua mods, first target Pokémon White's field. Phase 1 (Lua bloom and vignette) done and checked on the Fold; phase 2 (real depth of field, OpenGL) done and checked on the desktop and the Fold; phase 3 (light: haze, 3D-only bloom, depth shading, sun shadows) steps A to D done, D checked on the desktop and a Pixel 8 but not the Fold, step E (lamps and windows) planned.
 - [hires-capture.md](hires-capture.md): upscaled display capture. Phase 1 done, Phase 2 (bitmap BGs) open.

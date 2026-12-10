@@ -153,7 +153,7 @@ namespace melonDS { class NDS; }
  *
  * Others:
  *   shadowlog N    classic OpenGL: log SHADOWSTATS and SHADOWLOG lines for the first N frames (1 means 300)
- *   capspin N      compute: poll the capture readback's fence for up to N µs (0 to 20000) before mapping it; 0 sleeps in the map
+ *   capspin N      compute: poll the capture readback's fence for up to N µs before mapping it; -1 (default) picks by GPU (0 on Tegra, 6000 elsewhere), 0 sleeps in the map, 1..20000 sets the µs limit
  *   computepace N  compute: keep the emulator from queueing 3D renders faster than the GPU finishes them. 0 off (the old behavior), 1 waits
  *                  before a render (100 ms at most, polling for the first capspin µs of it) until at most one earlier render is unfinished,
  *                  2 (the default in every build) skips the render instead while two or more are and keeps the last 3D image, and waits like 1
@@ -251,6 +251,8 @@ namespace melonDS { class NDS; }
  *                  when none of their texels comes out under alpha 31, cached until texture VRAM under them changes, so
  *                  3 is steps 1 and 2; 4 is a check that drops that cache every frame (7 vs 3 must hash the same). any
  *                  nonzero value turns step 1 on, so 2 acts as 3
+ *   glbuforphan N  OpenGL: orphan ShaderConfigUBO with GL_MAP_INVALIDATE_BUFFER_BIT before mapping each frame
+ *                  (GPU::GLBufOrphan, default 1; 0 is the old GL_MAP_WRITE_BIT map for A/Bs)
  *   glseams N      OpenGL, the floor seams fix (docs/plan-gl-floor-seams.md), a sum of bits: 1 keeps the hi-res vertex positions'
  *                  fraction at scales above 1x instead of truncating them to whole target pixels; 2 gives opaque polygons
  *                  (not lines, translucent, wireframe, depth-equal or shadow polygons) a skirt a target pixel wide (half a DS
@@ -293,6 +295,8 @@ namespace melonDS { class NDS; }
  *                  others weren't. 0 draws as before; 1 is the default in every build (GPU::Comp1x). With filtered 2D (K3) such a screen
  *                  is drawn at the filter map's scale instead of 1x (4x at 8x, 12x and 16x; 2x at 4x and 6x with filter2d 2), in either
  *                  view in mode 1 too; at other scales, and in filter2d 3's 256 view, both screens are drawn in full
+ *   compskiphidden 0|1 OpenGL and compute: skip compositing DS halves that no active display surface shows (GPU::CompSkipHidden, default 1;
+ *                  0 draws both halves as before for A/Bs)
  *   widefield N    OpenGL and compute, wide view: the field edge carry (GPU::WideField). 0 the game's gate (the default), 1 PokeDaisy's
  *                  rule on every frame, 2 every line carries, 3 off; +4 a readback check (WIDEFIELD lines)
  *   wideweather N  OpenGL and compute, wide view, White 2: rain and snow in the wings (GPU::WideWeather). Unset or -1 the game's gate

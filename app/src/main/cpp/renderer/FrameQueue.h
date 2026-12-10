@@ -62,6 +62,8 @@ struct Frame {
     // drawn at (OutputLayout::HalfScale): 1, or with filtered 2D the filter map's, so the image is topScreenWidth x 192 at that scale and is
     // upscaled by scaleAt1x / halfScaleAt1x
     int halvesAt1x = 0;
+    // GPU::CompSkipHidden (melonDS::OutputLayout::DrawnHalves): bit 0 top, bit 1 bottom — which halves the compositor drew in this frame
+    int drawnHalves = 3;
     int scaleAt1x = 1;
     int halfScaleAt1x = 1;
     // The WideMelon camera's per-frame data (melonDS::OutputLayout), set with halvesAt1x: the top screen's lines with 3D wings, held ones included

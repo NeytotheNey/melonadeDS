@@ -328,4 +328,10 @@ object MelonEmulator {
      * call it when the value changes; the emulator applies it along with the need, once both hold for a while.
      */
     external fun setOutputDeband(deband: Boolean)
+
+    /**
+     * Sets which DS screens active display surfaces show (OVERLAY_SCREEN_TOP / OVERLAY_SCREEN_BOTTOM bits) so the compositor can skip hidden halves
+     * (GPU::CompSkipHidden). Only call when the mask changes.
+     */
+    external fun setShownScreens(mask: Int)
 }
