@@ -9,9 +9,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import me.magnum.rcheevosapi.dto.GameDetailsDto
+import me.magnum.rcheevosapi.dto.GameListEntryDto
 import me.magnum.rcheevosapi.exception.RAWebApiException
 import me.magnum.rcheevosapi.model.RAGameDetails
 import me.magnum.rcheevosapi.model.RAGameId
+import me.magnum.rcheevosapi.model.RAGameListEntry
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -40,6 +42,9 @@ class RAWebApi(
         private const val TITLE_FIELD = "Title"
 
         private const val MAX_IMAGE_BYTES = 16 * 1024 * 1024
+        // A console's whole list is well under a megabyte, so this only stops a runaway response
+        private const val MAX_GAME_LIST_BYTES = 16 * 1024 * 1024
+        private const val MAX_GAMES_PER_LIST = 100_000
 
         // A game that exists, so being told it doesn't means the answer can't be trusted
         private val CONTROL_GAME_ID = RAGameId(1)
@@ -84,6 +89,28 @@ class RAWebApi(
         }
     }
 
+    /** Calls `API_GetGameList` for every game of [consoleId], with or without achievements; entries with no id or title are left out. */
+    suspend fun getGameList(consoleId: Int): Result<List<RAGameListEntry>> {
+        val apiKey = keyStore.getApiKey() ?: return Result.failure(RAWebApiException.MissingKey())
+        val url = HttpUrl.Builder()
+            .scheme("https")
+            .host(API_HOST)
+            .addPathSegment("API")
+            .addPathSegment("API_GetGameList.php")
+            .addQueryParameter(PARAMETER_GAME_ID, consoleId.toString())
+            .addQueryParameter(PARAMETER_API_KEY, apiKey)
+            .build()
+
+        return request(Request.Builder().get().url(url).build()) { response ->
+            when (response.code) {
+                200 -> parseGameList(consoleId, readLimited(response, MAX_GAME_LIST_BYTES) { RAWebApiException.UnexpectedResponse() }.decodeToString())
+                401, 403 -> throw RAWebApiException.InvalidKey()
+                429 -> throw RAWebApiException.RateLimited()
+                else -> throw RAWebApiException.HttpError(response.code)
+            }
+        }
+    }
+
     /** Downloads an image from the media host, where [imagePath] is the value of one of the API's image fields. */
     suspend fun downloadImage(imagePath: String): Result<ByteArray> {
         val url = imageUrl(imagePath) ?: return Result.failure(RAWebApiException.InvalidImagePath())
@@ -95,7 +122,7 @@ class RAWebApi(
             if (response.body.contentType()?.type == "text") {
                 throw RAWebApiException.UnexpectedResponse()
             }
-            readLimited(response)
+            readLimited(response, MAX_IMAGE_BYTES) { RAWebApiException.ImageTooLarge() }
         }
     }
 
@@ -187,7 +214,29 @@ class RAWebApi(
         )
     }
 
-    private fun readLimited(response: Response): ByteArray {
+    private fun parseGameList(consoleId: Int, body: String): List<RAGameListEntry> {
+        val element = try {
+            json.parseToJsonElement(body)
+        } catch (_: SerializationException) {
+            throw RAWebApiException.UnexpectedResponse()
+        }
+        if (element !is JsonArray || element.size > MAX_GAMES_PER_LIST) {
+            throw RAWebApiException.UnexpectedResponse()
+        }
+
+        return element.mapNotNull { entry ->
+            val dto = try {
+                json.decodeFromJsonElement(GameListEntryDto.serializer(), entry)
+            } catch (_: SerializationException) {
+                return@mapNotNull null
+            }
+            val title = dto.title.orNullIfBlank() ?: return@mapNotNull null
+            val gameId = dto.id?.takeIf { it > 0 } ?: return@mapNotNull null
+            RAGameListEntry(gameId = gameId, title = title, consoleId = consoleId, imageIcon = dto.imageIcon.toImagePath())
+        }
+    }
+
+    private fun readLimited(response: Response, maxBytes: Int, tooLarge: () -> RAWebApiException): ByteArray {
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
         response.body.byteStream().use { input ->
@@ -197,8 +246,8 @@ class RAWebApi(
                     return output.toByteArray()
                 }
                 output.write(buffer, 0, read)
-                if (output.size() > MAX_IMAGE_BYTES) {
-                    throw RAWebApiException.ImageTooLarge()
+                if (output.size() > maxBytes) {
+                    throw tooLarge()
                 }
             }
         }

@@ -12,6 +12,7 @@ import me.magnum.melonds.common.network.MelonOkHttpInterceptor
 import me.magnum.melonds.common.retroachievements.AndroidRASignatureProvider
 import me.magnum.melonds.common.retroachievements.AndroidRAUserAuthStore
 import me.magnum.melonds.common.retroachievements.AndroidRAWebApiKeyStore
+import me.magnum.melonds.impl.retroachievements.RAGameListCache
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.rcheevosapi.RASignatureProvider
@@ -80,6 +81,12 @@ object RAModule {
     @Singleton
     fun provideRetroAchievementsArtStore(@ApplicationContext context: Context): RetroAchievementsArtStore {
         return RetroAchievementsArtStore { context.externalCacheDir?.let { File(it, "ra_art") } }
+    }
+
+    @Provides
+    @Singleton
+    fun provideRAGameListCache(@ApplicationContext context: Context, webApi: RAWebApi, json: Json): RAGameListCache {
+        return RAGameListCache(webApi, json, File(context.cacheDir, "ra_game_list.json"))
     }
 
     @Provides

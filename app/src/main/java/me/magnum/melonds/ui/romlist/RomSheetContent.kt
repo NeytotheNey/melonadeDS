@@ -14,6 +14,8 @@ data class RomSheetContent(
     val facts: List<RomSheetFact>,
     val note: RomSheetNote?,
     val credit: RomSheetCredit,
+    /** The RetroAchievements title the user picked for this ROM, or null when it matches by its hash. */
+    val manualMatchTitle: String? = null,
 )
 
 data class RomSheetFact(val label: RomSheetFactLabel, val value: RomSheetFactValue)
@@ -88,6 +90,8 @@ fun buildRomSheetContent(
     locale: Locale = Locale.getDefault(),
 ): RomSheetContent {
     val style = romTileStyle(customName, name, fileName, metadata, hasArt = metadata.tileImage != null)
+    // A picked game is fetched by its id, so the ROM's own hash being unknown says nothing about its metadata
+    val isNotFound = isHashUnmatched && !metadata.isManualMatch
     val lastPlayed = RomSheetFact(
         label = RomSheetFactLabel.LAST_PLAYED,
         value = lastPlayedAt?.let { RomSheetFactValue.Played(relativeAge(it, now)) } ?: RomSheetFactValue.NeverPlayed,
@@ -99,13 +103,15 @@ fun buildRomSheetContent(
             metadata.developer?.let { RomSheetFact(RomSheetFactLabel.DEVELOPER, RomSheetFactValue.Text(it)) },
             metadata.genre?.let { RomSheetFact(RomSheetFactLabel.GENRE, RomSheetFactValue.Text(it)) },
             formatReleaseDate(metadata.released, metadata.releasedGranularity, locale)?.let { RomSheetFact(RomSheetFactLabel.RELEASED, RomSheetFactValue.Text(it)) },
-            achievementsFact(metadata),
+            achievementsFact(metadata, isHashUnmatched),
             lastPlayed,
         )
     } else {
         listOfNotNull(
             metadata.publisher?.let { RomSheetFact(RomSheetFactLabel.PUBLISHER, RomSheetFactValue.Text(it)) },
             RomSheetFact(RomSheetFactLabel.FILE, RomSheetFactValue.Text(fileName)),
+            // Only a manual match has an achievements fact here, from the ROM's own hash
+            achievementsFact(metadata, isHashUnmatched),
             lastPlayed,
         )
     }
@@ -114,16 +120,19 @@ fun buildRomSheetContent(
         title = if (style == RomTileStyle.NO_METADATA) romFileStem(fileName) else metadata.displayTitle(customName, name, fileName),
         subtitle = metadata.caption() ?: fileName,
         facts = facts,
-        note = if (metadata.hasRetroAchievementsData) null else sheetNote(metadata, style, isHashUnmatched, isHashMissing, hasWebApiKey),
-        credit = sheetCredit(metadata, isHashUnmatched, isHashMissing, hasWebApiKey, now),
+        note = if (metadata.hasRetroAchievementsData) null else sheetNote(metadata, style, isNotFound, isHashMissing, hasWebApiKey),
+        credit = sheetCredit(metadata, isNotFound, isHashMissing, hasWebApiKey, now),
+        manualMatchTitle = metadata.manualMatchTitle,
     )
 }
 
 /** A game never opened with a login has no local cache entry, so its achievement set is left out as unknown. */
-private fun achievementsFact(metadata: RomLibraryMetadata): RomSheetFact? {
+private fun achievementsFact(metadata: RomLibraryMetadata, isHashUnmatched: Boolean): RomSheetFact? {
     val value = when {
         metadata.achievementsInSet != null -> RomSheetFactValue.AchievementCount(metadata.achievementsInSet, metadata.achievementsEarned)
         metadata.hasAchievements -> RomSheetFactValue.HasAchievements
+        // A picked game's title says nothing about the set, which follows the ROM's own hash
+        metadata.isManualMatch -> RomSheetFactValue.NoAchievementSet.takeIf { isHashUnmatched }
         metadata.title != null -> RomSheetFactValue.NoAchievementSet
         else -> null
     }

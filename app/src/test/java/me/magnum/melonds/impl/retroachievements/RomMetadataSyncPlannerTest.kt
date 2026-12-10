@@ -536,4 +536,57 @@ class RomMetadataSyncPlannerTest {
 
         assertEquals(now - twoWeeksMs, RomMetadataSyncPlanner.refreshCutoff(now))
     }
+
+    @Test
+    fun aManualMatchWinsOverTheHashLibrary() {
+        val gameIds = RomMetadataSyncPlanner.resolveGameIds(
+            romHashes = listOf("hack", "registered", "changed", "unknown"),
+            libraryGameIds = mapOf("registered" to 1L, "changed" to 2L),
+            manualGameIds = mapOf("hack" to 10L, "changed" to 20L),
+        )
+
+        assertEquals(listOf(10L, 1L, 20L), gameIds)
+    }
+
+    @Test
+    fun aManualMatchForAHashNotInTheLibraryIsLeftOut() {
+        val gameIds = RomMetadataSyncPlanner.resolveGameIds(listOf("a"), emptyMap(), mapOf("removed rom" to 10L))
+
+        assertEquals(emptyList<Long>(), gameIds)
+    }
+
+    @Test
+    fun removingAMatchKeepsTheGameOnlyWhileAnotherRomStillShowsIt() {
+        val library = mapOf("other" to 10L)
+
+        // What the repository asks after removing the "hack" row: is game 10 still shown by any ROM?
+        assertTrue(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack", "other"), library, emptyMap()))
+        assertTrue(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack", "second hack"), emptyMap(), mapOf("second hack" to 10L)))
+        assertTrue(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack"), mapOf("hack" to 10L), emptyMap()))
+        assertFalse(10L in RomMetadataSyncPlanner.resolveGameIds(listOf("hack", "other"), mapOf("other" to 11L), emptyMap()))
+    }
+
+    @Test
+    fun changingAHashLibraryMatchLeavesItsGameUnshownWhenNoOtherRomShowsIt() {
+        val library = mapOf("rom" to 1L)
+
+        assertEquals(1L, RomMetadataSyncPlanner.gameLeftUnshown("rom", 2L, listOf("rom"), library, emptyMap()))
+        assertNull(RomMetadataSyncPlanner.gameLeftUnshown("rom", 2L, listOf("rom", "other dump"), library + ("other dump" to 1L), emptyMap()))
+        assertNull(RomMetadataSyncPlanner.gameLeftUnshown("rom", 1L, listOf("rom"), library, emptyMap()))
+    }
+
+    @Test
+    fun changingOrRemovingAManualMatchLeavesThePickedGameUnshownWhenNoOtherRomShowsIt() {
+        val manual = mapOf("rom" to 10L)
+
+        assertEquals(10L, RomMetadataSyncPlanner.gameLeftUnshown("rom", 11L, listOf("rom"), emptyMap(), manual))
+        assertEquals(10L, RomMetadataSyncPlanner.gameLeftUnshown("rom", null, listOf("rom"), emptyMap(), manual))
+        assertNull(RomMetadataSyncPlanner.gameLeftUnshown("rom", null, listOf("rom"), mapOf("rom" to 10L), manual))
+        assertNull(RomMetadataSyncPlanner.gameLeftUnshown("rom", null, listOf("rom", "hack"), emptyMap(), manual + ("hack" to 10L)))
+    }
+
+    @Test
+    fun aRomShowingNoGameLeavesNothingUnshown() {
+        assertNull(RomMetadataSyncPlanner.gameLeftUnshown("rom", 2L, listOf("rom"), emptyMap(), emptyMap()))
+    }
 }

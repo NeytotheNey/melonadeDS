@@ -4,6 +4,7 @@ import me.magnum.melonds.database.entities.retroachievements.RAGameAchievementCo
 import me.magnum.melonds.database.entities.retroachievements.RAGameEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameHashEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameMetadataEntity
+import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.RomMetadataFetchStatus
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
@@ -42,7 +43,7 @@ fun mergeRomMetadata(
     )
 }
 
-/** Merges once per game so a tile only looks its result up; the banner joins at the lookup. */
+/** Merges once per game so a tile only looks its result up; the banner joins at the lookup. A manual match wins over [gameHashes]. */
 fun buildRomMetadataSnapshot(
     gameHashes: List<RAGameHashEntity>,
     games: List<RAGameEntity>,
@@ -51,6 +52,8 @@ fun buildRomMetadataSnapshot(
     artFiles: Map<Long, File>,
     titleArtFiles: Map<Long, File> = emptyMap(),
     unmatchedRomHashes: Set<String> = emptySet(),
+    manualMatches: List<RAManualMatchEntity> = emptyList(),
+    manualMatchLibraryEntries: List<RAGameHashEntity> = emptyList(),
 ): RomMetadataSnapshot {
     val gamesById = games.associateBy { it.gameId }
     val metadataById = gameMetadata.associateBy { it.gameId }
@@ -62,7 +65,15 @@ fun buildRomMetadataSnapshot(
             mergeRomMetadata(RomLibraryMetadata(), gamesById[gameId], metadataById[gameId], artFiles[gameId], achievementCounts[gameId], titleArtFiles[gameId])
         }
     }
-    return RomMetadataSnapshot(metadataByGameHash, unmatchedRomHashes)
+    val libraryGameIdByHash = manualMatchLibraryEntries.associate { it.gameHash to it.gameId }
+    val metadataByManualMatch = manualMatches.associate { match ->
+        val gameId = match.gameId
+        // Achievements follow the ROM's own hash, since that is what RetroAchievements gets
+        val achievements = libraryGameIdByHash[match.gameHash]?.let(achievementCounts::get)
+        val merged = mergeRomMetadata(RomLibraryMetadata(), gamesById[gameId], metadataById[gameId], artFiles[gameId], achievements, titleArtFiles[gameId])
+        match.gameHash to merged.copy(manualMatchTitle = match.title)
+    }
+    return RomMetadataSnapshot(metadataByGameHash + metadataByManualMatch, unmatchedRomHashes)
 }
 
 /** The year of a "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS" release date; anything else isn't a date we understand. */

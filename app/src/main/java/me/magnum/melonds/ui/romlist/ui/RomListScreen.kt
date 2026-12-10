@@ -151,6 +151,8 @@ fun RomListScreen(
     retrieveRomIcon: suspend (Rom) -> RomIcon,
     romMetadata: StateFlow<RomMetadataSnapshot>,
     hasRetroAchievementsWebApiKey: () -> Boolean,
+    onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
+    onRemoveMatch: (Rom) -> Unit,
 ) {
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -372,9 +374,10 @@ fun RomListScreen(
     }
 
     sheetRomUri?.let { uri -> roms?.firstOrNull { it.uri.toString() == uri } }?.let { rom ->
+        val metadata = metadataSnapshot.metadataFor(rom)
         RomMetadataSheet(
             rom = rom,
-            metadata = metadataSnapshot.metadataFor(rom),
+            metadata = metadata,
             isHashUnmatched = metadataSnapshot.isUnmatched(rom),
             hasWebApiKey = remember(rom.uri) { hasRetroAchievementsWebApiKey() },
             onDismissRequest = {
@@ -390,6 +393,12 @@ fun RomListScreen(
                 resumeFocusRomUri = rom.uri
                 onRomConfigClick(rom)
             },
+            // A ROM with no hash has nothing to store a match under
+            matchActions = if (rom.retroAchievementsHash.isBlank()) null else RomMatchActions(
+                isChange = metadata.hasRetroAchievementsData || metadata.isManualMatch,
+                onFixOrChange = { onFixMatch(rom, metadata.hasRetroAchievementsData || metadata.isManualMatch) },
+                onRemove = if (metadata.isManualMatch) ({ onRemoveMatch(rom) }) else null,
+            ),
             retrieveRomIcon = retrieveRomIcon,
         )
     }
@@ -849,6 +858,8 @@ private fun PreviewScreen(viewMode: RomListViewMode) {
             retrieveRomIcon = { PreviewRomLibrary.icon },
             romMetadata = PreviewRomLibrary.metadataSnapshot,
             hasRetroAchievementsWebApiKey = { true },
+            onFixMatch = { _, _ -> },
+            onRemoveMatch = { },
         )
     }
 }

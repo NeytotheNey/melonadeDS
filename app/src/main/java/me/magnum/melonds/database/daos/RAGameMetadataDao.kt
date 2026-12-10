@@ -8,6 +8,7 @@ import me.magnum.melonds.database.entities.retroachievements.RAGameAchievementCo
 import me.magnum.melonds.database.entities.retroachievements.RAGameEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameHashEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameMetadataEntity
+import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 
 @Dao
 interface RAGameMetadataDao {
@@ -53,7 +54,30 @@ interface RAGameMetadataDao {
     @Query("SELECT game_hash FROM ra_game_hash_library WHERE game_hash IN (:gameHashes)")
     suspend fun findHashesInLibrary(gameHashes: List<String>): List<String>
 
+    /** The hash library's entries for [gameHashes]; keep under SQLite's 999 parameter limit. */
+    @Query("SELECT * FROM ra_game_hash_library WHERE game_hash IN (:gameHashes)")
+    suspend fun getLibraryEntries(gameHashes: List<String>): List<RAGameHashEntity>
+
+    @Query("SELECT * FROM ra_manual_match")
+    suspend fun getManualMatches(): List<RAManualMatchEntity>
+
+    @Query("SELECT * FROM ra_manual_match WHERE game_hash = :gameHash")
+    suspend fun getManualMatch(gameHash: String): RAManualMatchEntity?
+
+    @Upsert
+    suspend fun upsertManualMatch(match: RAManualMatchEntity)
+
+    @Query("DELETE FROM ra_manual_match WHERE game_hash = :gameHash")
+    suspend fun deleteManualMatch(gameHash: String)
+
+    /** What the hash library itself says about the manually matched hashes, which is what their achievements follow. */
+    @Query("SELECT * FROM ra_game_hash_library WHERE game_hash IN (SELECT game_hash FROM ra_manual_match)")
+    suspend fun getLibraryEntriesOfManualMatches(): List<RAGameHashEntity>
+
     /** Emits when a table the metadata snapshot reads is written; the value is meaningless. */
-    @Query("SELECT EXISTS(SELECT 1 FROM ra_game_metadata) + EXISTS(SELECT 1 FROM ra_game) + EXISTS(SELECT 1 FROM ra_achievement) + EXISTS(SELECT 1 FROM ra_game_hash_library)")
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM ra_game_metadata) + EXISTS(SELECT 1 FROM ra_game) + EXISTS(SELECT 1 FROM ra_achievement) + " +
+            "EXISTS(SELECT 1 FROM ra_game_hash_library) + EXISTS(SELECT 1 FROM ra_manual_match)"
+    )
     fun observeSourceTables(): Flow<Long>
 }

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import me.magnum.rcheevosapi.exception.RAWebApiException
 import me.magnum.rcheevosapi.model.RAGameDetails
 import me.magnum.rcheevosapi.model.RAGameId
+import me.magnum.rcheevosapi.model.RAGameListEntry
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -323,5 +324,63 @@ class RAWebApiTest {
     fun aFailedImageDownloadIsAFailure() {
         val result = runBlocking { api(respond = respondWith(404)).downloadImage("/Images/1.png") }
         assertEquals(404, (result.exceptionOrNull() as RAWebApiException.HttpError).code)
+    }
+
+    private fun getGameList(code: Int, body: String = ""): Result<List<RAGameListEntry>> = runBlocking {
+        api(respond = respondWith(code, body)).getGameList(18)
+    }
+
+    @Test
+    fun callsGetGameListForTheConsoleWithTheKeyAndNoHashes() {
+        getGameList(200, "[]")
+
+        val url = lastRequest!!.url
+        assertEquals("retroachievements.org", url.host)
+        assertEquals("/API/API_GetGameList.php", url.encodedPath)
+        assertEquals("18", url.queryParameter("i"))
+        assertEquals(API_KEY, url.queryParameter("y"))
+        assertNull(url.queryParameter("h"))
+    }
+
+    @Test
+    fun parsesTheGameListAndSkipsEntriesWithNoIdOrTitle() {
+        val games = getGameList(
+            200,
+            """
+            [
+              {"Title": "Super Plumber DS", "ID": 101, "ConsoleID": 18, "ConsoleName": "Nintendo DS", "ImageIcon": "/Images/012345.png", "NumAchievements": 40},
+              {"Title": "No Icon", "ID": 102, "ImageIcon": "/Images/000001.png"},
+              {"Title": "", "ID": 103},
+              {"Title": "No Id"},
+              {"Title": "Bad Id", "ID": "abc"},
+              42
+            ]
+            """.trimIndent(),
+        ).getOrThrow()
+
+        assertEquals(
+            listOf(
+                RAGameListEntry(gameId = 101, title = "Super Plumber DS", consoleId = 18, imageIcon = "/Images/012345.png"),
+                RAGameListEntry(gameId = 102, title = "No Icon", consoleId = 18, imageIcon = null),
+            ),
+            games,
+        )
+    }
+
+    @Test
+    fun aGameListThatIsNotAListIsUnexpected() {
+        listOf("""{"message": "Service unavailable"}""", "<html>", "null").forEach { body ->
+            assertTrue(body, getGameList(200, body).exceptionOrNull() is RAWebApiException.UnexpectedResponse)
+        }
+        assertTrue(getGameList(401).exceptionOrNull() is RAWebApiException.InvalidKey)
+        assertTrue(getGameList(429).exceptionOrNull() is RAWebApiException.RateLimited)
+    }
+
+    @Test
+    fun noKeyMeansNoGameListRequest() {
+        val result = runBlocking { api(keyStore = FakeKeyStore(apiKey = null), respond = respondWith(200, "[]")).getGameList(18) }
+
+        assertTrue(result.exceptionOrNull() is RAWebApiException.MissingKey)
+        assertNull(lastRequest)
     }
 }

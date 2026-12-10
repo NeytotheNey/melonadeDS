@@ -119,6 +119,18 @@ object RomMetadataSyncPlanner {
     /** Whether the control call, which asks for a game that exists, shows the API is giving real answers. */
     fun vouchesForApi(controlResult: Result<RAGameDetails?>): Boolean = controlResult.getOrNull() != null
 
+    /** The game each of [romHashes] shows in the library: the user's pick first, then the hash library. */
+    fun resolveGameIds(romHashes: Collection<String>, libraryGameIds: Map<String, Long>, manualGameIds: Map<String, Long>): List<Long> {
+        return romHashes.distinct().mapNotNull { manualGameIds[it] ?: libraryGameIds[it] }.distinct()
+    }
+
+    /** The game [romHash] showed before its match became [newGameId] (null removes it), when no ROM shows that game any more. */
+    fun gameLeftUnshown(romHash: String, newGameId: Long?, romHashes: Collection<String>, libraryGameIds: Map<String, Long>, manualGameIds: Map<String, Long>): Long? {
+        val oldGameId = manualGameIds[romHash] ?: libraryGameIds[romHash] ?: return null
+        val manualAfter = if (newGameId == null) manualGameIds - romHash else manualGameIds + (romHash to newGameId)
+        return oldGameId.takeIf { it !in resolveGameIds(romHashes, libraryGameIds, manualAfter) }
+    }
+
     /** Games with no row yet, then those whose last fetch failed, longest ago first; not-found games wait for a manual refresh. */
     fun gamesToFetch(gameIds: Collection<Long>, existingRows: Map<Long, RAGameMetadataEntity>): List<Long> {
         return gameIds.distinct()

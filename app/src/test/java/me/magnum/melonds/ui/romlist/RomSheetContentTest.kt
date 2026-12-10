@@ -298,4 +298,76 @@ class RomSheetContentTest {
         assertTrue(RomLibraryMetadata(fetchStatus = RomMetadataFetchStatus.OK, fetchedAt = now).hasRetroAchievementsData)
         assertTrue(RomLibraryMetadata(title = "Comet Courier").hasRetroAchievementsData)
     }
+
+    @Test
+    fun aManualMatchSaysSoAndIsNotCalledNotFound() {
+        val sheet = content(RomLibraryMetadata(manualMatchTitle = "Picked Title"), isHashUnmatched = true)
+
+        assertEquals("Picked Title", sheet.manualMatchTitle)
+        assertEquals(RomSheetNote.NOT_DOWNLOADED_YET, sheet.note)
+        assertEquals(RomSheetCredit.NotDownloaded, sheet.credit)
+        assertNull(content(RomLibraryMetadata(title = "RA Title")).manualMatchTitle)
+    }
+
+    @Test
+    fun aManualMatchWhoseFirstFetchFailedSaysItWillBeTriedAgain() {
+        val metadata = RomLibraryMetadata(manualMatchTitle = "Picked Title", fetchStatus = RomMetadataFetchStatus.FAILED, fetchedAt = threeDaysAgo)
+
+        val sheet = content(metadata, isHashUnmatched = true)
+        assertEquals(RomSheetNote.FETCH_PENDING, sheet.note)
+        assertEquals(RomSheetCredit.FetchPending(3), sheet.credit)
+
+        val noKey = content(metadata, isHashUnmatched = true, hasWebApiKey = false)
+        assertEquals(RomSheetNote.NO_WEB_API_KEY, noKey.note)
+        assertEquals(RomSheetCredit.NoKey, noKey.credit)
+    }
+
+    @Test
+    fun aFetchedManualMatchIsCreditedAsCached() {
+        val sheet = content(fullMetadata.copy(manualMatchTitle = "Picked Title"), isHashUnmatched = true)
+
+        assertEquals(RomSheetCredit.Cached(3), sheet.credit)
+        assertNull(sheet.note)
+    }
+
+    @Test
+    fun aManualMatchOfAnUnregisteredHashHasNoSet() {
+        val sheet = content(RomLibraryMetadata(publisher = "RA Publisher", fetchStatus = RomMetadataFetchStatus.OK, manualMatchTitle = "Picked Title"), isHashUnmatched = true)
+
+        assertEquals(RomSheetFactValue.NoAchievementSet, sheet.value(RomSheetFactLabel.ACHIEVEMENTS))
+    }
+
+    @Test
+    fun aManualMatchOfARegisteredHashWithNothingCachedSaysNothingAboutAchievements() {
+        val sheet = content(RomLibraryMetadata(publisher = "RA Publisher", fetchStatus = RomMetadataFetchStatus.OK, manualMatchTitle = "Picked Title"))
+
+        assertNull(sheet.value(RomSheetFactLabel.ACHIEVEMENTS))
+    }
+
+    @Test
+    fun aManualMatchShowsTheAchievementsOfTheRomsOwnHash() {
+        val sheet = content(RomLibraryMetadata(manualMatchTitle = "Picked Title", hasAchievements = true, achievementsInSet = 10))
+
+        assertEquals(RomSheetFactValue.AchievementCount(10, null), sheet.value(RomSheetFactLabel.ACHIEVEMENTS))
+    }
+
+    @Test
+    fun theRomsOwnAchievementsAreNotFetchedMetadataForAManualMatch() {
+        val ownSet = RomLibraryMetadata(manualMatchTitle = "Picked Title", hasAchievements = true, achievementsInSet = 10)
+
+        val failed = content(ownSet.copy(fetchStatus = RomMetadataFetchStatus.FAILED, fetchedAt = threeDaysAgo))
+        assertEquals(RomSheetNote.FETCH_PENDING, failed.note)
+        assertEquals(RomSheetCredit.FetchPending(3), failed.credit)
+        assertEquals(RomSheetFactValue.AchievementCount(10, null), failed.value(RomSheetFactLabel.ACHIEVEMENTS))
+
+        val failedNoKey = content(ownSet.copy(fetchStatus = RomMetadataFetchStatus.FAILED), hasWebApiKey = false)
+        assertEquals(RomSheetNote.NO_WEB_API_KEY, failedNoKey.note)
+        assertEquals(RomSheetCredit.NoKey, failedNoKey.credit)
+
+        val missing = content(ownSet)
+        assertEquals(RomSheetNote.NOT_DOWNLOADED_YET, missing.note)
+        assertEquals(RomSheetCredit.NotDownloaded, missing.credit)
+
+        assertEquals(RomSheetCredit.NoKey, content(ownSet, hasWebApiKey = false).credit)
+    }
 }

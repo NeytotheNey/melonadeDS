@@ -39,9 +39,15 @@ data class RomLibraryMetadata(
     val fetchStatus: RomMetadataFetchStatus? = null,
     /** When [fetchStatus] was last updated, in epoch ms. */
     val fetchedAt: Long? = null,
+    /** The game the user picked, kept apart from [title] so it doesn't count as data from RetroAchievements; null when matched by hash. */
+    val manualMatchTitle: String? = null,
 ) {
 
-    /** True when anything here came from RetroAchievements rather than the banner. */
+    /** True when the user picked the game; achievements still come from the ROM's own hash, so they can be missing here. */
+    val isManualMatch: Boolean
+        get() = manualMatchTitle != null
+
+    /** True when anything here came from RetroAchievements rather than the banner; a picked game's comes only from fetching it. */
     val hasRetroAchievementsData: Boolean
         get() = title != null ||
             developer != null ||
@@ -49,7 +55,8 @@ data class RomLibraryMetadata(
             released != null ||
             artFile != null ||
             gameIconUrl != null ||
-            hasAchievements ||
+            // A manual match's achievements are the ROM's own hash's, not data about the picked game
+            (hasAchievements && !isManualMatch) ||
             fetchStatus == RomMetadataFetchStatus.OK
 
     /** The best image for a tile (a [File] or a URL string), or null when only the banner icon is available. */

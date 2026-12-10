@@ -21,12 +21,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -34,8 +38,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +88,9 @@ private val SheetMaxWidth = 560.dp
 private val SheetArtWidth = 96.dp
 private val SheetScrollStep = 96.dp
 
+/** The match actions of the sheet's menu; [onRemove] is null unless the user picked the game. */
+class RomMatchActions(val isChange: Boolean, val onFixOrChange: () -> Unit, val onRemove: (() -> Unit)?)
+
 /** What the library knows about a ROM, with buttons to play it or change settings; nothing reaches past [metadata]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +102,7 @@ fun RomMetadataSheet(
     onDismissRequest: () -> Unit,
     onPlay: () -> Unit,
     onSettings: () -> Unit,
+    matchActions: RomMatchActions?,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
 ) {
     val content = rememberSheetContent(rom, metadata, isHashUnmatched, hasWebApiKey)
@@ -129,7 +140,7 @@ fun RomMetadataSheet(
                 val isDown = nativeEvent.action == KeyEvent.ACTION_DOWN
                 when {
                     carriedOverKeyFilter.shouldIgnore(nativeEvent.keyCode, isDown, nativeEvent.repeatCount) -> true
-                    // Only Play and Settings can have the focus, side by side, so up and down are free to reach what does not fit on screen
+                    // Only the buttons in one row can have the focus, so up and down are free to reach what does not fit on screen
                     event.key == Key.DirectionUp || event.key == Key.DirectionDown -> {
                         if (isDown) {
                             val distance = if (event.key == Key.DirectionUp) -scrollStep else scrollStep
@@ -149,6 +160,7 @@ fun RomMetadataSheet(
                 playFocusRequester = playFocusRequester,
                 onPlay = onPlay,
                 onSettings = onSettings,
+                matchActions = matchActions,
             ) {
                 RomArtThumbnail(
                     modifier = Modifier.width(SheetArtWidth),
@@ -196,6 +208,7 @@ private fun ColumnScope.RomMetadataSheetBody(
     playFocusRequester: FocusRequester?,
     onPlay: () -> Unit,
     onSettings: () -> Unit,
+    matchActions: RomMatchActions?,
     art: @Composable () -> Unit,
 ) {
     Column(
@@ -236,6 +249,18 @@ private fun ColumnScope.RomMetadataSheetBody(
                     if (rowFacts.size == 1) {
                         Box(Modifier.weight(1f))
                     }
+                }
+            }
+            content.manualMatchTitle?.let {
+                SheetFactLayout(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.rom_sheet_fact_match),
+                ) {
+                    Text(
+                        text = stringResource(R.string.rom_sheet_manual_match, it),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
                 }
             }
             content.note?.let {
@@ -283,6 +308,7 @@ private fun ColumnScope.RomMetadataSheetBody(
                 text = stringResource(R.string.settings),
             )
         }
+        matchActions?.let { SheetMatchMenu(it) }
     }
 
     Text(
@@ -295,6 +321,37 @@ private fun ColumnScope.RomMetadataSheetBody(
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+@Composable
+private fun SheetMatchMenu(actions: RomMatchActions) {
+    var isExpanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            modifier = Modifier.libraryFocusBorder(CircleShape, color = MaterialTheme.colorScheme.onSurface, includeChildren = true),
+            onClick = { isExpanded = true },
+        ) {
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.rom_sheet_more_actions))
+        }
+        DropdownMenu(expanded = isExpanded, onDismissRequest = { isExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (actions.isChange) R.string.rom_match_change else R.string.rom_match_fix)) },
+                onClick = {
+                    isExpanded = false
+                    actions.onFixOrChange()
+                },
+            )
+            actions.onRemove?.let { onRemove ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.rom_match_remove)) },
+                    onClick = {
+                        isExpanded = false
+                        onRemove()
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -425,6 +482,7 @@ private fun PreviewSheet(rom: Rom, isHashUnmatched: Boolean = false, hasWebApiKe
                     playFocusRequester = null,
                     onPlay = { },
                     onSettings = { },
+                    matchActions = RomMatchActions(isChange = metadata.hasRetroAchievementsData, onFixOrChange = { }, onRemove = null),
                 ) {
                     RomArtThumbnail(
                         modifier = Modifier.width(SheetArtWidth),

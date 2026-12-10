@@ -42,6 +42,7 @@ import me.magnum.melonds.ui.romlist.ui.DownloadProgressDialog
 import me.magnum.melonds.ui.romlist.ui.NightlyUpdateDialog
 import me.magnum.melonds.ui.romlist.ui.ProdUpdateAvailableDialog
 import me.magnum.melonds.ui.romlist.ui.RomListScreen
+import me.magnum.melonds.ui.romlist.ui.RomMatchDialog
 import me.magnum.melonds.ui.settings.SettingsActivity
 import me.magnum.melonds.ui.theme.MelonTheme
 import javax.inject.Inject
@@ -51,6 +52,7 @@ class RomListActivity : AppCompatActivity() {
 
     private val viewModel: RomListViewModel by viewModels()
     private val updatesViewModel: UpdatesViewModel by viewModels()
+    private val matchViewModel: RomMatchViewModel by viewModels()
 
     @Inject
     lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
@@ -175,7 +177,28 @@ class RomListActivity : AppCompatActivity() {
                     },
                     romMetadata = viewModel.romMetadata,
                     hasRetroAchievementsWebApiKey = viewModel::hasRetroAchievementsWebApiKey,
+                    onFixMatch = { rom, isChange ->
+                        val initialQuery = rom.config.customName ?: rom.name.ifBlank { rom.fileName.substringBeforeLast('.') }
+                        matchViewModel.open(rom.retroAchievementsHash, initialQuery, isChange)
+                    },
+                    onRemoveMatch = { rom -> matchViewModel.removeMatch(rom.retroAchievementsHash) },
                 )
+
+                val matchTarget by matchViewModel.target.collectAsStateWithLifecycle()
+                matchTarget?.let { target ->
+                    val query by matchViewModel.query.collectAsStateWithLifecycle()
+                    val gameList by matchViewModel.gameList.collectAsStateWithLifecycle()
+                    val search by matchViewModel.search.collectAsStateWithLifecycle()
+                    RomMatchDialog(
+                        isChange = target.isChange,
+                        query = query,
+                        gameList = gameList,
+                        results = currentResults(gameList, query, search),
+                        onQueryChange = matchViewModel::setQuery,
+                        onPick = matchViewModel::pick,
+                        onDismissRequest = matchViewModel::close,
+                    )
+                }
 
                 currentUpdate?.let { update ->
                     when (update.type) {
