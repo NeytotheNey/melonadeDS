@@ -132,6 +132,8 @@ inline const IntSwitch kIntSwitches[] = {
     {"ComputeBin", &melonDS::GPU::ComputeBin},
     {"ComputeCalc", &melonDS::GPU::ComputeCalc},
     {"ComputeFlat", &melonDS::GPU::ComputeFlat},
+    // computefuse prototype: 1 fused, 2 check, +4 a chunk every 128 polygons
+    {"ComputeFuse", &melonDS::GPU::ComputeFuse},
     {"ComputeOpt", &melonDS::GPU::ComputeOpt},
     {"HeldTo2DThread", &melonDS::GPU::HeldTo2DThread},
 };
