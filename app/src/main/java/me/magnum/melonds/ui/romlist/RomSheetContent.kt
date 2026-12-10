@@ -90,6 +90,8 @@ fun buildRomSheetContent(
     locale: Locale = Locale.getDefault(),
 ): RomSheetContent {
     val style = romTileStyle(customName, name, fileName, metadata, hasArt = metadata.tileImage != null)
+    // A picked game is fetched by its id, so the ROM's own hash being unknown says nothing about its metadata
+    val isNotFound = isHashUnmatched && !metadata.isManualMatch
     val lastPlayed = RomSheetFact(
         label = RomSheetFactLabel.LAST_PLAYED,
         value = lastPlayedAt?.let { RomSheetFactValue.Played(relativeAge(it, now)) } ?: RomSheetFactValue.NeverPlayed,
@@ -116,10 +118,9 @@ fun buildRomSheetContent(
         title = if (style == RomTileStyle.NO_METADATA) romFileStem(fileName) else metadata.displayTitle(customName, name, fileName),
         subtitle = metadata.caption() ?: fileName,
         facts = facts,
-        note = if (metadata.hasRetroAchievementsData) null else sheetNote(metadata, style, isHashUnmatched, isHashMissing, hasWebApiKey),
-        // A picked game has its own row to credit, while the hash still being unknown is said by the match line
-        credit = sheetCredit(metadata, isHashUnmatched && !metadata.isManualMatch, isHashMissing, hasWebApiKey, now),
-        manualMatchTitle = metadata.title.takeIf { metadata.isManualMatch },
+        note = if (metadata.hasRetroAchievementsData) null else sheetNote(metadata, style, isNotFound, isHashMissing, hasWebApiKey),
+        credit = sheetCredit(metadata, isNotFound, isHashMissing, hasWebApiKey, now),
+        manualMatchTitle = metadata.manualMatchTitle,
     )
 }
 

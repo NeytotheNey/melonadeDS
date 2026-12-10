@@ -395,8 +395,8 @@ fun RomListScreen(
             },
             // A ROM with no hash has nothing to store a match under
             matchActions = if (rom.retroAchievementsHash.isBlank()) null else RomMatchActions(
-                isChange = metadata.hasRetroAchievementsData,
-                onFixOrChange = { onFixMatch(rom, metadata.hasRetroAchievementsData) },
+                isChange = metadata.hasRetroAchievementsData || metadata.isManualMatch,
+                onFixOrChange = { onFixMatch(rom, metadata.hasRetroAchievementsData || metadata.isManualMatch) },
                 onRemove = if (metadata.isManualMatch) ({ onRemoveMatch(rom) }) else null,
             ),
             retrieveRomIcon = retrieveRomIcon,

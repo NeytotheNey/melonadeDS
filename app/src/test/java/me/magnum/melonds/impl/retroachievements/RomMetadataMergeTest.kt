@@ -284,7 +284,8 @@ class RomMetadataMergeTest {
 
         val found = snapshot.metadataFor("hash", "Banner Publisher")
         assertTrue(found.isManualMatch)
-        assertEquals("Picked Title", found.title)
+        assertEquals("Picked Title", found.manualMatchTitle)
+        assertNull(found.title)
         assertEquals("Picked Publisher", found.publisher)
         assertEquals(File("2_box_art.png"), found.artFile)
     }
@@ -338,5 +339,22 @@ class RomMetadataMergeTest {
         val found = snapshot.metadataFor("hash", "")
         assertFalse(found.isManualMatch)
         assertEquals("RA Title", found.title)
+    }
+
+    @Test
+    fun aManualMatchWithNothingFetchedYetIsNotRetroAchievementsData() {
+        val snapshot = buildRomMetadataSnapshot(
+            gameHashes = emptyList(),
+            games = emptyList(),
+            gameMetadata = listOf(row(status = RAGameMetadataEntity.STATUS_FAILED).copy(gameId = 2, publisher = null, developer = null, genre = null, released = null, imageBoxArt = null)),
+            achievementCounts = emptyMap(),
+            artFiles = emptyMap(),
+            manualMatches = listOf(RAManualMatchEntity("hack", 2, "Picked Title")),
+        )
+
+        val found = snapshot.metadataFor("hack", "")
+        assertTrue(found.isManualMatch)
+        assertFalse(found.hasRetroAchievementsData)
+        assertEquals(RomMetadataFetchStatus.FAILED, found.fetchStatus)
     }
 }

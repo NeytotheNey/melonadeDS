@@ -71,7 +71,7 @@ fun buildRomMetadataSnapshot(
         // Achievements follow the ROM's own hash, since that is what RetroAchievements gets
         val achievements = libraryGameIdByHash[match.gameHash]?.let(achievementCounts::get)
         val merged = mergeRomMetadata(RomLibraryMetadata(), gamesById[gameId], metadataById[gameId], artFiles[gameId], achievements, titleArtFiles[gameId])
-        match.gameHash to merged.copy(title = merged.title ?: match.title.orNullIfBlank(), isManualMatch = true)
+        match.gameHash to merged.copy(manualMatchTitle = match.title)
     }
     return RomMetadataSnapshot(metadataByGameHash + metadataByManualMatch, unmatchedRomHashes)
 }
