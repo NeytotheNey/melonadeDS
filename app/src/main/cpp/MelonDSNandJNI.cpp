@@ -38,8 +38,8 @@ Java_me_magnum_melonds_MelonDSiNand_openNand(JNIEnv* env, jobject thiz, jobject 
     if (nand)
         return NAND_INIT_ERROR_ALREADY_OPEN;
 
+    // Only the DSi BIOS7 and NAND paths are used; the shared emulator configuration stays as a running or starting game set it
     MelonDSAndroid::EmulatorConfiguration configuration = MelonDSAndroidConfiguration::buildEmulatorConfiguration(env, emulatorConfiguration);
-    MelonDSAndroid::setConfiguration(std::move(configuration));
 
     auto bios7file = Platform::OpenFile(configuration.dsiBios7Path, melonDS::Platform::FileMode::Read);
     if (!bios7file)
