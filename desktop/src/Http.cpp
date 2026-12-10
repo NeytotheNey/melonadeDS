@@ -87,8 +87,7 @@ void Client::Cancel()
 {
     std::lock_guard guard(Lock);
     Stopped = true;
-    // closing a request's handle makes the call waiting on it return at once (ERROR_WINHTTP_OPERATION_CANCELLED); its owner sees it gone
-    // from Active and doesn't close it again
+    // Closing a request handle makes the waiting call return at once, so the owner must not close it again.
     for (void* h : Active)
         WinHttpCloseHandle(h);
     Active.clear();

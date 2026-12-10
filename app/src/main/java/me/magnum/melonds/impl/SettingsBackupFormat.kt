@@ -6,10 +6,7 @@ import me.magnum.melonds.common.retroachievements.AndroidRAUserAuthStore
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * File names and value encoding shared by [SettingsBackupManager], which writes backups and stages restores, and [PendingSettingsRestore],
- * which applies a staged restore on the next start so in-memory repositories can't overwrite it.
- */
+/** File names and value encoding shared by SettingsBackupManager and PendingSettingsRestore. */
 internal object SettingsBackupFormat {
 
     const val SETTINGS_FILE = "settings.json"
@@ -25,9 +22,7 @@ internal object SettingsBackupFormat {
 
     const val LAST_VERSION_KEY = "last_version"
 
-    /**
-     * Preferences that belong to this install: left out of backups and kept as they are by a restore.
-     */
+    /** Install-specific preferences: left out of backups and kept by a restore. */
     val KEPT_PREF_KEYS = setOf(
         // RetroAchievements login
         AndroidRAUserAuthStore.USERNAME_KEY,
@@ -48,9 +43,7 @@ internal object SettingsBackupFormat {
         AndroidRetroAchievementsRepository.RA_HASH_LIBRARY_LAST_UPDATED,
     )
 
-    /**
-     * Long preferences, which backups made before the values had types store as plain numbers that can't tell a Long from an Int.
-     */
+    /** Long preferences that old backups stored as plain numbers, which cannot tell Long from Int. */
     val LONG_PREF_KEYS = setOf(LAST_VERSION_KEY)
 
     // Each value is written as an object with its type and its value
@@ -63,9 +56,7 @@ internal object SettingsBackupFormat {
     private const val TYPE_STRING = "string"
     private const val TYPE_SET = "set"
 
-    /**
-     * Keeps every value's type (JSON alone can't tell an Int from a Long or a Float), for backups and the rollback snapshot.
-     */
+    /** Keeps each value's type, which plain JSON cannot, for backups and the rollback snapshot. */
     fun preferencesToJson(values: Map<String, *>): JSONObject {
         val json = JSONObject()
         values.forEach { (key, value) ->
@@ -85,9 +76,7 @@ internal object SettingsBackupFormat {
         return json
     }
 
-    /**
-     * Puts a value written by [preferencesToJson].
-     */
+    /** Puts a value written by [preferencesToJson]. */
     fun putTypedPreference(editor: SharedPreferences.Editor, key: String, entry: JSONObject) {
         val value: Any? = when (entry.getString(FIELD_TYPE)) {
             TYPE_BOOLEAN -> entry.getBoolean(FIELD_VALUE)
@@ -104,9 +93,7 @@ internal object SettingsBackupFormat {
         editor.putValue(key, value)
     }
 
-    /**
-     * Puts a value of any preference type, as [SharedPreferences.getAll] returns them; a value of another type is skipped.
-     */
+    /** Puts a value of any SharedPreferences type; values of other types are skipped. */
     fun SharedPreferences.Editor.putValue(key: String, value: Any?) {
         when (value) {
             is Boolean -> putBoolean(key, value)
@@ -118,9 +105,7 @@ internal object SettingsBackupFormat {
         }
     }
 
-    /**
-     * Reads a long from a backup's settings, typed or a plain number (see [LONG_PREF_KEYS]).
-     */
+    /** Reads a long from a backup's settings, typed or plain (see [LONG_PREF_KEYS]). */
     fun getBackupLong(settingsJson: JSONObject, key: String): Long {
         return when (val value = settingsJson.get(key)) {
             is JSONObject -> value.getLong(FIELD_VALUE)

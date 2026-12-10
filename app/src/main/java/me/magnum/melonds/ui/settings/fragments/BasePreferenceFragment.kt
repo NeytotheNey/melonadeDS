@@ -43,16 +43,12 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
         setDivider(null)
     }
 
-    /**
-     * Hides [group] while none of its rows is visible; call it again whenever a row's visibility changes.
-     */
+    /** Hides [group] while none of its rows is visible; call again whenever a row's visibility changes. */
     protected fun updateGroupVisibility(group: PreferenceGroup) {
         group.isVisible = (0 until group.preferenceCount).any { group.getPreference(it).isVisible }
     }
 
-    /**
-     * Shows the saved value of [preference], formatted by [format], as its summary, kept current by the summary provider.
-     */
+    /** Shows the saved value of [preference], formatted by [format], as its summary. */
     protected fun setSliderSummary(preference: SeekBarPreference, format: (Int) -> String) {
         preference.summaryProvider = Preference.SummaryProvider<SeekBarPreference> { format(it.value) }
     }

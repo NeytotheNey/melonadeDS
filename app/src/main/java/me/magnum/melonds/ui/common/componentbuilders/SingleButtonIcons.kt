@@ -4,9 +4,7 @@ import androidx.annotation.DrawableRes
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 
-/**
- * Icons of the single buttons that show an icon instead of a label, shared by the emulator, the layout editor and the controller style previews.
- */
+/** Icons of the single buttons that show an icon, shared by the emulator, layout editor and style previews. */
 object SingleButtonIcons {
 
     @DrawableRes
@@ -26,9 +24,7 @@ object SingleButtonIcons {
         }
     }
 
-    /**
-     * The icon a toggle button shows while it's off; toggles without one dim their normal icon.
-     */
+    /** The icon a toggle button shows while off; toggles without one dim their normal icon. */
     @DrawableRes
     fun offIcon(component: LayoutComponent): Int? {
         return when (component) {

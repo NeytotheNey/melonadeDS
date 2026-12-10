@@ -227,11 +227,6 @@ namespace Platform
         else
         {
             // if the file does not exist, create a temporary file to check, to avoid creating an empty file.
-            /*if (QTemporaryFile(filepath.c_str()).open())
-            {
-                return true;
-            }
-            else return false;*/
             // TODO: Check if folder is writable?
             return true;
         }
@@ -319,14 +314,11 @@ namespace Platform
         if (fmt == nullptr)
             return;
 
-        // Debug lines (the core's unknown IO reads and writes, which chatty games hit thousands of times a second) only matter in the debug log,
-        // so without it they cost nothing more than this check. The game's own debug prints (NO$GBA string out, NDS::NocashPrint) are kept:
-        // they're the only Debug lines formatted as just "%s" or "%s\n" (the CP15 protection unit setup too, which is a few lines at boot).
+        // Debug lines cost one check unless the debug log is on; the game's own NO$GBA prints are kept.
         if (level == LogLevel::Debug && !DebugLog::isEnabled() && !isPlainStringFormat(fmt))
             return;
 
-        // Budgeted, then queued for the log writer thread; while the debug log is on, core messages get their own tag and repeated lines are
-        // collapsed
+        // Budgeted, then queued for the log writer thread; repeated core lines collapse while the debug log is on.
         va_list args;
         va_start(args, fmt);
         DebugLog::logCoreMessage(level, fmt, args);

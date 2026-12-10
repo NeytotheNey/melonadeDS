@@ -16,8 +16,7 @@
     with melonDS. If not, see http://www.gnu.org/licenses/.
 */
 
-// Copied from melonDS-android-lib/src/frontend/qt_sdl/font.h (the OSD font), renamed so that it can be included without clashing with the
-// frontend's copy
+// Copied from the frontend's font.h (the OSD font) and renamed to avoid clashing with its copy.
 
 #ifndef LUAFONT_H
 #define LUAFONT_H

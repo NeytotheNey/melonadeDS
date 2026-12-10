@@ -1,5 +1,4 @@
-// The app's GameState::isOverworld (app/src/main/cpp/gamestate): the field edge carry's gate from the field read's raw bits, PokeDaisy's
-// overworld (pk_nds.cpp): the field on screen with no menu screen and no battle, a text box allowed, and Gen 5's all-3D battles
+// The app's GameState::isOverworld gate for the field edge carry, from the field read's raw bits and PokeDaisy's overworld
 #include "Test.h"
 #include "gamestate/GameState.h"
 

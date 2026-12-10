@@ -17,28 +17,19 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicReference
 
 internal sealed interface RomDataRead<out T> {
-    /**
-     * There's no file, or it's empty.
-     */
+    /** There is no file, or it is empty. */
     data object Missing : RomDataRead<Nothing>
 
     data class Loaded<T>(val value: T) : RomDataRead<T>
 
-    /**
-     * The contents are damaged, so the file was moved to [movedTo].
-     */
+    /** The contents are damaged, so the file was moved to [movedTo]. */
     data class SetAside(val movedTo: File, val cause: Throwable) : RomDataRead<Nothing>
 
-    /**
-     * The file couldn't be read, or couldn't be moved after finding it damaged. It's still in place, so it must not be saved over.
-     */
+    /** The file could not be read or moved; it stays in place and must not be saved over. */
     data class Unavailable(val cause: Throwable) : RomDataRead<Nothing>
 }
 
-/**
- * Keeps saves from destroying data that wasn't read. Nothing is saved until [allowSaves] says the list holds what was read, and nothing is saved for the rest of this
- * instance after a read gives [RomDataRead.Unavailable].
- */
+/** Blocks saves until [allowSaves], and for good after [RomDataRead.Unavailable], so unread data is never overwritten. */
 internal class RomDataFile(
     private val file: File,
     private val now: () -> Long = System::currentTimeMillis,
@@ -65,16 +56,12 @@ internal class RomDataFile(
         return result
     }
 
-    /**
-     * To call once the data from [read] is in the list that gets saved. Does nothing after [RomDataRead.Unavailable].
-     */
+    /** Call once the data from [read] is in the list to save; does nothing after Unavailable. */
     fun allowSaves() {
         saveState.compareAndSet(SaveState.WAITING_FOR_READ, SaveState.ALLOWED)
     }
 
-    /**
-     * Returns false without calling [write] if saving isn't allowed.
-     */
+    /** Returns false without calling [write] if saving is not allowed. */
     fun save(write: (OutputStream) -> Boolean): Boolean {
         return canSave && writeFileAtomically(file, write)
     }
@@ -104,9 +91,7 @@ internal class RomDataFile(
         }
     }
 
-    /**
-     * Gson reports a failed disk read as a JsonSyntaxException too, unless it happens after the end of the JSON, so only the cause can tell it from bad JSON.
-     */
+    /** // Gson reports a failed disk read as JsonSyntaxException too, so only the cause tells it from bad JSON */
     private fun isDamagedContent(error: Throwable): Boolean {
         if (error !is JsonParseException || error is JsonIOException) {
             return false

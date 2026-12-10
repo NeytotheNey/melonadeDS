@@ -166,9 +166,7 @@ fun AchievementList(
                 )
             }
             is RomRetroAchievementsUiState.Ready -> {
-                // This box is just a helper that is able to capture focus above the achievement list. Focus to this component is intercepted and the event is used to scroll
-                // the list up if the list can still be scrolled. This allows users to fully scroll to the top using keyboard navigation even if there are non-focusable
-                // elements at the top of the list
+                // A helper box that captures focus above the list and scrolls the list up first, so keyboard navigation reaches the top
                 Box(Modifier.focusable())
                 Content(
                     modifier = Modifier.widthIn(max = 640.dp).weight(1f),

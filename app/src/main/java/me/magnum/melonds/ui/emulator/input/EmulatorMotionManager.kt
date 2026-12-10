@@ -67,9 +67,7 @@ class EmulatorMotionManager(
 
     private val controllerSensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
-            // DS X = Controller X
-            // DS Y = -Controller Z
-            // DS Z = Controller Y
+            // The axis mapping is in docs/code-notes.md.
             when (event.sensor.type) {
                 Sensor.TYPE_ACCELEROMETER -> {
                     accelX = event.values[0]
@@ -185,10 +183,7 @@ class EmulatorMotionManager(
         currentSensorManager = null
     }
 
-    /**
-     * Remaps sensor X/Y values to account for the current display rotation. Android sensor axes are fixed to the device's natural orientation. When the screen is rotated, we
-     * need to rotate the sensor values to match.
-     */
+    /** Remaps sensor X/Y for the display rotation, since Android sensor axes follow the natural orientation. */
     private fun remapForDisplayRotation(x: Float, y: Float): Pair<Float, Float> {
         return when (display.rotation) {
             Surface.ROTATION_90 -> Pair(-y, x)

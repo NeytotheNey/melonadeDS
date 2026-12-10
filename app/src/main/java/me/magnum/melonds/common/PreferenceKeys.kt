@@ -1,9 +1,6 @@
 package me.magnum.melonds.common
 
-/**
- * Keys of the preferences melonadeDS added on top of upstream melonDS (whose keys stay literals); each must match the android:key in the
- * screen named next to it (PreferenceKeysTest checks) and never changes, since keys are saved on devices and in settings backups.
- */
+/** Keys of melonadeDS preferences; each matches its android:key and never changes, as devices save them. */
 object PreferenceKeys {
     // pref_video.xml
     const val VIDEO_HIRES_CAPTURE = "video_hires_capture"
@@ -53,8 +50,7 @@ object PreferenceKeys {
     const val DYNAMIC_COLORS = "dynamic_colors"
     const val DUAL_SCREEN_LAYOUT = "second_screen_splash"
 
-    // Section headers, which only exist in the preference screens and hold no value
-    // The Renderer section; its key is from when it was called 3D rendering
+    // Section headers hold no value; the Renderer key dates from when it was called 3D rendering.
     const val CATEGORY_DISPLAY_3D_RENDERING = "category_display_3d_rendering" // pref_video.xml
     const val CATEGORY_DISPLAY_ENHANCEMENTS = "category_display_enhancements" // pref_video.xml
     const val CATEGORY_CONTROLS_VIBRATION = "category_controls_vibration" // pref_input.xml

@@ -24,7 +24,7 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
     // Only the OpenGL and compute renderers have an internal resolution, upscaled display capture, 2D smoothing and the sharper rotated 2D
     private lateinit var internalResolutionPreference: Preference
     private lateinit var hiresCapturePreference: Preference
-    // Smooth 2D edges and sharper rotated 2D are exclusive, as the lines the shadow draws lose the smoothing: turning one on turns the other off
+    // Smooth 2D edges and sharper rotated 2D are exclusive, as the shadow's lines lose the smoothing; turning one on turns off the other
     private lateinit var filter2dPreference: SwitchPreference
     private lateinit var sharperRotated2dPreference: SwitchPreference
     // The software renderer only does the normal width
@@ -68,8 +68,6 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
         rendererPreference.apply {
             val deviceGlesVersion = activityManager?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
             if (deviceGlesVersion >= GLES_3_2) {
-                // Compute runs on any GLES 3.2 GPU. It used to be Qualcomm-only, until the Mali
-                // uvec4 atomic workaround (core 4b58305d) fixed the missing blocks on Mali
                 setOnPreferenceChangeListener { _, newValue ->
                     onRendererPreferenceChanged(newValue as String)
                     true
@@ -94,8 +92,7 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
         edgeMarkingPreference.isVisible = !isSoftwareRenderer
         glSeamsPreference.isEnabled = newRenderer == VideoRenderer.OPENGL
         smooth30FpsPreference.isEnabled = !isSoftwareRenderer
-        // The renderer option is hidden on devices without GLES 3.2, which can leave the section empty, and every enhancement is hidden for
-        // software
+        // The renderer option and all enhancements can be hidden, which can leave the section empty
         updateGroupVisibility(rendererCategory)
         updateGroupVisibility(enhancementsCategory)
     }

@@ -26,9 +26,7 @@ import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.settingsContentPadding
 import me.magnum.melonds.ui.theme.MelonTheme
 
-/**
- * Third-party code and licenses, generated at build time by AboutLibraries from the Gradle dependencies plus app/config/libraries.
- */
+/** Third-party code and licenses, generated at build time by AboutLibraries. */
 class OpenSourceLicensesFragment : Fragment(), PreferenceFragmentTitleProvider {
 
     override fun getTitle() = getString(R.string.about_open_source_licenses)

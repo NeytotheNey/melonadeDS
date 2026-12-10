@@ -17,9 +17,6 @@ namespace Frontend
 namespace
 {
 
-// the frame textures hold the top screen in rows 0-191 and the bottom one in 194-385 (times the scale), with two rows of padding between
-// them, as the app's DSRenderer reads them. with a vertical margin M (Frame::topScreenMargin) the top half is 192 + 2M rows, all of it shown
-// here but the sun's guard band (Frame::topScreenGuard). the screens are drawn with the app's shaders (render/ScreenRenderer.cpp)
 
 // the touch cursor: a ring with a dark edge (a filled dot while it touches), on a quad around it; uRect is the quad in NDC
 const char* kCursorVS = R"(#version 320 es
@@ -53,7 +50,7 @@ void main()
 }
 )";
 
-// a frame's Lua drawings (FrameView::OverlayTexture) as RGBA rows, top row first, through [readFramebuffer]; false if it isn't the overlay's size
+// a frame's Lua drawings (FrameView::OverlayTexture) as RGBA rows, top row first, through [readFramebuffer]; false on a size mismatch
 bool ReadDrawings(GLuint readFramebuffer, GLuint texture, std::vector<u8>& drawings)
 {
     using MelonDSAndroid::LuaOverlay;
@@ -78,9 +75,7 @@ bool ReadDrawings(GLuint readFramebuffer, GLuint texture, std::vector<u8>& drawi
     return true;
 }
 
-// [drawings]' DS [screen] (0 top, 1 bottom) blended over that native screen of [frame] read back at [scale] into [pixels] ([width] wide),
-// premultiplied and keeping the frame's alpha, as ScreenshotRenderer::renderOverlay: nearest from the 2x drawings, or at 1x the average of
-// each pixel's 2 x 2 of them, as the app's 1x screenshot takes them
+// Blends [drawings] over a native [screen] of [frame] into [pixels], as ScreenshotRenderer::renderOverlay.
 void BlendDrawings(const std::vector<u8>& drawings, int screen, const FrameView& frame, int scale, std::vector<u8>& pixels, int width)
 {
     using MelonDSAndroid::LuaOverlay;
@@ -208,8 +203,7 @@ ScreenRects Presenter::Place(const FrameView& frame, int windowW, int windowH, L
     else if (swap && layout == Layout::BottomOnly)
         layout = Layout::TopOnly;
     int margin = frame.ShownTopMargin();
-    // the frame in DS pixels as shown: the top screen is its shown width wide (and 192 + 2 x margin tall), the bottom one 256; with the
-    // WideMelon camera's window, the window's show width and 192 rows, whatever the frame's render width and margin are
+    // The frame size in DS pixels as shown; the WideMelon camera window uses its show width and 192 rows.
     float topW = (float)frame.ShownTopWidth(), botW = 256.f, h = 192.f, topH = 192.f + 2.f * margin;
     if (const WideWindow* window = UsableWideWindow(frame.Window ? &*frame.Window : nullptr, frame.ShownTopWidth()))
     {
@@ -294,11 +288,9 @@ ScreenRects Presenter::Draw(const FrameView& frame, int windowW, int windowH, co
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_CULL_FACE);
-    // draw buffer 0 only, as the app's frontend leaves the others: the core's passes must set their own
-    // masks (the GPU 2D shadow's StackTex is draw buffer 1, which the OpenGL 3D renderer leaves masked)
+    // Draw buffer 0 only, as the app does: the core's passes must set their own masks.
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    // the screen shaders set their textures' filtering, as the app does, so no sampler object may stand in front of it (the 1x shader's
-    // coordinates are on units 1 and 2)
+    // Screen shaders set their own texture filtering, so no sampler object may be bound.
     for (GLuint unit = 0; unit < 3; unit++)
         glBindSampler(unit, 0);
     glViewport(0, 0, windowW, windowH);
@@ -364,8 +356,7 @@ bool Presenter::ReadFrame(const FrameView& frame, std::vector<u8>& pixels, int& 
     for (size_t i = 0; i < pixels.size(); i += 4)
         std::swap(pixels[i], pixels[i + 2]);
 
-    // GPU::Comp1x: a half at 1x (or at the filter map's scale), upscaled over its rows from the image at
-    // their start, as Draw shows it
+    // GPU::Comp1x half at 1x, upscaled over its rows as Draw shows it.
     for (int half = 0; half < 2; half++)
     {
         if (!(frame.HalvesAt1x & (1 << half)))

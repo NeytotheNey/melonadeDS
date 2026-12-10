@@ -9,10 +9,7 @@ import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.utils.supportsJit
 
-/**
- * Markers and configuration dumps for the debug log; nothing here runs while it's off, and nothing private (paths, firmware identity, RA account)
- * is logged.
- */
+/** Markers and configuration dumps for the debug log; nothing runs while it is off, nothing private is logged. */
 object DebugLog {
     const val TAG = LogTags.DEBUG
 
@@ -24,24 +21,17 @@ object DebugLog {
     @Volatile
     private var isLogAsError = false
 
-    /**
-     * Reads debug.melonade.logaserror for the game that's starting, after [DebugSwitches.setCurrent].
-     */
+    /** Reads debug.melonade.logaserror for the game that's starting, after [DebugSwitches.setCurrent]. */
     fun readLogAsError() {
         isLogAsError = DebugSwitches.readInt("logaserror", 0) == 1
     }
 
-    /**
-     * Log.i for the diagnostic lines under a melonade* [tag] (and the debug log recorder's stop marker), or at ERROR priority with the same tag and text while debug.melonade.logaserror is
-     * on, for a logd that keeps only errors (the Retroid Pocket Duo's user build).
-     */
+    /** Log.i for melonade* diagnostic lines; at ERROR priority while logaserror is on, for logd builds that keep only errors. */
     fun info(tag: String, message: String) {
         Log.println(if (isLogAsError) Log.ERROR else Log.INFO, tag, message)
     }
 
-    /**
-     * Log.w for the lines under a melonade* [tag], at ERROR priority while debug.melonade.logaserror is on, as [info].
-     */
+    /** Log.w for melonade* lines, at ERROR priority while logaserror is on, as [info]. */
     fun warn(tag: String, message: String, throwable: Throwable? = null) {
         when {
             throwable == null && isLogAsError -> Log.e(tag, message)
@@ -51,9 +41,7 @@ object DebugLog {
         }
     }
 
-    /**
-     * Turns the markers and the native side (core messages, CPU heartbeat) on or off.
-     */
+    /** Turns the markers and the native side (core messages, CPU heartbeat) on or off. */
     fun setEnabled(enabled: Boolean) {
         isEnabled = enabled
         MelonEmulator.setDebugLogEnabled(enabled)
@@ -64,9 +52,7 @@ object DebugLog {
         }
     }
 
-    /**
-     * Logs a marker, such as a save state load or a pause; the message is only built while the debug log is on.
-     */
+    /** Logs a marker such as a state load or pause; the message is built only while the debug log is on. */
     inline fun event(message: () -> String) {
         if (isEnabled) {
             info(TAG, message())
@@ -76,10 +62,7 @@ object DebugLog {
     // Last value reported through stateChange() for each key, kept while the debug log is off so that a new recording starts with them
     private val currentStates = LinkedHashMap<String, String>()
 
-    /**
-     * Logs "[key]: [value]" and returns true if [value] differs from the last value for [key]; call it through
-     * [PerformanceLogger.logStateChange] so that both logs see every change.
-     */
+    /** Logs "[key]: [value]" and returns true if the value changed; call it through [PerformanceLogger.logStateChange]. */
     fun stateChange(key: String, value: String): Boolean {
         synchronized(currentStates) {
             if (currentStates.put(key, value) == value) {
@@ -92,19 +75,14 @@ object DebugLog {
         }
     }
 
-    /**
-     * The last value reported for each key, in the order the keys were first reported.
-     */
+    /** The last value reported for each key, in first-report order. */
     fun currentStates(): Map<String, String> {
         synchronized(currentStates) {
             return LinkedHashMap(currentStates)
         }
     }
 
-    /**
-     * Logs everything in [configuration] that affects emulation plus the settings read elsewhere, one line per value; [cheatCount] is null when
-     * unchanged.
-     */
+    /** Logs every emulation-affecting setting in [configuration], one line per value; [cheatCount] null means unchanged. */
     fun logConfiguration(reason: String, rom: Rom?, configuration: EmulatorConfiguration, cheatCount: Int?, settingsRepository: SettingsRepository) {
         if (!isEnabled) {
             return

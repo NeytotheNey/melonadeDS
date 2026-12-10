@@ -1,5 +1,4 @@
-// LuaScriptDataStoreTest.kt, case for case, with the ROM URI as the desktop's ROM identity, then the desktop's own cases: the store's file
-// handling in a temporary profile folder, and the script reading helpers of LuaScriptStorage.h
+// LuaScriptDataStoreTest.kt case for case, then the desktop's own cases for the store's file handling and the script reading helpers
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -253,8 +252,7 @@ TEST(LuaScriptStorage, folderContentHasModulesAndDecodedImages)
     CHECK(content->Images[1].LeftOutReason.empty());
 }
 
-// not in the Kotlin, which has no decoder to swap: the size is read first, so an image over the caps is never decoded, and one that
-// decodes to another size than it said is left out
+// not in the Kotlin, which has no decoder to swap: the size is read first, so an image over the caps is never decoded
 TEST(LuaScriptStorage, anImageOverTheCapsIsNeverDecoded)
 {
     TempFolder folder("storage-image-caps");

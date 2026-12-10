@@ -160,8 +160,7 @@ void SaveManager::CheckFlush()
 
 void SaveManager::SyncFromState(const u8* savedata, u32 savelen)
 {
-    // Get a pending in-game save onto disk now, before the state's image replaces it in Buffer. If this write fails the data stays pending in
-    // SecondaryBuffer, and the writer thread retries it.
+    // Write a pending in-game save before the state replaces it; on failure it stays pending for retry.
     if (Running)
     {
         CheckFlush();
@@ -178,8 +177,7 @@ void SaveManager::SyncFromState(const u8* savedata, u32 savelen)
             Log(LogLevel::Error, "SaveManager: Failed to write the pending save to %s before a state load, will retry\n", Path.c_str());
     }
 
-    // Take the whole image, not just a range: the game's next partial write then lands on the state's data instead of mixing it with the old
-    // file's blocks
+    // Take the whole image so the game's next partial write lands on the state's data.
     if (Length != savelen)
     {
         Length = savelen;
@@ -247,8 +245,7 @@ bool SaveManager::FlushSecondaryBuffer()
     bool flushed = true;
 
     Platform::Mutex_Lock(FlushLock);
-    // Only hold SecondaryBufferLock long enough to snapshot the data, since holding it during the file write would stall the emulator thread in
-    // CheckFlush() on slow storage.
+    // Hold SecondaryBufferLock only to snapshot, or the emulator thread stalls in CheckFlush().
     Platform::Mutex_Lock(SecondaryBufferLock);
 
     // There's no point in re-writing the exact same data.
@@ -284,8 +281,7 @@ bool SaveManager::FlushSecondaryBuffer()
         flushed = false;
     }
 
-    // Only mark the version we wrote as flushed, so a flush requested during the write still gets its own debounced write and a failed write's data
-    // stays pending for a retry.
+    // Mark only the written version flushed, so a request during the write or a failed write is retried.
     if (flushed)
     {
         Platform::Mutex_Lock(SecondaryBufferLock);

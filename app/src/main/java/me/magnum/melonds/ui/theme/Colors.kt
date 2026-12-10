@@ -12,9 +12,7 @@ import me.magnum.melonds.R
 
 val gameMasteryColor: Color get() = Color(0xFFFFD700)
 
-/**
- * The melonDS color scheme seeded from #F44336, read from the m3* colors in colors.xml so the Compose and View based screens always match.
- */
+/** The melonDS color scheme seeded from #F44336, read from colors.xml so Compose and Views match. */
 fun Context.melonColorScheme(isDarkTheme: Boolean): ColorScheme {
     // The requested mode isn't always the mode of this context, like for the achievement list, which is always dark
     val nightMode = if (isDarkTheme) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
@@ -29,7 +27,7 @@ fun Context.melonColorScheme(isDarkTheme: Boolean): ColorScheme {
     fun color(@ColorRes id: Int) = Color(ContextCompat.getColor(colorContext, id))
 
     val primary = color(R.color.m3Primary)
-    // The colors that aren't set here (the scrim and the fixed colors) keep the M3 defaults, like with lightColorScheme() and darkColorScheme()
+    // The colors not set here (the scrim and the fixed colors) keep the M3 defaults, as with lightColorScheme() and darkColorScheme()
     val baseScheme = if (isDarkTheme) darkColorScheme() else lightColorScheme()
     return baseScheme.copy(
         primary = primary,

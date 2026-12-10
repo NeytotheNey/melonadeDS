@@ -27,18 +27,14 @@ import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.settingsContentPadding
 import me.magnum.melonds.ui.theme.MelonTheme
 
-/**
- * Shows the full text of one license from the generated open source licenses list (res/raw/aboutlibraries.json).
- */
+/** Shows the full text of one license from the generated licenses list. */
 class LicenseTextFragment : Fragment(), PreferenceFragmentTitleProvider {
 
     companion object {
         private const val KEY_LICENSE_HASH = "license_hash"
         private const val KEY_TITLE = "title"
 
-        /**
-         * @param licenseHash The hash of the license, as set in config/licenses
-         */
+        /** [licenseHash]: The hash of the license, as set in config/licenses. */
         fun newInstance(licenseHash: String, @StringRes title: Int) = LicenseTextFragment().apply {
             arguments = Bundle().apply {
                 putString(KEY_LICENSE_HASH, licenseHash)

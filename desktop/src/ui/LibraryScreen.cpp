@@ -1,11 +1,4 @@
-// The game library, the home screen when no game runs (phase 2 of docs/plan-desktop-app.md, the app's launcher in docs/plan-launcher.md
-// section 1): the games in the ROM folders as a List, a Grid or a Mosaic (rom_list_view_mode, with the app's values), sorted as the app
-// sorts them (rom_sorting_mode and rom_sorting_order), with a filter (All, Played, Not played; not saved, as in the app) and a search
-// through the on-screen keyboard. The controls sit in a row above the games, which the focus reaches by going up from the first row; L / R
-// cycle the view. A game opens its details (with Play) when the press is let go, and holding it (the mouse too) opens its settings, as a
-// long press does in the app. The menu (also Start / Guide) has Open ROM, the folders, a rescan, Settings and Quit. The game the focus was
-// on is kept in desktop_library_focus (by path), so the next run starts on it. The views are virtualized (ImGuiListClipper; the mosaic
-// clips by its rows), and the icons' textures are made as they're first drawn
+// The home screen: games as List, Grid or Mosaic with sort, filter and search; long press opens settings.
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -238,8 +231,7 @@ public:
         Rebuild(app);
         if (!SavedFocusSettled)
         {
-            // The game focused last time, once the list has it: the focus goes there (a first scan into an empty library.db publishes
-            // the games bit by bit). Until it's found, or the scan is done without it, the focus moving doesn't replace it
+            // Focus the last-focused game once the list has it; the first scan publishes games bit by bit.
             bool found = std::any_of(Visible.begin(), Visible.end(), [&](const LibraryEntry* e) { return _stricmp(e->Path.c_str(), SavedFocus.c_str()) == 0; });
             if (found && FocusedRom && !MenuOpen)
             {
@@ -255,9 +247,7 @@ public:
         size_t total = Source ? Source->size() : 0;
         std::vector<std::string> folders = host.Settings ? host.Settings->GetStringList("rom_search_dirs") : std::vector<std::string>();
 
-        // what the content area shows changed (the games after the first scan, or an empty library's buttons once it's done): its default
-        // item takes the focus, which the controls above had meanwhile. Not for a search or filter with nothing in it, or back from one:
-        // the focus stays on the control just used
+        // When the content changes, its default item takes the focus, except after a search or filter.
         int shape = !Visible.empty() ? 0 : progress.Scanning ? 1 : total > 0 ? 2 : folders.empty() ? 3 : 4;
         if (shape != Shape && Shape != -1 && shape != 1 && shape != 2 && Shape != 2 && !MenuOpen)
         {
@@ -420,9 +410,7 @@ private:
             return;
         if (host.ChangeSetting)
             host.ChangeSetting("rom_list_view_mode", picojson::value(std::string(kViews[view])));
-        // the focus stays on the same game, which a new layout puts somewhere else
-        // (FocusId is kept: a view chosen on the control keeps the focus there, while a game's tile is in no other view, so a view
-        // chosen with L / R from a game gives the focus to the same game in the new one)
+        // The focus stays on the same game across views; FocusId is kept for the controls.
         WantFocus = true;
         PendingFocus = 0;
         InsideTile = 0;
@@ -562,8 +550,7 @@ private:
         app.Push(MakeGameSettingsScreen(e));
     }
 
-    // After a game's tile (its InvisibleButton): the press opens the details once it's let go (over the tile, for the mouse), or the
-    // game's settings once it was held kHoldSeconds; that press then opens nothing more
+    // After a tile: release opens details, holding kHoldSeconds opens settings.
     void TilePress(App& app, const LibraryEntry& e)
     {
         ImGuiID id = ImGui::GetItemID();
@@ -921,9 +908,7 @@ private:
         return any;
     }
 
-    // ImGui moves left and right from the height it last moved up or down at (its preferred position), which for a featured tile, two
-    // rows tall, can be the gap between the rows; nothing beside it is then more to the side than above or below, and the move finds
-    // nothing. Kept in one of its rows: the nearer one, the top one first
+    // ImGui's preferred-position focus can land in the gap beside a 2-row featured tile; keep it in one row.
     void KeepRowForSideMoves(ImVec2 t0, ImVec2 t1)
     {
         ImGuiContext& g = *GImGui;
@@ -939,9 +924,7 @@ private:
             preferred.y = (y != FLT_MAX && std::fabs(y - bottom) < std::fabs(y - top) ? bottom : top) - offset;
     }
 
-    // A mosaic tile: the banner icon on its tinted card (the art in step C) with the title under it. A featured one (2x2) also has its
-    // label (Continue or Recent), when it was played, a menu button for the game's settings and, the first one, the Continue pill that
-    // starts the game. Those two sit inside the tile, where the D-pad doesn't look, so down goes into them and up comes back out
+    // A mosaic tile: icon on a tinted card with title; featured tiles add label, menu button and Continue pill.
     bool DrawMosaicTile(App& app, const LibraryEntry& e, const MosaicPlacement& tile, ImVec2 t0, ImVec2 t1, bool isDefault, bool lastInRow)
     {
         const Palette& p = app.Colors();

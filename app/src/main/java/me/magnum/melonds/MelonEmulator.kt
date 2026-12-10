@@ -116,47 +116,28 @@ object MelonEmulator {
 
     external fun getRuntimeAchievements(): Array<RASimpleRuntimeAchievement>
 
-    /**
-     * Gives the emulator the game's Lua scripts with the [modules] and [images] they share; call after [setupEmulator] and before
-     * [startEmulation].
-     */
+    /** Gives the emulator the game's Lua scripts with shared [modules] and [images]; call between setupEmulator and startEmulation. */
     external fun setupLuaScripts(scripts: Array<LuaScriptSetup>, modules: Array<LuaScriptModule>, images: Array<LuaScriptImage>, areStateLoadsAllowed: Boolean)
 
-    /**
-     * Switches off the script at [scriptId] (its position in the list given to [setupLuaScripts]) before the next frame runs.
-     */
+    /** Switches off the script at [scriptId] before the next frame runs. */
     external fun disableLuaScript(scriptId: Int)
 
-    /**
-     * Switches a stopped script back on before the next frame, loading it again and calling its on_load().
-     */
+    /** Switches a stopped script back on before the next frame, reloading it and calling on_load(). */
     external fun enableLuaScript(scriptId: Int)
 
-    /**
-     * Restarts (or starts) the script at [scriptId] with new [options] before the next frame, keeping its storage.
-     */
+    /** Restarts (or starts) the script at [scriptId] with new [options] before the next frame, keeping its storage. */
     external fun restartLuaScript(scriptId: Int, options: Array<LuaScriptOptionValue>)
 
-    /**
-     * Takes the scripts' storage snapshots that are waiting to be saved, also after [stopEmulation].
-     */
+    /** Takes the scripts' storage snapshots waiting to be saved, also after [stopEmulation]. */
     external fun drainLuaData(): Array<LuaScriptDataSnapshot>?
 
-    /**
-     * Controller sticks for Lua scripts, from -1 to 1 (down and right are positive).
-     */
+    /** Controller sticks for Lua scripts, from -1 to 1 (down and right are positive). */
     external fun updateLuaSticks(leftX: Float, leftY: Float, rightX: Float, rightY: Float)
 
-    /**
-     * The WideMelon camera's window for melon.wide.camera(): its offset from center in DS pixels, its zoom (1 = native) and its offset down from
-     * center in DS pixels.
-     */
+    /** The WideMelon camera window for melon.wide.camera(): center offsets in DS pixels and zoom (1 = native). */
     external fun updateWideCamera(x: Float, zoom: Float, y: Float)
 
-    /**
-     * What the Pokemon game the native field read knows is doing (GameScene), or GameScene.UNKNOWN for other games. Asking keeps the read
-     * running for the next few seconds of frames, so only call it while the camera wants it; any thread.
-     */
+    /** What the Pokemon game is doing (GameScene), or UNKNOWN; asking keeps the field read running for a few seconds, any thread. */
     external fun getGameScene(): Int
 
 	fun loadRom(romUri: Uri, sramUri: Uri, gbaSlotType: GbaSlotType, gbaRomUri: Uri?, gbaSramUri: Uri?): LoadResult {
@@ -181,82 +162,46 @@ object MelonEmulator {
 
 	external fun startEmulation()
 
-    /**
-     * Presents the frame for the vsync at [vsyncTimeNs] (CLOCK_MONOTONIC), waiting until [deadlineNs] (if above 0) for a due frame before
-     * repeating the previous one. [depthCamera] (PresentFrameWrapper's DEPTH_CAMERA_SIZE floats) gets the frame's depth camera before
-     * [frameRenderCallback] runs, whenever the frame has depth (valid or not, which the callback is told).
-     */
+    /** Presents the frame for the vsync at [vsyncTimeNs], waiting until [deadlineNs] for a due frame; fills [depthCamera] first. */
     external fun presentFrame(deadlineNs: Long, vsyncTimeNs: Long, depthCamera: FloatArray, frameRenderCallback: FrameRenderCallback)
 
-    /**
-     * Publishes a display vsync timestamp (CLOCK_MONOTONIC) for frame pacing to lock to; call it from the vsync callback, always on the same
-     * thread.
-     */
+    /** Publishes a display vsync timestamp (CLOCK_MONOTONIC) for frame pacing; call it from the vsync thread. */
     external fun onDisplayVsync(vsyncTimeNs: Long)
 
 	external fun getFPS(): Float
 
-    /**
-     * Enables or disables per-frame performance capture; call it from the same thread that calls [drainPerformanceFrameSamples].
-     */
+    /** Enables or disables per-frame performance capture; call it from the thread that drains samples. */
     external fun setPerformanceCaptureEnabled(enabled: Boolean)
 
-    /**
-     * Turns the native side of the debug log on or off: core messages under the melonade-core tag, the CPU heartbeat and the exception checks.
-     */
+    /** Turns the native debug log on or off: core messages, CPU heartbeat and exception checks. */
     external fun setDebugLogEnabled(enabled: Boolean)
 
-    /**
-     * Debug builds only (a no-op in release builds): the debug.melonade.* switches for the next game, as [DebugSwitches.Result.toNativeString]
-     * gives them. Call it before [setupEmulator]; an empty string clears the last ones.
-     */
+    /** Debug builds only: the debug.melonade.* switches for the next game; call before [setupEmulator]. */
     external fun setDebugSwitches(switches: String)
 
-    /**
-     * Debug builds only (empty in release builds): the switches the running game read that had a value, and where each came from (see
-     * DebugProperties::describeActive).
-     */
+    /** Debug builds only: the switches the running game read that had a value, and where each came from. */
     external fun getActiveDebugSwitches(): String
 
-    /**
-     * Copies pending frame samples into [buffer] and returns how many, each [PERF_FRAME_SAMPLE_FIELDS] entries in this order:
-     * frame end timestamp (ns, CLOCK_MONOTONIC), work duration (ns), sleep duration (ns), interval since the previous frame end (ns), emulated line
-     * count, flags ([PERF_FRAME_FLAG_FAST_FORWARD], [PERF_FRAME_FLAG_AFTER_PAUSE], [PERF_FRAME_FLAG_PACING_LOCKED], the refresh divisor at
-     * [PERF_FRAME_PACING_DIVISOR_SHIFT] and [PERF_FRAME_FLAG_AUDIO_BUFFER_FULL]), the audio buffer fill after the frame's sleep (frames), the
-     * frames the audio callback filled with silence or repeats since the previous sample, how far the audio output skew is from its base
-     * (ppm, set by the callback's drift control), and the speed paced fast-forward really reached (thousandths, -1 if unknown or not
-     * fast-forwarding).
-     */
+    // The frame sample field order is in docs/code-notes.md.
     external fun drainPerformanceFrameSamples(buffer: LongArray): Int
 
-    /**
-     * Number of frame samples that were dropped because the capture buffer was full since capture was last enabled.
-     */
+    /** Number of frame samples dropped because the capture buffer was full since capture was last enabled. */
     external fun getDroppedPerformanceFrameSampleCount(): Long
 
     private external fun getPerformanceFrameSampleFieldCount(): Int
 
     private external fun getAudioDiagnosticsTotalCount(): Int
 
-    /**
-     * Fills [totals] ([AUDIO_TOTAL_COUNT] entries, see AUDIO_TOTAL_*) with the audio output counters, counted only while the debug log or a
-     * performance capture is on.
-     */
+    /** Fills [totals] ([AUDIO_TOTAL_COUNT] entries) with audio output counters, counted only while the debug log or capture is on. */
     external fun getAudioDiagnosticsTotals(totals: LongArray)
 
-    /**
-     * The audio output stream's facts as space-separated key=value pairs, or null if no stream is open.
-     */
+    /** The audio output stream's facts as space-separated key=value pairs, or null if no stream is open. */
     external fun getAudioStreamInfo(): String?
 
-    /**
-     * Takes the audio stream events recorded since the performance capture started into [timestamps], [names] and [details], returning how many.
-     */
+    /** Takes the audio stream events recorded since capture started into [timestamps], [names] and [details]; returns the count. */
     external fun drainAudioStreamEvents(timestamps: LongArray, names: Array<String?>, details: Array<String?>): Int
 
-    /**
-     * Current emulation state as [PERF_STATE_FLAG_PAUSED], [PERF_STATE_FLAG_DS_SLEEP] and [PERF_STATE_FLAG_FAST_FORWARD] flags.
-     */
+    /** Current emulation state as PERF_STATE_FLAG_* flags. */
     external fun getPerformanceEmulationStateFlags(): Int
 
 	external fun pauseEmulation()
@@ -309,29 +254,15 @@ object MelonEmulator {
 
     external fun updateMotionData(ax: Float, ay: Float, az: Float, rx: Float, ry: Float, rz: Float)
 
-    /**
-     * Sets the top screen's 3D view width and the WideMelon camera's margin before the next frame (like EmulatorConfiguration.wideViewWidth and
-     * wideViewMargin, 0 for the normal width and no margin).
-     */
+    /** Sets the top screen's 3D view width and the WideMelon margin before the next frame (0 = normal width, no margin). */
     external fun setWideView(width: Int, margin: Int)
 
-    /**
-     * Sets how many times the native size the screens are shown at, at most, over every surface (0 when unknown), for the output cap
-     * (GPU::OutputCap, on by default, debug.melonade.outcap=0 turns it off), which caps the frame's scale by it. Only call it when the value
-     * changes; the emulator applies it once it holds for a while.
-     */
+    /** Sets the largest on-screen scale over every surface (0 when unknown) for the output cap; call only on change. */
     external fun setOutputScaleNeed(need: Int)
 
-    /**
-     * Sets whether any surface debands the frame (its renderer configuration's deband), for the output cap: with deband on it may also cap
-     * at a scale that doesn't divide the internal one (8x to 6x, GPU::OutputCapDeband; debug.melonade.outcap=3 always does, 5 never). Only
-     * call it when the value changes; the emulator applies it along with the need, once both hold for a while.
-     */
+    /** Sets whether any surface debands the frame, for the output cap; call only on change. */
     external fun setOutputDeband(deband: Boolean)
 
-    /**
-     * Sets which DS screens active display surfaces show (OVERLAY_SCREEN_TOP / OVERLAY_SCREEN_BOTTOM bits) so the compositor can skip hidden halves
-     * (GPU::CompSkipHidden). Only call when the mask changes.
-     */
+    /** Sets which DS screens active surfaces show (OVERLAY_SCREEN_* bits) so the compositor can skip hidden halves. */
     external fun setShownScreens(mask: Int)
 }

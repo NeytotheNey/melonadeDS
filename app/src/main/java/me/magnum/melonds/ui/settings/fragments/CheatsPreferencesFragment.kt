@@ -53,11 +53,7 @@ class CheatsPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTi
         }
     }
 
-    /**
-     * Requests the notification permission if required.
-     *
-     * @return Whether the permission is being requested or not
-     */
+    /** Requests the notification permission if required; returns whether it is being requested. */
     private fun requestNotificationPermission(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return false

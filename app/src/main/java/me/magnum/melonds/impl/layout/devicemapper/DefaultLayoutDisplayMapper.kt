@@ -31,9 +31,7 @@ class DefaultLayoutDisplayMapper(context: Context) : DeviceLayoutDisplayMapper(c
     }
 }
 
-/**
- * Whether the display is a panel built into the device, such as either screen of a dual-screen handheld, rather than an external monitor.
- */
+/** Whether the display is a built-in panel, such as either screen of a dual-screen handheld, not an external monitor. */
 internal fun Display.isBuiltInPanel(): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         when (deviceProductInfo?.connectionToSinkType) {
@@ -45,11 +43,7 @@ internal fun Display.isBuiltInPanel(): Boolean {
     return flags and Display.FLAG_PRIVATE == 0 && (name == "Built-in Screen" || name == "Built-in Screen#2")
 }
 
-/**
- * Launch options that start an activity on display 0 when [context] is on another built-in panel and display 0 is a built-in panel too,
- * or null to start it on the caller's display. [deviceLayoutDisplayMapper] decides which panels are built in. Only from display 0 do the
- * emulator and the layout editor find the other panel as their second display.
- */
+/** Launch options that start an activity on display 0 when on another built-in panel, or null to use the caller's display. */
 fun defaultDisplayLaunchOptions(context: Context, deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper): Bundle? {
     val currentDisplay = ContextCompat.getDisplayOrDefault(context)
     if (currentDisplay.displayId == Display.DEFAULT_DISPLAY) {

@@ -16,18 +16,16 @@ static const int kLoadInstructionLimit = 10'000'000;
 static const int kCallbackInstructionLimit = 1'000'000;
 // melon.storage: changed data is snapshotted at least this often, in frames (about 10 seconds)
 static const int kStorageSaveInterval = 600;
-// melon.screen.tilt_shift(): the largest blur radius in DS pixels, where the blur's samples are 2 texels apart at 1x, the most bilinear filtering can bridge
+// melon.screen.tilt_shift(): the largest blur radius in DS pixels, the most bilinear filtering can bridge.
 static const lua_Number kMaxTiltShiftRadius = 12.0;
 // melon.screen.tilt_shift(): the largest saturation and contrast multipliers
 static const lua_Number kMaxTiltShiftBoost = 2.0;
-// melon.screen.bloom(): the strongest glow, and its widest radius in DS pixels, where the blur's samples are 2 texels apart, the most bilinear
-// filtering can bridge
+// Strongest glow and widest radius in DS pixels; blur samples are 2 texels apart, the most bilinear filtering bridges.
 static const lua_Number kMaxBloomStrength = 2.0;
 static const lua_Number kMaxBloomRadius = 8.0;
 // melon.screen.bloom(): how many times the rest of the glow the lights' can be
 static const lua_Number kMaxBloomLightStrength = 4.0;
-// melon.screen.depth_of_field(): the widest blur in DS pixels, and how far outside the 256 x 192 view its focus point can be, a screen's size
-// either way, which covers WideMelon's wings and margins
+// Widest blur in DS pixels and how far outside the 256 x 192 view the focus can be, covering WideMelon's wings and margins.
 static const lua_Number kMaxDepthOfFieldRadius = 12.0;
 static const lua_Number kMinDepthOfFieldFocusX = -256.0;
 static const lua_Number kMaxDepthOfFieldFocusX = 512.0;
@@ -36,8 +34,7 @@ static const lua_Number kMaxDepthOfFieldFocusY = 384.0;
 // melon.screen.shade(): the depth blur's radius in DS pixels, as many taps on each side of its passes
 static const lua_Number kMinShadeRadius = 1.0;
 static const lua_Number kMaxShadeRadius = 16.0;
-// melon.screen.sun(): the march's longest reach in view-space units (White's far plane is 1025), its most steps (the shader's loop bound),
-// the largest bias in units, the widest softening blur in DS pixels (the blur passes' tap bound), and the largest near distance in units
+// melon.screen.sun() caps: march reach (White's far plane is 1025), shader step bound, bias, blur tap bound, near distance.
 static const lua_Number kMinSunLength = 1.0;
 static const lua_Number kMaxSunLength = 1024.0;
 static const lua_Number kMaxSunSteps = 128.0;
@@ -47,9 +44,7 @@ static const lua_Number kMaxSunNear = 1024.0;
 // and its guard band in DS pixels, WideMelon's most margin rows
 static const lua_Number kMaxSunGuard = 128.0;
 
-/**
- * A new table on the stack with [functions] in it, like luaL_newlib() for a table whose size isn't known here
- */
+/** A new table on the stack with [functions], like luaL_newlib() for a table of unknown size. */
 static void newLibrary(lua_State* L, const luaL_Reg* functions)
 {
     lua_newtable(L);
@@ -394,7 +389,7 @@ void LuaEngine::applyPendingScriptSwitches()
             callCallback(script, "on_unload", nullptr, kCallbackInstructionLimit);
             isUnloading = false;
             closeScript(script);
-            // A restart keeps the data and the state slots in memory, so it only needs saving (and the slots freeing) when the script stays off
+            // A restart keeps the data and state slots in memory, so only a script that stays off needs saving and its slots freed.
             if (!isRestart)
             {
                 saveStorage(script);
@@ -405,7 +400,7 @@ void LuaEngine::applyPendingScriptSwitches()
         if (isRestart)
         {
             script.source.options = std::move(scriptSwitch.options);
-            // The slots are kept, but a load the old run queued (from on_frame_end(), say) mustn't fire after the new run's first on_frame()
+            // The slots are kept, but a load the old run queued mustn't fire after the new run's first on_frame().
             if (pendingStateLoadScript == script.id)
                 pendingStateLoadScript = -1;
         }
@@ -459,7 +454,7 @@ bool LuaEngine::runProtected(LuaScript& script, lua_CFunction function, void* da
 
     const char* error = lua_tostring(L, -1);
     std::string errorString = error ? error : (result == LUA_ERRMEM ? "not enough memory" : "unknown error");
-    // Once a limit is hit, allocations fail too (the error message's among them), so the error that comes out may only say "not enough memory"
+    // Once a limit is hit, allocations fail too, so the error may only say "not enough memory".
     if (script.limitError && result != LUA_ERRRUN)
         errorString = script.limitError;
     lua_settop(L, 0);
@@ -705,9 +700,7 @@ void LuaEngine::closeScript(LuaScript& script)
     script.release = 0;
     LuaDrawApi::clearCommands(script);
 
-    // Always sent while the blur or the color boost is on, even from on_unload() (an error there closes the script during a reset, and the app isn't told about either), or
-    // the old run's blur would stay and the new run's tilt_shift(0, 0) would count as no change. It changes nothing for a script the app knows has
-    // stopped, or once the session has ended, since it only drops that script's own request
+    // Always sent while blur or color boost is on, even from on_unload(), or a reload would keep the old run's blur.
     if (script.sentTiltShift != LuaTiltShift())
     {
         LuaTiltShift off;
@@ -715,8 +708,7 @@ void LuaEngine::closeScript(LuaScript& script)
             eventMessenger->onLuaTiltShift(script.id, off.top, off.bottom, off.center, off.width, off.radius, off.saturation, off.contrast, off.color);
         script.sentTiltShift = off;
     }
-    // The same for the bloom, vignette and haze, which a reloaded script starts without, and the haze, a 3D-only glow and the lights also stop
-    // the frames keeping their depth
+    // Same for bloom, vignette and haze, which a reloaded script starts without; haze, 3D-only glow and lights also keep depth.
     script.bloom = LuaBloom();
     if (script.sentBloom != LuaBloom())
     {
@@ -921,9 +913,7 @@ int LuaEngine::luaScreenSetLayout(lua_State* L)
     return 0;
 }
 
-/**
- * Argument [argument] clamped to 0..[max], or an error if it's not a number
- */
+/** Argument [argument] clamped to 0..[max], or an error if it is not a number. */
 static float checkStrength(lua_State* L, int argument, lua_Number max)
 {
     lua_Number value = luaL_checknumber(L, argument);
@@ -932,9 +922,7 @@ static float checkStrength(lua_State* L, int argument, lua_Number max)
     return (float) std::clamp<lua_Number>(value, 0.0, max);
 }
 
-/**
- * The [name] field of the options table at index [table] clamped to [min]..[max], or [defaultValue] if it's nil
- */
+/** The [name] field of the options table at [table] clamped to [min]..[max], or [defaultValue] if nil. */
 static float getNumberOptionInRange(lua_State* L, int table, const char* name, float defaultValue, lua_Number min, lua_Number max)
 {
     float result = defaultValue;
@@ -950,17 +938,13 @@ static float getNumberOptionInRange(lua_State* L, int table, const char* name, f
     return result;
 }
 
-/**
- * The [name] field of the options table at index [table] clamped to 0..[max], or [defaultValue] if it's nil
- */
+/** The [name] field of the options table at [table] clamped to 0..[max], or [defaultValue] if nil. */
 static float getNumberOption(lua_State* L, int table, const char* name, float defaultValue, lua_Number max)
 {
     return getNumberOptionInRange(L, table, name, defaultValue, 0.0, max);
 }
 
-/**
- * The [name] field of the options table at index [table], or [defaultValue] if it's nil
- */
+/** The [name] field of the options table at [table], or [defaultValue] if nil. */
 static bool getBooleanOption(lua_State* L, int table, const char* name, bool defaultValue)
 {
     bool result = defaultValue;
@@ -974,10 +958,7 @@ static bool getBooleanOption(lua_State* L, int table, const char* name, bool def
     return result;
 }
 
-/**
- * The low 24 bits (RRGGBB) of the [name] field of the options table at index [table], so that an ARGB color works too, or [defaultValue] if
- * it's nil
- */
+/** The low 24 bits (RRGGBB) of the [name] field, so an ARGB color works, or [defaultValue] if nil. */
 static u32 getColorOption(lua_State* L, int table, const char* name, u32 defaultValue)
 {
     u32 result = defaultValue;
@@ -1010,7 +991,7 @@ int LuaEngine::luaScreenTiltShift(lua_State* L)
         tiltShift.color = getNumberOption(L, 3, "color", tiltShift.color, 1.0);
     }
 
-    // Off is off, whatever the options are, so going over them while it's off costs no events. It's off with neither a blur nor a color boost to draw
+    // Off is off whatever the options are, so going over them costs no events; it's off with neither a blur nor a color boost.
     float strongerBand = std::max(tiltShift.top, tiltShift.bottom);
     float colorStrength = tiltShift.color < 0.0f ? strongerBand : tiltShift.color;
     bool hasBlur = strongerBand > 0.0f && tiltShift.radius > 0.0f;
@@ -1186,10 +1167,7 @@ int LuaEngine::luaScreenShade(lua_State* L)
     return 0;
 }
 
-/**
- * The [name] field of the options table at index [table] as a direction: a table of three numbers, normalized, or [defaultValue] if it's nil.
- * Anything else, or a vector too short to have a direction, is an error
- */
+/** The [name] field as a normalized three-number direction, or [defaultValue] if nil; anything else is an error. */
 static std::array<float, 3> getDirectionOption(lua_State* L, int table, const char* name, const std::array<float, 3>& defaultValue)
 {
     std::array<float, 3> result = defaultValue;
@@ -1247,7 +1225,7 @@ int LuaEngine::luaScreenSun(lua_State* L)
 
 const LuaScript* LuaEngine::findNewestSun() const
 {
-    // The newest request wins, as in the app (LuaSunRequests). A stopped script's was set back to off when it closed
+    // The newest request wins, as in the app (LuaSunRequests); a stopped script's was set back to off.
     const LuaScript* newest = nullptr;
     for (const auto& script : scripts)
     {
@@ -1338,7 +1316,7 @@ int LuaEngine::setTextureList(lua_State* L, const char* name, size_t maxHashes, 
 
 const std::vector<melonDS::u32>& LuaEngine::newestTextureList(std::vector<melonDS::u32> LuaScript::* list, unsigned int LuaScript::* order) const
 {
-    // The newest list wins, as for the sun. A stopped script's was cleared when it closed
+    // The newest list wins, as for the sun; a stopped script's was cleared when it closed.
     static const std::vector<melonDS::u32> none;
     const LuaScript* newest = nullptr;
     for (const auto& script : scripts)
@@ -1373,8 +1351,7 @@ bool LuaEngine::wantsDepth() const
 {
     for (const auto& script : scripts)
     {
-        // A stopped script's were set back to off when it closed. only_3d is on by default, so it only counts while the glow is on, as the
-        // lights do (a glow that's off is the default part, lights off)
+        // only_3d is on by default, so it counts only while the glow is on, like the lights.
         const LuaBloom& bloom = script->sentBloom;
         if (script->sentDepthOfField.strength > 0.0f || script->sentShade.strength > 0.0f || script->sentSun.strength > 0.0f ||
             bloom.haze > 0.0f || (bloom.strength > 0.0f && (bloom.onlyThreeD || bloom.lights)))

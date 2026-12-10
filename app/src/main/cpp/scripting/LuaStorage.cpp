@@ -55,9 +55,7 @@ uint64_t readU64(const unsigned char* p)
     return value;
 }
 
-/**
- * Only uses Lua functions that can't raise errors, so that no C++ object is skipped by a longjmp
- */
+/** Uses only Lua functions that cannot raise errors, so a longjmp never skips a C++ object. */
 struct Encoder
 {
     lua_State* L;
@@ -175,9 +173,7 @@ struct Encoder
     }
 };
 
-/**
- * Checks values from a blob that was saved to a file, so every length is checked against what's left
- */
+/** Checks values from a saved blob, so every length is checked against what is left. */
 struct Validator
 {
     const unsigned char* p;
@@ -242,10 +238,7 @@ struct Validator
     }
 };
 
-/**
- * Pushes values that were checked (or made by Encoder) without checking lengths again, and may raise memory errors since nothing here needs
- * cleaning up
- */
+/** Pushes already-checked values without length checks; may raise memory errors since nothing needs cleaning up. */
 struct Decoder
 {
     lua_State* L;

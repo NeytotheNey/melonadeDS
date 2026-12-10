@@ -20,9 +20,7 @@ class RomDataFileTest {
     private data class Config(val value: String)
     private data class Dto(val name: String, val config: Config)
 
-    /**
-     * Gives [text], then fails like a disk error would.
-     */
+    /** Gives [text], then fails like a disk error would. */
     private class FailingReader(private val text: String) : Reader() {
         private var isTextRead = false
 
@@ -187,7 +185,7 @@ class RomDataFileTest {
     fun aDiskErrorAfterTheJsonLeavesTheFileUntouched() {
         file.writeText(validJson)
 
-        // Gson turns this one into a JsonIOException. The spaces are because it reads again if it gets under 5 characters, which fails inside the JSON instead
+        // Gson turns this into a JsonIOException; the spaces keep the read from failing inside the JSON instead
         val result = romDataFile.readDtos { parseDtos(FailingReader("[     ]")) }
 
         assertTrue((result as RomDataRead.Unavailable).cause is JsonIOException)

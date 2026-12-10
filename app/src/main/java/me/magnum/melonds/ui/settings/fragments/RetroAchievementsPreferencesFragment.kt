@@ -49,7 +49,7 @@ class RetroAchievementsPreferencesFragment : BasePreferenceFragment(), Preferenc
         hardcoreModePreference.addOnPreferenceChangeListener { _, newValue ->
             val isEnabled = newValue as Boolean
 
-            // Rich preference must be on when hardcore mode is enabled. As such, when hardcore is enabled, disable the preference and force it to be checked
+            // Rich preference must be on in hardcore mode, so enabling hardcore disables the preference and forces it checked
             richPresencePreference.isEnabled = !isEnabled
             if (isEnabled) {
                 richPresencePreference.isChecked = true
@@ -200,9 +200,7 @@ class RetroAchievementsPreferencesFragment : BasePreferenceFragment(), Preferenc
             .show()
     }
 
-    /**
-     * The field starts empty rather than with the saved key, so opening this can't show the key to anyone looking at the screen.
-     */
+    /** The field starts empty so opening this cannot show the saved key to anyone looking. */
     private fun showWebApiKeyDialog() {
         val dialogBuilder = MaterialAlertDialogBuilder(requireContext())
         val binding = DialogRaWebApiKeyBinding.inflate(LayoutInflater.from(dialogBuilder.context))

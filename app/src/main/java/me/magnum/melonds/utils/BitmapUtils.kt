@@ -34,8 +34,7 @@ object BitmapUtils {
             val halfHeight: Int = bitmapHeight / 2
             val halfWidth: Int = bitmapWidth / 2
 
-            // Calculate the largest inSampleSize value that is a power of 2 and keeps both
-            // height and width larger than the requested height and width.
+            // Largest power-of-2 inSampleSize that keeps both sides above the requested size
             while (halfHeight / inSampleSize >= targetHeight && halfWidth / inSampleSize >= targetWidth) {
                 inSampleSize *= 2
             }

@@ -108,21 +108,18 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var screensVbo = 0
     private var screensVao = 0
     private var screenIndices = 0
-    // The DS screen (OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM) of each quad in screensVbo in draw order, so its Lua drawings can go right after it
-    // The output cap (GPU::OutputCap, on by default): the largest need of the screens the quads were built for (see outputScaleNeed); GL thread only
+    // Output cap: the largest need of the screens the quads were built for; GL thread only
     private var screensOutputScaleNeed = 0
     // Surface pixels the screen quads cover (their draw rects inside the surface, summed), for shouldFoldDeband; GL thread only
     private var screensDrawnPixels = 0L
-    // debug.melonade.debandfold (default 1: deband in the screen shader where shouldFoldDeband allows it; 0 = the pre-pass), read again for each game
-    // (DebugSwitches.generation) with gltimers, and whether the last valid frame folded it in, for the DEBANDFOLD log line; GL thread only
+    // debug.melonade.debandfold (default 1) read per game, and whether the last frame folded deband in; GL thread only
     private var isDebandFoldOn = false
     // debug.melonade.gltimers (any non-zero value): the FRONTTIME line, see FrontTimer; GL thread only
     private var isFrontTimeOn = false
     private val frontTimer = FrontTimer()
     private var switchesGeneration = -1
     private var wasDebandFolded = false
-    // debug.melonade.skiprepeat (default 1, 0 draws every frame), read again for each game: no draw and no swap for a frame that would come out the
-    // same as the last draw, which the surface still shows. What that draw showed, drawnFrameSequence 0 for nothing to repeat; GL thread only
+    // debug.melonade.skiprepeat (default 1) read per game; drawnFrameSequence is what the last draw showed, 0 for nothing; GL thread only
     private var isSkipRepeatOn = false
     private var drawnFrameSequence = 0L
     private var drawnTextureId = 0
@@ -147,13 +144,11 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var frameTopScreenWidth = SCREEN_WIDTH
     // The sun shadows' guard band of that frame (PresentFrameWrapper.topScreenGuard), which the quads leave out; GL thread only
     private var frameTopScreenGuard = FrameGuard.NONE
-    // The top screen's width as that frame shows it, without the guard band, for where touches go (getScreensDrawing with no guard places the
-    // screens the same way); GL thread writes, touch input reads
+    // The top screen's width as shown, without the guard band, for touch placement; GL thread writes, touch reads
     @Volatile
     var frameShownTopScreenWidth = SCREEN_WIDTH
         private set
-    // The rows of the frame the quads were built for, which the WideMelon camera's margin (PresentFrameWrapper.topScreenMargin) makes taller;
-    // GL thread only
+    // The frame rows the quads were built for, taller by the camera's margin; GL thread only
     private var frameLayout = FrameTextureLayout(0)
     // The WideMelon camera's window the quads were built for, null without one; GL thread writes, touch input reads
     @Volatile
@@ -190,8 +185,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var backgroundWidth = 0
     private var backgroundHeight = 0
 
-    // The parsed SVG of the current background and the URI it came from, kept to rasterize it again when the surface size changes. Null for a
-    // raster background. Guarded by backgroundLock
+    // The parsed SVG background and its URI, kept to rasterize again on a size change; guarded by backgroundLock
     private var svgBackground: SvgBackground? = null
     private var svgBackgroundUri: Uri? = null
     // Surface size the SVG background was last rasterized for; guarded by backgroundLock
@@ -344,24 +338,11 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         updateShader()
     }
 
-    /**
-     * Builds the screen and Lua drawing quads into screensVbo. With [isWindowOnly] (only the camera's window moved) the shadows are only
-     * rebuilt if a screen's drawn rect changed, and nothing is allocated for the quads themselves.
-     */
+    /** Builds the screen and Lua quads into screensVbo; with [isWindowOnly] it only rebuilds shadows if a drawn rect changed. */
     private fun updateScreenCoordinates(isWindowOnly: Boolean) {
-        // Indices:
-        // 1                         2
-        //   +-----------------------+ 4
-        //   |                       |
-        //   |                       |
-        //   |                       |
-        //   |                       |
-        // 0 +-----------------------+
-        //   3                         5
-        // Texture is vertically flipped
+        // The quad vertex index diagram is in docs/code-notes.md.
 
-        // The texture has 2 empty lines between the screens (SCREEN_GAP), and the top screen's half is taller by the camera's margin (stage 2):
-        // see FrameTextureLayout. The Lua overlay keeps the old layout at any margin
+        // The texture has a 2-row gap (SCREEN_GAP) and a taller top half by the camera margin; the Lua overlay keeps the old layout
         val layout = frameLayout
         val overlayLayout = FrameTextureLayout.OVERLAY
 
@@ -373,8 +354,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         isBottomScreenWideInQuads = areScreensSwapped
         val topScreen = drawing.topScreen
         val bottomScreen = drawing.bottomScreen
-        // The output cap (GPU::OutputCap): each screen's middle columns are shown at nativeRect's size, which the frame has to be at least as big as.
-        // With the camera that's their size at 1x (nativeRectAt1x), the largest a window shows them, so zooming and panning never change it
+        // Each screen's middle columns show at nativeRect's size (its 1x size with the camera), so zoom and pan never change it
         val outputScaleNeed = maxOf(topScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0, bottomScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0)
         screensDrawnPixels = (topScreen?.let { visibleArea(it.drawRect) } ?: 0L) + (bottomScreen?.let { visibleArea(it.drawRect) } ?: 0L)
         if (outputScaleNeed != screensOutputScaleNeed) {
@@ -449,16 +429,12 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         return ceil(maxOf(nativeRect.width / SCREEN_WIDTH.toDouble(), nativeRect.height / SCREEN_HEIGHT.toDouble()) - 1e-3).toInt().coerceAtLeast(1)
     }
 
-    /**
-     * Writes a screen quad at [rect] showing columns [leftU] to [rightU] and rows [topV] to [bottomV] of the texture
-     */
+    /** Writes a screen quad at [rect] showing texture columns [leftU] to [rightU] and rows [topV] to [bottomV]. */
     private fun putQuad(buffer: FloatBuffer, rect: Rect, leftU: Float, rightU: Float, topV: Float, bottomV: Float, alpha: Float) {
         putQuad(buffer, rect.x.toFloat(), rect.y.toFloat(), rect.right.toFloat(), rect.bottom.toFloat(), leftU, rightU, topV, bottomV, alpha)
     }
 
-    /**
-     * A screen's Lua drawings quad: [overlay]'s place, columns and the part of its screen's rows ([topV] to [bottomV] of the overlay texture)
-     */
+    /** A screen's Lua drawings quad: the overlay's place, columns and rows ([topV] to [bottomV]). */
     private fun putOverlayQuad(buffer: FloatBuffer, overlay: OverlayDrawing, topV: Float, bottomV: Float, alpha: Float) {
         val rowsTopV = lerpV(topV, bottomV, overlay.topV)
         val rowsBottomV = lerpV(topV, bottomV, overlay.bottomV)
@@ -498,11 +474,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         buffer.put(right).put(bottom).put(rightU).put(bottomV).put(alpha)
     }
 
-    /**
-     * @param drawnTopScreenRect Where the top screen is drawn, which is wider than its rect while widescreen is on
-     * @param drawnBottomScreenRect Where the bottom screen is drawn, which is wider than its rect while widescreen is on with the screens
-     * swapped
-     */
+    /** [drawnTopScreenRect] and [drawnBottomScreenRect]: where each screen is drawn, wider than its rect in widescreen. */
     private fun updateShadowCoordinates(drawnTopScreenRect: Rect?, drawnBottomScreenRect: Rect?) {
         shadowTopRect = drawnTopScreenRect
         shadowBottomRect = drawnBottomScreenRect
@@ -601,8 +573,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
         synchronized(backgroundLock) {
             isBackgroundPositionDirty = true
-            // An SVG background is rasterized at the surface's size, so it's rasterized again for the new one from the kept parse. Raster
-            // backgrounds are only placed again
+            // An SVG background is rasterized again at the new surface size from the kept parse; rasters are only placed again
             val currentUri = background?.background?.uri
             if (svgBackground != null && currentUri != null && currentUri == svgBackgroundUri && (width != svgRasterizedWidth || height != svgRasterizedHeight)) {
                 mustLoadBackground = true
@@ -632,8 +603,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
                 frameLayout = FrameTextureLayout(presentFrameWrapper.topScreenMargin)
                 mustUpdateConfiguration = true
             }
-            // And the camera's window, which moves every frame while it eases or pans: then only the quads are filled again (and the shadows if
-            // a screen's drawn rect changed)
+            // The camera's window moves every frame, so only the quads (and shadows if a drawn rect changed) are filled again
             var hasWindowMoved = false
             if (presentFrameWrapper.isValidFrame && presentFrameWrapper.wideWindow != frameWideWindow) {
                 frameWideWindow = presentFrameWrapper.wideWindow
@@ -649,9 +619,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             }
         }
 
-        // debug.melonade.comp1x: a frame with screens the compositor drew at 1x goes through the 1x shader when the full frame would only go
-        // through the no-filter shader. Any other way (another filter or a pre-pass, in frames made before the emulator learnt of it, or a paused
-        // frame presented again after the filter changed), renderPrePasses() expands it into the full frame first
+        // debug.melonade.comp1x: a 1x-composited frame uses the 1x shader when only the no-filter shader would run, else it is expanded
         val currentTiltShift = tiltShift
         val currentBloom = bloom
         val currentDepthOfField = depthOfField
@@ -667,8 +635,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             null
         }
 
-        // debug.melonade.debandfold: deband inside the screen shader, once per drawn pixel, instead of the pre-pass over every frame texel, when
-        // shouldFoldDeband allows it for this frame and layout; the pre-pass otherwise, or if the deband screen shader doesn't build
+        // debug.melonade.debandfold: deband in the screen shader once per drawn pixel when allowed, else in the pre-pass
         if (switchesGeneration != DebugSwitches.generation) {
             switchesGeneration = DebugSwitches.generation
             isDebandFoldOn = DebugSwitches.readInt("debandfold", 1) != 0
@@ -685,8 +652,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             return true
         }
         val frameTexels = presentFrameWrapper.textureWidth.toLong() * presentFrameWrapper.textureHeight
-        // Only a Lua effect that adds passes (a tilt-shift, bloom, vignette, depth of field, shading or sun shadows, see
-        // VideoFilterPipeline.renderPrePasses) keeps deband in the pre-pass
+        // Only a Lua effect that adds passes keeps deband in the pre-pass
         val isLuaEffectActive = currentTiltShift?.let { it.hasBlur || it.hasColorBoost } == true || currentBloom?.isOff == false ||
             currentDepthOfField?.isOff == false || currentShade?.isOff == false || currentSun?.isOff == false
         val debandScreenShader = if (
@@ -758,8 +724,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
                 useScreenShader(shader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, screenIndices)
             } else {
-                // Each screen, then its Lua drawings, so that a screen drawn over the other one also covers the other one's drawings;
-                // skip halves the compositor omitted during a layout transition so stale pixels never show
+                // Each screen then its Lua drawings, so a screen over the other covers its drawings; skip halves the compositor omitted
                 screenQuadScreens.forEachIndexed { index, screen ->
                     if (drawnHalves and screen != 0) {
                         val firstVertex = index * VERTICES_PER_SCREEN
@@ -770,7 +735,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
                             useScreenQuadShader(overlayShader, presentFrameWrapper.overlayTextureId)
                             GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
                             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, screenIndices + firstVertex, VERTICES_PER_SCREEN)
-                            // Everything else (the other screen, and the next frame's background and shadows) is blended with straight alpha
+                            // Everything else is blended with straight alpha
                             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
                         }
                     }
@@ -798,11 +763,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         return false
     }
 
-    /**
-     * debug.melonade.skiprepeat: whether [frame] with these Lua effects would draw what the last draw did. The same frame sequence is the same
-     * queued frame (texture, Lua drawings, depth and camera); the effects are data classes, so equal ones draw the same. A background still
-     * loading or being placed draws.
-     */
+    /** debug.melonade.skiprepeat: whether [frame] with these Lua effects would draw what the last draw did. */
     private fun isLastDrawRepeated(frame: PresentFrameWrapper, tiltShift: TiltShift?, bloom: Bloom?, depthOfField: DepthOfField?, shade: Shade?, sun: Sun?): Boolean {
         if (!frame.isValidFrame || frame.frameSequence == 0L || frame.frameSequence != drawnFrameSequence || frame.textureId != drawnTextureId ||
             tiltShift != drawnTiltShift || bloom != drawnBloom || depthOfField != drawnDepthOfField || shade != drawnShade || sun != drawnSun) {
@@ -823,9 +784,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         shader.setHalvesAt1x(frame.halvesAt1x, frame.scaleAt1x, frame.halfScaleAt1x)
     }
 
-    // debug.melonade.comp1x: only the no-filter shader without deband or a Lua tilt-shift, bloom, vignette, depth of field, shading or sun
-    // shadows draws a screen at 1x straight from the 1x image; any other way the frame has to be expanded first, which costs more than the 1x
-    // draw saves. A check of state only, asked on every frame
+    // comp1x only works with the no-filter shader and no deband or pass-adding Lua effect, since expanding first costs more than it saves
     override fun canDrawHalvesAt1x(): Boolean {
         return tiltShift == null && bloom == null && depthOfField == null && shade == null && sun == null &&
             screenFilter?.canDrawHalvesAt1x == true
@@ -838,9 +797,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
     override fun shownScreens(): Int = screensShownMask
 
-    /**
-     * Uses [shader] to draw the screen quads with [textureId] bound to its tex uniform, filtered the way the shader asks.
-     */
+    /** Uses [shader] to draw the screen quads with [textureId] bound to its tex uniform, filtered the way the shader asks. */
     private fun useScreenQuadShader(shader: Shader, textureId: Int) {
         shader.use()
 
@@ -897,10 +854,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, shadowIndices)
     }
 
-    /**
-     * Loads the background into its texture if it has to be. GL thread only. Reading and decoding the file is done outside backgroundLock,
-     * which setBackground() waits on from the main thread, and the result is dropped if the background was set again meanwhile.
-     */
+    /** Loads the background into its texture if needed; GL thread only, decoding outside backgroundLock and dropping stale results. */
     private fun loadBackgroundIfNeeded() {
         val request = synchronized(backgroundLock) {
             if (!mustLoadBackground) {
@@ -977,7 +931,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
     }
 
-    // The background to load, read under backgroundLock, with its kept SVG parse and the size that was last rasterized from it if there's one
+    // The background to load, read under backgroundLock, with its kept SVG parse and the size last rasterized from it, if any
     private class BackgroundLoadRequest(
         val background: RuntimeBackground,
         val uri: Uri,
@@ -1019,9 +973,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         return bitmapResult.getOrNull()
     }
 
-    /**
-     * Replaces the background texture's image with [bitmap], which is recycled. Called under backgroundLock.
-     */
+    /** Replaces the background texture's image with [bitmap], which is recycled; call under backgroundLock. */
     private fun uploadBackgroundBitmap(bitmap: Bitmap) {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, backgroundTexture)
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
@@ -1205,11 +1157,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     }
 }
 
-/**
- * debug.melonade.gltimers on the frontend: the GPU time of one surface's pre-passes and screen draw (GL_EXT_disjoint_timer_query), logged
- * once a second as a FRONTTIME line. A ring of SLOTS query pairs is read only once its results are in, so the GL thread never waits; a slot
- * still busy when its turn comes again loses its sample. GL thread only.
- */
+/** debug.melonade.gltimers: GPU time of one surface's pre-passes and draw via timer queries, logged once a second; GL thread only. */
 private class FrontTimer {
     // Whether the extension and its counter bits were checked in the current context, and the answer
     private var isChecked = false
@@ -1340,8 +1288,7 @@ private class FrontTimer {
         return true
     }
 
-    // Reads the current slot's last sample. The spec's order: results available first, then the disjoint flag, which covers everything up
-    // to the read
+    // Read the slot's last sample in the spec's order: results available, then the disjoint flag
     private fun collect() {
         val wasPending = isPending[slot]
         val isReady = wasPending && isAvailable(queries[2 * slot]) && isAvailable(queries[2 * slot + 1])

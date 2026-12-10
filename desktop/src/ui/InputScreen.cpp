@@ -1,7 +1,4 @@
-// Input setup: the bindings of one device at a time (L / R go through the keyboard, the controllers plugged in and the ones input.json
-// knows), each DS button and hotkey with a primary and an alternate binding, as the app's InputConfig has them. A on a binding waits for
-// the next input of that device ("press a button"; several held together make a combo), X clears it. A controller's face layout and a
-// reset to its defaults are at the top
+// Input setup: bindings per device, primary and alternate, as the app's InputConfig.
 #include <algorithm>
 #include <cmath>
 

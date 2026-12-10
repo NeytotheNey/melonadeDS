@@ -31,9 +31,7 @@ private val GridMinTileWidth = 96.dp
 private val GridColumnGap = 12.dp
 private val GridRowGap = 14.dp
 
-/**
- * The library as box-art cards. Columns adapt to the width, so a tablet or an unfolded phone gets more of them.
- */
+/** The library as box-art cards; columns adapt to the width. */
 @Composable
 fun RomGrid(
     modifier: Modifier = Modifier,

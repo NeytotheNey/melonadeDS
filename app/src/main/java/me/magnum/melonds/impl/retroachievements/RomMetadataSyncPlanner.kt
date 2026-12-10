@@ -5,9 +5,7 @@ import me.magnum.rcheevosapi.exception.RAWebApiException
 import me.magnum.rcheevosapi.model.RAGameDetails
 import kotlin.time.Duration.Companion.days
 
-/**
- * What a metadata sync should do, apart from doing it, so the rules can be tested without WorkManager, a database or a network.
- */
+/** What a metadata sync should do, apart from doing it, so rules can be tested without WorkManager or a network. */
 object RomMetadataSyncPlanner {
 
     private val MIN_AGE_TO_REFETCH = 14.days
@@ -17,14 +15,9 @@ object RomMetadataSyncPlanner {
     sealed interface FetchDecision {
         /** Store this row and carry on with the next game. */
         data class Store(val row: RAGameMetadataEntity) : FetchDecision
-        /**
-         * Stop calling the API for now and try again later, because more calls would fail the same way.
-         *
-         * @param failedRow What to store for the game that hit this, if it could be that game's own fault. Being marked puts it behind the others next
-         * time, so one game the server chokes on can't hold up the rest of the library on every run.
-         */
+        /** Stop calling the API for now and retry later; [failedRow] is stored for the game that hit this, if it may be at fault. */
         data class StopAndRetryLater(val failedRow: RAGameMetadataEntity? = null) : FetchDecision
-        /** Stop for good. Only something the user does, such as saving another key, can change the outcome. */
+        /** Stop for good, as only something the user does, such as saving another key, can change the outcome. */
         data object StopRun : FetchDecision
     }
 
@@ -33,11 +26,11 @@ object RomMetadataSyncPlanner {
     /** What a download attempt says about the image and about the media host. */
     enum class ArtOutcome {
         SAVED,
-        /** Says nothing either way, such as a full disk. The missing file gets another try next run. */
+        /** Says nothing either way, such as a full disk; the missing file gets another try next run. */
         INCONCLUSIVE,
         /** The host answered clearly that this image can't be had. */
         IMAGE_UNAVAILABLE,
-        /** The host sent something that isn't an image. Bad data usually, but a block or a challenge page can look the same. */
+        /** The host sent something that isn't an image, usually bad data but a block or a challenge page can look the same. */
         NOT_AN_IMAGE,
         /** Might be this one image or might be the whole host, which only more failures in a row can tell. */
         HOST_PROBLEM,
@@ -46,17 +39,14 @@ object RomMetadataSyncPlanner {
     }
 
     enum class ArtAction {
-        /** Nothing more to do for this game now. A file left missing gets another try next run. */
+        /** Nothing more to do for this game now; a file left missing gets another try next run. */
         DONE,
         /** Forget this image and use the game's next one. */
         TRY_NEXT_KIND,
         STOP_DOWNLOADS,
     }
 
-    /**
-     * Turns outcomes into actions over a whole run, since one image proves nothing about the host while several in a row do. Stopping is what keeps a
-     * CDN block or a blanket 404 from clearing the art paths of the whole library. Safe to use from several downloads at once.
-     */
+    /** Turns outcomes into actions over a whole run; stopping keeps a CDN block from clearing the library's art paths. */
     class ArtDownloadTracker {
         private var consecutiveFailures = 0
         private var hasSavedAny = false
@@ -65,10 +55,7 @@ object RomMetadataSyncPlanner {
         var isStopped = false
             private set
 
-        /**
-         * Whether stopping is worth another run soon. With nothing saved at all that run would most likely go the same way, so the next scan or manual
-         * action can try again instead.
-         */
+        /** Whether stopping is worth another run soon; with nothing saved the next scan or manual action retries instead. */
         val shouldRetry: Boolean
             @Synchronized get() = isStopped && hasSavedAny
 
@@ -103,53 +90,36 @@ object RomMetadataSyncPlanner {
         }
     }
 
-    /**
-     * Holds on to "not found" answers until something shows the API is working. Game ids come from RetroAchievements' own hash library, so several in a
-     * row almost certainly mean a bad response rather than missing games, and "not found" isn't retried by itself.
-     */
+    /** Holds "not found" answers until the API is seen working; several in a row mean a bad response, not missing games. */
     class NotFoundHoldBack {
         private val heldRows = mutableListOf<RAGameMetadataEntity>()
 
-        /**
-         * @return True if that makes too many in a row
-         */
+        /** Returns true if that makes too many in a row. */
         fun hold(row: RAGameMetadataEntity): Boolean {
             heldRows += row
             return heldRows.size >= MAX_CONSECUTIVE_NOT_FOUNDS
         }
 
-        /**
-         * Art can't be downloaded for these for now, since a path cleared on the way would come back when their held row gets stored.
-         */
+        /** Art can't be downloaded for these for now, since a cleared path would return when their held row is stored. */
         fun heldGameIds(): Set<Long> = heldRows.mapTo(HashSet()) { it.gameId }
 
-        /**
-         * The rows to store as they are, now that the API has been seen working or the run got through all its games.
-         */
+        /** The rows to store as they are, now that the API has been seen working or the run finished. */
         fun release(): List<RAGameMetadataEntity> {
             val rows = heldRows.toList()
             heldRows.clear()
             return rows
         }
 
-        /**
-         * The rows to store when there were too many: as failed, not as "not found", which puts them behind the other games so the same few can't stop
-         * every run before it gets to the rest.
-         */
+        /** The rows to store when there were too many: as failed, so the same few games can't stop every run. */
         fun releaseAsFailed(): List<RAGameMetadataEntity> {
             return release().map { it.copy(fetchStatus = RAGameMetadataEntity.STATUS_FAILED) }
         }
     }
 
-    /**
-     * Whether the answer to the control call, which asks for a game that exists, shows that the API is giving real answers.
-     */
+    /** Whether the control call, which asks for a game that exists, shows the API is giving real answers. */
     fun vouchesForApi(controlResult: Result<RAGameDetails?>): Boolean = controlResult.getOrNull() != null
 
-    /**
-     * Games with no row yet, then those whose last fetch failed, longest ago first. A game RetroAchievements didn't find is left alone until a manual
-     * refresh.
-     */
+    /** Games with no row yet, then those whose last fetch failed, longest ago first; not-found games wait for a manual refresh. */
     fun gamesToFetch(gameIds: Collection<Long>, existingRows: Map<Long, RAGameMetadataEntity>): List<Long> {
         return gameIds.distinct()
             .filter { gameId ->
@@ -172,23 +142,17 @@ object RomMetadataSyncPlanner {
         return when (val error = result.exceptionOrNull()) {
             is RAWebApiException.InvalidKey, is RAWebApiException.MissingKey -> FetchDecision.StopRun
             is RAWebApiException.RateLimited -> FetchDecision.StopAndRetryLater()
-            // With a lost connection the game gets marked too, in case its own response is what keeps dying. In a real outage that costs nothing
+            // With a lost connection the game gets marked too, in case its own response keeps dying.
             is RAWebApiException.NetworkError, is RAWebApiException.UnexpectedResponse -> FetchDecision.StopAndRetryLater(failedRow)
             is RAWebApiException.HttpError -> {
-                // Only a 4xx is about this request in particular, and an unknown game isn't a 404 but a 200 with nothing in it. Anything else, such as a 503,
-                // would hit every game the same way
+                // Only a 4xx is about this request; an unknown game is a 200 with nothing in it, and a 503 would hit every game.
                 if (error.code in 400..499 && error.code != 404) FetchDecision.Store(failedRow) else FetchDecision.StopAndRetryLater(failedRow)
             }
             else -> FetchDecision.Store(failedRow)
         }
     }
 
-    /**
-     * What a finished download attempt says.
-     *
-     * @param error Why the download failed, if it did
-     * @param saveResult What became of the downloaded image, if there was one
-     */
+    /** What a finished download attempt says: its [error] and the [saveResult] of the image. */
     fun decideArtOutcome(error: Throwable?, saveResult: RetroAchievementsArtStore.SaveResult?): ArtOutcome {
         return when (error) {
             null -> when (saveResult) {
@@ -208,11 +172,7 @@ object RomMetadataSyncPlanner {
         }
     }
 
-    /**
-     * The row without an image that will never work, which is how a failure is remembered: [chooseArt] moves on to the next kind and no sync tries it
-     * again. Fetching the game again brings the path back for another try, and clearing [RAGameMetadataEntity.fetchedAt] makes sure the next manual
-     * refresh does that however recently the game was fetched, in case the failure wasn't the image's fault after all.
-     */
+    /** The row without the image that will never work; refetching or a manual refresh brings the path back for a retry. */
     fun withoutImage(row: RAGameMetadataEntity, kind: RetroAchievementsArtKind): RAGameMetadataEntity {
         val forgetful = row.copy(fetchedAt = 0)
         return when (kind) {
@@ -222,19 +182,14 @@ object RomMetadataSyncPlanner {
         }
     }
 
-    /**
-     * The one image a game's tile uses, with the same preference as [RetroAchievementsArtStore.findArt].
-     */
+    /** The one image a game's tile uses, with the same preference as [RetroAchievementsArtStore.findArt]. */
     fun chooseArt(row: RAGameMetadataEntity): ArtDownload? {
         return row.imageBoxArt?.let { ArtDownload(row.gameId, RetroAchievementsArtKind.BOX_ART, it) }
             ?: row.imageTitle?.let { ArtDownload(row.gameId, RetroAchievementsArtKind.TITLE, it) }
             ?: row.imageIcon?.let { ArtDownload(row.gameId, RetroAchievementsArtKind.ICON, it) }
     }
 
-    /**
-     * The chosen art of each of [gameIds] that isn't on disk. This also picks art back up after "Clear downloaded art" or the system clearing
-     * the cache folder, without any API call.
-     */
+    /** The chosen art of each of [gameIds] not on disk; this also restores art after a cache clear with no API call. */
     fun artToDownload(
         gameIds: Collection<Long>,
         rows: Map<Long, RAGameMetadataEntity>,
@@ -245,10 +200,7 @@ object RomMetadataSyncPlanner {
             .filterNot { artExists(it.gameId, it.kind) }
     }
 
-    /**
-     * The title screens of [gameIds] that aren't on disk, which the mosaic's wide tiles use on top of a game's chosen art. Like that art they come from the
-     * game's row, so these cost no API calls.
-     */
+    /** The title screens of [gameIds] not on disk, used by the mosaic's wide tiles; they cost no API calls. */
     fun titleArtToDownload(
         gameIds: Collection<Long>,
         rows: Map<Long, RAGameMetadataEntity>,
@@ -259,10 +211,7 @@ object RomMetadataSyncPlanner {
             .filterNot { artExists(it.gameId, it.kind) }
     }
 
-    /**
-     * Art on disk is skipped by file name, so a game whose image changed would otherwise keep the old one. A title screen cleared after failing has nothing
-     * on disk to replace, so that coming back says nothing about the rest of the game's art.
-     */
+    /** Art on disk is skipped by file name, so a changed image would keep the old one; a cleared title screen says nothing else. */
     fun isArtOutdated(previousRow: RAGameMetadataEntity?, newRow: RAGameMetadataEntity): Boolean {
         previousRow ?: return false
         val isTitleOutdated = previousRow.imageTitle != null && previousRow.imageTitle != newRow.imageTitle
@@ -270,10 +219,7 @@ object RomMetadataSyncPlanner {
         return isTitleOutdated || previousArt.imagePath != chooseArt(newRow)?.imagePath
     }
 
-    /**
-     * Rows fetched at or before this time get fetched again by a manual refresh, found or not. Newer ones stay, so tapping refresh repeatedly can't
-     * turn into repeated bulk calls. Rows whose fetch failed aren't affected, since every sync retries those anyway.
-     */
+    /** Rows fetched at or before this time refetch on a manual refresh; newer ones stay so repeated taps make no bulk calls. */
     fun refreshCutoff(now: Long): Long = now - MIN_AGE_TO_REFETCH.inWholeMilliseconds
 
     private fun RAGameDetails.toRow(now: Long): RAGameMetadataEntity {

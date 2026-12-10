@@ -5,10 +5,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
 
-/**
- * The rules for a game's save backups, kept free of Android so they can be unit tested. A backup of `Game.sav` made at 11:47:07 on
- * 2026-11-19 (local time) is `save-backups/Game.sav.20261119-114707.bak`, next to the .sav.
- */
+/** Save backup rules, free of Android for tests: Game.sav becomes save-backups/Game.sav.20261119-114707.bak. */
 object SaveBackupNames {
 
     const val FOLDER_NAME = "save-backups"
@@ -27,10 +24,7 @@ object SaveBackupNames {
         return "$saveFileName.${time.format(TIMESTAMP_FORMAT)}$EXTENSION"
     }
 
-    /**
-     * When the backup was made, or null if [fileName] isn't one of [saveFileName]'s backups. Games can share a folder, so the whole save name
-     * plus the dot must match.
-     */
+    /** When the backup was made, or null if [fileName] isn't one of [saveFileName]'s backups. */
     fun parseTime(saveFileName: String, fileName: String): LocalDateTime? {
         val prefix = "$saveFileName."
         // The length check stops "Game.sav.bak" from matching both ends with the same dot
@@ -48,10 +42,7 @@ object SaveBackupNames {
         }
     }
 
-    /**
-     * [saveFileName]'s backups among [files], newest first by the time in their names (not the file times, which copies and cloud syncs
-     * change)
-     */
+    /** [saveFileName]'s backups among [files], newest first by the time in their names, not the file times. */
     fun <T> newestFirst(saveFileName: String, files: Collection<T>, nameOf: (T) -> String?): List<Entry<T>> {
         return files.mapNotNull { file ->
             val name = nameOf(file) ?: return@mapNotNull null
@@ -59,18 +50,12 @@ object SaveBackupNames {
         }.sortedWith(compareByDescending<Entry<T>> { it.time }.thenByDescending { nameOf(it.file) })
     }
 
-    /**
-     * The "Backups to keep per game" setting's stored value as a count; anything unreadable gives the default, and anything below
-     * [MIN_KEEP] gives [MIN_KEEP]
-     */
+    /** The "Backups to keep per game" value as a count; unreadable gives the default, below [MIN_KEEP] gives [MIN_KEEP]. */
     fun parseKeepCount(value: String?): Int {
         return (value?.toIntOrNull() ?: DEFAULT_KEEP).coerceAtLeast(MIN_KEEP)
     }
 
-    /**
-     * The backups to delete so only the newest [keep] (at least [MIN_KEEP]) stay, from a newest-first list. Protected ones are never deleted,
-     * even when that leaves more than [keep].
-     */
+    /** The backups to delete so only the newest [keep] stay; protected ones are never deleted. */
     fun <T> toPrune(newestFirst: List<T>, keep: Int, isProtected: (T) -> Boolean = { false }): List<T> {
         return newestFirst.drop(keep.coerceAtLeast(MIN_KEEP)).filterNot(isProtected)
     }
@@ -83,10 +68,7 @@ object SaveBackupNames {
         UNUSABLE,
     }
 
-    /**
-     * Judges a whole-file read by the bytes read, since a provider's reported length is optional and can be 0. [reportedLength] is only
-     * checked when it isn't 0, and [fileExists] is only asked when the read failed.
-     */
+    /** Judges a whole-file read by the bytes read, since a provider's reported length is optional and can be 0. */
     fun checkRead(data: ByteArray?, reportedLength: Long, fileExists: () -> Boolean): ReadCheck {
         if (data == null) {
             return if (fileExists()) ReadCheck.UNUSABLE else ReadCheck.NOTHING_TO_BACK_UP
@@ -97,9 +79,7 @@ object SaveBackupNames {
         return if (data.isEmpty()) ReadCheck.NOTHING_TO_BACK_UP else ReadCheck.USABLE
     }
 
-    /**
-     * True when the save is the same as the newest backup, so no new one is needed
-     */
+    /** True when the save equals the newest backup, so no new one is needed. */
     fun isSameAsNewest(save: ByteArray, newestBackup: ByteArray?): Boolean {
         return newestBackup != null && save.contentEquals(newestBackup)
     }

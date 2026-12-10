@@ -10,12 +10,7 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sign
 
-/**
- * The part of a [frameWidth] x [frameHeight] frame (the render width Wr, and the render height Hr = SCREEN_HEIGHT + 2 margin rows) the wide
- * screen shows: columns [x, x + width) and rows [y, y + height) of the top screen's half, in DS pixels. [showWidth] is the layout's width (Wd),
- * the one the screen's rect is shaped for; a window wider than its height covers (because the margin can't cover it) is shown letterboxed top
- * and bottom.
- */
+/** The part of the frame the wide screen shows: columns and rows of the top screen's half, in DS pixels. */
 data class WideWindow(
     val showWidth: Int,
     val frameWidth: Int,
@@ -39,9 +34,7 @@ data class WideWindow(
     val margin get() = (frameHeight - SCREEN_HEIGHT) / 2
 
     companion object {
-        /**
-         * The middle [showWidth] columns and SCREEN_HEIGHT rows, which looks exactly like a frame rendered at [showWidth] with no margin
-         */
+        /** The middle [showWidth] columns and SCREEN_HEIGHT rows, as a frame rendered at [showWidth] without margin. */
         fun centered(showWidth: Int, frameWidth: Int, frameHeight: Int = SCREEN_HEIGHT): WideWindow {
             return WideWindow(
                 showWidth,
@@ -56,10 +49,7 @@ data class WideWindow(
     }
 }
 
-/**
- * What the running scripts ask of the camera with melon.wide (LuaWideCameraRequests picks it): a zoom and a pan on each axis that replace the
- * player's, null to leave them to the player, and whether to stay at 1x in the middle.
- */
+/** What running scripts ask of the camera with melon.wide: zoom and pan overrides, null to leave to the player. */
 data class WideCameraRequest(val zoom: Float? = null, val pan: Float? = null, val holdNative: Boolean = false, val panY: Float? = null) {
     val isOff get() = zoom == null && pan == null && panY == null && !holdNative
 
@@ -68,11 +58,7 @@ data class WideCameraRequest(val zoom: Float? = null, val pan: Float? = null, va
     }
 }
 
-/**
- * What a Pokemon game the native field read knows is doing (cpp/gamestate/GameState.h, which runs PokeDaisy's pk_nds_field.cpp), as
- * MelonEmulator.getGameScene returns it. The numbers are PokeDaisy's WideCamera.SCENE_*; BATTLE is its SCENE_BATTLE_START's, which ours sends
- * for the whole battle (PokeDaisy's DS build calls a battle OFF)
- */
+/** What a known Pokemon game is doing, as MelonEmulator.getGameScene returns it; numbers follow PokeDaisy's SCENE_*. */
 object GameScene {
     // Not a game the field read knows (or not read yet): the camera keeps its generic rules
     const val UNKNOWN = -1
@@ -89,18 +75,7 @@ object GameScene {
     const val MENU = 6
 }
 
-/**
- * What the camera sees of one presented frame (WideCamera.update takes these one by one too, so the render thread allocates nothing for them).
- *
- * @param showWidth The layout's width (Wd)
- * @param frameWidth The frame's width (Wr, what the core renders at)
- * @param topWingLines The DS top screen's lines with 3D wings this frame, the dual-screen wing hold's held lines included
- * @param areScreensSwapped Whether the DS bottom screen is the wide one, which keeps the camera at 1x
- * @param frameMargin The frame's rows of 3D above and below the top screen (camera stage 2), so it's SCREEN_HEIGHT + 2 * frameMargin tall
- * @param gameScene What a known Pokemon game is doing (GameScene), or GameScene.UNKNOWN for other games
- * @param maxWidth The widest the camera zooms out to (the Mods tab's widest view), or 0 for the frame's width. The core renders only as wide as
- * the player's zoom needs (WidescreenLaunch.getRenderWidth), so the frame can be narrower than this
- */
+/** What the camera sees of one presented frame; update() also takes these singly to avoid allocations. */
 data class WideCameraFrame(
     val showWidth: Int,
     val frameWidth: Int,
@@ -111,19 +86,7 @@ data class WideCameraFrame(
     val maxWidth: Int = 0,
 )
 
-/**
- * The player's camera input since the last frame; mutable so WideCameraController can reuse one.
- *
- * @param stickX The right stick's X, -1 to 1 (right is positive), before the dead zone
- * @param zoomPresses Camera Zoom hotkey presses, each one the next zoom step (see WideCamera.cycleZoom). WideCamera.update zeroes it once it has
- * applied them (or dropped them for a script's zoom), so presses that arrive before a wide frame can wait for one
- * @param dragFraction How far a touch dragged the picture, as a fraction of the screen's width (right is positive)
- * @param pinchScale How much a pinch spread the fingers (above 1) or closed them, multiplied over the frame
- * @param isTouching Whether a finger is on the wide screen
- * @param isPlayerMoving Whether the D-pad or the left stick is held
- * @param stickY The right stick's Y, -1 to 1 (down is positive), before the dead zone
- * @param dragFractionY How far a touch dragged the picture down, as a fraction of its drawn height
- */
+/** The player's camera input since the last frame; mutable so WideCameraController can reuse one. */
 data class WideCameraInput(
     var stickX: Float = 0f,
     var zoomPresses: Int = 0,
@@ -135,21 +98,10 @@ data class WideCameraInput(
     var dragFractionY: Float = 0f,
 )
 
-/**
- * The WideMelon camera (docs/plan-widemelon.md, "Camera: pan and zoom"): which window of the render-size frame the wide screen shows. The game's
- * own camera never moves; zooming out widens the window up to the render width (and heightens it into the margin rows, stage 2) and panning
- * slides it, clamped to the frame. No Android here, so it's unit-tested; not thread-safe (WideCameraController locks around it).
- *
- * The zoom's range comes from the widest view (maxWidth), but the core renders only as wide as the player's zoom needs ([playerZoom], see
- * WidescreenLaunch.getRenderWidth), so a zoom-out can be ahead of the frame for a frame or two while the wider one is on its way. The window
- * never leaves the frame it's given: until the wider frame comes, it shows all of the one there is.
- *
- * In a Pokemon game the native field read knows (a GameScene other than UNKNOWN), the scene decides when to pull in to 1x instead of the wing
- * lines, and the zoom and the look-around move the way PokeDaisy's WideCamera.kt does (docs/plan-expand-parity.md, Phase 1; updateForScene).
- */
+/** The WideMelon camera: which window of the render-size frame the wide screen shows; not thread-safe. */
 class WideCamera {
 
-    // The player's zoom and pan, which the shown ones ease toward; a script's request replaces them while it lasts and leaves them where it was
+    // The player's zoom and pan, which the shown ones ease toward; a script's request replaces them while it lasts.
     private var targetZoom = 1f
     private var targetPan = 0f
     private var targetPanY = 0f
@@ -159,31 +111,22 @@ class WideCamera {
     private var panY = 0f
     // How long the frame has been free to leave 1x, so a frame or two of wings after a menu doesn't zoom back out
     private var freeSeconds = 0f
-    // Known games: whether the scene wants the close-up at 1x, and for how long it hasn't (PokeDaisy's closeOverSince). Close from the start, so
-    // the player's zoom comes back once the field shows
+    // Known games: whether the scene wants the 1x close-up, and for how long it hasn't (closeOverSince).
     private var isCloseWanted = true
     private var closeFreeSeconds = 0f
-    // Known games: a fade was the last scene that wasn't TEXT, and the seconds of TEXT since it. Leaving a building in HG/SS reads as TEXT for
-    // about 0.8 s after the fade (the wipe-in runs as a field task while the town's name banner is on the text box's BG), so TEXT that follows
-    // a fade with no FIELD frame between decides nothing for AFTER_FADE_TEXT_SECONDS
     private var isAfterFade = false
     private var afterFadeTextSeconds = 0f
-    // Known games: the zoom's eased move from tweenFrom to tweenTarget over tweenSeconds, tweenElapsed into it (PokeDaisy's tween); a NaN
-    // target makes the next one start from wherever the zoom is
+    // Known games: the zoom's eased move from tweenFrom to tweenTarget; a NaN target restarts from the current zoom.
     private var tweenFrom = 1f
     private var tweenTarget = Float.NaN
     private var tweenElapsed = 0f
     private var tweenSeconds = 0f
-    // Known games: the last scene that wasn't UNKNOWN, used while the read gives UNKNOWN for a frame (a reset, a state load, the first poll
-    // after the camera comes on), so a known game never drops to the wing-line rules; reset() forgets it, which a new session does
+    // Known games: the last known scene, used while the read gives UNKNOWN for a frame; reset() clears it.
     private var lastKnownScene = GameScene.UNKNOWN
     // The last window handed out, handed out again while nothing moves
     private var lastWindow: WideWindow? = null
 
-    /**
-     * The zoom the player last picked with the Camera Zoom hotkey, set by the update that applied the press, for the caller to remember for the
-     * game (takePickedZoom); null when there was no press since the last take
-     */
+    /** The zoom the player last picked with the hotkey, for the caller to remember; null if no press since the last take. */
     private var pickedZoom: Float? = null
 
     var returnsToCenter = true
@@ -206,11 +149,7 @@ class WideCamera {
         )
     }
 
-    /**
-     * Moves the camera on by [deltaSeconds] for a frame (see WideCameraFrame) and returns the window to show, or null when the frame isn't wider
-     * than the show width (the screen is then drawn the way it is without a camera). A frame as wide as the show width (the core at 1x) still
-     * moves the camera when [maxWidth] leaves room to zoom out, so the player can zoom out from it.
-     */
+    /** Moves the camera on by [deltaSeconds] and returns the window to show, or null if the frame isn't wide. */
     fun update(
         showWidth: Int,
         frameWidth: Int,
@@ -225,13 +164,11 @@ class WideCamera {
     ): WideWindow? {
         val maxZoom = getMaxZoom(showWidth, frameWidth, maxWidth)
         if (maxWidth > 0 && showWidth > 0) {
-            // A known range clamps the player's zoom even on frames that go no further (a hold, a frame before the wide one), so the render zoom
-            // asked for from it (playerZoom) is always one the range allows. Without one, the range is the frame's, which may not be here yet
+            // A known range clamps the player's zoom even on frames that go no further, so playerZoom stays in range.
             targetZoom = targetZoom.coerceIn(1f, max(1f, maxZoom))
         }
         if (showWidth <= SCREEN_WIDTH || frameWidth < showWidth || maxZoom <= 1f) {
-            // A frame from before the wide one (at launch, or a width change on its way), or no room to zoom out: back to the middle, keeping
-            // the player's zoom
+            // A frame from before the wide one, or no room to zoom out: back to the middle, keeping the zoom.
             zoom = 1f
             resetPan()
             freeSeconds = 0f
@@ -261,8 +198,7 @@ class WideCamera {
         val dt = deltaSeconds.coerceIn(0f, MAX_DELTA_SECONDS)
         // The widest this frame can show, less than maxZoom while a wider frame is on its way
         val frameZoom = frameWidth / showWidth.toFloat()
-        // The hotkey's presses count even while 1x is held (in a menu, say), so the picked step shows once the hold ends; while a script sets
-        // the zoom they're dropped
+        // Hotkey presses count even while 1x is held, so the step shows once it ends; a script's zoom drops them.
         if (input.zoomPresses > 0) {
             if (request.zoom == null) {
                 repeat(input.zoomPresses) { targetZoom = cycleZoom(targetZoom.coerceIn(1f, maxZoom), maxZoom) }
@@ -270,8 +206,7 @@ class WideCamera {
             }
             input.zoomPresses = 0
         }
-        // Dual-screen 3D games aren't held: the core counts the wing hold's held lines, so their top screen has wings on every frame. Once a game
-        // drops its 3D, the holds end within 2 frames. In a known game the scene takes the wing lines' place (updateForScene)
+        // Dual-screen 3D games aren't held: their top screen has wings every frame; holds end within 2 frames.
         if (gameScene != GameScene.UNKNOWN) {
             lastKnownScene = gameScene
         }
@@ -305,7 +240,7 @@ class WideCamera {
             targetZoom /= input.pinchScale
         }
         targetZoom = targetZoom.coerceIn(1f, maxZoom)
-        // A pinch follows the fingers. Either way no wider than the frame, so a zoom-out ahead of the frame eases on from it once it's wider
+        // A pinch follows the fingers; either way the zoom is no wider than the frame.
         zoom = if (input.isTouching && request.zoom == null) targetZoom else approach(zoom, targetZoom, ZOOM_SECONDS, dt, ZOOM_SNAP)
         zoom = zoom.coerceAtMost(frameZoom)
 
@@ -345,20 +280,7 @@ class WideCamera {
         return getWindow(showWidth, frameWidth, x, width, frameHeight, y, height)
     }
 
-    /**
-     * [update] for a known Pokemon game, after the holds every game has (a script's hold_native, swapped screens): PokeDaisy's WideCamera.frame,
-     * with our stick speed, dead zone, touch drag, pinch and script requests kept.
-     *
-     * - The scene says when to pull in to 1x: a battle, a menu screen and anything off the field always do, a text box if [zoomsInOnText], the
-     *   plain field never, and a fade decides nothing (the zoom holds through a door). The player's zoom comes back CLOSE_RETURN_SECONDS after
-     *   the close-up was last wanted. Ours only: a text box straight after a fade, with no field between, decides nothing for its first
-     *   AFTER_FADE_TEXT_SECONDS (HG/SS's building exits; see isAfterFade).
-     * - The zoom eases with smoothstep in log space: PULL_IN_SECONDS in (a battle too, as on PokeDaisy's DS path), ZOOM_OUT_SECONDS out. A pinch
-     *   still follows the fingers, and a script's zoom eases as in other games.
-     * - Pulled in, the look-around springs back to the middle (LOOK_SECONDS). Walking with [returnsToCenter] on, it springs back to the middle
-     *   (WALK_RETURN_SECONDS), or with the right stick held follows the stick, keeping the middle PLAYER_KEEP DS pixels inside the window
-     *   (LOOK_SECONDS). Standing, the stick and a drag pan as in other games, and the view stays where it's left.
-     */
+    /** [update] for a known Pokemon game, after PokeDaisy's WideCamera.frame, keeping our stick, drag, pinch and script input. */
     private fun updateForScene(
         showWidth: Int,
         frameWidth: Int,
@@ -487,29 +409,18 @@ class WideCamera {
         return getWindow(showWidth, frameWidth, x, width, frameHeight, y, height)
     }
 
-    /**
-     * Starts the player's zoom at [zoom] (the step remembered for the game), clamped to the frame once it's known
-     */
+    /** Starts the player's zoom at [zoom], the step remembered for the game, clamped once the frame is known. */
     fun setPlayerZoom(zoom: Float) {
         targetZoom = zoom.coerceAtLeast(1f)
     }
 
-    /**
-     * The zoom the player's camera is at once nothing pulls it in: the hotkey's step, a pinch, the remembered start zoom or a script's zoom, but
-     * not the pull-ins (a scene, swapped screens, hold_native, no wing lines), which only change what's shown. The core's render width follows
-     * this (WidescreenLaunch.getRenderWidth), so a pull-in never resizes it. Within the range the last update saw, or unclamped (at least 1)
-     * before it
-     */
+    /** The player's zoom without pull-ins; the core's render width follows it, so a pull-in never resizes. */
     val playerZoom: Float get() = targetZoom
 
-    /**
-     * The zoom shown on the last frame (1 while pulled in or on a frame that gives no window), which eases toward the player's zoom
-     */
+    /** The zoom shown on the last frame (1 while pulled in); it eases toward the player's zoom. */
     val shownZoom: Float get() = zoom
 
-    /**
-     * The zoom the last hotkey press picked, once, or null if there was none since the last call
-     */
+    /** The zoom the last hotkey press picked, once, or null if none since the last call. */
     fun takePickedZoom(): Float? {
         return pickedZoom.also { pickedZoom = null }
     }
@@ -543,9 +454,7 @@ class WideCamera {
         return WideWindow(showWidth, frameWidth, x, width, frameHeight, y, height).also { lastWindow = it }
     }
 
-    /**
-     * Back to 1x in the middle, for a camera that's off or a new session
-     */
+    /** Back to 1x in the middle, for a camera that is off or a new session. */
     fun reset() {
         pickedZoom = null
         targetZoom = 1f
@@ -566,7 +475,7 @@ class WideCamera {
         // Right stick: dead zone, and DS pixels per second at full tilt
         const val STICK_DEAD_ZONE = 0.2f
         const val PAN_SPEED = 300f
-        // Easing time constants: how fast the shown zoom and pan catch up, and how fast the pan drifts back to the middle while the player moves
+        // Easing time constants for the shown zoom and pan, and for the pan drifting back to the middle while the player moves.
         const val ZOOM_SECONDS = 0.12f
         const val PAN_SECONDS = 0.08f
         const val RETURN_SECONDS = 0.5f
@@ -574,9 +483,7 @@ class WideCamera {
         const val RESUME_SECONDS = 0.25f
         // Fewer top-screen lines with 3D wings than this holds 1x
         const val MIN_WING_LINES = 1
-        // Known games, from PokeDaisy's WideCamera.kt: the zoom's eased moves (in, back out), the look-around's springs
-        // (following the stick or pulled in, and back to the player who walks), how far inside the window the player stays while the view
-        // follows the stick (DS pixels), and how long after the close-up the player's zoom comes back
+        // Known games, after PokeDaisy's WideCamera.kt: zoom easing, look-around springs, keep distance, return delay.
         const val PULL_IN_SECONDS = 0.42f
         const val ZOOM_OUT_SECONDS = 0.65f
         const val LOOK_SECONDS = 0.12f
@@ -591,10 +498,7 @@ class WideCamera {
         private const val ZOOM_SNAP = 0.001f
         private const val PAN_SNAP = 0.01f
 
-        /**
-         * What a Camera Zoom press goes to from [zoom]: the next step above it (a pinched zoom between steps goes to the one above), or 1x from
-         * the widest view, like PokeDaisy's Expand. With a widest view of 1.5 that's 1, 1.25, 1.5, 1, ...
-         */
+        /** The zoom a Camera Zoom press goes to from [zoom]: the next step up, or 1x from the widest view. */
         fun cycleZoom(zoom: Float, maxZoom: Float): Float {
             if (zoom >= maxZoom - 1e-3f) {
                 return 1f
@@ -603,9 +507,7 @@ class WideCamera {
             return ((floor(zoom / ZOOM_STEP + 1e-3f) + 1f) * ZOOM_STEP).coerceIn(1f, maxZoom)
         }
 
-        /**
-         * The widest zoom for a layout [showWidth] wide: the widest view [maxWidth], or the frame's [frameWidth] when that's 0
-         */
+        /** The widest zoom for a layout [showWidth] wide: [maxWidth], or the frame's width when that is 0. */
         fun getMaxZoom(showWidth: Int, frameWidth: Int, maxWidth: Int): Float {
             if (showWidth <= 0) {
                 return 1f
@@ -613,34 +515,24 @@ class WideCamera {
             return (if (maxWidth > 0) maxWidth else frameWidth) / showWidth.toFloat()
         }
 
-        /**
-         * The zoom the core renders for when the player's zoom is [zoom] (see playerZoom): the next hotkey step at or above it, at least 1 and at
-         * most [maxZoom], so a pinch changes the render width only when it crosses a step. 1.1 renders for 1.25, 1.25 for itself
-         */
+        /** The zoom the core renders for: the next hotkey step at or above [zoom], so a pinch resizes only across steps. */
         fun getRenderZoom(zoom: Float, maxZoom: Float): Float {
             // Less a hundredth of a step, so a zoom a float error past a step isn't rounded up to the next one
             val step = ceil(zoom / ZOOM_STEP - 0.01f) * ZOOM_STEP
             return step.coerceIn(1f, max(1f, maxZoom))
         }
 
-        /**
-         * How far a window at [zoom] can sit off center in a [frameWidth]-wide frame
-         */
+        /** How far a window at [zoom] can sit off center in a [frameWidth]-wide frame. */
         fun getMaxPan(showWidth: Int, frameWidth: Int, zoom: Float): Float {
             return ((frameWidth - showWidth * zoom) / 2f).coerceAtLeast(0f)
         }
 
-        /**
-         * How far a window at [zoom] can sit off center vertically in a [frameHeight]-tall frame (none without a margin)
-         */
+        /** How far a window at [zoom] can sit off center vertically in a [frameHeight]-tall frame. */
         fun getMaxPanY(frameHeight: Int, zoom: Float): Float {
             return ((frameHeight - SCREEN_HEIGHT * zoom) / 2f).coerceAtLeast(0f)
         }
 
-        /**
-         * The rows a window at [zoom] shows of a [frameHeight]-tall frame: as many as keep the DS's pixel shape, at most the frame's (the rest is
-         * letterboxed)
-         */
+        /** The rows a window at [zoom] shows: as many as keep the DS pixel shape, at most the frame's. */
         fun getWindowHeight(frameHeight: Int, zoom: Float): Float {
             return (SCREEN_HEIGHT * zoom).coerceAtMost(frameHeight.toFloat())
         }
@@ -659,7 +551,7 @@ class WideCamera {
             return sign(stick) * strength.coerceAtMost(1f)
         }
 
-        // PokeDaisy's spring: [current] pulled toward [target] with time constant [seconds] over dt, landing on it once within 0.05 DS pixels
+        // PokeDaisy's spring: [current] pulled toward [target] with time constant [seconds], landing on it within 0.05 DS pixels.
         private fun spring(current: Float, target: Float, dt: Float, seconds: Float): Float {
             val next = current + (target - current) * (1f - exp(-dt / seconds))
             return if (abs(next - target) < 0.05f) target else next
@@ -667,8 +559,7 @@ class WideCamera {
 
         private fun smoothstep(p: Float) = p * p * (3f - 2f * p)
 
-        // The pan drifted back toward the middle by [factor] (1 for no drift), landing on the middle exactly, where the picture is the same as
-        // without a camera
+        // The pan drifted toward the middle by [factor], landing exactly on it so the picture matches no camera.
         private fun returnToCenter(pan: Float, factor: Float): Float {
             if (factor == 1f) {
                 return pan
@@ -677,9 +568,7 @@ class WideCamera {
             return if (abs(next) < 0.01f) 0f else next
         }
 
-        /**
-         * [current] eased toward [target] with time constant [seconds] over [dt], landing on it once within [snap]
-         */
+        /** [current] eased toward [target] with time constant [seconds] over [dt], snapping within [snap]. */
         private fun approach(current: Float, target: Float, seconds: Float, dt: Float, snap: Float): Float {
             val next = current + (target - current) * (1f - exp(-dt / seconds))
             return if (abs(target - next) < snap) target else next

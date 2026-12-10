@@ -117,8 +117,7 @@ void RewindManager::PrepareNextRewindSaveState()
         memset(SpareState.screenshot, 0, SpareState.screenshotSize);
     }
 
-    // Only as much as a state takes, with some room to grow (a DS game's is much smaller than the buffer, which a DSi game's nearly fills), or all of
-    // it before the first capture, when the size isn't known yet
+    // Size the buffer to the state plus room to grow, or all of it before the first capture.
     const u32 pageSize = 4096;
     const u32 growthRoom = 1024 * 1024;
     u32 preparedSize = SpareState.bufferSize;

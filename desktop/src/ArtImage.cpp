@@ -73,7 +73,7 @@ template <typename T> struct Com
     T* operator->() { return P; }
 };
 
-// a WebP through WIC: its size (checked against the caps) and, with [rgba], its pixels. False when it can't be read
+// a WebP through WIC: its size (checked against the caps) and, with [rgba], its pixels
 bool DecodeWebp(const uint8_t* data, size_t size, int& w, int& h, std::vector<uint8_t>* rgba)
 {
     ComScope com;

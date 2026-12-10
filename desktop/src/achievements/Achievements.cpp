@@ -27,8 +27,7 @@ Achievements* Owner(const rc_client_t* client)
     return (Achievements*)rc_client_get_userdata(client);
 }
 
-// a WinHTTP failure as rc_client takes it: the error's text as the body, retryable for the network's failures (so an unlock is tried again
-// and the disconnect events come), not for the rest
+// A WinHTTP failure as rc_client takes it: retryable for network errors so unlocks retry.
 rc_api_server_response_t FailedResponse(const Http::Response& reply, std::string& body)
 {
     body = Http::Describe(reply);
@@ -40,10 +39,6 @@ rc_api_server_response_t FailedResponse(const Http::Response& reply, std::string
     return response;
 }
 
-// An unlock's reply that says none are left (AchievementsRemaining 0), made safe for a game that's gone: rc_client_award_achievement_
-// callback then walks client->game's sets for the mastery without checking there is a game, so the reply goes without the count (rc_api
-// reads a missing one as unknown, which skips that walk) and with the scores and the id it uses. True when [response] was changed, [body]
-// holding its new text; any other reply takes no path into the game and stays as it is
 bool DropMasteryCount(rc_api_server_response_t& response, std::string& body)
 {
     rc_api_award_achievement_response_t award;
@@ -62,8 +57,7 @@ bool DropMasteryCount(rc_api_server_response_t& response, std::string& body)
     return true;
 }
 
-// [text]'s bytes zeroed (a request body: the token, and a login's password), then emptied; through a volatile pointer, so the compiler
-// can't drop the stores to a string that's about to go
+// Zeroes a request body (token, password) through a volatile pointer so the compiler keeps the stores.
 void Wipe(std::string& text)
 {
     volatile char* bytes = text.data();
@@ -496,8 +490,7 @@ void Achievements::Finish(const Job& job, const Http::Response& reply)
     if (!reply.Ok())
         Platform::Log(Platform::LogLevel::Warn, "ra: %s request: %s\n", job.Api.empty() ? "a" : job.Api.c_str(), Http::Describe(reply).c_str());
 
-    // Every call that unloads or replaces the game (EndSession, Logout, a load) holds this lock too, so a game that's there when a callback
-    // starts stays until it returns
+    // Unload and load calls hold this lock, so a game present at callback start stays until it returns.
     std::lock_guard guard(CallbackLock);
     // an unlock sent before its game was stopped or logged out of: rc_client doesn't cancel it, and its last one would crash
     if (job.Api == "awardachievement" && !rc_client_get_game_info(Client_) && DropMasteryCount(response, body))
@@ -597,8 +590,7 @@ void Achievements::FinishLogin(int result, const char* error, bool withToken)
     if (result != RC_OK)
         return;
 
-    // A login during a session that loaded nothing (it started logged out): its game, in softcore, on the emulator thread so it's ordered
-    // after a logout posted there
+    // A login during a session with no game loads it in softcore on the emulator thread, after any logout.
     bool load = false;
     uint32_t session = 0;
     {
@@ -628,8 +620,7 @@ void Achievements::FinishLogin(int result, const char* error, bool withToken)
         Platform::Log(Platform::LogLevel::Info, "ra: logged in mid-game: %s loads in softcore\n", hash.c_str());
         rc_client_begin_load_game(Client_, hash.c_str(), OnGameLoaded, this);
     };
-    // A load unloads what was there first, so it holds CallbackLock: posted, it takes it; run here, it's inside a reply's callback, which
-    // holds it already (a login only succeeds there)
+    // A load unloads first so it needs CallbackLock; inside a reply callback it is already held.
     if (Hook.PostToEmulator)
         Hook.PostToEmulator([this, start]
         {

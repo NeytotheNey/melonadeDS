@@ -7,10 +7,7 @@ import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.consoleAspectRatio
 import me.magnum.melonds.domain.model.render.FrameGuard
 
-/**
- * Where a screen's Lua drawings go, in surface pixels, and the part of their SCREEN_WIDTH columns and SCREEN_HEIGHT rows that shows ([leftU] to
- * [rightU] and [topV] to [bottomV], 0 to 1)
- */
+/** Where a screen's Lua drawings go in surface pixels, and the part of the screen's columns and rows that shows. */
 data class OverlayDrawing(
     val left: Float,
     val top: Float,
@@ -24,20 +21,7 @@ data class OverlayDrawing(
     constructor(rect: Rect) : this(rect.x.toFloat(), rect.y.toFloat(), rect.right.toFloat(), rect.bottom.toFloat())
 }
 
-/**
- * How one DS screen is drawn from the frame.
- *
- * @param drawRect Where its picture goes
- * @param nativeRect Where its middle SCREEN_WIDTH columns (the 2D, Lua drawings and touches) end up
- * @param leftU The left edge of the columns of its half of the frame that are drawn, as a texture u coordinate
- * @param rightU The right edge of those columns
- * @param overlay Where its Lua drawings go: on [nativeRect], cut to [drawRect] when a camera window leaves part of it out
- * @param nativeRectAt1x [nativeRect] with a camera window at 1x, the largest any window shows the middle columns, for the output cap (the same
- * without a camera)
- * @param topRow The first of the rows of its half of the frame that are drawn, in DS pixels: the DS top screen's half is SCREEN_HEIGHT plus the
- * camera's margin above and below (stage 2), so without a window it shows the middle SCREEN_HEIGHT; the bottom screen's is SCREEN_HEIGHT
- * @param bottomRow The end of those rows
- */
+/** How one DS screen is drawn from the frame: draw rect, native rect, visible u range and row range. */
 data class ScreenDrawing(
     val drawRect: Rect,
     val nativeRect: Rect,
@@ -49,32 +33,13 @@ data class ScreenDrawing(
     val bottomRow: Float = SCREEN_HEIGHT.toFloat(),
 )
 
-/**
- * How the DS screens are drawn, or null for a screen the layout doesn't show
- */
+/** How the DS screens are drawn, or null for a screen the layout doesn't show. */
 data class ScreensDrawing(val topScreen: ScreenDrawing?, val bottomScreen: ScreenDrawing?) {
-    /**
-     * Where touches go on the bottom screen, or null if the layout doesn't show it.
-     */
+    /** Where touches go on the bottom screen, or null if the layout doesn't show it. */
     val touchScreenRect get() = bottomScreen?.nativeRect
 }
 
-/**
- * How DSRenderer (and TouchscreenInputHandler, so taps line up) draws both screens from a [frameWidth]-wide frame: the screen in the layout's
- * top rect gets the whole half, the other its middle SCREEN_WIDTH columns, kept 4:3 when swapped in a wide layout.
- *
- * @param topScreenRect The rect the DS top screen is drawn in (the layout's bottom screen rect when [areScreensSwapped])
- * @param bottomScreenRect The rect the DS bottom screen is drawn in
- * @param surfaceWidth The surface width, which a wide screen in a layout that isn't wide can grow up to
- * @param wideWindow The WideMelon camera's window of the screen in the layout's top rect, or null without a camera: that screen is then shaped
- * for the window's show width and shows only the window, letterboxed by as much as the window's height can't cover. It's a window of the
- * shown frame (WideCameraController takes the guard band out), so its frameWidth is [frameWidth] less the guard on the left and right
- * @param frameMargin The frame's rows above and below the DS top screen (the camera's margin, stage 2), which only the camera's window shows
- * @param frameGuard The sun shadows' guard band (PresentFrameWrapper.topScreenGuard), included in [frameWidth] and [frameMargin]: its columns
- * on the left and right of both halves and its rows above and below the DS top screen are never shown, so the screens are placed and drawn
- * exactly as from a frame without it, the shown one, with their columns moved in by the left guard and the top screen's rows down by the top
- * one (the native screens, the bottom one too, are in the middle of the shown frame)
- */
+/** How DSRenderer and TouchscreenInputHandler draw both screens from a [frameWidth]-wide frame. */
 fun getScreensDrawing(
     topScreenRect: Rect?,
     bottomScreenRect: Rect?,
@@ -96,8 +61,7 @@ fun getScreensDrawing(
         return shown
     }
 
-    // The shown frame's columns sit left guard columns into the frame's, in both halves, and its rows top guard rows into the DS top screen's
-    // half
+    // The shown frame sits left-guard columns and top-guard rows into the frame.
     fun toFrameU(u: Float) = (guard.left + u * shownWidth) / frameWidth
     fun inFrame(screen: ScreenDrawing?, rowOffset: Float) = screen?.copy(
         leftU = toFrameU(screen.leftU),
@@ -150,9 +114,7 @@ private fun getShownScreensDrawing(
     return if (areScreensSwapped) ScreensDrawing(narrowScreen, wideScreen) else ScreensDrawing(wideScreen, narrowScreen)
 }
 
-/**
- * Draw rect of the top-slot screen: letterboxed in a wide layout, grown by [getWideTopScreenRect] otherwise.
- */
+/** Draw rect of the top-slot screen: letterboxed in a wide layout, grown by [getWideTopScreenRect] otherwise. */
 private fun getWideScreenDrawRect(rect: Rect, otherRect: Rect?, frameWidth: Int, isWideLayout: Boolean, surfaceWidth: Float): Rect {
     if (isWideLayout) {
         return getLetterboxedRect(rect, frameWidth.coerceAtLeast(SCREEN_WIDTH) / SCREEN_HEIGHT.toFloat())
@@ -164,11 +126,7 @@ private fun getWideScreenDrawRect(rect: Rect, otherRect: Rect?, frameWidth: Int,
     return getWideTopScreenRect(rect, otherRect, frameWidth / SCREEN_HEIGHT.toFloat(), surfaceWidth)
 }
 
-/**
- * How a screen shaped for [window]'s show width at [rect] shows that window of its frame: the window across the rect's width, as tall as that
- * keeps the DS's pixel shape (so shorter, centered, when the window's rows can't cover what its width asks: no margin, or too small a one), with
- * the frame's middle SCREEN_WIDTH columns and SCREEN_HEIGHT rows wherever the window puts them and their Lua drawings cut to the picture
- */
+/** How a screen shaped for [window]'s show width shows that window of its frame at [rect]. */
 private fun getWindowedScreenDrawing(rect: Rect, window: WideWindow): ScreenDrawing {
     val frameWidth = window.frameWidth.toFloat()
     val windowWidth = window.width.coerceIn(1f, frameWidth)
@@ -215,9 +173,7 @@ private fun getWindowedScreenDrawing(rect: Rect, window: WideWindow): ScreenDraw
     )
 }
 
-/**
- * The middle SCREEN_WIDTH part of a screen that's [frameWidth] DS pixels wide and drawn at [drawRect]
- */
+/** The middle SCREEN_WIDTH part of a screen [frameWidth] DS pixels wide, drawn at [drawRect]. */
 private fun getNativeScreenRect(drawRect: Rect, frameWidth: Int): Rect {
     if (frameWidth <= SCREEN_WIDTH) {
         return drawRect

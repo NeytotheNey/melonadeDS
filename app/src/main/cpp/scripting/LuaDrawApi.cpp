@@ -18,8 +18,7 @@ static const size_t kMaxDrawTextBytes = 64 * 1024;
 static const char* const kDrawTextLimitError = "drew too much text in one frame (over 64 KB)";
 // Coordinates are capped this far out, in overlay pixels, so that clipping and pixel counts can't overflow
 static const double kMaxCoordinate = (double) (1ll << 40);
-// melon.draw.image: src rectangles are capped this far out (in image pixels) so that their math can't overflow, which only changes
-// rectangles that couldn't be seen anyway
+// Source rectangles are capped this far out so their math cannot overflow; only unseen rectangles change.
 static const lua_Integer kMaxImageOffset = 1 << 30;
 
 void LuaDrawApi::install(lua_State* L, LuaScript& script)
@@ -80,9 +79,7 @@ void LuaDrawApi::rasterize(const LuaScript& script, LuaOverlay& overlay)
     }
 }
 
-/**
- * A coordinate in DS pixels as overlay pixels, rounded to the nearest half DS pixel, with errors pointing at [argument]
- */
+/** A DS pixel coordinate as an overlay pixel, rounded to half a DS pixel, with errors naming [argument]. */
 static int64_t toOverlayCoordinate(lua_State* L, lua_Number value, int argument)
 {
     if (std::isnan(value))
@@ -101,18 +98,13 @@ static LuaOverlay::Screen checkScreen(lua_State* L, int argument)
     return luaL_checkoption(L, argument, nullptr, screenNames) == 0 ? LuaOverlay::Top : LuaOverlay::Bottom;
 }
 
-/**
- * 0xAARRGGBB, masked to 32 bits (so -1 is opaque white) and premultiplied, with no default alpha (0xFF0000 is transparent)
- */
+/** 0xAARRGGBB masked to 32 bits and premultiplied, with no default alpha (0xFF0000 is transparent). */
 static u32 checkColor(lua_State* L, int argument)
 {
     return premultiplyColor((u32) luaL_checkinteger(L, argument));
 }
 
-/**
- * Records a draw command of [pixelCount] pixels for the running script and charges its work, or returns null outside on_frame() and
- * on_frame_end() or when [pixelCount] is 0; (x0, y0, x1, y1) go in the command's geometry fields and must fit in an int
- */
+/** Records a draw command of [pixelCount] pixels and charges its work; null outside on_frame()/on_frame_end() or for 0 pixels. */
 LuaDrawCommand* LuaDrawApi::addDrawCommand(lua_State* L, LuaDrawCommand::Type type, LuaOverlay::Screen screen, int64_t x0, int64_t y0, int64_t x1, int64_t y1, u32 color, int64_t pixelCount, size_t textLength)
 {
     LuaScript& script = getScript(L);
@@ -231,7 +223,7 @@ int LuaDrawApi::text(lua_State* L)
 
     if (color != 0 || background != 0)
     {
-        // The box's area covers the glyphs as well as the background, and a box that can be seen starts at an int (text is capped per frame)
+        // The box's area covers the glyphs as well as the background, and a visible box starts at an int.
         LuaOverlay::Rect box = { x, y, x + width, y + size.lineCount * LuaOverlay::kLineHeight * textSize };
         if (LuaDrawCommand* command = addDrawCommand(L, LuaDrawCommand::Type::Text, screen, x, y, textSize, 0, color, LuaOverlay::clippedArea(box), length))
         {
@@ -260,16 +252,14 @@ int LuaDrawApi::circle(lua_State* L)
     u32 color = checkColor(L, 5);
     bool isFilled = lua_toboolean(L, 6) != 0;
 
-    // Nothing to draw for a radius of 0 or less, or a square around the circle that is off-screen, which also keeps the middle close enough to
-    // the screen for getCircleRowSpans()
+    // Nothing to draw for radius 0 or less or an off-screen square, which also keeps the middle near enough for getCircleRowSpans().
     radius = std::min(radius, LuaOverlay::kMaxCircleRadius);
     if (color == 0 || radius <= 0 || LuaOverlay::clippedArea({ middleX - radius, middleY - radius, middleX + radius, middleY + radius }) == 0)
         return 0;
     if (!getScript(L).engine->isDrawingAllowed)
         return 0;
 
-    // Counting the pixels and drawing them each go through every row that can be seen, even where the circle has no pixels on it (a ring
-    // around the screen, say), so the rows are charged twice before counting, on top of addDrawCommand()'s charge for the pixels
+    // Counting and drawing each walk every visible row, so rows are charged twice before counting, on top of the pixel charge.
     int64_t rowCount = std::clamp<int64_t>(middleY + radius, 0, LuaOverlay::kScreenHeight) - std::clamp<int64_t>(middleY - radius, 0, LuaOverlay::kScreenHeight);
     melonade_charge_work(L, kDrawCallCost + 2 * rowCount);
 

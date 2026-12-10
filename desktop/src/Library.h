@@ -1,7 +1,4 @@
-// The game library (phase 2 step A): the ROM folders (rom_search_dirs, as the app names them) walked on a worker thread for .nds, .dsi,
-// .zip and .7z files, each read once (RomFile.h) and kept in library.db (LibraryDb.h) with its size and last write time, so a rescan only
-// reads what's new or changed and drops what's gone, the way the app's FileSystemRomsRepository does. The UI thread reads a snapshot of
-// the list and the scan's progress; the worker also unpacks a game in an archive to the profile's rom-cache folder before it boots
+// Library: scans ROM folders on a worker thread into library.db; the UI thread reads a snapshot.
 #pragma once
 
 #include <atomic>
@@ -33,8 +30,7 @@ struct LibraryEntry
     std::string Entry;         // the ROM inside a zip or 7z; empty for a plain file (and for an archive not read yet)
     uint64_t FileSize = 0;     // the file's size on disk
     int64_t FileTime = 0;      // its last write time (FILETIME, 100 ns since 1601)
-    // kNotRom: not a DS ROM (hidden); kNotRead: an online-only file (OneDrive) listed without reading it; kFailed: reading it failed
-    // (a damaged archive, out of memory, locked), listed without metadata and read again at the next scan
+    // Skip reasons: kNotRom (hidden), kNotRead (online-only file), kFailed (rescanned next time).
     int State = kRead;
     uint64_t RomSize = 0;      // the ROM's own size (an archive's entry uncompressed)
     std::string GameCode, Region, HeaderTitle, Title, Developer, RaHash;
@@ -48,14 +44,10 @@ struct LibraryEntry
     int64_t LastPlayed = 0;    // ms since 1970, 0 when never played
     uint32_t Tint = 0;         // the icon's average color (RGBA), 0 without an icon
     RomConfig Config;          // the game's own settings (rom_config)
-    // it has title-screen art on disk, which the mosaic gives a wide tile to (one in six of them, by IsWideMosaicGame): TitleArtFile, or
-    // every game with --pretend-title-art
+    // True when the game has title art on disk, which gives its mosaic tile a wide size.
     bool HasTitleArt = false;
 
-    // What the metadata sync knows (Metadata.h, ApplyMetadata): the RetroAchievements game the ROM's hash names (0: none), whether the
-    // hash library knows the hash, its API_GetGame row (null without one), the tile's art on disk (RetroAchievements' box art, else title,
-    // else icon, else libretro's box art, else its title screen) and the title screen for a wide tile, the No-Intro name the libretro DAT
-    // gives it, and its CRC32
+    // Fields filled in from the metadata sync (RA game, hash, art files, No-Intro name, CRC32).
     int64_t RaGameId = 0;
     int RaHashState = kRaHashUnknown;
     std::shared_ptr<const RaGameRow> RaGame;
@@ -63,8 +55,7 @@ struct LibraryEntry
     int ArtSource = kArtNone;
     std::string LibretroName, Crc32;
 
-    // the display name the game's settings give it, else the banner's title, else RetroAchievements' title, else the file name without its
-    // extension (the app's displayTitle)
+    // Display name: settings name, else banner title, else RA title, else file name.
     std::string Name() const;
     // a banner title was read (otherwise there's nothing but the file: "No metadata")
     bool HasMetadata() const { return !Title.empty(); }
@@ -80,8 +71,7 @@ public:
     void Open(const std::filesystem::path& profileDir, int bannerLanguage);
     void Close();
 
-    // The folders to scan, from the next scan on. [forRun]: the command line's (--rom-folder) for this run only, so the rows of the
-    // saved folders it leaves out stay in the database, only hidden; otherwise a folder that's no longer in the list loses its rows
+    // Folders to scan from the next scan on; [forRun] hides, not deletes, rows of other folders.
     void SetFolders(const std::vector<std::string>& folders, bool forRun);
     std::vector<std::string> Folders() const;
     // a scan, queued on the worker (one already queued covers it)
@@ -107,16 +97,13 @@ public:
 
     // a game booted from [path] (the archive's path for one in an archive): its last-played time now, in play_history
     void MarkPlayed(const std::string& path);
-    // A game's own settings (RomConfig.h), by its key (ConfigKey: the RetroAchievements hash, or the path without one), and changed:
-    // stored in rom_config and in the list's entries with that key (every copy of the game). False when the database couldn't store it
-    // (it still holds for the run)
+    // Stores a game's own settings by ConfigKey; false if the database could not store them.
     static std::string ConfigKey(const std::string& raHash, const std::string& path);
     static std::string ConfigKey(const LibraryEntry& e) { return ConfigKey(e.RaHash, e.Path); }
     RomConfig GetConfig(const std::string& key) const;
     bool SetConfig(const std::string& key, const RomConfig& config);
 
-    // What identifies a game that's booting, [path] (the archive's for one in an archive): its RetroAchievements hash (for its
-    // settings) and whether it's DSiWare, from the list, or read from [romFile] (the file that boots) for a game outside it
+    // Returns the game's RA hash and DSiWare flag, from the list or read from [romFile].
     struct Identity
     {
         std::string RaHash;
@@ -130,8 +117,7 @@ public:
     // the same folder, however it's written
     static bool SameFolder(const std::string& a, const std::string& b);
 
-    // The ROM file to boot for [path] (UTF-8): the path itself for a plain file; for a zip or 7z, its ROM unpacked into the rom-cache
-    // folder (on the worker, [done] then runs on the UI thread through PostToUi). [done] gets the file, or an empty one and the reason
+    // Returns the ROM file to boot for [path]; archives are unpacked to rom-cache and [done] runs on the UI thread.
     void Prepare(const std::string& path, std::function<void(const std::string& file, const std::string& error)> done);
     // the same, on the calling thread (the command line's game)
     std::string PrepareNow(const std::string& path, std::string& error);
@@ -140,15 +126,12 @@ public:
     std::function<void(std::function<void()>)> PostToUi;
     // the game the library's focus was on last, by id, so the library can go back to it after a game
     int64_t LastFocused = 0;
-    // --pretend-title-art: every game counts as having title-screen art (HasTitleArt), so the mosaic's wide tiles can be checked before
-    // step C downloads any. Set before Open
+    // --pretend-title-art: every game counts as having title art, to test wide tiles.
     bool PretendTitleArt = false;
-    // --pretend-wide-tiles N: the mosaic makes one in N games with title art (HasTitleArt) wide by their path instead of the app's one in
-    // six by ROM hash (a library of copies of a few ROMs has a few hashes), to check the packing with many wide tiles
+    // --pretend-wide-tiles N: makes one in N games with title art wide, to test packing.
     int PretendWideOneIn = 0;
 
-    // What the metadata sync knows (MetadataSync), put into the entries from the next publish on; [libretro]: the libretro thumbnails
-    // are in use. Any thread
+    // Puts the metadata sync's results into entries from the next publish; any thread.
     void SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libretro);
     // runs on the worker after each scan (main.cpp: the metadata sync is asked for)
     std::function<void()> OnScanDone;

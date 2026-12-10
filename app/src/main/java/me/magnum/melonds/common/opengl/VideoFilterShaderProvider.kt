@@ -7,8 +7,7 @@ object VideoFilterShaderProvider {
 
     private val FILTER_MAP = mapOf(
         VideoFiltering.NONE to NO_FILTER,
-        // Sharp and Linear take one LINEAR sample per screen pixel and have no pre-pass, so they can deband in their screen shader. NoFilter
-        // (NEAREST) and the rest keep the pre-pass for now
+        // Sharp and Linear take one LINEAR sample per pixel with no pre-pass, so they can deband in the shader.
         VideoFiltering.LINEAR to VideoFilter(ShaderProgramSource.LinearShader, canFoldDeband = true),
         VideoFiltering.XBR2 to VideoFilter(ShaderProgramSource.XbrShader),
         VideoFiltering.HQ2X to VideoFilter(ShaderProgramSource.Hq2xShader),
@@ -20,18 +19,14 @@ object VideoFilterShaderProvider {
         // FXAA runs once per frame texel as a pre-pass, then Quilez scales the result up smoothly
         VideoFiltering.FXAA to VideoFilter(ShaderProgramSource.QuilezShader, listOf(FilterPrePass(ShaderProgramSource.FxaaPrePassShader))),
         VideoFiltering.SHARP to VideoFilter(ShaderProgramSource.SharpShader, canFoldDeband = true),
-        // MMPX doubles the frame texture, then Sharp scales that to the screen with every pixel the same size (just Sharp when 3D is upscaled)
+        // MMPX doubles the frame texture, then Sharp scales that to the screen with every pixel the same size.
         VideoFiltering.MMPX to VideoFilter(
             ShaderProgramSource.SharpShader,
             listOf(FilterPrePass(ShaderProgramSource.MmpxPrePassShader, scale = 2, nativeResolutionOnly = true)),
         ),
     )
 
-    /**
-     * The filter for [filtering], with [VideoFilter.deband] set when [deband] is: the deband pre-pass then runs in front of its own, so that
-     * it works with every filter and the filter's pre-passes (like MMPX's pixel-art detection) see the smoothed frame, unless the screen
-     * shader takes it in ([VideoFilter.canFoldDeband]).
-     */
+    /** The filter for [filtering]; the deband pre-pass runs first unless the screen shader folds it in. */
     fun getFilter(filtering: VideoFiltering, deband: Boolean = false): VideoFilter {
         val filter = FILTER_MAP[filtering] ?: NO_FILTER
         if (!deband) {

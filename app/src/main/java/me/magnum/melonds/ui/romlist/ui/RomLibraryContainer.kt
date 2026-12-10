@@ -36,9 +36,7 @@ internal val LibraryContentHorizontalPadding = 16.dp
 internal val LibraryContentTopPadding = 4.dp
 internal val LibraryContentBottomPadding = 24.dp
 
-/**
- * The pull-to-refresh, loading and empty states shared by the grid and mosaic views; [content] draws the loaded, non-empty library.
- */
+/** The pull-to-refresh, loading and empty states shared by the grid and mosaic; [content] draws the loaded library. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun RomLibraryContainer(
@@ -96,11 +94,7 @@ internal fun RomLibraryContainer(
     }
 }
 
-/**
- * Says why there's nothing to show.
- *
- * @param onShowAll Takes back what's hiding the games, for when a filter is the reason
- */
+/** Says why there is nothing to show; [onShowAll] takes back what hides the games when a filter is the reason. */
 @Composable
 internal fun LibraryEmptyMessage(modifier: Modifier, message: String?, onShowAll: (() -> Unit)?) {
     Column(

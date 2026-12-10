@@ -111,20 +111,18 @@ private const val TilePressAnimationMs = 120
 private val EmptyIcon by lazy { ImageBitmap(1, 1) }
 private val ScrimTextShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 4f)
 
-/** The label on a featured mosaic tile. Only the first one offers to continue. */
+/** The label on a featured mosaic tile; only the first one offers to continue. */
 enum class MosaicEyebrow {
     CONTINUE,
     RECENT,
 }
 
-/** Whether tiles shrink a little under the finger. Off when the system's animations are off. */
+/** Whether tiles shrink a little under the finger, off when the system's animations are off. */
 val LocalTilePressFeedback = staticCompositionLocalOf { true }
 
 val LocalLibraryFocus = staticCompositionLocalOf<LibraryFocus?> { null }
 
-/**
- * Where the library screen's focus goes when it has to go somewhere on purpose.
- */
+/** Where the library screen's focus goes when it has to go somewhere on purpose. */
 @Stable
 class LibraryFocus {
     /** The ROM whose tile takes the focus back, for example now that the sheet it opened has closed. */
@@ -134,10 +132,7 @@ class LibraryFocus {
     val controlsFocusRequester = FocusRequester()
 }
 
-/**
- * The requester to put on a ROM's tile, which also asks for the focus when [LocalLibraryFocus] names this ROM. A tile that's not composed has nothing
- * to give the focus to, and this way it isn't asked to.
- */
+/** The requester for a ROM's tile, which asks for focus when [LocalLibraryFocus] names this ROM. */
 @Composable
 internal fun rememberReturningFocusRequester(rom: Rom): FocusRequester {
     val focusRequester = remember { FocusRequester() }
@@ -152,11 +147,7 @@ internal fun rememberReturningFocusRequester(rom: Rom): FocusRequester {
     return focusRequester
 }
 
-/**
- * A grid card: box art (or the banner icon on a plain card when there is none), the title and publisher and year chips.
- * Tapping opens the metadata sheet, a long press opens the ROM's settings. A controller gets the same through [combinedClickable]: the confirm button opens
- * the sheet, and holding it down opens the settings.
- */
+/** A grid card with art or banner icon, title and chips; tap opens the sheet, long press opens settings. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RomGridTile(
@@ -269,16 +260,7 @@ private fun RomMetaChip(modifier: Modifier, text: String) {
     )
 }
 
-/**
- * A mosaic cell, sized by whatever lays it out: the art fills the tile and the title sits on a scrim at the bottom. A featured tile also has a label, the
- * last-played time and a menu button, and the first one a pill that starts the game right away.
- *
- * The pill and the menu button sit inside the tile, where a D-pad only looks for what's beside the tile's edges, so it's pointed at them from the tile: down
- * goes in, up comes back out.
- *
- * @param upFocusRequester Where up goes from this tile, when not simply to whatever is above it
- * @param isLastInRow Whether nothing is beside this tile on the end side, so that the focus stops rather than go looking in other rows
- */
+/** A mosaic cell: art fills the tile, the title sits on a scrim; featured tiles add a label, time, menu and play pill. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RomMosaicTile(
@@ -333,8 +315,7 @@ fun RomMosaicTile(
             ),
     ) {
         val hasArt = tileImage.image != null
-        // Art needs white text on a dark scrim. Without art there's nothing to read it against: a dark scrim on a tinted card looks dirty and white text on a
-        // light theme's card can't be read, so the text goes in the theme's own colors
+        // Without art there is nothing to read white text against, so use the theme's own colors
         val secondaryTextColor = if (hasArt) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
         val focusRingColor = if (hasArt) Color.White else MaterialTheme.colorScheme.onSurface
         RomTileArt(
@@ -495,9 +476,7 @@ private fun ContinuePill(onClick: () -> Unit, focusRequester: FocusRequester, ti
     }
 }
 
-/**
- * The art on the metadata sheet. It's the same picture as on the tile, or the banner icon, without anything drawn over it.
- */
+/** The art on the metadata sheet: the tile's picture or banner icon, with nothing drawn over it. */
 @Composable
 fun RomArtThumbnail(
     modifier: Modifier,
@@ -538,22 +517,14 @@ fun relativeAgeText(age: RelativeAge): String {
 
 private class TileImage(val image: Any?, val onFailed: () -> Unit)
 
-/**
- * The [image] to try for a tile, which becomes null once it has failed to load, so the tile goes back to the banner icon. A new image gets its own try,
- * and so does art downloaded again to the same path.
- */
+/** The [image] to try for a tile; it becomes null after a failed load so the tile shows the banner icon. */
 @Composable
 private fun rememberTileImage(metadata: RomLibraryMetadata, image: Any?): TileImage {
     var failedImage by remember(metadata.artModifiedAt) { mutableStateOf<Any?>(null) }
     return TileImage(image.takeIf { it != failedImage }) { failedImage = image }
 }
 
-/**
- * Marks what holds the controller's focus. The ripple's focus tint alone gets lost on top of the art. This must come before the clickable modifier, whose
- * focus it reports.
- *
- * @param includeChildren Also mark it while something inside has the focus, for a component that keeps its own clickable inside
- */
+/** Marks what holds the controller's focus; put it before the clickable modifier whose focus it reports. */
 @Composable
 internal fun Modifier.libraryFocusBorder(
     shape: Shape,
@@ -565,18 +536,13 @@ internal fun Modifier.libraryFocusBorder(
     return onFocusChanged { isFocused = if (includeChildren) it.hasFocus else it.isFocused }.then(borderModifier)
 }
 
-/**
- * Compose keeps a window's focus where it was when the window is covered or the finger takes over, as there's no D-pad to lose it to. That focus means nothing
- * to anyone looking at the screen then, like behind the scrim of a sheet that has the real focus.
- */
+/** Clears Compose's stale window focus when the window is covered or touch takes over, since no D-pad can lose it. */
 @Composable
 private fun showsFocusRing(isFocused: Boolean): Boolean {
     return isFocused && LocalWindowInfo.current.isWindowFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
 }
 
-/**
- * The small shrink under the finger. Only the layer changes as this runs, so nothing recomposes for it but the press itself.
- */
+/** The small shrink under the finger; only the layer changes, so nothing recomposes for it. */
 @Composable
 private fun Modifier.tilePressScale(interactionSource: InteractionSource): Modifier {
     if (!LocalTilePressFeedback.current) {
@@ -590,10 +556,7 @@ private fun Modifier.tilePressScale(interactionSource: InteractionSource): Modif
     }
 }
 
-/**
- * The picture on a tile: the downloaded art or RetroAchievements icon when metadata has one, otherwise a tinted card with the 32x32 banner icon
- * centered and drawn pixel-sharp, and [fallbackText] beneath it, which is also what every tile shows until metadata loads.
- */
+/** The picture on a tile: downloaded art or icon, else a tinted card with the pixel-sharp banner icon and [fallbackText]. */
 @Composable
 private fun RomTileArt(
     modifier: Modifier,
@@ -693,9 +656,7 @@ private fun AchievementsBadge(modifier: Modifier) {
     }
 }
 
-/**
- * The ROM's banner icon, or a generic one for a ROM that turned out not to have any. Nothing is drawn yet while it's still loading.
- */
+/** The ROM's banner icon, or a generic one if it has none; nothing is drawn while it loads. */
 @Composable
 internal fun BannerIconImage(modifier: Modifier, romIcon: RomIcon?, placeholderTint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     if (romIcon != null && romIcon.bitmap == null) {

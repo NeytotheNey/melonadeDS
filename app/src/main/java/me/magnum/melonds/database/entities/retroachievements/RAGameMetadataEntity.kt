@@ -4,10 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/**
- * What `API_GetGame` said about a game, kept for good so each game costs one Web API call (see docs/plan-launcher.md). A row also records
- * the games that call couldn't help with, through [fetchStatus].
- */
+/** What `API_GetGame` said about a game, kept so each game costs one call; [fetchStatus] marks misses. */
 @Entity(tableName = "ra_game_metadata")
 data class RAGameMetadataEntity(
     @PrimaryKey @ColumnInfo(name = "game_id") val gameId: Long,
@@ -27,7 +24,7 @@ data class RAGameMetadataEntity(
     companion object {
         const val STATUS_OK = 0
         const val STATUS_NOT_FOUND = 1
-        // Retried on the next sync. Such a row can still hold the data of an earlier fetch, since a refresh keeps it until new data arrives
+        // Retried on the next sync; such a row can still hold the data of an earlier fetch.
         const val STATUS_FAILED = 2
     }
 }

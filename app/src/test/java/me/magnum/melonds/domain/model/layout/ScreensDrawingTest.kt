@@ -7,10 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Rects are the DS top screen's then the DS bottom screen's, as given to the renderer (swapped, the top one is the layout's bottom rect), and
- * a 16:9 frame is 342 DS pixels wide
- */
+/** Rects are the DS top screen's then the bottom's as the renderer gets them, and a 16:9 frame is 342 DS pixels wide. */
 class ScreensDrawingTest {
 
     private val wideFrame = 342

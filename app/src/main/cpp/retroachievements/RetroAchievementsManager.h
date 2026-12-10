@@ -30,11 +30,7 @@ public:
     bool DoSavestate(melonDS::Savestate* savestate);
     void Reset();
     void FrameUpdate();
-    /**
-     * [handler] (null for none, the default) owns the RCHV section from now on: its progress is saved, a state's is handed to it (a state
-     * without the section, or with progress it can't take, resets it instead of failing), and Reset() resets it too. It must outlive the
-     * manager or be cleared first; emulator thread, or before it starts
-     */
+    /** [handler] (null for none) owns the RCHV section; it must outlive the manager or be cleared first; emulator thread. */
     void SetProgressHandler(ProgressHandler* handler);
 
     static void CheevosEventHandler(const rc_runtime_event_t* runtime_event);

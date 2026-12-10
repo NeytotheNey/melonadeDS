@@ -40,9 +40,7 @@ private const val REPEAT_INTERVAL_MS = 50L
 // Menu id of the Wide chip's Off item, since the ratios use their ordinal
 private const val WIDE_ASPECT_MENU_OFF = -1
 
-/**
- * Controls for the selected item: a pill beside it or an expandable full panel, remembering the last mode.
- */
+/** Controls for the selected item: a pill beside it or an expandable panel, remembering the last mode. */
 class LayoutEditorItemControls(
     private val binding: ViewLayoutEditorManagerBinding,
     private val onEditPropertyValue: (LayoutComponentEditableProperty) -> Unit,
@@ -85,9 +83,7 @@ class LayoutEditorItemControls(
         updateMode()
     }
 
-    /**
-     * Refills the controls after the variant's widescreen ratio changed, which doesn't always reshow the layout.
-     */
+    /** Refills the controls after the variant's widescreen ratio changed, which does not always reshow the layout. */
     fun refresh() {
         selectedView?.let { show(it) }
     }
@@ -98,17 +94,13 @@ class LayoutEditorItemControls(
         binding.layoutItemPanel.isVisible = false
     }
 
-    /**
-     * Sets the insets the pill and the panel must stay clear of: the display cutout and the status bar.
-     */
+    /** Sets the insets the pill and panel must stay clear of: the display cutout and status bar. */
     fun setControlInsets(insets: Insets) {
         controlInsets = insets
         binding.layoutItemPanelContainer.setPadding(insets.left, insets.top, insets.right, insets.bottom)
     }
 
-    /**
-     * Repositions and refills the controls after a layout pass.
-     */
+    /** Repositions and refills the controls after a layout pass. */
     fun onLayout() {
         val view = selectedView ?: return
         reposition(view)
@@ -122,9 +114,7 @@ class LayoutEditorItemControls(
         }
     }
 
-    /**
-     * Moving the floating menu button doesn't cause a layout pass, so it must tell the controls to get out of its way.
-     */
+    /** Moving the floating menu button causes no layout pass, so it must tell the controls to move aside. */
     fun onMenuButtonMoved() {
         selectedView?.let { reposition(it) }
     }
@@ -145,17 +135,13 @@ class LayoutEditorItemControls(
         }
     }
 
-    /**
-     * The ratio the selected screen is locked to, or null when free or a control is selected.
-     */
+    /** The ratio the selected screen is locked to, or null when free or a control is selected. */
     val selectedScreenAspectRatio: Float? get() = if (selectedView?.component?.isScreen() == true) lockedRatio else null
 
-    /**
-     * Applies a value from the value dialog to [component], reselecting it if the layout was reshown meanwhile.
-     */
+    /** Applies a value from the value dialog to [component], reselecting it if the layout was reshown. */
     fun setPropertyValue(component: LayoutComponent, property: LayoutComponentEditableProperty, value: Int, ratioWhenOpened: Float?, editorWidth: Int, editorHeight: Int) {
         val view = editor.getLayoutComponentView(component) ?: return
-        // A just-reshown view has no size until it's laid out, and selecting it before that would take its anchor and ratio from an empty rect
+        // A just-reshown view has no size until it is laid out, and selecting it earlier would take its anchor and ratio from an empty rect
         view.view.doOnLayout {
             if (editor.getLayoutComponentView(component) !== view) return@doOnLayout
             // While it's still selected, its controls have the latest ratio
@@ -313,9 +299,7 @@ class LayoutEditorItemControls(
         binding.buttonPanelDelete.setOnClickListener { editor.deleteSelectedView() }
     }
 
-    /**
-     * Fills the panel from the selected item, with the controls' listeners muted meanwhile.
-     */
+    /** Fills the panel from the selected item, with the controls' listeners muted meanwhile. */
     private fun fillPanel() {
         val view = selectedView ?: return
         val isScreen = view.component.isScreen()
@@ -392,14 +376,10 @@ class LayoutEditorItemControls(
         })
     }
 
-    /**
-     * The ratio the selected screen's size is locked to, or null if it's free
-     */
+    /** The ratio the selected screen's size is locked to, or null if free. */
     private val lockedRatio: Float? get() = editor.selectedScreenAspectRatio
 
-    /**
-     * Returns the screen size at an integer DS scale, where a wide top screen keeps the DS height instead.
-     */
+    /** Returns the screen size at an integer DS scale; a wide top screen keeps the DS height. */
     private fun getScaleSize(scale: Int): Size {
         val ratio = lockedRatio
         if (editor.selectedScreenAspect == ScreenAspectRatio.WIDE && ratio != null) {
@@ -412,9 +392,7 @@ class LayoutEditorItemControls(
         return Size(width, height)
     }
 
-    /**
-     * Returns the biggest size that fits the editor at the locked ratio, or at the current proportions.
-     */
+    /** Returns the biggest size that fits the editor at the locked ratio, or at the current proportions. */
     private fun getFitSize(): Size {
         val view = selectedView ?: return Size(0, 0)
         val ratio = lockedRatio ?: (view.getWidth() / view.getHeight().coerceAtLeast(1).toFloat())
@@ -430,9 +408,7 @@ class LayoutEditorItemControls(
         editor.resizeSelectedView(size.width.toFloat(), size.height.toFloat())
     }
 
-    /**
-     * The Wide chip's menu: the ratios, plus Off in a wide variant.
-     */
+    /** The Wide chip's menu: the ratios, plus Off in a wide variant. */
     private fun showWideAspectMenu() {
         val currentWideAspect = editor.selectedScreenWideAspect
         // android.widget.PopupMenu, since the external display presentation has no AppCompat theme
@@ -459,9 +435,7 @@ class LayoutEditorItemControls(
         return context.resources.getStringArray(R.array.widescreen_aspect_options).getOrElse(aspect.ordinal) { aspect.key }
     }
 
-    /**
-     * Returns the choice whose locked ratio is [ratio] (null for Free), the reverse of [lockedRatio].
-     */
+    /** Returns the choice whose locked ratio is [ratio] (null for Free), the reverse of [lockedRatio]. */
     private fun getScreenAspectRatio(ratio: Float?): ScreenAspectRatio {
         val currentWideAspect = editor.selectedScreenWideAspect
         return when {
@@ -472,9 +446,7 @@ class LayoutEditorItemControls(
         }
     }
 
-    /**
-     * Picks the aspect ratio that matches the screen's current size, so that resizing it doesn't suddenly change its shape.
-     */
+    /** Picks the aspect ratio matching the screen's current size, so resizing does not change its shape. */
     private fun guessAspectRatio(view: LayoutComponentView): ScreenAspectRatio {
         // A wide variant's top screen has no plain 16:9, so a 16:9 shape that isn't the variant's ratio counts as Free
         val currentWideAspect = editor.selectedScreenWideAspect
@@ -488,9 +460,7 @@ class LayoutEditorItemControls(
         }?.first ?: ScreenAspectRatio.UNRESTRICTED
     }
 
-    /**
-     * Places the pill above, below or inside the item, moved aside to avoid the floating menu button.
-     */
+    /** Places the pill above, below or inside the item, moved aside to avoid the floating menu button. */
     private fun positionPill(view: LayoutComponentView) {
         val pill = binding.layoutItemPill
         val root = binding.root
@@ -537,9 +507,7 @@ class LayoutEditorItemControls(
         pill.y = candidateYs.first()
     }
 
-    /**
-     * Docks the panel on the half of the editor away from the selected item.
-     */
+    /** Docks the panel on the half of the editor away from the selected item. */
     private fun dockPanel(view: LayoutComponentView) {
         val panel = binding.layoutItemPanel
         val itemCenterY = view.view.y + view.view.height / 2f
@@ -552,9 +520,7 @@ class LayoutEditorItemControls(
         keepPanelClearOfMenuButton()
     }
 
-    /**
-     * Pushes the panel past the floating menu button, measured from its unoffset docked position so it doesn't flip back and forth.
-     */
+    /** Pushes the panel past the floating menu button, measured from its docked position so it does not flip. */
     private fun keepPanelClearOfMenuButton() {
         val panel = binding.layoutItemPanel
         val container = binding.layoutItemPanelContainer
@@ -592,16 +558,12 @@ class LayoutEditorItemControls(
         }
     }
 
-    /**
-     * Whether this view, at its current position, overlaps the given area of its parent.
-     */
+    /** Whether this view, at its current position, overlaps the given area of its parent. */
     private fun View.overlaps(left: Float, top: Float, right: Float, bottom: Float): Boolean {
         return x < right && x + width > left && y < bottom && y + height > top
     }
 
-    /**
-     * Runs [action] on click, and repeatedly while the button is held down.
-     */
+    /** Runs [action] on click, and repeatedly while the button is held down. */
     @SuppressLint("ClickableViewAccessibility")
     private fun ImageButton.setOnRepeatingClickListener(action: () -> Unit) {
         val repeatAction = object : Runnable {

@@ -12,17 +12,13 @@ import me.magnum.melonds.domain.model.layout.BackgroundMode
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * Loads backgrounds that are SVG files. Raster backgrounds (PNG and JPEG) are decoded with BitmapFactory where they're used.
- */
+/** Loads SVG backgrounds; raster backgrounds are decoded with BitmapFactory where used. */
 object BackgroundDecoder {
     const val SVG_MIME_TYPE = "image/svg+xml"
 
     private const val SNIFF_BYTE_COUNT = 4096
 
-    /**
-     * Whether the file at [uri] is an SVG, going by its MIME type, then its name, then the start of its contents.
-     */
+    /** Whether the file at [uri] is an SVG, by MIME type, then name, then the start of its contents. */
     fun isSvg(context: Context, uri: Uri): Boolean {
         val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()
         if (mimeType != null) {
@@ -56,10 +52,7 @@ object BackgroundDecoder {
         }.getOrNull() ?: false
     }
 
-    /**
-     * Parses the SVG file at [uri] once, so it can be rasterized again at other sizes without reading the file again. Null if it can't be
-     * read or parsed.
-     */
+    /** Parses the SVG at [uri] once so it can be rasterized at other sizes; null if it cannot be read or parsed. */
     fun parseSvg(context: Context, uri: Uri): SvgBackground? {
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { SvgBackground(SVG.getFromInputStream(it)) }
@@ -78,15 +71,10 @@ object BackgroundDecoder {
     }
 }
 
-/**
- * A parsed SVG background, which can be rasterized at any size.
- */
+/** A parsed SVG background, which can be rasterized at any size. */
 class SvgBackground internal constructor(private val svg: SVG) {
 
-    /**
-     * The width over the height of the SVG, from its viewBox, else from its width and height. Null if it has neither, in which case it takes
-     * the size of whatever it's rasterized to.
-     */
+    /** The SVG's width over height from its viewBox, else from width and height; null if neither. */
     val aspectRatio: Float?
 
     // Whether the SVG's root says how its viewBox is fitted to the viewport, which is then kept for the stretch mode
@@ -110,32 +98,22 @@ class SvgBackground internal constructor(private val svg: SVG) {
             }
         }
 
-        // An absolute root width and height would replace the viewport given when rendering, drawing it at that size in the bitmap's corner,
-        // so make it fill whatever it's rendered to (as Coil's SvgDecoder does). Without a viewBox the content stays at 1 unit per pixel
+        // An absolute root size would replace the render viewport, so make it fill the target as Coil's SvgDecoder does
         runCatching {
             svg.setDocumentWidth("100%")
             svg.setDocumentHeight("100%")
         }
     }
 
-    /**
-     * Rasterizes the SVG for a [targetWidth] x [targetHeight] surface shown with [mode]. The fit modes get the largest bitmap with the SVG's
-     * aspect ratio that fits in the surface, so placing it like a raster background shows it 1:1 with the screen's pixels. The stretch mode
-     * gets a bitmap of the surface's size, with the SVG stretched to it unless its root declares its own preserveAspectRatio. Both sides are
-     * kept at or under [maxSize]. Null if it can't be rasterized.
-     */
+    /** Rasterizes the SVG for a [targetWidth] x [targetHeight] surface in [mode], sides at or under [maxSize]; null if it cannot. */
     fun rasterize(targetWidth: Int, targetHeight: Int, mode: BackgroundMode, maxSize: Int = Int.MAX_VALUE): Bitmap? {
         val (width, height) = SvgRasterSize.calculate(aspectRatio, targetWidth, targetHeight, mode, maxSize) ?: return null
-        // Null keeps the document's own. In the fit modes the bitmap already has the SVG's aspect ratio, so stretching only takes up rounding
+        // Null keeps the document's own; in the fit modes the bitmap has the SVG's aspect ratio, so stretching only absorbs rounding
         val preserveAspectRatio = if (mode == BackgroundMode.STRETCH && hasDeclaredPreserveAspectRatio) null else PreserveAspectRatio.STRETCH
         return render(width, height, preserveAspectRatio)
     }
 
-    /**
-     * Rasterizes the whole SVG with its aspect ratio kept and its longest side [size] long. Without an aspect ratio its contents are sized in
-     * surface pixels, so drawing them at thumbnail size would make them huge: it's rasterized for a typical surface and then scaled down, which shows
-     * it the way a screen would.
-     */
+    /** Rasterizes the whole SVG keeping its ratio, longest side [size]; with no ratio it renders for a typical surface, then scales. */
     fun rasterizeThumbnail(size: Int): Bitmap? {
         val (width, height) = SvgRasterSize.thumbnailSize(aspectRatio, size) ?: return null
         if (aspectRatio != null) {
@@ -146,9 +124,7 @@ class SvgBackground internal constructor(private val svg: SVG) {
         return scaleDown(surface, width, height)
     }
 
-    /**
-     * Scales [bitmap], which is recycled, down to [width] x [height] a step at a time, since a single large step would skip over fine details.
-     */
+    /** Scales [bitmap], which is recycled, down to [width] x [height] in steps, since one big step skips fine details. */
     private fun scaleDown(bitmap: Bitmap, width: Int, height: Int): Bitmap? {
         return runCatching {
             SvgRasterSize.downscaleSteps(bitmap.width, bitmap.height, width, height).fold(bitmap) { current, (stepWidth, stepHeight) ->
@@ -184,24 +160,18 @@ class SvgBackground internal constructor(private val svg: SVG) {
     }
 }
 
-/**
- * The sizing and detection rules for SVG backgrounds, kept free of Android types.
- */
+/** The sizing and detection rules for SVG backgrounds, free of Android types. */
 internal object SvgRasterSize {
     // The surface a thumbnail of an SVG with no aspect ratio stands for, which also gives that thumbnail its portrait shape
     const val THUMBNAIL_SURFACE_WIDTH = 1080
     const val THUMBNAIL_SURFACE_HEIGHT = 1920
 
-    /**
-     * The size of a thumbnail with its longest side [size] long, for an SVG with [aspectRatio] (null for none). Null if it's empty.
-     */
+    /** The thumbnail size with its longest side [size] for an SVG with [aspectRatio]; null if empty. */
     fun thumbnailSize(aspectRatio: Float?, size: Int): Pair<Int, Int>? {
         return fitInside(aspectRatio ?: (THUMBNAIL_SURFACE_WIDTH / THUMBNAIL_SURFACE_HEIGHT.toFloat()), size, size)
     }
 
-    /**
-     * The sizes to scale through to go from one size to a smaller one: halving while that doesn't go past the target, then the target itself.
-     */
+    /** The sizes to scale through to a smaller size: halving while not past the target, then the target. */
     fun downscaleSteps(fromWidth: Int, fromHeight: Int, toWidth: Int, toHeight: Int): List<Pair<Int, Int>> {
         return buildList {
             var width = fromWidth
@@ -219,9 +189,7 @@ internal object SvgRasterSize {
         return fileName?.endsWith(".svg", ignoreCase = true) == true
     }
 
-    /**
-     * Whether the first [length] bytes of a file look like the start of an SVG document.
-     */
+    /** Whether the first [length] bytes of a file look like the start of an SVG document. */
     fun looksLikeSvg(bytes: ByteArray, length: Int): Boolean {
         if (length <= 0) {
             return false
@@ -230,10 +198,7 @@ internal object SvgRasterSize {
         return text.contains("<svg", ignoreCase = true)
     }
 
-    /**
-     * The bitmap size an SVG with [aspectRatio] (null for none) is rasterized at for a [targetWidth] x [targetHeight] surface shown with
-     * [mode], with both sides at or under [maxSize]. Null if the target is empty.
-     */
+    /** The bitmap size for an SVG at [aspectRatio] on a [targetWidth] x [targetHeight] surface in [mode], at or under [maxSize]. */
     fun calculate(aspectRatio: Float?, targetWidth: Int, targetHeight: Int, mode: BackgroundMode, maxSize: Int): Pair<Int, Int>? {
         val size = if (mode == BackgroundMode.STRETCH) {
             if (targetWidth <= 0 || targetHeight <= 0) null else targetWidth to targetHeight
@@ -244,10 +209,7 @@ internal object SvgRasterSize {
         return clampToMaxSize(size.first, size.second, maxSize)
     }
 
-    /**
-     * The largest size with [aspectRatio] that fits in [maxWidth] x [maxHeight], or that whole size when there's no aspect ratio. Null if
-     * it's empty.
-     */
+    /** The largest size with [aspectRatio] that fits [maxWidth] x [maxHeight], or the whole size with no ratio; null if empty. */
     fun fitInside(aspectRatio: Float?, maxWidth: Int, maxHeight: Int): Pair<Int, Int>? {
         if (maxWidth <= 0 || maxHeight <= 0) {
             return null
@@ -264,9 +226,7 @@ internal object SvgRasterSize {
         }
     }
 
-    /**
-     * Scales [width] x [height] down, keeping its ratio, until neither side is over [maxSize].
-     */
+    /** Scales [width] x [height] down, keeping its ratio, until neither side is over [maxSize]. */
     fun clampToMaxSize(width: Int, height: Int, maxSize: Int): Pair<Int, Int> {
         if (maxSize <= 0 || (width <= maxSize && height <= maxSize)) {
             return width to height

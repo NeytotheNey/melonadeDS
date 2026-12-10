@@ -4,11 +4,7 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 
-/**
- * Requests the best activity orientation that satisfies the given [layoutOrientation].
- *
- * @return True if a change in [Activity.getRequestedOrientation] has been made, false otherwise.
- */
+/** Requests the best orientation for [layoutOrientation]; true if the requested orientation changed. */
 fun Activity.setLayoutOrientation(layoutOrientation: LayoutConfiguration.LayoutOrientation): Boolean {
     val desiredSystemOrientation = when(layoutOrientation) {
         LayoutConfiguration.LayoutOrientation.FOLLOW_SYSTEM -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

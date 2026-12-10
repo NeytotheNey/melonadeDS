@@ -140,8 +140,7 @@ void LayoutEditSession::Store(bool screens, bool background, bool wide)
         return;
     if (Index < 0 || Index >= (int)list->size())
     {
-        // the first change in a window of this size: a variant made for it from what it showed (only its background when nothing else
-        // changed and it showed the default layout, which then still places its screens, as a variant the app makes for a background)
+        // The first change in a window size makes a variant from what it showed.
         LayoutEntry entry;
         entry.Variant = MakeWindowVariant(EditTarget.W, EditTarget.H);
         entry.Layout.Main.BackgroundId = Edit.Main.BackgroundId;

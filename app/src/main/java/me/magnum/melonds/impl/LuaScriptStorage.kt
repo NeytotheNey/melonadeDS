@@ -15,25 +15,16 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 
-/**
- * Logcat tag of the Kotlin side of Lua scripting, shared with the native side
- */
+/** Logcat tag of the Kotlin side of Lua scripting, shared with the native side. */
 internal const val LUA_LOG_TAG = LogTags.LUA
 
-/**
- * Reads each game's Lua scripts from its linked folder (see RomModsConfig.luaScriptFolder); the app never writes there and native never opens
- * script files.
- */
+/** Reads each game's Lua scripts from its linked folder; the app never writes there and native never opens script files. */
 class LuaScriptStorage(private val context: Context) {
 
-    /**
-     * A script in a linked folder, [name] being its path in it (`aim.lua`, `my-mod/main.lua`)
-     */
+    /** A script in a linked folder; [name] is its path in it (`aim.lua`, `my-mod/main.lua`). */
     class ScriptFile(val name: String, val uri: Uri)
 
-    /**
-     * The scripts in a linked folder, in path order, with [isComplete] false when some could be missing (see [LuaScriptFolderSync.sync])
-     */
+    /** The scripts in a linked folder in path order; [isComplete] is false when some could be missing. */
     class ScriptListing(val scripts: List<ScriptFile>, val isComplete: Boolean)
 
     sealed class ReadResult {
@@ -44,11 +35,7 @@ class LuaScriptStorage(private val context: Context) {
         data object Failed : ReadResult()
     }
 
-    /**
-     * The folder's scripts (rules in [LuaScriptFolderContent.listScripts]), or null when the folder can't be read (lost permission, moved,
-     * missing card, cloud still fetching); it walks the subfolders and reads the start of their `.lua` files, so never call it on the main
-     * thread
-     */
+    /** The folder's scripts, or null if unreadable; it reads subfolder files, so never call it on the main thread. */
     fun listScripts(folderUri: Uri): ScriptListing? {
         return try {
             // Checked first because some providers list a missing folder as empty (and isDirectory is false once the permission is gone)
@@ -70,9 +57,7 @@ class LuaScriptStorage(private val context: Context) {
         }
     }
 
-    /**
-     * [listChildren] for a walk, where a folder that fails to list is skipped rather than ending the walk
-     */
+    /** [listChildren] for a walk, where a folder that fails to list is skipped, not fatal. */
     private fun listFolder(treeUri: Uri, documentId: String): List<LuaScriptFolderContent.Child<String>>? {
         return try {
             listChildren(treeUri, documentId)
@@ -82,9 +67,7 @@ class LuaScriptStorage(private val context: Context) {
         }
     }
 
-    /**
-     * Lists one folder of [treeUri] with a single query, using document IDs as handles; null when the provider says the list is incomplete
-     */
+    /** Lists one folder of [treeUri] with a single query using document IDs as handles; null if the list is incomplete. */
     private fun listChildren(treeUri: Uri, documentId: String): List<LuaScriptFolderContent.Child<String>>? {
         // One query instead of DocumentFile's two calls per file, which are slow in a big folder
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
@@ -114,11 +97,7 @@ class LuaScriptStorage(private val context: Context) {
 
     class FolderContent(val modules: List<LuaScriptModule>, val images: List<LuaScriptImage>)
 
-    /**
-     * Reads and decodes the scripts' modules and images (rules in [LuaScriptFolderContent]), or null if the folder can't be read; it lists up
-     * to 65 folders and reads a few MB, so never call it on the main thread. [scriptPaths] are the game's scripts (its whole list), which
-     * aren't modules.
-     */
+    /** Reads and decodes the scripts' modules and images, or null if unreadable; reads a few MB, so never on the main thread. */
     fun readFolderContent(folderUri: Uri, scriptPaths: Set<String>): FolderContent? {
         return try {
             val folder = DocumentFile.fromTreeUri(context, folderUri)?.takeIf { it.isDirectory } ?: return null
@@ -167,9 +146,7 @@ class LuaScriptStorage(private val context: Context) {
         }
     }
 
-    /**
-     * Reads the image's size first, so one over the caps is never decoded, then decodes it without premultiplying
-     */
+    /** Reads the image's size first, so an over-cap image is never decoded, then decodes without premultiplying. */
     private fun decodeImage(path: String, uri: Uri, budget: LuaScriptFolderContent.ImageBudget): LuaScriptImage {
         fun leftOut(reason: String) = LuaScriptImage(path, 0, 0, null, reason)
 
@@ -213,10 +190,7 @@ class LuaScriptStorage(private val context: Context) {
         }
     }
 
-    /**
-     * Reads the given scripts in order from [folderUri], listing it once; with no folder every result is [ReadResult.FolderNotFound], and so
-     * with an empty listing, which is taken as a hidden folder (see [LuaScriptFolderSync.sync]).
-     */
+    /** Reads the scripts in order from [folderUri], listing it once; no folder or an empty listing gives FolderNotFound. */
     fun readScripts(folderUri: Uri?, fileNames: List<String>): List<Pair<String, ReadResult>> {
         val scriptFiles = folderUri?.let { listScripts(it) }?.scripts
             ?.takeUnless { listed -> LuaScriptFolderSync.isSuspiciouslyEmpty(fileNames.size, listed.map { it.name }) }
@@ -245,9 +219,7 @@ class LuaScriptStorage(private val context: Context) {
         }
     }
 
-    /**
-     * The script's header (see [LuaScriptHeader]) from the start of the file, or null if it can't be read
-     */
+    /** The script's header from the start of the file, or null if it can't be read. */
     fun readHeader(scriptFile: ScriptFile): LuaScriptHeader? {
         return try {
             // One byte more than the header limit, so the parser knows the file goes on
@@ -257,9 +229,7 @@ class LuaScriptStorage(private val context: Context) {
         }
     }
 
-    /**
-     * Deletes the `files/scripts/` copies made before linked folders
-     */
+    /** Deletes the `files/scripts/` copies made before linked folders. */
     fun deleteOldScriptCopies() {
         val oldScriptsFolder = File(context.filesDir, OLD_SCRIPTS_FOLDER)
         if (oldScriptsFolder.exists() && !oldScriptsFolder.deleteRecursively()) {

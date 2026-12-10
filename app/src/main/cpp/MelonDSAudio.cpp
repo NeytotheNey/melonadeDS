@@ -19,8 +19,7 @@ static constexpr int32_t INITIAL_LOW_LATENCY_BUFFER_BURSTS = 3;
 
 static std::weak_ptr<MelonDSAndroid::MelonInstance> activeInstance;
 
-// Guards audioStream, outputCallback and isAudioRunning, which the JNI thread and Oboe's error thread (resetAudioOutputStream()) both touch; never
-// taken in the real-time data callback
+// Guards the stream state shared by the JNI thread and Oboe's error thread; never taken in the data callback.
 static std::mutex audioOutputMutex;
 static std::shared_ptr<oboe::AudioStream> audioStream;
 static std::shared_ptr<OboeCallback> outputCallback;
@@ -39,12 +38,10 @@ static std::atomic<uint32_t> audioRateGeneration = 0;
 static std::atomic<uint32_t> audioStartGeneration = 0;
 // Whether the current output stream trims the ring (priming mode, small bursts: OboeCallback::isPrimingModeBurst())
 static std::atomic_bool areAudioOutputTrimsEnabled = true;
-// Set when fast-forward ends, for the emulator thread to trim once more after the frame it was running, a trim that only fires this far over the
-// usual threshold
+// Set when fast-forward ends so the emulator thread trims once more after its last frame.
 static constexpr int32_t POST_FRAME_TRIM_EXTRA_FRAMES = 400;
 static std::atomic_bool isAudioTrimAfterFramePending = false;
-// The trim a (re)started stream's callback asks for when it finishes priming (OboeCallback): the callback bumps the request, the emulator thread
-// trims at the start of its next frame and stores the request it answered
+// Trim request counter: the callback bumps it, the emulator thread stores the value it answered.
 static std::atomic<uint32_t> audioTrimBeforeFrameRequest = 0;
 static std::atomic<uint32_t> audioTrimBeforeFrameDone = 0;
 static std::mutex micBufferMutex;
@@ -59,8 +56,7 @@ namespace MelonDSAndroid
 
     void resetAudioOutputStream(oboe::AudioStream* erroredStream);
 
-    // Trims a ring left overfull by muted or unlimited fast-forward on a stream that keeps playing; must be called with audioOutputMutex held, and
-    // takes the SPU's audio lock inside, so nothing may take audioOutputMutex while holding that one
+    // Call with audioOutputMutex held; it takes the SPU audio lock inside, so never take the mutex while holding that.
     static int trimOutput(MelonInstance& instance)
     {
         if (!areAudioOutputTrimsEnabled.load(std::memory_order_relaxed))
@@ -82,8 +78,7 @@ namespace MelonDSAndroid
             audioStartGeneration++;
     }
 
-    // setupAudioOutputStream(), cleanupAudioOutputStream() and recreateAudioOutputStream() must be called with audioOutputMutex held; [reason] is for
-    // the audio diagnostics
+    // Call these with audioOutputMutex held; [reason] goes to the audio diagnostics.
     void setupAudioOutputStream(AudioLatency audioLatency, int volume, const char* reason)
     {
         oboe::PerformanceMode performanceMode;
@@ -148,8 +143,7 @@ namespace MelonDSAndroid
                 audioStream->requestStop();
                 audioStream->close();
             } else if (state == oboe::StreamState::Disconnected) {
-                // Disconnected sorts after Closed, but the stream still has to be closed to free its handle (a second close() from Oboe's error
-                // thread is a no-op)
+                // Close a Disconnected stream too, to free its handle (a second close from Oboe's thread is a no-op).
                 audioStream->close();
             }
 
@@ -164,8 +158,7 @@ namespace MelonDSAndroid
         setupAudioOutputStream(audioLatency, volume, reason);
     }
 
-    // Starts the output stream, recreating it if it got disconnected without an error callback (e.g. while paused); must be called with
-    // audioOutputMutex held
+    // Recreates the stream if it disconnected without an error callback; call with audioOutputMutex held.
     void startAudioOutputStream(AudioLatency audioLatency, int volume)
     {
         if (audioStream && audioStream->getState() == oboe::StreamState::Disconnected) {
@@ -191,7 +184,7 @@ namespace MelonDSAndroid
 
     void resetAudioOutputStream(oboe::AudioStream* erroredStream)
     {
-        // Runs on Oboe's error thread, after Oboe has already closed the errored stream, so cleanupAudioOutputStream() won't try to close it again.
+        // Runs on Oboe's error thread after Oboe closed the errored stream, so cleanupAudioOutputStream() won't close it again.
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
         // The stream was already replaced or cleaned up in the meantime
@@ -364,8 +357,7 @@ namespace MelonDSAndroid
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
-        // A previous session's streams may still be running, and replacing them without closing them first destroys a stream while its callback is
-        // still using it
+        // Close old streams first, or a stream is destroyed while its callback still uses it.
         cleanupAudioOutputStream();
         cleanupMicInputStream();
 
@@ -407,8 +399,7 @@ namespace MelonDSAndroid
                 recreateAudioOutputStream(audioSettings.audioLatency, audioSettings.volume, "settings change");
             }
 
-            // A newly created stream is stopped, so start it if audio should be playing, but never one that's already playing, since Oboe resets the
-            // performance hint session on every start request
+            // Never restart a playing stream, because Oboe resets the performance hint session on each start.
             if (audioStream && isAudioRunning && audioStream->getState() != oboe::StreamState::Started)
                 startAudioOutputStream(audioSettings.audioLatency, audioSettings.volume);
         } else if (audioStream) {
@@ -437,18 +428,16 @@ namespace MelonDSAndroid
         // Unlimited fast-forward is stored as 0, whatever the caller passed
         float speed = active && speedMultiplier > 0 ? speedMultiplier : 0;
         bool wasActive = isAudioFastForwardActive.load(std::memory_order_relaxed);
-        // It's called again with the same state (when the activity is recreated, or for every configuration update), and that must not throw
-        // away the drift control's state
+        // This runs again on activity recreation and config updates, and must keep the drift control state.
         if (active == wasActive && speed == audioFastForwardSpeed.load(std::memory_order_relaxed))
             return;
 
-        // Fast-forward ending (muted or unlimited above all) leaves the ring full, so trim before the state changes, then restart the drift control
+        // Fast-forward ending leaves the ring full, so trim before the state changes, then restart the drift control.
         trimActiveOutput();
         audioFastForwardSpeed = speed;
         isAudioFastForwardActive = active;
         audioRateGeneration++;
-        // The emulator may be in the middle of a fast-forward frame whose audio lands after the trim above, so its thread trims once more after that
-        // frame (the caller restores the frame pacing first)
+        // A fast-forward frame's audio lands after the trim above, so the emulator thread trims once more after it.
         if (wasActive && !active)
             // Release: the emulator thread that sees the flag also sees the fast-forward state stored above
             isAudioTrimAfterFramePending.store(true, std::memory_order_release);
@@ -467,8 +456,7 @@ namespace MelonDSAndroid
         if (isAudioFastForwardActive.load(std::memory_order_relaxed))
             return;
 
-        // A normal frame's audio can briefly push the ring to ~1500, so this trim only fires on a ring still overfull from fast-forward (~1700 and
-        // up)
+        // Normal frames can push the ring to ~1500, so only trim a ring still overfull from fast-forward.
         if (!areAudioOutputTrimsEnabled.load(std::memory_order_relaxed))
             return;
         if (instance.trimAudioOutput(OboeCallback::TRIM_THRESHOLD_FRAMES + POST_FRAME_TRIM_EXTRA_FRAMES, OboeCallback::TRIM_KEEP_FRAMES) > 0)
@@ -493,8 +481,7 @@ namespace MelonDSAndroid
         if (request == audioTrimBeforeFrameDone.load(std::memory_order_relaxed)) [[likely]]
             return;
 
-        // The frame's start is the ring's low point and priming has already filled the AAudio buffer, so the fill set here is where the following low
-        // points stay
+        // The frame start is the ring's low point and priming filled the AAudio buffer, so the fill stays near here.
         if (areAudioOutputTrimsEnabled.load(std::memory_order_relaxed))
         {
             int droppedFrames = instance.trimAudioOutput(OboeCallback::TRIM_BEFORE_FRAME_KEEP_FRAMES, OboeCallback::TRIM_BEFORE_FRAME_KEEP_FRAMES);
@@ -553,8 +540,7 @@ namespace MelonDSAndroid
         currentAudioSettings = { };
         cleanupAudioOutputStream();
         cleanupMicInputStream();
-        // Drop the reference to the instance that's about to be destroyed, so nothing here (a late trimActiveOutput(), say) can end up holding its
-        // last reference and destroy it on the wrong thread
+        // Drop the instance reference so a late trim cannot destroy it on the wrong thread.
         activeInstance.reset();
     }
 
@@ -565,8 +551,7 @@ namespace MelonDSAndroid
         // A resumed stream primes again, and its callback trims the ring when priming ends
         isAudioRunning = true;
 
-        // A device disconnect closes the stream and reopening it can fail in the background, so try again now or audio stays off for the rest of the
-        // session
+        // Retry now, because a failed background reopen after a disconnect would leave audio off for the session.
         if (!audioStream && currentAudioSettings.soundEnabled && currentAudioSettings.volume > 0)
             setupAudioOutputStream(currentAudioSettings.audioLatency, currentAudioSettings.volume, "reopen on start");
 

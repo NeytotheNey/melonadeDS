@@ -1,6 +1,4 @@
-// ScreensDrawingTest.kt, case for case: the windowed cases and the rest, which pin GetScreensDrawing without a window too. Rects are the DS
-// top screen's then the DS bottom screen's, as given to the renderer (swapped, the top one is the layout's bottom rect), and a 16:9 frame
-// is 342 DS pixels wide
+// ScreensDrawingTest.kt, case for case, plus cases that pin GetScreensDrawing without a window
 #include "Test.h"
 #include "camera/WideCamera.h"
 #include "layout/LayoutGeometry.h"

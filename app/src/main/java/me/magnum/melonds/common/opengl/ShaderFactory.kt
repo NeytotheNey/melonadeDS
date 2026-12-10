@@ -6,25 +6,17 @@ import android.util.Log
 object ShaderFactory {
     private const val TAG = "ShaderFactory"
 
-    /**
-     * Compiles and links [source]; with [colorCorrection] `COLOR_CORRECTION` is defined in the fragment shader, and a failed build is logged but
-     * still returned.
-     */
+    /** Compiles and links [source] with optional COLOR_CORRECTION; a failed build is logged but returned. */
     fun createShaderProgram(source: ShaderProgramSource, colorCorrection: Boolean = false): Shader {
         return buildShaderProgram(source, colorCorrection, deleteOnFailure = false)!!
     }
 
-    /**
-     * Like [createShaderProgram], but returns null (deleting what was built) if a shader doesn't compile or the program doesn't link. Each of
-     * [extraDefines] is defined in the fragment shader too, after `COLOR_CORRECTION`.
-     */
+    /** Like [createShaderProgram] but returns null and cleans up if the build fails. */
     fun createShaderProgramOrNull(source: ShaderProgramSource, colorCorrection: Boolean = false, extraDefines: List<String> = emptyList()): Shader? {
         return buildShaderProgram(source, colorCorrection, deleteOnFailure = true, extraDefines)
     }
 
-    /**
-     * Like [createShaderProgram], for the screen shader, falling back to the no-filter shader if it doesn't build (calling [onFallback] first).
-     */
+    /** Like [createShaderProgram] for the screen shader, falling back to the no-filter shader. */
     fun createScreenShaderProgram(source: ShaderProgramSource, colorCorrection: Boolean = false, onFallback: (() -> Unit)? = null): Shader {
         if (source === ShaderProgramSource.NoFilterShader) {
             return createShaderProgram(source, colorCorrection)
@@ -63,10 +55,7 @@ object ShaderFactory {
         return Shader(vertexShader, fragmentShader, shaderProgram, textureFilter)
     }
 
-    /**
-     * [source]'s fragment shader as it's compiled: `COLOR_CORRECTION` defined with [colorCorrection], then each of [extraDefines], in order.
-     * Pure, so tests can check what a variant assembles to.
-     */
+    /** The fragment shader as compiled, with COLOR_CORRECTION and [extraDefines]; pure so tests can read it. */
     internal fun fragmentShaderSource(source: ShaderProgramSource, colorCorrection: Boolean, extraDefines: List<String> = emptyList()): String {
         val names = if (colorCorrection) listOf("COLOR_CORRECTION") + extraDefines else extraDefines
         return addDefines(source.fragmentShaderSource, names)

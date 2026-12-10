@@ -23,12 +23,13 @@ A few rules are adapted from Holzmann's "The Power of Ten" (NASA/JPL), cut down 
 8. **`#ifdef` only at platform seams.** Conditional compilation is for Android vs desktop in shared code and for JIT or CPU architecture in the core, not for switching features on and off (those are settings or debug switches). Prefer a function in the platform layer over an `#ifdef` in the middle of logic. Macros expand to a complete statement or expression.
 
 9. **House style** (from the 2026-11-02 polish pass, [polish.md](polish.md)):
-    - Comments keep the first sentence that says why, and drop history, restated code and plan-doc citations; the rationale goes in the commit message.
     - Native constants are `UPPER_SNAKE` in frontend files and `kCamel` only inside `scripting/`.
     - American spelling everywhere, except stored preference keys and values. Upstream names like `SoftInputBehaviour*`, `FirmwareColour*`, `favouriteColour` and the stored value `super_colours` stay British.
     - Don't undo: the four `Anchor` ternaries (they keep the float rounding); layouts mirrored by hand between native and Kotlin and checked at startup; the layout editor's fixed colors.
 
 10. **Leave vendored code alone.** `app/src/main/cpp/lua/`, the `oboe`, `faad2` and `enet` submodules and `desktop/third_party/` aren't edited. A needed change goes in a wrapper, or in a patched copy kept beside the original as with `lua/patched/lstrlib.c`. The core (`melonDS-android-lib`) is ours to change, through its own branch and PR.
+
+11. **A comment is one line.** One sentence at most, on one line, saying why, not what. History, measurements, restated code and plan-doc or PR citations go in the commit message; a non-obvious fact a reader needs goes in [code-notes.md](code-notes.md). Doc comments follow the same rule, with no `@param` or `@return` lists; a parameter that needs explaining needs a better name. Delete commented-out code. License headers are the only exception.
 
 ## For coding agents
 
@@ -36,7 +37,7 @@ Read this file before writing code. If you break a rule on purpose, say which on
 
 ## For review agents
 
-Report a rule break only when it creates a real risk in this diff: a crash, corrupted or lost data (saves, states, settings, the library), a hang, a race between threads, or a slowdown on a per-frame path. Report that as a finding like any bug. A rule break with no such risk is a nit at most, and rules 4 and 9 are always nits. Don't report code the diff didn't change, and don't hold upstream core code to these rules unless the diff touches it. A real bug matters more than any rule here.
+Report a rule break only when it creates a real risk in this diff: a crash, corrupted or lost data (saves, states, settings, the library), a hang, a race between threads, or a slowdown on a per-frame path. Report that as a finding like any bug. A rule break with no such risk is a nit at most, and rules 4 and 9 are always nits. The exception is rule 11: report a comment longer than one line in changed lines as a finding. Don't report code the diff didn't change, and don't hold upstream core code to these rules unless the diff touches it. A real bug matters more than any rule here.
 
 ## Left out from The Power of Ten
 

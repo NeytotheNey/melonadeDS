@@ -73,10 +73,7 @@ ImFont* AddFont(std::vector<unsigned char>& data, const char* name)
     return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), (int)data.size(), 18.0f, &config);
 }
 
-// Windows' own fonts for what Roboto lacks: Japanese (Yu Gothic, or MS Gothic on an older Windows), Korean (Malgun Gothic) and Chinese
-// (Microsoft YaHei), for game titles from their banners. Merged into the font added last, and only drawn from when a glyph is needed
-// (ImGui loads glyphs as they're used); the files are mapped, not read, so only the pages used are loaded. Not shipped, so not in
-// third_party: a Windows without them shows those titles as boxes, as before
+// Windows CJK fonts are merged and mapped, not shipped; without them those titles show as boxes.
 #ifdef _WIN32
 void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pair<HANDLE, const void*>>& mapped)
 {
@@ -250,9 +247,7 @@ void App::ApplyScale(int w, int h)
         int display = SDL_GetWindowDisplayIndex(Window);
         DpiScale = (display >= 0 && SDL_GetDisplayDPI(display, &dpi, nullptr, nullptr) == 0 && dpi > 0) ? dpi / 96.f : 1.f;
     }
-    // made for 1280 x 720 and scaled with the window (a 1080p TV is 1.5x, a 4K one 3x), never below the monitor's own scale, or 3/4 of it
-    // in a short window (the detached top screen's 2x is 384 high), and small enough that the pause menu's panel (400 wide) fits a
-    // narrow window
+    // UI scale: 1280x720 base, scaled with the window, never below the monitor's scale or 3/4 in short windows.
     float s = std::min(w / 1280.f, h / 720.f);
     s = std::max(s, DpiScale * std::clamp(h / (720.f * DpiScale), 0.75f, 1.f));
     s = std::min(s, w / 440.f);
@@ -360,8 +355,7 @@ void App::TrackFocus(bool isDefault)
             GImGui->NavCursorVisible = true;
         }
     }
-    // (not a disabled item: one under a question keeps the focus it had, and would take it back from the question; nor while a focus is
-    // wanted, whose target an item drawn before it would take the place of)
+    // Skip default focus for disabled items and while a focus is wanted.
     if (!disabled && ImGui::IsItemFocused() && !s->WantFocus)
         s->FocusId = id;
 }
@@ -432,15 +426,13 @@ void App::CloseAll()
 
 void App::ReleaseMouse()
 {
-    // the backend captures the mouse while a button is down in the menus; closed, they get no more events, so a capture left over
-    // would hold the mouse
+    // Release the mouse capture when menus close, or it would hold the mouse.
     SDL_CaptureMouse(SDL_FALSE);
 }
 
 void App::ResetMouse()
 {
-    // a button the menus saw go down but not up (they closed meanwhile) is let go in the backend, whose own count would otherwise
-    // keep capturing the mouse, and in ImGui, which would otherwise see a held button or a drag when they open again
+    // Release a button seen down but not up in the backend and ImGui, or it would capture or drag.
     if (ImGui::IsAnyMouseDown())
         printf("ui: a mouse button held since the menus closed let go\n");
     for (Uint8 button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2; button++)
@@ -663,8 +655,7 @@ void App::Menu()
     // Start or Guide in the menus: back to the game, or with none the screen's own (the library's menu)
     if (Busy || KeyboardOpen())
         return;
-    // a screen that takes the button (the layout editor), with cards of its own over it: those close and it's back on top; on top, it
-    // gets the press. Never all the way back to the game past it, which would leave its changes behind unasked
+    // A screen with its own cards gets the press when back on top; never pop past it and lose its changes.
     for (size_t i = Stack.size(); i-- > 0;)
     {
         if (!Stack[i]->OwnsMenuButton())

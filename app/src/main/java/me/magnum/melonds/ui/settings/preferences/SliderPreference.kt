@@ -10,10 +10,7 @@ import androidx.preference.SeekBarPreference
 import com.google.android.material.slider.Slider
 import me.magnum.melonds.R
 
-/**
- * [SeekBarPreference] drawn with an M3 [Slider], keeping its attributes and persistence; every change goes through
- * [setValue] so the slider and the value text always show the stored value.
- */
+/** SeekBarPreference drawn with an M3 Slider; every change goes through [setValue] so both always show the stored value. */
 class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreference(context, attrs) {
 
     private var isTrackingTouch = false

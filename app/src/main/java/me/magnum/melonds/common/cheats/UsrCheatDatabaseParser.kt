@@ -61,9 +61,7 @@ class UsrCheatDatabaseParser : CheatDatabaseParser {
         // Sort entries by offset so we can read them sequentially
         val sortedEntries = gameEntries.sortedBy { it.offset }
 
-        // To reduce the time required to parse all the cheats, parsing will be done in a multithreaded context, with a producer-consumer setup. One coroutine, the producer,
-        // reads game entries from the database's "address book". These entries are pushed into a Channel to be consumed by consumers. Each consumer is responsible for parsing
-        // all cheat data of the game associated with that entry
+        // One producer coroutine reads game entries into a Channel; consumers parse each game's cheats.
         runBlocking {
             val channel = Channel<GameData>(capacity = THREAD_POOL_SIZE)
 
@@ -97,8 +95,7 @@ class UsrCheatDatabaseParser : CheatDatabaseParser {
                 channel.close()
             }
 
-            // Consumers: fixed pool of coroutines parsing games concurrently.
-            // The listener is notified immediately as each game is parsed.
+            // Consumers are a fixed pool of coroutines; the listener hears of each game as it is parsed.
             val workers = List(THREAD_POOL_SIZE) {
                 launch(Dispatchers.Default) {
                     for (gameData in channel) {
@@ -170,9 +167,7 @@ class UsrCheatDatabaseParser : CheatDatabaseParser {
         return entries
     }
 
-    /**
-     * Reads just the game name from the raw byte data without performing a full parse.
-     */
+    /** Reads just the game name without a full parse. */
     private fun peekGameName(data: ByteArray, charset: Charset): String? {
         val reader = ByteArrayReader(data)
         val gameName = reader.readPaddedString(charset)
@@ -376,8 +371,7 @@ class UsrCheatDatabaseParser : CheatDatabaseParser {
                 if (b == 0.toByte()) break
                 bytes.add(b)
             }
-            // Pad to 4-byte boundary: the total consumed is (string length + 1 for null).
-            // We need to advance to the next 4-byte aligned position.
+            // Pad to a 4-byte boundary after the null-terminated string.
             val consumed = bytes.size + 1
             val padding = if (consumed % 4 == 0) 0 else 4 - (consumed % 4)
             position += padding

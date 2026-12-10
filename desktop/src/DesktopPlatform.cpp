@@ -1,6 +1,4 @@
-// The desktop's part of the core's Platform layer, with PlatformBase.cpp (files, log, threads): what the app's PlatformAndroid.cpp does
-// with the instance the core was made for (the userdata, a MelonInstance), so saves go through its SaveManagers as on the phone, and the
-// stop and rumble go to the frontend's event messenger. Multiplayer, Wi-Fi, camera, mic and AAC are stubbed out for now
+// Desktop part of the core's Platform layer; multiplayer, Wi-Fi, camera, mic and AAC are stubs.
 #include <cstdio>
 #include <cstring>
 #include <filesystem>

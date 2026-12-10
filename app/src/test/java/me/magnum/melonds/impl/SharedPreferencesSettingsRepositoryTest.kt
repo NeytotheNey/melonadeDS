@@ -103,8 +103,7 @@ class SharedPreferencesSettingsRepositoryTest {
         assertTrue(repository(preferences).isFramePacingSmooth30FpsEnabled())
     }
 
-    // getEmulatorConfiguration() can't run on the JVM, as the JIT's default reads Build.SUPPORTED_64_BIT_ABIS, which is a null constant in android.jar's
-    // stubs. So this reads the source, like PreferenceKeysTest. The native side looks the field up by name, and a wrong name would crash at game start
+    // getEmulatorConfiguration() fails on the JVM (no SUPPORTED_64_BIT_ABIS), so this reads the source native code looks up by name
     @Test
     fun smooth30FpsIsPassedToTheEmulatorConfigurationAndNativeCode() {
         val repositorySource = File(moduleDir, "src/main/java/me/magnum/melonds/impl/SharedPreferencesSettingsRepository.kt").readText()

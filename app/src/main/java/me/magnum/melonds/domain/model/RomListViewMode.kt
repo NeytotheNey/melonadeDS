@@ -1,8 +1,6 @@
 package me.magnum.melonds.domain.model
 
-/**
- * How the ROM library is laid out on the launcher screen.
- */
+/** How the ROM library is laid out on the launcher screen. */
 enum class RomListViewMode {
     /** One row per ROM: banner icon, title and file name. */
     LIST,

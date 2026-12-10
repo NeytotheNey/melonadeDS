@@ -49,8 +49,7 @@ double AudioDriftController::update(int fill, int32_t numFrames, int32_t sampleR
     double proportional = PROPORTIONAL_GAIN * error;
     double integralStep = PROPORTIONAL_GAIN / INTEGRAL_SECONDS * error * numFrames / sampleRate;
 
-    // Anti-windup: while the adjustment is at a limit the integral only moves back towards the middle, and it holds while starving (a stall, not a
-    // rate error)
+    // Anti-windup: at a limit the integral only moves back to the middle, and it holds while starving.
     double unclamped = proportional + integral + integralStep;
     if (!isStarving && (unclamped < MAX_ADJUSTMENT || integralStep < 0) && (unclamped > -MAX_ADJUSTMENT || integralStep > 0))
         integral = std::clamp(integral + integralStep, -MAX_ADJUSTMENT, MAX_ADJUSTMENT);
@@ -79,8 +78,7 @@ void AudioBufferTuner::onCallback(oboe::AudioStream& stream, int32_t numFrames)
         return;
     framesUntilPoll = pollIntervalFrames;
 
-    // getXRunCount() and get/setBufferSizeInFrames() take Oboe's stream lock (as in Oboe's own LatencyTuner), so they only run every ~100 ms or on an
-    // xrun
+    // These calls take Oboe's stream lock, so run them only every ~100 ms or on an xrun.
     oboe::ResultWithValue<int32_t> xruns = stream.getXRunCount();
     if (!xruns)
     {
@@ -139,17 +137,14 @@ void OboeCallback::updateOutputSkew(MelonDSAndroid::MelonInstance& instance, int
 {
     // The emulator runs 60 DS frames a second, slightly more than the DS's own rate
     double baseSkew = std::clamp(60.0 / INTERNAL_FRAME_RATE, 0.995, 1.005);
-    // Read before the fast-forward state, with acquire: the state is stored before the generation is bumped, so a new generation comes with
-    // the new state
+    // Acquire read: the state is stored before the generation bump, so a new generation sees the new state.
     uint32_t rateGeneration = MelonDSAndroid::getAudioRateGeneration();
     bool isSteering = canSteer;
     if (MelonDSAndroid::isAudioFastForwarding())
     {
-        // Paced fast-forward plays its audio sped up (and pitched up), while muted fast-forward discards it and unlimited has no known rate, so both
-        // keep the plain base without steering
+        // Muted and unlimited fast-forward have no usable rate, so both keep the plain base without steering.
         float speed = MelonDSAndroid::getAudioFastForwardSpeed();
-        // Follows the requested speed even when a heavy scene can't reach it and the ring runs dry, since following the achieved speed
-        // (AudioDiagnostics::getAchievedSpeed()) bends the pitch audibly
+        // Follow the requested speed, because following the achieved speed bends the pitch audibly.
         if (speed > 0 && !MelonDSAndroid::shouldMuteAudioOutput())
             baseSkew *= speed;
         else
@@ -214,16 +209,14 @@ OboeCallback::onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t n
     }
     else if (!isPrimed && !isMuted)
     {
-        // Wait for the ring to hold enough instead of playing every scrap the emulator makes as it comes: one clean gap rather than a
-        // stuttery run of tiny ones
+        // Wait for the ring to fill, giving one clean gap instead of many tiny ones.
         bool isReady;
         if (isWaitingForTrimBeforeFrame)
             isReady = MelonDSAndroid::isAudioOutputTrimBeforeFrameDone(trimBeforeFrameRequest);
         else
             isReady = currentInstance->getAudioOutputBufferFill() >= (isRepriming ? REPRIME_FRAMES : PRIME_FRAMES);
 
-        // The emulator keeps running while AAudio starts a stream (13-130 ms), so the ring is often full by now, and a (re)started stream keeps
-        // priming until the emulator thread has trimmed it at the start of its next frame
+        // The ring is often full after AAudio start, so keep priming until the emulator thread trims it.
         if (isReady && !isRepriming && !isWaitingForTrimBeforeFrame)
         {
             trimBeforeFrameRequest = MelonDSAndroid::requestAudioOutputTrimBeforeFrame();
@@ -263,8 +256,7 @@ OboeCallback::onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t n
     {
         if (isDiagnosticsEnabled)
             AudioDiagnostics::onUnderrun(numFrames - std::max(num_in, 0), MelonDSAndroid::isAudioFastForwarding());
-        // The ring ran dry: wait until it holds half the target again, but only pad an oversized callback (larger than a few bursts), whose shortfall
-        // says nothing about the ring
+        // Wait for half the target after a dry ring, and pad only oversized callbacks.
         if (!isMuted && isPrimingMode && numFrames <= maxRepriminingCallbackFrames)
         {
             isPrimed = false;
@@ -275,8 +267,7 @@ OboeCallback::onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t n
 
     updateOutputSkew(*currentInstance, numFrames, stream->getSampleRate(), isPrimed, isDiagnosticsEnabled);
 
-    // When muted (fast-forward with the mute setting on), the SPU output read above is discarded here, so it can't play as a stale burst once
-    // fast-forward ends
+    // Discard the muted SPU output here so it cannot play as a stale burst after fast-forward ends.
     s16* samples = (s16*) audioData;
     if (num_in < 1 || isMuted)
     {

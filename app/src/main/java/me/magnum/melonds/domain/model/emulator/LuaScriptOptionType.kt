@@ -1,8 +1,6 @@
 package me.magnum.melonds.domain.model.emulator
 
-/**
- * How a script sees an option's value in `melon.options`; [nativeId] must match the kOptionType constants in LuaScriptingJNI.cpp.
- */
+/** How a script sees an option's value; [nativeId] must match kOptionType in LuaScriptingJNI.cpp. */
 enum class LuaScriptOptionType(val nativeId: Int) {
     BOOLEAN(0),
     INTEGER(1),

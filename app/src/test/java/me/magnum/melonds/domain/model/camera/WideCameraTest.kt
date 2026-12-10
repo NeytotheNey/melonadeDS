@@ -536,8 +536,7 @@ class WideCameraTest {
 
     @Test
     fun anHgssBuildingExitDoesntPumpTheZoom() {
-        // The desktop's SoulSilver exit (logs/expand-phase1-ss-exit-debug.log): 92 frames of fade, 46 of text (the wipe-in's field task
-        // with the town's banner on BG3), then the field
+        // The SoulSilver exit shows 92 frames of fade and 46 of text, with the town's banner on BG3, before the field
         val camera = fieldCamera()
         val shown = zooms(camera, GameScene.FADE, 92) + zooms(camera, GameScene.TEXT, 46) + zooms(camera, GameScene.FIELD, 120)
         assertTrue(shown.all { it == 1.25f })
@@ -714,8 +713,7 @@ class WideCameraTest {
         assertEquals(1.4f, window.zoom, 1e-4f)
     }
 
-    // The render width follows the player's zoom (WidescreenLaunch.getRenderWidth): the widest view is 512, but the core renders only as wide
-    // as the zoom needs, so frames can be narrower than that. 342 shown at 1x renders at 342; 1.25x renders 428 wide with 25 rows of margin
+    // The core renders only as wide as the zoom needs, so frames can be narrower than the widest view of 512
     private val oneXFrame = frame.copy(frameWidth = 342, maxWidth = 512)
     private val stepFrame = frame.copy(frameWidth = 428, frameMargin = 25, maxWidth = 512)
     private val widestFrame = frame.copy(frameMargin = 48, maxWidth = 512)

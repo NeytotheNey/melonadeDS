@@ -1,8 +1,7 @@
 #ifndef MELONLOG_H
 #define MELONLOG_H
 
-// MinGW's GCC checks a plain printf format against MSVCRT's printf, but its C++ headers send vsnprintf to MinGW's own C99 one, which the
-// desktop's log uses, so the log functions check against that one
+// MinGW routes vsnprintf to its C99 one, so the log functions check printf formats against that.
 #ifdef __MINGW32__
 #include <cstdio>
 #define MELONADE_PRINTF_FORMAT __MINGW_PRINTF_FORMAT
@@ -18,14 +17,10 @@
 namespace MelonLog
 {
 
-// debug.melonade.logaserror (DebugProperties::readLogAsError, debug builds): written at each game start by the JNI thread that builds the
-// MelonInstance, read by every log line on any thread
+// Written at game start by the JNI thread, read by every log line on any thread.
 extern std::atomic_bool isLogAsError;
 
-/**
- * [priority], or ERROR for a debug, info or warning line under a melonade tag while debug.melonade.logaserror is on, so the diagnostic lines get
- * through a logd that keeps only errors (the Retroid Pocket Duo's user build). Off, it costs one relaxed load.
- */
+/** Raises debug/info/warning lines to ERROR under melonade tags when logaserror is on; off costs one relaxed load. */
 inline int linePriority(int priority, const char* tag)
 {
     if (isLogAsError.load(std::memory_order_relaxed) && priority <= ANDROID_LOG_WARN && strncmp(tag, "melonade", 8) == 0) [[unlikely]]
@@ -35,7 +30,7 @@ inline int linePriority(int priority, const char* tag)
 
 }
 #else
-// The desktop's log (desktop/src/DesktopLog.cpp) with Android's priorities, so the tags and the queued macros (debug/LogQueue.h) work the same
+// The desktop's log with Android's priorities, so the tags and the queued macros work the same.
 enum
 {
     ANDROID_LOG_DEBUG = 3,
@@ -46,8 +41,7 @@ enum
 void melonadeLogPrint(int priority, const char* tag, const char* format, ...) __attribute__((format(MELONADE_PRINTF_FORMAT, 3, 4)));
 #endif
 
-// The logcat tags, one per area, with the core's messages under LOG_TAG, or LOG_TAG_CORE while the debug log also collapses repeated ones
-// (both rate limited). Anything that logs every frame or every second goes through debug/LogQueue.h instead of these macros.
+// One logcat tag per area; anything logging every frame or second goes through debug/LogQueue.h.
 #define LOG_TAG "melonade"
 #define LOG_TAG_CORE "melonade-core"
 #define LOG_TAG_CPU "melonade-cpu"

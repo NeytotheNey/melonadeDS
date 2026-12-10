@@ -2,13 +2,9 @@ package me.magnum.melonds.impl.diagnostics
 
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * One sample per presented display frame, recorded by the render thread and drained by [PerformanceLogger] through a lock-free
- * single-producer/single-consumer ring; recording never allocates or blocks.
- */
+/** One sample per presented frame, recorded on the render thread, drained through a lock-free ring; never blocks. */
 object DisplayPerformanceCapture {
-    // Per sample (order must match PerformanceLogger's drain offsets): presentation time (ns), render CPU time (ns), FLAG_* bits, emulator
-    // frames skipped before it, vsync period (ns, 0 if unknown)
+    // Per sample, in PerformanceLogger's drain order: present ns, render CPU ns, FLAG_* bits, frames skipped, vsync ns.
     const val FIELDS = 5
     const val FLAG_VALID = 1L
     const val FLAG_NEW_FRAME = 2L
@@ -33,9 +29,7 @@ object DisplayPerformanceCapture {
     // Only accessed by the producer
     private var lastFrameSequence = 0L
 
-    /**
-     * Consumer only; enabling discards pending samples.
-     */
+    /** Consumer only; enabling discards pending samples. */
     fun setEnabled(enabled: Boolean) {
         if (enabled) {
             readIndex.set(writeIndex.get())
@@ -45,9 +39,7 @@ object DisplayPerformanceCapture {
         isEnabled = enabled
     }
 
-    /**
-     * Must be called from the render thread.
-     */
+    /** Must be called from the render thread. */
     fun record(timestampNs: Long, renderDurationNs: Long, isValidFrame: Boolean, frameSequence: Long, isEmulationPaused: Boolean, isDsSleeping: Boolean, isFastForward: Boolean, refreshPeriodNs: Long) {
         if (resetFrameSequence) {
             resetFrameSequence = false
@@ -85,9 +77,7 @@ object DisplayPerformanceCapture {
         writeIndex.lazySet(write + 1)
     }
 
-    /**
-     * Consumer only; copies pending samples into [buffer] and returns how many.
-     */
+    /** Consumer only; copies pending samples into [buffer] and returns how many. */
     fun drain(buffer: LongArray): Int {
         val read = readIndex.get()
         val write = writeIndex.get()

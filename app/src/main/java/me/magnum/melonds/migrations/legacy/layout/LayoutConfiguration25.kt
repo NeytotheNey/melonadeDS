@@ -2,9 +2,7 @@ package me.magnum.melonds.migrations.legacy.layout
 
 import com.google.gson.annotations.SerializedName
 
-/**
- * LayoutConfiguration model used until app version 25.
- */
+/** LayoutConfiguration model used until app version 25. */
 data class LayoutConfiguration25(
     @SerializedName("a")
     val id: String?,

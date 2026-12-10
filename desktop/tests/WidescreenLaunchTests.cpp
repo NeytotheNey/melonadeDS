@@ -1,5 +1,4 @@
-// WidescreenLaunchCameraTest.kt, case for case. WidescreenLaunch.resolve(RomModsConfig(...), null, isWideRenderer) is
-// ResolveWidescreenLaunch with the same Mods values (no picked wide layout)
+// WidescreenLaunchCameraTest.kt, case for case, with ResolveWidescreenLaunch taking the same Mods values and no picked wide layout
 #include "Test.h"
 #include "camera/WidescreenLaunch.h"
 

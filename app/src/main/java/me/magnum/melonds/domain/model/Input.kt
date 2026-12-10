@@ -1,13 +1,6 @@
 package me.magnum.melonds.domain.model
 
-/**
- * Input representation that is assigned to the given key code. If the input does not represent a
- * system input (i.e., it represents additional functionality offered by the emulator), a key code
- * of -1 must be used.
- *
- * @param keyCode The key code that the input represents in the system or -1 if it is not assigned
- * to any system input
- */
+/** The input assigned to a key code; -1 means an emulator-only input with no system key. */
 enum class Input(val keyCode: Int) {
     A(0),
     B(1),

@@ -1,8 +1,4 @@
-// A small HTTP(S) client on WinHTTP (a system DLL), for the library's metadata and art (MetadataSync.h) and RetroAchievements'
-// requests (achievements/Achievements.h): GET, or POST with a body, synchronous, for worker threads only. It has timeouts, follows redirects when asked (never from HTTPS to HTTP, WinHTTP's default), caps the body's size, sends a
-// generic User-Agent (melonadeDS-desktop/<version>, nothing about the user), and can be cancelled from another thread for shutdown or a game
-// starting. URLs and bodies can hold a key or a password (RetroAchievements' Web API key is a query parameter, its login a POST field), so
-// nothing here logs or returns them
+// Synchronous WinHTTP client for worker threads; it never logs URLs or bodies because they can hold keys.
 #pragma once
 
 #include <atomic>
@@ -63,8 +59,7 @@ private:
     std::set<void*> Active;  // the requests in flight (HINTERNET), which Cancel closes
 };
 
-// [text] percent-encoded for a path segment or a query value: everything but A-Z a-z 0-9 - _ . ~ ("Mario Kart DS (USA)" ->
-// "Mario%20Kart%20DS%20%28USA%29")
+// Percent-encodes [text] for a path segment or query value.
 std::string UrlEncode(const std::string& text);
 // "Network error 12007", "Timed out", "HTTP 404", ... for the log (never the URL)
 std::string Describe(const Response& response);

@@ -74,9 +74,7 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Saves [apiKey] and starts a sync with it. A blank one changes nothing, since the dialog's field starts empty even when a key is saved.
-     */
+    /** Saves [apiKey] and starts a sync; a blank key changes nothing since the dialog field starts empty. */
     fun saveWebApiKey(apiKey: String) {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {
@@ -94,9 +92,7 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
         _hasWebApiKey.value = false
     }
 
-    /**
-     * Tests [apiKey], or the saved key if it's blank.
-     */
+    /** Tests [apiKey], or the saved key if it is blank. */
     fun testWebApiKey(apiKey: String) {
         val keyToTest = apiKey.trim().ifEmpty { webApiKeyStore.getApiKey() }
         if (keyToTest == null) {
@@ -129,7 +125,7 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
     }
 
     fun clearDownloadedArt() {
-        // Or the sync would just put the art back. The next scan starts it again
+        // Otherwise the sync would put the art back; the next scan starts it again.
         romMetadataSyncScheduler.cancelSync()
         viewModelScope.launch(Dispatchers.IO) {
             romMetadataRepository.clearDownloadedArt()

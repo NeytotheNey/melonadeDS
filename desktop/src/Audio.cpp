@@ -271,8 +271,7 @@ void AudioOutput::UpdateSkew(MelonDSAndroid::MelonInstance& instance, int numFra
     bool steering = canSteer;
     if (FastForward.load(std::memory_order_relaxed))
     {
-        // paced fast forward plays its audio sped up (and pitched up); muted fast forward discards it and unlimited has no known rate, so both
-        // keep the plain base without steering
+        // Paced fast forward is sped up and pitched up; muted and unlimited keep the base ratio.
         float speed = FastForwardSpeed.load(std::memory_order_relaxed);
         if (speed > 0 && !MuteFastForward.load(std::memory_order_relaxed))
             baseSkew *= speed;
@@ -329,8 +328,7 @@ void AudioOutput::Fill(Sint16* samples, int numFrames)
         }
         if (muted)
         {
-            // muted fast forward: the sound is dropped as it comes, so it can't play as a stale burst once fast forward ends, which primes
-            // again
+            // Muted fast forward drops the sound so it cannot play as a stale burst afterwards.
             DropRing(fill);
             Primed = false;
             Repriming = false;
@@ -342,8 +340,7 @@ void AudioOutput::Fill(Sint16* samples, int numFrames)
             bool play = true;
             if (!Primed)
             {
-                // the target first (half of it after the ring ran dry) with this callback's worth on top, since the target is the fill
-                // after a read, then trimmed to it, so the drift control starts on it
+                // Start the drift control from the target fill plus this callback's worth.
                 if (fill < (Repriming ? target / 2 : target) + numFrames)
                 {
                     UpdateSkew(*instance, numFrames, false, fill);

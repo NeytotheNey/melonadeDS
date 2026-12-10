@@ -32,42 +32,27 @@ class Shader(
     private val uniformFrameLayout: Int
     // Only declared by the filters that keep their samples off the parts beside a screen's middle (see ShaderProgramSource.screenColumns)
     private val uniformBottomScreenWide: Int
-    // Declared by the filters that keep their samples off the parts beside a screen's middle and by the bloom's combine pass (its vignette): the
-    // sun shadows' guard band in DS pixels (PresentFrameWrapper.topScreenGuard), which says where the native screens are
     private val uniformTopScreenGuard: Int
     // Only declared by the tilt-shift pre-passes (see ShaderProgramSource.tiltShiftPrePassShader)
     private val uniformTiltShift: Int
     // Only declared by the tilt-shift pre-passes that apply the color boost: the blur's last one and the color-only one
     private val uniformTiltShiftBoost: Int
-    // Only declared by the bloom pre-passes (see ShaderProgramSource.BloomBrightPrePassShader and the ones after it): the bloom's strength,
-    // threshold and radius, the vignette's strength and size, the blurred glow's texture, on unit 1, and the haze's strength, start, falloff
-    // and color, with the frame's depth texture on unit 2
     private val uniformBloom: Int
     private val uniformVignette: Int
     private val uniformGlowTex: Int
     private val uniformHaze: Int
     private val uniformHazeColor: Int
     private val uniformHazeDepthTex: Int
-    // Only declared by the bloom's bright pass and the shading's and sun shadows' apply passes with LIGHTS defined: the lights' threshold and
-    // strength
     private val uniformBloomLights: Int
-    // Only declared by the depth of field pre-passes (see ShaderProgramSource.depthOfFieldPrePassShader and DepthOfFieldFocusShader): its radius,
-    // range and falloff, its focus point (the focus pass), the frame's projection's depth terms (ShaderProgramSource's DEPTH_DISTANCE_FUNCTIONS),
-    // the frame's depth texture on unit 1 and the picked focus on unit 2 (the blur passes).
-    // The bloom's 3D-only bright pass declares the depth texture too, also on unit 1
     private val uniformDepthOfField: Int
     private val uniformDepthFocus: Int
     private val uniformDepthProjection: Int
     private val uniformDepthTex: Int
     private val uniformFocusTex: Int
-    // Only declared by the shading's pre-passes (see ShaderProgramSource.ShadeDownsamplePrePassShader and the ones after it): its strength,
-    // radius and range, its tint, and for its last pass the frame's depth texture on unit 1 and the blurred depth on unit 2
     private val uniformShade: Int
     private val uniformShadeColor: Int
     private val uniformShadeDepthTex: Int
     private val uniformShadeBlurTex: Int
-    // Only declared by the sun shadows' pre-passes (see ShaderProgramSource.SunMarchPrePassShader and the ones after it): their values and
-    // camera, and for the last pass the frame's depth texture on unit 1 and the shadow on unit 2
     private val uniformSun: Int
     private val uniformSunDirection: Int
     private val uniformSunSoftness: Int
@@ -78,7 +63,7 @@ class Shader(
     private val uniformSunViewport: Int
     private val uniformSunDepthTex: Int
     private val uniformSunMaskTex: Int
-    // Only declared by ShaderProgramSource.NoFilterHalvesAt1xShader, with its coordinate textures (VideoFilterPipeline.bindHalvesAt1xCoordinates)
+    // Only declared by ShaderProgramSource.NoFilterHalvesAt1xShader, with its coordinate textures.
     private val uniformHalvesAt1x: Int
     private val uniformCoordXTex: Int
     private val uniformCoordYTex: Int
@@ -137,32 +122,24 @@ class Shader(
         }
     }
 
-    /**
-     * Sets the size of the texture being drawn, in texels; call after [use].
-     */
+    /** Sets the drawn texture's size in texels; call after [use]. */
     fun setTextureSize(width: Int, height: Int) {
         if (uniformTexSize != INVALID_UNIFORM) {
             GLES30.glUniform2f(uniformTexSize, width.toFloat(), height.toFloat())
         }
     }
 
-    /**
-     * Sets the width of the frame's top screen in DS pixels (PresentFrameWrapper.topScreenWidth); call after [use].
-     */
+    /** Sets the top screen's width in DS pixels; call after [use]. */
     fun setTopScreenWidth(width: Int) {
         if (uniformTopScreenWidth != INVALID_UNIFORM) {
             GLES30.glUniform1f(uniformTopScreenWidth, width.toFloat())
         }
     }
 
-    /**
-     * Sets the height of the frame's top screen's half in DS pixels (PresentFrameWrapper.topScreenHeight: SCREEN_HEIGHT plus the WideMelon
-     * camera's margin on both sides); call after [use].
-     */
+    /** Sets the top screen half's height in DS pixels, including the WideMelon margin; call after [use]. */
     fun setTopScreenHeight(height: Int) {
         if (uniformFrameLayout != INVALID_UNIFORM) {
-            // As v coordinates: the top screen's half's end, the bottom screen's start and the middle of the gap between, then the frame's rows.
-            // Worked out here in float like the constants they replace (192 / 386, 194 / 386, 0.5 and 386 without the camera's margin)
+            // V coordinates of the top half's end, the bottom screen's start and the gap's middle, then the rows.
             val frameRows = (height + SCREEN_GAP + SCREEN_HEIGHT).toFloat()
             GLES30.glUniform4f(
                 uniformFrameLayout,
@@ -174,28 +151,21 @@ class Shader(
         }
     }
 
-    /**
-     * Sets the sun shadows' guard band in DS pixels (PresentFrameWrapper.topScreenGuard): left, right, top and bottom, so the native screens'
-     * columns are found where they are and the vignette goes over the top screen as it's shown, without it; call after [use].
-     */
+    /** Sets the sun shadows' guard band (left, right, top, bottom) in DS pixels; call after [use]. */
     fun setTopScreenGuard(guard: FrameGuard) {
         if (uniformTopScreenGuard != INVALID_UNIFORM) {
             GLES30.glUniform4f(uniformTopScreenGuard, guard.left.toFloat(), guard.right.toFloat(), guard.top.toFloat(), guard.bottom.toFloat())
         }
     }
 
-    /**
-     * Sets whether the bottom screen (when swapped) rather than the top one is drawn wide; call after [use].
-     */
+    /** Sets whether the swapped bottom screen is the wide one; call after [use]. */
     fun setBottomScreenWide(isBottomScreenWide: Boolean) {
         if (uniformBottomScreenWide != INVALID_UNIFORM) {
             GLES30.glUniform1f(uniformBottomScreenWide, if (isBottomScreenWide) 1f else 0f)
         }
     }
 
-    /**
-     * Sets the sharp band's edges, the blur's radius on each side of it and the color boost; call after [use].
-     */
+    /** Sets the sharp band's edges, the blur radius and the color boost; call after [use]. */
     fun setTiltShift(tiltShift: TiltShift) {
         if (uniformTiltShift != INVALID_UNIFORM) {
             GLES30.glUniform4f(uniformTiltShift, tiltShift.bandTop, tiltShift.bandBottom, tiltShift.topRadius, tiltShift.bottomRadius)
@@ -205,11 +175,7 @@ class Shader(
         }
     }
 
-    /**
-     * Sets the bloom's strength, threshold and radius, the vignette's strength and size, the haze's strength, start, falloff and color, the
-     * lights' threshold and strength, that the glow is on unit 1, and that the depth texture is on unit 1 for the 3D-only and lights bright
-     * passes and on unit 2 for the haze; call after [use].
-     */
+    /** Sets the bloom, vignette, haze and lights values and their texture units; call after [use]. */
     fun setBloom(bloom: Bloom) {
         if (uniformBloom != INVALID_UNIFORM) {
             GLES30.glUniform3f(uniformBloom, bloom.strength, bloom.threshold, bloom.radius)
@@ -240,12 +206,7 @@ class Shader(
         }
     }
 
-    /**
-     * Sets the depth of field's radius at its strength, range and falloff, the frame's fixed [focusDepth] (negative for none) and its focus
-     * point as [focusU] and [focusV] of the depth texture (read when there's no focus depth), whether this frame ages a held focus
-     * ([focusAgeStep], 0 or 1), the frame's projection's [depthProjection] terms (P10, P11, P14 and P15), and that the depth texture is on
-     * unit 1 and the picked focus on unit 2; call after [use].
-     */
+    /** Sets the depth of field values, focus and depth projection terms; call after [use]. */
     fun setDepthOfField(depthOfField: DepthOfField, focusDepth: Float, focusU: Float, focusV: Float, focusAgeStep: Float, depthProjection: FloatArray) {
         if (uniformDepthOfField != INVALID_UNIFORM) {
             GLES30.glUniform3f(uniformDepthOfField, depthOfField.appliedRadius, depthOfField.range, depthOfField.falloff)
@@ -264,10 +225,7 @@ class Shader(
         }
     }
 
-    /**
-     * Sets the shading's strength, radius, range and tint, and that the frame's depth texture is on unit 1 and the blurred depth on unit 2;
-     * call after [use].
-     */
+    /** Sets the shading values and its texture units; call after [use]. */
     fun setShade(shade: Shade) {
         if (uniformShade != INVALID_UNIFORM) {
             GLES30.glUniform3f(uniformShade, shade.strength, shade.radius, shade.range)
@@ -286,11 +244,7 @@ class Shader(
         }
     }
 
-    /**
-     * Sets the sun shadows' values and the depth camera they're marched with: [projection] and [inverse] (its inverse), 16 floats each
-     * column-major, and [viewport] (left, top, width, height in DS pixels of the depth texture's top half); and that the frame's depth texture
-     * is on unit 1 and the shadow on unit 2. The direction is normalized here. Call after [use].
-     */
+    /** Sets the sun shadow values and the depth camera they march with; call after [use]. */
     fun setSun(sun: Sun, projection: FloatArray, inverse: FloatArray, viewport: FloatArray) {
         if (uniformSun != INVALID_UNIFORM) {
             GLES30.glUniform4f(uniformSun, sun.strength, sun.length, sun.steps.toFloat(), sun.bias)
@@ -327,11 +281,7 @@ class Shader(
         }
     }
 
-    /**
-     * Sets which screens the frame has at 1x, its internal scale and the scale those screens were drawn at (PresentFrameWrapper.halvesAt1x,
-     * scaleAt1x and halfScaleAt1x), and that the coordinate textures are on units 1 and 2 (VideoFilterPipeline.bindHalvesAt1xCoordinates); call
-     * after [use].
-     */
+    /** Sets which screens the frame has at 1x and their scales; call after [use]. */
     fun setHalvesAt1x(halvesAt1x: Int, scale: Int, halfScale: Int) {
         if (uniformHalvesAt1x != INVALID_UNIFORM) {
             GLES30.glUniform3i(uniformHalvesAt1x, halvesAt1x, scale, halfScale)

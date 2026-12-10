@@ -1,8 +1,4 @@
-// RetroAchievements over the running game, in the main window: the popups (an unlock, the game loaded, a leaderboard sent, the connection
-// lost and back, ...; top center, queued, one at a time) and the indicators (the challenges, the progress and the leaderboard trackers; top
-// left, while rc_client shows them). Drawn into the main viewport's background list, under any screen and its dimming, so they never take
-// the input; never part of the game's frame (--screenshot), only of the window (--window-shot). The containers are kept and their text
-// reused, so the frames between events allocate nothing. UI thread only
+// RA popups (top center, queued) and indicators (top left) in the background draw list; never in --screenshot.
 #pragma once
 
 #include <chrono>
@@ -19,8 +15,7 @@ namespace Ui
 
 class App;
 
-// [url]'s image (a badge, or the game's icon with [gameId]) in [min, min + side], rounded by [rounding], at [alpha]; the trophy on a
-// surface-variant square until it's downloaded and read (BadgeCache, App::ArtTexture)
+// Draws [url]'s image in a rounded square, or a trophy until it is downloaded.
 void DrawBadge(App& app, ImDrawList* draw, ImVec2 min, float side, float rounding, const std::string& url, uint32_t gameId = 0,
     float alpha = 1);
 

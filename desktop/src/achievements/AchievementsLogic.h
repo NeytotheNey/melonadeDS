@@ -1,5 +1,4 @@
-// The parts of the RetroAchievements client (Achievements.h) with no threads, network or emulator in them, so the tests can run them: the
-// console's memory as rc_client reads it, the ping's rich presence shim, and the copies of rc_client's events handed to the UI thread
+// The thread-free, network-free parts of the RA client, so tests can run them.
 #pragma once
 
 #include <cstdint>
@@ -10,8 +9,7 @@
 namespace Frontend
 {
 
-// The memory rc_client can read, as consoleinfo.c maps the DS: 0x00xxxxxx main RAM (4 MB on a DS, 16 MB on a DSi, wrapped by its mask),
-// 0x01xxxxxx the ARM9's data TCM (wrapped by its size), nothing else
+// The memory map is in docs/code-notes.md.
 struct NdsMemoryView
 {
     const uint8_t* MainRam = nullptr;
@@ -20,23 +18,18 @@ struct NdsMemoryView
     uint32_t DtcmMask = 0;
 };
 
-// rc_client's read: [numBytes] bytes from [address] into [buffer], each byte's address wrapped by its region's mask (so a read never
-// leaves the region, as RetroAchievementsManager::PeekMemory does), in the console's order (little-endian). The bytes read, or 0 for an
-// address outside both regions or a view without them
+// Reads [numBytes] from [address], wrapped by region mask, little-endian; 0 if outside both regions.
 uint32_t ReadNdsMemory(const NdsMemoryView& view, uint32_t address, uint8_t* buffer, uint32_t numBytes);
 
-// [body] (a dorequest.php POST's form fields) without its rich presence (the m= field) when it's a ping (r=ping); any other request as it is.
-// rc_client has no switch for the rich presence, so a softcore session with it off sends its pings through this
+// Strips the rich presence (m=) from a ping body; rc_client has no switch for it.
 std::string StripPingRichPresence(const std::string& body);
 // the r= field of [body] ("login2", "ping", ...), for the log: never the rest, which has the token or the password
 std::string RequestApi(const std::string& body);
 
-// A task made for the session numbered [madeFor] (a mid-game login's load, posted to the emulator thread) still applies when it runs: a
-// session is [active] and it's that one ([current]; each BeginSession counts the number up)
+// Whether a task made for session [madeFor] still applies: the session is [active] and current.
 bool IsSameSession(bool active, uint32_t current, uint32_t madeFor);
 
-// What the UI thread hears about, copied out of rc_client's events (so no pointer of rc_client's crosses threads) or made by Achievements
-// itself. The fields that don't apply to a type stay empty or 0
+// What the UI thread hears about, copied out of rc_client's events; unused fields stay empty or 0.
 struct AchievementEvent
 {
     enum class Type
@@ -86,8 +79,7 @@ struct AchievementEvent
     int Result = 0;
 };
 
-// The file a badge or icon at [url] is cached as (BadgeCache.h): the URL's last path segment without its query, characters other than
-// A-Z a-z 0-9 - _ . made _, at most 100 bytes, and only with an image's extension (png, jpg, jpeg, gif, webp); empty for anything else
+// Cache file name for a badge URL: last path segment, unsafe characters to _, max 100 bytes, image extension.
 std::string BadgeFileName(const std::string& url);
 // an achievement's title as the popups show it: without a trailing "[m]" (the missable tag some sets put there) and the spaces before it
 std::string TitleWithoutTag(const std::string& title);

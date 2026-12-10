@@ -1,16 +1,4 @@
-// The library's metadata and art sync (phase 2 step C), a port of the app's RomMetadataSyncWorker, RomMetadataSyncPlanner and
-// RomMetadataSyncGate, plus the libretro thumbnails as the fallback that needs no account. One worker thread runs a sync when asked (after
-// each library scan, a new key, Refresh metadata, --sync-now) and never while a game runs: a game starting stops it (requests in flight are
-// cancelled) and the game ending asks for it again, as the app's EmulatorViewModel does. A sync:
-//   1. computes each ROM's CRC32, MD5 and SHA1 once (one pass over the decompressed ROM) into library.db's roms
-//   2. replaces RetroAchievements' hash library (connect API hashlibrary, DS 18 and DSi 78) when it's over a day old; it needs no key
-//   3. with a Web API key: API_GetGame once per distinct game with no usable row (fetch_status 0 ok, 1 not found, 2 failed), in batches of
-//      20 with the art after each batch (box art, else title, else icon, plus the title screen for the mosaic's wide tiles), two downloads
-//      at a time in random order, with the app's back-off and failure rules (see MetadataSync.cpp)
-//   4. with the libretro thumbnails on: the No-Intro DS DAT from libretro-database (downloaded the first time), each ROM's name by its
-//      CRC32 or else its serial and region, and the box art and title screen of the games RetroAchievements has no art for
-// Art goes in <profile>\media\ra\<game id>\<kind>.png and <profile>\media\libretro\<name>\<kind>.png and stays until it's cleared. What the
-// sync knows goes to the library as a MetadataIndex (Metadata.h), at most once a second while it runs. --no-sync makes no requests at all
+// Metadata and art sync worker; it never runs while a game runs; steps are in MetadataSync.cpp.
 #pragma once
 
 #include <atomic>
@@ -61,7 +49,7 @@ public:
     // the worker stopped (requests in flight cancelled) and joined
     void Close();
 
-    // The Web API key in use ("" for none). A new one starts the sync over (the app's REPLACE); none stops it
+    // The Web API key in use ("" for none); a new one starts the sync over (the app's REPLACE) and none stops it
     void SetApiKey(const std::string& key);
     bool HasApiKey() const;
     // the libretro thumbnails on or off: off, their art isn't shown or downloaded
@@ -71,16 +59,13 @@ public:
     void Request();
     // a sync from the start: one running now stops and starts over (a new key, Refresh metadata: the app's REPLACE)
     void Restart();
-    // A game started: a running sync stops and none starts until every game has ended, which then asks for one (counted, as the app's
-    // gate, so a game started before the last one's end can't let it in)
+    // A game start stops the sync; it restarts when every game has ended (counted).
     void GameStarted();
     void GameEnded();
 
-    // Refresh metadata: RetroAchievements rows fetched over two weeks ago (and any whose image failed) fetched again, libretro images found
-    // missing over two weeks ago asked for again, the DAT downloaded again when it's that old; then a sync from the start
+    // Refresh metadata: refetches rows and art older than two weeks, then syncs from the start.
     void RefreshMetadata();
-    // Clear downloaded art: the sync stopped and every file in the media folder deleted (on the worker); the art goes from the menus at once.
-    // The next sync downloads it again, with no API calls
+    // Clear downloaded art: stops the sync and deletes the media folder; the next sync redownloads it.
     void ClearArt();
     // runs on the worker right after a clear removed the media folder (RetroAchievements' badges are in it too); set before Open()
     std::function<void()> OnArtCleared;
@@ -102,8 +87,7 @@ public:
         KeyTest Test = KeyTest::Idle;
     };
     Status GetStatus() const;
-    // a sync is running or will start as soon as it can, or the art is being cleared (what --ui-script's wait-sync waits for); false while
-    // a game holds it off
+    // True while a sync runs, is queued, or art is being cleared; false while a game holds it off.
     bool Busy() const;
     // the requests made this run, by kind ("hashlibrary", "API_GetGame", "image", "libretro", "dat"), for the log and the checks
     std::string RequestCounts() const;
@@ -142,8 +126,7 @@ private:
     // the RetroAchievements part stopped (the key removed) or the libretro part (turned off), the rest of the run going on
     bool RaAborted() const { return Aborted() || RaStop.load(); }
     bool LibretroAborted() const { return Aborted() || LibretroStop.load(); }
-    // the folder a libretro name's art goes in under media\libretro: the thumbnail's file name made safe for Windows (no "." or "..",
-    // no reserved device name, no trailing dot or space, a hash of the name added when that changed it); empty when there's none
+    // Folder name for a libretro name's art, made safe for Windows; empty if none.
     static std::string LibretroFolderName(const std::string& name);
     // a stamp for a file saved now, which changes with each save, so the menus know to read it again
     uint64_t NewStamp() { return ++StampCounter; }

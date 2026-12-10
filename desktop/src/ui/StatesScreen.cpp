@@ -1,5 +1,4 @@
-// The savestate slots, with a Save tab and a Load tab (L / R switch): the app's nine slots, each with its screenshot, the time it was saved,
-// or that it's empty. Saving or loading closes the menus and goes back to the game, as the app does
+// Savestate slots with Save and Load tabs; saving or loading returns to the game.
 #include <algorithm>
 #include <cmath>
 

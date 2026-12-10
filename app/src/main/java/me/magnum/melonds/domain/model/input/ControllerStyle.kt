@@ -11,17 +11,13 @@ enum class ControllerStyle {
     PIXEL_8,
     PIXEL_16;
 
-    /**
-     * The lower-case name, which installs already have saved, so entries can't be renamed
-     */
+    /** The lower-case name, which installs have saved, so entries can't be renamed. */
     fun toPreferenceValue(): String = name.lowercase()
 
     companion object {
         val DEFAULT = CLASSIC
 
-        /**
-         * A missing or unknown value gives [DEFAULT]
-         */
+        /** A missing or unknown value gives [DEFAULT]. */
         fun fromPreferenceValue(value: String?): ControllerStyle {
             return entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: DEFAULT
         }

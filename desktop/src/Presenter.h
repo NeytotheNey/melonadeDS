@@ -1,7 +1,4 @@
-// Draws the screens of a frame from the shared native code's FrameQueue (the frame texture MelonInstance rendered or uploaded into, in the
-// layout the app's DSRenderer reads) into the current framebuffer, and reads frames back for screenshots. It draws into whatever window
-// is current, so one presenter (one GL context) can draw several windows, each with its own screens and rects. Each window is a surface with
-// its own ScreenRenderer (the app's DSRenderer, one per surface), all with the same video filter
+// Draws a frame's screens from FrameQueue into the current framebuffer and reads frames back.
 #pragma once
 
 #include <optional>
@@ -15,12 +12,10 @@
 namespace Frontend
 {
 
-// The desktop's own arrangements of the screens (its built-in layouts, and a detached window's one screen): both (vertical or horizontal)
-// or one of them
+// The desktop's own screen arrangements: both (vertical or horizontal) or one screen.
 enum class Layout { Vertical, Horizontal, TopOnly, BottomOnly, Count };
 
-// how the screens fill the window: as big as they fit at their aspect (black bars on two sides), the biggest whole multiple of their size
-// that fits (bars all around, sharp pixels; the aspect fit when not even 1x fits), or the whole window whatever the aspect
+// Fit modes: aspect fit, whole-multiple fit (aspect fit if 1x does not fit), or stretch.
 enum class Fit { Aspect, Integer, Stretch, Count };
 
 
@@ -33,8 +28,7 @@ public:
     bool Init();
     void Free();
 
-    // the video filter, deband, DS screen colors and screen shadow every window draws with, from the next Draw on; each surface has it at
-    // once, so what CanDrawHalvesAt1x answers before that Draw (the first frame of a game, a change) is already the new filter's
+    // Filter settings every window draws with, from the next Draw on.
     void SetRendererConfig(const RendererConfig& config)
     {
         Config = config;
@@ -53,9 +47,7 @@ public:
     // the Lua sun shadows over the top screen (none by default; --sun for tests), drawn on frames that have depth and a depth camera
     void SetSun(const std::optional<Sun>& sun) { CurrentSun = sun; }
 
-    // where the desktop's [layout] puts the screens of [frame] in a drawable windowW x windowH with [fit], centered. [swap] trades the
-    // screens' places: the bottom screen first (above or left), or the other screen for TopOnly and BottomOnly. Only the frame's top screen
-    // size is read
+    // Screen rects for [layout] in a windowW x windowH drawable; [swap] trades the screens' places.
     static ScreenRects Place(const FrameView& frame, int windowW, int windowH, Layout layout, Fit fit = Fit::Aspect, bool swap = false);
 
     // the backgrounds the surfaces read their layouts' from
@@ -65,22 +57,16 @@ public:
             surface.SetBackgroundStore(backgrounds);
     }
 
-    // clears the current window's drawable (windowW x windowH) to black and draws [frame] into it, the background and the screens where
-    // [screens] puts them, through [surface]'s ScreenRenderer (0: the main window, 1: the second one); the GL state it needs is set first,
-    // since the core leaves its own behind
-    // [waitForBackground]: a background still being decoded is waited for (a window shot), instead of showing once it's ready
+    // Clears the window to black and draws [frame] through [surface]'s ScreenRenderer.
     ScreenRects Draw(const FrameView& frame, int windowW, int windowH, const SurfaceScreens& screens, const SurfaceBackground& background,
         int surface = 0, bool waitForBackground = false);
 
-    // over the first [surfaces] windows, as the app's FrameRenderCoordinator asks its surfaces after presenting: whether a screen at 1x can be
-    // drawn as it is (GPU::Comp1x), how big the screens are shown (GPU::OutputCap's need) and whether the output is debanded
+    // Asks the first [surfaces] windows whether 1x draws as is, how big screens show and whether debanded.
     bool CanDrawHalvesAt1x(int surfaces) const;
     int OutputScaleNeed(int surfaces) const;
     bool DebandsOutput() const { return Config.Deband; }
 
-    // a frame's texture as RGBA rows, top row first, at the renderer's internal size. a half the compositor drew at 1x (GPU::Comp1x) is
-    // upscaled into its rows, as the 1x shader shows it. [withDrawings]: the frame's Lua drawings blended over its native screens, as the
-    // app's ScreenshotRenderer does with "Show script drawings in save state pictures" on
+    // Reads a frame back as top-first RGBA at the internal size; [withDrawings] blends Lua drawings.
     bool ReadFrame(const FrameView& frame, std::vector<melonDS::u8>& pixels, int& width, int& height, bool withDrawings = false);
 
     // the touch cursor at x,y (the current window's drawable pixels, y down), [radius] pixels, filled while [pressed]

@@ -1,5 +1,4 @@
-// melonadeDS for PC: runs a ROM with the same core and OpenGL/Compute renderers as the Android app, in an SDL2 window with a GLES 3.2
-// context, with the menus (ui/) drawn over it. Started without a ROM it opens the game library. See desktop/README.md
+// melonadeDS for PC: runs a ROM with the Android app's core in an SDL2 window; see desktop/README.md.
 #include <SDL.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -114,8 +113,7 @@ constexpr ULONG kIgnoreTimerResolution = 0x4;
 
 enum class RendererType { Software, OpenGL, Compute };
 
-// The console's memory as RetroAchievements reads it (Achievements::DoFrame): main RAM wrapped by its mask (4 MB on a DS, 16 MB on a DSi)
-// and the ARM9's data TCM by its size, as RetroAchievementsManager::PeekMemory reads them
+// Console memory as RetroAchievements reads it: main RAM by mask and the ARM9 data TCM.
 Frontend::NdsMemoryView AchievementsMemory(NDS& nds)
 {
     return {nds.MainRAM, nds.MainRAMMask, nds.ARM9.DTCM, DTCMPhysicalSize - 1};
@@ -153,12 +151,10 @@ struct Options
     std::string CacheDir;      // the Compute program cache, next to the exe by default
     RendererType Renderer = RendererType::Compute;
     int Scale = 4;
-    // the width and margin the booted game renders at (WidescreenLaunch, from --wide and the flags below or the game's own settings), set
-    // at each boot
+    // Width and margin the booted game renders at, set at each boot.
     int WideWidth = 256;
     int WideMargin = 0;        // WideMelon camera stage 2: 3D rows above and below the top screen
-    // the command line's widescreen for the run, over the game's settings: --wide (none: the game's), --wide-margin (with no camera),
-    // --wide-camera, --wide-camera-max, --wide-camera-zoom
+    // The command line's widescreen options for the run, over the game's settings.
     std::optional<int> WideWidthArg;
     int WideMarginArg = 0;
     std::optional<bool> WideCameraArg;
@@ -166,16 +162,14 @@ struct Options
     std::optional<float> WideCameraZoomArg;
     int WideShiftX = 0;        // --wide-shift: the OpenGL view shift (MelonInstance::setDebugViewShift)
     int WideShiftY = 0;
-    // both off: in this core the x86-64 JIT runs slower than the interpreter, with or without
-    // fast memory (see README), where the app runs the ARM64 one with fast memory
+    // JIT and fast memory are off: the x86-64 JIT is slower than the interpreter here (see README).
     bool Jit = false;
     bool FastMem = false;
     int LdmDirect = -1;        // debug.melonade.ldmdirect (ARMJIT::SetDirectBlockTransfers), -1 keeps the core's default
     bool BetterPolygons = false;
     bool HighResCoordinates = true;
     bool ColorDither = false;
-    // the renderer settings the app has (video_hires_capture, video_filter_2d, ...), from the settings (ApplySettings); the emulator
-    // thread's once a game runs, which a change in the menus sets there
+    // Renderer settings from ApplySettings; the emulator thread's copy is set when a game runs.
     struct RenderToggles
     {
         bool HiresCapture = false;
@@ -203,8 +197,7 @@ struct Options
     bool FixedTime = false;    // the RTC starts at FixedDateTime instead of now
     // --fixed-time's start: year, month, day, hour, minute, second
     std::array<int, 6> FixedDateTime = {2026, 1, 1, 12, 0, 0};
-    // frame pacing (frame_pacing_vsync, frame_pacing_buffer): the main window waits for vsync and the game's frames are paced to it, never in a
-    // hidden or unthrottled run (FramePacingOn)
+    // Frame pacing: the main window waits for vsync; never in a hidden or unthrottled run.
     bool VSync = true;
     bool FrameBuffer = true;
     bool Unthrottled = false;
@@ -213,8 +206,7 @@ struct Options
     bool AudioLog = false;     // --audio-log: the ring's fill and the ratio once a second
     std::string AudioTrace;    // --audio-trace: every callback and frame's ring fill, as a CSV
     std::string VirtualPad;    // --virtual-pad: an SDL virtual controller for tests
-    // the screens' look (video_filtering, video_deband, video_ds_screen_colors, video_screen_shadow), from the settings (ApplySettings); the
-    // emulator thread's once a game runs (deband also dithers on Compute), the presenter keeps its own copy
+    // Screen look settings from ApplySettings; the presenter keeps its own copy.
     Frontend::RendererConfig Render;
     // --tilt-shift: the Lua tilt-shift's passes over the top screen, for tests until the scripts drive it (phase 4)
     std::optional<Frontend::TiltShift> TiltShift;
@@ -226,12 +218,10 @@ struct Options
     std::optional<Frontend::Shade> Shade;
     // --sun: the Lua sun shadows' passes the same way, with the frames' depth asked of the core too
     std::optional<Frontend::Sun> Sun;
-    // --sun-guard: --sun's guard band, as melon.screen.sun's guard asks for it (MelonInstance::setFrontendSunGuard); 0 for none.
-    // --sun-guard-sides all: any sun's band on all four sides, not only the ones its march can leave the screen through
+    // --sun-guard sets the sun's guard band; --sun-guard-sides all applies it to all four sides.
     int SunGuard = 0;
     bool SunGuardOnAllSides = false;
-    // --lua-script (repeatable): Lua scripts the command line's game runs instead of its own for the run, and --lua-option's KEY=VALUE
-    // values for every one of them whose header declares the key (run-only, never stored)
+    // Repeatable --lua-script and --lua-option values, for this run only.
     std::vector<std::string> LuaScriptPaths;
     std::map<std::string, std::string> LuaOptions;
     // --output-cap: the windows' output scale need goes to the core (GPU::OutputCap) after each present, as the app's surfaces send theirs
@@ -240,7 +230,7 @@ struct Options
     bool GpuSync = false;      // glFinish after each frame, so the work time includes the GPU's
     bool GameState = false;    // print the app's game state scene (app/src/main/cpp/gamestate) when it changes
     bool WideBattles = true;   // the app's WideMelon Gen 4 battles (GameState::applyWideBattle), with --wide on gl/compute
-    bool WideField = true;     // the app's field edge carry on the Pokemon overworld (GameState::updateWideField), with --wide on gl/compute
+    bool WideField = true;     // the field edge carry on the Pokemon overworld (GameState::updateWideField), with --wide on gl/compute
     int WindowScale = 2;
     u32 Frames = 0;            // 0 runs until the window is closed
     std::vector<std::string> Sets;
@@ -255,8 +245,7 @@ struct Options
     std::vector<Touch> Touches;
 
     std::string ProfileDir;    // --profile; see Frontend::ResolveProfileDir
-    // the settings the command line gives (--renderer, --scale, --setting, ...), for this run only and never written. The fields above
-    // that have a setting (Renderer, Scale, Render, Audio, VSync) are filled from the settings once they're read (ApplySettings)
+    // Command-line settings for this run only, never written; ApplySettings fills the rest.
     std::vector<std::pair<std::string, picojson::value>> SettingOverrides;
     std::optional<Frontend::WindowPlace> Window, Window2; // --window, --window2
     bool SaveHiddenPlaces = false;
@@ -277,8 +266,7 @@ struct Options
     bool NoSync = false, SyncNow = false;
     std::string MetadataBaseUrl, ThumbnailsBaseUrl, DatUrl, RaWebApiKey;
     int SyncBackoffMs = 0;     // --sync-backoff S: the first wait after a sync stopped early (tests; 15 minutes otherwise)
-    // RetroAchievements (achievements/Achievements.h), all for the run only: --no-ra, --ra-hardcore over ra_hardcore_enabled, --ra-host (a
-    // test server), and --ra-user with --ra-token to log in with (never saved)
+    // RetroAchievements options for this run only: --no-ra, --ra-hardcore, --ra-host, --ra-user and --ra-token.
     bool NoRa = false;
     std::optional<bool> RaHardcore;
     std::string RaHost, RaUser, RaToken;
@@ -551,10 +539,7 @@ bool NormalizeDirection(std::array<float, 3>& vector)
     return true;
 }
 
-// --sun's [count] fields read into [sun] (and [color]), held to what a script could ask for (melon.screen.sun); false if it isn't a whole
-// group of them or a vector has no direction
-// --hide-textures, --light-textures, --ui-textures and --focus-textures: comma-separated hex hashes (0x optional), each 1 to FFFFFFFF, at
-// most [maxHashes]
+// Reads the comma-separated hex hashes of the --*-textures options, at most [maxHashes].
 bool ParseTextureHashes(const std::string& spec, u32 maxHashes, std::vector<u32>& hashes)
 {
     hashes.clear();
@@ -606,6 +591,7 @@ bool ParseDateTime(const char* spec, std::array<int, 6>& out)
     return true;
 }
 
+// Reads a --sun group of [count] fields into [sun] and [color]; false if the group is malformed.
 bool ParseSun(int count, unsigned int color, Frontend::Sun& sun)
 {
     if (count != 1 && count != 4 && count != 5 && count != 6 && count != 9 && count != 12 && count != 13)
@@ -779,8 +765,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--fixed-time")
         {
             opts.FixedTime = true;
-            // the date is optional, so a next argument that doesn't start like one (YYYY-, not the ROM or another option)
-            // is left alone
+            // The date is optional; leave the next argument if it does not start like YYYY-.
             const char* date = i + 1 < argc ? argv[i + 1] : "";
             bool looksLikeDate = strlen(date) > 4 && date[4] == '-'
                 && std::all_of(date, date + 4, [](char c) { return isdigit((unsigned char) c) != 0; });
@@ -1137,8 +1122,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
     return true;
 }
 
-// the app's "Show script drawings in save state pictures" (video_lua_drawings_in_state_pictures, off by default), which also has them in
-// --screenshot and the F12 screenshots here
+// The app's "Show script drawings in save state pictures" (off by default); also applies to screenshots.
 bool LuaDrawingsInStatePictures(const Frontend::Settings& settings)
 {
     return settings.GetBool("video_lua_drawings_in_state_pictures", false);
@@ -1159,8 +1143,7 @@ Options::RenderToggles ReadToggles(const Options& opts, const Frontend::Settings
     return t;
 }
 
-// the screens' look from the settings, with the app's keys and defaults. The app took its DS screen colors switch out and reads it as off
-// whatever is stored; here it's a setting of its own still
+// Screen look from settings with the app's keys; the DS screen colors switch is still a setting here.
 Frontend::RendererConfig ReadRendererConfig(const Frontend::Settings& settings)
 {
     Frontend::RendererConfig config;
@@ -1179,8 +1162,7 @@ float FastForwardSpeed(const Frontend::Settings& settings)
     return speed > 0 ? std::clamp(speed, 1.f, 16.f) : 0.f;
 }
 
-// the options that are settings, from the settings (with the command line's overrides in them). The desktop's defaults stay the test
-// frontend's (Compute at 4x, no hi-res capture, no JIT), not the app's
+// Settings-backed options; desktop defaults stay the test frontend's, not the app's.
 void ApplySettings(Options& opts, const Frontend::Settings& settings)
 {
     std::string renderer = settings.GetString("video_renderer", "compute");
@@ -1202,8 +1184,7 @@ void ApplySettings(Options& opts, const Frontend::Settings& settings)
     opts.FastForwardSpeed = FastForwardSpeed(settings);
 }
 
-// frame_pacing_vsync as the run has it: a hidden run's window shows nothing to pace to and an unthrottled one is a benchmark, so both swap
-// with interval 0 and leave the frames unpaced, as before
+// Hidden and unthrottled runs use swap interval 0 and no pacing.
 bool FramePacingOn(const Options& opts)
 {
     return opts.VSync && !opts.Hidden && !opts.Unthrottled;
@@ -1251,8 +1232,7 @@ RendererType DesktopRenderer(MelonDSAndroid::Renderer renderer)
     }
 }
 
-// the command line as the shared code's settings (EmulatorConfiguration, which MelonInstance::updateRenderer applies), for the renderer and
-// scale the run has now. what has no setting in the app goes through the switches (Switches) instead
+// Builds EmulatorConfiguration from the command line; options without a setting go through Switches.
 std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const Options& opts, RendererType renderer, int scale)
 {
     using namespace MelonDSAndroid;
@@ -1343,9 +1323,7 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     return config;
 }
 
-// what the app's debug builds read from the debug.melonade.* switches (DebugProperties::apply), from the command line: the core's switches
-// are applied to [nds] (as DebugProperties::apply does, after the instance reset the console and before the game starts), and the ones
-// over the settings come back for MelonInstance::setDebugOverrides
+// Applies the debug.melonade.* switches from the command line to [nds]; the rest go to setDebugOverrides.
 DebugProperties::Overrides ApplySwitches(const Options& opts, NDS& nds)
 {
     for (const std::string& set : opts.Sets)
@@ -1410,16 +1388,12 @@ bool EnsureSaveFile(const std::string& path)
 
 bool LoadStateBytes(const Options& opts, MelonDSAndroid::MelonInstance& emu, const std::vector<u8>& data, const std::string& name)
 {
-    // MelonInstance's load backs up the state before and goes back to it if the load fails partway. The save it holds is only taken
-    // into memory (SaveManager::SyncFromState), so the .sav on disk stays as it is until the game saves again
+    // A failed load restores the backup; the .sav on disk stays until the game saves again.
     Savestate state(const_cast<u8*>(data.data()), (u32)data.size(), false);
     bool loaded = emu.loadState(&state);
     if (!loaded)
     {
-        // a state without the RetroAchievements section MelonInstance::saveState writes first (the app's and this frontend's states have
-        // it), as the desktop saved them before the shared code: the core's part alone. Only then: a state that has the section failed in
-        // its core part, and loadState already put the game back as it was, which a second try would undo. The core doesn't stop at the
-        // first error either, so this load gets a backup of its own to go back to
+        // Retry a state with no RA section as a core-only state, but only then, since a second try would undo the restore.
         Savestate raw(const_cast<u8*>(data.data()), (u32)data.size(), false);
         if (!raw.Error && !raw.HasSection("RCHV"))
         {
@@ -1482,8 +1456,7 @@ bool SaveStateFile(MelonDSAndroid::MelonInstance& emu, const std::string& path)
     return true;
 }
 
-// a slot's state, as the app writes one: the file only opened once the state is made, so a failed save keeps the slot's old state (and
-// through a temporary file here, so a failed write does too)
+// Open the slot file only after the state is made, through a temp file, so a failed save keeps the old state.
 bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
 {
     Savestate state;
@@ -1565,15 +1538,13 @@ struct FrameStats
     }
 };
 
-// Frame pacing's present (the app's presentFrame and FrameRenderCoordinator): a paced frame is due a fixed offset after a vsync, and half a
-// refresh of tolerance takes that offset and any phase error in
+// A paced frame is due a fixed offset after a vsync; half a refresh of tolerance absorbs phase error.
 constexpr int64_t PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR = 2;
 // the longest the UI thread waits for the next vsync before it does a pass the old way
 constexpr int PRESENT_VSYNC_TIMEOUT_MS = 50;
 // the menus' pace when nothing else paces them: about 60 per second
 constexpr int64_t UI_FRAME_NS = 16666667;
-// the WideMelon camera: the pinch a mouse wheel notch stands for (a modest step; the hotkey's steps are 0.25 zoom), and how far the left stick
-// has to be pushed to count as the player moving (the app's LEFT_STICK_MOVE_THRESHOLD)
+// Camera zoom per wheel notch, and the left stick threshold for player movement.
 constexpr float CAMERA_WHEEL_PINCH = 1.08f;
 constexpr float CAMERA_LEFT_STICK_MOVE_THRESHOLD = 0.3f;
 
@@ -1584,8 +1555,7 @@ struct PresentVsync
     int64_t Ns = 0, PeriodNs = 0;
 };
 
-// the app's RenderStatistics: the mean time a present takes (the menus built, the windows drawn and swapped, as the app's includes
-// eglSwapBuffers), over about the last 60, for the deadline of the wait for a frame
+// Mean present time over about the last 60, used for the wait-for-frame deadline.
 struct RenderTimeMean
 {
     int64_t MeanNs = 0;
@@ -1607,11 +1577,7 @@ struct TitleStats
     int Scale = 1;
 };
 
-// The frame to show or read on the UI thread, ready for its context the way the app's presentFrame (MelonDSAndroidJNI.cpp) makes it: its
-// last present fence dropped and a GPU wait on its render fence queued. ReleaseFrame() puts a new present fence on it after the draw or read,
-// which the emulator thread waits on before it renders into the frame again. With frame pacing, the newest frame due on the vsync at
-// [vsyncNs] (within [dueToleranceNs]) or the previous one again, waiting until [deadline] only while [upcomingDueNs] (the frame being
-// emulated) can still be due on it; without (all 0), the newest frame
+// Returns the frame to show or read, with fences set up as the app's presentFrame does.
 Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs = 0,
     int64_t dueToleranceNs = 0, int64_t upcomingDueNs = 0)
 {
@@ -1621,8 +1587,7 @@ Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chron
     return frame;
 }
 
-// FrameQueue::isDue, which is private there: whether a frame due at [dueNs] (0: unpaced) is presented on the vsync at [vsyncNs], so a present
-// waits for the frame being emulated only when it can be
+// Whether a frame due at [dueNs] (0: unpaced) is presented on the vsync at [vsyncNs].
 bool IsDueOn(int64_t dueNs, int64_t vsyncNs, int64_t toleranceNs)
 {
     // a frame due this much later than the vsync is presented anyway, as there
@@ -1648,9 +1613,7 @@ void ReleaseFrame(Frame* frame)
     glFlush();
 }
 
-// a frame's depth camera (Frame::depthProjection and the rest, as FrameView has them) as JSON members, for --camera-shown and
-// --depth-raw: whether the frame has depth, whether the camera is valid, the projection's 16 floats column-major and the viewport's
-// left, top, width and height. %.9g gives a float back exactly
+// Writes a frame's depth camera as JSON members for --camera-shown and --depth-raw.
 void PrintDepthCamera(FILE* file, bool hasDepth, bool valid, const std::array<float, 16>& proj, const std::array<float, 4>& viewport)
 {
     fprintf(file, "\"depth\":%d,\"valid\":%d,\"proj\":[", hasDepth ? 1 : 0, valid ? 1 : 0);
@@ -1659,10 +1622,7 @@ void PrintDepthCamera(FILE* file, bool hasDepth, bool valid, const std::array<fl
     fprintf(file, "],\"vp\":[%.9g,%.9g,%.9g,%.9g]", viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
-// --depth-shot: [frame]'s top screen depth (GLCompositor::RenderDepth's 24-bit values and flags) into a grayscale PNG at [path], the 3D
-// from near (dark) to far (light) over the range it covers, 2D on top black and transparent 3D white, and its stats printed: how many
-// distinct depth values the 3D has, and how many of them the old 16-bit depth could tell apart. With [rawPath] (--depth-raw) the texture
-// as it is too, top row first, for scripts; an empty [path] writes only that
+// --depth-shot: writes the top screen depth as a grayscale PNG at [path]; [rawPath] adds raw output.
 void DepthShot(const Frame& frame, const std::string& path, const std::string& rawPath)
 {
     if (!frame.hasDepth || !frame.depthTexture)
@@ -1763,9 +1723,7 @@ void DepthShot(const Frame& frame, const std::string& path, const std::string& r
            distinct16, count2D, countBehind, countW, countOther, countSun, countLight, countUi);
 }
 
-// --camera-dump: the 3D scene the core latched last (GPU3D::CameraLog), as a JSON line into [file], once per swap: the frame, the
-// scene's polygons, every projection matrix (raw 20.12) and viewport (x0, y0, x1, y1, width, height) they were built under with their
-// polygon counts, the polygons past the table's room, and which of those the core picked for the depth (-1 none) and whether it's valid
+// --camera-dump: writes the latched 3D scene (GPU3D::CameraLog) as a JSON line per swap.
 void DumpCameraScene(FILE* file, u32 frame, const GPU3D::CameraLog& log)
 {
     const int pick = log.Pick.Index == GPU3D::NoSceneCamera ? -1 : (int) log.Pick.Index;
@@ -1783,10 +1741,7 @@ void DumpCameraScene(FILE* file, u32 frame, const GPU3D::CameraLog& log)
     fprintf(file, "]}\n");
 }
 
-// --list-textures: the textures of the frame the OpenGL renderer drew last, a line each into [file]: the emulated frame, the content
-// hash, TexParam (but its repeat, flip and transform bits) and TexPalette, the format and size, how many polygons used it and how many
-// of them were translucent, the first one's alpha and polygon ID, their box in the frame's 3D pixels, and whether it was hidden, a light,
-// UI or a focus
+// --list-textures: one line per texture of the last OpenGL frame (see the code for fields).
 void ListTextures(FILE* file, u32 frame, const TextureList& list)
 {
     for (const TextureListEntry& e : list.Entries)
@@ -1798,10 +1753,7 @@ void ListTextures(FILE* file, u32 frame, const TextureList& list)
     }
 }
 
-// The exe is a GUI program, so it has no console of its own. Started from one (PowerShell, cmd, bash) it writes there: to the handles it
-// was given when they're redirected or piped (a file, mintty's pipe), else to the parent's console, attached. A double-clicked exe has
-// neither, and its output goes nowhere, as before. True when it attached; [outConsole] and [errConsole] say which streams it reopened
-// to that console (a redirected one keeps its file or pipe)
+// GUI exe has no console; attach to the parent's console when started from one.
 bool AttachParentConsole(bool& outConsole, bool& errConsole)
 {
 #ifndef _WIN32
@@ -1828,10 +1780,7 @@ bool AttachParentConsole(bool& outConsole, bool& errConsole)
 #endif
 }
 
-// A run to play (not a test, nor --help): the parent's console attached above goes again, so Ctrl+C typed there, or the console closing,
-// can't end the game (PowerShell doesn't wait for a GUI program, so its prompt is back and takes keys meanwhile). What's printed from here
-// on to the console goes nowhere, as for a double-clicked exe; a redirected stream (a file, a pipe) keeps going there, also when the other
-// one was the console (game.nds > log.txt)
+// For a play run, release the console so Ctrl+C or closing it cannot end the game.
 void DetachParentConsole(bool outConsole, bool errConsole)
 {
     fflush(stdout);
@@ -1908,9 +1857,7 @@ int main(int argc, char** argv)
         return 1;
 
 #ifdef _WIN32
-    // Windows 11 slows down processes whose window isn't in front (EcoQoS) and ignores their timer
-    // requests, which costs 2/3 of the frame rate: opt out of both, then ask for 1 ms sleeps for
-    // the frame pacing instead of the default 15.6 ms
+    // Opt out of Windows 11 EcoQoS and timer throttling, and ask for 1 ms sleeps for pacing.
     PROCESS_POWER_THROTTLING_STATE throttling {};
     throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
     throttling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | kIgnoreTimerResolution;
@@ -1921,8 +1868,7 @@ int main(int argc, char** argv)
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 #endif
     SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "0"); // the driver's own ES context (WGL), not ANGLE
-    // per-monitor DPI aware (v2): windows are sized in real pixels on every monitor, and Windows doesn't blur them up on a scaled one.
-    // A window keeps its size in pixels when it moves to a monitor with another scale
+    // Per-monitor DPI aware (v2): windows are sized in real pixels and keep that size across monitors.
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     // the windows' close buttons are handled as events (the main window quits, the second one goes back to together)
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
@@ -1995,11 +1941,7 @@ int main(int argc, char** argv)
         }
         runBackground = key;
     }
-    // The layout the windows show, as the app picks it (EmulatorViewModel.startObservingLayoutForRom): the run's (--layout), else a Lua
-    // script's, else the game's own while one runs (RomConfig.LayoutId), else the settings' (input_layout_id, the app's key), else the app's Default. Before a profile
-    // had input_layout_id, the desktop kept its arrangement in desktop_layout, which then still picks it. One that's gone (a game's layout
-    // removed from layouts.json) falls through to the next, as the app's falls back to the global layout. A game's layout from --rom-config
-    // (layout=ID, or layout=global, the global one whatever the game's own is) is the run's like --layout: a pick then stays in the run
+    // Layout priority: run's --layout, Lua script's, game's own, settings', then Default; a missing one falls through.
     std::string gameLayoutId, gameConfigKey;
     std::optional<std::string> gameRunLayoutId;
     // the layout a Lua script holds (LuaSession's LuaLayoutRequests), none for the player's
@@ -2012,8 +1954,7 @@ int main(int argc, char** argv)
         const Frontend::LayoutChoice* choice = runLayout;
         if (choice)
             source = LayoutFrom::Run;
-        // a Lua script's layout: over the game's (--rom-config layout= too, which stands in for it) and the settings', under the run's
-        // --layout; a layout the player picks by hand ends it, as the app's LuaLayoutRequests has it
+        // A Lua layout beats the game's and settings' but not --layout; a manual pick ends it.
         if (!choice && withScript && luaLayoutId && (choice = layouts.Find(*luaLayoutId)))
             source = LayoutFrom::Script;
         bool runsGlobal = false;
@@ -2103,8 +2044,7 @@ int main(int argc, char** argv)
     if (missing)
         printf("GL: %d GLES 3.2 functions missing\n", missing);
 
-    // the emulator thread's context, in the UI one's share group (frame textures and fences), on a hidden window of its own with the same
-    // pixel format, so the two threads never share a window's device context
+    // Emulator thread context shares with the UI one but uses its own hidden window and device context.
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
     SDL_Window* emuWindow = SDL_CreateWindow("melonadeDS emulator", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 16, 16,
         SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
@@ -2145,8 +2085,7 @@ int main(int argc, char** argv)
     MelonDSAndroid::frontendContext.internalFilesDir = exeDir;
     MelonDSAndroid::frontendContext.eventMessenger = messenger;
     MelonDSAndroid::RetroAchievements::RetroAchievementsManager::EventMessenger = messenger;
-    // GPU::OutputCapDeband, which MelonInstance sets before each frame from what the presenter says (once it held for 30 frames, as on the
-    // phone): the deband setting, or --set OutputCapDeband (and --at) on top of it. Sent again after each present (sendPresentation)
+    // OutputCapDeband is set before each frame from the presenter's report, or by --set.
     std::atomic_bool forcedOutputDeband = SetValue(opts.Sets, "OutputCapDeband", 0) != 0;
     MelonDSAndroid::setOutputDeband(forcedOutputDeband || presenter.DebandsOutput());
 
@@ -2156,8 +2095,7 @@ int main(int argc, char** argv)
     library.SetFolders(settings.GetStringList("rom_search_dirs"), settings.IsOverridden("rom_search_dirs"));
     library.PretendTitleArt = opts.PretendTitleArt;
     library.PretendWideOneIn = opts.PretendWideOneIn;
-    // the badges and game icons the menus' popups, indicators and achievement list show (achievements/BadgeCache.h), in the media
-    // folder, so Clear downloaded art forgets them too; opened once RetroAchievements is
+    // Badge and game icon cache in the media folder; opened once RetroAchievements is.
     Frontend::BadgeCache badges;
     // the metadata and art sync, asked for after each scan (on the library's worker)
     Frontend::MetadataSync metadata;
@@ -2219,21 +2157,18 @@ int main(int argc, char** argv)
         input.OpenController(i);
     }
 
-    // The game running now (none on the start screen). The command line's ROM is booted with its --state, --at, --press, --touch and --gba;
-    // a game opened from the menus gets none of those
+    // The game running now (none on the start screen); only the command line's ROM gets --state, --at and the like.
     MelonDSAndroid::MelonInstance* emu = nullptr;
     std::string romPath;
     bool commandLineGame = false;
     Frontend::SaveSlots slots;
 
-    // The input the UI thread reads, which the emulator thread applies before each frame along with --press, so scripted runs are frame exact
-    // (the input mapping's DS buttons, Input::GameMask)
+    // Input the emulator thread applies before each frame, so scripted runs are frame exact.
     std::atomic<u32> keyMask = 0;
     std::atomic_bool stopRequested = false; // the core asked to stop (SignalStop)
     std::atomic_bool stateFailed = false;   // an --at state load failed: the run stops
     std::atomic_bool startFailed = false;   // the --state didn't load: nothing ran
-    // the game started in RetroAchievements hardcore (Achievements::WouldStartHardcore as it boots): set by the UI thread before the
-    // emulator thread starts, read there until its session has begun (BeginSession runs after the thread started)
+    // Set by the UI thread before the emulator thread starts; read there until BeginSession runs.
     std::atomic_bool bootHardcore = false;
     std::atomic<u32> currentFrame = 0;
     // UI frames while no game frame runs (the start screen, a menu over the paused game), which --frames counts too
@@ -2243,11 +2178,9 @@ int main(int argc, char** argv)
     bool padTouching = false, ffHold = false, ffToggle = false;
     // the windows want drawing again (a layout, fit or filter change)
     bool redraw = false;
-    // fast forward on when it's held or toggled and the game runs with no menu over it, at fast_forward_speed_multiplier; set once the
-    // menus are there
+    // Fast forward on while held or toggled with no menu up, at fast_forward_speed_multiplier.
     std::function<void()> updateFastForward = [] {};
-    // where the bottom screen is in the drawable of the window that shows it, for --touch on the emulator thread: as planned for the
-    // first frame (from the run's top screen size), then as each present drew it
+    // Bottom screen rect in its window's drawable, for --touch on the emulator thread.
     std::mutex touchLock;
     Frontend::Rect touchRect;
     bool scriptTouching = false; // emulator thread
@@ -2266,9 +2199,7 @@ int main(int argc, char** argv)
     int scale = opts.Scale;
     std::vector<u32> screenshotBuffer(256 * 384);
 
-    // The WideMelon camera, as the app's EmulatorActivity and EmulatorViewModel wire it (UI thread, which presents): the booted game's
-    // launch (WidescreenLaunch) and the width it's shown at, the camera session (one per boot), the zoom it starts at, the render width and
-    // margin last sent to the core and the last window presented (for window shots); what the scripts ask of it comes from luaSession
+    // WideMelon camera state wired as the app does (UI thread): launch, session, zoom, last render size.
     Frontend::WidescreenLaunch wideLaunch;
     int wideShowWidth = 0;
     int wideSession = 0;
@@ -2281,8 +2212,7 @@ int main(int argc, char** argv)
     bool cameraDragging = false;
     int cameraDragX = 0, cameraDragY = 0;
     Frontend::WideCameraCallbacks cameraCallbacks;
-    // the zoom a Wide camera zoom press picked: the camera starts there next time, and the game's settings remember it (the app's
-    // onWideCameraZoomPicked); one from an earlier session is dropped
+    // The zoom last picked by the hotkey; the camera starts there and the game's settings remember it.
     cameraCallbacks.OnZoomPicked = [&](int session, float zoom)
     {
         if (session != wideSession)
@@ -2302,8 +2232,7 @@ int main(int argc, char** argv)
             emu->updateWideCamera(x, zoom, y);
     };
     cameraCallbacks.GameScene = [&] { return emu ? emu->pollGameScene() : Frontend::GameScene::UNKNOWN; };
-    // the core renders as wide as the camera's player zoom needs (the app's onWideCameraRenderZoomNeeded and startObservingWideViewWidth);
-    // setWideView takes it from any thread and applies it before the next frame
+    // Render width the camera's zoom needs; setWideView takes it from any thread before the next frame.
     cameraCallbacks.OnRenderZoomNeeded = [&](int session, float zoom)
     {
         if (session != wideSession || !emu)
@@ -2317,8 +2246,7 @@ int main(int argc, char** argv)
         printf("wide camera: render zoom %g, width %d, margin %d\n", zoom, width, margin);
     };
     Frontend::WideCameraController camera(cameraCallbacks);
-    // The game's Lua scripts (lua/LuaSession.h): set up at each boot, their requests from the messenger routed to its arbiters here, on the
-    // UI thread, and what those pick applied through its Hooks (set once the menus are there, below)
+    // The game's Lua scripts: set up each boot, requests routed to arbiters on the UI thread.
     Frontend::LuaSession luaSession(profileDir);
     messenger->OnLuaScriptStopped = [&](int scriptId, const std::string& error) { luaSession.OnScriptStopped(scriptId, error); };
     messenger->OnLuaSwapScreens = [&](int scriptId, bool value) { luaSession.OnUiRequest(Frontend::LuaUiSetting::SwapScreens, scriptId, value); };
@@ -2335,9 +2263,7 @@ int main(int argc, char** argv)
     // on the emulator thread: wakes the session's writer
     messenger->OnLuaStorageSaved = [&] { luaSession.RequestDataSave(); };
     luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { camera.SetScriptRequest(request); };
-    // a new session for the game booting with [game]'s settings (--rom-config's on them): its widescreen and camera as the app's
-    // getWidescreenLaunch resolves them, with the command line's flags over them for the run, and the width and margin the core starts at
-    // (opts.WideWidth and WideMargin, which MakeConfiguration hands it)
+    // Makes a camera session for the booting game from its settings, with command-line flags over them.
     auto startWidescreen = [&](const Frontend::RomConfig& game)
     {
         std::optional<int> viewWidth = game.WideViewWidth;
@@ -2506,8 +2432,7 @@ int main(int argc, char** argv)
     std::function<void()> onAchievementSessionEnd = [] {};
     // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
     bool raLoadSettled = false;
-    // Frame pacing as the run has it (FramePacingOn, frame_pacing_buffer): the vsync thread on the main window's monitor, the main window's
-    // swap interval and the emulator thread's pacing, at the start and when the settings change
+    // Applies frame pacing (vsync thread, swap interval, emulator pacing) at start and on settings change.
     bool framePacingRan = false; // the vsync thread ran in this run: the summary has a pacing line
     auto applyFramePacing = [&]
     {
@@ -2525,7 +2450,7 @@ int main(int argc, char** argv)
     callbacks.OnStart = [&](MelonDSAndroid::MelonInstance& instance)
     {
         SetDateTime(opts, *instance.getNds());
-        // as LuaEngine::wantsDepth: the depth of field, the shading, the sun shadows, the haze, a 3D-only glow and the lights read the depth
+        // as LuaEngine::wantsDepth: the depth of field, shading, sun shadows, haze, a 3D-only glow and the lights read the depth
         bool bloomWantsDepth = opts.Bloom && (opts.Bloom->HasHaze() || (opts.Bloom->HasBloom() && (opts.Bloom->OnlyThreeD || opts.Bloom->Lights)));
         instance.setDepthWanted(opts.DepthOfField.has_value() || opts.Shade.has_value() || opts.Sun.has_value() || bloomWantsDepth
                                 || !opts.DepthShotPath.empty() || !opts.DepthRawPath.empty());
@@ -2551,8 +2476,7 @@ int main(int argc, char** argv)
         }
         return true;
     };
-    // hardcore now, on any thread: the session's once it has begun, before that what the game booted with (the two agree, see
-    // Achievements::WouldStartHardcore)
+    // Hardcore state on any thread: the session's once begun, else what the game booted with.
     auto hardcoreNow = [&] { return achievements.GetSession().Active ? achievements.IsHardcoreSession() : bootHardcore.load(); };
     int lastShadowMode = 0, lastScene = -2;
     bool lastWideField = false;
@@ -2565,9 +2489,7 @@ int main(int argc, char** argv)
         if (audio.IsOpen())
             audio.BeforeFrame(instance);
 
-        // the keys held this frame, all of them sent every frame (the instance's pressKey and releaseKey), as the desktop set the whole mask
-        // before the shared code: a reset (Ctrl+R, --at reset) releases every key in the core and a state load brings its own, behind the
-        // instance's back, so sending only the changes would leave a key held through them released
+        // Send the whole key mask every frame; a reset or state load changes core keys behind the instance's back.
         u32 mask = keyMask | (commandLineGame ? Frontend::PressMask(opts.Presses, frame) : 0);
         for (u32 bit = 0; bit < 12; bit++)
             (mask & (1u << bit)) ? instance.pressKey(bit) : instance.releaseKey(bit);
@@ -2760,8 +2682,7 @@ int main(int argc, char** argv)
     emuThread.SetLimitFps(!opts.Unthrottled);
     emuThread.SetGpuSync(opts.GpuSync);
 
-    // --touch's rect again, after anything that moves the bottom screen: a present (a new frame shape), a window resize, a hotkey (F9,
-    // F1, F2, F10), so a touch right after one uses the right window and rect. Stored even when the screen isn't shown (W 0: no touch)
+    // Recompute --touch's rect after anything that moves the bottom screen.
     auto refreshTouchRect = [&]
     {
         Frontend::Rect r = windows.BottomRect();
@@ -2774,8 +2695,7 @@ int main(int argc, char** argv)
         windows.SetLayout(resolveLayout(nullptr));
         refreshTouchRect();
     };
-    // a layout picked while playing (F2, the pause menu): stored where the one in use came from, so the run's --layout stays the run's
-    // (never written), a game with its own layout gets this one as its own, and otherwise it's the settings' global layout
+    // A layout picked while playing is stored where the active one came from; --layout stays run-only.
     auto pickLayout = [&](const std::string& id)
     {
         const Frontend::LayoutChoice* choice = layouts.Find(id);
@@ -2806,9 +2726,7 @@ int main(int argc, char** argv)
         applyLayout();
     };
 
-    // The scripts a boot runs, as the app's EmulatorViewModel.launchRom picks them: the command line's --lua-script files for its game
-    // (with the first one's folder for require and melon.image.load, and --lua-option's values), else the game's enabled scripts from its
-    // linked folder, after its script list is brought in step with the folder and stored if that changed (getSyncedLuaScripts)
+    // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
     auto makeLuaLaunch = [&](bool commandLine, MelonDSAndroid::MelonInstance& instance)
     {
         Frontend::LuaLaunch launch;
@@ -2885,8 +2803,7 @@ int main(int argc, char** argv)
         return launch;
     };
 
-    // Boots [path] (UTF-8): the instance made and its ROM loaded with its save, then the emulator thread started. The command line's
-    // game (commandLine) also gets its --gba, --state, --at, --press and --touch. False, with the reason on stderr, when the ROM doesn't load
+    // Boots [path] (UTF-8); the command line's game also gets --gba, --state, --at, --press, --touch; false on failure.
     auto stopGame = [&]
     {
         if (!emu)
@@ -2940,10 +2857,9 @@ int main(int argc, char** argv)
         printf("game stopped\n");
 #endif
     };
-    // [romFile]: the file to load, when it isn't [path] itself (a zip or 7z's ROM, unpacked); [path] names the game (its save, slots,
-    // last-played time). A zip or 7z given without one is unpacked here
-    // why the last boot failed, in words for a toast, when there's more to say than "Couldn't open" (a DSi boot without its files)
+    // Why the last boot failed, in words for a toast.
     std::string bootError;
+    // [romFile] is the file to load when it is not [path]; [path] names the game (its save and slots).
     auto bootGame = [&](const std::string& path, bool commandLine, std::string romFile = "") -> bool
     {
         stopGame();
@@ -2966,9 +2882,7 @@ int main(int argc, char** argv)
         // what the library waited to write (its last focused game)
         settings.SaveIfChanged();
 
-        // The game's own settings (library.db, by its RetroAchievements hash: from the library, or read from the ROM for a game outside
-        // it), with --rom-config's on top: the console here, the GBA slot below. The command line beats them: --rom-config console=, then
-        // --console (console_type given for the run), then a DSiWare title's DSi (the app's RomConfig.forDsiWareTitle), then the game's own
+        // Game settings from library.db, then --rom-config, --console, DSiWare DSi, then the game's own, in that order.
         Frontend::Library::Identity identity = library.IdentityFor(path, romFile);
         Frontend::RomConfig stored = library.GetConfig(Frontend::Library::ConfigKey(identity.RaHash, path));
         Frontend::RomConfig game = stored;
@@ -3000,8 +2914,7 @@ int main(int argc, char** argv)
         }
         printf("game settings: %s%s (by %s); boots as %s (%s)\n", game.Describe().c_str(), opts.RomConfigOverrides.empty() ? "" : " with --rom-config",
             identity.RaHash.empty() ? "path" : identity.RaHash.c_str(), opts.ConsoleType == 1 ? "DSi" : "DS", consoleFrom);
-        // its own layout while it runs (the run's --layout still over it)
-        // the stored one, and --rom-config's for the run apart from it
+        // The game's own layout while it runs; --layout still wins.
         gameLayoutId = stored.LayoutId;
         gameConfigKey = Frontend::Library::ConfigKey(identity.RaHash, path);
         gameRunLayoutId.reset();
@@ -3019,7 +2932,7 @@ int main(int argc, char** argv)
         std::unique_ptr<NDSArgs> args;
         if (opts.ConsoleType == 1)
         {
-            // a DSi, as the app boots one (EmulatorArgsBuilder): its BIOS, firmware and NAND from the DSi folder, the DS BIOS from the DS one
+            // a DSi, as the app boots one (EmulatorArgsBuilder): BIOS, firmware and NAND from the DSi folder, the DS BIOS from the DS one
             if (opts.DsiBiosDir.empty() || !settings.GetBool("use_custom_bios", false) || settings.GetString("bios_dir", "").empty())
             {
                 fprintf(stderr, "DSi mode needs the custom BIOS on, with the DS BIOS folder and the DSi BIOS folder (bios9.bin, bios7.bin, "
@@ -3066,15 +2979,13 @@ int main(int argc, char** argv)
             opts.BootScreen = false;
         }
 
-        // GPU::Comp1x: the presenter draws a screen at 1x only with no filter, deband or Lua effect, as the app's surfaces tell the emulator
-        // after presenting; set before the first frame here, so a run's frames don't depend on when the UI thread first presents
+        // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
         MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
         auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeConfiguration(opts, renderer, scale), std::move(args),
             std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(screenshotBuffer.data()), opts.ConsoleType);
         instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
 
-        // the save: --sav for the command line's game only; otherwise the one next to the ROM, or in a test run (a temporary profile) a
-        // copy of it in the profile, so a test never writes a real save
+        // Test runs copy the save into the temp profile so they never write a real save.
         std::string savePath = Frontend::PathToUtf8(Frontend::PathFromUtf8(path).replace_extension(".sav"));
         if (commandLine && !opts.SavePath.empty())
             savePath = opts.SavePath;
@@ -3203,8 +3114,7 @@ int main(int argc, char** argv)
         emu->touchScreen((u16)std::clamp(tx, 0, 255), (u16)std::clamp(ty, 0, 191));
     };
 
-    // The menus. They draw into the main window after the game, only when a screen, toast, the keyboard or a RetroAchievements popup or
-    // indicator is up (uiBuilt)
+    // Menus draw over the game only when a screen, toast, keyboard or RA popup is up.
     Ui::App ui;
     Ui::Host host;
     bool uiBuilt = false;
@@ -3229,8 +3139,7 @@ int main(int argc, char** argv)
     messenger->OnRumble = [&](int durationMs) { input.Rumble(durationMs); };
     messenger->OnRumbleStop = [&] { input.StopRumble(); };
 
-    // what the scripts' arbiters pick, applied as the app's EmulatorActivity applies it. A screen effect given for the run (--tilt-shift,
-    // --bloom and --haze, --dof, --shade, --sun) wins over the scripts' one of that kind, so a test shows what it asked for
+    // Applies the arbiters' picks; a screen effect from the command line wins so tests show what they asked.
     luaSession.Hooks.OnEffectsChanged = [&](const Frontend::LuaEffects& effects)
     {
         presenter.SetTiltShift(opts.TiltShift ? opts.TiltShift : effects.TiltShiftEffect);
@@ -3366,8 +3275,7 @@ int main(int argc, char** argv)
             return;
         }
         fs::path file = slots.StatePath(slot);
-        // the state on the emulator thread (between frames, the game paused under the menu), then the slot's screenshot here from the
-        // frame it's at, which is the newest one the emulator pushed
+        // Saves the state between frames, then the slot screenshot from the newest pushed frame.
         emuThread.Post([&, slot, file, done](MelonDSAndroid::MelonInstance& instance)
         {
             bool ok = SaveStateToPath(instance, file);
@@ -3435,8 +3343,7 @@ int main(int argc, char** argv)
         });
     };
     host.Quit = [&] { confirmStop([&] { running = false; }); };
-    // the main window closed, or SDL_QUIT (Ctrl+C in the console, a test harness): a hidden run quits without asking, as it can't show
-    // the question and would never quit
+    // A hidden run quits without asking because it cannot show the question.
     auto quitFromSystem = [&]
     {
         if (!opts.Hidden)
@@ -3448,9 +3355,9 @@ int main(int argc, char** argv)
             printf("ra: a hidden run quits with an unlock or a score not sent yet\n");
         running = false;
     };
-    // a game from the menus: [file] is the ROM to load (a zip or 7z's, unpacked), or empty with [error] when it couldn't be
-    // a game from the menus that's being unpacked: no other one starts meanwhile
+    // Set while a menu game unpacks, so no other game starts meanwhile.
     bool menuBooting = false;
+    // Menu game start: [file] is the ROM to load, or empty with [error] when unpacking failed.
     auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error)
     {
         menuBooting = false;
@@ -3576,9 +3483,7 @@ int main(int argc, char** argv)
         else
             opts.Toggles = toggles;
     };
-    // UI thread, after each present and when the screens' look changes: what the windows can show, for the emulator's next frame, as the
-    // app's FrameRenderCoordinator sends it after its surfaces drew. The output need only with --output-cap, so the frame keeps the
-    // internal scale in every other run (the scripted renderer comparisons)
+    // Sends the emulator what the windows can show after each present; output cap only with --output-cap.
     auto sendPresentation = [&]
     {
         int surfaces = windows.SurfaceCount();
@@ -3804,7 +3709,7 @@ int main(int argc, char** argv)
             lastWideWindow = view.Window;
             if (cameraShown && view.Sequence != cameraShownSequence)
             {
-                // the top screen's render size and the guard band in it too (left, right, top, bottom), as the guard follows the sun's requests
+                // the top screen's render size and the guard band in it too (left, right, top, bottom), following the sun's requests
                 fprintf(cameraShown.get(), "{\"seq\":%llu,\"top\":[%d,%d,%d,%d,%d,%d],", (unsigned long long) view.Sequence, view.TopWidth,
                     view.TopMargin, view.TopGuard.left, view.TopGuard.right, view.TopGuard.top, view.TopGuard.bottom);
                 PrintDepthCamera(cameraShown.get(), view.DepthTexture != 0, view.DepthCameraValid, view.DepthProjection, view.DepthViewport);
@@ -3922,8 +3827,7 @@ int main(int argc, char** argv)
         refreshTouchRect();
     };
 
-    // the input mapping's hotkeys (F1 swap, F9 detach, F11 fullscreen, F12 screenshot, Esc the pause menu, Tab fast forward, ... by
-    // default; Input.cpp has the tables)
+    // Hotkeys come from the input mapping; the defaults are in Input.cpp.
     bool quickBusy = false;
     input.OnAction = [&](Frontend::Action action, bool down, SDL_JoystickID source)
     {
@@ -4191,8 +4095,7 @@ int main(int argc, char** argv)
         case Kind::MouseDown:
         case Kind::MouseUp:
         {
-            // the pointer moved there first: the menus (ImGui) take a click where the mouse last moved, and a hidden window has no
-            // mouse position of its own
+            // Move the pointer first: ImGui takes a click where the mouse last moved.
             SDL_Event motion {};
             motion.type = SDL_MOUSEMOTION;
             motion.motion.windowID = SDL_GetWindowID(window);
@@ -4303,16 +4206,14 @@ int main(int argc, char** argv)
     bool menuOverGame = false;
     bool openFailed = false; // --open named a screen that isn't there
     auto lastPresent = std::chrono::steady_clock::now();
-    // frame pacing's present: the vsyncs passed so far, the last one presented on, and the present's time; for the summary, the passes on
-    // a vsync and the vsyncs that went by while a pass was still busy
+    // Frame pacing present stats: vsyncs passed, last presented, and present time.
     uint64_t presentVsyncCount = 0;
     uint64_t presentVsyncPasses = 0, presentVsyncsMissed = 0;
     int64_t lastPresentVsyncNs = 0;
     RenderTimeMean renderTime;
     // the sequence of the frame the frame queue handed out last, to tell a new one from the previous one again
     u64 acquiredSequence = 0;
-    // the next vsync of the main window's monitor after the last pass's, while the vsync thread gives them (none for a while: a pass the
-    // old way, so the loop never waits on a display that stopped)
+    // Next vsync after the last pass; with none for a while, run a pass the old way so the loop never stalls.
     auto waitForPresentVsync = [&]() -> PresentVsync
     {
         PresentVsync vsync;
@@ -4337,8 +4238,7 @@ int main(int argc, char** argv)
         return vsync;
     };
     Frontend::Input::Cursor lastCursor;
-    // the DS's D-pad as the camera was last told it (the app's MelonTouchHandler sends it the directions), and where the mouse was last
-    // (window points, its window), which a wheel step zooms at
+    // The camera's last D-pad state and the last mouse position, which a wheel step zooms at.
     u32 cameraDirections = 0;
     int mouseX = 0, mouseY = 0;
     Uint32 mouseWindow = 0;
@@ -4358,8 +4258,7 @@ int main(int argc, char** argv)
             sy = (float)dh / wh;
         }
     };
-    // whether the camera takes the mouse at x,y of [windowId]: it's on, the game runs with no menu over it, and the point is on the DS top
-    // screen's picture
+    // Whether the camera takes the mouse at x,y of [windowId]: on, no menu, point on the top screen.
     auto cameraTakesMouse = [&](Uint32 windowId, int x, int y)
     {
         if (!emu || ui.IsOpen() || !camera.IsEnabled() || windowId != SDL_GetWindowID(windows.TopWindow()))
@@ -4375,14 +4274,14 @@ int main(int argc, char** argv)
         SDL_Event ev;
         while (SDL_PollEvent(&ev))
         {
-            // "press a button" in the input setup takes every key, button and stick first
-            // the device each press comes from, menus or game, for the input setup's first page
+            // The device each press comes from, for the input setup's first page.
             if (ev.type == SDL_KEYDOWN && !ev.key.repeat)
                 input.NoteDevice(Frontend::Input::kKeyboard);
             else if (ev.type == SDL_CONTROLLERBUTTONDOWN)
                 input.NoteDevice(ev.cbutton.which);
             else if (ev.type == SDL_CONTROLLERAXISMOTION && std::abs(ev.caxis.value) > Frontend::kStickDeadZone)
                 input.NoteDevice(ev.caxis.which);
+            // The "press a button" capture in the input setup takes every input first.
             if (input.Capturing() && input.CaptureEvent(ev))
                 continue;
             // the menus next: what they take, the game doesn't see
@@ -4494,8 +4393,7 @@ int main(int argc, char** argv)
                 break;
             case SDL_CONTROLLERBUTTONDOWN:
             case SDL_CONTROLLERBUTTONUP:
-                // with the camera on, the right stick's click switches the stick between the camera and the touch cursor, and goes
-                // nowhere else
+                // With the camera on, the right stick click toggles camera or touch cursor.
                 if (!menus && emu && camera.IsEnabled() && ev.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
                 {
                     if (ev.type == SDL_CONTROLLERBUTTONDOWN)
@@ -4521,8 +4419,7 @@ int main(int argc, char** argv)
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         keyMask = emu && !ui.IsOpen() ? input.GameMask() : 0;
-        // the camera's sticks (the right one while it's the camera's, the left one as the player moving) and the D-pad, not while a menu
-        // is over the game (the app's dispatchGenericMotionEvent and MelonTouchHandler)
+        // Camera sticks and D-pad input, not while a menu is up.
         if (emu && !ui.IsOpen() && camera.IsEnabled())
         {
             float rightX = 0.f, rightY = 0.f;
@@ -4566,8 +4463,7 @@ int main(int argc, char** argv)
             lastCursor = cursor;
         }
 
-        // the emulator's events (its stop), what the emulator thread waits for (--at shot, --at key), and the menus' queued actions (a
-        // game booted or stopped)
+        // Drain emulator events, emulator-thread waits and the menus' queued actions.
         messenger->Drain();
         // the achievements' events, printed (a tracker's every change left out) and shown by the menus (popups, indicators, the list)
         achievements.DrainEvents(achievementEvents);
@@ -4585,8 +4481,7 @@ int main(int argc, char** argv)
         if (!running || (emu && emuThread.IsFinished()))
             break;
 
-        // --open, once there's something to open it over; pause/achievements once the game's achievements have loaded (or not), for about
-        // ten seconds of frames at most
+        // --open and pause/achievements waits, for about ten seconds of frames at most.
         bool waitForRa = pendingOpen == "pause/achievements" && emu && achievements.IsEnabled() && !raLoadSettled && presentedThisGame < 600;
         if (!pendingOpen.empty() && (!emu || presentedThisGame > 0) && !waitForRa)
         {
@@ -4630,19 +4525,14 @@ int main(int argc, char** argv)
             updateFastForward();
         }
 
-        // Without frame pacing: the newest frame, waiting a little for one when nothing new is queued, drawn once (or again when the window
-        // needs it); every time while the menus are up. With it, a pass per vsync as the app's Choreographer callback: the frame due on that
-        // vsync, waited for until the next vsync less twice the mean present (none while the game is parked, which sends none), or the
-        // previous one again, so a running game's frame goes to every vsync. A swap that waits for the vblank makes the mean a refresh, and
-        // then nothing is waited for: each pass presents right after its vsync
+        // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !emu || emuThread.IsParked();
         PresentVsync vsync = waitForPresentVsync();
         Frame* frame = nullptr;
         if (emu && vsync.On)
         {
-            // FrameQueue::getPresentFrame's wait, with the emulator thread's (EmulatorThread::WaitForFrame says why): only while nothing
-            // due was queued and the frame being emulated can still be due on this vsync
+            // Wait only while nothing due is queued and the emulating frame can still be due on this vsync.
             int64_t toleranceNs = vsync.PeriodNs / PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR;
             int64_t deadlineNs = vsync.Ns + vsync.PeriodNs - 2 * renderTime.MeanNs;
             frame = AcquireFrame(*emu, std::nullopt, vsync.Ns, toleranceNs);
@@ -4657,8 +4547,7 @@ int main(int argc, char** argv)
         auto renderStart = std::chrono::steady_clock::now();
         bool newFrame = frame && frame->sequence != lastSequence;
         bool again = vsync.On && frame && !gameIdle;
-        // the menus at about 60 per second when nothing else paces the loop (the game paused or not there): paced, the vsyncs closer than
-        // that to the last one drawn are left out; otherwise a sleep, unless the swap waits for vsync
+        // Draw menus at about 60 fps when nothing else paces the loop.
         bool idleUi = uiActive && gameIdle && !opts.Unthrottled;
         bool skipVsync = idleUi && vsync.On && vsync.Ns - lastPresentVsyncNs < UI_FRAME_NS - vsync.PeriodNs / 2;
         if (!skipVsync && (newFrame || redraw || uiActive || again))
@@ -4774,8 +4663,7 @@ int main(int argc, char** argv)
     if (!opts.ScreenshotPath.empty() && !startFailed && emu)
         screenshot(opts.ScreenshotPath);
 
-    // the instance goes on the emulator thread, with its context current; its saves are written as their SaveManagers go. The audio
-    // callback lets go of it first
+    // The instance goes on the emulator thread with its context current; audio lets go of it first.
     audio.SetInstance(nullptr);
     input.StopRumble();
     emuThread.Stop();

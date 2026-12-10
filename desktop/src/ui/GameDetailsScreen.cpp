@@ -1,8 +1,4 @@
-// A game's details, from the library: its art, title and developer, the file, game code, region, size, when it was last played, its
-// RetroAchievements hash and the game settings that differ from the defaults, with Play focused and Game settings beside it (left and
-// right move between them, as on the app's sheet). Play boots it as Open ROM does (a zip or 7z unpacked first, which the button says).
-// Back goes back to the library, with the focus on the game's tile again. The press that opened the screen can't press Play: Play only
-// takes a press that started here (the app's CarriedOverKeyFilter)
+// A game's details with Play and Game settings; Play only takes a press that started on this screen.
 #include <algorithm>
 #include <cmath>
 
@@ -39,8 +35,7 @@ public:
     {
         const Palette& p = app.Colors();
         Host& host = app.GetHost();
-        // the game as the library has it now (the metadata sync fills in its details and art meanwhile), and its settings as they are
-        // now (the settings screen over this one changes them)
+        // Read the game and its settings now, since the sync and settings screen change them meanwhile.
         if (host.Library && host.Library->Generation() != SeenGen)
         {
             SeenGen = host.Library->Generation();

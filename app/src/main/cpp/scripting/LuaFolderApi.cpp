@@ -11,8 +11,7 @@ namespace MelonDSAndroid
 // melon.image: images made with new() have the same size cap as the ones from the folder
 static const lua_Integer kMaxImageSide = 1024;
 
-// Registry keys (their addresses are) for the modules a state has loaded and the ones that are loading, in order; not const, so that the
-// compiler can't merge them
+// Registry keys (by address) for loaded and loading modules; not const so the compiler cannot merge them.
 static char kLoadedModulesKey;
 static char kRequireChainKey;
 
@@ -45,9 +44,7 @@ void LuaFolderApi::install(lua_State* L)
     lua_pop(L, 1);
 }
 
-/**
- * The entry named [name] in one of the folder's maps (LuaFolderContent::modules or images), or null (also when [folder] is)
- */
+/** The entry named [name] in one of the folder's maps, or null (also when [folder] is). */
 template <typename Map>
 static const typename Map::mapped_type* findInFolder(const Map* folder, const char* name, size_t length)
 {
@@ -58,20 +55,14 @@ static const typename Map::mapped_type* findInFolder(const Map* folder, const ch
     return entry == folder->end() ? nullptr : &entry->second;
 }
 
-/**
- * The length of the folder the script is in, relative to the linked folder: its name up to the last '/', 0 for a top-level script
- */
+/** The length of the script's folder relative to the linked folder: its name up to the last '/', 0 for top level. */
 static size_t getScriptFolderLength(const LuaScript& script)
 {
     size_t slash = script.source.name.rfind('/');
     return slash == std::string::npos ? 0 : slash;
 }
 
-/**
- * Pushes the key of [name] in a subfolder script's own folder (its first [folderLength] chars of [folder]), with [separator] between the
- * parts: "pbi.ui" in "mod/sub" is "mod.sub.pbi.ui" with '.', "img/a.png" is "mod/sub/img/a.png" with '/'. Built on the Lua stack, so that
- * no C++ object is alive if it raises a memory error.
- */
+/** Pushes the key of [name] in a subfolder script's own folder with [separator] ("pbi.ui" in "mod/sub" is "mod.sub.pbi.ui"). */
 static const char* pushFolderKey(lua_State* L, const char* folder, size_t folderLength, char separator, const char* name, size_t nameLength,
                                  size_t* keyLength)
 {
@@ -85,9 +76,7 @@ static const char* pushFolderKey(lua_State* L, const char* folder, size_t folder
     return lua_tolstring(L, -1, keyLength);
 }
 
-/**
- * Raises the string at the top of the stack as an error, with the caller's position in front like luaL_error()
- */
+/** Raises the string at the top of the stack as an error with the caller's position, like luaL_error(). */
 static int raiseWithPosition(lua_State* L)
 {
     luaL_where(L, 1);
@@ -96,10 +85,7 @@ static int raiseWithPosition(lua_State* L)
     return lua_error(L);
 }
 
-/**
- * require(name): loads a text module from the script folder (see LuaFolderContent) once per state and gives what it returned (true if nothing),
- * holding no C++ object while a Lua call could raise an error, since Lua is built as C
- */
+/** require(name): loads a text module once per state; holds no C++ object while Lua could raise, since Lua is built as C. */
 int LuaFolderApi::require(lua_State* L)
 {
     size_t nameLength;
@@ -170,13 +156,11 @@ int LuaFolderApi::require(lua_State* L)
     if (luaL_loadbufferx(L, module->source->data(), module->source->size(), chunkName, "t") != LUA_OK)
         return lua_error(L);
 
-    // The chunk name isn't needed anymore: its slot gets the message handler, so that a module's runtime error keeps its traceback (the
-    // handler doesn't add a second one when the error goes on up)
+    // The chunk name slot gets the message handler so a module's runtime error keeps its traceback.
     lua_pushcfunction(L, LuaSandbox::messageHandler);
     lua_replace(L, 4);
 
-    // On the chain while it runs (getting its name and path, like Lua's require), and taken off again whether it fails or not, so that a
-    // pcall(require, ...) that failed can be tried again
+    // On the chain while it runs, and taken off whether it fails or not, so a failed pcall(require, ...) can retry.
     lua_pushvalue(L, 1);
     lua_rawseti(L, 3, chainLength + 1);
     lua_pushvalue(L, 1);
@@ -208,10 +192,7 @@ static LuaImage* pushImage(lua_State* L, int width, int height, const u32* pixel
     return image;
 }
 
-/**
- * melon.image.load(path): an image from the script folder by its path in it ("img/hud.png"), or from the script's own folder for a script in
- * a subfolder, or nil and why not
- */
+/** melon.image.load(path): an image by path in the script folder (or its subfolder), or nil and why not. */
 int LuaFolderApi::imageLoad(lua_State* L)
 {
     size_t pathLength;
@@ -250,9 +231,7 @@ int LuaFolderApi::imageLoad(lua_State* L)
     return 1;
 }
 
-/**
- * melon.image.new(w, h, argb): an image made from a string of 4 bytes per pixel, each one 0xAARRGGBB little-endian (so B, G, R, A)
- */
+/** melon.image.new(w, h, argb): an image from a string of 4 bytes per pixel, 0xAARRGGBB little-endian. */
 int LuaFolderApi::imageNew(lua_State* L)
 {
     lua_Integer width = luaL_checkinteger(L, 1);

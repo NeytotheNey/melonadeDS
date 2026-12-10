@@ -13,9 +13,7 @@ abstract class DeviceLayoutDisplayMapper(private val context: Context) {
 
     abstract fun mapDisplaysToLayoutDisplays(currentDisplay: Display, secondaryDisplay: Display?): LayoutDisplayPair
 
-    /**
-     * Whether this device sees both displays as panels built into the device, such as the two screens of a dual-screen handheld.
-     */
+    /** Whether this device sees both displays as built-in panels, such as a dual-screen handheld. */
     fun areBuiltInPanels(upperPanel: Display, lowerPanel: Display): Boolean {
         val displays = mapDisplaysToLayoutDisplays(upperPanel, lowerPanel)
         return displays.mainScreenDisplay.type == LayoutDisplay.Type.BUILT_IN && displays.secondaryScreenDisplay?.type == LayoutDisplay.Type.BUILT_IN

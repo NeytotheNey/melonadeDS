@@ -1,7 +1,4 @@
-// The pause menu: a panel along the left over the game's last frame, dimmed. Resume, savestates, the screens (together or detached, swap),
-// the layout (pick one, or edit the one in use), the achievements (while the session has a game with any), the Lua scripts (Mods, while
-// the game runs any), settings, reset and quitting. A RetroAchievements hardcore session has no Load state and no Mods, as the app's
-// filterRomPauseMenuOption
+// The pause menu panel; hardcore sessions have no Load state or Mods.
 #include "Icons.h"
 #include "Screens.h"
 #include "Ui.h"

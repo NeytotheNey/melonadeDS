@@ -62,8 +62,7 @@ struct FoundFile
 };
 
 #ifndef _WIN32
-// every .nds, .dsi, .zip and .7z under [dir]; folders that are links aren't followed, so a loop can't trap it. Linux paths are bytes, so
-// every name goes back to the database as it is
+// Finds ROMs under [dir]; links are not followed, and names go back to the database as bytes.
 void Walk(const std::string& dir, std::vector<FoundFile>& out, const std::atomic<bool>& stop, int depth)
 {
     if (depth > 32 || stop)
@@ -104,9 +103,7 @@ std::wstring Join(const std::wstring& dir, const std::wstring& name)
     return !dir.empty() && dir.back() == L'\\' ? dir + name : dir + L"\\" + name;
 }
 
-// every .nds, .dsi, .zip and .7z under [dir], through FindFirstFileEx (which gives the size, time and attributes without opening the
-// files); folders that are links or junctions aren't followed, so a loop can't trap it. A name UTF-8 can't hold (a lone surrogate, which
-// NTFS allows) is skipped, since its path couldn't be opened again from the database
+// Finds ROMs under [dir] with FindFirstFileEx; links are skipped and unencodable names are skipped.
 void Walk(const std::wstring& dir, std::vector<FoundFile>& out, const std::atomic<bool>& stop, int depth)
 {
     if (depth > 32 || stop)
@@ -655,8 +652,7 @@ void Library::Scan()
         if (it != byPath.end())
         {
             const LibraryEntry& row = Rows[it->second];
-            // the same file as before, read in the same language: not read again. A file that was online-only is read once it's on
-            // the disk, and one whose read failed is tried again
+            // Unchanged files are not reread; online-only and failed files are retried.
             bool same = row.FileSize == f.Size && row.FileTime == f.Time && row.State != LibraryEntry::kFailed
                 && !(row.State == LibraryEntry::kNotRead && !f.Online) && (row.State != LibraryEntry::kRead || row.TitleLanguage == Language);
             if (same)
@@ -785,9 +781,7 @@ void Library::Scan()
         }
     }
 
-    // Gone: what a scanned folder didn't have. Rows under a folder that isn't there now (a drive unplugged) stay, and so do the rows of
-    // the saved folders while --rom-folder sets others for the run; a folder taken out of the list for good loses its rows. A scan that
-    // stopped early removes nothing
+    // Rows under a missing folder stay; only removed folders lose rows, and a stopped scan removes nothing.
     int removed = 0;
     if (!Stopping)
     {

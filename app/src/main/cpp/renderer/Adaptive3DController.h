@@ -3,15 +3,7 @@
 
 #include <cstdint>
 
-/**
- * Picks the 3D scene divisor (GPU::Adaptive3D, 1 to 3) from the emulator thread's work time, one call per frame paced at normal speed: up a step
- * when too many recent frames went over budget, and down a step, as a probe, after a stretch with none. Plain logic, so it can be tested on its
- * own; it never allocates. Emulator thread only.
- *
- * At divisor 1 a frame is over when it took longer than the budget. At divisor 2 and 3 it is over when it took longer than the budget and the
- * mean of it and the frame before is over budget too, so one long drawn frame next to a short skipped one doesn't count, and a spike counts
- * once.
- */
+/** Picks the 3D divisor (1 to 3) per frame at normal speed: up when many frames go over budget, down as a probe after none. */
 class Adaptive3DController
 {
 public:
@@ -40,26 +32,18 @@ public:
         uint32_t downs = 0;
     };
 
-    /**
-     * Notes a frame's [workNs] against [budgetNs] and returns the divisor for the next frames.
-     */
+    /** Notes a frame's [workNs] against [budgetNs] and returns the divisor for the next frames. */
     int update(int64_t workNs, int64_t budgetNs);
 
-    /**
-     * Notes a frame's work time for the stats only, without changing the divisor, for frames update() doesn't see.
-     */
+    /** Notes a frame's work time for the stats only, for frames update() does not see. */
     void noteWork(int64_t workNs, int64_t budgetNs);
 
-    /**
-     * Back to divisor 1 with an empty window and the starting hold, for when frames stop being paced at normal speed. Keeps the stats.
-     */
+    /** Back to divisor 1 with an empty window when frames stop being paced at normal speed; keeps the stats. */
     void reset();
 
     int getDivisor() const { return divisor; }
 
-    /**
-     * Returns the stats since the last call and zeroes them.
-     */
+    /** Returns the stats since the last call and zeroes them. */
     Stats takeStats();
 
 private:
@@ -84,7 +68,7 @@ private:
     // The frames left in the last step down's probe and the over frames seen in it
     int probeFramesLeft = 0;
     int probeOverFrames = 0;
-    // The frames the last step down still has to last for its hold, after which the hold goes back to START_HOLD_FRAMES; 0 when none is pending
+    // The frames the last step down still has to last for its hold; 0 when none is pending.
     int holdCheckFramesLeft = 0;
     Stats stats;
 };

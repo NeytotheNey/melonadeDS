@@ -3,9 +3,7 @@ package me.magnum.melonds.impl
 import me.magnum.melonds.domain.model.emulator.LuaScriptHeader
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
 
-/**
- * Reads a script's [LuaScriptHeader] from the leading comment block in its first [READ_LIMIT] bytes, without running any Lua.
- */
+/** Reads a script's [LuaScriptHeader] from the leading comment block in its first [READ_LIMIT] bytes, without running Lua. */
 object LuaScriptHeaderParser {
     const val READ_LIMIT = 8 * 1024
     // What startsWithDescription() needs of a file
@@ -29,9 +27,7 @@ object LuaScriptHeaderParser {
     private val NUMBER = Regex("-?\\d{1,12}(\\.\\d{1,6})?")
     private val COMMON_ATTRIBUTES = setOf("type", "label", "default")
 
-    /**
-     * Attributes each option type takes besides [COMMON_ATTRIBUTES], and its parser (null on a bad line)
-     */
+    /** Attributes each option type takes besides [COMMON_ATTRIBUTES], and its parser (null on a bad line). */
     private class OptionType(val attributes: Set<String>, val parse: (OptionLine) -> LuaScriptOption?)
 
     private val OPTION_TYPES = mapOf(
@@ -41,9 +37,7 @@ object LuaScriptHeaderParser {
         "layout" to OptionType(emptySet(), ::parseLayout),
     )
 
-    /**
-     * An option line split up: its key, its label (the key if it has none), the section it's under, and its other attributes
-     */
+    /** An option line split up: key, label (the key if none), section and other attributes. */
     private class OptionLine(val key: String, val label: String, val section: String?, val attributes: Map<String, String>) {
         operator fun get(name: String) = attributes[name]
     }
@@ -133,11 +127,7 @@ object LuaScriptHeaderParser {
         )
     }
 
-    /**
-     * Whether [bytes], the start of a file (the first [FIRST_LINE_READ_LIMIT] are looked at), open with a description line: after a UTF-8
-     * BOM, the first line is a `--` line comment (not a block comment opener) reading `description: ...` with a non-empty value. This is
-     * what makes a `.lua` file in a subfolder a script rather than a module.
-     */
+    /** Whether [bytes] open with a `-- description:` line; this makes a subfolder `.lua` file a script, not a module. */
     fun startsWithDescription(bytes: ByteArray): Boolean {
         val text = bytes.copyOf(minOf(bytes.size, FIRST_LINE_READ_LIMIT)).decodeToString().removePrefix("\uFEFF")
         val newlineIndex = text.indexOf('\n')
@@ -151,18 +141,13 @@ object LuaScriptHeaderParser {
         return value != null && value.isNotEmpty()
     }
 
-    /**
-     * What follows `description:` in a comment's [text], trimmed, or null when it isn't a description line
-     */
+    /** What follows `description:` in a comment's [text], trimmed, or null if not a description line. */
     private fun getDescriptionValue(text: String): String? {
         val match = DESCRIPTION_KEY.matchEntire(text) ?: return null
         return match.groupValues[1].trim()
     }
 
-    /**
-     * Parses what follows `option:`, or returns null on any malformed part (a bad key, an unknown type or attribute, an attribute given twice,
-     * an unclosed quote, or values the type doesn't allow)
-     */
+    /** Parses what follows `option:`, or returns null on any malformed part. */
     private fun parseOption(text: String, section: String?): LuaScriptOption? {
         val key = text.takeWhile { !it.isWhitespace() }
         if (!OPTION_NAME.matches(key)) {
@@ -181,9 +166,7 @@ object LuaScriptHeaderParser {
         return type.parse(OptionLine(key, label.ifEmpty { key }, section, attributes))
     }
 
-    /**
-     * `name=value` pairs split by spaces, where a value runs to the next space or is quoted (`"..."`, which can hold spaces but not quotes)
-     */
+    /** `name=value` pairs split by spaces; a value runs to the next space or is quoted without inner quotes. */
     private fun parseAttributes(text: String): Map<String, String>? {
         val attributes = mutableMapOf<String, String>()
         var position = 0
@@ -292,9 +275,7 @@ object LuaScriptHeaderParser {
         return LuaScriptOption.Layout(line.key, line.label, line.section)
     }
 
-    /**
-     * [text] cut to [maxLength] characters, ending in an ellipsis when it was longer
-     */
+    /** [text] cut to [maxLength] characters, ending in an ellipsis when longer. */
     private fun capText(text: String, maxLength: Int): String {
         if (text.length <= maxLength) {
             return text

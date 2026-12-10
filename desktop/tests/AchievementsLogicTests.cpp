@@ -1,5 +1,4 @@
-// The RetroAchievements client's pure parts (src/achievements/AchievementsLogic): the memory rc_client reads, as the app's
-// RetroAchievementsManager::PeekMemory maps it, the ping's rich presence shim, and the events' copies
+// The pure parts of src/achievements/AchievementsLogic: memory reads, the ping's rich presence shim and the events' copies
 #include <cstring>
 #include <string>
 #include <vector>

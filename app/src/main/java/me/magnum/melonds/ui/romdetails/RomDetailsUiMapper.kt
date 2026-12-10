@@ -51,9 +51,7 @@ class RomDetailsUiMapper(
         return folderPath
     }
 
-    /**
-     * The path part of a tree URI's document ID, like `LuaScripts/White2` for `primary:LuaScripts/White2`, or null if there's none
-     */
+    /** The path part of a tree URI's document ID (LuaScripts/White2 for primary:LuaScripts/White2), or null. */
     private fun getTreeDocumentPath(treeUri: Uri): String? {
         return runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
             ?.substringAfter(':')

@@ -1,11 +1,4 @@
-/*
- * Host test for debug/LogRing.h (the log queue's lock-free ring and budgets) that prints each failed check and exits with 1 if any failed; it
- * isn't part of the Gradle build. From app/, with any C++20 compiler (MSYS2's MinGW, say):
- *
- *   g++ -std=c++20 -O2 -pthread -Isrc/main/cpp src/test/cpp/LogRingTest.cpp -o log-ring-test && ./log-ring-test
- *
- * On Linux the consumer sleeps on the futex the app uses; elsewhere it polls, so there the wakeups are only checked for lost ones.
- */
+// Host test for debug/LogRing.h; it is not part of the Gradle build and exits 1 if a check fails.
 
 #include <atomic>
 #include <chrono>
@@ -98,11 +91,7 @@ static void testTruncation()
     CHECK(lines == 2);
 }
 
-/**
- * [producers] threads push [linesEach] lines each while one consumer drains (sleeping without a timeout like the app's idle writer when
- * [sleepingConsumer], woken by the pushes and, once all producers are done, by a wakeConsumer() nudge); checks that each thread's lines arrive in
- * order and that every line either arrives or was counted as dropped.
- */
+/** Producer threads push lines while one consumer drains, and every line must arrive in order or be counted as dropped. */
 template<uint32_t Slots>
 static void testConcurrent(int producers, int linesEach, bool sleepingConsumer, bool expectNoDrops)
 {
@@ -135,7 +124,7 @@ static void testConcurrent(int producers, int linesEach, bool sleepingConsumer, 
                 break;
             if (sleepingConsumer && ring.prepareToWait())
             {
-                // Checked after prepareToWait(), like the writer's pending counts, so the done flag either shows up here or comes with a nudge
+                // Checked after prepareToWait() so the done flag either shows here or comes with a nudge
                 if (producersDone.load() == producers)
                     ring.cancelWait();
                 else
@@ -178,9 +167,7 @@ static void testConcurrent(int producers, int linesEach, bool sleepingConsumer, 
             sleepingConsumer ? "sleeping" : "spinning", totalDropped);
 }
 
-/**
- * A consumer sleeping without a timeout, with nothing queued, wakes for a wakeConsumer() nudge alone.
- */
+/** A consumer sleeping with nothing queued wakes for a wakeConsumer() nudge alone. */
 static void testNudge()
 {
     static LogRing<8, 64> ring;

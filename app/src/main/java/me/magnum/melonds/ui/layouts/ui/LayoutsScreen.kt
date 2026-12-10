@@ -91,11 +91,6 @@ import me.magnum.melonds.ui.layouts.viewmodel.BaseLayoutsViewModel
 import me.magnum.melonds.ui.theme.MelonTheme
 import java.util.UUID
 
-/**
- * @param deviceLayoutDisplayMapper Decides whether the layout editor starts on display 0, see [defaultDisplayLaunchOptions]
- * @param noLayoutName What the entry without a layout (null ID) is called instead of its own name, or null to keep it
- * @param newLayoutWideAspect If set, new layouts start as wide layouts at this ratio
- */
 @Composable
 fun LayoutsScreen(
     viewModel: BaseLayoutsViewModel,
@@ -351,8 +346,7 @@ private fun LayoutItem(
                 }
             }
         } else {
-            // Placeholder box to ensure the UI has the same height for all items, even if they don't display the options dropdown. This height is equal to the minimum
-            // interactive component size as defined by the minimumInteractiveComponentSize() modifier
+            // Placeholder box so every item has the same height as ones with the dropdown (minimum interactive size)
             Box(Modifier.height(48.dp))
         }
     }

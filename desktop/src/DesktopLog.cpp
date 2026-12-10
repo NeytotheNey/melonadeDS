@@ -1,6 +1,4 @@
-// The desktop's stand-in for the app's debug/ code (Android only: logcat, Oboe and system properties): MelonLog.h's log macros, the
-// queued ones (debug/LogQueue.h) and the debug log (debug/DebugLog.h, never on here) all write to the core's log (PlatformBase.cpp), so
-// the shared code logs the same lines as on the phone
+// Desktop stand-in for the app's debug code; all log macros write to the core's log.
 #include <cstdarg>
 #include <cstdio>
 

@@ -7,15 +7,12 @@ using namespace melonDS;
 namespace MelonDSAndroid
 {
 
-// melon.state: a save copies the whole emulator state, which takes milliseconds, so each script can only save once every kStateSaveInterval
-// frames, and saves and loads are charged kStateWork steps
+// A save copies the whole emulator state (milliseconds), so each script saves once per kStateSaveInterval frames and pays kStateWork steps.
 static const int kStateSaveInterval = 30;
 static const lua_Integer kStateWork = 1'000'000;
 static const size_t kMaxStateSlotMemory = 64 * 1024 * 1024;
 
-/**
- * The slot (0 to kStateSlotCount - 1) of a melon.state call, raising an error for one that isn't 1 to 4
- */
+/** The slot (0 to kStateSlotCount - 1) of a melon.state call; raises an error unless the argument is 1 to 4. */
 static int checkStateSlot(lua_State* L)
 {
     lua_Integer slot = luaL_checkinteger(L, 1);
@@ -23,9 +20,7 @@ static int checkStateSlot(lua_State* L)
     return (int) slot - 1;
 }
 
-/**
- * false plus [error], what melon.state calls return when they can't do what was asked
- */
+/** false plus [error], what melon.state calls return when they cannot do what was asked. */
 static int pushStateFailure(lua_State* L, const char* error)
 {
     lua_pushboolean(L, 0);

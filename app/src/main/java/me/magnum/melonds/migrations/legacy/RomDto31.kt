@@ -3,9 +3,7 @@ package me.magnum.melonds.migrations.legacy
 import com.google.gson.annotations.SerializedName
 import java.util.Date
 
-/**
- * ROM DTO used from app version 27.
- */
+/** ROM DTO used from app version 27. */
 data class RomDto31(
     @SerializedName("name")
     val name: String,

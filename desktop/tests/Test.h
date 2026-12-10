@@ -1,6 +1,4 @@
-// A tiny test harness for melonade-desktop-tests: TEST registers a case, the CHECK macros fail it and return from it (as a JUnit assert
-// ends its test), and TestMain.cpp runs them all. CHECK_NEAR is JUnit's assertEquals(float, float, delta), so the ported Kotlin tests
-// keep their tolerances (a delta of 0 is an exact match)
+// A tiny test harness: TEST registers a case, CHECK macros fail it and return, and CHECK_NEAR is JUnit's assertEquals with a delta
 #pragma once
 
 #include <optional>

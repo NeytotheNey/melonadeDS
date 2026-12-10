@@ -10,29 +10,18 @@ enum class MosaicTileSize(val columnSpan: Int, val rowSpan: Int) {
 
 data class MosaicEntry<T>(val item: T, val size: MosaicTileSize)
 
-/**
- * Where a tile goes inside its band.
- */
+/** Where a tile goes inside its band. */
 data class MosaicPlacement<T>(val item: T, val size: MosaicTileSize, val column: Int, val row: Int)
 
-/**
- * Rows that no tile crosses the edge of. A lazy list can lay these out one by one, which a lazy grid can't do with tiles that span rows.
- */
+/** Rows that no tile crosses the edge of, which a lazy list can lay out one by one but a lazy grid cannot. */
 data class MosaicBand<T>(val rowCount: Int, val tiles: List<MosaicPlacement<T>>)
 
-/**
- * Which games get a wide tile, of those with title-screen art: about one in [MOSAIC_WIDE_ONE_IN], as a grid of nothing but wide tiles wouldn't be a mosaic.
- * This goes by the game itself so that a game keeps its size when the filter or the sort changes.
- *
- * @param identity What identifies the game, like its ROM hash
- */
+/** Which games get a wide tile (about one in [MOSAIC_WIDE_ONE_IN]), by game identity so a size survives filter or sort changes. */
 fun isWideMosaicGame(identity: String): Boolean {
     return identity.hashCode().mod(MOSAIC_WIDE_ONE_IN) == 0
 }
 
-/**
- * Whether anything in the band sits beside [tile] on the end side, in one of the rows it covers.
- */
+/** Whether anything in the band sits beside [tile] on the end side, in one of the rows it covers. */
 fun <T> hasTileAtEnd(band: MosaicBand<T>, tile: MosaicPlacement<T>): Boolean {
     val tileColumnEnd = tile.column + tile.size.columnSpan
     val tileRows = tile.row until tile.row + tile.size.rowSpan
@@ -41,10 +30,7 @@ fun <T> hasTileAtEnd(band: MosaicBand<T>, tile: MosaicPlacement<T>): Boolean {
     }
 }
 
-/**
- * Decides how big each tile is: the [maxFeatured] most recently played items lead as featured tiles, in play order. Everything else keeps its order, and
- * is wide only if it has title-screen art to fill the width with.
- */
+/** Decides each tile's size: the [maxFeatured] most recently played lead as featured; others are wide only with title-screen art. */
 fun <T> chooseMosaicSizes(
     items: List<T>,
     maxFeatured: Int = DEFAULT_MAX_FEATURED,
@@ -67,12 +53,7 @@ fun <T> chooseMosaicSizes(
     }
 }
 
-/**
- * Packs [entries] onto a grid of [columns] columns the way CSS's dense grid does, then cuts the result into bands.
- *
- * The first free cell always gets the first tile that fits there, so a later single tile can back-fill the gap a wide one left at the end of a row. When
- * nothing that's left fits, the first of them shrinks to a single tile rather than leaving a hole, so free cells can only come after the last tile.
- */
+/** Packs [entries] onto [columns] columns like CSS dense grid, then cuts the result into bands. */
 fun <T> packMosaic(entries: List<MosaicEntry<T>>, columns: Int): List<MosaicBand<T>> {
     require(columns >= MosaicTileSize.FEATURED.columnSpan) { "A mosaic needs at least ${MosaicTileSize.FEATURED.columnSpan} columns" }
 
@@ -104,7 +85,7 @@ fun <T> packMosaic(entries: List<MosaicEntry<T>>, columns: Int): List<MosaicBand
         }
 
         val index = if (column + 1 == columns || !isFree(row, column + 1)) {
-            // Only a single tile can go here. A separate position keeps libraries of nothing but wide tiles from looking through all of them every row
+            // Only a single tile can go here; a separate position keeps libraries of only wide tiles from scanning all of them every row
             while (nextSingle < entries.size && (isPlaced[nextSingle] || entries[nextSingle].size != MosaicTileSize.SINGLE)) {
                 nextSingle++
             }
@@ -152,9 +133,7 @@ private fun <T> cutIntoBands(placements: List<MosaicPlacement<T>>): List<MosaicB
     return bands
 }
 
-/**
- * How many columns fit in a width: 4 on a phone, as the rows have a fixed height and squares look best, and more when there's room for them.
- */
+/** How many columns fit a width: 4 on a phone (fixed row height, squares look best), more when there is room. */
 fun mosaicColumnsFor(availableWidthDp: Float, gutterDp: Float): Int {
     val fitting = ((availableWidthDp + gutterDp) / (MOSAIC_MIN_CELL_WIDTH_DP + gutterDp)).toInt()
     return max(fitting, DEFAULT_MOSAIC_COLUMNS)

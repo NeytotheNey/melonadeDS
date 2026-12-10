@@ -13,18 +13,14 @@ namespace MelonDSAndroid
 // Shapes are one DS pixel thick
 static const int64_t kThickness = LuaOverlay::kScale;
 
-/**
- * round(value / 255) for value in 0..65025
- */
+/** round(value / 255) for value in 0..65025. */
 static inline u32 divideBy255(u32 value)
 {
     value += 128;
     return (value + (value >> 8)) >> 8;
 }
 
-/**
- * Every channel of [color] times [factor] / 255, rounded, two channels at a time in 16 bits each
- */
+/** Every channel of [color] times [factor] / 255, rounded, two channels at a time in 16 bits each. */
 static inline u32 scaleChannels(u32 color, u32 factor)
 {
     u32 redBlue = (color & 0x00FF00FF) * factor + 0x00800080;
@@ -34,9 +30,7 @@ static inline u32 scaleChannels(u32 color, u32 factor)
     return redBlue | alphaGreen;
 }
 
-/**
- * Premultiplied [color] over [destination]
- */
+/** Premultiplied [color] over [destination]. */
 static inline u32 blend(u32 destination, u32 color)
 {
     u32 inverseAlpha = 255 - (color >> 24);
@@ -61,9 +55,7 @@ u32 premultiplyColor(u32 color)
     return (alpha << 24) | (red << 16) | (green << 8) | blue;
 }
 
-/**
- * Goes through text one character (UTF-8 code point) at a time
- */
+/** Walks text one UTF-8 code point at a time. */
 struct TextReader
 {
     const unsigned char* position;
@@ -72,9 +64,7 @@ struct TextReader
 
     TextReader(const char* text, size_t length) : position((const unsigned char*) text), end((const unsigned char*) text + length) {}
 
-    /**
-     * The next character as the font draws it: '\n', ASCII from ' ' to '~', or '?' for anything else, and -1 at the end
-     */
+    /** The next character as the font draws it: newline, ASCII ' ' to '~', '?' otherwise, -1 at the end. */
     int next()
     {
         while (position < end)
@@ -101,9 +91,7 @@ static const unsigned short* getGlyph(int character)
     return &kLuaFont[(character - 0x10) * 16];
 }
 
-/**
- * How far the pen moves for [glyph], like melonDS's OSD: blank glyphs are 6 pixels wide, and the others get a pixel of space on each side
- */
+/** Pen advance like melonDS's OSD: blank glyphs are 6 pixels, others get a pixel of space each side. */
 static int getGlyphAdvance(const unsigned short* glyph)
 {
     return glyph[0] ? glyph[0] + 2 : 6;
@@ -134,8 +122,7 @@ void LuaOverlay::getOutlineSides(const Rect& rect, Rect sides[4])
 
 bool LuaOverlay::clipLine(int64_t& x0, int64_t& y0, int64_t& x1, int64_t& y1)
 {
-    // A point at (x, y) covers [x, x + 2) x [y, y + 2), so points from -1 can still be seen; Liang-Barsky in doubles, which hold the ends (a
-    // few trillion pixels out at most) exactly
+    // A point covers 2x2 pixels, so points from -1 can show; Liang-Barsky in doubles holds the ends exactly.
     const double minX = -1.0, maxX = kScreenWidth - 1.0;
     const double minY = -1.0, maxY = kScreenHeight - 1.0;
     double startX = (double) x0, startY = (double) y0;
@@ -198,9 +185,7 @@ LuaOverlay::TextSize LuaOverlay::measureText(const char* text, size_t length)
     return size;
 }
 
-/**
- * floor(sqrt(value)) for value >= 0, exact for every int64_t (a double alone is off once value goes past 2^53)
- */
+/** floor(sqrt(value)) exact for every int64_t, since a double alone is off past 2^53. */
 static int64_t squareRoot(int64_t value)
 {
     int64_t root = (int64_t) std::sqrt((double) value);
@@ -347,8 +332,7 @@ void LuaOverlay::drawLine(Screen screen, int x0, int y0, int x1, int y1, u32 col
         return;
     addRows(screen, rowsStart, rowsEnd);
 
-    // Bresenham along the longer axis, with a span 2 pixels thick across it, drawing every pixel once (so a translucent line looks even) and
-    // going one pixel past the end to cover both ends' DS pixels
+    // Bresenham along the longer axis with a 2 pixel thick span, one pixel past each end, drawing each pixel once.
     bool isXMajor = std::abs(x1 - x0) >= std::abs(y1 - y0);
     if (isXMajor ? x0 > x1 : y0 > y1)
     {

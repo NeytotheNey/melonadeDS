@@ -101,8 +101,7 @@ VsyncFramePacer::FrameSchedule VsyncFramePacer::scheduleNextFrame(int64_t nowNs,
         isOverloaded = false;
         lockedDivisor = divisor;
 
-        // If each frame still lasts as long (for example from 60Hz to 120Hz), keep the chain of frame starts, moved to the first point at or after it
-        // on the new grid (the small tolerance keeps an aligned chain from being pushed a whole refresh later by the estimate error)
+        // Keep the chain of frame starts on a new grid, moved to the first point at or after it; the tolerance absorbs estimate error.
         bool isSameFramePeriod = std::llabs(framePeriodNs - lastFramePeriodNs) <= (int64_t) ((double) lastFramePeriodNs * MATCHING_FRAME_PERIOD_TOLERANCE);
         if (wasLocked && overBudgetFrames < OVERLOADED_AFTER_FRAMES && isSameFramePeriod)
         {
@@ -182,9 +181,7 @@ int64_t VsyncFramePacer::getNextGridPoint(int64_t nowNs, int64_t gridOriginNs, i
 VsyncFramePacer::FrameSchedule VsyncFramePacer::scheduleLockedFrame(int64_t targetNs, int64_t dueOffsetNs, int64_t refreshPeriodNs, int64_t framePeriodNs)
 {
     int64_t dueNs = targetNs + dueOffsetNs;
-    // Keep the presentation order when switching modes (from overloaded, or when the buffer is turned off): a frame must be due at least one refresh
-    // after the previous one, except with one refresh per frame, where it's only kept from being due before it, so the extra latency doesn't stay
-    // forever after turning the buffer off
+    // Keep presentation order across mode switches so the extra latency does not stay after turning the buffer off.
     int64_t minDueNs = framePeriodNs == refreshPeriodNs ? lastDueNs : lastDueNs + refreshPeriodNs;
     if (lastDueNs != 0 && dueNs < minDueNs)
         dueNs = minDueNs;
@@ -197,8 +194,7 @@ VsyncFramePacer::FrameSchedule VsyncFramePacer::scheduleLockedFrame(int64_t targ
 
 VsyncFramePacer::FrameSchedule VsyncFramePacer::scheduleOverloadedFrame(int64_t nowNs, int64_t gridOriginNs, int64_t refreshPeriodNs, int64_t framePeriodNs)
 {
-    // One frame period after the previous frame's due time, but not before the vsync after the next one; while overloaded the chain falls behind the
-    // current time and the frame is just presented when it's ready
+    // One period after the previous due time but not before the vsync after the next; when overloaded, present when ready.
     int64_t dueNs = 0;
     if (lastDueNs != 0)
     {

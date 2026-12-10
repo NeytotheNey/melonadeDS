@@ -18,10 +18,7 @@ import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.common.ProvideEnabledContentColor
 import me.magnum.melonds.ui.common.component.text.CaptionText
 
-/**
- * A row showing a setting's [value] that launches [onLaunchAction] when tapped, with its end padding shrunk to 8 dp for an icon button in
- * [trailingContent]
- */
+/** A row showing a setting's [value] that launches [onLaunchAction]; end padding is 8 dp for an icon in [trailingContent]. */
 @Composable
 fun ActionLauncherItem(
     name: String,

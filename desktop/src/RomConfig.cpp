@@ -32,8 +32,7 @@ constexpr const char* kLuaScriptsKey = "mods.luaScripts";
 // a stored width or zoom past these is no setting the app could have written, so it reads as none
 constexpr long MAX_STORED_WIDTH = 100000;
 constexpr float MAX_STORED_ZOOM = 100.f;
-// the most scripts and option values per script read back; past them the rest are dropped (a folder walk finds at most 4096 files, and a
-// header declares at most 16 options, so the app writes far fewer)
+// Caps on scripts and option values read back; the rest are dropped.
 constexpr size_t MAX_STORED_SCRIPTS = 4096;
 constexpr size_t MAX_STORED_OPTIONS = 256;
 
@@ -81,8 +80,7 @@ bool IsNestingWithin(const std::string& text, int maxDepth)
     return true;
 }
 
-// As RomModsConfigDto.toModel reads Gson's: entries without a file name are dropped, a missing switch is off, and option values that aren't
-// text are dropped (Gson's own leniency reads booleans and numbers as their text, kept here too); JSON that doesn't parse is no scripts
+// Reads as RomModsConfigDto.toModel does (Gson leniency); bad JSON means no scripts.
 std::vector<RomLuaScript> ParseLuaScripts(const std::string& text)
 {
     // the list, its entries and their options: three levels, with room to spare

@@ -1,7 +1,4 @@
-// The game's savestate slots as the app keeps them: nine files next to the ROM named after it, <rom name>.ml0 (the quick slot) to .ml8,
-// so a state moves between the phone and the PC as it is. Each slot's screenshot is a 256x384 PNG (top screen over bottom screen) in the
-// profile, ss_screenshots\<folder>\<slot>.png, as the app keeps them in its own files (ss_screenshots/<the ROM URI's hash>/<slot>.png);
-// those stay on each device, so a state copied over has no picture until it's saved again. UI thread, except where it says otherwise
+// Nine savestate slots next to the ROM (.ml0 to .ml8), same as the app; screenshots stay per device.
 #pragma once
 
 #include <filesystem>
@@ -41,10 +38,7 @@ public:
 
     std::vector<Slot> List() const;
 
-    // the slot's screenshot from a frame read back at the internal resolution (Presenter::ReadFrame: RGBA rows, the top screen
-    // [topWidth] DS pixels wide with [topMargin] rows above and below it, the bottom one 194 rows below the top screen's start), scaled
-    // down to 256x384 with the native screens' 256 columns from [nativeLeft] and the top one's 192 rows from [nativeTop] (FrameView's), as
-    // the app's screenshot leaves the WideMelon sides and margins and the sun's guard band out; false for a frame or a place that doesn't fit
+    // Builds the slot screenshot from a read-back frame, scaled to 256x384 without sides and margins.
     bool WriteScreenshot(int slot, const std::vector<melonDS::u8>& frame, int width, int height, int topWidth, int topMargin, int nativeLeft,
         int nativeTop) const;
     void DeleteScreenshot(int slot) const;

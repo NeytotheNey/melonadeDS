@@ -41,8 +41,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    uv = vUV;\n" +
                 "}"
 
-        // finishColor() applies Pokefan531's nds-color profile (hunterk's Color Mangler, public domain) when COLOR_CORRECTION is defined; both
-        // pow() inputs are clamped because filters can output negatives
+        // Pokefan531's nds-color profile (hunterk's Color Mangler, public domain); pow inputs are clamped.
         private const val COLOR_FUNCTIONS = "vec3 finishColor(vec3 rgb) {\n" +
                 "#ifdef COLOR_CORRECTION\n" +
                 "    vec3 c = pow(clamp(rgb, 0.0, 1.0), vec3(1.91)) * 0.89;\n" +
@@ -65,16 +64,13 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    gl_FragColor = vec4(finishColor(color.bgr), alpha);\n" +
                 "}"
 
-        // The frame's rows (Shader.setTopScreenHeight): x the top screen's half's end and y the bottom screen's start as v coordinates, z the middle
-        // of the gap between them (0.5 without the WideMelon camera's margin), w the frame's height in DS pixels (FRAME_TEXTURE_HEIGHT without it)
+        // x and y: top half end and bottom screen start (v); z: gap middle; w: frame height in DS pixels.
         private const val FRAME_LAYOUT_UNIFORM = "uniform vec4 frameLayout;\n"
 
-        // The sun shadows' guard band in DS pixels (Shader.setTopScreenGuard): left, right, top and bottom. The native screens' columns are
-        // (left - right) / 2 right of the frame's middle, and the top screen's native rows (top - bottom) / 2 below its half's middle
+        // Sun shadows' guard band in DS pixels: left, right, top, bottom (Shader.setTopScreenGuard).
         private const val TOP_SCREEN_GUARD_UNIFORM = "uniform vec4 topScreenGuard;\n"
 
-        // screenColumns(p) is the u range a wide frame lets the non-wide screen sample, its native columns; needs texSize and topScreenWidth
-        // declared first, and declares frameLayout and topScreenGuard
+        // screenColumns(p) is the u range a wide frame lets the non-wide screen sample.
         private const val SCREEN_COLUMN_RANGE_FUNCTIONS = "uniform float bottomScreenWide;\n" +
                 FRAME_LAYOUT_UNIFORM +
                 TOP_SCREEN_GUARD_UNIFORM +
@@ -88,7 +84,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return vec2(middle - halfWidth + halfTexel, middle + halfWidth - halfTexel);\n" +
                 "}\n"
 
-        // Samples p unchanged when there's nothing to clamp, since any math on it can cost precision on GPUs that sample a plain varying exactly
+        // Samples p unchanged when there's nothing to clamp, as any math on it can cost precision on some GPUs.
         private const val SAMPLE_COLUMNS_FUNCTIONS = "vec4 sampleColumns(vec2 p, vec2 columns) {\n" +
                 "    if (columns.x < 0.0) {\n" +
                 "        return texture2D(tex, p);\n" +
@@ -96,17 +92,14 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return texture2D(tex, vec2(clamp(p.x, columns.x, columns.y), p.y));\n" +
                 "}\n"
 
-        // The frame texture stacks both screens top first with 2 empty lines between, FRAME_TEXTURE_HEIGHT by topScreenWidth DS pixels before
-        // upscaling, or taller by the WideMelon camera's margin above and below the top screen (frameLayout has its rows); filters that need the
-        // real texel size read texSize instead
+        // Both screens stack top first with a 2 row gap; filters needing the real texel size read texSize.
 
         // tex, texSize and topScreenWidth (see above), as most filters declare them
         private const val SCREEN_UNIFORMS = "uniform sampler2D tex;\n" +
                 "uniform vec2 texSize;\n" +
                 "uniform float topScreenWidth;\n"
 
-        // Helpers that clamp samples to the screen a fragment belongs to, so the gap and the other screen never bleed in (textureFunction is
-        // texture2D, or texture for #version 300 es)
+        // Clamp samples to the fragment's own screen so the gap and the other screen never bleed in.
         private fun screenBandFunctions(textureFunction: String): String {
             return SCREEN_BAND_CONSTANTS +
                     SCREEN_COLUMN_RANGE_FUNCTIONS +
@@ -130,13 +123,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}\n"
         }
 
-        // Deband, after mpv's deband (itself based on flash3kyuu), with a per-sample threshold so that detail isn't blurred. Three rings of 4
-        // samples around p, each twice as far as the last (a random angle and distance per output pixel); the farthest ring whose samples are
-        // all within DEBAND_THRESHOLD of center replaces it with their average, so the 1 or 2 level steps of DS gradients blend and anything
-        // with more contrast is left alone. Radii are in DS pixels (texSize is the sampled texture's size, frameLayout.w DS pixels high), so it
-        // reaches as far at every internal resolution and output size. A little grain hides the 8 bit steps of the result. Needs
-        // screenBandFunctions() first. DebandPrePassShader runs it once per frame texel; the Sharp and Linear screen shaders run it once per
-        // screen pixel when DEBAND is defined (debug.melonade.debandfold)
+        // Deband after mpv's, with a per-sample threshold so detail isn't blurred; radii are in DS pixels.
         private const val DEBAND_FUNCTIONS = "// A bit over two 6 bit levels (one 5 bit level), per channel\n" +
                 "const float DEBAND_THRESHOLD = 2.5 / 63.0;\n" +
                 "const float DEBAND_RANGE = 3.0;\n" +
@@ -260,13 +247,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
             DEFAULT_FRAG_SHADER
         )
 
-        // debug.melonade.comp1x: where a texel of the full frame is in a frame with screens the compositor drew at 1x (PresentFrameWrapper.halvesAt1x):
-        // a texel in the rows of such a screen is its DS pixel in the 1x image at the start of those rows, any other one (the other screen, the
-        // gap) is where it is. With filtered 2D those screens are drawn at the filter map's scale (halfScaleAt1x) instead, so the image is that
-        // many times bigger and a texel is its pixel there, scale / halfScale times smaller. Needs texSize (the frame's size) declared first, and
-        // highp ints
-        // The top screen's half is taller by the WideMelon camera's margin (frameLayout.w is the frame's rows), and its image at 1x covers the
-        // whole half
+        // comp1x: maps a texel of the full frame to its DS pixel in a screen the compositor drew at 1x.
         private const val HALVES_AT_1X_FUNCTIONS = "// x: the screens at 1x (bit 0 the top one), y: the frame's internal scale, z: the scale they were drawn at\n" +
                 "uniform ivec3 halvesAt1x;\n" +
                 FRAME_LAYOUT_UNIFORM +
@@ -313,12 +294,6 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    uv = vUV;\n" +
                 "}"
 
-        // debug.melonade.comp1x: the no-filter shader for a frame with screens the compositor drew at 1x. A pixel takes the texel the default
-        // shader's nearest sample at uv picks: the sampler's own pick, read from coordXTex (the frame's width x 1, texel x holding x) and
-        // coordYTex (1 x its height) with uv as the default shader declares and samples it (VideoFilterPipeline.bindHalvesAt1xCoordinates). Working
-        // it out with floor(uv * texSize) isn't exact: on the edge between two texels (an integer ratio between the screen and the frame puts
-        // samples there) it can choose the other one, which a screen drawn at the filter map's scale can show. In a screen at 1x it reads that
-        // texel's DS pixel from the 1x image instead, and anywhere else it samples as the default shader does
         val NoFilterHalvesAt1xShader = ShaderProgramSource(
             TextureFiltering.NEAREST,
             DEFAULT_VERT_SHADER_300,
@@ -343,9 +318,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // debug.melonade.comp1x: pre-pass that turns a frame with screens at 1x into the full frame the compositor would have drawn, texel for
-        // texel, so any filter and pre-pass can take it as it is. Its target is the frame's size, and the pre-pass quad puts uv on the target's
-        // texel centers, so floor(uv * texSize) is each texel's own coordinate
+        // comp1x pre-pass: rebuilds the full frame from a frame with screens at 1x, texel for texel.
         val ExpandHalvesAt1xPrePassShader = ShaderProgramSource(
             TextureFiltering.NEAREST,
             PRE_PASS_VERT_SHADER_300,
@@ -364,8 +337,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // The default shader with bilinear filtering, which blends in the next texel, so it's kept off the black bars of a wide frame. With
-        // DEBAND defined it debands its sample (DEBAND_FUNCTIONS) in place of the pre-pass (debug.melonade.debandfold)
+        // Default shader with bilinear filtering, kept off the black bars of a wide frame.
         val LinearShader = ShaderProgramSource(
             TextureFiltering.LINEAR,
             DEFAULT_VERT_SHADER,
@@ -810,9 +782,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // Scale2x (also known as EPX) by Andrea Mazzoleni
-        // Algorithm description: https://www.scale2x.it/algorithm
-        // Each texel is drawn as 4 quadrants, each taking the color of its 2 neighbors when they match and the other 2 don't
+        // Scale2x (EPX) by Andrea Mazzoleni, https://www.scale2x.it/algorithm
         val Scale2xShader = ShaderProgramSource(
             TextureFiltering.NEAREST,
             DEFAULT_VERT_SHADER,
@@ -853,8 +823,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // FXAA by Timothy Lottes (NVIDIA), the original simple version
-        // Pre-pass; runs once per frame texel, blurring along the edge direction found from the 4 diagonal neighbors
+        // FXAA by Timothy Lottes (NVIDIA), the simple version, as a per-texel pre-pass.
         val FxaaPrePassShader = ShaderProgramSource(
             TextureFiltering.LINEAR,
             PRE_PASS_VERT_SHADER,
@@ -918,8 +887,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // Deband (DEBAND_FUNCTIONS) as a pre-pass, once per frame texel before the selected filter, so it works with every filter and the
-        // filter's pre-passes (like MMPX's pixel-art detection) see the smoothed frame
+        // Deband as a pre-pass so every filter and pre-pass sees the smoothed frame.
         val DebandPrePassShader = ShaderProgramSource(
             TextureFiltering.LINEAR,
             PRE_PASS_VERT_SHADER,
@@ -942,7 +910,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return color;\n" +
                 "}\n"
 
-        // What the last tilt-shift pass does instead: saturation (x) as a mix with the luma and contrast (y) around 0.5, on RGB in its real order
+        // What the last tilt-shift pass does instead: saturation (x) as a mix with the luma, and contrast (y) around 0.5.
         private const val TILT_SHIFT_BOOST_FUNCTION = "uniform vec2 tiltShiftBoost;\n" +
                 "const vec3 BOOST_LUMA = vec3(0.299, 0.587, 0.114);\n" +
                 "vec3 finishTiltShift(vec3 color) {\n" +
@@ -950,10 +918,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return clamp((saturated - 0.5) * tiltShiftBoost.y + 0.5, 0.0, 1.0);\n" +
                 "}\n"
 
-        // One direction of the tilt-shift blur: a pre-pass that only changes the DS top screen, where the blur's radius grows from 0 at the sharp
-        // band to tiltShift.zw at the screen's edges. 13 Gaussian samples, as far apart as that row's radius needs, kept inside the part of the
-        // screen that's drawn. Radii are in DS pixels, so it reaches as far at every internal resolution. finishFunction runs on every texel of the
-        // screen, the sharp band's too
+        // One tilt-shift blur direction on the top screen only; radii are in DS pixels.
         private fun tiltShiftPrePassShader(direction: String, finishFunction: String): ShaderProgramSource {
             return ShaderProgramSource(
                 TextureFiltering.LINEAR,
@@ -1026,12 +991,11 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
             )
         }
 
-        // Built when a script first asks for the blur (see VideoFilterPipeline), which runs them in this order, so the color boost comes last
+        // Built when a script first asks for the blur, which runs them in this order, so the color boost comes last.
         val TiltShiftHorizontalPrePassShader get() = tiltShiftPrePassShader("vec2(1.0, 0.0)", TILT_SHIFT_NO_BOOST_FUNCTION)
         val TiltShiftVerticalPrePassShader get() = tiltShiftPrePassShader("vec2(0.0, 1.0)", TILT_SHIFT_BOOST_FUNCTION)
 
-        // What the blur's last pass does to a sharp texel, and nothing else, for when there's no blur to draw: both give the same colors, so going
-        // between them shows no step. Built when a script first asks for only the color boost (see VideoFilterPipeline)
+        // Color boost alone for when there is no blur; matches the blur's last pass so there is no step.
         val TiltShiftColorPrePassShader get() = ShaderProgramSource(
             TextureFiltering.LINEAR,
             PRE_PASS_VERT_SHADER,
@@ -1057,13 +1021,6 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
         // The bloom's values (Shader.setBloom): strength (x), threshold (y) and radius in DS pixels (z)
         private const val BLOOM_UNIFORM = "uniform vec3 bloom;\n"
 
-        // A texel of the frame's depth texture (PresentFrameWrapper.depthTextureId, the compositor's kCompositorDepthFS) as a depth from 0 to 1:
-        // the DS's 24-bit depth in RGB, high byte in R, so 0 is 2D drawn over the 3D and 1 is where what's behind the 3D shows. A holds the
-        // compositor's flags (1 for 2D, 2 for behind the 3D, 4 for a W-buffered 3D pixel, 8 for 3D drawn under another camera than
-        // PresentFrameWrapper.depthCamera, 16 for a pixel in a character's shadow, which the renderer draws, 32 for one a light texture drew,
-        // melon.gpu.light_textures), which the sun shadows and bloom's lights read. The
-        // two ends are exact and every other depth stays below 1, however the GPU divides, so a test like depth < 1.0 tells real 3D from what's
-        // behind it
         private const val DEPTH_DECODE_FUNCTION = "highp float decodeDepth(highp vec4 texel) {\n" +
                 "    highp vec3 bytes = floor(texel.rgb * 255.0 + 0.5);\n" +
                 "    highp float value = bytes.r * 65536.0 + bytes.g * 256.0 + bytes.b;\n" +
@@ -1074,10 +1031,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return min(value / 16777215.0, 0.99999994);\n" +
                 "}\n"
 
-        // The same texel's 24-bit depth as a whole number (depthValue), which highp floats hold exactly up to 2^24, so depths can be averaged
-        // as differences from one of them without losing steps; isValue3D() is decodeDepth()'s test for real 3D, depth > 0 and < 1. encodeDepth()
-        // is the inverse of depthValue(), the value rounded to a whole number from 0 to 16777215 as RGB, exact since it only divides by powers
-        // of 2. For the shading's passes, whose targets hold depths the same way
+        // depthValue is the 24-bit depth as a whole number, exact in highp floats; encodeDepth inverts it.
         private const val DEPTH_VALUE_FUNCTIONS = "highp float depthValue(highp vec4 texel) {\n" +
                 "    highp vec3 bytes = floor(texel.rgb * 255.0 + 0.5);\n" +
                 "    return bytes.r * 65536.0 + bytes.g * 256.0 + bytes.b;\n" +
@@ -1093,18 +1047,13 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return vec3(high, middle, low) / 255.0;\n" +
                 "}\n"
 
-        // The depth of field's focus as DepthOfFieldFocusShader stores it (needs DEPTH_DECODE_FUNCTION first): its depth in RGB as the depth
-        // texture has it, all 0 for none, which decodes to negative
+        // The depth of field focus as DepthOfFieldFocusShader stores it: depth in RGB, all 0 for none.
         private const val FOCUS_DECODE_FUNCTION = "highp float decodeFocus(highp vec4 texel) {\n" +
                 "    highp float depth = decodeDepth(texel);\n" +
                 "    return depth > 0.0 ? depth : -1.0;\n" +
                 "}\n"
 
-        // The depth of field's view distances (needs DEPTH_DECODE_FUNCTION first). depthProjection is the frame's projection's depth terms,
-        // P10, P11, P14 and P15 of PresentFrameWrapper.depthCamera's column-major projection (Shader.setDepthOfField). isWBuffered() is a depth
-        // texel's flag 4, which every 3D pixel of a W-buffered scene has. viewDistance() is how far a depth from 0 to 1 (decodeDepth()'s) is
-        // in front of the camera: W-buffered it's w itself in 20.12, and Z-buffered its NDC z (the core's z/w * 2^23 + 0x7FFE00 inverted) back
-        // through those terms. A frame without a projection (a scene with no camera) gets the depth itself, which keeps the order
+        // Depth of field view distances; needs DEPTH_DECODE_FUNCTION first.
         private const val DEPTH_DISTANCE_FUNCTIONS = "uniform highp vec4 depthProjection;\n" +
                 "bool isWBuffered(highp vec4 texel) {\n" +
                 "    return mod(floor(floor(texel.a * 255.0 + 0.5) / 4.0), 2.0) == 1.0;\n" +
@@ -1125,13 +1074,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
         // Black, for the texels of a bloom target outside the DS top screen, which never glow
         private const val BLOOM_BLACK = "vec4(0.0, 0.0, 0.0, 1.0)"
 
-        // The first bloom pass, at DS-native resolution (VideoFilterPipeline makes its target topScreenWidth x frameLayout.w): each texel is the
-        // average of the input texels it covers (four bilinear taps, exact at 2x and 4x), then only what's brighter than the threshold is kept,
-        // easing in over a soft knee so the glow has no hard edge. Only the DS top screen; the rest is black. With ONLY_3D defined
-        // (VideoFilterPipeline, for bloom's only_3d) each tap counts only where the frame's depth (depthTex, unit 1, nearest, read with
-        // DEPTH_DECODE_FUNCTION) is 3D, still averaged over all four so the glow fades at the 3D's edges. With LIGHTS defined (bloom's
-        // lights) a tap whose depth texel is 3D with flag 32 (a light texture, melon.gpu.light_textures) leaves the luma average and glows on
-        // its own instead: by its brightest channel over the same soft knee at bloomLights.x, times bloomLights.y, a quarter for each tap
+        // Bloom's first pass at DS-native resolution: keeps what is brighter than the threshold.
         val BloomBrightPrePassShader get() = ShaderProgramSource(
             TextureFiltering.LINEAR,
             PRE_PASS_VERT_SHADER,
@@ -1220,8 +1163,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // One direction of the bloom's blur, at DS-native resolution like the bright pass: a Gaussian whose sigma is half the radius, from 9
-        // bilinear samples a quarter of the radius apart (at most 2 texels, what bilinear filtering can bridge), kept inside the DS top screen
+        // One direction of the bloom's Gaussian blur at DS-native resolution.
         private fun bloomBlurPrePassShader(direction: String): ShaderProgramSource {
             return ShaderProgramSource(
                 TextureFiltering.LINEAR,
@@ -1265,12 +1207,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
         val BloomBlurHorizontalPrePassShader get() = bloomBlurPrePassShader("vec2(1.0, 0.0)")
         val BloomBlurVerticalPrePassShader get() = bloomBlurPrePassShader("vec2(0.0, 1.0)")
 
-        // The bloom's last pass, at the input's resolution: the blurred glow on unit 1 (glowTex, DS-native, sampled linear) added at the bloom's
-        // strength, then the vignette, a smooth darkening from vignette.y of the half-diagonal out to the corners, where it's vignette.x. Both
-        // on the DS top screen only, its SCREEN_HEIGHT rows inside the WideMelon camera's margin for the vignette. With NO_GLOW defined
-        // (VideoFilterPipeline) there's no glow to read, for the haze or the vignette without it. With HAZE defined, 3D pixels first mix towards
-        // hazeColor (RGB) at up to haze.x, easing in from depth haze.y over haze.z, with the frame's depth on unit 2 (hazeDepthTex, nearest,
-        // read with DEPTH_DECODE_FUNCTION)
+        // Bloom's last pass: adds the blurred glow, then the vignette, on the top screen only.
         val BloomCombinePrePassShader get() = ShaderProgramSource(
             TextureFiltering.LINEAR,
             PRE_PASS_VERT_SHADER,
@@ -1343,20 +1280,6 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // The depth of field's focus for a frame, into a 1 x 1 target that the blur passes read (focusTex): its depth in RGB as the depth
-        // texture has it (0 for none) and in A how long a hold has lasted. tex (unit 0) is the last frame's, so the focus can hold, and
-        // depthTex (unit 1) the frame's depth. depthFocus.x is a fixed focus depth (a script's focus_depth, or else the frame's own focus on the
-        // focus textures, PresentFrameWrapper.depthFocus), or negative to look at depthFocus.yz (u and v of depthTex), and depthFocus.w is 1 on
-        // the frames that age a hold (every other one). Without a fixed depth the focus is, in order:
-        // - The nearest flat 3D at and up to 18 DS pixels above the point: a depth that's the same 3 DS pixels lower is a quad facing the camera,
-        //   as Pokemon White's characters are, where the floor, walls and roofs all change depth from row to row. That's the player standing at
-        //   the point, so whatever covers her (a pillar, a roof) never takes the focus.
-        // - With none, the last frame's focus, held while the nearest 3D around the point is nearer than it by more than the sharp range
-        //   (depthOfField.y, relative to its distance as the blur's is): the player is behind something. It holds up to HOLD_LIMIT aging frames
-        //   (about 8.5 s) since the last flat 3D.
-        // - Otherwise the nearest 3D at the point and the four points 3 DS pixels around it, or 6 if none of those is 3D. The nearest, as
-        //   White's player walking sideways shows the floor between her legs at the point every other step, which is farther than the sharp
-        //   range. With no 3D there, none, which also ends a hold (a map change goes through a frame with no 3D)
         val DepthOfFieldFocusShader get() = ShaderProgramSource(
             TextureFiltering.NEAREST,
             PRE_PASS_VERT_SHADER,
@@ -1485,14 +1408,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // One direction of the depth of field's blur, over the DS top screen like the tilt-shift's: each texel's radius follows how far its depth is
-        // from the focus, up to depthOfField.x DS pixels. depthTex (unit 1, nearest) is the frame's top screen half's depth from the compositor
-        // (PresentFrameWrapper.depthTextureId, read with DEPTH_DECODE_FUNCTION): 0 for 2D drawn over the 3D, which stays sharp, 1 where what's
-        // behind the 3D shows, which blurs as the farthest depth. depthOfField.yz are the sharp range around the focus and the falloff past it,
-        // relative to the focus's view distance: a pixel d away from the camera is |1 - s / d| from a focus s away, a thin lens's circle of
-        // confusion, which on a Z-buffer is the raw depth's difference times s, so the same values suit a W-buffered room and the Z-buffered
-        // field. focusTex (unit 2) is the focus DepthOfFieldFocusShader picked for this frame; with none, nothing blurs. A tap only counts as
-        // much as its own blur reaches it, so a sharp texel never spreads over a blurred one. 13 Gaussian taps like the tilt-shift's
+        // One direction of the depth of field blur; each texel's radius follows its depth distance from the focus.
         private fun depthOfFieldPrePassShader(direction: String): ShaderProgramSource {
             return ShaderProgramSource(
                 TextureFiltering.LINEAR,
@@ -1578,10 +1494,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
         // The shading's values (Shader.setShade): its strength (x), the depth blur's radius in DS pixels (y) and its range in raw depth (z)
         private const val SHADE_UNIFORM = "uniform highp vec3 shade;\n"
 
-        // The shading's first pass, at DS resolution (VideoFilterPipeline makes its target topScreenWidth x the top screen's half's rows, the
-        // depth texture's size over the internal scale). tex (unit 0) is the frame's depth texture (PresentFrameWrapper.depthTextureId); each
-        // target texel takes the four depth texels at the quarter points of its DS pixel's footprint and averages the ones that are 3D. Out: that
-        // mean as encodeDepth() has it in RGB, and the fraction of the four that were 3D in A, all 0 for none
+        // Shading's first pass at DS resolution: averages the 3D depth texels of each DS pixel.
         val ShadeDownsamplePrePassShader get() = ShaderProgramSource(
             TextureFiltering.NEAREST,
             PRE_PASS_VERT_SHADER,
@@ -1628,11 +1541,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // One direction of the shading's depth blur, at DS resolution like the first pass, whose output (or the horizontal pass's) is tex (unit
-        // 0, nearest): a Gaussian whose sigma is half the radius, with shade.y taps on each side (at most SHADE_MAX_RADIUS, the Lua API's
-        // largest), as a normalized convolution. Each tap counts by its kernel weight times its A, so only 3D counts, and a tap outside the
-        // target not at all. Out: the weighted mean depth as encodeDepth() has it in RGB, and in A the taps' weights over the kernel's, all 0
-        // with none
+        // One direction of the shading's depth blur, a normalized convolution over 3D taps only.
         private fun shadeBlurPrePassShader(direction: String): ShaderProgramSource {
             return ShaderProgramSource(
                 TextureFiltering.NEAREST,
@@ -1697,9 +1606,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
         val ShadeBlurHorizontalPrePassShader get() = shadeBlurPrePassShader("vec2(1.0, 0.0)")
         val ShadeBlurVerticalPrePassShader get() = shadeBlurPrePassShader("vec2(0.0, 1.0)")
 
-        // With LIGHTS defined (bloom's lights, VideoFilterPipeline), whether a pixel is a light that's on, which the shading and the sun
-        // shadows leave as it is, as it gives off its own light: its depth texel has flag 32 (melon.gpu.light_textures) and its color's
-        // brightest channel is at least the bloom's light threshold (bloomLights.x, Shader.setBloom)
+        // With LIGHTS, a pixel that is a light that is on (flag 32, bright enough) keeps its color.
         private const val LIGHT_EMISSIVE_FUNCTION = "#ifdef LIGHTS\n" +
                 "uniform vec2 bloomLights;\n" +
                 "bool isLitLight(highp vec4 depthTexel, vec3 color) {\n" +
@@ -1708,14 +1615,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "}\n" +
                 "#endif\n"
 
-        // The shading's last pass, at the input's resolution: unsharp masking of the depth (Luft, Colditz and Deussen 2006). A 3D pixel's own
-        // depth, from the frame's depth texture (shadeDepthTex, unit 1, nearest), is compared with the blurred depth around it (shadeBlurTex,
-        // unit 2, nearest, the vertical blur's target at DS resolution), read bilinearly by hand: its four nearest texels by their bilinear
-        // weights times their A. Comparing with the pixel's own depth at full resolution keeps the shading's edges as sharp as the depth, with
-        // no halo at any scale. A pixel farther than its neighborhood is mixed towards itself times shadeColor (RGB) by shade.x, fully once
-        // it's shade.z farther in raw depth, faded out where the blur covered less than all of the neighborhood (next to 2D or the screen's
-        // edge), down to nothing at half. 2D over the 3D, what's behind the 3D, a pixel with no 3D around it, the gap and the DS bottom
-        // screen stay as they are, and so does a light that's on with LIGHTS defined (LIGHT_EMISSIVE_FUNCTION)
+        // Shading's last pass: unsharp masking of depth, darkening 3D pixels farther than their surroundings.
         val ShadeApplyPrePassShader get() = ShaderProgramSource(
             TextureFiltering.NEAREST,
             PRE_PASS_VERT_SHADER,
@@ -1793,17 +1693,12 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // The sun shadows' camera and values (Shader.setSun): sun is the strength (x), the march's length in view-space units (y), its steps
-        // (z) and its bias in units (w). sunInverse is the inverse of the depth camera's projection (PresentFrameWrapper.depthCamera), and
-        // sunViewport its viewport's left, top, width and height in DS pixels of the depth texture's top half, so with the WideMelon wings and
-        // margin before the native view's 0
+        // Sun shadow uniforms (Shader.setSun): strength, march length, steps, bias, inverse projection, viewport.
         private const val SUN_UNIFORMS = "uniform highp vec4 sun;\n" +
                 "uniform highp mat4 sunInverse;\n" +
                 "uniform highp vec4 sunViewport;\n"
 
-        // A depth texel's flags byte (DEPTH_DECODE_FUNCTION's A) has [bit] (1, 2, 4, 8 or 16). sunNdc() is a point's NDC from where it is in
-        // DS pixels of the depth's top half and its 24-bit Z-buffer depth (the core's z/w * 2^23 + 0x7FFE00 inverted), sunViewDistance() how
-        // far in front of the camera it is in view space, and sunScreen() a clip position back in DS pixels. Needs SUN_UNIFORMS first
+        // Flag test plus conversions between depth texel, NDC, view distance and screen position.
         private const val SUN_CAMERA_FUNCTIONS = "bool hasFlag(highp vec4 texel, float bit) {\n" +
                 "    float flags = floor(texel.a * 255.0 + 0.5);\n" +
                 "    return mod(floor(flags / bit), 2.0) == 1.0;\n" +
@@ -1827,15 +1722,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                 "    return 0.0125 * dist * (pixels + 1.0);\n" +
                 "}\n"
 
-        // The sun shadows' march, at DS resolution (VideoFilterPipeline makes its target topScreenWidth x the top screen's half's rows, the
-        // depth texture's size over the internal scale). tex (unit 0, nearest) is the frame's depth texture (PresentFrameWrapper.depthTextureId).
-        // Each target texel takes the depth texel in the middle of its DS pixel, rebuilds its view-space position, and steps sun.z times over
-        // sun.y units towards sunDirection; it's in shadow where the depth at a step is nearer than the step by more than sun.w units. A step
-        // that lands on 2D, on 3D drawn under another camera (flag 8, White's characters, which would cast shadows tilted towards the camera),
-        // on nothing, off the depth or behind the camera finds no shadow there. The shadow fades out over SUN_EDGE_FADE DS pixels before the
-        // edge the march leaves the depth through, where what would cast it is off screen. 3D nearer the camera than sunNear units (when it's
-        // over 0) casts nothing either. Out: the texel's depth as encodeDepth() has it in RGB and the shadow (0 to 1) in A, all 0 where it
-        // isn't 3D
+        // Sun shadow march at DS resolution: steps toward the sun; shadow where depth is nearer than the step.
         val SunMarchPrePassShader get() = ShaderProgramSource(
             TextureFiltering.NEAREST,
             PRE_PASS_VERT_SHADER,
@@ -1936,11 +1823,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // One direction of the sun shadows' softening blur, at DS resolution like the march, whose output (or the horizontal pass's) is tex
-        // (unit 0, nearest): a Gaussian whose sigma is half of sunSoftness, with that many taps on each side (at most SUN_MAX_SOFTNESS, the Lua
-        // API's largest), over A. Only taps that are 3D and on the same surface as this texel count (their view distances within
-        // sunSurfaceTolerance), as a normalized convolution, so a lit roof doesn't take the shadow of the ground below it. Out: this texel's
-        // RGB and the blurred shadow in A
+        // One direction of the sun shadow's softening blur, counting only taps on the same surface.
         private fun sunBlurPrePassShader(direction: String): ShaderProgramSource {
             return ShaderProgramSource(
                 TextureFiltering.NEAREST,
@@ -2004,13 +1887,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
         val SunBlurHorizontalPrePassShader get() = sunBlurPrePassShader("vec2(1.0, 0.0)")
         val SunBlurVerticalPrePassShader get() = sunBlurPrePassShader("vec2(0.0, 1.0)")
 
-        // The sun shadows' last pass, at the input's resolution. A 3D pixel's own depth, from the frame's depth texture (sunDepthTex, unit 1,
-        // nearest), picks which of the four nearest DS-resolution shadow texels (sunMaskTex, unit 2, nearest: the march's or the blur's
-        // target) it takes: by their bilinear weights times how close their depth is to its own (within sunSurfaceTolerance), or the closest
-        // one's if none is close. So the shadow's edges follow the full-resolution depth at any scale, with no halo where a DS pixel straddles
-        // an edge. A pixel with flag 16 (in a character's shadow, which the renderer marks) is in shadow too. The shadow mixes the pixel towards
-        // itself times sunColor (RGB) by sun.x. 2D over the 3D, what's behind the 3D, the gap and the DS bottom screen stay as they are, and so
-        // does a light that's on with LIGHTS defined (LIGHT_EMISSIVE_FUNCTION)
+        // Sun shadows' last pass: picks the DS shadow texel by depth closeness and mixes toward sunColor.
         val SunApplyPrePassShader get() = ShaderProgramSource(
             TextureFiltering.NEAREST,
             PRE_PASS_VERT_SHADER,
@@ -2092,11 +1969,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "}"
         )
 
-        // sharp-shimmerless
-        // Author: zadpos (Woohyun Kang)
-        // License: Public domain
-        // Draws every texel as a rectangle of the same size, blending only the pixels a texel boundary crosses, with the scale taken from fwidth().
-        // With DEBAND defined it debands its sample (DEBAND_FUNCTIONS) in place of the pre-pass (debug.melonade.debandfold)
+        // sharp-shimmerless by zadpos (Woohyun Kang), public domain; blends only across texel boundaries.
         val SharpShader = ShaderProgramSource(
             TextureFiltering.LINEAR,
             "#version 300 es\n" +
@@ -2170,7 +2043,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
         //
         // adapted for glsl by hunterk
         //
-        // Pre-pass at twice the frame texture's size, so texSize is the source size; needs NEAREST since it compares texels for equality
+        // Pre-pass at twice the frame size, so texSize is the source size; needs NEAREST to compare texels.
         val MmpxPrePassShader = ShaderProgramSource(
             TextureFiltering.NEAREST,
             PRE_PASS_VERT_SHADER,

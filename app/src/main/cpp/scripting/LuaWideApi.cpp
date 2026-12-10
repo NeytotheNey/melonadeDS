@@ -5,16 +5,11 @@
 namespace MelonDSAndroid
 {
 
-// melon.wide: what the native clamps to before the app clamps to the game's real range. The widest window is 768 wide (WideMelon's
-// largest width), 3 times the DS's 256, and a window can sit at most (768 - 256) / 2 DS pixels off center; up and down it's at most the
-// camera's largest margin, 128 rows, but the same cap keeps it simple
+// melon.wide native clamps: window at most 768 wide (3x 256) and (768 - 256) / 2 DS pixels off center; vertical uses the same cap.
 static const lua_Number kMaxWideZoom = 3.0;
 static const lua_Number kMaxWidePan = 256.0;
 
-/**
- * Whether argument [index] is a number (put in [value]) rather than nil; anything else or NaN is an error, and so is no argument at all unless
- * [isOptional], so that set_zoom() can't be a typo for set_zoom(z)
- */
+/** Whether argument [index] is a number (put in [value]) rather than nil; anything else is an error, and so is none unless [isOptional]. */
 static bool checkNumberOrNil(lua_State* L, int index, lua_Number& value, bool isOptional = false)
 {
     // lua_isnil() is false for no argument, which lua_tonumberx() then refuses

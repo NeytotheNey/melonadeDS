@@ -171,9 +171,7 @@ private fun ControllerStyleItem(
     }
 }
 
-/**
- * A small controller made of the real button views, pressable only when [touchVibrator] is set (otherwise touches fall through to the card).
- */
+/** A small controller made of the real button views, pressable only when [touchVibrator] is set. */
 @Composable
 private fun ControllerPreview(
     modifier: Modifier,

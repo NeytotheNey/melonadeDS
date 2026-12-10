@@ -37,10 +37,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.abs
 
-/**
- * Opt-in logger that drains the emulator and display frame samples about once a second and writes CSVs plus a running summary, all on a
- * background thread.
- */
+/** Opt-in logger that drains frame samples about once a second and writes CSVs and a summary on a background thread. */
 class PerformanceLogger(
     private val context: Context,
     private val settingsRepository: SettingsRepository,
@@ -62,9 +59,7 @@ class PerformanceLogger(
     private var currentSession: Session? = null
     private var lastSessionJob: Job? = null
 
-    /**
-     * Starts a session named after the ROM or firmware if performance logging is enabled, stopping any active one first.
-     */
+    /** Starts a session named after the ROM or firmware if logging is enabled, stopping any active one. */
     @Synchronized
     fun startSession(sessionName: String) {
         stopSession()
@@ -98,9 +93,7 @@ class PerformanceLogger(
         }
     }
 
-    /**
-     * Stops the active session; remaining samples and the final summary are written in the background.
-     */
+    /** Stops the active session; remaining samples and the summary are written in the background. */
     @Synchronized
     fun stopSession() {
         currentSession?.requestStop()
@@ -119,18 +112,13 @@ class PerformanceLogger(
         }
     }
 
-    /**
-     * Queues an event for the active session's events file; safe to call from any thread.
-     */
+    /** Queues an event for the active session's events file; safe to call from any thread. */
     @Synchronized
     fun logEvent(event: String, detail: String = "") {
         currentSession?.queueEvent(event, detail, System.nanoTime())
     }
 
-    /**
-     * Like [logEvent] plus a [DebugLog] state change, but only when [value] differs from the last value for [key]; every key is also written
-     * at session start.
-     */
+    /** Like [logEvent] plus a [DebugLog] state change, only when [value] differs from the last for [key]. */
     @Synchronized
     fun logStateChange(key: String, value: String) {
         if (DebugLog.stateChange(key, value)) {
@@ -173,15 +161,14 @@ class PerformanceLogger(
         // The rate the display reported at session start, used when no display sample was counted
         var displayRefreshRate: Float? = null
             private set
-        // Re-read at session start and before each periodic summary, not for the final one (the display may already be back at its normal rate)
+        // Re-read at session start and before each periodic summary, not the final one, when the display may be back to normal.
         var lastDisplayState: DisplayStateSnapshot? = null
             private set
         var startMemorySnapshot: PssSnapshot? = null
             private set
         var endMemorySnapshot: PssSnapshot? = null
             private set
-        // Debug builds: MelonEmulator.getActiveDebugSwitches(), re-read at each drain while the session runs and never after a stop is requested,
-        // since the next game's start replaces what the native side holds while the final summary is still being written
+        // Debug builds: re-read the active switches at each drain, never after a stop, since the next game replaces them.
         var debugSwitches: String? = null
             private set
 
@@ -206,8 +193,6 @@ class PerformanceLogger(
         }
 
         suspend fun run() {
-            // A full PSS read walks /proc/self/smaps under the mmap lock and can stall the emulator thread (its JIT maps memory), so it only
-            // runs before capture starts and after it stops, with its duration logged
             startMemorySnapshot = takePssSnapshot()
             // Probed before capture (and the headers, since unreadable sources get no columns)
             val unavailableSystemSources = try {
@@ -220,8 +205,7 @@ class PerformanceLogger(
                 queueEvent("system_stats_unavailable", unavailableSystemSources.joinToString(" | "), startNs)
             }
 
-            // Start capturing straight away so that start-up frames are kept, with the CPU and GPU baselines taken at the same moment so the
-            // per-frame values cover the same window as the frames
+            // Start capturing at once to keep start-up frames, taking the CPU and GPU baselines at the same moment.
             MelonEmulator.setPerformanceCaptureEnabled(true)
             DisplayPerformanceCapture.setEnabled(true)
             systemSampler.takeBaseline(System.nanoTime())
@@ -265,8 +249,7 @@ class PerformanceLogger(
                 var stopRequested = false
                 while (!stopRequested) {
                     stopRequested = withTimeoutOrNull(DRAIN_INTERVAL_MS) { stopSignal.await() } != null
-                    // Before the frames are drained (so the ones that ended before it count towards it) and, for the last one, before
-                    // capture stops and before the PSS snapshot
+                    // Runs before the frames are drained, and for the last one before capture stops and the PSS snapshot.
                     sampleSystem()
                     if (BuildConfig.DEBUG && !stopRequested) {
                         debugSwitches = MelonEmulator.getActiveDebugSwitches()
@@ -450,9 +433,7 @@ class PerformanceLogger(
             writer.append(lineBuilder)
         }
 
-        /**
-         * Writes a memory row, with the PSS columns left empty when [pssSnapshot] is null.
-         */
+        /** Writes a memory row; the PSS columns stay empty when [pssSnapshot] is null. */
         private fun sampleMemory(pssSnapshot: PssSnapshot?) {
             val writer = memoryWriter ?: return
 
@@ -489,9 +470,7 @@ class PerformanceLogger(
             stats.trackMemory(rss, nativeHeapAllocated, thermalStatus)
         }
 
-        /**
-         * Takes the per-second system sample into [systemRowBuilder] and [threadRowBuilder], for the next memory row.
-         */
+        /** Takes the per-second system sample into the row builders for the next memory row. */
         private fun sampleSystem() {
             systemRowBuilder.setLength(0)
             threadRowBuilder.setLength(0)
@@ -508,9 +487,7 @@ class PerformanceLogger(
             }
         }
 
-        /**
-         * Takes a full PSS breakdown and adds it to the statistics; it can take tens of ms, so only call it on the logger's thread.
-         */
+        /** Takes a full PSS breakdown into the statistics; it can take tens of ms, so call it on the logger's thread only. */
         private fun takePssSnapshot(): PssSnapshot {
             val sampleStartNs = System.nanoTime()
             val memoryInfo = Debug.MemoryInfo()
@@ -586,9 +563,7 @@ class PerformanceLogger(
             }
         }
 
-        /**
-         * Splits MelonEmulator.getAudioStreamInfo()'s "key=value" pairs.
-         */
+        /** Splits MelonEmulator.getAudioStreamInfo()'s "key=value" pairs. */
         fun parseAudioStreamInfo(info: String?): Map<String, String> {
             if (info.isNullOrEmpty()) {
                 return emptyMap()
@@ -624,25 +599,19 @@ class PerformanceLogger(
     )
 }
 
-/**
- * Formatting shared by the CSV writers and the summary.
- */
+/** Formatting shared by the CSV writers and the summary. */
 internal object PerfCsv {
 
     fun formatRefreshRate(refreshRate: Double): String {
         return String.format(Locale.US, "%.2f", refreshRate)
     }
 
-    /**
-     * Keeps a value in one CSV field by replacing separators.
-     */
+    /** Keeps a value in one CSV field by replacing separators. */
     fun String.toCsvField(): String {
         return replace(',', ';').replace('\n', ' ').replace('\r', ' ')
     }
 
-    /**
-     * Appends nanoseconds as milliseconds with 3 decimals, without String.format (too slow at thousands of lines a second).
-     */
+    /** Appends nanoseconds as milliseconds with 3 decimals, without String.format, which is too slow here. */
     fun StringBuilder.appendMillis(nanoseconds: Long): StringBuilder {
         val microseconds = (abs(nanoseconds) + 500) / 1000
         if (nanoseconds < 0 && microseconds > 0) {
@@ -656,9 +625,7 @@ internal object PerfCsv {
         return this
     }
 
-    /**
-     * Appends a nanosecond value as seconds with 3 decimal places: the elapsed microseconds formatted as "milliseconds".
-     */
+    /** Appends a nanosecond value as seconds with 3 decimal places. */
     fun StringBuilder.appendSeconds(nanoseconds: Long): StringBuilder {
         return appendMillis(nanoseconds / 1000)
     }

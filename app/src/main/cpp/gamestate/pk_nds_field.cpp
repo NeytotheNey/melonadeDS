@@ -2,10 +2,7 @@
 // PokeDaisy, Copyright (C) 2026 Lidor Itzhari. Unchanged below this header.
 // Kept as close to verbatim as possible so fixes can be diffed both ways; melonadeDS adapts it in GameState.cpp.
 
-// See pk_nds_field.h. Addresses from pret/pokeplatinum's .xMAP (it builds the retail ROM byte for byte), struct
-// offsets from its headers, both checked on headless captures (nds_dump's fieldinfo: the field, a text box, the X
-// menu, the party screen, a battle). RAM only, through the callbacks, so the Linux host builds it beside DSperate
-// (linux/dsperate/); the one read of melonDS itself, pk_nds_bg3_tiles, is in pk_nds_field_gpu.cpp.
+// Addresses from the decomp .xMAP files and headless captures; RAM only through callbacks, see pk_nds_field.h.
 
 #include "pk_nds_field.h"
 #include "pk_nds_ports_gen.h"
@@ -22,13 +19,10 @@ static const PkNdsFieldGame PLATINUM_US_REV1 = {
     0x020EA358,   // gBattleApplicationTemplate
     0x00, 0x10, 0x3C, 0x68,
     0x1C,
-    // MapHeaderData: 4 counts + 4 pointers, tmpEventsBuf[512], initScripts[64], then WildEncounters: grass rate first,
-    // surf's after 12 grass slots and the swarm / time / radar / form / dual-slot tables (checked on Route 201: 30, 0)
     0x14, 0x920, 0x920 + 0xCC,
     0x1C,
     0x021D0F69,   // FieldMap_Main (overlay 5)
-    // sSoundSystem (0x02101DF8) + 0xBCD0C: found by Sound_Impl_GetCurrentBGM's answer (Twinleaf 0x409, Route 201 0x41A),
-    // the only u16 there holding both
+    // BGM id sits at sSoundSystem (0x02101DF8) + 0xBCD0C, the only u16 there holding both known ids.
     0x021BEB04,
     0x021CAF64,   // sSeqPlayer (libnnssnd's player.c)
     0,
@@ -37,8 +31,7 @@ static const PkNdsFieldGame PLATINUM_US_REV1 = {
     0x08,         // BattleContext.command follows two four-byte battler-state arrays
 };
 
-// French Platinum, CPUF rev 0 (SHA-1 62f9ec7a…): the US cart's code with its globals 0x1E0 higher and the battle template
-// 0x88 (each word found through the US code that uses it, scripts/port_nds.py). The structs are the US cart's.
+// French Platinum: the US cart's code with globals 0x1E0 higher and the battle template 0x88 higher (scripts/port_nds.py).
 static const PkNdsFieldGame PLATINUM_FR = {
     "Platinum (France)",
     0x021C09BC,   // sFieldSystem
@@ -56,10 +49,6 @@ static const PkNdsFieldGame PLATINUM_FR = {
     0x08,
 };
 
-// HeartGold / SoulSilver (USA): pret/pokeheartgold's .xMAP (the same in both games' builds, compared) and field_system.h, checked on
-// the player's saves headless. FieldSystem: processManager 0, taskman 0x10, mapEvents 0x14 (MapEvents' wildEncounters at
-// 0x920: u8 walking rate, then u8 surfing), location 0x20, playerAvatar 0x40 (PlayerAvatar.state at 0x18), runningFieldMap
-// 0x6C. The field map's main (pk_nds_call's hook) is ov01_02206378's: the same word in both games.
 static const PkNdsFieldGame HEARTGOLD_US = {
     "HeartGold / SoulSilver (USA)",
     0x021D4158,   // sFieldSysPtr
@@ -77,9 +66,7 @@ static const PkNdsFieldGame HEARTGOLD_US = {
     0x08,         // BattleContext.command (5 at the command menus, 22 running a move's script: headless dumps)
 };
 
-// German HeartGold, IPKD rev 0 (SHA-1 13b6853a…): ARM9's SaveData / FieldSystem and sound literal pools,
-// gOverlayTemplate_Battle's reference in sub_02087C38, and overlay 1's field-map template. Structs and the
-// callSet 2 function addresses are shared with the US carts (checked against the German ARM9).
+// German HeartGold: ARM9 literal pools and overlay 1 template differ; structs and callSet 2 addresses match the US carts.
 static const PkNdsFieldGame HEARTGOLD_DE = {
     "HeartGold / SoulSilver (Germany)",
     0x021D4138,   // sFieldSysPtr
@@ -97,9 +84,7 @@ static const PkNdsFieldGame HEARTGOLD_DE = {
     0x08,
 };
 
-// French HeartGold / SoulSilver, IPKF / IPGF rev 0 (SHA-1 dba64620… / 6ed98d44…): the US carts' code, the same word in both
-// games, their globals and field overlays 0x20 higher, the battle template 0x1C lower (scripts/port_nds.py). The callSet 2
-// functions sit low in the ARM9, where nothing moved.
+// French HG/SS: the US carts' code with globals and field overlays 0x20 higher, battle template 0x1C lower (scripts/port_nds.py).
 static const PkNdsFieldGame HEARTGOLD_FR = {
     "HeartGold / SoulSilver (France)",
     0x021D4178,   // sFieldSysPtr
@@ -117,11 +102,6 @@ static const PkNdsFieldGame HEARTGOLD_FR = {
     0x08,
 };
 
-// Origin HeartGold (v4.0.3, English patch 1.0.0; header IPKJ rev 0): Yannanfei TB's hack, rebuilt by Alex on hg-engine over
-// the Japanese HeartGold, patched to English. Every global and overlay sits elsewhere than the US cart's, so each word was
-// found again through the US code that uses it (pret/pokeheartgold's .xMAP, BLs and pool words masked: SaveData_Get,
-// Field_NewGame_AppInit, the battle launchers, GetSoundDataPointer, NNS_SndPlayer's) and checked headless on a new game.
-// The structs are HeartGold's. A real Japanese HeartGold shares the header, so [ORIGIN_HEARTGOLD_SIG] is checked first.
 static const PkNdsFieldGame ORIGIN_HEARTGOLD = {
     "Origin HeartGold",
     0x021D31F4,   // sFieldSysPtr
@@ -144,17 +124,9 @@ static const PkNdsFieldGame ORIGIN_HEARTGOLD = {
     0,
     0, 0, 0, 0, 0,
     0,
-    // Its battle manager (0x274 bytes, made by its overlay 14's battle init, which gOverlayTemplate_Battle runs): its
-    // touch screen's controller at +0x238, whose +0x10 is the input handler while the battle waits for the player (headless:
-    // 0x0220368D at the commands and the moves, 0x02203B61 at the party after a faint, 0 while the turn plays).
     0x02255BAC, 0x238, 0x10,
 };
 
-// Black (USA / Europe, IRBO rev 0): no decomp, so from headless captures (nds_dump dumps of the field, a text box, the X
-// menu, the party screen and a Battle Subway battle, diffed; the heap's blocks carry their source file's name). The
-// GameSystem is procsys.c's proc work, its pointer static; its proc system's running proc names its overlay (21 the field
-// map, 91 the party list, 93 the battle); the battle's main module -> client 0 -> its adapter, whose command is 3 while
-// the player chooses (FIGHT / the moves) and 8 while the turn plays.
 static const PkNdsFieldGame BLACK_US = {
     "Black (USA / Europe)",
     0x02146248,   // the GameSystem
@@ -183,8 +155,7 @@ static const PkNdsFieldGame BLACK_US = {
     0x020AA1B0,   // the BGM stack's depth: 0 on the field, 1 in a battle
 };
 
-// White (USA / Europe, IRAO rev 0): Black's code, its statics and overlays 0x20 higher (each word found through the code
-// that uses it in both carts, then checked in White's headless captures of the same save); the structs are Black's.
+// White: Black's code with statics and overlays 0x20 higher; the structs are Black's.
 static const PkNdsFieldGame WHITE_US = {
     "White (USA / Europe)",
     0x02146268,   // the GameSystem
@@ -213,8 +184,7 @@ static const PkNdsFieldGame WHITE_US = {
     0x020AA1D0,   // the BGM stack's depth
 };
 
-// French Black / White, IRBF / IRAF rev 0 (SHA-1 a559da54… / 28f07591…): the US / Europe carts' code, their statics and
-// field overlays 0x80 lower (scripts/port_nds.py), the structs and overlay numbers the same.
+// French Black/White: the US/Europe carts' code with statics and field overlays 0x80 lower (scripts/port_nds.py).
 static const PkNdsFieldGame BLACK_FR = {
     "Black (France)",
     0x021461C8,   // the GameSystem
@@ -271,9 +241,6 @@ static const PkNdsFieldGame WHITE_FR = {
     0x020AA150,   // the BGM stack's depth
 };
 
-// Black 2 (USA / Europe, IREO rev 0): a new build of Black's engine, so every static moved, but the GameSystem, its procs,
-// the GameData and the battle module keep Black's shapes (headless captures of the player's save, each word found again
-// through the code that uses it in Black and Black 2). The field map is overlay 36, the battle 167.
 static const PkNdsFieldGame BLACK2_US = {
     "Black 2 (USA / Europe)",
     0x021410F4,   // the GameSystem
@@ -302,8 +269,7 @@ static const PkNdsFieldGame BLACK2_US = {
     0x0209DA74,   // the BGM stack's depth
 };
 
-// White 2 (USA / Europe, IRDO rev 0): Black 2's code with its statics and overlays 0x40 higher (each word found through
-// the code that uses it in both carts, then checked in White 2's headless captures of the player's save).
+// White 2: Black 2's code with statics and overlays 0x40 higher.
 static const PkNdsFieldGame WHITE2_US = {
     "White 2 (USA / Europe)",
     0x02141134,   // the GameSystem
@@ -352,9 +318,6 @@ void pk_nds_field_set_rates(const int32_t* triples, int n)
 // PLAYER_AVATAR_* (constants/player_avatar.h)
 enum { AVATAR_WALKING = 0, AVATAR_CYCLING = 1, AVATAR_SURFING = 2 };
 
-// Origin HeartGold's cart: SaveData_Get's literal pool (0x0202773C in its ARM9, which the cart keeps uncompressed at 0x4000)
-// holds the save's static block (its SaveData pointer 4 bytes in: `ldr r0, [r0, #4]`, where the US cart's has the pointer
-// alone). Another build of the hack (or a real Japanese HeartGold) moves it, and gets no table.
 static const uint32_t ORIGIN_HEARTGOLD_SIG_OFFSET = 0x4000 + 0x2773C, ORIGIN_HEARTGOLD_SIG = 0x021D11B0;
 
 int pk_nds_origin_heartgold(const uint8_t* rom, uint32_t romLen)
@@ -391,14 +354,6 @@ const PkNdsFieldGame* pk_nds_field_game(const char code[4], int revision)
 
 static int inMainRam(uint32_t p) { return p >= 0x02000000u && p < 0x02400000u; }
 
-// When the game wants its touch screen (PK_NDS_FIELD_TOUCH), for the games whose touch-screen moments are mapped.
-// HeartGold / SoulSilver (pret/pokeheartgold, checked headless on the player's save): the X menu is the field task
-// Task_StartMenu (start_menu.c), its buttons on the touch screen (its SAVE too); every menu screen it opens (party,
-// bag, Pokégear, Pokédex, trainer card, options) has its controls there. A battle's touch panels hang off
-// BattleSystem.battleInput: its text objects are set only while a panel is drawn; battler 0's selection step
-// (BattleContext's first byte, SSI_STATE_*) is 1 / 2 at the commands, 3 / 4 the moves, 7 / 8 the bag, 9 / 10 the party.
-// A menu screen whose page is the touch screen's alone: its template's init function (the child's first word) and, where
-// only some pages are, the app's states (OverlayManager +0x14) on those pages as a bit mask (0 = every page).
 struct PkNdsTouchApp {
     uint32_t init;
     uint32_t states;
@@ -415,15 +370,7 @@ struct PkNdsTouchRules {
     int offFieldTouch;        // FieldSystem's touch screen task (a SysTask, 0 = none): see fieldScriptMenu
 };
 
-// HeartGold / SoulSilver's touch-screen-only pages (headless, the player's saves): the party list (its summary is an app of
-// its own, two screens), the options, the Pokédex's first page (states 0 / 2 / 5 opening it, 6 on it; 11 is its list, an
-// INFO page on top). Everything here is the same address in both games but the Pokédex's init: SoulSilver's overlay has it
-// 4 bytes earlier (its version's dex differs), so both are listed.
 static const PkNdsTouchRules TOUCH_RULES[] = {
-    // Origin HeartGold: its Task_StartMenu found through StartMenu_Init's pool (checked headless: the X menu's field task),
-    // PartyMenuApp_Init by its code (HeartGold's, byte for byte but the calls); its options are a page of its own, all on
-    // the touch screen (init 0x023DE0F9, read off the child process while it was up headless). Its Pokédex is its own too
-    // (not reached headless: side by side). Its battles are pk_nds_field.cpp's managed battle (battleManagerPtr).
     { &ORIGIN_HEARTGOLD, 0x0203B3E9, 0x19C, 0x4D0, {
         { 0x02076E9D, 0 },                                      // the party
         { 0x023DE0F9, 0 },                                      // the options
@@ -448,9 +395,6 @@ static const PkNdsTouchRules TOUCH_RULES[] = {
         { 0x021E5AC1, (1u << 0) | (1u << 2) | (1u << 5) | (1u << 6) },   // the Pokédex (HeartGold)
         { 0x021E5ABD, (1u << 0) | (1u << 2) | (1u << 5) | (1u << 6) },   // the Pokédex (SoulSilver)
     }, 0x10C, {}, 0xD8 },
-    // Platinum (pret/pokeplatinum, headless on a new game): its X menu is on the top screen (no field task to follow), its
-    // battle's touch panels are HeartGold's (BattleSystem.battleSubscreen at 0x19C, its first font OAM at 0x4D0; the
-    // command selection's states the same). The party and the options are top-screen pages, their touch screen a picture.
     { &PLATINUM_US_REV1, 0, 0x19C, 0x4D0, {}, 0, {
         { 0x0207E0B9, 0 },   // the party
         { 0x021D0D81, 0 },   // the options
@@ -474,12 +418,6 @@ static int pageIn(const PkNdsTouchApp* apps, int n, uint32_t (*read32)(uint32_t)
     return 0;
 }
 
-// HeartGold / SoulSilver: a script's menu on the touch screen (the PC's DEPOSIT / WITHDRAW / MOVE, a move tutor's list:
-// scrcmd's MenuExec). The field's touch screen is a SysTask at FieldSystem +0xD8 (ov01_021F6B00: its data's first byte
-// the mode, 3 while a script holds the touch screen); its data +4 is the script's own SysTask, whose data's first word is
-// its state: 1 a text box, 7 MenuExec's menu being set up, 8 it waiting for a pick (headless: the PC job on the player's
-// save, 0 on the field, 1 / 8 / 1 at its text, its menu and the boxes). Struct offsets, not addresses: the same in
-// every language. A SysTask's data is at +0x10 (sys_task.h).
 static int fieldScriptMenu(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t fs)
 {
     if (!t->offFieldTouch) return 0;
@@ -505,15 +443,6 @@ static int topOnlyPage(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), u
     return pageIn(t->topOnly, 2, read32, child);
 }
 
-// Black / White and their sequels (headless on the player's saves, the heap's blocks named by their source files): the X menu is a field
-// event (GMEVENT: parent at 0, its function at 4) on the touch screen, and so is what it starts on the field (the save's
-// prompt runs two events under it); the party, the bag, the trainer card and the options are apps all on the touch screen
-// (their overlays; the top screen a pattern). A battle's touch screen is btlv_scd's (client -> btlv_core +0x54 -> scd
-// +0x180), its panel btlv_input's (scd +0xB0): the panel's kind at +0x58 (1 the commands, 2 the moves, 4 a prompt such
-// as "Use next Pokémon?"), scd +0x60 set while a panel is up and input +0x08 its slide's task (NULL once it takes touches:
-// a tap before that is lost - headless, FIGHT's moves 10 frames after +0x58 says 2), scd +0x98 the screen it opened (2 the
-// bag, 3 the party; stale after, so only while the adapter's command is the choice's); command 5 is a fainted Pokémon's
-// party.
 struct PkNdsGen5Touch {
     const PkNdsFieldGame* game;
     uint32_t startMenuEvent;  // the X menu's event function (Thumb)
@@ -521,8 +450,6 @@ struct PkNdsGen5Touch {
     int offScd, offInput, offSubscreen;   // btlv_core -> btlv_scd, btlv_scd -> btlv_input, btlv_scd's opened screen
 };
 
-// The bag (Black / White 70, their sequels 142) isn't one: the item picked shows on the top screen, its picture, count
-// and description (headless, Black's and Black 2's), so it's a menu screen on both, side by side.
 static const PkNdsGen5Touch GEN5_TOUCH[] = {
     { &BLACK_US, 0x0215FD0D, { 91, 111, 68, 0 }, 0x180, 0xB0, 0x98 },
     // White: Black's code, its overlays 0x20 higher (the X menu's function checked in White's capture of the same save).
@@ -530,16 +457,11 @@ static const PkNdsGen5Touch GEN5_TOUCH[] = {
     // The French carts: the X menu's function 0x90 lower (overlay 10 lost 0x10 before it), the rest the same.
     { &BLACK_FR, 0x0215FC7D, { 91, 111, 68, 0 }, 0x180, 0xB0, 0x98 },
     { &WHITE_FR, 0x0215FC9D, { 91, 111, 68, 0 }, 0x180, 0xB0, 0x98 },
-    // Black 2 (headless on the player's save, its wild battle on Route 20 / Humilau's water): the apps renumbered
-    // (party 165, trainer card 186, options 140; the Pokédex, 302, and the bag, 142, both screens), btlv_scd 0x1C4 into the core,
-    // btlv_input 0xBC into it, the opened screen at +0xA4; the rest Black's. White 2: Black 2's code 0x40 higher (its X
-    // menu's function and apps checked on its save; its battle not reached headless: Black 2's structs).
     { &BLACK2_US, 0x0215A875, { 165, 186, 140, 0 }, 0x1C4, 0xBC, 0xA4 },
     { &WHITE2_US, 0x0215A8B5, { 165, 186, 140, 0 }, 0x1C4, 0xBC, 0xA4 },
 };
 
-// The language ports (gamedata/nds/ports.toml, pk_nds_ports_gen.h): each its base cart's tables with its own words. Built
-// once; callSet 100 + n / 200 + n is the n-th port of each kind (pk_nds_call.cpp builds its functions from the same rows).
+// Language ports (gamedata/nds/ports.toml) are each a base cart's tables with its own words; callSet 100/200/300 + n is the n-th port.
 struct PortTables {
     std::vector<PkNdsFieldGame> games4, games4p, games5;
     std::vector<PkNdsTouchRules> touch4;
@@ -646,9 +568,7 @@ static const PkNdsFieldGame* portGame(const char code[4], int revision)
 static const int GEN5_OFF_VIEW = 0x54;
 static const int GEN5_OFF_SLIDE = 0x08, GEN5_OFF_PANEL = 0x58, GEN5_OFF_WAITING = 0x60;
 static const int GEN5_ACMD_PARTY = 5;
-// "Will you switch your Pokémon?" after a foe faints (SHIFT style): the prompt (panel 4), then on SWITCH POKéMON the party,
-// both under this one command with the panel at 0 for the party and nothing in btlv_scd's opened screen; KEEP BATTLING
-// leaves the command ~12 frames on (headless, Black 2 on the player's state at that prompt, 2026-11-09).
+// Switch prompt: panel 4, then the party under the same command with panel 0; KEEP BATTLING leaves the command ~12 frames.
 static const int GEN5_ACMD_SWITCH_ASK = 4;
 static int gen5SwitchAsked;   // the prompt was up during this GEN5_ACMD_SWITCH_ASK
 
@@ -687,8 +607,7 @@ static const PkNdsTouchRules* touchRules(const PkNdsFieldGame* g)
     return nullptr;
 }
 
-// A hack's own battle engine (PkNdsFieldGame.battleManagerPtr): its touch screen's input handler, set while the battle waits
-// for a tap; 0 while it plays (or no manager yet).
+// A hack's own battle engine: its touch input handler is set only while the battle waits for a tap.
 static uint32_t managedBattleInput(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
 {
     uint32_t mgr = read32(g->battleManagerPtr);
@@ -696,44 +615,28 @@ static uint32_t managedBattleInput(const PkNdsFieldGame* g, uint32_t (*read32)(u
     return inMainRam(ui) ? read32(ui + g->offUiHandler) : 0;
 }
 
-// The touch bits for a battle child process [child] (its data the BattleSystem). While the controller waits for the
-// player (SELECTION_SCREEN_INPUT), battler 0's step says which: 1 - 4 the commands and the moves (what BATTLE BUTTONS stand
-// in for - whatever BattleMenuID draws them: HG redraws the commands under another one after a move's CANCEL), 7 - 10 the
-// bag and the party (screens of their own); anything else with a panel drawn (a target, YES / NO, "Use next Pokémon?") is
-// the touch screen's.
 static int battleTouch(const PkNdsFieldGame* g, const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t child)
 {
-    // A battle of its own (Origin HeartGold): BATTLE BUTTONS can't steer its panels, so whatever waits for a tap is the
-    // touch screen's.
+    // Own battle engine: BATTLE BUTTONS cannot steer its panels, so any wait for a tap is the touch screen's.
     if (g->battleManagerPtr) return managedBattleInput(g, read32) ? PK_NDS_FIELD_TOUCH : 0;
     uint32_t bs = read32(child + 0x1C);
     if (!inMainRam(bs)) return 0;
     uint32_t ctx = read32(bs + g->offBattleContext);
     uint32_t input = read32(bs + t->offBattleInput);
-    // BattleInput's first word is the BattleSystem while the battle's own touch screen is up. A screen of its own takes
-    // that block meanwhile - the party (also the one a fainted Pokémon forces, outside the command selection), the bag,
-    // the move to forget for a new one, the naming screen after a catch - and the word is then something else (HeartGold
-    // and Platinum headless, GitHub #490).
     if (inMainRam(input) && read32(input) != bs) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
     bool panel = inMainRam(input) && inMainRam(read32(input + t->offPanelShown));
     if (inMainRam(ctx) && read32(ctx + g->offCommand) == PK_NDS_BATTLE_SELECTING) {
-        // A byte per battler: in a double (BattleSystem.battleType, the word before its BattleContext: BATTLE_TYPE_DOUBLES
-        // 2) the player's second (battler 2) chooses once the first is done (past the selection: 14) - Renegade Platinum
-        // headless, a two-trainer battle: battler 0 at 1, 6 at its target, then 14 while battler 2 is at 1.
         uint32_t steps = read32(ctx);
         int step = (int) (steps & 0xFF);
         bool doubles = (read32(bs + g->offBattleContext - 4) & 2) != 0;
         auto choosing = [](int s) { return s <= 10 || s == 15; };
         int second = (int) ((steps >> 16) & 0xFF);
         if (doubles && !choosing(step) && choosing(second)) step = second;
-        // Which foe to hit (a double's): no BATTLE BUTTONS of ours for it, and no panel text there (BattleInput +0x4D0 is
-        // NULL), so the touch screen floats in (GitHub #663: it only came up with L2). A single battle passes through
-        // these steps for a few frames after a move is picked: nothing then.
+        // Target choice has no BATTLE BUTTONS or panel text (BattleInput +0x4D0 NULL), so the touch screen floats in.
         if (step == 5 || step == 6) return doubles ? PK_NDS_FIELD_TOUCH : 0;
         // The bag / the party: their own screens, faded in and out (the engine waits the fades out).
         if (step >= 7 && step <= 10) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
-        // The commands and the moves (1 - 4), the steps between them (0 - 2: back from the moves goes through the
-        // command init, its panel still drawn), a message's wait (15): the battle buttons' own.
+        // Commands and moves (1-4), steps between (0-2) and a message wait (15) belong to the battle buttons.
         if (step <= 4 || step == 15) return panel ? PK_NDS_FIELD_TOUCH_BATTLE_MENU : 0;
     }
     return panel ? PK_NDS_FIELD_TOUCH : 0;
@@ -772,8 +675,6 @@ int pk_nds_battle_3d(const PkNdsFieldGame* g) { return g && g->gen == 5; }
 
 int pk_nds_battle_selecting(const PkNdsFieldGame* g) { return g && g->battleSelecting ? g->battleSelecting : PK_NDS_BATTLE_SELECTING; }
 
-// The naming screen's engine A DISPCNT (BG0-2, OBJ, window 0, no 3D): the same in HeartGold and Platinum, in a battle and in
-// the new game's intro (headless).
 static const uint32_t NAMING_SCREEN_DISPCNT = 0x00013710;
 
 int pk_nds_field_screen_touch(const PkNdsFieldGame* g, int bits, uint32_t dispCntA)
@@ -814,9 +715,7 @@ int pk_nds_gen5_battle_panel(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_
     return gen5BattlePanel(g, t, read32, proc, &out[0], &out[1], &out[2]);
 }
 
-// Gen 5's touch bits in a battle (proc: the battle's): the commands and the moves are the battle buttons' own while their
-// panel takes touches; the bag and the party (and a fainted Pokémon's party) are screens of their own, faded in; any
-// other panel (a prompt, a double's or triple's choice of target: panel 3) is the touch screen's.
+// Gen 5 battle touch: commands and moves are the battle buttons' own; bag, party and other panels are the touch screen's.
 static int gen5BattleTouch(const PkNdsFieldGame* g, const PkNdsGen5Touch* t, uint32_t (*read32)(uint32_t), uint32_t proc)
 {
     int panel = 0, waiting = 0, sub = 0;
@@ -825,21 +724,17 @@ static int gen5BattleTouch(const PkNdsFieldGame* g, const PkNdsGen5Touch* t, uin
     if (command == g->battleSelecting) {
         if (panel == 1 || panel == 2) return waiting ? PK_NDS_FIELD_TOUCH_BATTLE_MENU : 0;
         if (sub == 2 || sub == 3) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
-        // Which foe to hit (panel 3, GitHub #833: Black headless in a double battle, both Pokémon's turns): no BATTLE
-        // BUTTONS of ours for it, so the touch screen floats in; it read as nothing and only L2 brought it up.
+        // Target choice (panel 3): no BATTLE BUTTONS of ours, so the touch screen floats in.
         return panel >= 3 ? PK_NDS_FIELD_TOUCH : 0;
     }
     if (command == GEN5_ACMD_PARTY) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
-    // The switch prompt's party: after the prompt, no panel (the party's own screen, faded in - the engine waits the fade
-    // out, so KEEP BATTLING's few frames never float anything in).
+    // The switch prompt's party has no panel and fades in, so KEEP BATTLING's few frames never float anything in.
     if (command != GEN5_ACMD_SWITCH_ASK) gen5SwitchAsked = 0;
     else if (panel == 4) gen5SwitchAsked = 1;
     else if (gen5SwitchAsked && panel == 0) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
     return panel >= 3 ? PK_NDS_FIELD_TOUCH : 0;
 }
 
-// Gen 5's WILD ENCOUNTERS hold: the zone's seven rates (the event data's encounter table, reloaded on every zone
-// change), zeroed while it's off and put back after. Two words: rates 0-3, then 4-6 under the table's flag byte.
 static uint32_t heldTable, heldZone5, heldRates[2];
 static int holding5;
 
@@ -922,8 +817,7 @@ static void gen5Wild(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void
             write32(table + 4, (w1 & 0xFF000000u) | heldRates[1]);
         }
         holding5 = 0;
-        // A zone still at 0 where the cart has rates: a hold this process doesn't remember (a resume state taken while
-        // OFF) - the cart's go back ([zone, rates 0-3, rates 4-6], pk_nds_field_set_rates).
+        // A zone still at 0 where the cart has rates is a hold lost to a resume state, so restore the cart's rates.
         if (!checked || table != checkedData || zone != checkedMap) {
             auto it = cartRates.find(zone);
             if (it != cartRates.end() && !w0 && !(w1 & 0x00FFFFFFu) && (it->second.first || it->second.second)) {
@@ -941,17 +835,11 @@ static void gen5Wild(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void
 int pk_nds_bgm_settle(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
 {
     if (!g || !g->seqPlayers) return 0x7F00;
-    // NNSSndSeqPlayer (0x44 bytes): its handle's address first, the volume fader { origin, target, counter, frame } at
-    // 0x1C, status at 0x2C (byte 0 playing, byte 2 paused). A fade is run by the ARM9 a frame at a time
-    // (NNS_SndPlayerMoveVolume), so a copy taken mid-fade would stay at that volume.
     for (uint32_t i = 0; i < 16; i++) {
         uint32_t p = g->seqPlayers + i * 0x44;
         if ((read32(p + 0x2C) & 0xFF) && (int32_t) read32(p + 0x24) < (int32_t) read32(p + 0x28)) return -1;
     }
     if (!g->bgmDepth) return 0x7F00;   // Gen 4: no song's player read, so always full volume
-    // Gen 5: the song's player is the one holding the BGM stack entry's handle (the entry + 4). Headless in Black, a
-    // song coming back after a battle (or the battle's after its interlude) was paused at volume 0 when its id changed,
-    // un-paused and faded in 6 - 24 frames later: a copy taken in between stayed silent until the next song.
     uint32_t depth = read32(g->bgmDepth);
     if (depth > 7) return -1;
     uint32_t handle = g->currentBgm + 0x1C * depth + 4;
@@ -1017,16 +905,14 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
         return bits | PK_NDS_FIELD_LOCKED;
     }
     if (inMainRam(parent) && running) bits |= PK_NDS_FIELD_SCREEN;
-    // The field's own input runs only with no task and no pause (field_system.c's HandleFieldInput): a script, a text
-    // box, a warp, the X menu all hold a task.
+    // The field's own input runs only with no task and no pause; scripts, text boxes, warps and the X menu hold a task.
     if (task || pause || !running) {
         bits |= PK_NDS_FIELD_LOCKED;
         if (task && running) bits |= PK_NDS_FIELD_TEXT;
     }
     // The X menu (HeartGold / SoulSilver: on the touch screen): its field task.
     if (touch && touch->startMenuTask && inMainRam(task) && read32(task + 4) == touch->startMenuTask) bits |= PK_NDS_FIELD_TOUCH;
-    // A script's menu on the touch screen (the PC's, a move tutor's): it floats in like the X menu (a player's report:
-    // PC anywhere's DEPOSIT / WITHDRAW never came up on one screen).
+    // A script's touch-screen menu (PC, move tutor) floats in like the X menu.
     else if (touch && task && running && fieldScriptMenu(touch, read32, fs)) bits |= PK_NDS_FIELD_TOUCH;
     // WILD ENCOUNTERS: the current map's rates, held at 0 while it's off.
     uint32_t data = read32(fs + g->offMapHeaderData);
@@ -1048,9 +934,7 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
             if (surf) rateWrite(g, read32, write32, data + g->offSurfRate, 0);
         } else {
             if (holding) releaseWild(g, read32, write32, data, map);
-            // Once a map, back on: rates still at 0 where the cart has some are a hold this process doesn't remember (a
-            // resume state taken while OFF, which the app restarted from): the cart's own go back. Its rates came from the
-            // ROM, and nothing in the game zeroes them.
+            // Rates still at 0 where the cart has some are a hold lost to a resume state, so restore the cart's own.
             if (!checked || data != checkedData || map != checkedMap) {
                 auto it = cartRates.find(map);
                 if (it != cartRates.end()) {
@@ -1076,10 +960,7 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
     return bits;
 }
 
-// A menu screen opened from the X menu ends: the X menu comes back for buttons, but closes itself when the screen was
-// left by touch (start_menu.c's Task_StartMenu_WaitApp: FieldSystem.menuInputState TOUCH -> START_MENU_STATE_10).
-// DS LAYOUT's floating X menu should come back either way, so the screen's closing fade sets it to buttons. (HeartGold /
-// SoulSilver; headless: the trainer card's Cancel, then this during its fade - the menu stays, its cursor shown.)
+// The X menu closes itself after a touch-left screen, so the closing fade sets buttons mode to bring it back.
 void pk_nds_field_keep_start_menu(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t))
 {
     const PkNdsTouchRules* t = touchRules(g);

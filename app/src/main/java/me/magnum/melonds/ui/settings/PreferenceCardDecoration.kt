@@ -12,10 +12,7 @@ import androidx.preference.PreferenceScreen
 import androidx.recyclerview.widget.RecyclerView
 import me.magnum.melonds.R
 
-/**
- * Draws the rows between two [PreferenceCategory] headers as one card group (gaps between rows, large outer and small
- * inner corners), recomputed on every layout and draw so hidden rows don't break the shape.
- */
+/** Draws the rows between two category headers as one card group, recomputed on layout and draw so hidden rows do not break it. */
 class PreferenceCardDecoration(private val preferenceScreenProvider: () -> PreferenceScreen?) : RecyclerView.ItemDecoration() {
 
     private companion object {

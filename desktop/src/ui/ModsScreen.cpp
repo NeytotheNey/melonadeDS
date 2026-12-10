@@ -1,6 +1,4 @@
-// The pause menu's Mods, the app's LuaScriptsDialog and LuaScriptOptionsDialog: every script this session loaded (and the ones that
-// couldn't be read, which can't be switched on) with a switch that stops or starts it for this session only, and for a script with options
-// an Options panel that restarts it with the new values and saves them to the game's settings (LuaSession::SetOptions)
+// Pause menu Mods: this session's scripts with switches and an Options panel.
 #include <map>
 #include <memory>
 #include <string>

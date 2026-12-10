@@ -1,5 +1,4 @@
-// LuaUiOverridesTest.kt's LuaLayoutRequests and getLuaLayoutRequest cases, case for case; its getPlayerLayoutPicks cases test a Kotlin flow
-// helper the desktop doesn't have
+// LuaUiOverridesTest.kt's LuaLayoutRequests and getLuaLayoutRequest cases, case for case
 #include <string>
 
 #include "Test.h"

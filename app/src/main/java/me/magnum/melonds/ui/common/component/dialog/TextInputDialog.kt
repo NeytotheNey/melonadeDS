@@ -69,7 +69,7 @@ fun TextInputDialog(
                     LaunchedEffect(Unit) {
                         focusRequester.requestFocus()
                         if (dialogState.showKeyboard) {
-                            // The keyboard is only shown for a focused window, and the dialog's window can get its focus after its first frame
+                            // The keyboard only shows for a focused window, which the dialog's window may get after its first frame.
                             snapshotFlow { windowInfo.isWindowFocused }.first { it }
                             keyboardController?.show()
                         }

@@ -1,5 +1,4 @@
-// The app's Adaptive3DController (app/src/main/cpp/renderer): step up, two windows from 2 to 3, step down after the hold, the probe and the
-// hold's doubling, the pair mean above divisor 1, the divisor's limits and reset, then a replay of the Pixel 8's work times on the NSMB map
+// The app's Adaptive3DController (app/src/main/cpp/renderer): stepping, the probe, the divisor limits, then a replay of Pixel 8 work times
 #include <algorithm>
 #include <cstdint>
 
@@ -79,8 +78,7 @@ TEST(Adaptive3DController, aStepUpClearsTheWindow)
 {
     Adaptive3DController controller;
     CHECK_EQ(2, Feed(controller, 12, OVER_NS));
-    // with the step up's 12 over frames still in the window, the first over frame at divisor 2 would fill a first window and the twelfth after
-    // it a second one; cleared, the twelfth fills the first window and it takes 12 more for the second
+    // with the step up's 12 over frames cleared, the twelfth fills the first window and 12 more fill the second
     CHECK_EQ(2, Feed(controller, 12, OVER_NS));
     CHECK_EQ(2, Feed(controller, 11, OVER_NS));
     CHECK_EQ(3, Feed(controller, 1, OVER_NS));
@@ -188,8 +186,7 @@ TEST(Adaptive3DController, aSpikeAboveDivisorOneCountsOnce)
     Adaptive3DController controller;
     Feed(controller, 36, OVER_NS);
     CHECK_EQ(2, Feed(controller, 600, UNDER_NS));
-    // the LONG_NS frame's pair with the UNDER_NS frame after it is over budget too, but that frame itself isn't, so the probe sees one over
-    // frame and holds
+    // the LONG_NS frame's pair with the UNDER_NS frame is over budget, but that frame isn't, so the probe sees one over frame and holds
     CHECK_EQ(2, Feed(controller, 1, LONG_NS));
     CHECK_EQ(2, Feed(controller, 29, UNDER_NS));
 }
@@ -202,8 +199,7 @@ TEST(Adaptive3DController, thePhonesStepToThreeIsNotOneWindow)
     for (int i = 0; i < STEP_TO_3_FRAMES; i++)
         CHECK_EQ(2, controller.update(STEP_TO_3_WORK_US[i] * int64_t(1000), BUDGET_NS));
 
-    // the window holds the trace's 4 over frames and no first window is open: 8 LONG_NS frames fill a first window (a step to 3 if one
-    // were open), and 12 more a second
+    // with no first window open, 8 LONG_NS frames fill a first window and 12 more a second
     CHECK_EQ(2, Feed(controller, 8, LONG_NS));
     CHECK_EQ(2, Feed(controller, 11, LONG_NS));
     CHECK_EQ(3, Feed(controller, 1, LONG_NS));
@@ -314,8 +310,7 @@ TEST(Adaptive3DController, resetEmptiesTheWindow)
     CHECK_EQ(2, Feed(controller, 1, OVER_NS));
 }
 
-// Each frame costs what the trace for the current divisor measured at that frame: the full-rate trace at divisor 1, the divisor 2 trace
-// above it
+// Each frame costs what the trace for the current divisor measured at that frame
 TEST(Adaptive3DController, replayOfTheNsmbMap)
 {
     Adaptive3DController controller;

@@ -2,9 +2,7 @@ package me.magnum.melonds.impl
 
 import android.content.SharedPreferences
 
-/**
- * In-memory [SharedPreferences] for JVM tests; like the real one, clear() applies before the edit's other changes.
- */
+/** In-memory [SharedPreferences] for JVM tests; like the real one, clear() applies before the edit's other changes. */
 class FakeSharedPreferences(initialValues: Map<String, Any> = emptyMap()) : SharedPreferences {
 
     private val values = initialValues.toMutableMap()

@@ -30,8 +30,7 @@ void TextOn(App& app, ImDrawList* draw, ImFont* font, float size, ImVec2 pos, Im
     draw->AddText(font, app.Px(size), ImVec2(IM_ROUND(pos.x), IM_ROUND(pos.y)), color, text.c_str(), text.c_str() + text.size());
 }
 
-// [text] into [out], cut to [width] with an ellipsis; a text that fits is copied into [out]'s own buffer, so a short one that changes
-// every frame (a tracker) allocates nothing
+// Cuts [text] to [width] with an ellipsis; short text is copied into [out]'s buffer so it allocates nothing.
 void FitInto(App& app, std::string& out, ImFont* font, float size, const std::string& text, float width)
 {
     if (TextSize(app, font, size, text.c_str()).x <= width)

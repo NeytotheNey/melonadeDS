@@ -5,10 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-/**
- * Room refuses to open a database whose tables differ from the schema it expects. [Migration8to9Test] checks this on a device, this catches the
- * same mistake without one.
- */
+/** Catches a schema mismatch that Room would refuse at open, which [Migration8to9Test] checks only on a device. */
 class Migration8to9SchemaTest {
 
     private val moduleDir = listOf(File("."), File("app")).first { File(it, "schemas").isDirectory }

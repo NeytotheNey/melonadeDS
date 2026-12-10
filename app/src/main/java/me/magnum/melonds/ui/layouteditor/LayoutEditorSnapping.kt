@@ -2,27 +2,16 @@ package me.magnum.melonds.ui.layouteditor
 
 import kotlin.math.abs
 
-/**
- * How close, as a fraction of the other screen's size, a screen has to be to line up with it or match its size.
- */
+/** How close, as a fraction of the other screen's size, a screen must be to line up with it or match its size. */
 private const val SCREEN_ALIGNMENT_THRESHOLD = 0.05f
 
-/**
- * A segment along one axis of the editor, like an item's left edge and width.
- */
+/** A segment along one axis of the editor, like an item's left edge and width. */
 data class SnapSpan(val start: Int, val length: Int) {
     val end get() = start + length
     val center get() = start + length / 2
 }
 
-/**
- * The lines an item can snap to along one axis of the editor (x or y), on a grid going out every [cell] from the middle.
- *
- * @property limit The editor's size on this axis, whose edges always count as lines
- * @property cell The grid spacing in pixels
- * @property gaps Areas like a fold that always count and that an item can sit flush against on either side
- * @property otherScreen Where the other screen is on this axis, or null when not snapping a screen or there's no other screen
- */
+/** The lines an item can snap to along one axis, on a grid every [cell] from the middle, plus edges and gaps. */
 class SnapAxis(val limit: Int, val cell: Int, val gaps: List<SnapSpan> = emptyList(), val otherScreen: SnapSpan? = null) {
     /** The grid line in the middle of the editor, which all the other grid lines are counted from */
     val origin get() = limit / 2
@@ -31,33 +20,23 @@ class SnapAxis(val limit: Int, val cell: Int, val gaps: List<SnapSpan> = emptyLi
     val alignmentThreshold get() = otherScreen?.let { (it.length * SCREEN_ALIGNMENT_THRESHOLD).toInt() } ?: 0
 }
 
-/**
- * A snapped edge position, and how far it is from where the edge would have been without snapping.
- */
+/** A snapped edge position, and how far it is from where the edge would be without snapping. */
 data class SnappedEdge(val position: Int, val distance: Int)
 
-/**
- * The snapping math behind the layout editor's snap grid, working on one axis at a time in editor pixels.
- */
+/** The snapping math behind the snap grid, one axis at a time in editor pixels. */
 object LayoutEditorSnapping {
 
-    /**
-     * Returns where the grid lines are along an axis of the given size: the middle line, the ones every [cell] out from it, and both editor
-     * edges.
-     */
+    /** Returns the grid lines along an axis: the middle line, those every [cell] out, and both editor edges. */
     fun gridLines(limit: Int, cell: Int): List<Int> {
         val origin = limit / 2
         val firstLine = origin - origin / cell * cell
         return (listOf(0) + (firstLine..limit step cell) + limit).distinct()
     }
 
-    /**
-     * Moves a control so that its center sits on the nearest grid point that keeps it inside the editor, or leaves it be if none fits.
-     */
+    /** Moves a control so its center sits on the nearest grid point that keeps it inside, or leaves it if none fits. */
     fun snapCenter(start: Int, length: Int, axis: SnapAxis): Int {
         val cell = axis.cell
-        // Counted from the centered position rather than from the middle line minus half the length, so that a control on the middle line is
-        // exactly where the center buttons put it, even with odd sizes
+        // Count from the centered position so a control on the middle line matches the center buttons, even with odd sizes
         val centeredStart = centeredStart(length, axis.limit)
         var snapped = centeredStart + Math.round((start - centeredStart) / cell.toFloat()) * cell
         // Step whole cells back inside the editor, so the center stays on the grid
@@ -69,9 +48,7 @@ object LayoutEditorSnapping {
         return clamp(snapped, length, axis.limit)
     }
 
-    /**
-     * Moves a screen so that whichever of its edges is closer to a line (grid, editor edge, gap edge or the other screen's) sits on it.
-     */
+    /** Moves a screen so its edge closest to a line (grid, editor, gap or other screen) sits on it. */
     fun snapEdges(start: Int, length: Int, axis: SnapAxis): Int {
         val maxStart = axis.limit - length
         if (maxStart < 0) {
@@ -104,9 +81,7 @@ object LayoutEditorSnapping {
         return nearest.value
     }
 
-    /**
-     * Snaps an edge dragged to resize an item, right of or below [fixedEdge] when [growsTowardsEnd], also matching the other screen's size.
-     */
+    /** Snaps an edge dragged to resize an item beyond [fixedEdge] when [growsTowardsEnd], also matching the other screen's size. */
     fun snapResizedEdge(position: Int, fixedEdge: Int, minLength: Int, growsTowardsEnd: Boolean, axis: SnapAxis): SnappedEdge {
         // The dragged edge stays on its own side of the fixed one, at least the minimum size away
         val min = if (growsTowardsEnd) fixedEdge + minLength else 0
@@ -132,18 +107,14 @@ object LayoutEditorSnapping {
         return SnappedEdge(nearest.value, abs(nearest.value - position))
     }
 
-    /**
-     * Offers the grid lines on both sides of [position], turned into the value being snapped by [toCandidate].
-     */
+    /** Offers the grid lines on both sides of [position], turned into the snapped value by [toCandidate]. */
     private inline fun offerGridLines(nearest: Nearest, position: Int, axis: SnapAxis, toCandidate: (Int) -> Int) {
         val lineBefore = axis.origin + Math.floorDiv(position - axis.origin, axis.cell) * axis.cell
         nearest.offer(toCandidate(lineBefore))
         nearest.offer(toCandidate(lineBefore + axis.cell))
     }
 
-    /**
-     * The start position that centers an item in the editor.
-     */
+    /** The start position that centers an item in the editor. */
     fun centeredStart(length: Int, limit: Int): Int {
         return (limit - length) / 2
     }
@@ -152,9 +123,7 @@ object LayoutEditorSnapping {
         return start.coerceAtMost(limit - length).coerceAtLeast(0)
     }
 
-    /**
-     * Keeps the candidate closest to [from] among the ones in [min]..[max], or [from] if none is offered.
-     */
+    /** Keeps the candidate closest to [from] among those in [min]..[max], or [from] if none. */
     private class Nearest(private val from: Int, private val min: Int, private val max: Int) {
         var value = from
             private set

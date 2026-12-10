@@ -7,7 +7,7 @@ import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import java.util.UUID
 
 data class RomModsConfig(
-    // Width of the top screen's 3D view in pixels, or null when the game has no width of its own (it follows the global default unless wideOff)
+    // Width of the top screen's 3D view in pixels, or null when the game has no width of its own.
     val wideViewWidth: Int? = null,
     // Whether widescreen was switched off for this game, so it stays off whatever the global default is
     val wideOff: Boolean = false,
@@ -34,10 +34,7 @@ data class RomModsConfig(
     // wideViewWidth if the core takes it, otherwise null (off)
     val validWideViewWidth: Int? get() = wideViewWidth?.takeIf { it in MIN_WIDE_VIEW_WIDTH..MAX_WIDE_VIEW_WIDTH && it % 2 == 0 }
 
-    /**
-     * The width the game is wide at, or null when widescreen is off: the game's own choice if it has one, otherwise [defaultAspect], the
-     * global default (null for off)
-     */
+    /** The width the game is wide at, or null when widescreen is off: the game's own choice, else [defaultAspect]. */
     fun getEffectiveWideViewWidth(defaultAspect: WidescreenAspect?): Int? {
         return when {
             wideOff -> null

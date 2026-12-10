@@ -6,9 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The Fold inner screen at 8x: a 3408x3088 frame texture (10.5 Mtexels) shown in ~4.5 Mpx of screens
- */
+/** The Fold inner screen at 8x: a 3408x3088 frame texture shown in about 4.5 Mpx of screens. */
 class DebandFoldTest {
 
     private val frameTexels = 3408L * 3088L

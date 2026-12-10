@@ -39,7 +39,7 @@ class RoomRomMetadataRepository(
         const val MAX_HASHES_PER_QUERY = 500
     }
 
-    // Playing a game changes the ROM list but not its hashes. The first scan can take long, and the metadata shouldn't wait for it
+    // Playing a game changes the ROM list but not its hashes, and the first scan can take long, so the metadata shouldn't wait for it.
     private val romHashes: Flow<Set<String>> = romsRepository.getRoms()
         .map { roms -> roms.mapNotNull { rom -> rom.retroAchievementsHash.takeIf { it.isNotBlank() } }.toSet() }
         .distinctUntilChanged()
@@ -85,10 +85,7 @@ class RoomRomMetadataRepository(
     }
 }
 
-/**
- * Handles the first value right away and then at most one every [intervalMs], always ending on the latest. Unlike a debounce this also makes
- * progress when the values keep coming.
- */
+/** Passes the first value now, then at most one per [intervalMs], ending on the latest; unlike a debounce, it keeps going. */
 internal fun <T, R> Flow<T>.mapThrottled(intervalMs: Long, transform: suspend (T) -> R): Flow<R> {
     return conflate().transform { value ->
         emit(transform(value))

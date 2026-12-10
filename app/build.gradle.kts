@@ -29,10 +29,7 @@ android {
         }
     }
 
-    // Profile-guided optimization on arm64-v8a (tools/pgo/README.md), off by default for every build type. -PnativePgo=generate builds the
-    // instrumented APK, use builds with the profile (release: app/pgo/arm64-v8a-release.profdata, debug: app/pgo/arm64-v8a.profdata; neither is
-    // committed), off builds without. -PnativePgoProfile=<path> (relative to the repo root) picks another profile. Off passes nothing to
-    // CMake, so an off build keeps its .cxx folder. Other ABIs ignore all of it in app/CMakeLists.txt
+    // Profile-guided optimization on arm64-v8a is off by default; -PnativePgo=generate|use picks the mode (tools/pgo/README.md).
     val nativePgoProperty = providers.gradleProperty("nativePgo").orNull?.lowercase()
     require(nativePgoProperty == null || nativePgoProperty in listOf("off", "generate", "use")) {
         "-PnativePgo must be off, generate or use, not '$nativePgoProperty'"
@@ -62,7 +59,7 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags("-std=c++20 -Wno-write-strings")
-                // Native build flags: -O3 and ThinLTO are on by default; armv8.2-a is off by default so ARMv8.0 devices (e.g. Shield TV) don't crash with SIGILL. Override with -PnativeO3=false, -PnativeLto=false or -PnativeArmv82=true
+                // armv8.2-a stays off by default so ARMv8.0 devices (e.g. Shield TV) don't crash with SIGILL
                 fun nativeFlag(property: String, default: Boolean = true) =
                     if (providers.gradleProperty(property).orNull?.let { it.isEmpty() || it.toBoolean() } ?: default) "ON" else "OFF"
                 arguments(
@@ -89,10 +86,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
             val pgo = nativePgoMode
-            // The release training build (tools/pgo/README.md), and any release build with -PsideloadRelease (to A/B a use build against it on a phone),
-            // install beside a real install under their own ID, signed with the debug key so they need no release keystore. Neither reaches the native
-            // compile, so the profile matches the shipped release build's code
-            // -PsideloadRelease alone (an empty value) counts as on
+            // Training and -PsideloadRelease builds (an empty value counts as on) install beside a real install, debug-signed
             val sideload = providers.gradleProperty("sideloadRelease").orNull?.let { it.isEmpty() || it.toBoolean() } ?: false
             if (pgo == "generate" || sideload) {
                 applicationIdSuffix = ".pgo"
@@ -108,7 +102,7 @@ android {
         }
         getByName("debug") {
             applicationIdSuffix = ".dev"
-            // Debug builds are optimized (RelWithDebInfo) for on-device perf tests; -PnativeBuildType=Debug gives -O0, and MELONADE_DEBUG_TOOLS turns on native debug-only tools
+            // Debug builds are RelWithDebInfo for on-device perf tests; -PnativeBuildType=Debug gives -O0
             val nativeBuildType = providers.gradleProperty("nativeBuildType").getOrElse("RelWithDebInfo")
             val pgo = nativePgoMode
             buildConfigField("boolean", "PGO_GENERATE", (pgo == "generate").toString())
@@ -167,7 +161,7 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.packaging.dex.useLegacyPackaging.set(true)
     }
-    // A .pgo release APK (debug-signed, not for shipping) gets its own file name, so it can't be taken for the shipping APK at the same path
+    // A .pgo release APK gets its own file name so it can't be mistaken for the shipping APK
     onVariants(selector().withBuildType("release")) { variant ->
         if (releaseApkIsPgo) {
             // AGP's default name (app-gitHub-prod-release.apk) plus -pgo
@@ -190,8 +184,7 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
-// The desktop app's copies of the shaders (desktop/shaders): DesktopShaderExportTest checks them against ShaderProgramSource on every unit test
-// run, and writes them again with -Pmelonade.exportShaders (desktop/README.md)
+// DesktopShaderExportTest checks the desktop's shader copies on every unit test; -Pmelonade.exportShaders rewrites them
 val desktopShadersDir = rootProject.file("desktop/shaders")
 val exportDesktopShaders = providers.gradleProperty("melonade.exportShaders").isPresent
 tasks.withType<Test>().configureEach {

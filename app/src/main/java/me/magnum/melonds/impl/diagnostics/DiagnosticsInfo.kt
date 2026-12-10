@@ -12,16 +12,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * The settings and the app and device facts that the performance summary and the debug log header both report, as key/value pairs with the
- * performance log's key spellings.
- */
+/** The settings and app and device facts that the performance summary and the debug log header both report. */
 internal object DiagnosticsInfo {
 
-    /**
-     * The settings both logs report, with [renderer] passed in because the debug log has the launched configuration's copy and the performance
-     * logger the current one.
-     */
+    /** The settings both logs report; [renderer] is passed in because each log holds a different copy. */
     fun settings(renderer: RendererConfiguration, settingsRepository: SettingsRepository): List<Pair<String, String>> {
         return listOf(
             "video_renderer" to renderer.renderer.name,
@@ -53,9 +47,7 @@ internal object DiagnosticsInfo {
         )
     }
 
-    /**
-     * The build that is running: package, versions, flavor and install time.
-     */
+    /** The running build: package, versions, flavor and install time. */
     fun app(context: Context): List<Pair<String, String?>> {
         val packageInfo = runCatching { PackageManagerCompat.getPackageInfo(context.packageManager, context.packageName, 0) }.getOrNull()
         val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0

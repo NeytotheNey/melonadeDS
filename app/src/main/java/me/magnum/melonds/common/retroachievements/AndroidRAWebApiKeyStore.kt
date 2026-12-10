@@ -4,10 +4,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 
-/**
- * @param sharedPreferences The file named [PREFERENCES_FILE] and nothing else. The default preferences go to Android's backups and to settings
- * exports, and this file is excluded from both.
- */
+/** [sharedPreferences] must be the [PREFERENCES_FILE] only, which backups and settings exports exclude. */
 class AndroidRAWebApiKeyStore(private val sharedPreferences: SharedPreferences) : RAWebApiKeyStore {
 
     companion object {

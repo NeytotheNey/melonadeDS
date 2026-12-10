@@ -10,9 +10,7 @@
 extern "C"
 {
 
-/**
- * The string in a string field, or "" if it's null or the JVM is out of memory, which callers catch with ExceptionCheck()
- */
+/** The string in a string field, or "" if null or the JVM is out of memory, which callers catch with ExceptionCheck(). */
 static std::string getString(JNIEnv* env, jobject object, jfieldID field)
 {
     auto string = (jstring) env->GetObjectField(object, field);
@@ -27,9 +25,7 @@ static std::string getString(JNIEnv* env, jobject object, jfieldID field)
     return result;
 }
 
-/**
- * The bytes of a byte array field, or nothing if it's null
- */
+/** The bytes of a byte array field, or nothing if null. */
 static std::optional<std::string> getBytes(JNIEnv* env, jobject object, jfieldID field)
 {
     auto bytes = (jbyteArray) env->GetObjectField(object, field);
@@ -42,9 +38,7 @@ static std::optional<std::string> getBytes(JNIEnv* env, jobject object, jfieldID
     return result;
 }
 
-/**
- * The field IDs of LuaScriptOptionValue
- */
+/** The field IDs of LuaScriptOptionValue. */
 struct OptionValueFields
 {
     jfieldID key;
@@ -72,9 +66,7 @@ static constexpr jint kOptionTypeNumber = 2;
 static constexpr jint kOptionTypeString = 3;
 static constexpr jint kOptionTypeLayout = 4;
 
-/**
- * The option values in a LuaScriptOptionValue array
- */
+/** The option values in a LuaScriptOptionValue array. */
 static std::vector<MelonDSAndroid::LuaOptionValue> getOptionValues(JNIEnv* env, jobjectArray optionArray, const OptionValueFields& fields)
 {
     std::vector<MelonDSAndroid::LuaOptionValue> options;
@@ -240,10 +232,7 @@ Java_me_magnum_melonds_MelonEmulator_restartLuaScript(JNIEnv* env, jobject thiz,
     MelonDSAndroid::restartLuaScript(scriptId, std::move(optionValues));
 }
 
-/**
- * Takes the storage snapshots waiting in the outbox as LuaScriptDataSnapshot objects, putting them back for the next drain (and leaving the
- * exception for the app) if the objects can't be made
- */
+/** Takes the waiting storage snapshots as LuaScriptDataSnapshot objects, putting them back if the objects cannot be made. */
 JNIEXPORT jobjectArray JNICALL
 Java_me_magnum_melonds_MelonEmulator_drainLuaData(JNIEnv* env, jobject thiz)
 {

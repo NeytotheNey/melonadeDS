@@ -259,8 +259,7 @@ ScreensDrawing GetScreensDrawing(const IntRect* topScreenRect, const IntRect* bo
     if (guard == MelonDSAndroid::FrameGuard {})
         return shown;
 
-    // The shown frame's columns sit left guard columns into the frame's, in both halves, and its rows top guard rows into the DS top screen's
-    // half
+    // The shown frame sits left-guard columns and top-guard rows into the frame.
     auto inFrame = [&](std::optional<ScreenDrawing>& screen, float rowOffset)
     {
         if (!screen)

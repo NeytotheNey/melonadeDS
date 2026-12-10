@@ -1,8 +1,4 @@
-// divcheck: host check of design B (SporkGL's DivB, GPU3D_Compute_SporkShaders.h) against
-// Div64_32_32, over the operand ranges of CalcYFactorX (GPU3D_Compute_shaders.h): W0, W1 in
-// [0, 0xFFFF] (FinalW is 16 bit), span width up to 4096 hi-res pixels, x in [0, width). It
-// prints 0 mismatches when divide B is exact. Build and run (about 20 s):
-//   c++ -O2 -std=c++17 -ffp-contract=off divcheck.cpp -o /tmp/divcheck && /tmp/divcheck
+// divcheck: host check of SporkGL's divide B against Div64_32_32 over the operand ranges of CalcYFactorX; it prints 0 mismatches when exact
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -23,8 +19,7 @@ static uint bitfieldInsert(uint base, uint ins, int off, int bits)
 }
 #include "ds_math_cpp.inc"
 
-// float estimate models: 0 = correctly rounded a*256/den (IEEE), 1 = a*256 * (1/den);
-// then the estimate is moved by -3..+3 ulp, wider than ES 3.2's 2.5 ulp for highp division
+// Float estimate models (rounded a*256/den, or a*256 * (1/den)) moved by -3..+3 ulp, wider than ES 3.2's 2.5 ulp highp division
 static float Estimate(uint a, uint den, int model, int ulp)
 {
     volatile float fa = float(a), fd = float(den);

@@ -9,9 +9,7 @@ import me.magnum.melonds.ui.common.view.PressedInputsView
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/**
- * Four buttons with overlapping circular hit areas; [spacing] (0..1) narrows the band in which a touch presses two of them.
- */
+/** Four buttons with overlapping circular hit areas; [spacing] (0..1) narrows the band where a touch presses two. */
 abstract class MultiButtonInputHandler(
     inputListener: IInputListener,
     enableHapticFeedback: Boolean,
@@ -111,8 +109,7 @@ abstract class MultiButtonInputHandler(
             }
         }
 
-        // Each circle is placed on the side of each button, near the edge of the whole image. This allows for a margin of error and the circles also intersect, allowing
-        // multiple buttons to be pressed at the same time
+        // Circles sit on each button's side near the image edge, with margin for error and overlap so buttons can be pressed together
         buttonCircles.add(ButtonCircle(pointToLocal(512f + 36f, 256f), radiusSquared, getRightInput()))
         buttonCircles.add(ButtonCircle(pointToLocal(256f, 512f + 36f), radiusSquared, getBottomInput()))
         buttonCircles.add(ButtonCircle(pointToLocal(256f, -36f), radiusSquared, getTopInput()))
@@ -126,9 +123,7 @@ abstract class MultiButtonInputHandler(
         }
     }
 
-    /**
-     * Whether the point is also inside another button's circle and is closer to that button's center by more than [dualPressThreshold].
-     */
+    /** Whether the point is also inside another button's circle and closer to its center by more than [dualPressThreshold]. */
     private fun isMuchCloserToOtherButton(circleIndex: Int, pointX: Float, pointY: Float): Boolean {
         if (dualPressThreshold == Float.MAX_VALUE) {
             return false

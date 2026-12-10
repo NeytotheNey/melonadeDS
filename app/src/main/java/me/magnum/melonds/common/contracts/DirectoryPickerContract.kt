@@ -10,11 +10,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.common.Permission
 
-/**
- * A contract that launches the document picker to select a directory. Once selected, the URI
- * permission is returned to the callback. If no directory is selected, null is returned.
- * Optionally, an URI for the initial path may be provided.
- */
+/** Picks a directory and returns its URI permission, or null if none is picked. */
 class DirectoryPickerContract(private val permissions: Permission) : ActivityResultContract<Uri?, Uri?>() {
 
     override fun createIntent(context: Context, input: Uri?): Intent {

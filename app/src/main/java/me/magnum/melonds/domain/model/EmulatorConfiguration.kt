@@ -15,11 +15,10 @@ data class EmulatorConfiguration(
         val internalDirectory: String,
         // Private storage Android may clear, for the compute renderer's program cache
         val cacheDirectory: String,
-        // Where -PnativePgo=generate builds write their .profraw files (tools/pgo/README.md): the external files dir, which adb reads without run-as,
-        // so non-debuggable release builds can be collected too. Null in every other build
+        // Where -PnativePgo=generate builds write .profraw files: the external files dir, which adb reads without run-as.
         val pgoDumpDirectory: String? = null,
         val fastForwardSpeedMultiplier: Float,
-        // 0 off, 1 auto, 2 or 3 a forced divisor: how often the OpenGL and compute renderers draw the 3D scene (MelonInstance::updateAdaptive3D)
+        // 0 off, 1 auto, 2 or 3 a forced divisor for how often the OpenGL and compute renderers draw the 3D scene.
         val adaptive3DMode: Int,
         val framePacingVsyncEnabled: Boolean,
         val framePacingBufferEnabled: Boolean,
@@ -33,7 +32,7 @@ data class EmulatorConfiguration(
         val luaDrawingsInScreenshots: Boolean,
         // Top-screen 3D view width at launch in DS pixels, or 0; changed in play via EmulatorManager.setWideView, not by config updates
         val wideViewWidth: Int,
-        // The WideMelon camera's 3D rows above and below the top screen at launch (WidescreenLaunch.getRenderMargin), or 0; changed with the width
+        // The WideMelon camera's 3D rows above and below the top screen at launch, or 0; changed with the width.
         val wideViewMargin: Int = 0,
         val consoleType: ConsoleType,
         val soundEnabled: Boolean,

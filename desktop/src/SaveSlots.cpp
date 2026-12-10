@@ -38,8 +38,7 @@ std::string FolderName(const fs::path& path)
     return std::to_string(hash);
 }
 #else
-// Linux paths are bytes, and wstring() throws for UTF-8 in the "C" locale: the UTF-16 units come from the UTF-8 here, so a name hashes as
-// on Windows. A byte that isn't part of valid UTF-8 counts as one unit of its own value
+// Linux paths are bytes and wstring() throws, so UTF-16 is built from UTF-8 to hash as on Windows.
 std::string FolderName(const std::string& utf8)
 {
     int32_t hash = 0;
@@ -105,9 +104,7 @@ void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs:
     Dir = stateDir.empty() ? rom.parent_path() : stateDir;
     if (Dir.empty())
         Dir = ".";
-    // per slot folder, so a run with another --state-dir doesn't show the pictures of other files. The same folder however the ROM's
-    // path was written (.\game.nds, the recent list's absolute path, another case, a link): resolved, with backslashes, in lowercase, as
-    // Windows compares paths
+    // Per-ROM folder keyed by the resolved lowercase path, as Windows compares paths.
     std::error_code ec;
     fs::path where = fs::absolute(Dir / rom.stem(), ec);
     fs::path resolved = fs::weakly_canonical(where, ec);
@@ -232,10 +229,7 @@ bool SaveSlots::Delete(int slot) const
     std::error_code ec;
     if (file.empty() || !fs::exists(file, ec))
         return false;
-    // To the recycle bin, so a slot deleted by mistake can come back. SHFileOperation only recycles a fully qualified path (a relative
-    // one, from a ROM or --state-dir given as one, is deleted for good), and the list ends with two zeros. Where there's no bin (a network
-    // share, the bin turned off, a file too big for it) Windows asks before it deletes for good (FOF_WANTNUKEWARNING), which no other
-    // question would otherwise; saying no there keeps the slot
+    // Recycle bin needs a full path and a double-zero list; FOF_WANTNUKEWARNING asks if there is no bin.
 #ifndef _WIN32
     // Linux: deleted for good, no trash
     if (!fs::remove(file, ec) || ec)

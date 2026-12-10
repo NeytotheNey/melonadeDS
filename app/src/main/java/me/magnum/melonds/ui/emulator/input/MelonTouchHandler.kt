@@ -5,9 +5,7 @@ import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.Point
 import me.magnum.melonds.ui.emulator.camera.WideCameraController
 
-/**
- * @param wideCamera Told about the D-pad, which counts as the player moving for the WideMelon camera
- */
+/** [wideCamera]: Told about the D-pad, which counts as the player moving for the WideMelon camera. */
 class MelonTouchHandler(private val wideCamera: WideCameraController? = null) : IInputListener {
     private var isLidClosed = false
 

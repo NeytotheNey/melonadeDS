@@ -107,11 +107,7 @@ class RomDetailsViewModel @Inject constructor(
     private val _saveBackupEvent = Channel<SaveBackupEvent>(Channel.UNLIMITED)
     val saveBackupEvent = _saveBackupEvent.receiveAsFlow()
 
-    /**
-     * @param folderUri The folder that was read; the rest only applies while the ROM is still linked to it
-     * @param isReadable False if the folder couldn't be read, in which case the script list was kept as it was
-     * @param headers Each script's header, by file name
-     */
+    /** [folderUri]: The folder that was read; the rest applies only while the ROM is still linked to it. */
     private data class LuaScriptFolderState(val folderUri: Uri, val isReadable: Boolean, val headers: Map<String, LuaScriptHeader>)
 
     val romConfigUiState by lazy {
@@ -151,9 +147,7 @@ class RomDetailsViewModel @Inject constructor(
         uiStateFlow.asStateFlow()
     }
 
-    /**
-     * Reads the hardcore setting again whenever the screen resumes, since it can change in between
-     */
+    /** Reads the hardcore setting again whenever the screen resumes, since it can change in between. */
     fun refreshLuaScriptsHardcoreState() {
         viewModelScope.launch {
             _areLuaScriptsBlockedByHardcore.value = settingsRepository.isRetroAchievementsHardcoreEnabled() && retroAchievementsRepository.isUserAuthenticated()
@@ -231,9 +225,7 @@ class RomDetailsViewModel @Inject constructor(
         newRomConfig?.let { applyRomConfig(it) }
     }
 
-    /**
-     * Reads the ROM again on resume, since the emulator on top can change its config and the next change here would otherwise write the old one back
-     */
+    /** Reads the ROM again on resume, since the emulator can change its config and a stale write would undo it. */
     fun reloadRom() {
         romReloadJob?.cancel()
         romReloadJob = viewModelScope.launch {
@@ -260,9 +252,7 @@ class RomDetailsViewModel @Inject constructor(
         return RomIcon(romIconBitmap, iconFiltering)
     }
 
-    /**
-     * Syncs the script list with the linked folder (see [LuaScriptFolderSync]) and reads the scripts' headers and saved-data sizes
-     */
+    /** Syncs the script list with the linked folder and reads the scripts' headers and saved-data sizes. */
     fun syncLuaScripts() {
         luaScriptSyncJob?.cancel()
         val pendingRomReload = romReloadJob
@@ -283,7 +273,7 @@ class RomDetailsViewModel @Inject constructor(
             if (romConfig.mods.luaScriptFolder != folderUri) {
                 return@launch
             }
-            // An empty listing with scripts known is taken as a hidden folder (see LuaScriptFolderSync.sync), so the screen says it can't be read
+            // An empty listing with scripts known is taken as a hidden folder, so the screen says it is unreadable
             val scriptFiles = listing?.scripts?.takeUnless { LuaScriptFolderSync.isSuspiciouslyEmpty(romConfig.mods.luaScripts.size, it.map { file -> file.name }) }
             val isListingComplete = listing?.isComplete ?: true
             val syncedScripts = LuaScriptFolderSync.sync(romConfig.mods.luaScripts, folderUri != null, scriptFiles?.map { it.name }, isListingComplete)
@@ -319,9 +309,7 @@ class RomDetailsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Same key as the emulator uses, or null if the ROM's header can't be read; it reads the header, so call it only on an IO thread
-     */
+    /** Same key as the emulator uses, or null if the header cannot be read; call only on an IO thread. */
     private fun getLuaDataGameKey(): String? {
         luaDataGameKey?.let { return it }
         val rom = _rom.value
@@ -403,10 +391,7 @@ class RomDetailsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Gives back the read permission of a folder that was unlinked, unless something else still uses it: another game's script folder, or
-     * one of the app's own folders (picking the same folder there gives the same permission, so releasing it would break that one too)
-     */
+    /** Releases the read permission of an unlinked folder unless another game or an app folder still uses it. */
     private fun releaseLuaScriptFolderPermission(folderUri: Uri) {
         val currentRom = _rom.value
         viewModelScope.launch {
@@ -444,8 +429,7 @@ class RomDetailsViewModel @Inject constructor(
     private fun applyRomConfig(newConfig: RomConfig) {
         _romConfig.value = newConfig
         _rom.update { it.copy(config = newConfig) }
-        // Otherwise the ROM from the intent comes back after the process is killed, and a folder linked before that would look like it was
-        // never linked, so its permission wouldn't be given back when it's replaced
+        // Otherwise the ROM comes back from the intent after process death and a folder linked before would look never linked
         savedStateHandle[RomDetailsActivity.KEY_ROM] = RomParcelable(_rom.value)
         saveRomConfig(newConfig)
     }

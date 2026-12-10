@@ -9,34 +9,13 @@ import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.FrameGuard
 import kotlin.math.abs
 
-/**
- * The camera's settings for the shown layout: [showWidth] is the layout's width (Wd), and the core renders up to [maxWidth] wide (Wr, the
- * frame's width) as the player zooms out. [zoomsInOnText] is whether a text box pulls in to 1x in a Pokemon game the native field read knows.
- * A [maxWidth] of 0 takes the frame's width as the widest view.
- */
+/** The camera's settings for the shown layout: [showWidth] is the layout width, [maxWidth] the widest frame (0 = frame width). */
 data class WideCameraSettings(val showWidth: Int, val returnsToCenter: Boolean, val zoomsInOnText: Boolean = true, val maxWidth: Int = 0)
 
-/**
- * The camera's state for the screen: [session] tells one game session from the next (a ROM switch), [settings] are null while it's off, and
- * [startZoom] is the zoom the player last picked for the game, which the camera starts at when it comes on. Kept apart from [settings], so a
- * pick doesn't count as a settings change.
- */
+/** The camera's state: [session] tells game sessions apart, [settings] is null while off, [startZoom] is the last picked zoom. */
 data class WideCameraState(val session: Int, val settings: WideCameraSettings?, val startZoom: Float)
 
-/**
- * Collects the player's camera input and the scripts' requests from the main thread and moves the [WideCamera] once per presented frame on the
- * render thread (FrameRenderCoordinator), so every surface shows the same window. [onCameraChanged] gets the window's offset from center, its
- * zoom and its offset down from center for melon.wide.camera(), on the render thread, on the first frame and whenever they change. [onZoomPicked] gets the zoom a Camera Zoom
- * press picked and the session it was picked in, on the render thread, to remember for the game. [gameScene] gives what a known Pokemon game
- * is doing (GameScene, MelonEmulator.getGameScene), asked once per presented frame on the render thread while the camera is on.
- *
- * [onRenderZoomNeeded] gets the zoom the core should render for (WideCamera.getRenderZoom of the player's zoom, so a hotkey step) and the
- * session, on the render thread, on the camera's first frame and whenever it changes; the view model turns it into the render width
- * (WidescreenLaunch.getRenderWidth). It follows the player's zoom, not what's shown, so a pull-in never resizes the core. A wider one is asked
- * for at once. A narrower one waits until no finger is on the screen, the shown zoom has eased all the way in to it (so the narrower frame
- * doesn't cut the ease short) and it has held for SHRINK_FRAMES frames, so a pinch that goes out and back in resizes at most once per step
- * out, and a script's zoom wobbling across a step doesn't resize every frame.
- */
+/** Collects the player's camera input and scripts' requests and moves the [WideCamera] once per presented frame on the render thread. */
 class WideCameraController(
     private val onZoomPicked: (session: Int, zoom: Float) -> Unit = { _, _ -> },
     private val onCameraChanged: (x: Float, zoom: Float, y: Float) -> Unit,
@@ -70,23 +49,16 @@ class WideCameraController(
     // Reused for every frame, so a moving camera allocates only its window
     private val input = WideCameraInput()
 
-    // Render thread only. NaN until the first frame, so a new controller (after the activity is recreated, say) always tells the scripts where
-    // the camera is instead of leaving them the old one's
+    // NaN until the first frame, so a recreated controller always tells the scripts where the camera is
     private var sentX = Float.NaN
     private var sentZoom = Float.NaN
     private var sentY = Float.NaN
 
-    /**
-     * Whether the camera is on for the shown layout, so the input that drives it is worth sending
-     */
+    /** Whether the camera is on for the shown layout, so its input is worth sending. */
     val isEnabled: Boolean
         get() = synchronized(lock) { settings != null }
 
-    /**
-     * The camera's state from the view model (see WideCameraState). A new session starts over from nothing, even if the off state between the
-     * sessions never came through; within one, settings of null switch it off (no widescreen, the camera switched off, no zoom-out past the
-     * shown width, or a layout variant that isn't wide), and a settings change drops the held input, whose releases may never come
-     */
+    /** Sets the camera state from the view model; a new session starts over, null settings switch it off, a change drops held input. */
     fun setState(state: WideCameraState) = synchronized(lock) {
         if (state.session != session) {
             session = state.session
@@ -96,9 +68,7 @@ class WideCameraController(
         applySettings(state.settings)
     }
 
-    /**
-     * [setState] within the current session
-     */
+    /** [setState] within the current session. */
     fun setSettings(newSettings: WideCameraSettings?, newStartZoom: Float = startZoom) = synchronized(lock) {
         startZoom = newStartZoom
         applySettings(newSettings)
@@ -134,35 +104,26 @@ class WideCameraController(
         areScreensSwapped = swapped
     }
 
-    /**
-     * The right stick's X and Y (-1 to 1, right and down are positive) and whether the left stick is pushed
-     */
+    /** The right stick's X and Y (-1 to 1, right and down positive) and whether the left stick is pushed. */
     fun onSticks(rightX: Float, rightY: Float, isLeftStickPushed: Boolean) = synchronized(lock) {
         stickX = rightX
         stickY = rightY
         leftStickMoving = isLeftStickPushed
     }
 
-    /**
-     * A DS input went down or up; the D-pad counts as the player moving
-     */
+    /** A DS input went down or up; the D-pad counts as the player moving. */
     fun onKey(input: Input, isPressed: Boolean) = synchronized(lock) {
         if (input == Input.UP || input == Input.DOWN || input == Input.LEFT || input == Input.RIGHT) {
             if (isPressed) heldDirections.add(input) else heldDirections.remove(input)
         }
     }
 
-    /**
-     * A Camera Zoom press: the next zoom step, or 1x after the widest
-     */
+    /** A Camera Zoom press: the next zoom step, or 1x after the widest. */
     fun onZoomPress() = synchronized(lock) {
         zoomPresses++
     }
 
-    /**
-     * A touch on the wide screen: [dragFraction] of its drawn picture's width moved right, [dragFractionY] of its height down, fingers spread by
-     * [pinchScale]
-     */
+    /** A touch on the wide screen: [dragFraction] and [dragFractionY] of its drawn size moved, fingers spread by [pinchScale]. */
     fun onTouchMove(dragFraction: Float, pinchScale: Float, dragFractionY: Float = 0f) = synchronized(lock) {
         this.dragFraction += dragFraction
         this.dragFractionY += dragFractionY
@@ -173,10 +134,7 @@ class WideCameraController(
         isTouching = touching
     }
 
-    /**
-     * Forgets the sticks, the D-pad and a touch, for when their releases won't come (the touch listener was swapped out mid-gesture, a menu
-     * opened over the game)
-     */
+    /** Forgets the sticks, D-pad and touch, for when their releases won't come. */
     fun releaseHeldInput() = synchronized(lock) {
         clearHeldInput()
     }
@@ -193,15 +151,7 @@ class WideCameraController(
         pinchScale = 1f
     }
 
-    /**
-     * Moves the camera on for a presented frame [frameWidth] wide with [frameMargin] rows above and below the top screen, and returns its window,
-     * or null to draw the frame as without a camera. Render thread.
-     *
-     * [frameGuard] is the sun shadows' guard band in both (PresentFrameWrapper.topScreenGuard), which is never shown: the camera works on the
-     * shown frame inside it, [frameWidth] less the left and right guard with [frameMargin] less half the top and bottom one, which has the
-     * native screen in its middle, so zoomed all the way out it shows all of that and none of the guard, and the window it returns is of that
-     * shown frame (getScreensDrawing moves it in by the guard).
-     */
+    /** Moves the camera for a presented frame and returns its window, or null to draw without a camera; render thread. */
     fun onFrame(nowNanos: Long, frameWidth: Int, frameMargin: Int, topWingLines: Int, frameGuard: FrameGuard = FrameGuard.NONE): WideWindow? {
         // MelonInstance keeps the guard within the frame already, as getScreensDrawing does too
         val guard = frameGuard.coercedTo(frameWidth, frameMargin)

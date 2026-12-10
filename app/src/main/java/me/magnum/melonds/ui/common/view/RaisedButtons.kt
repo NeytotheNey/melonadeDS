@@ -9,15 +9,11 @@ import androidx.core.content.ContextCompat
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.input.ControllerStyle
 
-/**
- * Builders for the raised on-screen buttons, whose shapes must match the input handlers' hit areas.
- */
+/** Builders for the raised on-screen buttons, whose shapes must match the input handlers' hit areas. */
 object RaisedButtons {
     private const val OFF_ICON_ALPHA = 90
 
-    /**
-     * Lip depth and pressed travel in design units, for one design size.
-     */
+    /** Lip depth and pressed travel in design units, for one design size. */
     private class Depth(val lip: Float, val travel: Float)
 
     // D-pad and ABXY, on the 512 grid
@@ -27,15 +23,10 @@ object RaisedButtons {
     // Start, Select and the icon buttons, on the 64 grid
     private val SMALL_DEPTH = Depth(7f, 5.6f)
 
-    /**
-     * How far the D-pad and ABXY buttons move out at spacing 1, in design units; the design box grows by twice this.
-     */
+    /** How far the D-pad and ABXY buttons move out at spacing 1, in design units; the box grows by twice this. */
     const val SPACING_EXTRA = 128f
 
-    /**
-     * Design box size of the D-pad and ABXY at [spacing], 512 at 0 to 768 at 1; the view must grow by the same ratio for the buttons to keep their
-     * size.
-     */
+    /** Design box size of the D-pad and ABXY at [spacing], 512 at 0 to 768 at 1; the view must grow by the same ratio. */
     fun spacedDesignSize(spacing: Float): Float {
         return 512f + 2f * SPACING_EXTRA * spacing
     }
@@ -44,9 +35,7 @@ object RaisedButtons {
         return build(context, style, spacedDesignSize(spacing), PAD_DEPTH, dpadParts(spacing))
     }
 
-    /**
-     * The parts of [dpad] at [spacing] (0 to 1), drawn in a [spacedDesignSize] box.
-     */
+    /** The parts of [dpad] at [spacing] (0 to 1), drawn in a [spacedDesignSize] box. */
     fun dpadParts(spacing: Float): List<RaisedButtonView.Part> {
         // The center square is 10 units above the middle so that the cross plus its lip is centered in the box
         val extra = SPACING_EXTRA * spacing
@@ -74,9 +63,7 @@ object RaisedButtons {
         return build(context, style, spacedDesignSize(spacing), PAD_DEPTH, abxyParts(spacing))
     }
 
-    /**
-     * The parts of [abxy] at [spacing] (0 to 1), drawn in a [spacedDesignSize] box.
-     */
+    /** The parts of [abxy] at [spacing] (0 to 1), drawn in a [spacedDesignSize] box. */
     fun abxyParts(spacing: Float): List<RaisedButtonView.Part> {
         // The middle sits 2 units above the center of the box, which leaves room for the lip under the bottom button
         val cx = spacedDesignSize(spacing) / 2f
@@ -106,9 +93,7 @@ object RaisedButtons {
         return build(context, style, 64f, SMALL_DEPTH, listOf(circleButton(32f, 28.5f, 28f, null, "SELECT", 12f)))
     }
 
-    /**
-     * Rounded square with [iconRes]; [offIconRes], or a dimmed [iconRes] with [dimWhenOff], is shown while it's toggled off.
-     */
+    /** Rounded square with [iconRes]; [offIconRes], or a dimmed icon with [dimWhenOff], shows while toggled off. */
     fun iconButton(context: Context, style: ControllerStyle, @DrawableRes iconRes: Int?, @DrawableRes offIconRes: Int? = null, dimWhenOff: Boolean = false): RaisedButtonView {
         val icon = iconRes?.let { ContextCompat.getDrawable(context, it)?.mutate() }
         val offIcon = when {

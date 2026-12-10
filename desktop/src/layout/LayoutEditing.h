@@ -1,6 +1,4 @@
-// The layout editor's geometry, ported from the app's editor (ui/layouteditor: LayoutEditorSnapping.kt's snapping, LayoutEditorView.kt's
-// moving and resizing, LayoutEditorItemControls.kt's sizes and aspect ratios), and what the editor and the windows share about the window
-// being edited. Pure functions on editor pixels (a window's drawable pixels), any thread
+// Layout editor geometry ported from the app's editor; pure functions on editor pixels, any thread.
 #pragma once
 
 #include <optional>
@@ -21,8 +19,7 @@ struct SnapSpan
     int Center() const { return Start + Length / 2; }
 };
 
-// SnapAxis: the lines a screen can snap to along one axis of a [Limit]-wide editor, on a grid going out every [Cell] pixels from the middle,
-// the editor's edges and the other screen's edges and center (within 5% of its size). A window has no folds, so the app's gaps are left out
+// SnapAxis: snap lines along one axis: grid, editor edges, and the other screen's edges and center.
 struct SnapAxis
 {
     int Limit = 0;
@@ -47,8 +44,7 @@ int SnapEdges(int start, int length, const SnapAxis& axis);
 SnappedEdge SnapResizedEdge(int position, int fixedEdge, int minLength, bool growsTowardsEnd, const SnapAxis& axis);
 // the start that centers [length] in [limit] (centeredStart)
 int CenteredStart(int length, int limit);
-// the desktop's controller step with snapping on: the nearest start past [start] in [direction] (1 or -1) where an edge or the center sits on
-// one of snapEdges' lines (the other screen's at any distance); [start] itself when there's none inside the editor
+// The nearest snap start past [start] in [direction]; [start] itself if none.
 int NextSnapStart(int start, int length, const SnapAxis& axis, int direction);
 
 // LayoutEditorView.Anchor: a rect's corner
@@ -63,8 +59,7 @@ IntRect PlaceAt(Corner c, int x, int y, int w, int h);
 // the editor corner nearest [r] (getNearestAnchor), which resizing from the controls keeps in place
 Corner NearestCorner(const IntRect& r, int editorW, int editorH);
 
-// LayoutEditorView.ScreenAspectRatio: how a screen's size is locked when it's resized: the DS's 4:3, 16:9, a wide variant's own ratio (its
-// top screen only) or free
+// How a screen's size is locked on resize: 4:3, 16:9, a wide variant's ratio, or free.
 enum class ScreenAspect { Ratio43, Ratio169, Wide, Free };
 // the width / height ratio kept, or none for Free; [wideRatio] is the variant's (WidescreenAspectRatio)
 std::optional<float> AspectRatioOf(ScreenAspect aspect, std::optional<float> wideRatio);
@@ -76,8 +71,7 @@ std::optional<float> WidescreenAspectRatio(const std::string& key);
 // WidescreenAspect's keys in the app's order
 const std::vector<std::string>& WidescreenAspectKeys();
 
-// The editor around one screen being changed: the editor's size, the snap grid (on or off, its cell), the smallest a side may be (the app's
-// 30 dp) and the other screen, which a screen lines up with
+// The editor around one screen: editor size, snap grid, minimum side and the other screen.
 struct EditorSpace
 {
     int W = 0, H = 0;
@@ -108,8 +102,7 @@ IntRect ResizeBy(const IntRect& r, int widthOffset, std::optional<float> ratio, 
 void ScaleSize(int scale, ScreenAspect aspect, std::optional<float> ratio, int& w, int& h);
 void FitSize(const IntRect& r, std::optional<float> ratio, int editorW, int editorH, int& w, int& h);
 
-// The window the layout editor edits: together, the main window and the layout's variants; detached, the focused window (or the one picked
-// in the editor) and the detached pair's variants for the DS screen it shows. W x H is its drawable size, which picks the variant edited
+// The window the editor edits; W x H is its drawable size and picks the variant.
 struct LayoutEditTarget
 {
     bool Detached = false;
@@ -122,8 +115,7 @@ struct LayoutEditTarget
     bool operator==(const LayoutEditTarget&) const = default;
 };
 
-// What the editor shows in that window while it's open: the layout being edited (together, both screens where it puts them, never swapped;
-// detached, the window's one screen) with its background, which shows with no game running too
+// What the editor shows in that window while open: the layout and its background.
 struct LayoutPreview
 {
     int Surface = 0;

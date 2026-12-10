@@ -10,12 +10,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.common.Permission
 
-/**
- * {@link ActivityResultContract} that launches the document picker and returns the Uri of the document selected by the user (if any). For input, a {@link Pair} can be
- * provided with the first parameter being the optional Uri of the initial location and the second parameter being the mime-types of the selectable documents. Multiple
- * mime-types can be specified in a single string be separating them with the pipe (|) character. If no mime-type is specified, it is assumed that all document types can be
- * selected.
- */
+/** Picks a document from the initial Uri and mime types, and returns its Uri or null. */
 class FilePickerContract(private val permission: Permission) : ActivityResultContract<Pair<Uri?, Array<String>?>, Uri?>() {
 
     override fun createIntent(context: Context, input: Pair<Uri?, Array<String>?>): Intent {

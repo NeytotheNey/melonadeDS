@@ -41,8 +41,7 @@ constexpr int kMaxConsecutiveArtFailures = 3;
 constexpr int kMaxConsecutiveNotFounds = 3;
 // libretro: this many missing images in a row with none found this run, and it stops (a blanket 404 mustn't mark the whole library)
 constexpr int kMaxLibretroMissingInARow = 10;
-// a run that stopped early tries again after 15 minutes, then 30, 60, ... (the app's exponential back-off); this many runs in all, as the
-// app's MAX_RUN_ATTEMPTS (runAttemptCount + 1 < 5: four retries)
+// Retry after 15, 30, 60 minutes; at most 5 runs, as the app's MAX_RUN_ATTEMPTS.
 constexpr int kMaxRunAttempts = 5;
 constexpr int64_t kControlGameId = 1;
 
@@ -87,7 +86,7 @@ uint32_t Fnv32(const std::string& text)
 const char* const kLibretroKinds[] = {"box", "title"};
 const char* const kLibretroFolders[] = {"Named_Boxarts", "Named_Titles"};
 
-// "/Images/012345.png" -> "012345.png"; empty for anything but a plain image name, which then can't point anywhere else (the app's IMAGE_PATH)
+// "/Images/012345.png" -> "012345.png"; empty for anything but a plain image name, so it can't point elsewhere (the app's IMAGE_PATH)
 std::string ImageName(const std::string& path)
 {
     const std::string prefix = "/Images/";
@@ -131,7 +130,7 @@ int ChooseArt(const RaGameRow& row)
     return -1;
 }
 
-// the app's withoutImage: an image that will never work forgotten, and the fetch time cleared so the next manual refresh fetches the game again
+// the app's withoutImage: forgets an image that will never work and clears the fetch time so a manual refresh fetches the game again
 RaGameRow WithoutImage(RaGameRow row, int kind)
 {
     row.FetchedAt = 0;
@@ -353,8 +352,7 @@ template <typename T, typename F> void TwoAtATime(const std::vector<T>& items, F
 enum class ArtOutcome { Saved, Inconclusive, ImageUnavailable, NotAnImage, HostProblem, RateLimited };
 enum class ArtAction { Done, TryNextKind, StopDownloads };
 
-// The app's ArtDownloadTracker: outcomes turned into actions over a run, since one image proves nothing about the host while several in a row
-// do. Stopping keeps a CDN block or a blanket 404 from clearing the art paths of the whole library. Any thread
+// Turns download outcomes into actions so a CDN block or blanket 404 cannot clear all art paths.
 struct MetadataSync::ArtTracker
 {
     std::mutex M;
@@ -394,8 +392,7 @@ struct MetadataSync::ArtTracker
     }
 };
 
-// The app's NotFoundHoldBack: "not found" answers held until something shows the API is working. Game ids come from RetroAchievements' own
-// hash library, so several in a row almost certainly mean a bad response, and "not found" isn't retried by itself
+// Holds "not found" answers until the API proves to work, since ids come from RA's own library.
 struct MetadataSync::NotFoundHoldBack
 {
     std::vector<RaGameRow> Held;
@@ -431,9 +428,7 @@ struct MetadataSync::GameResult
 
 std::string MetadataSync::LibretroFolderName(const std::string& name)
 {
-    // the server's file name, then whatever Windows wouldn't take as a folder of its own: control characters, leading spaces, trailing dots
-    // and spaces (which also rules out "." and ".."), a reserved device name (CON, NUL, COM1, LPT1, ..., with or without an extension),
-    // and length. The name's own hash goes at the end whatever it was, so two names can't share a folder (case, or the characters made _)
+    // Makes a Windows-safe folder name: strips bad characters and reserved names, appends the name's hash.
     std::string out = LibretroFileName(name);
     for (char& c : out)
     {
@@ -682,8 +677,7 @@ void MetadataSync::SetApiKey(const std::string& key)
             return;
         Key = key;
         restart = !key.empty();
-        // no key: only the RetroAchievements part stops (the app cancels its worker, which does nothing else); the ROM hashes, the hash
-        // library and the libretro thumbnails go on
+        // With no key only the RA part stops; hashes, hash library and libretro go on.
         if (!restart)
             RaStop = true;
     }
@@ -939,8 +933,7 @@ void MetadataSync::Run()
         {
             return Stopping || ClearQueued || (RunningGames == 0 && (Requested || (RetryPending && std::chrono::steady_clock::now() >= RetryAt)));
         };
-        // a retry's time only counts while no game runs: with one running (or nothing pending) it waits for a wake-up, not a deadline,
-        // which would otherwise pass during the game and wake it over and over
+        // A retry time counts only while no game runs, so it does not wake the thread over and over.
         if (RetryPending && RunningGames == 0)
             Wake.wait_until(lock, RetryAt, ready);
         else
@@ -1066,8 +1059,7 @@ MetadataSync::Outcome MetadataSync::RunOnce()
     return ra == Outcome::RetryLater || libretro == Outcome::RetryLater ? Outcome::RetryLater : Outcome::Done;
 }
 
-// Each ROM's CRC32, MD5 and SHA1, once per file: one pass over the decompressed ROM (a zip's entry read as it goes, a 7z's decoded), on
-// this thread. Online-only files aren't read (that would download them); a game starting stops it between two blocks
+// Computes each ROM's CRC32, MD5 and SHA1 once; skips online-only files; stops between blocks.
 void MetadataSync::HashRoms()
 {
     std::shared_ptr<const std::vector<LibraryEntry>> entries = Lib->Entries();
@@ -1415,8 +1407,7 @@ MetadataSync::Outcome MetadataSync::RetroAchievementsPhase()
     return Outcome::Done;
 }
 
-// API_GetGame for each game of [batch], as the app's fetchMetadata. Returns 0 when every game got its turn, 1 to stop for good (the key),
-// 2 to stop and try again later, 3 when the sync was stopped
+// API_GetGame for [batch]: 0 done, 1 stop for good, 2 retry later, 3 stopped.
 int MetadataSync::FetchBatch(const std::vector<int64_t>& batch, std::map<int64_t, RaGameRow>& rows, NotFoundHoldBack& notFounds)
 {
     std::string key;
@@ -1524,8 +1515,7 @@ int MetadataSync::FetchBatch(const std::vector<int64_t>& batch, std::map<int64_t
             return stopLater("an answer that isn't game data", true);
         case GameResult::HttpError:
         {
-            // only a 4xx is about this request in particular (an unknown game is a 200 with nothing in it, not a 404); anything else,
-            // such as a 503, would hit every game the same way
+            // Only a 4xx is about this request; other codes such as 503 would hit every game.
             if (result.Code >= 400 && result.Code <= 499 && result.Code != 404)
             {
                 RaGameRow failed = WithStatus(previous, gameId, RaGameRow::kFailed, now);
@@ -1846,8 +1836,7 @@ bool MetadataSync::DownloadDat()
     return true;
 }
 
-// the No-Intro name for [e] (Data held): its CRC32's entry, else its serial's, the one for its region first and the retail release over a
-// demo or a beta (a trimmed ROM's CRC32 is never the full-size dump's)
+// No-Intro name for [e]: CRC32 entry, else serial; region first, retail over demo or beta.
 std::string MetadataSync::LibretroNameFor(const LibraryEntry& e) const
 {
     auto h = Hashes.find(e.Id);
@@ -1956,9 +1945,7 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
     fflush(stdout);
     SetActivity("Downloading libretro art (" + std::to_string(jobs.size()) + (jobs.size() == 1 ? " image)" : " images)"));
 
-    // The app's rules, with one change: libretro has no title screen or box art for many games, so a missing image (404) doesn't count
-    // toward stopping. Instead they're held until an image of this run is saved, which shows the host is answering for real; a run with
-    // none saved stores none of them, and ten in a row with none saved stops it, so a blanket 404 can't mark the whole library
+    // Like the app, but a libretro 404 does not count toward stopping; ten in a row without a save stops.
     std::mutex m;
     int failures = 0, missingInARow = 0;
     bool savedAny = false, stopped = false, retry = false;

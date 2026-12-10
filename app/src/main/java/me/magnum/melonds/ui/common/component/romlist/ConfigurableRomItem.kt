@@ -49,10 +49,7 @@ import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 import me.magnum.melonds.ui.theme.MelonTheme
 
-/**
- * A row of the library's list view. Tapping it opens the metadata sheet and a long press, or holding the confirm button, opens the ROM's settings, which
- * the menu button also does.
- */
+/** A row of the library list: tap opens the metadata sheet, long press or confirm hold opens the ROM's settings. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConfigurableRomItem(

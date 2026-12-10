@@ -14,9 +14,7 @@ import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.ui.common.view.ControllerAppearance.Shading
 import kotlin.math.min
 
-/**
- * Draws buttons in [appearance]'s shading, with geometry given in a square design space of [designSize] units scaled to fit the view.
- */
+/** Draws buttons in [appearance]'s shading, with geometry in a square design space of [designSize] units scaled to the view. */
 @SuppressLint("ViewConstructor")
 class RaisedButtonView(
     context: Context,
@@ -80,9 +78,7 @@ class RaisedButtonView(
         setParts(parts)
     }
 
-    /**
-     * Replaces the parts and design size while keeping the view, its listener and selection, with nothing pressed afterwards.
-     */
+    /** Replaces the parts and design size, keeping the view, listener and selection; nothing is pressed afterwards. */
     fun setParts(newParts: List<Part>, newDesignSize: Float = designSize) {
         parts = newParts
         designSize = newDesignSize
@@ -104,9 +100,7 @@ class RaisedButtonView(
         updateGeometry(w, h)
     }
 
-    /**
-     * Scales the parts from the design space to the view's size.
-     */
+    /** Scales the parts from the design space to the view's size. */
     private fun updateGeometry(w: Int, h: Int) {
         scale = min(w, h) / designSize
         offsetX = (w - designSize * scale) / 2f
@@ -151,9 +145,7 @@ class RaisedButtonView(
         pixelPainter?.update(parts, faces, glyphs, transform, isToggledOn)
     }
 
-    /**
-     * Shrinks or raises the faces so a pixel lip, whose depth is the same on every button, still fits inside the view.
-     */
+    /** Shrinks or raises the faces so a pixel lip of the same depth on every button still fits in the view. */
     private fun fitPixelLip(painter: PixelButtonPainter, w: Int, h: Int) {
         painter.setViewSize(w, h)
         val bounds = RectF()

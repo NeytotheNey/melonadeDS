@@ -9,11 +9,7 @@ namespace MelonDSAndroid
 namespace RetroAchievements
 {
 
-/**
- * Another owner of the achievements' progress (the desktop's rc_client), which the RCHV savestate section holds in place of the
- * RetroAchievementsManager's rc_runtime once it's set (RetroAchievementsManager::SetProgressHandler): same section, same format
- * (rc_client's progress is rc_runtime's). Called on the emulator thread with the manager's lock held
- */
+/** Another owner of the achievements' progress (desktop rc_client), held in the RCHV savestate section; runs on the emulator thread. */
 class ProgressHandler
 {
 public:

@@ -1,6 +1,4 @@
-// PNG files through the Windows Imaging Component (a system DLL), for the savestate slots' screenshots: written as the app writes them
-// (256x384, top screen over bottom screen) and read back for the slot list's thumbnails, and the Lua scripts' images. Any thread (one
-// without COM gets it set up)
+// PNG read and write through WIC, for savestate screenshots and Lua images.
 #pragma once
 
 #include <filesystem>

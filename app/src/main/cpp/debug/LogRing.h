@@ -18,9 +18,7 @@
 #include <thread>
 #endif
 
-/**
- * The seconds count of a cheap, coarse monotonic clock (CLOCK_MONOTONIC_COARSE, read from the vDSO without a syscall), for per-second budgets.
- */
+/** Seconds from the coarse monotonic clock (no syscall), for per-second budgets. */
 inline uint32_t coarseMonotonicSecond()
 {
 #if defined(__linux__)
@@ -32,10 +30,7 @@ inline uint32_t coarseMonotonicSecond()
 #endif
 }
 
-/**
- * Takes one line from a lock-free per-second budget, [window] holding the second it counts in (high 32 bits) and the lines taken in it (low 32
- * bits); a line over budget costs one atomic load.
- */
+/** Takes one line from a lock-free per-second budget; a line over budget costs one atomic load. */
 inline bool takeLogBudget(std::atomic<uint64_t>& window, uint32_t second, uint32_t maxPerSecond)
 {
     uint64_t value = window.load(std::memory_order_relaxed);
@@ -54,10 +49,7 @@ inline bool takeLogBudget(std::atomic<uint64_t>& window, uint32_t second, uint32
     }
 }
 
-/**
- * Per call site budgets keyed on the format string's address, in a fixed open-addressed table that never allocates or locks; call sites that
- * don't fit share one last entry.
- */
+/** Per-call-site budgets keyed on the format string's address in a fixed table; overflow sites share one entry. */
 template<std::size_t Capacity>
 class LogSiteBudgets
 {
@@ -93,9 +85,7 @@ public:
         return overflowSite;
     }
 
-    /**
-     * Resets every site's over-budget count, returning the site that had the most (nullptr if none), with its count in [count].
-     */
+    /** Resets every site's over-budget count and returns the worst site (nullptr if none) with its count in [count]. */
     const Site* takeWorstSite(uint32_t& count)
     {
         const Site* worst = nullptr;
@@ -123,13 +113,7 @@ private:
     Site overflowSite;
 };
 
-/**
- * Lock-free multi-producer, single-consumer ring of fixed-size log lines (Vyukov's bounded queue, with each slot's sequence number saying whose
- * turn it is). A push claims the next position with a CAS, formats the line into that slot and publishes it, and drops the line if the ring is
- * full, so producers never block, lock, allocate or make a syscall (other than the futex wake when the consumer sleeps). The consumer reads the
- * slots in position order, so each thread's lines come out in the order it pushed them. Only one thread at a time may consume (the caller locks).
- * It has no destructor to run, so a process exit can't pull it out from under a thread still using it.
- */
+/** Lock-free multi-producer single-consumer ring (Vyukov bounded queue); no destructor so exit cannot pull it from under a user. */
 template<uint32_t SlotCount, std::size_t SlotSize>
 class LogRing
 {
@@ -158,9 +142,7 @@ public:
             slots[i].sequence.store(i, std::memory_order_relaxed);
     }
 
-    /**
-     * Producer side: formats a line into the next slot (truncated to TEXT_SIZE - 1 characters); false if the ring is full.
-     */
+    /** Producer side: formats a line into the next slot, truncated; false if the ring is full. */
     bool pushFormatted(int priority, const char* tag, int32_t tid, int64_t timeNs, const char* format, va_list args)
     {
         uint32_t position;
@@ -175,9 +157,7 @@ public:
         return true;
     }
 
-    /**
-     * Producer side: copies [text] into the next slot (truncated to TEXT_SIZE - 1 characters); false if the ring is full.
-     */
+    /** Producer side: copies [text] into the next slot, truncated; false if the ring is full. */
     bool pushText(int priority, const char* tag, int32_t tid, int64_t timeNs, const char* text)
     {
         uint32_t position;
@@ -193,10 +173,7 @@ public:
         return true;
     }
 
-    /**
-     * Consumer side: hands every published line to [sink] (priority, tag, tid, timeNs, text) in order, stopping at the first slot that is still
-     * being written, and returns how many it took.
-     */
+    /** Consumer side: hands every published line to [sink] in order and returns how many it took. */
     template<typename Sink>
     uint32_t drain(Sink&& sink)
     {
@@ -214,19 +191,13 @@ public:
         }
     }
 
-    /**
-     * Consumer side: whether a producer has claimed a slot it hasn't published yet (or published one since the last drain).
-     */
+    /** Consumer side: whether a producer has claimed a slot it has not published yet. */
     bool hasPendingLines() const
     {
         return claimPosition.load(std::memory_order_acquire) != readPosition;
     }
 
-    /**
-     * Consumer side, before sleeping: marks the consumer as waiting and returns false (unmarking it) if a line was published meanwhile. The
-     * fence pairs with the one in wakeConsumer(), so either the consumer sees the line (or anything else the caller checks after this returns
-     * true) or its producer sees the mark and wakes it.
-     */
+    /** Consumer side, before sleeping: marks it waiting; the fence pairs with wakeConsumer() so a wake is never missed. */
     bool prepareToWait()
     {
         consumerWaiting.store(1, std::memory_order_relaxed);
@@ -239,18 +210,13 @@ public:
         return true;
     }
 
-    /**
-     * Consumer side: unmarks the consumer after prepareToWait() returned true, when it finds a reason not to sleep after all.
-     */
+    /** Consumer side: unmarks the waiting flag after prepareToWait() returned true and sleeping is no longer needed. */
     void cancelWait()
     {
         consumerWaiting.store(0, std::memory_order_relaxed);
     }
 
-    /**
-     * Consumer side, after prepareToWait() returned true: sleeps until a producer publishes a line or calls wakeConsumer(), or until [timeoutMs]
-     * passes (no timeout if it's negative).
-     */
+    /** Consumer side: sleeps until a line is published or wakeConsumer() is called, or [timeoutMs] passes (none if negative). */
     void wait(int timeoutMs)
     {
 #if defined(__linux__)
@@ -267,10 +233,7 @@ public:
         cancelWait();
     }
 
-    /**
-     * Producer side: wakes the consumer if it sleeps, after a push or after changing anything else the consumer checks before sleeping. Only one
-     * caller gets to clear the mark, so a sleeping consumer costs one futex wake and an awake one none.
-     */
+    /** Producer side: wakes a sleeping consumer; only one caller clears the mark, so an awake consumer costs nothing. */
     void wakeConsumer()
     {
         std::atomic_thread_fence(std::memory_order_seq_cst);

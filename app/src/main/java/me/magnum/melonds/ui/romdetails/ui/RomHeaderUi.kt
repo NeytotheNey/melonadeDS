@@ -229,9 +229,7 @@ private fun RomDetailsLine(details: String, maxLines: Int) {
     )
 }
 
-/**
- * The title row of both top bars: the game's art or else the ROM's icon, followed by [content].
- */
+/** The title row of both top bars: the game's art or else the ROM's icon, followed by [content]. */
 @Composable
 private fun RomTitleRow(rom: Rom, metadata: RomLibraryMetadata?, content: @Composable RowScope.() -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {

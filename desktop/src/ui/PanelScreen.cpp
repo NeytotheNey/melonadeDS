@@ -1,6 +1,4 @@
-// A card in the middle of the window over the screen below (dimmed), with a title, a line or two of text and rows the caller draws: the
-// questions ("Delete this layout?", "Save your changes?") and the layout editor's menus. Controller, keyboard and mouse reach its rows as
-// any screen's; Back closes it
+// A centered card over the dimmed screen with a title, text and caller-drawn rows.
 #include <algorithm>
 
 #include "Screens.h"

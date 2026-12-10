@@ -1,5 +1,4 @@
-// The menus' look: the Android app's Material 3 color scheme (app/src/main/res/values*/colors.xml, the m3* colors that Colors.kt reads),
-// light and dark, and the ImGui style built from it
+// The menus' look: the Android app's Material 3 colors, light and dark, as an ImGui style.
 #pragma once
 
 #include <string>

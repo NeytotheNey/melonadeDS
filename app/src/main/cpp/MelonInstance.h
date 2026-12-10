@@ -54,42 +54,31 @@ public:
     void syncDateTimeToDevice();
 
     void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz);
-    /**
-     * A new width for the top screen's 3D view (even, 256..768, anything else means 256) and its margin (the WideMelon camera's rows above and
-     * below the top screen, 0..128), applied together before the next frame on the OpenGL and compute renderers; safe to call from any thread
-     */
+    /** Sets the top screen's 3D width (even, 256..768) and margin (0..128) together before the next frame; any thread. */
     void setWideView(int width, int margin) { requestedWideView.store(packWideView(width, margin), std::memory_order_relaxed); }
     // Whether the frontend wants each frame's depth (Frame::depthTexture) whatever the scripts ask for (the desktop's --dof); any thread
     void setDepthWanted(bool wanted) { isFrontendDepthWanted.store(wanted, std::memory_order_relaxed); }
-    // The characters' sun shadows the OpenGL renderer draws while no script asks for its own (the desktop's --sun); emulator thread, between
-    // frames
+    // Sun shadows OpenGL draws while no script asks for its own (desktop --sun); emulator thread, between frames.
     void setFrontendSun(const melonDS::SunShadows& sun) { frontendSun = sun; }
-    // The guard band that goes with it (melon.screen.sun's guard, the desktop's --sun-guard), in DS pixels, and whether any sun's band goes on
-    // all four sides rather than the ones its march can leave the screen through (the desktop's --sun-guard-sides all); emulator thread,
-    // between frames
+    // Sun guard band in DS pixels, and whether it goes on all four sides; emulator thread, between frames.
     void setFrontendSunGuard(int guard, bool allSides = false)
     {
         frontendSunGuard = std::clamp(guard, 0, WideMelon::MaxMargin);
         isSunGuardOnAllSides = allSides;
     }
-    // Debug (the desktop's --wide-shift): a view shift (GLRenderer::SetViewShift) on top of the guard band's, which the core clamps to the
-    // render view; the frame is then cropped to the most of it that's centred on the native screen (frameGuardFor). Emulator thread, between
-    // frames
+    // Debug (desktop --wide-shift): a view shift on top of the guard band; emulator thread, between frames.
     void setDebugViewShift(int x, int y)
     {
         debugViewShiftX = x;
         debugViewShiftY = y;
     }
-    // The texture hashes the OpenGL renderer leaves out while no script hides any (the desktop's --hide-textures); emulator thread, between
-    // frames
+    // Texture hashes OpenGL leaves out while no script hides any (desktop --hide-textures); emulator thread.
     void setFrontendHiddenTextures(std::vector<u32> hashes) { frontendHiddenTextures = std::move(hashes); }
     // The texture hashes it flags as lights while no script lights any (the desktop's --light-textures); emulator thread, between frames
     void setFrontendLightTextures(std::vector<u32> hashes) { frontendLightTextures = std::move(hashes); }
-    // The texture hashes whose polygons the depth hands over as 2D while no script marks any (the desktop's --ui-textures); emulator
-    // thread, between frames
+    // Texture hashes handed over as 2D while no script marks any (desktop --ui-textures); emulator thread.
     void setFrontendUiTextures(std::vector<u32> hashes) { frontendUiTextures = std::move(hashes); }
-    // The texture hashes the depth of field focuses on while no script lists any (the desktop's --focus-textures); emulator thread, between
-    // frames
+    // Texture hashes depth of field focuses on while no script lists any (desktop --focus-textures); emulator thread.
     void setFrontendFocusTextures(std::vector<u32> hashes) { frontendFocusTextures = std::move(hashes); }
     float getMotionData(MotionQueryType type);
     void touchScreen(u16 x, u16 y);
@@ -98,10 +87,7 @@ public:
     void releaseKey(u32 key);
     int readAudioOutput(s16* buffer, int length);
     void setAudioOutputSkew(double skew);
-    /**
-     * Drops the oldest output samples if the SPU output ring holds more than [thresholdFrames], keeping the newest [keepFrames], and returns how many
-     * it dropped; it holds the SPU's audio lock once for a constant-time update, so the output callback may call it too.
-     */
+    /** Drops the oldest SPU output samples above [thresholdFrames], keeping [keepFrames]; returns how many it dropped. */
     int trimAudioOutput(int thresholdFrames, int keepFrames);
     // Frames waiting in the SPU output ring, for the audio diagnostics (takes the SPU's audio lock)
     int getAudioOutputBufferFill();
@@ -119,15 +105,10 @@ public:
     // The kernel thread ID of the core's 2D render thread, or 0 while threaded 2D is off or the thread hasn't started; emulator thread only
     pid_t getGpu2DThreadId();
 #ifdef MELONADE_DEBUG_TOOLS
-    // Takes the capture readback stats the 3D renderer summed since the last call (compute renderer only) and zeroes them; emulator thread only
+    // Takes and zeroes the capture readback stats the 3D renderer summed since the last call; emulator thread only.
     void takeCaptureStats(CaptureStats& stats);
 #endif
-    /**
-     * The "Adaptive 3D (Experimental)" setting or debug.melonade.adaptive3d (adaptive3DMode): after each frame, its emulator thread
-     * [workNs] against [budgetNs], and whether it was paced at normal speed ([isSteady]: fps limited, not fast-forwarding, not the first
-     * frame after a pause). Sets GPU::Adaptive3D for the next frames and logs the ADAPT3D line; does nothing while the mode is off. Emulator
-     * thread only
-     */
+    /** Adaptive 3D: frame [workNs] against [budgetNs], [isSteady] if paced at normal speed; sets GPU::Adaptive3D; emulator thread only. */
     void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady)
     {
         if (adaptive3DMode != 0) [[unlikely]]
@@ -152,8 +133,7 @@ public:
     void unloadRetroAchievementsData();
     std::string getRichPresenceStatus();
     std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements();
-    // The savestates' achievement progress from [handler] (RetroAchievementsManager::SetProgressHandler), null for the manager's own; the
-    // desktop's rc_client. Emulator thread, or before it starts
+    // Achievement progress source for savestates, null for the manager's own; emulator thread or before start.
     void setAchievementsProgressHandler(RetroAchievements::ProgressHandler* handler) { retroAchievementsManager->SetProgressHandler(handler); }
     // Must be called before the emulator thread starts (the scripts load when the game starts)
     void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed) { luaEngine.setScripts(std::move(scripts), std::move(folderContent), areStateLoadsAllowed); }
@@ -162,10 +142,7 @@ public:
     void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options) { luaEngine.restartScript(scriptId, std::move(options)); }
     // Emulator thread, between frames
     void flushLuaStorage() { luaEngine.flushStorage(); }
-    /**
-     * Emulator thread, between frames: copies the last rewind capture's screenshot into its state, waiting for the GPU if [wait], before the thread
-     * parks so the rewind window is complete while it's paused
-     */
+    /** Emulator thread, between frames: copies the last rewind screenshot into its state, waiting for the GPU if [wait]. */
     void finishRewindScreenshot(bool wait);
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }
     void updateWideCamera(float x, float zoom, float y) { luaEngine.updateWideCamera(x, zoom, y); }
@@ -173,7 +150,7 @@ public:
     int pollGameScene() { return gameState.pollScene(); }
 
 #ifndef __ANDROID__
-    // The desktop's switches over the configuration (its command line), before the first frame; debug builds on Android read them in the constructor
+    // The desktop's command-line switches over the configuration, before the first frame.
     void setDebugOverrides(const DebugProperties::Overrides& overrides) { debugOverrides = overrides; isRenderConfigurationDirty = true; }
     // The console and the renderer in use, for the desktop's scripted runs and title; emulator thread, between frames
     melonDS::NDS* getNds() { return nds; }
@@ -186,9 +163,7 @@ public:
 
 private:
     void updateRenderer();
-    // Before each frame: the GPU 2D shadow's mode from what updateRenderer() worked out, the top screen's width and whether the last frame was
-    // a Gen 4 battle (a change only), then that battle's wide modes (GameState::applyWideBattle), the field edge carry
-    // (GameState::updateWideField) and White 2's weather in the wings (GameState::updateWideWeather); emulator thread
+    // Before each frame: applies the GPU 2D shadow mode, wide battle modes, field edge carry and weather wings; emulator thread.
     void applyShadow2DMode();
     void setBatteryLevels();
     void setDateTime();
@@ -201,15 +176,12 @@ private:
     bool loadStateWithBackup(Savestate* state);
     // Whether LuaEngine::runFrame() ran, which LuaEngine::endFrame() must then follow
     bool runLuaFrame();
-    // Before each frame, before updateRenderer(): the sun's guard band from the newest sun request (sunGuard), then the render view from it
-    // and the shown view, told to the GL or Compute renderer on a change; emulator thread
+    // Before each frame and updateRenderer(): the sun guard band, then the render view from it; emulator thread.
     void updateSunGuard();
     void updateRenderView();
-    // After the OpenGL renderer was given a view or render settings: notes the view it resolved them to with the guard it was asked for, for
-    // getFrameGuard()
+    // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
-    // The guard band included in a frame the OpenGL renderer draws [width] wide with [margin] rows and the shift [shiftX], [shiftY] (its
-    // output, which lags the view): the one the newest noted view with that size and shift was asked for (frameGuardFor)
+    // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
     FrameGuard getFrameGuard(int width, int margin, int shiftX, int shiftY) const;
     // updateAdaptive3D() while the mode is on
     void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
@@ -247,11 +219,7 @@ private:
     // setFrontendSunGuard(), emulator thread only
     int frontendSunGuard = 0;
     bool isSunGuardOnAllSides = false;
-    // The sun's guard band in DS pixels the render view is widened by on each side (updateSunGuard), emulator thread only: the sides the
-    // sun's march can leave the shown screen through, picked with the last valid depth camera (sunCamera), or all four until there is one.
-    // Each side takes a higher request at once and a lower one once it held for SUN_GUARD_HOLD_FRAMES frames (pendingSunGuard,
-    // pendingSunGuardFrames), so a sun fading out during a text box or a script reload, or a camera turning the sun to another side, doesn't
-    // resize the render back and forth. Always none off OpenGL
+    // Sun guard band in DS pixels per side; a higher request applies at once, a lower one after SUN_GUARD_HOLD_FRAMES.
     FrameGuard sunGuard {};
     FrameGuard pendingSunGuard {};
     std::array<int, 4> pendingSunGuardFrames {};
@@ -259,8 +227,7 @@ private:
     std::array<float, 16> sunCameraProjection {};
     std::array<float, 4> sunCameraViewport {};
     bool hasSunCamera = false;
-    // The views the OpenGL renderer resolved, newest at renderViewNotes[(renderViewNoteNext - 1) % size], with the guard each was asked for
-    // (noteRenderView), so a frame drawn at an older one crops by its guard; emulator thread only, cleared with a new renderer
+    // Ring of views the OpenGL renderer resolved with their guards, so older frames crop correctly; emulator thread only.
     struct RenderViewNote
     {
         int width;
@@ -280,63 +247,52 @@ private:
     std::vector<u32> frontendUiTextures;
     // setFrontendFocusTextures(), emulator thread only
     std::vector<u32> frontendFocusTextures;
-    // The depth of field's focus on the focus textures (Frame::depthFocus) as it eases from scene to scene (updateDepthFocus), emulator
-    // thread only: the view distance shown, negative for none, whether it's W-buffered, the scene it last moved for (DepthFocus::Scene), and
-    // the frames in a row without one
+    // Depth of field focus state as it eases between scenes (updateDepthFocus); emulator thread only.
     float focusDistance = -1.0f;
     bool isFocusWBuffer = false;
     u32 focusScene = 0;
     int focusMissingFrames = 0;
     // A new layout's focus (the renderer's DepthFocus) eased into the state above; returns Frame::depthFocus
     float updateDepthFocus(const melonDS::DepthCamera& camera);
-    // The width and margin of the top screen's 3D view as shown, for the emulator thread: they start at EmulatorConfiguration::wideViewWidth
-    // and wideViewMargin and then follow setWideView() (configuration updates don't change them)
+    // Top screen 3D width and margin as shown by the emulator thread; they follow setWideView() only.
     int wideViewWidth;
     int wideViewMargin;
     // The view the GL or Compute renderer is told to draw (updateRenderView): the shown one, widened by the sun's guard band on OpenGL
     int renderViewWidth;
     int renderViewMargin;
-    // The shift of that view, and the guard band in it, sunGuard as far as it fits (sunGuardView, then sunGuardStep from the drawn view); the
-    // shift without the debug one
+    // The view's shift and the guard band in it, sunGuard as far as it fits; shift without the debug one.
     int renderViewShiftX = 0;
     int renderViewShiftY = 0;
     FrameGuard renderViewGuard {};
     // setDebugViewShift(), emulator thread only
     int debugViewShiftX = 0;
     int debugViewShiftY = 0;
-    // The width and margin setWideView() asked for (packWideView), from any thread, picked up by the emulator thread before the next frame; one
-    // value so a frame never gets the new width with the old margin
+    // Packed into one value so a frame never gets the new width with the old margin; any thread.
     std::atomic<u32> requestedWideView;
     static u32 packWideView(int width, int margin) { return ((u32) width & 0xFFFF) | (((u32) margin & 0xFFFF) << 16); }
-    // GPU::OutputCap, emulator thread only: the frontend's need (MelonDSAndroid::getOutputScaleNeed) the renderer is given, and the last one
-    // seen with the frames it has held for, as a new one only replaces it once it held for OUTPUT_NEED_STABLE_FRAMES frames. The same for
-    // whether the frontend debands (MelonDSAndroid::getOutputDeband, GPU::OutputCapDeband), which holds along with the need: a change to
-    // either starts the count again
+    // GPU::OutputCap need and deband: a new value replaces the old one only after OUTPUT_NEED_STABLE_FRAMES frames.
     int outputScaleNeed = 0;
     int pendingOutputScaleNeed = 0;
     int pendingOutputScaleNeedFrames = 0;
     bool outputDeband = false;
     bool pendingOutputDeband = false;
 
-    // Replaced by updateConfiguration() from other threads, so only used through loadConfiguration() and storeConfiguration() (MelonInstance.cpp)
+    // Replaced by updateConfiguration() from other threads, so only used through loadConfiguration() and storeConfiguration().
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;
     FrameQueue frameQueue;
     std::unique_ptr<ScreenshotRenderer> screenshotRenderer;
     RewindManager rewindManager;
     Renderer currentRenderer;
-    // The requested renderer whose New() failed, so the software fallback is in use, only tried again once a different renderer is asked for
+    // The requested renderer whose New() failed and fell back to software; retried only when a different renderer is asked for.
     std::optional<Renderer> failedRenderer;
     // Set by updateConfiguration() from other threads, after it replaced the configuration
     std::atomic_bool isRenderConfigurationDirty;
-    // The GPU 2D shadow's mode (GPU::SetShadow2D) the "Sharper rotated 2D" setting wants (0 or 1), whether WideMelon's Gen 4 battles can have
-    // mode 3 without it, whether debug.melonade.gpu2d decides instead, and gpu2dwide; from updateRenderer(), for applyShadow2DMode()
+    // Inputs for applyShadow2DMode(): the setting's shadow mode, Gen 4 battle mode 3, debug override and gpu2dwide.
     int shadow2DSettingMode = 0;
     bool canShadow2DWideBattles = false;
-    // Whether the field edge carry can be on (a known Pokemon cart, OpenGL or compute, no Smooth 2D edges); from updateRenderer(), for
-    // applyShadow2DMode()
+    // Whether field edge carry can be on; set by updateRenderer() for applyShadow2DMode().
     bool canWideField = false;
-    // Whether White 2's weather can go into the wings (GameState::hasWideWeather, OpenGL or compute); from updateRenderer(), for
-    // applyShadow2DMode()
+    // Whether White 2 weather can go in the wings; set by updateRenderer() for applyShadow2DMode().
     bool canWideWeather = false;
     bool isShadow2DOverridden = false;
     int shadow2DWide = 0;
@@ -344,8 +300,7 @@ private:
     // The debug.melonade.* switches that override settings (see DebugProperties.h), or on the desktop its command line's
     DebugProperties::Overrides debugOverrides;
 #endif
-    // The adaptive 3D mode in effect (0 off, 1 auto, 2 or 3 a forced divisor) from applyAdaptive3DMode(), the auto mode (updateAdaptive3D),
-    // reset with the console, and the frames since the last ADAPT3D line; emulator thread only
+    // Adaptive 3D mode in effect (0 off, 1 auto, 2 or 3 forced divisor); emulator thread only.
     int adaptive3DMode = 0;
     Adaptive3DController adaptive3DController;
     int adaptive3DLogFrames = 0;
@@ -354,8 +309,7 @@ private:
     int pendingRewindScreenshotFrame = -1;
     // Set when a mid-frame takeScreenshot() waits one frame for both halves to be composited; emulator thread only
     bool screenshotDeferredForFullFrame = false;
-    // Rewind settings from updateConfiguration() (other threads), applied by the emulator thread before its next frame since a change can free the
-    // states it's using
+    // Rewind settings from other threads, applied by the emulator thread before its next frame because a change can free the states in use
     struct RewindSettings
     {
         bool enabled;
