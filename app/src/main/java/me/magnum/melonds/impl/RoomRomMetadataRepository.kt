@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.common.suspendRunCatching
 import me.magnum.melonds.database.daos.RAGameMetadataDao
 import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
@@ -66,26 +67,27 @@ class RoomRomMetadataRepository(
     }
 
     override suspend fun setManualMatch(romHash: String, game: RAGameListEntry) {
-        val previous = gameMetadataDao.getManualMatch(romHash)
-        gameMetadataDao.upsertManualMatch(RAManualMatchEntity(romHash, game.gameId, game.title))
-        if (previous != null && previous.gameId != game.gameId) {
-            deleteArtIfUnused(previous.gameId)
+        withContext(Dispatchers.IO) {
+            val gameLeftUnshown = findGameLeftUnshown(romHash, game.gameId)
+            gameMetadataDao.upsertManualMatch(RAManualMatchEntity(romHash, game.gameId, game.title))
+            gameLeftUnshown?.let(artStore::deleteArt)
         }
     }
 
     override suspend fun removeManualMatch(romHash: String) {
-        val match = gameMetadataDao.getManualMatch(romHash) ?: return
-        gameMetadataDao.deleteManualMatch(romHash)
-        deleteArtIfUnused(match.gameId)
+        withContext(Dispatchers.IO) {
+            gameMetadataDao.getManualMatch(romHash) ?: return@withContext
+            val gameLeftUnshown = findGameLeftUnshown(romHash, null)
+            gameMetadataDao.deleteManualMatch(romHash)
+            gameLeftUnshown?.let(artStore::deleteArt)
+        }
     }
 
-    private suspend fun deleteArtIfUnused(gameId: Long) {
-        val romHashes = romsRepository.getRoms().first().map { it.retroAchievementsHash }.filter { it.isNotBlank() }.distinct()
+    private suspend fun findGameLeftUnshown(romHash: String, newGameId: Long?): Long? {
+        val romHashes = (romsRepository.getRoms().first().map { it.retroAchievementsHash } + romHash).filter { it.isNotBlank() }.distinct()
         val libraryGameIds = romHashes.chunked(MAX_HASHES_PER_QUERY).flatMap { gameMetadataDao.getLibraryEntries(it) }.associate { it.gameHash to it.gameId }
         val manualGameIds = gameMetadataDao.getManualMatches().associate { it.gameHash to it.gameId }
-        if (gameId !in RomMetadataSyncPlanner.resolveGameIds(romHashes, libraryGameIds, manualGameIds)) {
-            artStore.deleteArt(gameId)
-        }
+        return RomMetadataSyncPlanner.gameLeftUnshown(romHash, newGameId, romHashes, libraryGameIds, manualGameIds)
     }
 
     private suspend fun loadSnapshot(romHashes: Set<String>): RomMetadataSnapshot {
