@@ -34,8 +34,8 @@ namespace MelonDSAndroid {
     /** Held while the instance is replaced, destroyed or used by another thread; recursive because presentFrame calls back. */
     extern std::recursive_mutex presentationMutex;
 
-    extern void setConfiguration(EmulatorConfiguration emulatorConfiguration);
-    extern void setup(AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId);
+    /** Sets the configuration for the next run and makes its instance; to change it during a run, use updateEmulatorConfiguration(). */
+    extern void setup(EmulatorConfiguration emulatorConfiguration, AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId);
     extern void setCodeList(std::list<Cheat> cheats);
     extern void setupAchievements(std::list<RetroAchievements::RAAchievement> achievements, std::list<RetroAchievements::RALeaderboard> leaderboards, std::optional<std::string> richPresenceScript);
     extern void unloadRetroAchievementsData();

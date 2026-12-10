@@ -35,6 +35,7 @@ namespace MelonDSAndroid
     OpenGLContext *openGlContext;
     AndroidFileHandler* fileHandler;
     AndroidCameraHandler* cameraHandler;
+    // Written by setup() and updateEmulatorConfiguration() under presentationMutex
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;
     std::shared_ptr<Net> net;
 
@@ -45,12 +46,8 @@ namespace MelonDSAndroid
     void cleanupOpenGlContext();
     void destroyInstance();
 
-    /**
-     * Used to set the emulator's initial configuration, before boot. To update the configuration during runtime, use @updateEmulatorConfiguration.
-     *
-     * @param emulatorConfiguration The emulator configuration during the next emulator run
-     */
-    void setConfiguration(EmulatorConfiguration emulatorConfiguration) {
+    // From setup() only, under presentationMutex and before a game runs, since the emulator thread reads net and the internal files dir unlocked
+    static void setConfiguration(EmulatorConfiguration emulatorConfiguration) {
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
         frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
         // Read at the compute renderer's first compile, on the emulator thread, which this runs before
@@ -64,8 +61,10 @@ namespace MelonDSAndroid
         }));
     }
 
-    void setup(AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId)
+    void setup(EmulatorConfiguration emulatorConfiguration, AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId)
     {
+        // One hold over the configuration and the new instance, so a configuration update can't land between them
+        std::lock_guard lock(presentationMutex);
         cameraHandler = androidCameraHandler;
         frontendContext.eventMessenger = androidEventMessenger;
         RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
@@ -77,13 +76,14 @@ namespace MelonDSAndroid
             destroyInstance();
         }
 
+        setConfiguration(std::move(emulatorConfiguration));
         auto instanceArgs = BuildArgsFromConfiguration(*currentConfiguration, instanceId);
         if (!instanceArgs.has_value())
         {
             // TODO: Handle this somehow?
             return;
         }
-        auto newInstance = std::make_shared<MelonInstance>(
+        instance = std::make_shared<MelonInstance>(
             instanceId,
             currentConfiguration,
             std::move(instanceArgs.value()),
@@ -91,10 +91,6 @@ namespace MelonDSAndroid
             std::make_unique<ScreenshotRenderer>(screenshotBufferPointer),
             currentConfiguration->consoleType
         );
-        {
-            std::lock_guard lock(presentationMutex);
-            instance = std::move(newInstance);
-        }
 
         setupAudio(currentConfiguration->audioSettings);
         setAudioActiveInstance(instance);
@@ -156,7 +152,9 @@ namespace MelonDSAndroid
      * @param emulatorConfiguration The new emulator configuration
      */
     void updateEmulatorConfiguration(std::unique_ptr<EmulatorConfiguration> emulatorConfiguration) {
-        // Settings can change after the emulator was stopped, and the next setConfiguration() replaces the configuration anyway
+        // Same lock as setup(), which writes the instance and the configuration
+        std::lock_guard lock(presentationMutex);
+        // Settings can change after the emulator was stopped, and the next setup() replaces the configuration anyway
         if (!instance)
             return;
 

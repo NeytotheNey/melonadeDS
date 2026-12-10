@@ -134,10 +134,9 @@ Java_me_magnum_melonds_MelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jo
     androidCameraHandler = new MelonDSAndroidCameraHandler(jniEnvHandler, globalCameraManager);
     u32* screenshotBufferPointer = (u32*) env->GetDirectBufferAddress(screenshotBuffer);
 
-    MelonDSAndroid::setConfiguration(std::move(finalEmulatorConfiguration));
-    // Empty unless this is a PGO generate build; called in every build so this function matches the profile (perf/PgoDump.h)
+    MelonDSAndroid::setup(std::move(finalEmulatorConfiguration), androidCameraHandler, std::move(androidEventMessenger), screenshotBufferPointer, 0);
+    // After setup(), which sets the internal files dir it reads; called in every build so this function matches the profile (perf/PgoDump.h)
     PgoDump::onSetup(env, emulatorConfiguration);
-    MelonDSAndroid::setup(androidCameraHandler, std::move(androidEventMessenger), screenshotBufferPointer, 0);
     paused = false;
 }
 
