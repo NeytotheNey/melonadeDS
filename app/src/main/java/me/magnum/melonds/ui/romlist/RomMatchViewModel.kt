@@ -137,5 +137,6 @@ fun currentResults(gameList: RomMatchViewModel.GameListState, query: String, sea
     if (gameList !is RomMatchViewModel.GameListState.Loaded || search == null) {
         return null
     }
-    return search.results.takeIf { search.games === gameList.games && search.query == query }
+    // Equality, as the state flow uses: a reload into an equal list keeps the search, and the same list compares at once
+    return search.results.takeIf { search.games == gameList.games && search.query == query }
 }

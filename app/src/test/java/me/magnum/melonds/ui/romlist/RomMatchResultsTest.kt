@@ -23,10 +23,17 @@ class RomMatchResultsTest {
     }
 
     @Test
-    fun resultsFromAnotherLoadOfTheListAreNotShown() {
-        val otherLoad = games.toList()
+    fun resultsFromAnotherListAreNotShown() {
+        val otherList = listOf(RAGameListEntry(2, "Super Plumber DSi", 78, null))
 
-        assertNull(currentResults(loaded, "plumber", GameSearch(otherLoad, "plumber", games)))
+        assertNull(currentResults(loaded, "plumber", GameSearch(otherList, "plumber", otherList)))
+    }
+
+    @Test
+    fun aReloadIntoAnEqualListKeepsTheResults() {
+        val reloaded = GameListState.Loaded(games.toList())
+
+        assertEquals(games, currentResults(reloaded, "plumber", GameSearch(games, "plumber", games)))
     }
 
     @Test
