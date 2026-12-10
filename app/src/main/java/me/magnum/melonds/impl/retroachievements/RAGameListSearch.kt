@@ -6,7 +6,7 @@ import java.text.Normalizer
 private val MARKS = Regex("\\p{M}+")
 private val NOT_LETTER_OR_DIGIT = Regex("[^\\p{L}\\p{N}]+")
 
-/** Games whose title holds every word of [query], ignoring case, accents and punctuation; titles that start with it come first. */
+/** Games whose title holds every word of [query], ignoring case, accents and punctuation; titles that start with it come first, each id once. */
 fun searchGameList(games: List<RAGameListEntry>, query: String, limit: Int): List<RAGameListEntry> {
     val normalizedQuery = normalizeTitle(query)
     val words = normalizedQuery.split(' ').filter { it.isNotEmpty() }
@@ -14,7 +14,9 @@ fun searchGameList(games: List<RAGameListEntry>, query: String, limit: Int): Lis
         return emptyList()
     }
 
+    // The list comes from RetroAchievements, and the results screen keys its rows by game id
     return games.asSequence()
+        .distinctBy { it.gameId }
         .map { it to normalizeTitle(it.title) }
         .filter { (_, title) -> words.all { title.contains(it) } }
         .sortedWith(compareBy({ (_, title) -> !title.startsWith(normalizedQuery) }, { (_, title) -> title }, { (game, _) -> game.consoleId }))

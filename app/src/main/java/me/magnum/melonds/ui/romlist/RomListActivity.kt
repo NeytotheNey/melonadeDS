@@ -188,12 +188,12 @@ class RomListActivity : AppCompatActivity() {
                 matchTarget?.let { target ->
                     val query by matchViewModel.query.collectAsStateWithLifecycle()
                     val gameList by matchViewModel.gameList.collectAsStateWithLifecycle()
-                    val results by matchViewModel.results.collectAsStateWithLifecycle()
+                    val search by matchViewModel.search.collectAsStateWithLifecycle()
                     RomMatchDialog(
                         isChange = target.isChange,
                         query = query,
                         gameList = gameList,
-                        results = results,
+                        results = currentResults(gameList, query, search),
                         onQueryChange = matchViewModel::setQuery,
                         onPick = matchViewModel::pick,
                         onDismissRequest = matchViewModel::close,

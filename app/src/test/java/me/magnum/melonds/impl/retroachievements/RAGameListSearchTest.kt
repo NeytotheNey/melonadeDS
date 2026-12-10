@@ -49,4 +49,11 @@ class RAGameListSearchTest {
     fun dsiGamesAreSearchedToo() {
         assertEquals(listOf(5L), search("puzzle"))
     }
+
+    @Test
+    fun aGameListedTwiceIsFoundOnce() {
+        val twice = games + game(1, "Pokémon Black Version", consoleId = 78)
+
+        assertEquals(listOf(1L, 4L, 2L), searchGameList(twice, "pokemon", 10).map { it.gameId })
+    }
 }

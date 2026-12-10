@@ -46,7 +46,7 @@ fun RomMatchDialog(
     isChange: Boolean,
     query: String,
     gameList: GameListState,
-    results: List<RAGameListEntry>,
+    results: List<RAGameListEntry>?,
     onQueryChange: (String) -> Unit,
     onPick: (RAGameListEntry) -> Unit,
     onDismissRequest: () -> Unit,
@@ -82,10 +82,11 @@ fun RomMatchDialog(
                     GameListState.NoKey -> CenteredMessage(stringResource(R.string.rom_sheet_note_no_key))
                     GameListState.KeyRejected -> CenteredMessage(stringResource(R.string.ra_web_api_key_test_rejected))
                     GameListState.Failed -> CenteredMessage(stringResource(R.string.ra_web_api_key_test_failed))
-                    is GameListState.Loaded -> if (results.isEmpty()) {
-                        CenteredMessage(stringResource(R.string.rom_match_no_results))
-                    } else {
-                        GameResults(results, onPick)
+                    // Nothing while searching, so no result of another query can be tapped
+                    is GameListState.Loaded -> when {
+                        results == null -> Unit
+                        results.isEmpty() -> CenteredMessage(stringResource(R.string.rom_match_no_results))
+                        else -> GameResults(results, onPick)
                     }
                 }
             }

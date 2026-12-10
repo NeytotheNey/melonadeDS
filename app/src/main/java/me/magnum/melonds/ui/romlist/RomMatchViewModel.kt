@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.impl.retroachievements.RAGameListCache
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
@@ -58,11 +60,12 @@ class RomMatchViewModel @Inject constructor(
     val gameList = _gameList.asStateFlow()
     private var loadJob: Job? = null
 
+    /** The last search done; read it through [currentResults], since it can lag behind the query or be from an earlier opening. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val results: StateFlow<List<RAGameListEntry>> = combine(_gameList, _query) { state, query -> state to query }
-        .mapLatest { (state, query) -> if (state is GameListState.Loaded) searchGameList(state.games, query, MAX_RESULTS) else emptyList() }
+    val search: StateFlow<GameSearch?> = combine(_gameList, _query) { state, query -> state to query }
+        .mapLatest { (state, query) -> if (state is GameListState.Loaded) GameSearch(state.games, query, searchGameList(state.games, query, MAX_RESULTS)) else null }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     fun open(romHash: String, initialQuery: String, isChange: Boolean) {
         _target.value = Target(romHash, isChange)
@@ -81,21 +84,27 @@ class RomMatchViewModel @Inject constructor(
     fun pick(game: RAGameListEntry) {
         val target = _target.value ?: return
         close()
+        // Once the match is written, its art cleanup and the new sync must happen even if the screen goes away
         viewModelScope.launch {
-            romMetadataRepository.setManualMatch(target.romHash, game)
-            syncScheduler.onManualMatchChanged()
+            withContext(NonCancellable) {
+                romMetadataRepository.setManualMatch(target.romHash, game)
+                syncScheduler.onManualMatchChanged()
+            }
         }
     }
 
     fun removeMatch(romHash: String) {
         viewModelScope.launch {
-            romMetadataRepository.removeManualMatch(romHash)
-            syncScheduler.onManualMatchChanged()
+            withContext(NonCancellable) {
+                romMetadataRepository.removeManualMatch(romHash)
+                syncScheduler.onManualMatchChanged()
+            }
         }
     }
 
     private fun loadGameList() {
         if (keyStore.getApiKey() == null) {
+            loadJob?.cancel()
             _gameList.value = GameListState.NoKey
             return
         }
@@ -118,4 +127,15 @@ class RomMatchViewModel @Inject constructor(
             )
         }
     }
+}
+
+/** Results of searching [games] for [query]. */
+data class GameSearch(val games: List<RAGameListEntry>, val query: String, val results: List<RAGameListEntry>)
+
+/** The results for [query] in [gameList], or null while they are still being searched. */
+fun currentResults(gameList: RomMatchViewModel.GameListState, query: String, search: GameSearch?): List<RAGameListEntry>? {
+    if (gameList !is RomMatchViewModel.GameListState.Loaded || search == null) {
+        return null
+    }
+    return search.results.takeIf { search.games === gameList.games && search.query == query }
 }
