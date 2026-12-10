@@ -367,34 +367,6 @@ std::optional<DSi_NAND::NANDImage> loadNAND(const EmulatorConfiguration& configu
             return std::nullopt;
         }
 
-        // override user settings, if needed
-        if (false)
-        {
-            auto firmcfg = configuration.firmwareConfiguration;
-
-            // setting up username
-            size_t usernameLength = std::min(firmcfg.usernameLength, FIRMWARE_NICKNAME_LENGTH);
-            memset(&settings.Nickname, 0, sizeof(settings.Nickname));
-            memcpy(&settings.Nickname, firmcfg.username, usernameLength * sizeof(char16_t));
-
-            // setting language
-            settings.Language = static_cast<Firmware::Language>(firmcfg.language);
-
-            // setting up color
-            settings.FavoriteColor = firmcfg.favouriteColour;
-
-            // setting up birthday
-            settings.BirthdayMonth = firmcfg.birthdayMonth;
-            settings.BirthdayDay = firmcfg.birthdayDay;
-
-            // setup message
-            size_t messageLength = std::min(firmcfg.messageLength, FIRMWARE_MESSAGE_LENGTH);
-            memset(&settings.Message, 0, sizeof(settings.Message));
-            memcpy(&settings.Message, firmcfg.message, messageLength * sizeof(char16_t));
-
-            // TODO: make other items configurable?
-        }
-
         // fix touchscreen coords
         settings.TouchCalibrationADC1 = {0, 0};
         settings.TouchCalibrationPixel1 = {0, 0};

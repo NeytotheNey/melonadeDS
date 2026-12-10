@@ -193,9 +193,10 @@ Java_me_magnum_melonds_MelonDSiNand_closeNand(JNIEnv* env, jobject thiz)
 
 jobject getTitleData(JNIEnv* env, u32 category, u32 titleId)
 {
+    // GetTitleInfo can fail or read short with no result, so a failed title shows as blank instead of as stack garbage
     u32 version;
-    NDSHeader header;
-    NDSBanner banner;
+    NDSHeader header {};
+    NDSBanner banner {};
 
     nandMount->GetTitleInfo(category, titleId, version, &header, &banner);
 

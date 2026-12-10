@@ -3,6 +3,18 @@
 #include <algorithm>
 #include <cstring>
 
+namespace
+{
+// The size of the longest prefix of text that fits in maxSize bytes and doesn't split a UTF-8 character
+size_t utf8PrefixSize(const std::string& text, size_t maxSize)
+{
+    size_t size = std::min(text.size(), maxSize);
+    while (size > 0 && size < text.size() && (text[size] & 0xC0) == 0x80)
+        size--;
+    return size;
+}
+}
+
 void AndroidMelonEventMessenger::onRumbleStart(int durationMs)
 {
     MelonDSAndroid::fireEmulatorEvent(EVENT_RUMBLE_START, sizeof(durationMs), &durationMs);
@@ -49,9 +61,10 @@ void AndroidMelonEventMessenger::onAchievementProgressUpdated(long achievementId
         .achievementId = (int64_t) achievementId,
         .current = (int32_t) current,
         .target = (int32_t) target,
-        .progressSize = (int32_t) progress.size(),
     };
-    strncpy(data.progress, progress.c_str(), sizeof(data.progress));
+    size_t progressSize = utf8PrefixSize(progress, sizeof(data.progress));
+    data.progressSize = (int32_t) progressSize;
+    memcpy(data.progress, progress.data(), progressSize);
 
     MelonDSAndroid::fireEmulatorEvent(EVENT_RA_ACHIEVEMENT_PROGRESS_UPDATED, sizeof(data), &data);
 }
@@ -70,9 +83,10 @@ void AndroidMelonEventMessenger::onLeaderboardAttemptUpdated(long leaderboardId,
         char formattedValue[32];
     } data = {
         .leaderboardId = (int64_t) leaderboardId,
-        .formattedValueSize = (int32_t) formattedValue.size(),
     };
-    strncpy(data.formattedValue, formattedValue.c_str(), sizeof(data.formattedValue));
+    size_t formattedValueSize = utf8PrefixSize(formattedValue, sizeof(data.formattedValue));
+    data.formattedValueSize = (int32_t) formattedValueSize;
+    memcpy(data.formattedValue, formattedValue.data(), formattedValueSize);
 
     MelonDSAndroid::fireEmulatorEvent(EVENT_RA_LBOARD_ATTEMPT_UPDATED, sizeof(data), &data);
 }
@@ -93,9 +107,10 @@ void AndroidMelonEventMessenger::onLeaderboardAttemptCompleted(long leaderboardI
     } data = {
         .leaderboardId = (int64_t) leaderboardId,
         .value = (int32_t) value,
-        .formattedValueSize = (int32_t) formattedValue.size(),
     };
-    strncpy(data.formattedValue, formattedValue.c_str(), sizeof(data.formattedValue));
+    size_t formattedValueSize = utf8PrefixSize(formattedValue, sizeof(data.formattedValue));
+    data.formattedValueSize = (int32_t) formattedValueSize;
+    memcpy(data.formattedValue, formattedValue.data(), formattedValueSize);
 
     MelonDSAndroid::fireEmulatorEvent(EVENT_RA_LBOARD_ATTEMPT_COMPLETED, sizeof(data), &data);
 }
@@ -108,9 +123,7 @@ void AndroidMelonEventMessenger::onLuaScriptStopped(int scriptId, const std::str
         int32_t errorSize;
         char error[504];
     } data;
-    size_t errorSize = std::min(error.size(), sizeof(data.error));
-    while (errorSize > 0 && errorSize < error.size() && (error[errorSize] & 0xC0) == 0x80)
-        errorSize--;
+    size_t errorSize = utf8PrefixSize(error, sizeof(data.error));
 
     data.scriptId = (int32_t) scriptId;
     data.errorSize = (int32_t) errorSize;
