@@ -1,10 +1,32 @@
 #include "Http.h"
 
-#include <windows.h>
-#include <winhttp.h>
-
 #include <chrono>
 #include <cstdio>
+
+#ifndef _WIN32
+// No HTTP client on Linux: every request fails as a network error, so the metadata sync and RetroAchievements stay offline
+namespace Frontend::Http
+{
+
+Client::Client(const std::string& userAgent) {}
+
+Client::~Client() {}
+
+void Client::Cancel() { Stopped = true; }
+
+void Client::Resume() { Stopped = false; }
+
+Response Client::Send(const Request& request)
+{
+    Response r;
+    r.Err = Stopped ? Response::Error::Cancelled : Response::Error::Network;
+    return r;
+}
+
+}
+#else
+#include <windows.h>
+#include <winhttp.h>
 
 // newer than some MinGW headers
 #ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
@@ -232,6 +254,12 @@ Response Client::Send(const Request& request)
         r.Body.clear();
     return r;
 }
+
+}
+#endif
+
+namespace Frontend::Http
+{
 
 std::string UrlEncode(const std::string& text)
 {

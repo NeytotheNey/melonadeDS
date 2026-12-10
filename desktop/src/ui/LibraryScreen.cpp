@@ -15,6 +15,7 @@
 #include "LibraryCards.h"
 #include "MetadataSync.h"
 #include "MosaicLayout.h"
+#include "PosixCompat.h"
 #include "Screens.h"
 #include "Settings.h"
 #include "Ui.h"

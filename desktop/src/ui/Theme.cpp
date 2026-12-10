@@ -1,6 +1,8 @@
 #include "Theme.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 
@@ -126,12 +128,17 @@ bool IsDarkTheme(const std::string& setting)
         return false;
     if (setting == "dark")
         return true;
+#ifdef _WIN32
     // Windows' "app mode": AppsUseLightTheme is 0 for dark, and missing (light) before Windows 10 1809
     DWORD light = 1, size = sizeof(light);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
             RRF_RT_REG_DWORD, nullptr, &light, &size) != ERROR_SUCCESS)
         return false;
     return light == 0;
+#else
+    // no system setting read on Linux: light, as on Windows without one
+    return false;
+#endif
 }
 
 ImU32 WithAlpha(ImU32 color, float alpha)

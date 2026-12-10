@@ -1,9 +1,11 @@
 // melonadeDS for PC: runs a ROM with the same core and OpenGL/Compute renderers as the Android app, in an SDL2 window with a GLES 3.2
 // context, with the menus (ui/) drawn over it. Started without a ROM it opens the game library. See desktop/README.md
 #include <SDL.h>
+#ifdef _WIN32
 #include <windows.h>
 #include <objbase.h>
 #include <timeapi.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -71,6 +73,7 @@
 #include "RomFile.h"
 #include "RunOptions.h"
 #include "SaveSlots.h"
+#include "PosixCompat.h"
 #include "ScreenWindows.h"
 #include "Settings.h"
 #include "UiScript.h"
@@ -87,12 +90,14 @@
 using namespace melonDS;
 namespace fs = std::filesystem;
 
+#ifdef _WIN32
 // ask hybrid-GPU laptops for the discrete GPU
 extern "C"
 {
 __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
+#endif
 
 void* PcGl_GetProcAddress(const char* name)
 {
@@ -102,8 +107,10 @@ void* PcGl_GetProcAddress(const char* name)
 namespace
 {
 
+#ifdef _WIN32
 // PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, which older MinGW headers don't have
 constexpr ULONG kIgnoreTimerResolution = 0x4;
+#endif
 
 enum class RendererType { Software, OpenGL, Compute };
 
@@ -1792,6 +1799,11 @@ void ListTextures(FILE* file, u32 frame, const TextureList& list)
 // to that console (a redirected one keeps its file or pipe)
 bool AttachParentConsole(bool& outConsole, bool& errConsole)
 {
+#ifndef _WIN32
+    // a Linux program has its terminal's streams already
+    outConsole = errConsole = false;
+    return false;
+#else
     auto usable = [](DWORD which)
     {
         HANDLE handle = GetStdHandle(which);
@@ -1808,6 +1820,7 @@ bool AttachParentConsole(bool& outConsole, bool& errConsole)
     if (!err)
         errConsole = freopen("CONOUT$", "w", stderr) != nullptr;
     return true;
+#endif
 }
 
 // A run to play (not a test, nor --help): the parent's console attached above goes again, so Ctrl+C typed there, or the console closing,
@@ -1822,7 +1835,9 @@ void DetachParentConsole(bool outConsole, bool errConsole)
         freopen("NUL", "w", stdout);
     if (errConsole)
         freopen("NUL", "w", stderr);
+#ifdef _WIN32
     FreeConsole();
+#endif
 }
 
 // the recent games in the settings (desktop_recent_roms), newest first
@@ -1887,6 +1902,7 @@ int main(int argc, char** argv)
     if (!opts.UiScriptPath.empty() && !Frontend::LoadUiScript(opts.UiScriptPath, script))
         return 1;
 
+#ifdef _WIN32
     // Windows 11 slows down processes whose window isn't in front (EcoQoS) and ignores their timer
     // requests, which costs 2/3 of the frame rate: opt out of both, then ask for 1 ms sleeps for
     // the frame pacing instead of the default 15.6 ms
@@ -1898,6 +1914,7 @@ int main(int argc, char** argv)
     timeBeginPeriod(1);
     // COM on the UI thread, for the file dialog and the slot screenshots (WIC)
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+#endif
     SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "0"); // the driver's own ES context (WGL), not ANGLE
     // per-monitor DPI aware (v2): windows are sized in real pixels on every monitor, and Windows doesn't blur them up on a scaled one.
     // A window keeps its size in pixels when it moves to a monitor with another scale
@@ -2903,9 +2920,13 @@ int main(int argc, char** argv)
         // back to the library: the sync that was held off, or asked for meanwhile
         metadata.GameEnded();
         // with the process's handle count, so a leak over many boots shows
+#ifdef _WIN32
         DWORD handles = 0;
         GetProcessHandleCount(GetCurrentProcess(), &handles);
         printf("game stopped (%lu handles)\n", (unsigned long)handles);
+#else
+        printf("game stopped\n");
+#endif
     };
     // [romFile]: the file to load, when it isn't [path] itself (a zip or 7z's ROM, unpacked); [path] names the game (its save, slots,
     // last-played time). A zip or 7z given without one is unpacked here
@@ -4775,8 +4796,10 @@ int main(int argc, char** argv)
     SDL_GL_DeleteContext(uiContext);
     SDL_DestroyWindow(window);
     SDL_Quit();
+#ifdef _WIN32
     CoUninitialize();
     timeEndPeriod(1);
+#endif
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);
     fflush(stdout);

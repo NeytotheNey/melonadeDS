@@ -1,6 +1,8 @@
 #include "Input.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -457,7 +459,13 @@ bool Input::Save()
         if (!out.good())
             return false;
     }
+#ifdef _WIN32
     if (!MoveFileExW(temp.c_str(), File.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+#else
+    std::error_code ec;
+    fs::rename(temp, File, ec);
+    if (ec)
+#endif
     {
         fprintf(stderr, "input: can't write %s\n", File.string().c_str());
         return false;

@@ -1,7 +1,11 @@
 #include "render/Backgrounds.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#else
+#include <openssl/evp.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -71,6 +75,7 @@ std::string Lower(std::string text)
 // UUID.nameUUIDFromBytes: a version 3 UUID from the MD5 of the bytes (CNG's MD5, a system DLL); empty when CNG fails
 std::string NameUuid(const std::string& name)
 {
+#ifdef _WIN32
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     UCHAR md5[16] = {};
@@ -84,8 +89,14 @@ std::string NameUuid(const std::string& name)
         BCryptCloseAlgorithmProvider(alg, 0);
     if (!ok)
         return {};
-    md5[6] = (UCHAR)((md5[6] & 0x0f) | 0x30);
-    md5[8] = (UCHAR)((md5[8] & 0x3f) | 0x80);
+#else
+    // OpenSSL's libcrypto on Linux
+    unsigned char md5[16] = {};
+    if (EVP_Digest(name.data(), name.size(), md5, nullptr, EVP_md5(), nullptr) != 1)
+        return {};
+#endif
+    md5[6] = (unsigned char)((md5[6] & 0x0f) | 0x30);
+    md5[8] = (unsigned char)((md5[8] & 0x3f) | 0x80);
     char text[37];
     snprintf(text, sizeof(text), "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", md5[0], md5[1], md5[2], md5[3], md5[4],
         md5[5], md5[6], md5[7], md5[8], md5[9], md5[10], md5[11], md5[12], md5[13], md5[14], md5[15]);
@@ -314,7 +325,12 @@ std::optional<std::string> Backgrounds::AddUserFile(const fs::path& file, std::s
             return std::nullopt;
         }
     }
+#ifdef _WIN32
     if (!MoveFileExW(temp.c_str(), list.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+#else
+    fs::rename(temp, list, ec);
+    if (ec)
+#endif
     {
         fs::remove(temp, ec);
         error = "can't replace " + PathToUtf8(list);

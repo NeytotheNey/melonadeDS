@@ -4,6 +4,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "PosixCompat.h"
 #include "picojson/picojson.h"
 
 namespace Frontend

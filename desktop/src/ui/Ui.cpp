@@ -1,6 +1,11 @@
 #include "Ui.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <fstream>
+#include <iterator>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +35,22 @@ namespace Ui
 namespace
 {
 
+#ifndef _WIN32
+// Linux has no resources in the executable: the same files, read from the source tree (MELONADE_FONT_DIR, CMakeLists.txt)
+bool LoadResource(int id, std::vector<unsigned char>& out)
+{
+    const char* file = id == IDR_FONT_REGULAR ? "roboto/Roboto-Regular.ttf"
+        : id == IDR_FONT_MEDIUM ? "roboto/Roboto-Medium.ttf"
+        : id == IDR_FONT_ICONS ? "material-symbols/MaterialSymbolsOutlined-subset.ttf" : nullptr;
+    if (!file)
+        return false;
+    std::ifstream in(std::string(MELONADE_FONT_DIR) + "/" + file, std::ios::binary);
+    if (!in)
+        return false;
+    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return !out.empty();
+}
+#else
 // the fonts are in the exe (resources.rc), so the shipped folder stays the exe and SDL2.dll
 bool LoadResource(int id, std::vector<unsigned char>& out)
 {
@@ -42,6 +63,7 @@ bool LoadResource(int id, std::vector<unsigned char>& out)
     out.assign((const unsigned char*)data, (const unsigned char*)data + size);
     return true;
 }
+#endif
 
 ImFont* AddFont(std::vector<unsigned char>& data, const char* name)
 {
@@ -55,6 +77,7 @@ ImFont* AddFont(std::vector<unsigned char>& data, const char* name)
 // (Microsoft YaHei), for game titles from their banners. Merged into the font added last, and only drawn from when a glyph is needed
 // (ImGui loads glyphs as they're used); the files are mapped, not read, so only the pages used are loaded. Not shipped, so not in
 // third_party: a Windows without them shows those titles as boxes, as before
+#ifdef _WIN32
 void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pair<HANDLE, const void*>>& mapped)
 {
     wchar_t windows[MAX_PATH];
@@ -85,6 +108,7 @@ void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pai
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<void*>(view), (int)size.QuadPart, 18.0f, &config);
     }
 }
+#endif
 
 size_t Utf8Length(const std::string& text)
 {
@@ -142,9 +166,13 @@ bool App::Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidde
         return false;
     }
     Regular = AddFont(FontData[0], "Roboto Regular");
+#ifdef _WIN32
     AddFallbacks({L"YuGothR.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
+#endif
     Medium = AddFont(FontData[1], "Roboto Medium");
+#ifdef _WIN32
     AddFallbacks({L"YuGothM.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
+#endif
     Icons = AddFont(FontData[2], "Material Symbols Outlined");
     if (!Regular || !Medium || !Icons)
         return false;
@@ -176,11 +204,13 @@ void App::Shutdown()
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();
+#ifdef _WIN32
     for (auto& [mapping, view] : MappedFonts)
     {
         UnmapViewOfFile(view);
         CloseHandle(mapping);
     }
+#endif
     MappedFonts.clear();
     Initialized = false;
 }
@@ -572,6 +602,10 @@ void App::OpenUrl(const std::string& url)
     fflush(stdout);
     if (Hidden)
         return;
+#ifndef _WIN32
+    if (SDL_OpenURL(url.c_str()) != 0)
+        Toast("Couldn't open the page");
+#else
     int size = MultiByteToWideChar(CP_UTF8, 0, url.c_str(), -1, nullptr, 0);
     if (size <= 0)
         return;
@@ -580,6 +614,7 @@ void App::OpenUrl(const std::string& url)
     // ShellExecuteW's result is a fake HINSTANCE: above 32 for success
     if ((INT_PTR)ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32)
         Toast("Couldn't open the page");
+#endif
 }
 
 void App::DrawToasts()

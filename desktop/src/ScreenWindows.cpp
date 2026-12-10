@@ -1,6 +1,8 @@
 #include "ScreenWindows.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <climits>
@@ -9,6 +11,7 @@
 #include <cstring>
 #include <vector>
 
+#include "PosixCompat.h"
 #include "Settings.h"
 #include "layout/LayoutGeometry.h"
 
@@ -225,9 +228,14 @@ int DisplayAt(int x, int y)
 void FrameInsets(int display, bool bordered, int& left, int& top, int& right, int& bottom)
 {
     left = top = right = bottom = 0;
+#ifndef _WIN32
+    // the window manager draws the frame on Linux, and SDL can't know its size before the window is shown: none
+    return;
+#else
     if (!bordered)
         return;
     float dpi = 0;
+
     if (SDL_GetDisplayDPI(display, &dpi, nullptr, nullptr) != 0 || dpi <= 0)
         dpi = 96;
     RECT rect {0, 0, 100, 100};
@@ -238,6 +246,7 @@ void FrameInsets(int display, bool bordered, int& left, int& top, int& right, in
     top = -rect.top;
     right = rect.right - 100;
     bottom = rect.bottom - 100;
+#endif
 }
 
 // fits a window rect (client area) into [display]'s usable area with its frame: shrunk to fit, and moved in so the title bar and the
@@ -865,8 +874,13 @@ void ScreenWindows::CheckSwapIntervals()
     // WGL_EXT_swap_control sets the interval of the window the context is current on, but drivers have kept it per context. Set 1 on the
     // main window and 0 on the second, then read the main one's back: still 1 means per window and nothing more to do, 0 means per context,
     // so it's set before each swap
+#ifdef _WIN32
     using GetIntervalFn = int(WINAPI*)();
     auto getInterval = (GetIntervalFn)SDL_GL_GetProcAddress("wglGetSwapIntervalEXT");
+#else
+    // no WGL on Linux: SDL's own read back
+    int (*getInterval)() = nullptr;
+#endif
     SDL_GL_MakeCurrent(MainWindow, Context);
     SDL_GL_SetSwapInterval(1);
     SDL_GL_MakeCurrent(SecondWindow, Context);

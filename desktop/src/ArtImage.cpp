@@ -1,7 +1,9 @@
 #include "ArtImage.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <wincodec.h>
+#endif
 
 #include <algorithm>
 #include <cstring>
@@ -17,7 +19,8 @@
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_GIF
 #define STBI_ONLY_BMP
-#define STBI_MAX_DIMENSIONS 4096
+// ImageFile.cpp's Linux reader takes images to 8192 a side, as WIC does on Windows; art keeps its own caps (WithinCaps, checked first)
+#define STBI_MAX_DIMENSIONS 8192
 #include "stb/stb_image.h"
 
 namespace Frontend
@@ -26,8 +29,11 @@ namespace Frontend
 namespace
 {
 
+#ifdef _WIN32
 // GUID_ContainerFormatWebp, which older SDK headers lack
 const GUID kContainerWebp = {0xe094b0e2, 0x67f2, 0x45b3, {0xb0, 0xea, 0x11, 0x53, 0x37, 0xca, 0x7c, 0xf3}};
+
+#endif
 
 bool IsWebp(const uint8_t* data, size_t size)
 {
@@ -39,6 +45,10 @@ bool WithinCaps(int64_t w, int64_t h)
     return w > 0 && h > 0 && w <= kMaxArtSide && h <= kMaxArtSide && w * h <= kMaxArtPixels;
 }
 
+#ifndef _WIN32
+// no WebP decoder on Linux (WebpSupported is false, so this isn't called)
+bool DecodeWebp(const uint8_t* data, size_t size, int& w, int& h, std::vector<uint8_t>* rgba) { return false; }
+#else
 // COM for the calling thread while it's in scope (the threads here are workers; one already in COM keeps its own)
 struct ComScope
 {
@@ -91,9 +101,15 @@ bool DecodeWebp(const uint8_t* data, size_t size, int& w, int& h, std::vector<ui
     return SUCCEEDED(converter->CopyPixels(nullptr, fw * 4, (UINT)rgba->size(), rgba->data()));
 }
 
+#endif
+
 bool ReadWhole(const std::filesystem::path& file, std::vector<uint8_t>& data)
 {
+#ifdef _WIN32
     FILE* f = _wfopen(file.c_str(), L"rb");
+#else
+    FILE* f = fopen(file.c_str(), "rb");
+#endif
     if (!f)
         return false;
     fseek(f, 0, SEEK_END);
@@ -117,6 +133,10 @@ bool WebpSupported()
     static bool supported = false;
     std::call_once(once, []
     {
+#ifndef _WIN32
+        printf("art: no WebP decoder on Linux: WebP art is skipped\n");
+        fflush(stdout);
+#else
         ComScope com;
         Com<IWICImagingFactory> factory;
         Com<IWICBitmapDecoder> decoder;
@@ -124,6 +144,7 @@ bool WebpSupported()
             && SUCCEEDED(factory->CreateDecoder(kContainerWebp, nullptr, &decoder));
         printf("art: %s\n", supported ? "WebP images through Windows' WIC decoder" : "this Windows has no WebP decoder: WebP art is skipped");
         fflush(stdout);
+#endif
     });
     return supported;
 }

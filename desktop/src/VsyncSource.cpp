@@ -1,8 +1,10 @@
 #include "VsyncSource.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <dxgi.h>
 #include <SDL_syswm.h>
+#endif
 
 #include <chrono>
 #include <cstdio>
@@ -29,6 +31,7 @@ template <typename T> void Release(T*& object)
     object = nullptr;
 }
 
+#ifdef _WIN32
 // the output that shows [monitor], or null; [factory] is made again when the displays changed since it was
 IDXGIOutput* FindOutput(IDXGIFactory1*& factory, HMONITOR monitor)
 {
@@ -57,6 +60,7 @@ IDXGIOutput* FindOutput(IDXGIFactory1*& factory, HMONITOR monitor)
     }
     return nullptr;
 }
+#endif
 
 }
 
@@ -69,6 +73,11 @@ bool VsyncSource::Start(SDL_Window* window)
 {
     if (Handle.joinable())
         return true;
+#ifndef _WIN32
+    // no DXGI on Linux
+    fprintf(stderr, "vsync: no vsync source on Linux, frames aren't paced to the display\n");
+    return false;
+#else
     SDL_SysWMinfo info;
     SDL_VERSION(&info.version);
     if (!window || !SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WINDOWS)
@@ -90,6 +99,7 @@ bool VsyncSource::Start(SDL_Window* window)
     Shared->StopRequested = false;
     Handle = std::thread(Run, Shared);
     return true;
+#endif
 }
 
 void VsyncSource::Stop()
@@ -126,6 +136,10 @@ uint64_t VsyncSource::WaitAfter(uint64_t seen, int timeoutMs) const
 
 void VsyncSource::Run(std::shared_ptr<State> state)
 {
+#ifndef _WIN32
+    // never started on Linux (Start)
+    return;
+#else
     // woken as close to the vertical blank as it can be, since its time is the grid every paced frame starts on
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     HWND window = (HWND)state->Window;
@@ -184,6 +198,7 @@ void VsyncSource::Run(std::shared_ptr<State> state)
         state->Exited = true;
     }
     state->Signal.notify_all();
+#endif
 }
 
 }

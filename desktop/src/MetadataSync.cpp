@@ -1,7 +1,11 @@
 #include "MetadataSync.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#else
+#include <openssl/evp.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -13,6 +17,7 @@
 #include "ArtImage.h"
 #include "Library.h"
 #include "LibraryDb.h"
+#include "PosixCompat.h"
 #include "RomFile.h"
 #include "Settings.h"
 #include "miniz/miniz.h"
@@ -202,6 +207,38 @@ std::string Hex(const uint8_t* data, size_t size)
     return out;
 }
 
+#ifndef _WIN32
+// MD5 or SHA1 through OpenSSL's libcrypto on Linux
+class Digest
+{
+public:
+    explicit Digest(const EVP_MD* algorithm) : Ctx(EVP_MD_CTX_new())
+    {
+        if (Ctx && EVP_DigestInit_ex(Ctx, algorithm, nullptr) != 1)
+        {
+            EVP_MD_CTX_free(Ctx);
+            Ctx = nullptr;
+        }
+    }
+    ~Digest() { EVP_MD_CTX_free(Ctx); }
+    void Add(const uint8_t* data, size_t size)
+    {
+        if (Ctx)
+            EVP_DigestUpdate(Ctx, data, size);
+    }
+    std::string Finish()
+    {
+        uint8_t out[EVP_MAX_MD_SIZE];
+        unsigned int length = 0;
+        if (!Ctx || EVP_DigestFinal_ex(Ctx, out, &length) != 1)
+            return "";
+        return Hex(out, length);
+    }
+
+private:
+    EVP_MD_CTX* Ctx;
+};
+#else
 // MD5 or SHA1 through Windows' CNG (bcrypt, a system DLL)
 class Digest
 {
@@ -241,6 +278,7 @@ private:
     BCRYPT_HASH_HANDLE Hash = nullptr;
     DWORD Length = 0;
 };
+#endif
 
 bool WriteFileAtomically(const fs::path& file, const void* data, size_t size)
 {
@@ -579,7 +617,11 @@ void MetadataSync::Open(Library& library, const Config& config, const std::strin
         std::error_code ec;
         for (const fs::directory_entry& game : fs::directory_iterator(MediaDir / "ra", ec))
         {
+#ifdef _WIN32
             int64_t id = _wtoi64(game.path().filename().c_str());
+#else
+            int64_t id = _atoi64(game.path().filename().c_str());
+#endif
             for (int kind = 0; id > 0 && kind < kArtKinds; kind++)
             {
                 fs::path file = game.path() / (std::string(ArtKindName(kind)) + ".png");
@@ -1077,7 +1119,11 @@ void MetadataSync::HashRoms()
             continue;
         }
         uint32_t crc = MZ_CRC32_INIT;
+#ifdef _WIN32
         Digest md5(BCRYPT_MD5_ALGORITHM), sha1(BCRYPT_SHA1_ALGORITHM);
+#else
+        Digest md5(EVP_md5()), sha1(EVP_sha1());
+#endif
         uint64_t size = data->Size(), at = 0;
         bool ok = true;
         while (at < size)

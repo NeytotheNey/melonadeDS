@@ -1,13 +1,17 @@
 #include "SaveSlots.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#endif
 
 #include <sys/stat.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
+
+#include "PosixCompat.h"
 
 #include "ImageFile.h"
 #include "Settings.h"
@@ -24,6 +28,7 @@ namespace
 constexpr int kShotW = 256, kShotH = 384;
 
 // Java's String.hashCode over the path's UTF-16, the same kind of number the app names its screenshot folders with (the ROM URI's hash)
+#ifdef _WIN32
 std::string FolderName(const fs::path& path)
 {
     std::wstring text = path.wstring();
@@ -32,6 +37,47 @@ std::string FolderName(const fs::path& path)
         hash = (int32_t)(31u * (uint32_t)hash + (uint16_t)c);
     return std::to_string(hash);
 }
+#else
+// Linux paths are bytes, and wstring() throws for UTF-8 in the "C" locale: the UTF-16 units come from the UTF-8 here, so a name hashes as
+// on Windows. A byte that isn't part of valid UTF-8 counts as one unit of its own value
+std::string FolderName(const std::string& utf8)
+{
+    int32_t hash = 0;
+    auto add = [&](uint32_t unit) { hash = (int32_t)(31u * (uint32_t)hash + (uint16_t)unit); };
+    size_t i = 0;
+    while (i < utf8.size())
+    {
+        unsigned char lead = (unsigned char)utf8[i];
+        int extra = lead >= 0xF0 && lead <= 0xF4 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC2 && lead < 0xE0 ? 1 : 0;
+        uint32_t code = extra == 3 ? lead & 0x07u : extra == 2 ? lead & 0x0Fu : extra == 1 ? lead & 0x1Fu : lead;
+        bool valid = lead < 0x80 || extra > 0;
+        for (int k = 1; valid && k <= extra; k++)
+        {
+            unsigned char next = i + k < utf8.size() ? (unsigned char)utf8[i + k] : 0;
+            valid = (next & 0xC0) == 0x80;
+            code = (code << 6) | (next & 0x3Fu);
+        }
+        // overlong forms, surrogates and code points past U+10FFFF aren't UTF-8
+        valid = valid && !(extra == 2 && (code < 0x800 || (code >= 0xD800 && code <= 0xDFFF)))
+            && !(extra == 3 && (code < 0x10000 || code > 0x10FFFF));
+        if (!valid)
+        {
+            add(lead);
+            i++;
+            continue;
+        }
+        if (code >= 0x10000)
+        {
+            add(0xD800 + ((code - 0x10000) >> 10));
+            add(0xDC00 + ((code - 0x10000) & 0x3FF));
+        }
+        else
+            add(code);
+        i += (size_t)extra + 1;
+    }
+    return std::to_string(hash);
+}
+#endif
 
 std::string FormatTime(time_t when)
 {
@@ -65,10 +111,19 @@ void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs:
     std::error_code ec;
     fs::path where = fs::absolute(Dir / rom.stem(), ec);
     fs::path resolved = fs::weakly_canonical(where, ec);
+#ifdef _WIN32
     std::wstring key = (ec ? where : resolved).lexically_normal().make_preferred().wstring();
     if (!key.empty())
         CharLowerBuffW(key.data(), (DWORD)key.size());
     ShotDir = profileDir / "ss_screenshots" / FolderName(fs::path(key));
+#else
+    // the bytes as they are, ASCII lowercased as Windows does; other letters keep their case (no locale-free way to lowercase them)
+    std::string key = (ec ? where : resolved).lexically_normal().native();
+    for (char& c : key)
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c - 'A' + 'a');
+    ShotDir = profileDir / "ss_screenshots" / FolderName(key);
+#endif
 }
 
 fs::path SaveSlots::StatePath(int slot) const
@@ -96,8 +151,13 @@ std::vector<SaveSlots::Slot> SaveSlots::List() const
         Slot slot;
         slot.Number = i;
         slot.File = StatePath(i);
+#ifdef _WIN32
         struct _stat64 st {};
         if (!Rom.empty() && _wstat64(slot.File.c_str(), &st) == 0 && (st.st_mode & _S_IFREG))
+#else
+        struct stat st {};
+        if (!Rom.empty() && stat(slot.File.c_str(), &st) == 0 && S_ISREG(st.st_mode))
+#endif
         {
             slot.Exists = true;
             // the write time to the 100 ns, so a slot saved twice in a second still gets its new picture
@@ -176,6 +236,17 @@ bool SaveSlots::Delete(int slot) const
     // one, from a ROM or --state-dir given as one, is deleted for good), and the list ends with two zeros. Where there's no bin (a network
     // share, the bin turned off, a file too big for it) Windows asks before it deletes for good (FOF_WANTNUKEWARNING), which no other
     // question would otherwise; saying no there keeps the slot
+#ifndef _WIN32
+    // Linux: deleted for good, no trash
+    if (!fs::remove(file, ec) || ec)
+    {
+        fprintf(stderr, "slot %d: can't delete %s\n", slot, PathToUtf8(file).c_str());
+        return false;
+    }
+    DeleteScreenshot(slot);
+    printf("slot %d deleted: %s\n", slot, PathToUtf8(file).c_str());
+    return true;
+#else
     std::wstring from = fs::absolute(file, ec).lexically_normal().wstring();
     if (ec || from.empty())
         return false;
@@ -193,6 +264,7 @@ bool SaveSlots::Delete(int slot) const
     DeleteScreenshot(slot);
     printf("slot %d deleted: %s (in the recycle bin)\n", slot, PathToUtf8(file).c_str());
     return true;
+#endif
 }
 
 }
