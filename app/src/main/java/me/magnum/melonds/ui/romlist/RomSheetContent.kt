@@ -110,6 +110,8 @@ fun buildRomSheetContent(
         listOfNotNull(
             metadata.publisher?.let { RomSheetFact(RomSheetFactLabel.PUBLISHER, RomSheetFactValue.Text(it)) },
             RomSheetFact(RomSheetFactLabel.FILE, RomSheetFactValue.Text(fileName)),
+            // Only a manual match has an achievements fact here, from the ROM's own hash
+            achievementsFact(metadata, isHashUnmatched),
             lastPlayed,
         )
     }

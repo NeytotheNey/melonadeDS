@@ -350,4 +350,24 @@ class RomSheetContentTest {
 
         assertEquals(RomSheetFactValue.AchievementCount(10, null), sheet.value(RomSheetFactLabel.ACHIEVEMENTS))
     }
+
+    @Test
+    fun theRomsOwnAchievementsAreNotFetchedMetadataForAManualMatch() {
+        val ownSet = RomLibraryMetadata(manualMatchTitle = "Picked Title", hasAchievements = true, achievementsInSet = 10)
+
+        val failed = content(ownSet.copy(fetchStatus = RomMetadataFetchStatus.FAILED, fetchedAt = threeDaysAgo))
+        assertEquals(RomSheetNote.FETCH_PENDING, failed.note)
+        assertEquals(RomSheetCredit.FetchPending(3), failed.credit)
+        assertEquals(RomSheetFactValue.AchievementCount(10, null), failed.value(RomSheetFactLabel.ACHIEVEMENTS))
+
+        val failedNoKey = content(ownSet.copy(fetchStatus = RomMetadataFetchStatus.FAILED), hasWebApiKey = false)
+        assertEquals(RomSheetNote.NO_WEB_API_KEY, failedNoKey.note)
+        assertEquals(RomSheetCredit.NoKey, failedNoKey.credit)
+
+        val missing = content(ownSet)
+        assertEquals(RomSheetNote.NOT_DOWNLOADED_YET, missing.note)
+        assertEquals(RomSheetCredit.NotDownloaded, missing.credit)
+
+        assertEquals(RomSheetCredit.NoKey, content(ownSet, hasWebApiKey = false).credit)
+    }
 }
