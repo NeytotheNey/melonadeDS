@@ -90,6 +90,18 @@ public:
      * thread
      */
     bool updateWideField(bool isWideView);
+
+    /**
+     * Whether the cart is White 2 (USA / Europe, rev 0), the one cart whose weather updateWideWeather reads; any thread
+     */
+    bool hasWideWeather() const;
+    /**
+     * WideMelon's weather in the wings, before each frame: whether White 2's rain or snow sprites go into the wings this frame
+     * (GPU::SetWideWeather): the top screen and the renderer's output wider than 256 ([isWideView]), the field shown with no menu screen
+     * and no battle (a text box or the X menu counts), and, with [checksWeather], the field's weather (readWhite2Weather) on. The field bits
+     * are the last frame's, as for the field edge carry; the weather is read now, after the last frame ran; emulator thread
+     */
+    bool updateWideWeather(melonDS::NDS* nds, bool isWideView, bool checksWeather);
     /**
      * PokeDaisy's overworld (pk_nds.cpp, after pk_ndsm_field_bits): the field map on screen with no menu screen and no battle (a text box
      * or the X menu over it still counts), or a battle that's all 3D like the field (Gen 5's, [isGen5]). [fieldBits] are the field read's
@@ -110,6 +122,10 @@ private:
     // (a captured frame) is up. Gen 5's doors zoom the old map's last frame with the 3D off, then cross-fade it into the new map's 3D, which
     // the depth hands over as 2D meanwhile, while the field read already says field
     static bool isTop3DCovered(melonDS::NDS* nds);
+
+    // White 2's field weather: the u16 at [[[GameSystem]+0x14]+0x20]+0x0C (the field map, then its weather block), 0 none, 1 snow, 2 rain;
+    // 0 while a pointer on the way isn't in main RAM (between maps, menu screens)
+    static int readWhite2Weather(melonDS::NDS* nds);
 
     // Frames the update keeps running after the last poll; generous, since fast-forward runs several frames per presented one
     static constexpr int kPollFrames = 240;

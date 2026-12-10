@@ -295,6 +295,8 @@ namespace melonDS { class NDS; }
  *                  view in mode 1 too; at other scales, and in filter2d 3's 256 view, both screens are drawn in full
  *   widefield N    OpenGL and compute, wide view: the field edge carry (GPU::WideField). 0 the game's gate (the default), 1 PokeDaisy's
  *                  rule on every frame, 2 every line carries, 3 off; +4 a readback check (WIDEFIELD lines)
+ *   wideweather N  OpenGL and compute, wide view, White 2: rain and snow in the wings (GPU::WideWeather). Unset or -1 the game's gate
+ *                  (the field with its weather on), 0 off, 1 on the field whatever the weather
  *   filter2drows N OpenGL and compute, experiment K3 (docs/plan-gpu-discovery.md): with filtered 2D, a frame whose keys changed on some
  *                  lines only redraws the map rows those lines can reach. 0 redraws the whole map as before, 2 checks: every 30th partial
  *                  redraw is read back and compared with a full one (the FILTER2D line's rowchecks and rowmismatches). 1 is the default in
