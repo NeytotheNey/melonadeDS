@@ -14,7 +14,7 @@ static size_t readFirmwareText(JNIEnv* env, jstring string, char16_t* text, size
 
     size_t length = std::min((size_t) env->GetStringLength(string), maxLength);
     env->GetStringRegion(string, 0, (jsize) length, reinterpret_cast<jchar*>(text));
-    return MelonDSAndroid::firmwareTextCutLength(text, length, maxLength);
+    return MelonDSAndroid::cleanFirmwareText(text, length, maxLength);
 }
 
 MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulatorConfiguration(JNIEnv* env, jobject emulatorConfiguration) {

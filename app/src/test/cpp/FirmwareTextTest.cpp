@@ -1,4 +1,4 @@
-// Host test for firmwareTextCutLength in Configuration.h; it is not part of the Gradle build and exits 1 if a check fails.
+// Host test for cleanFirmwareText in Configuration.h; it is not part of the Gradle build and exits 1 if a check fails.
 
 #include <cstdio>
 #include <string>
@@ -11,9 +11,15 @@ static int failures = 0;
 #define CHECK(condition) \
     do { if (!(condition)) { std::printf("FAIL line %d: %s\n", __LINE__, #condition); failures++; } } while (0)
 
+static std::u16string clean(std::u16string text, size_t maxLength)
+{
+    text.resize(cleanFirmwareText(text.data(), text.size(), maxLength));
+    return text;
+}
+
 static size_t cut(const std::u16string& text, size_t maxLength)
 {
-    return firmwareTextCutLength(text.data(), text.size(), maxLength);
+    return clean(text, maxLength).size();
 }
 
 static void testLimits()
@@ -48,10 +54,30 @@ static void testSurrogatePairs()
     CHECK(cut(std::u16string(1, u'\xD83D'), FIRMWARE_NICKNAME_LENGTH) == 0);
 }
 
+static void testInvalidUnits()
+{
+    std::u16string high(1, u'\xD83D');
+    std::u16string low(1, u'\xDE00');
+    // Two lone high surrogates in a row: neither is kept
+    CHECK(clean(u"a" + high + high, FIRMWARE_NICKNAME_LENGTH) == u"a");
+    CHECK(clean(u"a" + high + high + u"b", FIRMWARE_NICKNAME_LENGTH) == u"ab");
+    // A high surrogate before a full pair is dropped, the pair kept
+    CHECK(clean(high + high + low, FIRMWARE_NICKNAME_LENGTH) == high + low);
+    // Lone low surrogates, first or after a pair
+    CHECK(clean(low + u"a", FIRMWARE_NICKNAME_LENGTH) == u"a");
+    CHECK(clean(high + low + low, FIRMWARE_NICKNAME_LENGTH) == high + low);
+    // Embedded and trailing U+0000 are dropped
+    CHECK(clean(std::u16string(u"ab\0cd", 5), FIRMWARE_NICKNAME_LENGTH) == u"abcd");
+    CHECK(clean(std::u16string(u"\0\0", 2), FIRMWARE_NICKNAME_LENGTH) == u"");
+    // Units past the limit don't move in after a drop
+    CHECK(clean(std::u16string(u"\0" u"0123456789", 11), FIRMWARE_NICKNAME_LENGTH) == u"012345678");
+}
+
 int main()
 {
     testLimits();
     testSurrogatePairs();
+    testInvalidUnits();
 
     if (failures == 0)
         std::printf("All firmware text tests passed\n");

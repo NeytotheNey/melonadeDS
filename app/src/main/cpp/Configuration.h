@@ -71,13 +71,27 @@ struct SdCardSettings
 constexpr size_t FIRMWARE_NICKNAME_LENGTH = 10;
 constexpr size_t FIRMWARE_MESSAGE_LENGTH = 26;
 
-// Drops a trailing high surrogate so the cut never splits a surrogate pair.
-inline size_t firmwareTextCutLength(const char16_t* text, size_t length, size_t maxLength) noexcept
+// Keeps the first min(length, maxLength) units of text minus unpaired surrogates and U+0000, in place, and returns the new length.
+inline size_t cleanFirmwareText(char16_t* text, size_t length, size_t maxLength) noexcept
 {
-    size_t cut = std::min(length, maxLength);
-    if (cut > 0 && text[cut - 1] >= 0xD800 && text[cut - 1] <= 0xDBFF)
-        cut--;
-    return cut;
+    size_t end = std::min(length, maxLength);
+    size_t kept = 0;
+    for (size_t i = 0; i < end; i++)
+    {
+        char16_t unit = text[i];
+        bool isHigh = unit >= 0xD800 && unit <= 0xDBFF;
+        bool isLow = unit >= 0xDC00 && unit <= 0xDFFF;
+        if (isHigh && i + 1 < end && text[i + 1] >= 0xDC00 && text[i + 1] <= 0xDFFF)
+        {
+            text[kept++] = unit;
+            text[kept++] = text[++i];
+        }
+        else if (unit != 0 && !isHigh && !isLow)
+        {
+            text[kept++] = unit;
+        }
+    }
+    return kept;
 }
 
 typedef struct
