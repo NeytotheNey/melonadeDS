@@ -92,6 +92,7 @@ inline const BoolSwitch kBoolSwitches[] = {
     {"Filter2DLogging", &melonDS::GPU::Filter2DLogging},
     {"Hash2DLogging", &melonDS::GPU::Hash2DLogging},
     {"Hash3DLogging", &melonDS::GPU::Hash3DLogging},
+    {"Hash3DFullLogging", &melonDS::GPU::Hash3DFullLogging},
     {"ComputeSSBO", &melonDS::GPU::ComputeSSBO},
     {"WidePolys", &melonDS::GPU::WidePolys},
     {"WideY", &melonDS::GPU::WideY},
