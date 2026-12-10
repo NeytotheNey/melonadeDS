@@ -99,6 +99,7 @@ void GameState::setCart(const melonDS::u8* rom, melonDS::u32 romLength)
 void GameState::reset()
 {
     scene.store(Unknown, std::memory_order_relaxed);
+    fieldBits.store(0, std::memory_order_relaxed);
     isResetPending.store(true, std::memory_order_relaxed);
 }
 
@@ -112,7 +113,15 @@ void GameState::update(melonDS::NDS* nds)
     bool isWanted = isScriptWanted || sincePoll < kPollFrames;
     if (sincePoll < kPollFrames)
         framesSincePoll.store(sincePoll + 1, std::memory_order_relaxed);
-    scene.store(isWanted ? readScene(nds, currentGame) : Unknown, std::memory_order_relaxed);
+    if (isWanted)
+    {
+        scene.store(readScene(nds, currentGame), std::memory_order_relaxed);
+    }
+    else
+    {
+        scene.store(Unknown, std::memory_order_relaxed);
+        fieldBits.store(0, std::memory_order_relaxed);
+    }
 }
 
 int GameState::pollScene()
@@ -182,6 +191,8 @@ int GameState::readScene(melonDS::NDS* nds, const PkNdsFieldGame* currentGame)
     if ((bits & PK_NDS_FIELD_TEXT) && !(currentGame == &DIAMOND ? diamondTextBoxTiles(nds)
                                                                  : pk_nds_bg3_tiles(nds, currentGame->textBg ? currentGame->textBg : 3)))
         bits &= ~PK_NDS_FIELD_TEXT;
+    // Kept for the field edge carry's overworld (updateWideField), which reads the bits, not the scene below
+    fieldBits.store(bits, std::memory_order_relaxed);
 
     // PokeDaisy's pk_ndsm_wide_scene
     if (bits & PK_NDS_FIELD_BATTLE)
@@ -232,6 +243,21 @@ void GameState::applyWideBattle(melonDS::NDS* nds) const
     static constexpr melonDS::u32 kBattleExtents = 0xFFu << 24;
 
     nds->GPU.SetShadow2DWide(isWideBattle ? kBattleModes : 0, isWideBattle ? kBattleExtents : 0, isWideBattle ? kBattleExtents : 0);
+}
+
+bool GameState::hasWideField() const
+{
+    return game.load(std::memory_order_relaxed) != nullptr;
+}
+
+bool GameState::updateWideField(bool isWideView)
+{
+    const PkNdsFieldGame* currentGame = game.load(std::memory_order_relaxed);
+    if (!isWideView || !currentGame)
+        return false;
+    // The bits of the scene read after the last frame ran, as for the battles (updateWideBattle)
+    pollScene();
+    return isOverworld(fieldBits.load(std::memory_order_relaxed), pk_nds_battle_3d(currentGame) != 0);
 }
 
 const char* GameState::getSceneName(int scene)

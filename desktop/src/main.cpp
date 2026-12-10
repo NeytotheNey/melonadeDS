@@ -240,6 +240,7 @@ struct Options
     bool GpuSync = false;      // glFinish after each frame, so the work time includes the GPU's
     bool GameState = false;    // print the app's game state scene (app/src/main/cpp/gamestate) when it changes
     bool WideBattles = true;   // the app's WideMelon Gen 4 battles (GameState::applyWideBattle), with --wide on gl/compute
+    bool WideField = true;     // the app's field edge carry on the Pokemon overworld (GameState::updateWideField), with --wide on gl/compute
     int WindowScale = 2;
     u32 Frames = 0;            // 0 runs until the window is closed
     std::vector<std::string> Sets;
@@ -433,8 +434,10 @@ void Usage()
         "  --frames N                  quit after N frames (prints timing stats): the game's frames, plus the UI's\n"
         "                              while no game frame runs (the start screen, a menu over the paused game)\n"
         "  --game-state                print the app's Pokemon game state scene whenever it changes, and the\n"
-        "                              GPU 2D shadow's mode, which a Gen 4 game's battles turn on and off\n"
+        "                              GPU 2D shadow's mode, which a Gen 4 game's battles turn on and off, and\n"
+        "                              the field edge carry, which the overworld turns on and off\n"
         "  --no-wide-battles           with --wide, Gen 4 Pokemon battles stop at the edge as in other games\n"
+        "  --no-wide-field             with --wide, the Pokemon field's wings don't carry its edge, as in other games\n"
         "  --screenshot FILE.bmp       save the last frame at the internal resolution when quitting\n"
         "  --window-shot FILE.bmp      save the window as drawn, menus included, when --frames or --ui-script ends\n"
         "                              the run; detached: the windows as FILE_top.bmp and FILE_bottom.bmp\n"
@@ -1016,6 +1019,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--frames") opts.Frames = strtoul(next().c_str(), nullptr, 0);
         else if (arg == "--game-state") opts.GameState = true;
         else if (arg == "--no-wide-battles") opts.WideBattles = false;
+        else if (arg == "--no-wide-field") opts.WideField = false;
         else if (arg == "--screenshot") opts.ScreenshotPath = next();
         else if (arg == "--window-shot") opts.WindowShotPath = next();
         else if (arg == "--window-shot-linear") opts.WindowShotLinear = true;
@@ -1377,6 +1381,7 @@ DebugProperties::Overrides ApplySwitches(const Options& opts, NDS& nds)
     overrides.edgeMark = SetValue(opts.Sets, "GLEdgeMark", -1);
     overrides.glSeams = SetValue(opts.Sets, "GLSeams", -1);
     overrides.wideBattles = opts.WideBattles ? -1 : 0;
+    overrides.wideField = opts.WideField ? -1 : 0;
     return overrides;
 }
 
@@ -2550,6 +2555,7 @@ int main(int argc, char** argv)
     // Achievements::WouldStartHardcore)
     auto hardcoreNow = [&] { return achievements.GetSession().Active ? achievements.IsHardcoreSession() : bootHardcore.load(); };
     int lastShadowMode = 0, lastScene = -2;
+    bool lastWideField = false;
     std::vector<s16> audioBuf(2 * 1024);
     callbacks.BeforeFrame = [&](MelonDSAndroid::MelonInstance& instance, u32 frame)
     {
@@ -2716,6 +2722,12 @@ int main(int argc, char** argv)
             {
                 printf("frame %u: GPU 2D shadow mode %d\n", frame, mode);
                 lastShadowMode = mode;
+            }
+            // and the field edge carry on the overworld
+            if (nds.GPU.WideFieldEdges != lastWideField)
+            {
+                printf("frame %u: field edge carry %s\n", frame, nds.GPU.WideFieldEdges ? "on" : "off");
+                lastWideField = nds.GPU.WideFieldEdges;
             }
             // Polled every frame, as the camera does
             int scene = instance.pollGameScene();

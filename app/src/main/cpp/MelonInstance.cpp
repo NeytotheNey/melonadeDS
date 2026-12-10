@@ -566,8 +566,8 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     // Cleared first, so a configuration that arrives during updateRenderer() is applied on the next frame
     if (isRenderConfigurationDirty.exchange(false))
         updateRenderer();
-    // The GPU 2D shadow's mode and WideMelon's Gen 4 battle modes for this frame: after updateRenderer(), which works out what they depend on,
-    // and before the renderers' SetOutputNeed, as the output cap follows them
+    // The GPU 2D shadow's mode, WideMelon's Gen 4 battle modes and the field edge carry for this frame: after updateRenderer(), which works
+    // out what they depend on, and before the renderers' SetOutputNeed, as the output cap follows the shadow
     applyShadow2DMode();
 
     if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
@@ -1397,6 +1397,8 @@ void MelonInstance::updateRenderer()
     // WideMelon's Gen 4 battles (GameState::applyWideBattle) are drawn by the shadow too, at any scale: without the setting, in mode 3, which
     // only draws the lines with a layer past the edge, and only around battles (applyShadow2DMode). Smooth 2D edges wins here as well
     canShadow2DWideBattles = filter2d == 0 && isGpuRenderer && gameState.hasWideBattles();
+    // The field edge carry (applyShadow2DMode) has the battles' limits: only the GL compositor draws it, and Smooth 2D edges wins
+    canWideField = filter2d == 0 && isGpuRenderer && gameState.hasWideField();
 
     bool isHalfCameraOverridden = false;
 #ifdef MELONADE_DEBUG_OVERRIDES
@@ -1446,6 +1448,16 @@ void MelonInstance::applyShadow2DMode()
     }
     // After the mode, which drops them while the shadow is off; nothing outside a battle
     gameState.applyWideBattle(nds);
+
+    // The field edge carry, on the Pokemon overworld with the top screen wide. Only the 2D lines' control words and the compositor's wings
+    // change, so the shadow and the output cap stay as they are
+#ifdef __ANDROID__
+    bool isWideField = gameState.updateWideField(canWideField && wideViewWidth > 256);
+#else
+    // The desktop's --no-wide-field reads every top screen as 256 wide here, which leaves the field's wings as in other games
+    bool isWideField = gameState.updateWideField(canWideField && wideViewWidth > 256 && debugOverrides.wideField != 0);
+#endif
+    nds->GPU.SetWideFieldEdges(isWideField);
 }
 
 void MelonInstance::logDebugFrameState(bool isFastForward, float fps, int64_t lastFrameWorkNs)
