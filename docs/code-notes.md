@@ -39,9 +39,9 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 
 | Event | Payload |
 |---|---|
-| `EventRAAchievementProgressUpdated` | achievement ID `i64`, current `i32`, target `i32`, string size `i32`, string `u8[32]` |
-| `EventRALeaderboardAttemptUpdated` | leaderboard ID `i64`, string size `i32`, string `u8[32]` |
-| `EventRALeaderboardAttemptCompleted` | leaderboard ID `i64`, value `i32`, string size `i32`, string `u8[32]` |
+| `EventRAAchievementProgressUpdated` | achievement ID `i64`, current `i32`, target `i32`, string size `i32`, string `u8[32]` (UTF-8, cut short to fit) |
+| `EventRALeaderboardAttemptUpdated` | leaderboard ID `i64`, string size `i32`, string `u8[32]` (UTF-8, cut short to fit) |
+| `EventRALeaderboardAttemptCompleted` | leaderboard ID `i64`, value `i32`, string size `i32`, string `u8[32]` (UTF-8, cut short to fit) |
 | `EventLuaScriptStopped` (switched off after an error) | script ID `i32`, error size `i32`, error `u8[]` (UTF-8, cut short to fit) |
 | `EventLuaSwapScreens` | script ID, swapped `i32` (0 or 1) |
 | `EventLuaShowControls` | script ID, visible `i32` (0 or 1) |
