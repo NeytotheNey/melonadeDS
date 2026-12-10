@@ -153,7 +153,7 @@ namespace melonDS { class NDS; }
  *
  * Others:
  *   shadowlog N    classic OpenGL: log SHADOWSTATS and SHADOWLOG lines for the first N frames (1 means 300)
- *   capspin N      compute: poll the capture readback's fence for up to N µs (0 to 20000) before mapping it; 0 sleeps in the map
+ *   capspin N      compute: poll the capture readback's fence for up to N µs before mapping it; -1 (default) picks by GPU (0 on Tegra, 6000 elsewhere), 0 sleeps in the map, 1..20000 sets the µs limit
  *   computepace N  compute: keep the emulator from queueing 3D renders faster than the GPU finishes them. 0 off (the old behavior), 1 waits
  *                  before a render (100 ms at most, polling for the first capspin µs of it) until at most one earlier render is unfinished,
  *                  2 (the default in every build) skips the render instead while two or more are and keeps the last 3D image, and waits like 1

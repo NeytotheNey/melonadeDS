@@ -200,7 +200,7 @@ Overrides apply(NDS& nds)
     }
 
     if (read("capspin", value))
-        gpu.CaptureSpinUs = std::clamp(atoi(value), 0, 20000);
+        gpu.CaptureSpinUs = std::clamp(atoi(value), -1, 20000);
 
     // on (2) in the core, so only the log depends on the property being set
     if (read("computepace", value))
