@@ -1,4 +1,4 @@
--- Reads a Gen 5 battle from RAM. Reads only. See docs/pokemon-battle-ram.md, "Verified in game".
+-- Reads a Gen 5 battle from RAM. Reads only. See notes/research/pokemon-battle-ram.md, "Verified in game".
 --
 -- It uses the live chain every frame, because battle status, the 0x41 byte and the "ready" check all stay on for a while
 -- after the battle data is freed. It reads the client copy of the party table only: the server copy holds the turn's results
@@ -144,7 +144,7 @@ local function check_record(rec, foe_side)
   return species, level, max_hp, hp, id
 end
 
--- The client's command queue, values big-endian. docs/pokemon-battle-ram.md, "Damage, heals and crits".
+-- The client's command queue, values big-endian. notes/research/pokemon-battle-ram.md, "Damage, heals and crits".
 local CLIENT_QUEUE, CLIENT_COMMAND = 0x13C, 0x180
 local QUEUE_BYTES = 8
 local QUEUE_SIZE = 3000
@@ -185,7 +185,7 @@ local function after_message(queue, pos, write)
   return nil
 end
 
--- The game's HP boxes, through its battle effect work. docs/pokemon-battle-ram.md, "HP boxes".
+-- The game's HP boxes, through its battle effect work. notes/research/pokemon-battle-ram.md, "HP boxes".
 local EFFECT_GAUGE, EFFECT_MAIN = 0x1A4, 0x1E4
 -- Counts down from 0 to -16 as the screen fades out when the battle ends. The chain stays live for about 30 frames more, with the boxes still up.
 local MAIN_EXIT_FADE = 0x460

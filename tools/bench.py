@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Append to and query docs/bench.csv (local, git-ignored) without opening the whole file.
+"""Append to and query notes/bench.csv (local, git-ignored) without opening the whole file.
 
   python3 tools/bench.py add device=Fold game="White 2" fps_avg=59.8 fps_1pct_low=52.1 ...
   python3 tools/bench.py show [--where device=Fold] [--cols commit,fps_avg] [--last 10]
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BENCH = ROOT / "docs" / "bench.csv"
+BENCH = ROOT / "notes" / "bench.csv"
 DEFAULT_COLS = ["date", "commit", "device", "game", "scene", "renderer", "internal_res", "switches",
                 "fps_avg", "fps_1pct_low", "power_w_avg", "battery_temp_c_max", "notes"]
 

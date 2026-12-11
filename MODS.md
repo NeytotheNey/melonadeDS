@@ -296,8 +296,8 @@ The Android emulator has no GLES 3.2, so there it can only check the Mods tab an
 ## Remaining
 
 - On-disk script savestate slots, if anyone asks.
-- WideMelon on the software renderer is shelved; notes in [docs/shelved/widemelon-software.md](docs/shelved/widemelon-software.md).
-- A WideMelon improvement pass, mainly 2D in the wings: notes and ideas in [docs/plan-widemelon.md](docs/plan-widemelon.md).
+- WideMelon on the software renderer is shelved; notes in [notes/shelved/widemelon-software.md](notes/shelved/widemelon-software.md).
+- A WideMelon improvement pass, mainly 2D in the wings: notes and ideas in [notes/plans/plan-widemelon.md](notes/plans/plan-widemelon.md).
 - Smaller idea: a pause-menu widescreen/layout toggle (the core handles a width change).
 
 ## Keeping this file short

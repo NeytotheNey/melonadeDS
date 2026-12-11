@@ -22,7 +22,7 @@ A few rules are adapted from Holzmann's "The Power of Ten" (NASA/JPL), cut down 
 
 8. **`#ifdef` only at platform seams.** Conditional compilation is for Android vs desktop in shared code and for JIT or CPU architecture in the core, not for switching features on and off (those are settings or debug switches). Prefer a function in the platform layer over an `#ifdef` in the middle of logic. Macros expand to a complete statement or expression.
 
-9. **House style** (from the 2026-11-02 polish pass, [polish.md](polish.md)):
+9. **House style** (from the 2026-11-02 polish pass, [polish.md](../notes/research/polish.md)):
     - Native constants are `UPPER_SNAKE` in frontend files and `kCamel` only inside `scripting/`.
     - American spelling everywhere, except stored preference keys and values. Upstream names like `SoftInputBehaviour*`, `FirmwareColour*`, `favouriteColour` and the stored value `super_colours` stay British.
     - Don't undo: the four `Anchor` ternaries (they keep the float rounding); layouts mirrored by hand between native and Kotlin and checked at startup; the layout editor's fixed colors.

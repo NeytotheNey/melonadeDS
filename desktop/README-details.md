@@ -4,7 +4,7 @@ Long notes for [README.md](README.md): how the code does it, exact rules, limits
 
 ## How it works
 
-The Windows app, growing out of the desktop test frontend (`docs/plan-desktop-app.md`): it runs the
+The Windows app, growing out of the desktop test frontend (`notes/plans/plan-desktop-app.md`): it runs the
 same core and the same OpenGL and Compute renderers as the Android app (`melonDS-android-lib`), in an
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
@@ -363,7 +363,7 @@ X clears, and the top rows reset the device to its defaults (asked twice) and se
 
 ### Views
 
-The home screen (`src/ui/LibraryScreen.cpp`, the app's launcher from `docs/plan-launcher.md`): the games in the ROM folders as a
+The home screen (`src/ui/LibraryScreen.cpp`, the app's launcher from `notes/plans/plan-launcher.md`): the games in the ROM folders as a
 **List** (banner icon, title, developer and file name, when it was last played), a **Grid** (9:10 cards with the banner icon on a card
 tinted with its colors, the title on two lines, region and developer tags) or a **Mosaic**, cycled with L / R or the List / Grid / Mosaic
 buttons (`rom_list_view_mode`: `list`, `grid` or `mosaic`, the app's values). Above them: Sort (Title A-Z and Z-A, Recently played and
@@ -437,7 +437,7 @@ next to the archive, as for a plain ROM.
 ### When a sync runs
 
 The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievements as the app gets them (`RomMetadataSyncWorker`,
-`RomMetadataSyncPlanner`, `docs/plan-launcher.md` sections 2 and 3), with the libretro thumbnails as the fallback that needs no
+`RomMetadataSyncPlanner`, `notes/plans/plan-launcher.md` sections 2 and 3), with the libretro thumbnails as the fallback that needs no
 account. A sync runs on a worker thread after each library scan, when a Web API key is saved, on Refresh metadata and with `--sync-now`,
 never while a game runs: a game starting stops it (its requests are cancelled, a key test's too) and the library coming back asks for it
 again. A scan that finishes while a sync runs, or while one waits to try again, leaves it as it is (the app's KEEP). Removing the key
@@ -702,7 +702,7 @@ with the Rumble Pak in the GBA slot) goes to the pad that played last, through `
 
 ### How the camera renders
 
-The app's WideMelon camera (`docs/plan-widemelon.md`; `src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`,
+The app's WideMelon camera (`notes/plans/plan-widemelon.md`; `src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`,
 `LuaWideCameraRequests.kt` and `WidescreenLaunch.kt`), wired as the app's `EmulatorActivity`, `EmulatorViewModel` and
 `FrameRenderCoordinator` wire it. A game's widescreen settings (Game settings, or the `--wide` flags) are resolved when it boots
 (`ResolveWidescreenLaunch`; the software renderer is never wide): the width it's shown at, and with the camera on its widest view. The

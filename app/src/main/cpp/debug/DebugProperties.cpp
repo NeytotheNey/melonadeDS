@@ -244,7 +244,7 @@ Overrides apply(NDS& nds)
     // on (1) in the core
     if (read("computeflat", value))
         gpu.ComputeFlat = std::clamp(atoi(value), 0, 1);
-    // SporkGL (docs/plan-sporkgl.md): the renderer setting sets GPU::SporkGL (MelonInstance::updateRenderer), so this overrides that
+    // SporkGL (notes/plans/plan-sporkgl.md): the renderer setting sets GPU::SporkGL (MelonInstance::updateRenderer), so this overrides that
     if (read("sporkgl", value))
         overrides.sporkGL = std::clamp(atoi(value), 0, 4);
     // SporkGL's batched draws: unset leaves the core's choice by GPU (-1)
@@ -255,14 +255,14 @@ Overrides apply(NDS& nds)
     int sporkRowBin = readBool("sporkrowbin");
     if (sporkRowBin >= 0)
         gpu.SporkRowBin = sporkRowBin;
-    // computefuse (docs/plan-compute-fused.md): 0 off, 1 fused, 2 check, +4 a chunk every 128 polygons;
+    // computefuse (notes/plans/plan-compute-fused.md): 0 off, 1 fused, 2 check, +4 a chunk every 128 polygons;
     // unset is -1, the core's choice by GPU
     gpu.ComputeFuse = read("computefuse", value) ? std::clamp(atoi(value), -1, 7) : -1;
 
     if (read("vertexid", value))
         gpu.GPU3D.SetVertexIdLogging(std::clamp(atoi(value), 0, 2));
 
-    // GPU discovery (docs/plan-gpu-discovery.md)
+    // GPU discovery (notes/plans/plan-gpu-discovery.md)
     if (read("gltimers", value))
         gpu.GLTimers = std::clamp(atoi(value), 0, 2);
     if (read("scenestats", value))
