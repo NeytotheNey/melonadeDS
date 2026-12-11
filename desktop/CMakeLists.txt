@@ -1,9 +1,7 @@
 # melonadeDS for PC: an SDL2 frontend around the same core and OpenGL/Compute renderers as the
 # Android app, and the app's own native code (MelonInstance and the rest of melonade-shared,
-# app/src/main/cpp/SharedNative.cmake). Built with MSYS2 MinGW-w64 (see desktop/README.md), or with the system's gcc and SDL2 on Linux:
-#
-#   cmake -G Ninja -S desktop -B build-desktop -DCMAKE_BUILD_TYPE=Release
-#   cmake --build build-desktop
+# app/src/main/cpp/SharedNative.cmake). Built by desktop/build.sh with MSYS2 MinGW-w64 on Windows, or by desktop/build-linux.sh on Linux
+# (see desktop/README.md).
 
 cmake_minimum_required(VERSION 3.16)
 

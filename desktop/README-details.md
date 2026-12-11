@@ -34,6 +34,15 @@ version is the app's `versionName` from `buildSrc/src/main/kotlin/AppConfig.kt`,
 app's launcher icon by `tools/desktop-icon/make_icon.py`), and so are the app's shaders ([Screen filters](README.md#screen-filters)) and its
 built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-backgrounds)). It needs only system DLLs and `SDL2.dll`.
 
+### Building on Linux
+
+`desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
+through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl` and `glesv2`. The C++ compiler must be GCC 11 or
+newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars`, which libstdc++ has since 11. The
+script compiles those calls once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
+`app/src/main/cpp/enet`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
+MinGW release into `~/.cache/melonadeDS-deps/`, checked by its SHA-256. It builds but doesn't run the Windows tests.
+
 ## Tests
 
 It's a console program with the app's Kotlin tests ported for the desktop's pure logic: the WideMelon

@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Builds melonade-desktop on Linux (Release, Ninja) into build-desktop-linux/ at the repo root. It checks the tools and libraries first; when
+# one is missing it prints the install command for this distro and stops (it never runs sudo). Runs from any folder.
+#
+#   desktop/build-linux.sh            the Linux build
+#   desktop/build-linux.sh --test     the Linux build, then the desktop's unit tests (the exit code is theirs)
+#   desktop/build-linux.sh --windows  the MinGW-w64 cross build into build-desktop-windows/: the exe with SDL2.dll next to it
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: desktop/build-linux.sh [--test | --windows]
+
+Builds melonade-desktop (Release) into build-desktop-linux/ at the repo root.
+
+  --test     also build and run melonade-desktop-tests; the exit code is the tests'
+  --windows  cross build for Windows with MinGW-w64 into build-desktop-windows/
+             (melonade-desktop.exe with SDL2.dll next to it); no tests are run
+  --help     show this text
+EOF
+}
+
+TEST=0
+WINDOWS=0
+for arg in "$@"; do
+    case "$arg" in
+        --test) TEST=1 ;;
+        --windows) WINDOWS=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) echo "unknown option: $arg" >&2; usage >&2; exit 2 ;;
+    esac
+done
+if [ "$TEST" = 1 ] && [ "$WINDOWS" = 1 ]; then
+    echo "--test runs the Linux build's tests; the Windows build can't run them here" >&2
+    exit 2
+fi
+
+cd "$(dirname "$0")/.."
+
+# the distro family, from /etc/os-release: arch, debian, fedora, suse, or empty when unknown
+FAMILY=""
+if [ -r /etc/os-release ]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    for id in ${ID:-} ${ID_LIKE:-}; do
+        case "$id" in
+            arch) FAMILY=arch ;;
+            debian|ubuntu) FAMILY=debian ;;
+            fedora) FAMILY=fedora ;;
+            suse|opensuse*) FAMILY=suse ;;
+        esac
+        [ -n "$FAMILY" ] && break
+    done
+fi
+
+# The package that gives each tool or pkg-config name, per family: "arch debian fedora suse"
+declare -A PACKAGES=(
+    [cmake]="cmake cmake cmake cmake"
+    [ninja]="ninja ninja-build ninja-build ninja"
+    [pkg-config]="pkgconf pkg-config pkgconf-pkg-config pkg-config"
+    [cc]="gcc gcc gcc gcc"
+    [c++]="gcc g++ gcc-c++ gcc-c++"
+    [sdl2]="sdl2-compat libsdl2-dev SDL2-devel SDL2-devel"
+    [libcrypto]="openssl libssl-dev openssl-devel libopenssl-devel"
+    [egl]="libglvnd libegl-dev libglvnd-devel Mesa-libEGL-devel"
+    [glesv2]="libglvnd libgles-dev libglvnd-devel Mesa-libGLESv2-devel"
+    [x86_64-w64-mingw32-gcc]="mingw-w64-gcc gcc-mingw-w64-x86-64 mingw64-gcc mingw64-cross-gcc"
+    [x86_64-w64-mingw32-g++]="mingw-w64-gcc g++-mingw-w64-x86-64 mingw64-gcc-c++ mingw64-cross-gcc-c++"
+    [x86_64-w64-mingw32-windres]="mingw-w64-binutils binutils-mingw-w64-x86-64 mingw64-binutils mingw64-cross-binutils"
+    [curl]="curl curl curl curl"
+)
+
+# Prints the install command for the missing names (the arguments) and stops
+missing() {
+    local index pkgs=()
+    case "$FAMILY" in
+        arch) index=0 ;;
+        debian) index=1 ;;
+        fedora) index=2 ;;
+        suse) index=3 ;;
+        *)
+            echo "Missing (tools, or pkg-config names for libraries): $*" >&2
+            echo "Install the packages that give them, then run this script again." >&2
+            exit 1 ;;
+    esac
+    local name pkg
+    for name in "$@"; do
+        read -ra row <<< "${PACKAGES[$name]}"
+        pkg="${row[$index]}"
+        [[ " ${pkgs[*]} " == *" $pkg "* ]] || pkgs+=("$pkg")
+    done
+    echo "Missing: $*" >&2
+    echo "Install them with:" >&2
+    case "$FAMILY" in
+        arch) echo "    sudo pacman -S --needed ${pkgs[*]}" >&2 ;;
+        debian) echo "    sudo apt update && sudo apt install ${pkgs[*]}" >&2 ;;
+        fedora) echo "    sudo dnf install ${pkgs[*]}" >&2 ;;
+        suse) echo "    sudo zypper install ${pkgs[*]}" >&2 ;;
+    esac
+    echo "Then run this script again." >&2
+    exit 1
+}
+
+# the submodules the desktop's CMake project uses: the core and the app's enet
+SUBMODULES=(melonDS-android-lib app/src/main/cpp/enet)
+init_submodules() {
+    local path need=()
+    for path in "${SUBMODULES[@]}"; do
+        [ -f "$path/CMakeLists.txt" ] || need+=("$path")
+    done
+    if [ ${#need[@]} -gt 0 ]; then
+        git submodule update --init "${need[@]}"
+    fi
+}
+
+if [ "$WINDOWS" = 1 ]; then
+    need=()
+    for tool in cmake ninja x86_64-w64-mingw32-gcc x86_64-w64-mingw32-g++ x86_64-w64-mingw32-windres; do
+        command -v "$tool" >/dev/null || need+=("$tool")
+    done
+    # SDL2's official MinGW release, downloaded once and checked
+    SDL_VERSION=2.32.10
+    SDL_SHA256=83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2
+    DEPS="$HOME/.cache/melonadeDS-deps"
+    SDL_PREFIX="$DEPS/sdl2-mingw/SDL2-$SDL_VERSION/x86_64-w64-mingw32"
+    if [ ! -f "$SDL_PREFIX/lib/cmake/SDL2/sdl2-config.cmake" ]; then
+        command -v curl >/dev/null || need+=(curl)
+    fi
+    [ ${#need[@]} -eq 0 ] || missing "${need[@]}"
+
+    if [ ! -f "$SDL_PREFIX/lib/cmake/SDL2/sdl2-config.cmake" ]; then
+        archive="$DEPS/dl/SDL2-devel-$SDL_VERSION-mingw.tar.gz"
+        mkdir -p "$DEPS/dl" "$DEPS/sdl2-mingw"
+        curl -fL -o "$archive.part" "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-devel-$SDL_VERSION-mingw.tar.gz"
+        if ! echo "$SDL_SHA256  $archive.part" | sha256sum -c --quiet -; then
+            echo "the SDL2 download's SHA-256 is wrong; it was not unpacked" >&2
+            rm -f "$archive.part"
+            exit 1
+        fi
+        mv "$archive.part" "$archive"
+        tar -xzf "$archive" -C "$DEPS/sdl2-mingw"
+    fi
+
+    init_submodules
+    BUILD=build-desktop-windows
+    cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+        -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
+        -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres -DCMAKE_PREFIX_PATH="$SDL_PREFIX"
+    cmake --build "$BUILD"
+    echo "built $BUILD/melonade-desktop.exe, with SDL2.dll next to it"
+    exit 0
+fi
+
+need=()
+for tool in cmake ninja pkg-config; do
+    command -v "$tool" >/dev/null || need+=("$tool")
+done
+CC_BIN="${CC:-cc}"
+CXX_BIN="${CXX:-c++}"
+command -v "$CC_BIN" >/dev/null || need+=(cc)
+command -v "$CXX_BIN" >/dev/null || need+=(c++)
+LIBS=(sdl2 libcrypto egl glesv2)
+if command -v pkg-config >/dev/null; then
+    for lib in "${LIBS[@]}"; do
+        pkg-config --exists "$lib" || need+=("$lib")
+    done
+else
+    # no pkg-config to ask: name all the libraries (the package managers skip what's installed)
+    need+=("${LIBS[@]}")
+fi
+[ ${#need[@]} -eq 0 ] || missing "${need[@]}"
+
+# The oldest compiler that builds the code is GCC 11: the desktop is C++20 and parses and prints doubles with std::from_chars and
+# std::to_chars (src/lua/LuaText.cpp, LuaScriptOption.cpp), which libstdc++ has since 11. This compiles the same calls.
+if ! printf '%s\n' '#include <charconv>' '#include <set>' \
+    'int main() { char b[32]; double v = 0; std::to_chars(b, b + 32, 1.5, std::chars_format::fixed, 3);' \
+    'std::from_chars(b, b + 32, v); return std::set<int>{}.contains(1); }' \
+    | "$CXX_BIN" -std=c++20 -x c++ -fsyntax-only - 2>/dev/null; then
+    echo "$CXX_BIN ($("$CXX_BIN" --version | head -n 1)) can't build this C++20 code: it needs GCC 11 or newer (or Clang with libstdc++ 11)." >&2
+    echo "Install a newer compiler and point CXX and CC at it, then run this script again." >&2
+    exit 1
+fi
+
+init_submodules
+BUILD=build-desktop-linux
+cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
+if [ "$TEST" = 1 ]; then
+    cmake --build "$BUILD"
+    echo "built $BUILD/melonade-desktop"
+    "$BUILD/melonade-desktop-tests"
+else
+    cmake --build "$BUILD" --target melonade-desktop
+    echo "built $BUILD/melonade-desktop"
+fi

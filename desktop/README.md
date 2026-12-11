@@ -25,6 +25,21 @@ The exe is a GUI program (no console window). The fonts, the icon, the version i
 `gl/pc_gl_loader.h/.cpp` are generated from `gl/khronos/GLES3/gl32.h` by `gl/gen_gl_loader.py`;
 run it again only if that header changes.
 
+### Build on Linux
+
+One script, from any folder:
+
+    ./desktop/build-linux.sh [option]
+
+It checks the tools and libraries first. When one is missing, it prints the install command for Arch, Debian/Ubuntu, Fedora or openSUSE and stops; it never runs sudo. [more](README-details.md#building-on-linux)
+
+| Option | What it does |
+|---|---|
+| (none) | Builds `build-desktop-linux/melonade-desktop` (Release). |
+| `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
+| `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. |
+| `--help` | Prints the options. |
+
 ### Tests
 
 `build.sh` also builds `melonade-desktop-tests.exe` and runs it after the exe; a failing test stops the script before the
