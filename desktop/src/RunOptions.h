@@ -92,6 +92,7 @@ inline const BoolSwitch kBoolSwitches[] = {
     {"Filter2DLogging", &melonDS::GPU::Filter2DLogging},
     {"Hash2DLogging", &melonDS::GPU::Hash2DLogging},
     {"Hash3DLogging", &melonDS::GPU::Hash3DLogging},
+    {"Hash3DFullLogging", &melonDS::GPU::Hash3DFullLogging},
     {"ComputeSSBO", &melonDS::GPU::ComputeSSBO},
     {"WidePolys", &melonDS::GPU::WidePolys},
     {"WideY", &melonDS::GPU::WideY},
@@ -102,6 +103,8 @@ inline const BoolSwitch kBoolSwitches[] = {
 
 inline const IntSwitch kIntSwitches[] = {
     {"CaptureSpinUs", &melonDS::GPU::CaptureSpinUs},
+    // 0 draws every render (2, the default, leaves renders out while the GPU is behind), for frame-by-frame compares
+    {"ComputePace", &melonDS::GPU::ComputePace},
     {"GLPace", &melonDS::GPU::GLPace},
     // the 3D scene divisor (1 draws every scene); forced, as the desktop has no auto mode
     {"Adaptive3D", &melonDS::GPU::Adaptive3D},
@@ -132,6 +135,8 @@ inline const IntSwitch kIntSwitches[] = {
     {"ComputeBin", &melonDS::GPU::ComputeBin},
     {"ComputeCalc", &melonDS::GPU::ComputeCalc},
     {"ComputeFlat", &melonDS::GPU::ComputeFlat},
+    // computefuse: -1 (default) by GPU, 0 off, 1 fused, 2 check, +4 a chunk every 128 polygons
+    {"ComputeFuse", &melonDS::GPU::ComputeFuse},
     {"ComputeOpt", &melonDS::GPU::ComputeOpt},
     {"HeldTo2DThread", &melonDS::GPU::HeldTo2DThread},
 };
