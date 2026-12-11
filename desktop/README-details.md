@@ -744,10 +744,11 @@ has no mapping for gets a toast ("... has no controller mapping"), since it can'
 the device used last.
 
 SDL reads DualSense, DualShock 4 and Switch Pro pads through its HIDAPI drivers (on by default; the `joystick hints:` line shows
-any set outside), which give rumble, gyro and their own button layout. On Linux that needs read and write access to their
-`/dev/hidraw*` node. udev gives it to the person at the seat once a rules package says so: `steam-devices` on Arch (multilib), Debian,
-Ubuntu, Fedora and openSUSE, or `game-devices-udev` (AUR) on Arch. The nodes are root's alone until such a pad is
-plugged in, and without the rules SDL falls back to the kernel's joystick device, with fewer features.
+any set outside), which give rumble, gyro and their own button layout. On Linux that needs read and write access to the pad's
+`/dev/hidraw*` node, which a udev rules package gives: `steam-devices` on Arch (multilib), Debian, Ubuntu, Fedora and openSUSE, or
+`game-devices-udev` (AUR) on Arch. A hidraw node that no rule matches is root's only (mode 600). The rules match these pads by their
+USB ids, so when one is plugged in, udev gives the person at the seat access to its new node; the root-only nodes there before any
+pad is plugged in belong to other devices. Without the rules SDL falls back to the kernel's joystick device, with fewer features.
 
 ### Right stick and rumble
 
@@ -1092,7 +1093,9 @@ fullscreen on the focused window: the main window goes borderless or exclusive
 
 ### Wayland and X11
 
-On Linux the app runs on Wayland first, and on X11 (or XWayland, `SDL_VIDEODRIVER=x11`) too. Wayland doesn't let an app set or
+On Linux SDL picks Wayland or X11. sdl2-compat (SDL3), which new distros ship as their SDL2, uses Wayland when the session has
+it, and X11 (XWayland) with `SDL_VIDEODRIVER=x11`; SDL2 2.32 itself tries X11 first, so it runs on XWayland unless
+`SDL_VIDEODRIVER=wayland`. Wayland doesn't let an app set or
 read its windows' positions or switch a monitor's mode, and this is the protocol's rule, not a bug. So on Wayland each window remembers
 only its size: the compositor places it, and a position saved by an X11 or Windows session stays in `settings.json` for the next
 one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
