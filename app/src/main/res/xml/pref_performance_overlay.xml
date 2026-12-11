@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+        xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory android:title="@string/performance_overlay">
+
+        <SwitchPreference
+                android:key="perf_overlay_enabled"
+                android:title="@string/perf_overlay_show"
+                android:defaultValue="false" />
+
+        <!-- The summary, with the picked value, is set up in PerformanceOverlayPreferencesFragment -->
+        <ListPreference
+                android:key="perf_overlay_screen"
+                android:title="@string/perf_overlay_screen"
+                android:dependency="perf_overlay_enabled"
+                android:entries="@array/perf_overlay_screen_options"
+                android:entryValues="@array/perf_overlay_screen_values"
+                android:defaultValue="top" />
+
+        <ListPreference
+                android:key="perf_overlay_position"
+                android:title="@string/perf_overlay_position"
+                android:summary="%s"
+                android:dependency="perf_overlay_enabled"
+                android:entries="@array/perf_overlay_position_options"
+                android:entryValues="@array/perf_overlay_position_values"
+                android:defaultValue="top_left" />
+
+        <ListPreference
+                android:key="perf_overlay_text_size"
+                android:title="@string/perf_overlay_text_size"
+                android:summary="%s"
+                android:dependency="perf_overlay_enabled"
+                android:entries="@array/perf_overlay_text_size_options"
+                android:entryValues="@array/perf_overlay_text_size_values"
+                android:defaultValue="medium" />
+
+        <me.magnum.melonds.ui.settings.preferences.SliderPreference
+                android:key="perf_overlay_opacity"
+                android:title="@string/perf_overlay_opacity"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="60"
+                app:min="0"
+                android:max="100"
+                app:seekBarIncrement="5" />
+    </PreferenceCategory>
+
+    <!-- Monitors this device can't read are turned off by PerformanceOverlayPreferencesFragment -->
+    <PreferenceCategory android:title="@string/settings_section_perf_overlay_monitors">
+
+        <CheckBoxPreference
+                android:key="perf_overlay_fps"
+                android:title="@string/perf_overlay_fps"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="true" />
+
+        <CheckBoxPreference
+                android:key="perf_overlay_one_percent_low"
+                android:title="@string/perf_overlay_one_percent_low"
+                android:summary="@string/perf_overlay_one_percent_low_summary"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="true" />
+
+        <CheckBoxPreference
+                android:key="perf_overlay_cpu"
+                android:title="@string/perf_overlay_cpu"
+                android:summary="@string/perf_overlay_cpu_summary"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="true" />
+
+        <CheckBoxPreference
+                android:key="perf_overlay_gpu"
+                android:title="@string/perf_overlay_gpu"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="true" />
+
+        <CheckBoxPreference
+                android:key="perf_overlay_ram"
+                android:title="@string/perf_overlay_ram"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="true" />
+
+        <CheckBoxPreference
+                android:key="perf_overlay_gpu_memory"
+                android:title="@string/perf_overlay_gpu_memory"
+                android:summary="@string/perf_overlay_gpu_memory_summary"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="false" />
+
+        <CheckBoxPreference
+                android:key="perf_overlay_temperature"
+                android:title="@string/perf_overlay_temperature"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="true" />
+    </PreferenceCategory>
+</PreferenceScreen>

@@ -90,6 +90,9 @@ static const jint PERF_STATE_FLAG_DS_SLEEP = 2;
 static const jint PERF_STATE_FLAG_FAST_FORWARD = 4;
 static FrameSampleRing<16384, PERF_FRAME_SAMPLE_FIELDS> perfFrameSamples;
 static std::atomic_bool isPerfCaptureEnabled = false;
+// Frame intervals (ns) for the performance overlay's 1% low; pushed by the emulator thread, drained by the overlay's sampler thread
+static FrameSampleRing<2048, 1> overlayFrameIntervals;
+static std::atomic_bool isOverlayFrameCaptureEnabled = false;
 
 // Vsync timestamps come from the UI thread; the emulator and render threads use them to pace and pick frames.
 static DisplayVsyncTracker displayVsyncTracker;
@@ -461,6 +464,28 @@ JNIEXPORT jlong JNICALL
 Java_me_magnum_melonds_MelonEmulator_getDroppedPerformanceFrameSampleCount(JNIEnv* env, jobject thiz)
 {
     return (jlong) perfFrameSamples.getDroppedSampleCount();
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setOverlayFrameCaptureEnabled(JNIEnv* env, jobject thiz, jboolean enabled)
+{
+    if (enabled)
+    {
+        // Intervals left over from before are stale, and this is the thread that drains them
+        overlayFrameIntervals.discardAll();
+    }
+    isOverlayFrameCaptureEnabled = enabled;
+}
+
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_MelonEmulator_drainOverlayFrameIntervals(JNIEnv* env, jobject thiz, jlongArray buffer)
+{
+    std::size_t count = overlayFrameIntervals.drain((std::size_t) env->GetArrayLength(buffer), [&](const int64_t* source, std::size_t offset, std::size_t sampleCount) {
+        env->SetLongArrayRegion(buffer, (jsize) offset, (jsize) sampleCount, (const jlong*) source);
+    });
+    // What didn't fit is dropped, so the next drain starts from the newest frames
+    overlayFrameIntervals.discardAll();
+    return (jint) count;
 }
 
 JNIEXPORT jint JNICALL
@@ -1215,6 +1240,12 @@ void* emulate(void*)
 
         if (isPerfCaptureEnabled.load(std::memory_order_relaxed)) [[unlikely]]
             pushPerfSample(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFirstFrameAfterPause, isFrameLocked, frameDivisor, audioSample);
+        // The frames the FPS counter counts, except the first after a pause, whose interval is timed from the resume
+        if (isOverlayFrameCaptureEnabled.load(std::memory_order_relaxed) && !isFirstFrameAfterPause) [[unlikely]]
+        {
+            const int64_t interval[1] = { (int64_t) ((lastTick - frameBeginTick) * 1000000.0) };
+            overlayFrameIntervals.push(interval);
+        }
         isFirstFrameAfterPause = false;
 
         if (DebugLog::isEnabled()) [[unlikely]]

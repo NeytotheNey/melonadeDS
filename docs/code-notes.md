@@ -110,6 +110,8 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   9. audio output skew from its base (ppm, set by the drift control)
   10. the speed paced fast-forward reached (thousandths, -1 if unknown or not fast-forwarding).
 - `PerformanceLogger` reads a full PSS only before capture starts and after it stops. The read walks `/proc/self/smaps` under the mmap lock and can stall the emulator thread, whose JIT maps memory.
+- The performance overlay's 1% low has its own frame interval ring (`overlayFrameIntervals` in `MelonDSAndroidJNI.cpp`), filled only while the overlay shows 1% low, so it works with the perf logger off. It counts the frames the FPS counter counts, minus the first after a pause.
+- `PerformanceOverlaySources` uses `Debug.getMemoryInfo` for GPU memory only if a call takes under 5 ms, as it walks `/proc/self/smaps` like the PSS read above; otherwise it reads Adreno's per-process kgsl file.
 - `DebugLogRecorder` threads run at nice 4. At `THREAD_PRIORITY_BACKGROUND` (10) or above, `setThreadPriority` moves a thread, and the logcat process it starts, into the background group, where logcat falls behind and logd prunes lines.
 - `LogQueue.cpp` statics must have no destructors. `Runtime.exit()` (the settings backup restore) runs static destructors while the writer thread still runs, and bionic aborts on a destroyed mutex. So the mutex is allocated and never freed, and the rest is trivially destructible.
 - `DebugLog.cpp` vector check: the core jumps to 0x04 (undefined), 0x08 (SWI), 0x0C and 0x10 (aborts, ARM9 only) and 0x18 (IRQ). 0x1C (FIQ) is unused but harmless. 0x00 (reset) and 0x14 (reserved) are never jumped to on purpose.

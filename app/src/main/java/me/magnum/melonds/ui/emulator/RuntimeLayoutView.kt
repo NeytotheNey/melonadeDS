@@ -421,6 +421,12 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }.orEmpty()
     }
 
+    /** Where this view draws the DS top screen (or bottom with [isTopScreen] false), or null if its layout doesn't show it. */
+    fun getDsScreenRect(isTopScreen: Boolean): Rect? {
+        val (topScreen, bottomScreen) = getDrawnScreens()
+        return getLayoutComponentView(if (isTopScreen) topScreen else bottomScreen)?.getRect()
+    }
+
     /** The layout components the DS top and bottom screens are drawn in, in that order. */
     private fun getDrawnScreens(): Pair<LayoutComponent, LayoutComponent> {
         return if (areScreensSwapped) {

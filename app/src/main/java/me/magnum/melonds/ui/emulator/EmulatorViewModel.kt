@@ -113,7 +113,6 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -168,9 +167,6 @@ class EmulatorViewModel @Inject constructor(
 
     private val _achievementsEvent = MutableSharedFlow<RAEventUi>(extraBufferCapacity = 100, onBufferOverflow = BufferOverflow.SUSPEND)
     val achievementsEvent = _achievementsEvent.asSharedFlow()
-
-    private val _currentFps = MutableStateFlow<Int?>(null)
-    val currentFps = _currentFps.asStateFlow()
 
     private val _toastEvent = EventSharedFlow<ToastEvent>()
     val toastEvent = _toastEvent.asSharedFlow()
@@ -372,7 +368,6 @@ class EmulatorViewModel @Inject constructor(
                     _toastEvent.tryEmit(ToastEvent.GbaLoadFailed)
                 }
                 _emulatorState.value = EmulatorState.RunningRom(rom)
-                startTrackingFps()
                 updatePerformanceLoggingSession(_emulatorState.value)
             }
         }
@@ -399,7 +394,6 @@ class EmulatorViewModel @Inject constructor(
                     }
                     FirmwareLaunchResult.LaunchSuccessful -> {
                         _emulatorState.value = EmulatorState.RunningFirmware(consoleType)
-                        startTrackingFps()
                         updatePerformanceLoggingSession(_emulatorState.value)
                     }
                 }
@@ -815,7 +809,6 @@ class EmulatorViewModel @Inject constructor(
         sessionCoroutineScope.notifyNewSessionStarted()
         emulatorSession.reset()
         raSessionJob = null
-        _currentFps.value = null
         _emulatorState.value = newState
         _mainScreenBackground.value = RuntimeBackground.None
         _secondaryScreenBackground.value = RuntimeBackground.None
@@ -1240,7 +1233,7 @@ class EmulatorViewModel @Inject constructor(
             isSustainedPerformanceModeEnabled = settingsRepository.isSustainedPerformanceModeEnabled(),
             isFramePacingEnabled = settingsRepository.isFramePacingVsyncEnabled(),
             isDisplayLock60HzEnabled = settingsRepository.isFramePacingLock60HzEnabled(),
-            fpsCounterPosition = settingsRepository.getFpsCounterPosition(),
+            performanceOverlay = settingsRepository.getPerformanceOverlaySettings(),
         )
     }
 
@@ -1446,13 +1439,9 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    private fun startTrackingFps() {
-        sessionCoroutineScope.launch {
-            while (isActive) {
-                delay(1.seconds)
-                _currentFps.value = emulatorManager.getFps().roundToInt()
-            }
-        }
+    /** The emulator's frame rate over its last 30 frames; safe to call from any thread. */
+    fun getFps(): Float {
+        return emulatorManager.getFps()
     }
 
     private fun filterRomPauseMenuOption(option: RomPauseMenuOption): Boolean {

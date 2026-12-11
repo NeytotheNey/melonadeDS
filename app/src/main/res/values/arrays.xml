@@ -19,14 +19,22 @@
         <item>0</item>
     </string-array>
 
-    <string-array name="fps_counter_position_values">
-        <item>hidden</item>
+    <string-array name="perf_overlay_screen_values">
+        <item>top</item>
+        <item>bottom</item>
+    </string-array>
+
+    <string-array name="perf_overlay_position_values">
         <item>top_left</item>
-        <item>top_center</item>
         <item>top_right</item>
         <item>bottom_left</item>
-        <item>bottom_center</item>
         <item>bottom_right</item>
+    </string-array>
+
+    <string-array name="perf_overlay_text_size_values">
+        <item>small</item>
+        <item>medium</item>
+        <item>large</item>
     </string-array>
 
     <string-array name="video_renderer_values">

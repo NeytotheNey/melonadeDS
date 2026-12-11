@@ -30,7 +30,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.os.ConfigurationCompat
@@ -39,7 +38,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -64,7 +62,6 @@ import me.magnum.melonds.common.PermissionHandler
 import me.magnum.melonds.databinding.ActivityEmulatorBinding
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.ControllerConfiguration
-import me.magnum.melonds.domain.model.FpsCounterPosition
 import me.magnum.melonds.domain.model.InputConfig
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SaveStateSlot
@@ -118,6 +115,7 @@ import me.magnum.melonds.ui.emulator.ui.LuaScriptsDialog
 import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRenderer
 import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRendererFactory
+import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.render.ExternalPresentation
 import me.magnum.melonds.ui.emulator.render.FrameRenderCoordinator
 import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
@@ -231,6 +229,7 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var mainScreenRenderer: DSRenderer
     private lateinit var melonTouchHandler: MelonTouchHandler
     private lateinit var nativeInputListener: INativeInputListener
+    private lateinit var performanceOverlay: PerformanceOverlayController
     // The WideMelon camera, shared by every surface through frameRenderCoordinator; its window goes to the scripts as well
     private val wideCameraController = WideCameraController(
         // Picked on the render thread, remembered for the game from the main one
@@ -391,6 +390,7 @@ class EmulatorActivity : AppCompatActivity() {
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
             disableScreenTimeOut()
+            performanceOverlay.setMenusOpen(false)
             presentation?.setPauseOverlayVisibility(false)
             // Closing the last overlay resumes the game, so ask for audio focus again in case it was lost for good while paused
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing) {
@@ -404,6 +404,7 @@ class EmulatorActivity : AppCompatActivity() {
             wideCameraController.releaseHeldInput()
             enableScreenTimeOut()
             presentation?.setPauseOverlayVisibility(true)
+            performanceOverlay.setMenusOpen(true)
         }
     )
 
@@ -422,14 +423,14 @@ class EmulatorActivity : AppCompatActivity() {
         binding = ActivityEmulatorBinding.inflate(layoutInflater)
         supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
         setContentView(binding.root)
+        val emulatorViewModel = viewModel
+        // The FPS is read on the overlay's sampler thread
+        performanceOverlay = PerformanceOverlayController(this, binding.performanceOverlay, binding.viewLayoutControls) { emulatorViewModel.getFps() }
         setupFullscreen()
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            // Keep the FPS counter clear of the status bar when it's shown
-            val fpsInsets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())
-            binding.textFps.updateLayoutParams<ConstraintLayout.LayoutParams> {
-                setMargins(fpsInsets.left, fpsInsets.top, fpsInsets.right, fpsInsets.bottom)
-            }
+            // Keep the performance overlay clear of the status bar when it's shown
+            performanceOverlay.setSafeInsets(windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars()))
             // The layouts ignore the status bar, so only the controls are nudged out from under it
             binding.viewLayoutControls.setTopSystemBarInset(windowInsets.getInsets(WindowInsetsCompat.Type.statusBars()).top)
 
@@ -481,7 +482,6 @@ class EmulatorActivity : AppCompatActivity() {
             }
         })
 
-        binding.textFps.visibility = View.INVISIBLE
         binding.viewLayoutControls.setLayoutComponentViewBuilderFactory(RuntimeLayoutComponentViewBuilderFactory())
         binding.viewLayoutControls.apply {
             setFrontendInputHandler(frontendInputHandler)
@@ -703,17 +703,6 @@ class EmulatorActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.currentFps.collectLatest {
-                    if (it == null) {
-                        binding.textFps.text = null
-                    } else {
-                        binding.textFps.text = getString(R.string.info_fps, it)
-                    }
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.toastEvent.collectLatest {
                     val (message, duration) = when (it) {
                         ToastEvent.GbaLoadFailed -> R.string.error_load_gba_rom to Toast.LENGTH_SHORT
@@ -827,7 +816,7 @@ class EmulatorActivity : AppCompatActivity() {
                     when (it) {
                         is EmulatorState.Uninitialized -> {
                             binding.viewLayoutControls.isInvisible = true
-                            binding.textFps.isGone = true
+                            performanceOverlay.setGameRunning(false)
                             binding.textLoading.isGone = true
                         }
                         is EmulatorState.ValidatingFirmware -> {
@@ -847,6 +836,7 @@ class EmulatorActivity : AppCompatActivity() {
                             frontendInputHandler.resetFastForward()
                             reapplyLuaUiSettings()
                             applyScreenSettings()
+                            performanceOverlay.setGameRunning(true)
                             binding.textLoading.isGone = true
                             binding.viewLayoutControls.isVisible = true
                             backPressedCallback.isEnabled = true
@@ -860,25 +850,25 @@ class EmulatorActivity : AppCompatActivity() {
                         }
                         is EmulatorState.RomLoadError -> {
                             binding.viewLayoutControls.isInvisible = true
-                            binding.textFps.isGone = true
+                            performanceOverlay.setGameRunning(false)
                             binding.textLoading.isGone = true
                             showRomLoadErrorDialog(R.string.error_load_rom_message)
                         }
                         is EmulatorState.RomFolderUnreadableError -> {
                             binding.viewLayoutControls.isInvisible = true
-                            binding.textFps.isGone = true
+                            performanceOverlay.setGameRunning(false)
                             binding.textLoading.isGone = true
                             showRomLoadErrorDialog(R.string.error_rom_folder_unreadable_message)
                         }
                         is EmulatorState.FirmwareLoadError -> {
                             binding.viewLayoutControls.isInvisible = true
-                            binding.textFps.isGone = true
+                            performanceOverlay.setGameRunning(false)
                             binding.textLoading.isGone = true
                             showFirmwareLoadErrorDialog(it)
                         }
                         is EmulatorState.RomNotFoundError -> {
                             binding.viewLayoutControls.isInvisible = true
-                            binding.textFps.isGone = true
+                            performanceOverlay.setGameRunning(false)
                             binding.textLoading.isGone = true
                             showRomNotFoundDialog(it.romPath)
                         }
@@ -911,6 +901,7 @@ class EmulatorActivity : AppCompatActivity() {
                 appForegroundStateObserver.onAppMovedToBackgroundEvent.collect {
                     presentation?.dismiss()
                     presentation = null
+                    performanceOverlay.setPresentation(null)
                 }
             }
         }
@@ -948,6 +939,7 @@ class EmulatorActivity : AppCompatActivity() {
 
         presentation?.dismiss()
         presentation = null
+        performanceOverlay.setPresentation(null)
 
         if (secondaryDisplay != null) {
             presentation = ExternalPresentation(
@@ -985,6 +977,7 @@ class EmulatorActivity : AppCompatActivity() {
 
                 show()
             }
+            performanceOverlay.setPresentation(presentation)
         }
     }
 
@@ -1029,6 +1022,7 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         performanceLogger.logEvent("activity_resume")
+        performanceOverlay.setResumed(true)
         choreographerFrameRenderer.startRendering()
         emulatorMotionManager.resume()
 
@@ -1060,7 +1054,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    /** Sets up the window, surfaces and FPS counter from the settings. */
+    /** Sets up the window, surfaces and performance overlay from the settings. */
     private fun applyScreenSettings() {
         val settings = viewModel.getScreenSettings()
         window.setSustainedPerformanceMode(settings.isSustainedPerformanceModeEnabled)
@@ -1068,7 +1062,7 @@ class EmulatorActivity : AppCompatActivity() {
         frameRenderCoordinator.setFramePacingEnabled(settings.isFramePacingEnabled)
         displayLock60HzEnabled = settings.isDisplayLock60HzEnabled
         updateDisplayModeLock(ContextCompat.getDisplayOrDefault(this))
-        setupFpsCounter(settings.fpsCounterPosition)
+        performanceOverlay.applySettings(settings.performanceOverlay)
     }
 
     /** Pins the window to the display's 60 Hz mode while the lock is on and fast-forward is off, as some devices ignore the hint. */
@@ -1080,45 +1074,6 @@ class EmulatorActivity : AppCompatActivity() {
         if (attributes.preferredDisplayModeId != preferredModeId) {
             attributes.preferredDisplayModeId = preferredModeId
             window.attributes = attributes
-        }
-    }
-
-    private fun setupFpsCounter(fpsCounterPosition: FpsCounterPosition) {
-        if (fpsCounterPosition == FpsCounterPosition.HIDDEN) {
-            binding.textFps.isGone = true
-        } else {
-            binding.textFps.isVisible = true
-            val newParams = binding.textFps.layoutParams as ConstraintLayout.LayoutParams
-            when (fpsCounterPosition) {
-                FpsCounterPosition.TOP_LEFT -> {
-                    newParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID
-                }
-                FpsCounterPosition.TOP_CENTER -> {
-                    newParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.rightToRight = ConstraintLayout.LayoutParams.PARENT_ID
-                }
-                FpsCounterPosition.TOP_RIGHT -> {
-                    newParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.rightToRight = ConstraintLayout.LayoutParams.PARENT_ID
-                }
-                FpsCounterPosition.BOTTOM_LEFT -> {
-                    newParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID
-                }
-                FpsCounterPosition.BOTTOM_CENTER -> {
-                    newParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.leftToLeft = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.rightToRight = ConstraintLayout.LayoutParams.PARENT_ID
-                }
-                FpsCounterPosition.BOTTOM_RIGHT -> {
-                    newParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                    newParams.rightToRight = ConstraintLayout.LayoutParams.PARENT_ID
-                }
-                FpsCounterPosition.HIDDEN -> { /* Do nothing here */ }
-            }
-            binding.textFps.layoutParams = newParams
         }
     }
 
@@ -1190,6 +1145,8 @@ class EmulatorActivity : AppCompatActivity() {
         viewModel.areScreensSwapped = binding.viewLayoutControls.areScreensSwapped()
 
         updateRendererScreenAreas()
+        // Swapping moves no views, so no layout pass would move the overlay to its screen's new place
+        performanceOverlay.updatePlacement()
     }
 
     /** Gives the layouts' DS top screen to the camera's drags and pinches while the camera is on. */
@@ -1413,7 +1370,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun showLoadingState() {
         binding.viewLayoutControls.isInvisible = true
-        binding.textFps.isGone = true
+        performanceOverlay.setGameRunning(false)
         binding.textLoading.isVisible = true
     }
 
@@ -1429,6 +1386,7 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         performanceLogger.logEvent("activity_pause")
+        performanceOverlay.setResumed(false)
         frontendInputHandler.releaseFastForwardHold()
         enableScreenTimeOut()
         choreographerFrameRenderer.stopRendering()
@@ -1451,6 +1409,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (settingsRepository.isDualScreenLayoutEnabled()) {
             presentation?.dismiss()
             presentation = null
+            performanceOverlay.setPresentation(null)
         }
         getSystemService<DisplayManager>()?.unregisterDisplayListener(displayListener)
         getSystemService<InputManager>()?.unregisterInputDeviceListener(connectedControllerManager)
@@ -1465,5 +1424,6 @@ class EmulatorActivity : AppCompatActivity() {
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()
         presentation?.dismiss()
+        performanceOverlay.release()
     }
 }

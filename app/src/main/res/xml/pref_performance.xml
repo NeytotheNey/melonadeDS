@@ -61,6 +61,12 @@
 
     <PreferenceCategory android:title="@string/settings_section_diagnostics">
 
+        <Preference
+                android:title="@string/performance_overlay"
+                android:summary="@string/performance_overlay_summary"
+                android:widgetLayout="@layout/preference_widget_chevron"
+                android:fragment="me.magnum.melonds.ui.settings.fragments.PerformanceOverlayPreferencesFragment" />
+
         <SwitchPreference
                 android:key="enable_perf_logging"
                 android:title="@string/performance_logging"

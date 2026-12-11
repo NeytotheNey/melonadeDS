@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.ControllerConfiguration
+import me.magnum.melonds.domain.model.PerformanceMonitor
+import me.magnum.melonds.domain.model.PerformanceOverlaySettings
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import org.junit.After
@@ -186,5 +188,50 @@ class SharedPreferencesSettingsRepositoryTest {
 
         assertFalse(repository(preferences).isDsScreenColorsEnabled().first())
         assertTrue(preferences.getBoolean("video_ds_screen_colors", false))
+    }
+
+    @Test
+    fun performanceOverlayDefaults() {
+        val settings = repository(FakeSharedPreferences()).getPerformanceOverlaySettings()
+
+        assertFalse(settings.isEnabled)
+        assertEquals(PerformanceOverlaySettings.Screen.TOP, settings.screen)
+        assertEquals(PerformanceOverlaySettings.Corner.TOP_LEFT, settings.corner)
+        assertEquals(PerformanceOverlaySettings.TextSize.MEDIUM, settings.textSize)
+        assertEquals(60, settings.opacityPercent)
+        assertEquals(PerformanceMonitor.entries.toSet() - PerformanceMonitor.GPU_MEMORY, settings.monitors)
+    }
+
+    // A shown FPS counter turns into the overlay with FPS only, in the nearest top-screen corner, once
+    @Test
+    fun shownFpsCounterTurnsIntoTheOverlay() {
+        val corners = mapOf(
+            "top_left" to PerformanceOverlaySettings.Corner.TOP_LEFT,
+            "top_center" to PerformanceOverlaySettings.Corner.TOP_LEFT,
+            "top_right" to PerformanceOverlaySettings.Corner.TOP_RIGHT,
+            "bottom_left" to PerformanceOverlaySettings.Corner.BOTTOM_LEFT,
+            "bottom_center" to PerformanceOverlaySettings.Corner.BOTTOM_LEFT,
+            "bottom_right" to PerformanceOverlaySettings.Corner.BOTTOM_RIGHT,
+        )
+        corners.forEach { (position, corner) ->
+            val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.FPS_COUNTER_POSITION to position, PreferenceKeys.PERF_OVERLAY_SCREEN to "bottom"))
+            val settings = repository(preferences).getPerformanceOverlaySettings()
+
+            assertTrue(settings.isEnabled)
+            assertEquals(PerformanceOverlaySettings.Screen.TOP, settings.screen)
+            assertEquals(corner, settings.corner)
+            assertEquals(setOf(PerformanceMonitor.FPS), settings.monitors)
+            assertFalse(preferences.contains(PreferenceKeys.FPS_COUNTER_POSITION))
+        }
+    }
+
+    @Test
+    fun hiddenFpsCounterLeavesTheOverlayOff() {
+        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.FPS_COUNTER_POSITION to "hidden"))
+        val settings = repository(preferences).getPerformanceOverlaySettings()
+
+        assertFalse(settings.isEnabled)
+        assertFalse(preferences.contains(PreferenceKeys.FPS_COUNTER_POSITION))
+        assertFalse(preferences.contains(PreferenceKeys.PERF_OVERLAY_FPS))
     }
 }

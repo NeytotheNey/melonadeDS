@@ -63,7 +63,7 @@ interface SettingsRepository {
     fun isGlSeamsEnabled(): Flow<Boolean>
     // The widescreen ratio games with no choice of their own start at, or null for off
     fun getDefaultWidescreenAspect(): Flow<WidescreenAspect?>
-    fun getFpsCounterPosition(): FpsCounterPosition
+    fun getPerformanceOverlaySettings(): PerformanceOverlaySettings
     fun showStatusBar(): Boolean
     fun getDSiCameraSource(): DSiCameraSourceType
     fun getDSiCameraStaticImage(): Uri?

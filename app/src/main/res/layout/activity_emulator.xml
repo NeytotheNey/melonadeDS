@@ -19,13 +19,14 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-    <TextView
-            android:id="@+id/textFps"
+    <!-- Moved over its DS screen with translationX/Y by PerformanceOverlayController -->
+    <me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayView
+            android:id="@+id/performanceOverlay"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:padding="12dp"
-            android:textColor="@android:color/white"
-            tools:text="FPS: 60"/>
+            app:layout_constraintLeft_toLeftOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            tools:text="60 FPS  1% 54  CPU 38%"/>
 
     <TextView
             android:id="@+id/textLoading"

@@ -234,7 +234,7 @@ Draw only in `on_frame` or `on_frame_end`. A frame shows only what was drawn for
 | `text(screen, x, y, str, color[, bg[, size]])` | Text in melonDS's OSD font, `size` 1 to 4. Returns the width in DS pixels. |
 | `image(screen, x, y, img[, opts])` | An image. `opts`: `scale` 1 (0.5 to 8, in steps of 0.5), `src` `{x, y, w, h}`, `alpha` 1. |
 
-Each script can draw 4096 commands and 64 KB of text per frame. The FPS counter covers the top-left corner of the top screen. [more](docs/mods-details.md#melondraw)
+Each script can draw 4096 commands and 64 KB of text per frame. The performance overlay, when shown, covers a corner of one screen (the top-left of the top screen by default). [more](docs/mods-details.md#melondraw)
 
 ## WideMelon
 

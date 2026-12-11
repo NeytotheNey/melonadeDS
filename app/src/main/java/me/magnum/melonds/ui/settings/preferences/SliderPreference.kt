@@ -35,9 +35,13 @@ class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreferen
         slider.clearOnSliderTouchListeners()
 
         val sliderMax = if (max > min) max else min + 1
+        // app:seekBarIncrement also steps the slider, if the range is a whole number of steps as the Slider requires
+        val step = seekBarIncrement.takeIf { it > 1 && (sliderMax - min) % it == 0 } ?: 0
+        slider.stepSize = step.toFloat()
         slider.valueFrom = min.toFloat()
         slider.valueTo = sliderMax.toFloat()
-        slider.value = value.coerceIn(min, sliderMax).toFloat()
+        val shownValue = value.coerceIn(min, sliderMax)
+        slider.value = (if (step > 0) min + (shownValue - min + step / 2) / step * step else shownValue).toFloat()
         slider.isEnabled = isEnabled
 
         if (summary.isNullOrEmpty()) {

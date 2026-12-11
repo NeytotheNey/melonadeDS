@@ -26,6 +26,7 @@ class PreferenceKeysTest {
         PreferenceKeys.LAYOUT_EDITOR_ITEM_PANEL_EXPANDED,
         PreferenceKeys.LAYOUT_EDITOR_MENU_BUTTON_PREFIX,
         PreferenceKeys.VIDEO_COLOR_DITHERING,
+        PreferenceKeys.FPS_COUNTER_POSITION,
     )
 
     // Constant name to key

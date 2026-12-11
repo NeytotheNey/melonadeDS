@@ -37,6 +37,22 @@ object PreferenceKeys {
     // Debug builds only (hidden and not applied in release builds): debug.melonade.* switches set at game start, see DebugSwitches
     const val DEBUG_SWITCHES = "debug_switches"
 
+    // pref_performance_overlay.xml
+    const val PERF_OVERLAY_ENABLED = "perf_overlay_enabled"
+    const val PERF_OVERLAY_SCREEN = "perf_overlay_screen"
+    const val PERF_OVERLAY_POSITION = "perf_overlay_position"
+    const val PERF_OVERLAY_TEXT_SIZE = "perf_overlay_text_size"
+    const val PERF_OVERLAY_OPACITY = "perf_overlay_opacity"
+    const val PERF_OVERLAY_FPS = "perf_overlay_fps"
+    const val PERF_OVERLAY_ONE_PERCENT_LOW = "perf_overlay_one_percent_low"
+    const val PERF_OVERLAY_CPU = "perf_overlay_cpu"
+    const val PERF_OVERLAY_GPU = "perf_overlay_gpu"
+    const val PERF_OVERLAY_RAM = "perf_overlay_ram"
+    const val PERF_OVERLAY_GPU_MEMORY = "perf_overlay_gpu_memory"
+    const val PERF_OVERLAY_TEMPERATURE = "perf_overlay_temperature"
+    // No screen since the performance overlay replaced the FPS counter: only read once, to carry it over (SharedPreferencesSettingsRepository)
+    const val FPS_COUNTER_POSITION = "fps_counter_position"
+
     // pref_save_files.xml
     const val VIDEO_LUA_DRAWINGS_IN_STATE_PICTURES = "video_lua_drawings_in_state_pictures"
     const val SAVE_BACKUP_ON_GAME_START = "save_backup_on_game_start"
