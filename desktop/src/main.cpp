@@ -3761,6 +3761,8 @@ int main(int argc, char** argv)
         }
         else
             windows.Present(presenter, Frontend::FrameView(), [] {});
+        // the main window's swap has returned: the vsync when no DRM output was found (Linux)
+        vsyncSource.OnSwap(monotonicNanos());
         sendPresentation();
         presented++;
         refreshTouchRect();
@@ -4328,6 +4330,9 @@ int main(int argc, char** argv)
                     camera.ReleaseHeldInput();
                     cameraDragging = false;
                 }
+                // the main window on another monitor: the vsync thread waits on that one's output (Linux)
+                if (ev.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && ev.window.windowID == SDL_GetWindowID(window))
+                    vsyncSource.OnDisplayChanged(window);
                 if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev.window.event == SDL_WINDOWEVENT_EXPOSED
                     || ev.window.event == SDL_WINDOWEVENT_CLOSE)
                 {

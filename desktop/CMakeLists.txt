@@ -318,7 +318,7 @@ if (WIN32)
 else()
     # OpenSSL's libcrypto for the hashes bcrypt makes on Windows; through pkg-config, the system libraries for what Windows has built
     # in: libcurl for HTTP (WinHTTP), libsecret for the saved secrets (DPAPI), fontconfig for the CJK fonts (the Windows font folder),
-    # libwebp and libwebpdemux (animated WebP) for WebP art (WIC)
+    # libwebp and libwebpdemux (animated WebP) for WebP art (WIC), libdrm for the display's vblanks (DXGI)
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
@@ -327,9 +327,10 @@ else()
     pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
     # sd-bus (libsystemd) for the desktop portal: the file dialog, the dark mode and the trash
     pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+    pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
     target_sources(melonade-desktop PRIVATE src/Portal.cpp src/Portal.h)
     target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto PkgConfig::CURL PkgConfig::LIBSECRET PkgConfig::FONTCONFIG
-        PkgConfig::WEBP PkgConfig::SYSTEMD)
+        PkgConfig::WEBP PkgConfig::SYSTEMD PkgConfig::DRM)
 endif()
 
 if (MINGW)

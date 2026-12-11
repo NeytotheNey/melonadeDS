@@ -1,4 +1,5 @@
-// Vsync times from the main window's monitor via DXGI WaitForVBlank, on the monotonicNanos() clock.
+// Vsync times from the main window's monitor, on the monotonicNanos() clock: on Windows DXGI WaitForVBlank, on Linux the kernel's DRM
+// vblank times (libdrm), or the main window's swaps when no DRM output can be used (README-details.md, "The vsync source on Linux").
 #pragma once
 
 #include <atomic>
@@ -6,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 
 #include <SDL.h>
@@ -20,20 +22,32 @@ class VsyncSource
 public:
     ~VsyncSource();
 
-    // Starts the thread on [window]'s monitor; false if no window handle or an old thread still waits.
+    // Starts the thread on [window]'s monitor (on Linux, or the swaps as the vsyncs when no DRM output shows it); false if no window
+    // handle, an old thread still waits, or the test switch asks for the timer
     bool Start(SDL_Window* window);
     // stops the thread and waits for it, at most half a second: a wait that never returns (a display that's gone) is left to end on its own
     void Stop();
-    bool IsRunning() const { return Handle.joinable(); }
+    bool IsRunning() const { return Handle.joinable() || SwapFed; }
+    // UI thread, Linux: the main window went to another display (SDL_WINDOWEVENT_DISPLAY_CHANGED), whose output the thread looks for
+    void OnDisplayChanged(SDL_Window* window);
+    // UI thread: the main window's swap returned at [ns], a vsync when the swaps are the source
+    void OnSwap(int64_t ns);
 
     // the vsyncs so far, one tracker for the source's life (each thread run writes it in turn), so the emulator thread can keep the pointer
     const DisplayVsyncTracker* Tracker() const { return &Shared->Tracker; }
     // how many vsyncs the threads have seen
     uint64_t Count() const;
-    // waits up to [timeoutMs] for a vsync after the [seen]th one, and returns the count then (still [seen] when none came)
+    // waits up to [timeoutMs] for a vsync after the [seen]th one, and returns the count then (still [seen] when none came); with the
+    // swaps as the source it never waits, since only the caller's own swap would end the wait
     uint64_t WaitAfter(uint64_t seen, int timeoutMs) const;
 
 private:
+    // Linux: the main window's display as SDL gives it, which the thread finds the DRM output of
+    struct Display
+    {
+        std::string Name;
+        int Width = 0, Height = 0, RefreshHz = 0;
+    };
     // what the thread uses, held by it as well, so one left waiting by Stop never touches freed memory
     struct State
     {
@@ -44,11 +58,17 @@ private:
         mutable std::condition_variable Signal;
         uint64_t Count = 0;     // under Lock
         bool Exited = true;     // under Lock: no thread runs on it
+        Display Shown;          // under Lock, Linux: the main window's display
+        uint64_t ShownChanges = 0; // under Lock: one more each time Shown is set
     };
     static void Run(std::shared_ptr<State> state);
+    // a vsync at [vsyncNs] to the tracker and the waiters
+    static void Publish(State& state, int64_t vsyncNs);
 
     std::shared_ptr<State> Shared = std::make_shared<State>();
     std::thread Handle;
+    // Linux: no DRM output could be used, so the main window's swaps are the vsyncs (OnSwap); UI thread
+    bool SwapFed = false;
 };
 
 }

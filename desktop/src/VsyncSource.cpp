@@ -4,6 +4,15 @@
 #include <windows.h>
 #include <dxgi.h>
 #include <SDL_syswm.h>
+#else
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <vector>
+#include <fcntl.h>
+#include <unistd.h>
+#include <xf86drm.h>
+#include <xf86drmMode.h>
 #endif
 
 #include <chrono>
@@ -17,12 +26,14 @@ namespace Frontend
 namespace
 {
 
-// how often the thread checks which monitor the window is on, in vsyncs
+// how often the thread checks which monitor the window is on, in vsyncs (on Linux, whether the UI thread said it changed)
 constexpr int MONITOR_CHECK_VSYNCS = 16;
 // a wait that returns sooner than this after the last one didn't wait for a vertical blank (a display that's off or gone)
 constexpr int64_t MIN_VSYNC_INTERVAL_NS = 1000000;
 // Stop()'s wait for the thread
 constexpr auto STOP_TIMEOUT = std::chrono::milliseconds(500);
+// the pause before the thread looks for an output again, when there's none or its wait failed
+constexpr auto RETRY_PAUSE = std::chrono::milliseconds(16);
 
 template <typename T> void Release(T*& object)
 {
@@ -60,6 +71,93 @@ IDXGIOutput* FindOutput(IDXGIFactory1*& factory, HMONITOR monitor)
     }
     return nullptr;
 }
+#else
+// a connected connector on a running CRTC: its card's node, its name as the kernel gives it (DP-4), the CRTC's index and mode
+struct DrmOutput
+{
+    std::string Card;
+    std::string Connector;
+    int Pipe = 0;
+    int Width = 0, Height = 0, RefreshHz = 0;
+};
+
+// every output of every /dev/dri/card*; a card this user can't open has none
+std::vector<DrmOutput> ListOutputs()
+{
+    std::vector<DrmOutput> outputs;
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator("/dev/dri", error))
+    {
+        if (entry.path().filename().string().rfind("card", 0) != 0)
+            continue;
+        int fd = open(entry.path().c_str(), O_RDWR | O_CLOEXEC);
+        if (fd < 0)
+            continue;
+        drmModeRes* resources = drmModeGetResources(fd);
+        for (int i = 0; resources && i < resources->count_connectors; i++)
+        {
+            // the current state, without probing the connectors again
+            drmModeConnector* connector = drmModeGetConnectorCurrent(fd, resources->connectors[i]);
+            drmModeEncoder* encoder = connector && connector->connection == DRM_MODE_CONNECTED && connector->encoder_id
+                ? drmModeGetEncoder(fd, connector->encoder_id) : nullptr;
+            drmModeCrtc* crtc = encoder && encoder->crtc_id ? drmModeGetCrtc(fd, encoder->crtc_id) : nullptr;
+            for (int pipe = 0; crtc && crtc->mode_valid && pipe < resources->count_crtcs; pipe++)
+            {
+                if (resources->crtcs[pipe] != crtc->crtc_id)
+                    continue;
+                const char* type = drmModeGetConnectorTypeName(connector->connector_type);
+                outputs.push_back({entry.path().string(), std::string(type ? type : "Unknown") + "-" + std::to_string(connector->connector_type_id),
+                    pipe, crtc->mode.hdisplay, crtc->mode.vdisplay, (int)crtc->mode.vrefresh});
+            }
+            drmModeFreeCrtc(crtc);
+            drmModeFreeEncoder(encoder);
+            drmModeFreeConnector(connector);
+        }
+        drmModeFreeResources(resources);
+        close(fd);
+    }
+    return outputs;
+}
+
+// whether SDL's display name has [connector] as a word of its own: "DP-4" in "... DP-4-DP1080P60" (Wayland) or "DP-4 22\"" (X11), not
+// in "eDP-4" or "DP-41"
+bool NamesConnector(const std::string& displayName, const std::string& connector)
+{
+    for (size_t at = displayName.find(connector); at != std::string::npos; at = displayName.find(connector, at + 1))
+    {
+        size_t end = at + connector.size();
+        if ((at == 0 || !isalnum((unsigned char)displayName[at - 1])) && (end == displayName.size() || !isdigit((unsigned char)displayName[end])))
+            return true;
+    }
+    return false;
+}
+
+// The output that shows SDL's display: the outputs whose connector its name has (all of them when none has), then the only one of
+// those, else the only one of those at its mode. False when that leaves none or more than one (two monitors alike, nameless).
+bool FindOutput(const std::string& displayName, int width, int height, int refreshHz, DrmOutput& found)
+{
+    std::vector<DrmOutput> all = ListOutputs();
+    std::vector<DrmOutput> named;
+    for (const DrmOutput& output : all)
+        if (NamesConnector(displayName, output.Connector))
+            named.push_back(output);
+    const std::vector<DrmOutput>& pool = named.empty() ? all : named;
+    if (pool.size() == 1)
+    {
+        found = pool[0];
+        return true;
+    }
+    int matches = 0;
+    for (const DrmOutput& output : pool)
+    {
+        if (output.Width == width && output.Height == height && abs(output.RefreshHz - refreshHz) <= 1)
+        {
+            found = output;
+            matches++;
+        }
+    }
+    return matches == 1;
+}
 #endif
 
 }
@@ -71,13 +169,9 @@ VsyncSource::~VsyncSource()
 
 bool VsyncSource::Start(SDL_Window* window)
 {
-    if (Handle.joinable())
+    if (Handle.joinable() || SwapFed)
         return true;
-#ifndef _WIN32
-    // no DXGI on Linux
-    fprintf(stderr, "vsync: no vsync source on Linux, frames aren't paced to the display\n");
-    return false;
-#else
+#ifdef _WIN32
     SDL_SysWMinfo info;
     SDL_VERSION(&info.version);
     if (!window || !SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WINDOWS)
@@ -99,11 +193,93 @@ bool VsyncSource::Start(SDL_Window* window)
     Shared->StopRequested = false;
     Handle = std::thread(Run, Shared);
     return true;
+#else
+    // a test switch: the swaps or the timer, whatever the DRM outputs
+    const char* forced = getenv("MELONADE_TEST_VSYNC_SOURCE");
+    std::string force = forced ? forced : "";
+    if (force == "timer")
+    {
+        printf("vsync: no source (MELONADE_TEST_VSYNC_SOURCE=timer), frames use the timer\n");
+        return false;
+    }
+    if (!window)
+    {
+        fprintf(stderr, "vsync: no window, frames aren't paced to the display\n");
+        return false;
+    }
+    {
+        std::lock_guard guard(Shared->Lock);
+        // a thread Stop() left waiting still writes the tracker, which has one writer at a time
+        if (!Shared->Exited)
+        {
+            fprintf(stderr, "vsync: the last vsync thread hasn't ended, frames aren't paced to the display\n");
+            return false;
+        }
+    }
+    OnDisplayChanged(window);
+    // the thread looks for the output itself, again after an error or a display change; here only whether there's one
+    const Display& shown = Shared->Shown;
+    DrmOutput output;
+    if (force != "swap" && FindOutput(shown.Name, shown.Width, shown.Height, shown.RefreshHz, output))
+    {
+        {
+            std::lock_guard guard(Shared->Lock);
+            Shared->Exited = false;
+        }
+        Shared->StopRequested = false;
+        Handle = std::thread(Run, Shared);
+        return true;
+    }
+    // no card this user can open (a sandbox), no DRM driver for the display (NVIDIA without modeset), or no single match
+    SwapFed = true;
+    printf("vsync: no DRM output for the display \"%s\"%s; the main window's swaps are the vsyncs\n", shown.Name.c_str(),
+        force == "swap" ? " (MELONADE_TEST_VSYNC_SOURCE=swap)" : "");
+    return true;
 #endif
+}
+
+void VsyncSource::OnDisplayChanged(SDL_Window* window)
+{
+#ifndef _WIN32
+    Display display;
+    int index = SDL_GetWindowDisplayIndex(window);
+    SDL_DisplayMode mode;
+    if (index >= 0)
+    {
+        const char* name = SDL_GetDisplayName(index);
+        display.Name = name ? name : "";
+        if (SDL_GetCurrentDisplayMode(index, &mode) == 0)
+        {
+            display.Width = mode.w;
+            display.Height = mode.h;
+            display.RefreshHz = mode.refresh_rate;
+        }
+    }
+    std::lock_guard guard(Shared->Lock);
+    Shared->Shown = display;
+    Shared->ShownChanges++;
+#endif
+}
+
+void VsyncSource::OnSwap(int64_t ns)
+{
+    if (SwapFed)
+        Publish(*Shared, ns);
+}
+
+void VsyncSource::Publish(State& state, int64_t vsyncNs)
+{
+    state.Tracker.onVsync(vsyncNs);
+    {
+        std::lock_guard guard(state.Lock);
+        state.Count++;
+    }
+    state.Signal.notify_all();
 }
 
 void VsyncSource::Stop()
 {
+    SwapFed = false;
     if (!Handle.joinable())
         return;
     Shared->StopRequested = true;
@@ -130,16 +306,14 @@ uint64_t VsyncSource::Count() const
 uint64_t VsyncSource::WaitAfter(uint64_t seen, int timeoutMs) const
 {
     std::unique_lock lock(Shared->Lock);
-    Shared->Signal.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&] { return Shared->Count != seen; });
+    if (!SwapFed)
+        Shared->Signal.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&] { return Shared->Count != seen; });
     return Shared->Count;
 }
 
 void VsyncSource::Run(std::shared_ptr<State> state)
 {
-#ifndef _WIN32
-    // never started on Linux (Start)
-    return;
-#else
+#ifdef _WIN32
     // woken as close to the vertical blank as it can be, since its time is the grid every paced frame starts on
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     HWND window = (HWND)state->Window;
@@ -184,21 +358,78 @@ void VsyncSource::Run(std::shared_ptr<State> state)
             Sleep(16);
             continue;
         }
-        state->Tracker.onVsync(nowNs);
-        {
-            std::lock_guard guard(state->Lock);
-            state->Count++;
-        }
-        state->Signal.notify_all();
+        Publish(*state, nowNs);
     }
     Release(output);
     Release(factory);
+#else
+    // the kernel's time of each vblank (CLOCK_MONOTONIC, the DRM default), so a late wake doesn't move the grid; a client that isn't
+    // DRM master (the compositor is) may wait for vblanks
+    int fd = -1;
+    int pipe = 0;
+    uint64_t seenChanges = 0;
+    int sinceCheck = 0;
+    int64_t lastVsyncNs = 0;
+    while (!state->StopRequested.load())
+    {
+        if (fd >= 0 && ++sinceCheck >= MONITOR_CHECK_VSYNCS)
+        {
+            sinceCheck = 0;
+            std::lock_guard guard(state->Lock);
+            if (state->ShownChanges != seenChanges)
+            {
+                close(fd);
+                fd = -1;
+            }
+        }
+        if (fd < 0)
+        {
+            Display display;
+            {
+                std::lock_guard guard(state->Lock);
+                display = state->Shown;
+                seenChanges = state->ShownChanges;
+            }
+            DrmOutput output;
+            if (FindOutput(display.Name, display.Width, display.Height, display.RefreshHz, output))
+            {
+                fd = open(output.Card.c_str(), O_RDWR | O_CLOEXEC);
+                pipe = output.Pipe;
+                if (fd >= 0)
+                    printf("vsync: waiting on DRM vblanks of %s %s (%dx%d at %d Hz)\n", output.Card.c_str(), output.Connector.c_str(),
+                        output.Width, output.Height, output.RefreshHz);
+            }
+            // no output for the window's display (the displays changing): tried again in a moment, with no vsyncs meanwhile
+            if (fd < 0)
+            {
+                std::this_thread::sleep_for(RETRY_PAUSE);
+                continue;
+            }
+        }
+        drmVBlank vblank = {};
+        vblank.request.type = (drmVBlankSeqType)(DRM_VBLANK_RELATIVE | ((pipe << DRM_VBLANK_HIGH_CRTC_SHIFT) & DRM_VBLANK_HIGH_CRTC_MASK));
+        vblank.request.sequence = 1;
+        int result = drmWaitVBlank(fd, &vblank);
+        int64_t vsyncNs = (int64_t)vblank.reply.tval_sec * 1000000000LL + (int64_t)vblank.reply.tval_usec * 1000LL;
+        if (result != 0 || vsyncNs - lastVsyncNs < MIN_VSYNC_INTERVAL_NS)
+        {
+            // the CRTC went off or away, or the wait didn't wait: the output is found again (the card opened again) after a pause
+            close(fd);
+            fd = -1;
+            std::this_thread::sleep_for(RETRY_PAUSE);
+            continue;
+        }
+        lastVsyncNs = vsyncNs;
+        Publish(*state, vsyncNs);
+    }
+    if (fd >= 0)
+        close(fd);
+#endif
     {
         std::lock_guard guard(state->Lock);
         state->Exited = true;
     }
     state->Signal.notify_all();
-#endif
 }
 
 }
