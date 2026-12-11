@@ -1098,7 +1098,9 @@ only its size: the compositor places it, and a position saved by an X11 or Windo
 one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
 carry the app ID `melonade-desktop`, the menu entry's name, so the taskbar shows its icon and name. With sdl2-compat the windows
 are sized in pixels on a scaled monitor as on Windows (SDL scales them to the display); where the drawable is bigger than its
-window (`SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`, or SDL2 itself), the menus are scaled by the difference, so they fit the same.
+window (`SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`, or SDL2 itself), the menus are scaled by the difference, so they fit the same, and
+the window sizes are held in SDL's points but saved in pixels (`windows: 1.50 pixels a window unit` in the log), so a profile opens at
+the same size with either.
 A known limit: started detached on KWin, F9 twice in one run can leave the main window at its together size when detached again,
 as the compositor sends back the size it had before.
 

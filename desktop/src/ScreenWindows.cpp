@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -182,11 +183,12 @@ bool LoadPlace(const Settings& settings, const char* key, WindowPlace& place, st
     return true;
 }
 
-picojson::value PlaceJson(const WindowPlace& place, const char* fullscreen)
+// [pixelsPerUnit]: the size is held in window units and saved in pixels
+picojson::value PlaceJson(const WindowPlace& place, const char* fullscreen, float pixelsPerUnit)
 {
     picojson::object object;
-    object["w"] = picojson::value((double)place.W);
-    object["h"] = picojson::value((double)place.H);
+    object["w"] = picojson::value((double)std::lround(place.W * pixelsPerUnit));
+    object["h"] = picojson::value((double)std::lround(place.H * pixelsPerUnit));
     if (place.HasPosition)
     {
         object["x"] = picojson::value((double)place.X);
@@ -405,6 +407,24 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
     {
         if (!Opts.Hidden)
             SetIcon(MainWindow);
+        // The places are in pixels (stored, --window, the defaults), the window sizes in SDL's units. Those are pixels on Windows, X11
+        // and sdl2-compat's Wayland, but points where the drawable is bigger than its window (Wayland's own fractional scaling with
+        // SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0, or SDL2 itself): there the places are held in points from here on, saved in pixels.
+        int ww = 0, wh = 0, dw = 0, dh = 0;
+        SDL_GetWindowSize(MainWindow, &ww, &wh);
+        SDL_GL_GetDrawableSize(MainWindow, &dw, &dh);
+        if (ww > 0 && dw > 0 && dw != ww)
+        {
+            PixelsPerUnit = (float)dw / ww;
+            for (WindowPlace* p : {&MainTogetherPlace, &MainDetachedPlace, &SecondPlace})
+            {
+                p->W = std::max((int)std::lround(p->W / PixelsPerUnit), 16);
+                p->H = std::max((int)std::lround(p->H / PixelsPerUnit), 16);
+            }
+            printf("windows: %.2f pixels a window unit, sizes saved in pixels\n", PixelsPerUnit);
+            if (!place.Maximized)
+                PlaceWindow(MainWindow, place, clampMain);
+        }
         MarkApplied(MainWindow, place);
     }
     return MainWindow;
@@ -1183,12 +1203,12 @@ void ScreenWindows::SavePlaces()
     if (!Opts.MainOverride)
     {
         if (MainTogetherPlace.Keep)
-            Store->SetStored("desktop_window", PlaceJson(MainTogetherPlace, FullscreenName(MainFull)));
+            Store->SetStored("desktop_window", PlaceJson(MainTogetherPlace, FullscreenName(MainFull), PixelsPerUnit));
         if (MainDetachedPlace.Keep)
-            Store->SetStored("desktop_window_detached", PlaceJson(MainDetachedPlace, nullptr));
+            Store->SetStored("desktop_window_detached", PlaceJson(MainDetachedPlace, nullptr, PixelsPerUnit));
     }
     if (!Opts.SecondOverride && SecondPlace.Keep)
-        Store->SetStored("desktop_window2", PlaceJson(SecondPlace, SecondFull ? "borderless" : "off"));
+        Store->SetStored("desktop_window2", PlaceJson(SecondPlace, SecondFull ? "borderless" : "off", PixelsPerUnit));
     Store->Save();
 }
 
