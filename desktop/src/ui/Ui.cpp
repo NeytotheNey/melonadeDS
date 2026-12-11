@@ -119,7 +119,9 @@ void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pai
 }
 #else
 // Linux: fontconfig's font for Japanese, Korean and Simplified Chinese in that order (as the Windows files above), at [weight]
-// (FC_WEIGHT_REGULAR, FC_WEIGHT_MEDIUM), Noto Sans CJK first, merged and mapped as on Windows; a match without the language is skipped
+// (FC_WEIGHT_REGULAR, FC_WEIGHT_MEDIUM), Noto Sans CJK first, merged and mapped as on Windows. fontconfig's best first, and the first
+// one with the language that ImGui's stb_truetype reads: a static outline face (no bitmap font, no variable font, whose CFF2 it can't
+// read, and no named instance of one, whose FC_INDEX holds the instance above bit 16)
 void AddFallbacks(int weight, const char* label, std::vector<std::pair<void*, size_t>>& mapped)
 {
     if (!FcInit())
@@ -137,15 +139,23 @@ void AddFallbacks(int weight, const char* label, std::vector<std::pair<void*, si
         FcConfigSubstitute(nullptr, pattern, FcMatchPattern);
         FcDefaultSubstitute(pattern);
         FcResult result;
-        FcPattern* match = FcFontMatch(nullptr, pattern, &result);
+        FcFontSet* fonts = FcFontSort(nullptr, pattern, FcFalse, nullptr, &result);
         FcPatternDestroy(pattern);
-        FcChar8* file = nullptr;
-        FcLangSet* langSet = nullptr;
-        int index = 0;
-        if (match && FcPatternGetString(match, FC_FILE, 0, &file) == FcResultMatch && FcPatternGetLangSet(match, FC_LANG, 0, &langSet) == FcResultMatch
-            && FcLangSetHasLang(langSet, (const FcChar8*)lang) != FcLangDifferentLang)
+        for (int i = 0; fonts && i < fonts->nfont; i++)
         {
-            FcPatternGetInteger(match, FC_INDEX, 0, &index);
+            FcPattern* font = fonts->fonts[i];
+            FcChar8* file = nullptr;
+            FcLangSet* langSet = nullptr;
+            int index = 0;
+            FcBool outline = FcFalse, variable = FcFalse;
+            if (FcPatternGetString(font, FC_FILE, 0, &file) != FcResultMatch || FcPatternGetLangSet(font, FC_LANG, 0, &langSet) != FcResultMatch
+                || FcLangSetHasLang(langSet, (const FcChar8*)lang) == FcLangDifferentLang
+                || FcPatternGetBool(font, FC_OUTLINE, 0, &outline) != FcResultMatch || !outline
+                || FcPatternGetInteger(font, FC_INDEX, 0, &index) != FcResultMatch || (index >> 16) != 0)
+                continue;
+            FcPatternGetBool(font, FC_VARIABLE, 0, &variable);
+            if (variable)
+                continue;
             std::string path = (const char*)file;
             auto it = files.find(path);
             if (it == files.end())
@@ -166,19 +176,27 @@ void AddFallbacks(int weight, const char* label, std::vector<std::pair<void*, si
                     close(fd);
                 it = files.emplace(path, view).first;
             }
-            if (it->second.first)
-            {
-                ImFontConfig config;
-                config.FontDataOwnedByAtlas = false;
-                config.MergeMode = true;
-                config.FontNo = index;
-                snprintf(config.Name, sizeof(config.Name), "%s %s", lang, path.substr(path.rfind('/') + 1).c_str());
-                ImGui::GetIO().Fonts->AddFontFromMemoryTTF(it->second.first, (int)it->second.second, 18.0f, &config);
-                added += std::string(added.empty() ? "" : ", ") + lang + " " + path + ":" + std::to_string(index);
-            }
+            if (!it->second.first)
+                continue;
+            ImFontConfig config;
+            config.FontDataOwnedByAtlas = false;
+            config.MergeMode = true;
+            config.FontNo = index;
+            snprintf(config.Name, sizeof(config.Name), "%s %s", lang, path.substr(path.rfind('/') + 1).c_str());
+            // one stb_truetype still can't read (a variable font's default instance in CFF2 passes the checks above) is left out and the
+            // next one tried; ImGui logs it as an error instead of asserting
+            ImGuiIO& io = ImGui::GetIO();
+            bool assertOn = io.ConfigErrorRecoveryEnableAssert;
+            io.ConfigErrorRecoveryEnableAssert = false;
+            ImFont* merged = io.Fonts->AddFontFromMemoryTTF(it->second.first, (int)it->second.second, 18.0f, &config);
+            io.ConfigErrorRecoveryEnableAssert = assertOn;
+            if (!merged)
+                continue;
+            added += std::string(added.empty() ? "" : ", ") + lang + " " + path + ":" + std::to_string(index);
+            break;
         }
-        if (match)
-            FcPatternDestroy(match);
+        if (fonts)
+            FcFontSetDestroy(fonts);
     }
     printf("ui: CJK fallback fonts (%s): %s\n", label, added.empty() ? "none found" : added.c_str());
 }
