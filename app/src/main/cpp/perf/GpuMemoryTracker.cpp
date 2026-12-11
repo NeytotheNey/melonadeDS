@@ -1,6 +1,7 @@
 #include "GpuMemoryTracker.h"
 
 #include <atomic>
+#include <mutex>
 #include <unordered_map>
 #include <GLES3/gl32.h>
 #include "GpuMemorySizes.h"
@@ -61,29 +62,15 @@ struct ThreadBindings
 
 constinit thread_local ThreadBindings bindings;
 
-// Object sizes and their total, shared by every thread's context (they share objects); behind objectsLock
-constinit std::atomic_flag objectsLock;
+// Object sizes and their total, shared by every thread's context (they share objects); behind objectsMutex
 // Allocated once and never freed, like LogQueue's statics, as GL threads can still run while Runtime.exit() runs static destructors
+std::mutex& objectsMutex = *new std::mutex();
 constinit std::unordered_map<uint64_t, int64_t>* objectBytes = nullptr;
 constinit std::atomic<int64_t> trackedBytes = 0;
 constinit std::atomic<int64_t> kotlinBytes = 0;
 // The highest texture level given an image so far, so a delete knows which levels to forget
 constinit std::atomic_int maxTextureLevel = 0;
 std::atomic<GLenum> loggedUnknownFormats[MAX_LOGGED_UNKNOWN_FORMATS] = {};
-
-class ObjectsLockGuard
-{
-public:
-    ObjectsLockGuard()
-    {
-        while (objectsLock.test_and_set(std::memory_order_acquire)) {}
-    }
-
-    ~ObjectsLockGuard()
-    {
-        objectsLock.clear(std::memory_order_release);
-    }
-};
 
 int textureTargetIndex(GLenum target)
 {
@@ -146,7 +133,7 @@ GLuint boundTexture(GLenum target)
 /** Records [bytes] for an object part, replacing what it had; no allocation once the part is known. */
 void setObjectBytes(uint64_t key, int64_t bytes)
 {
-    ObjectsLockGuard guard;
+    std::lock_guard<std::mutex> lock(objectsMutex);
     if (objectBytes == nullptr)
     {
         objectBytes = new std::unordered_map<uint64_t, int64_t>();
@@ -163,7 +150,7 @@ void forgetObjects(ObjectKind kind, GLsizei n, const GLuint* names, int parts)
     if (n <= 0 || names == nullptr)
         return;
 
-    ObjectsLockGuard guard;
+    std::lock_guard<std::mutex> lock(objectsMutex);
     if (objectBytes == nullptr)
         return;
     for (GLsizei i = 0; i < n; i++)
@@ -199,6 +186,16 @@ int64_t bytesPerTexelOrGuess(GLenum internalFormat, GLenum format, GLenum type)
         }
     }
     return UNKNOWN_FORMAT_BYTES_PER_TEXEL;
+}
+
+/** GL unbinds a deleted object from the current context, so this thread's bindings of [name] go back to 0 too. */
+void unbind(GLuint* bound, int count, GLuint name)
+{
+    for (int i = 0; i < count; i++)
+    {
+        if (bound[i] == name)
+            bound[i] = 0;
+    }
 }
 
 void bindBuffer(GLenum target, GLuint buffer)
@@ -245,6 +242,11 @@ void GL_APIENTRY __wrap_glDeleteTextures(GLsizei n, const GLuint* textures)
 {
     forgetObjects(TEXTURE, n, textures, (maxTextureLevel.load(std::memory_order_relaxed) + 1) * CUBE_FACES);
     __real_glDeleteTextures(n, textures);
+    for (GLsizei i = 0; textures != nullptr && i < n; i++)
+    {
+        for (auto& unit : bindings.textures)
+            unbind(unit, TEXTURE_TARGETS, textures[i]);
+    }
 }
 
 void GL_APIENTRY __wrap_glTexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void* pixels)
@@ -314,6 +316,8 @@ void GL_APIENTRY __wrap_glDeleteBuffers(GLsizei n, const GLuint* buffers)
 {
     forgetObjects(BUFFER, n, buffers, 1);
     __real_glDeleteBuffers(n, buffers);
+    for (GLsizei i = 0; buffers != nullptr && i < n; i++)
+        unbind(bindings.buffers, BUFFER_TARGETS, buffers[i]);
 }
 
 void GL_APIENTRY __wrap_glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum usage)
@@ -335,6 +339,8 @@ void GL_APIENTRY __wrap_glDeleteRenderbuffers(GLsizei n, const GLuint* renderbuf
 {
     forgetObjects(RENDERBUFFER, n, renderbuffers, 1);
     __real_glDeleteRenderbuffers(n, renderbuffers);
+    for (GLsizei i = 0; renderbuffers != nullptr && i < n; i++)
+        unbind(&bindings.renderbuffer, 1, renderbuffers[i]);
 }
 
 void GL_APIENTRY __wrap_glRenderbufferStorage(GLenum target, GLenum internalformat, GLsizei width, GLsizei height)

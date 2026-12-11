@@ -25,4 +25,7 @@ interface EmulatorRenderer {
 
     /** Frees the renderer's GL objects when it won't draw again; call on the render thread with the GL context current. */
     fun release()
+
+    /** Takes the renderer's Kotlin GL objects out of the GPU memory count when [release] can't run, as no context could be made current. */
+    fun forgetGpuMemory() {}
 }
