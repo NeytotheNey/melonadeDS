@@ -87,15 +87,56 @@ fs::path FindDataFile(const std::string& installed, const std::string& inSource)
     return fs::path(MELONADE_THIRD_PARTY_DIR) / inSource;
 }
 
+namespace
+{
+
+// $[variable] when it's an absolute path (the XDG spec ignores a relative one), else $HOME/[fallback]; empty without either
+fs::path XdgBase(const char* variable, const char* fallback)
+{
+    const char* value = getenv(variable);
+    if (value && *value && fs::path(value).is_absolute())
+        return fs::path(value);
+    const char* home = getenv("HOME");
+    if (home && *home)
+        return fs::path(home) / fallback;
+    return {};
+}
+
+}
+
+fs::path XdgConfigHome()
+{
+    return XdgBase("XDG_CONFIG_HOME", ".config");
+}
+
 fs::path XdgCacheDir()
 {
-    const char* cache = getenv("XDG_CACHE_HOME");
+    fs::path base = XdgBase("XDG_CACHE_HOME", ".cache");
+    return base.empty() ? base : base / "melonadeDS";
+}
+
+fs::path XdgPicturesDir()
+{
     const char* home = getenv("HOME");
-    if (cache && *cache)
-        return fs::path(cache) / "melonadeDS";
-    if (home && *home)
-        return fs::path(home) / ".cache" / "melonadeDS";
-    return {};
+    if (!home || !*home)
+        return {};
+    // user-dirs.dirs (xdg-user-dirs) has lines like XDG_PICTURES_DIR="$HOME/Pictures", or an absolute path in the quotes
+    fs::path pictures = fs::path(home) / "Pictures";
+    fs::path config = XdgConfigHome();
+    std::ifstream in(config / "user-dirs.dirs");
+    std::string line;
+    const std::string key = "XDG_PICTURES_DIR=\"";
+    while (!config.empty() && std::getline(in, line))
+    {
+        if (line.compare(0, key.size(), key) != 0 || line.size() < key.size() + 1 || line.back() != '"')
+            continue;
+        std::string value = line.substr(key.size(), line.size() - key.size() - 1);
+        if (value.compare(0, 6, "$HOME/") == 0)
+            pictures = fs::path(home) / value.substr(6);
+        else if (!value.empty() && value[0] == '/')
+            pictures = fs::path(value);
+    }
+    return pictures / "melonadeDS";
 }
 #else
 fs::path PathFromUtf8(const std::string& text)
@@ -157,14 +198,10 @@ fs::path ResolveProfileDir(const std::string& profileArg, bool scripted, const f
         dir = fs::path(appData) / "melonadeDS";
 #else
         // the XDG config folder, ~/.config by default
-        const char* config = getenv("XDG_CONFIG_HOME");
-        const char* home = getenv("HOME");
-        if (config && *config)
-            dir = fs::path(config) / "melonadeDS";
-        else if (home && *home)
-            dir = fs::path(home) / ".config" / "melonadeDS";
-        else
+        fs::path config = XdgConfigHome();
+        if (config.empty())
             return {};
+        dir = config / "melonadeDS";
 #endif
     }
     fs::create_directories(dir, ec);

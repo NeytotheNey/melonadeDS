@@ -66,7 +66,7 @@ tests: `cmake --build build-desktop --target melonade-desktop-tests`.
 - It's a GUI program. Started from bash or cmd, test runs write to that console. In PowerShell, pipe the output: `& .\melonade-desktop.exe ... 2>&1 | Out-File out.txt`. [more](README-details.md#console-output)
 - FreeBIOS and a generated firmware are used unless `--bios DIR` points at the official files.
 - The save goes next to the ROM as `.sav` unless `--sav` says otherwise. [more](README-details.md#save-file-and-bios)
-- The Compute program cache and the log (`melonade.log`) go next to the exe. An installed Linux build (not portable) puts the log in the profile folder and the cache in `~/.cache/melonadeDS`. [more](README-details.md#building-on-linux)
+- The Compute program cache, the log (`melonade.log`) and F12's screenshots (`screenshots/`) go next to the exe. An installed Linux build (not portable) puts the log in the profile folder, the cache in `~/.cache/melonadeDS` and the screenshots in `~/Pictures/melonadeDS`. [more](README-details.md#building-on-linux)
 
 ### Command-line flags
 

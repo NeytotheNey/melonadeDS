@@ -1905,20 +1905,22 @@ int main(int argc, char** argv)
         fs::path Dir;
         ~ProfileCleanup() { std::error_code ec; if (!Dir.empty()) fs::remove_all(Dir, ec); }
     } profileCleanup {temporaryProfile ? profileDir : fs::path()};
-    // the log and the Compute program cache next to the exe; an installed Linux build's folder isn't its own (~/.local/bin, /usr/bin),
-    // so unless it's portable its log goes in the profile and its cache in the XDG cache folder. A build run from its build folder
-    // keeps them there: a scripted run's temporary profile goes when the run ends, and its log with it.
+    // the log, the Compute program cache and F12's screenshots next to the exe; an installed Linux build's folder isn't its own
+    // (~/.local/bin, /usr/bin), so unless it's portable its log goes in the profile, its cache in the XDG cache folder and its
+    // screenshots in the XDG pictures folder (without HOME, no cache and no screenshots). A build run from its build folder keeps
+    // them there: a scripted run's temporary profile goes when the run ends, and its log with it.
     std::string logPath = opts.LogPath.empty() ? exeDir + "melonade.log" : opts.LogPath;
     std::string cacheDir = opts.CacheDir.empty() ? exeDir + "cache" : opts.CacheDir;
+    std::string screenshotDir = exeDir + "screenshots";
 #ifndef _WIN32
     std::error_code portableEc;
     if (!Frontend::InstalledDataDir().empty() && !fs::exists(Frontend::PathFromUtf8(exeDir) / "portable.txt", portableEc))
     {
-        fs::path xdgCache = Frontend::XdgCacheDir();
         if (opts.LogPath.empty())
             logPath = Frontend::PathToUtf8(profileDir / "melonade.log");
-        if (opts.CacheDir.empty() && !xdgCache.empty())
-            cacheDir = Frontend::PathToUtf8(xdgCache);
+        if (opts.CacheDir.empty())
+            cacheDir = Frontend::PathToUtf8(Frontend::XdgCacheDir());
+        screenshotDir = Frontend::PathToUtf8(Frontend::XdgPicturesDir());
     }
 #endif
     Frontend::LogFile = fopen(logPath.c_str(), "w");
@@ -2121,8 +2123,16 @@ int main(int argc, char** argv)
     presenter.SetBackgrounds(&backgrounds);
 
     std::error_code ec;
-    fs::create_directories(cacheDir, ec);
-    OpenGL::SetShaderCachePath(cacheDir + "/compute_programs.bin");
+    if (!cacheDir.empty())
+        fs::create_directories(Frontend::PathFromUtf8(cacheDir), ec);
+    if (ec)
+    {
+        fprintf(stderr, "compute cache: can't make %s (%s)\n", cacheDir.c_str(), ec.message().c_str());
+        cacheDir.clear();
+    }
+    if (cacheDir.empty())
+        printf("compute cache: none on disk this run, the Compute programs are built at each start\n");
+    OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + "/compute_programs.bin");
 
     // What the shared code needs from this frontend (FrontendContext.h), before an instance is made
     auto messenger = std::make_shared<Frontend::DesktopEventMessenger>();
@@ -3947,10 +3957,15 @@ int main(int argc, char** argv)
         {
             if (!emu)
                 break;
-            fs::create_directories(exeDir + "screenshots", ec);
+            if (screenshotDir.empty())
+            {
+                fprintf(stderr, "screenshot: no folder for it (no HOME)\n");
+                break;
+            }
+            fs::create_directories(Frontend::PathFromUtf8(screenshotDir), ec);
             char name[64];
-            snprintf(name, sizeof(name), "screenshots/frame%06u.bmp", currentFrame.load());
-            screenshot(exeDir + name);
+            snprintf(name, sizeof(name), "/frame%06u.bmp", currentFrame.load());
+            screenshot(screenshotDir + name);
             break;
         }
         case Action::Rewind:

@@ -61,10 +61,13 @@ The binary finds the fonts and `gamecontrollerdb.txt` in `../share/melonadeDS/` 
 Linux the profile is `~/.config/melonadeDS` (or `$XDG_CONFIG_HOME/melonadeDS`).
 
 An installed build (one with that `../share/melonadeDS/`) doesn't write next to its binary, as `~/.local/bin` or `/usr/bin` isn't
-its own folder: the log (`melonade.log`) goes in the profile folder and the Compute program cache in `$XDG_CACHE_HOME/melonadeDS`
-(`~/.cache/melonadeDS`). With a `portable.txt` next to the binary both stay there, as on Windows; `--log` and `--cache-dir` still
-win. A scripted run's temporary profile goes when the run ends, and an installed build's log with it: pass `--log` to keep it. A
-build that isn't installed keeps both next to the binary in `build-desktop-linux/`, so a scripted run's log is still there after
+its own folder: the log (`melonade.log`) goes in the profile folder, the Compute program cache in `$XDG_CACHE_HOME/melonadeDS`
+(`~/.cache/melonadeDS`) and F12's screenshots in the pictures folder's `melonadeDS/` (`XDG_PICTURES_DIR` from `user-dirs.dirs`, else
+`~/Pictures`). A relative `XDG_CACHE_HOME` or `XDG_CONFIG_HOME` is ignored, as the XDG spec says. Without `HOME` there's no disk cache
+(the log says so, and the Compute programs are built at each start) and no F12 screenshots; a cache folder that can't be made is logged
+and the run goes on without one. With a `portable.txt` next to the binary all three stay there, as on Windows; `--log` and
+`--cache-dir` still win. A scripted run's temporary profile goes when the run ends, and an installed build's log with it: pass `--log` to keep it. A
+build that isn't installed keeps them next to the binary in `build-desktop-linux/`, so a scripted run's log is still there after
 the run, and each build folder keeps its own Compute cache.
 
 ### The desktop portal on Linux
