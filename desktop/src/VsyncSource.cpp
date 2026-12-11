@@ -7,7 +7,9 @@
 #else
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 #include <fcntl.h>
 #include <unistd.h>
@@ -34,6 +36,8 @@ constexpr int64_t MIN_VSYNC_INTERVAL_NS = 1000000;
 constexpr auto STOP_TIMEOUT = std::chrono::milliseconds(500);
 // the pause before the thread looks for an output again, when there's none or its wait failed
 constexpr auto RETRY_PAUSE = std::chrono::milliseconds(16);
+// Linux: failed DRM waits in a row before the swaps take over, so one failure doesn't move the grid to their phase
+constexpr int MAX_WAIT_FAILURES = 3;
 
 template <typename T> void Release(T*& object)
 {
@@ -81,16 +85,47 @@ struct DrmOutput
     int Width = 0, Height = 0, RefreshHz = 0;
 };
 
-// every output of every /dev/dri/card*; a card this user can't open has none
+// a card's primary node; opening one that has no master (the compositor switched away) made us master, which the compositor needs back
+int OpenCard(const std::string& path)
+{
+    int fd = open(path.c_str(), O_RDWR | O_CLOEXEC);
+    if (fd >= 0 && drmIsMaster(fd))
+        drmDropMaster(fd);
+    return fd;
+}
+
+// the first line of a sysfs file, or empty
+std::string ReadLine(const std::filesystem::path& path)
+{
+    std::ifstream file(path);
+    std::string line;
+    std::getline(file, line);
+    return line;
+}
+
+// whether sysfs shows [card] (card1) with a connected, enabled connector (card1-DP-4/status and /enabled), read without opening the
+// card, which would wake a sleeping GPU
+bool DrivesDisplay(const std::string& card)
+{
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator("/sys/class/drm", error))
+        if (entry.path().filename().string().rfind(card + "-", 0) == 0 && ReadLine(entry.path() / "status") == "connected"
+            && ReadLine(entry.path() / "enabled") == "enabled")
+            return true;
+    return false;
+}
+
+// every output of every /dev/dri/card* that drives a display; a card this user can't open has none
 std::vector<DrmOutput> ListOutputs()
 {
     std::vector<DrmOutput> outputs;
     std::error_code error;
     for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator("/dev/dri", error))
     {
-        if (entry.path().filename().string().rfind("card", 0) != 0)
+        std::string card = entry.path().filename().string();
+        if (card.rfind("card", 0) != 0 || !DrivesDisplay(card))
             continue;
-        int fd = open(entry.path().c_str(), O_RDWR | O_CLOEXEC);
+        int fd = OpenCard(entry.path().string());
         if (fd < 0)
             continue;
         drmModeRes* resources = drmModeGetResources(fd);
@@ -132,8 +167,9 @@ bool NamesConnector(const std::string& displayName, const std::string& connector
     return false;
 }
 
-// The output that shows SDL's display: the outputs whose connector its name has (all of them when none has), then the only one of
-// those, else the only one of those at its mode. False when that leaves none or more than one (two monitors alike, nameless).
+// The output that shows SDL's display: the only one whose connector its name has, else the only one at its mode of those whose connector
+// it has (all of them when none has: SDL2 on Xorg names a display by its monitor). False when that leaves none or more than one (two
+// cards' DP-1, two monitors alike with nameless displays, or the display on a GPU without DRM and another output at its mode).
 bool FindOutput(const std::string& displayName, int width, int height, int refreshHz, DrmOutput& found)
 {
     std::vector<DrmOutput> all = ListOutputs();
@@ -141,12 +177,12 @@ bool FindOutput(const std::string& displayName, int width, int height, int refre
     for (const DrmOutput& output : all)
         if (NamesConnector(displayName, output.Connector))
             named.push_back(output);
-    const std::vector<DrmOutput>& pool = named.empty() ? all : named;
-    if (pool.size() == 1)
+    if (named.size() == 1)
     {
-        found = pool[0];
+        found = named[0];
         return true;
     }
+    const std::vector<DrmOutput>& pool = named.empty() ? all : named;
     int matches = 0;
     for (const DrmOutput& output : pool)
     {
@@ -169,7 +205,7 @@ VsyncSource::~VsyncSource()
 
 bool VsyncSource::Start(SDL_Window* window)
 {
-    if (Handle.joinable() || SwapFed)
+    if (Handle.joinable() || SwapFallback)
         return true;
 #ifdef _WIN32
     SDL_SysWMinfo info;
@@ -217,23 +253,24 @@ bool VsyncSource::Start(SDL_Window* window)
         }
     }
     OnDisplayChanged(window);
-    // the thread looks for the output itself, again after an error or a display change; here only whether there's one
-    const Display& shown = Shared->Shown;
-    DrmOutput output;
-    if (force != "swap" && FindOutput(shown.Name, shown.Width, shown.Height, shown.RefreshHz, output))
+    // the swaps until the thread's DRM waits work, and whenever they stop working
+    SwapFallback = true;
     {
-        {
-            std::lock_guard guard(Shared->Lock);
-            Shared->Exited = false;
-        }
-        Shared->StopRequested = false;
-        Handle = std::thread(Run, Shared);
+        std::lock_guard guard(Shared->Lock);
+        Shared->ThreadFeeds = false;
+    }
+    if (force == "swap")
+    {
+        printf("vsync: the main window's swaps (MELONADE_TEST_VSYNC_SOURCE=swap)\n");
         return true;
     }
-    // no card this user can open (a sandbox), no DRM driver for the display (NVIDIA without modeset), or no single match
-    SwapFed = true;
-    printf("vsync: no DRM output for the display \"%s\"%s; the main window's swaps are the vsyncs\n", shown.Name.c_str(),
-        force == "swap" ? " (MELONADE_TEST_VSYNC_SOURCE=swap)" : "");
+    {
+        std::lock_guard guard(Shared->Lock);
+        Shared->Exited = false;
+    }
+    Shared->TestBadCrtc = force == "bad-crtc";
+    Shared->StopRequested = false;
+    Handle = std::thread(Run, Shared);
     return true;
 #endif
 }
@@ -263,15 +300,18 @@ void VsyncSource::OnDisplayChanged(SDL_Window* window)
 
 void VsyncSource::OnSwap(int64_t ns)
 {
-    if (SwapFed)
-        Publish(*Shared, ns);
+    if (SwapFallback)
+        Publish(*Shared, ns, false);
 }
 
-void VsyncSource::Publish(State& state, int64_t vsyncNs)
+void VsyncSource::Publish(State& state, int64_t vsyncNs, bool fromThread)
 {
-    state.Tracker.onVsync(vsyncNs);
     {
         std::lock_guard guard(state.Lock);
+        // the tracker has one writer at a time: the swaps only while the thread's waits don't work
+        if (!fromThread && state.ThreadFeeds)
+            return;
+        state.Tracker.onVsync(vsyncNs);
         state.Count++;
     }
     state.Signal.notify_all();
@@ -279,7 +319,7 @@ void VsyncSource::Publish(State& state, int64_t vsyncNs)
 
 void VsyncSource::Stop()
 {
-    SwapFed = false;
+    SwapFallback = false;
     if (!Handle.joinable())
         return;
     Shared->StopRequested = true;
@@ -306,7 +346,7 @@ uint64_t VsyncSource::Count() const
 uint64_t VsyncSource::WaitAfter(uint64_t seen, int timeoutMs) const
 {
     std::unique_lock lock(Shared->Lock);
-    if (!SwapFed)
+    if (!SwapFallback || Shared->ThreadFeeds)
         Shared->Signal.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&] { return Shared->Count != seen; });
     return Shared->Count;
 }
@@ -358,7 +398,7 @@ void VsyncSource::Run(std::shared_ptr<State> state)
             Sleep(16);
             continue;
         }
-        Publish(*state, nowNs);
+        Publish(*state, nowNs, true);
     }
     Release(output);
     Release(factory);
@@ -367,9 +407,24 @@ void VsyncSource::Run(std::shared_ptr<State> state)
     // DRM master (the compositor is) may wait for vblanks
     int fd = -1;
     int pipe = 0;
+    std::string outputName;  // the open output, for the log
+    std::string feeding;     // what feeds the tracker, as last logged: logged again only when it changes
+    int failures = 0;        // failed waits in a row
     uint64_t seenChanges = 0;
     int sinceCheck = 0;
     int64_t lastVsyncNs = 0;
+    // the vblanks feed the tracker, or (not [vblanks]) the swaps do
+    auto feedFrom = [&](bool vblanks, const std::string& what)
+    {
+        if (what == feeding)
+            return;
+        feeding = what;
+        {
+            std::lock_guard guard(state->Lock);
+            state->ThreadFeeds = vblanks;
+        }
+        printf("vsync: %s\n", what.c_str());
+    };
     while (!state->StopRequested.load())
     {
         if (fd >= 0 && ++sinceCheck >= MONITOR_CHECK_VSYNCS)
@@ -393,15 +448,17 @@ void VsyncSource::Run(std::shared_ptr<State> state)
             DrmOutput output;
             if (FindOutput(display.Name, display.Width, display.Height, display.RefreshHz, output))
             {
-                fd = open(output.Card.c_str(), O_RDWR | O_CLOEXEC);
-                pipe = output.Pipe;
-                if (fd >= 0)
-                    printf("vsync: waiting on DRM vblanks of %s %s (%dx%d at %d Hz)\n", output.Card.c_str(), output.Connector.c_str(),
-                        output.Width, output.Height, output.RefreshHz);
+                fd = OpenCard(output.Card);
+                // the test switch's CRTC that isn't there, whose waits fail
+                pipe = state->TestBadCrtc ? 31 : output.Pipe;
+                outputName = output.Card + " " + output.Connector + " (" + std::to_string(output.Width) + "x" + std::to_string(output.Height)
+                    + " at " + std::to_string(output.RefreshHz) + " Hz)";
             }
-            // no output for the window's display (the displays changing): tried again in a moment, with no vsyncs meanwhile
+            // no output for the window's display (no card this user can open, no DRM driver for it, no single match, the displays
+            // changing): the swaps until one is found, looked for again in a moment
             if (fd < 0)
             {
+                feedFrom(false, "the main window's swaps (no DRM output for the display \"" + display.Name + "\")");
                 std::this_thread::sleep_for(RETRY_PAUSE);
                 continue;
             }
@@ -410,17 +467,24 @@ void VsyncSource::Run(std::shared_ptr<State> state)
         vblank.request.type = (drmVBlankSeqType)(DRM_VBLANK_RELATIVE | ((pipe << DRM_VBLANK_HIGH_CRTC_SHIFT) & DRM_VBLANK_HIGH_CRTC_MASK));
         vblank.request.sequence = 1;
         int result = drmWaitVBlank(fd, &vblank);
+        int error = errno;
         int64_t vsyncNs = (int64_t)vblank.reply.tval_sec * 1000000000LL + (int64_t)vblank.reply.tval_usec * 1000LL;
         if (result != 0 || vsyncNs - lastVsyncNs < MIN_VSYNC_INTERVAL_NS)
         {
-            // the CRTC went off or away, or the wait didn't wait: the output is found again (the card opened again) after a pause
+            // the CRTC went off or away, has no vblanks (simpledrm), or the wait didn't wait: the output is found again (the card opened
+            // again) after a pause, and after a few failures in a row the swaps take over until a wait works
             close(fd);
             fd = -1;
+            if (++failures >= MAX_WAIT_FAILURES)
+                feedFrom(false, "the main window's swaps (DRM vblanks of " + outputName + " fail: "
+                    + (result != 0 ? strerror(error) : "the wait doesn't wait") + ")");
             std::this_thread::sleep_for(RETRY_PAUSE);
             continue;
         }
+        failures = 0;
+        feedFrom(true, "DRM vblanks of " + outputName);
         lastVsyncNs = vsyncNs;
-        Publish(*state, vsyncNs);
+        Publish(*state, vsyncNs, true);
     }
     if (fd >= 0)
         close(fd);

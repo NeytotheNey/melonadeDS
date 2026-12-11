@@ -833,18 +833,23 @@ QueryPerformanceCounter, as `std::chrono::steady_clock` does). Detached, the sec
 
 On Linux the thread waits for the DRM vblanks (`drmWaitVBlank`, libdrm) of the output that shows the main window, and hands on the
 kernel's time of each vblank (`CLOCK_MONOTONIC`), so a late wake doesn't move the grid. The compositor stays DRM master; any client
-that can open the card may wait for its vblanks, and the seat's user can (logind's ACL on `/dev/dri/card*`). The output is found
-across every `/dev/dri/card*`: of the connected connectors on a running CRTC, the one whose kernel name (`DP-4`) is a word of SDL's
-display name (KWin's Wayland name `... DP-4-DP1080P60`, the X11 name `DP-4 22"`), else the only one, else the only one at the display's
-mode. An SDL that names a display by its monitor model only, with two monitors at the same mode, finds none. When the main window
-goes to another monitor (`SDL_WINDOWEVENT_DISPLAY_CHANGED`) the thread finds the output again within 16 vsyncs, and after a failed wait
-(the output off or gone) it opens the card again after a pause.
+that can open the card may wait for its vblanks, and the seat's user can (logind's ACL on `/dev/dri/card*`). A card opened while it
+had no master (the compositor switched away) gives the master role straight back. Only the cards that sysfs shows driving a display
+(`/sys/class/drm/card1-DP-4/status` and `enabled`) are opened, so a sleeping GPU stays asleep. Of their connected connectors on a
+running CRTC, the output is the only one whose kernel name (`DP-4`) is a word of SDL's display name (sdl2-compat's Wayland name
+`... DP-4-DP1080P60`, its X11 name `DP-4 22"`), else the only one at the display's mode. SDL2 on Xorg names a display by its monitor
+(`DELL U2720Q 27"`), so there the mode decides, and two monitors at the same mode find none. When the main window goes to another
+monitor (`SDL_WINDOWEVENT_DISPLAY_CHANGED`) the thread finds the output again within 16 vsyncs, and after a failed wait (the output off
+or gone) it opens the card again after a pause.
 
-When no output can be used (no card this user can open, as in a sandbox; no DRM driver for the display, as NVIDIA without
-`nvidia-drm.modeset=1`; or no single match), the time each swap of the main window returns (swap interval 1) is the vsync instead, and
-the summary says so with a `vsync: no DRM output ...` line; with neither, the timer runs the game, as on Windows without a vsync thread.
-The swaps are the weaker source: under a full CPU load their times scatter by up to 8 ms, and pacing locked 71% of frames where the DRM
-vblanks held 99%. The test switch `MELONADE_TEST_VSYNC_SOURCE=swap` or `=timer` forces the swaps or the timer for a run.
+While no output can be used (no card this user can open, as in a sandbox; the display on a GPU without DRM, as NVIDIA without
+`nvidia-drm.modeset=1`, unless another card's output has its mode; no single match), or after 3 failed waits in a row (simpledrm has no
+vblanks), the time each swap of the main window returns (swap interval 1) is the vsync instead, and the DRM vblanks take over again
+once a wait works; never both. Each change of source is one line: `vsync: DRM vblanks of /dev/dri/card1 DP-4 (1280x720 at 60 Hz)`, or
+`vsync: the main window's swaps (...)` with the reason. With VSync off, the timer runs the game, as on Windows without a vsync
+thread. The swaps are the weaker source: under a full CPU load their times scatter by up to 8 ms, and pacing locked 71% of frames
+where the DRM vblanks held 99%. The test switch `MELONADE_TEST_VSYNC_SOURCE` forces a source for a run: `swap` the swaps, `timer` the
+timer, `bad-crtc` DRM waits on a CRTC that isn't there, which fail, so the swaps take over.
 
 On Wayland the compositor keeps the monitor's mode: exclusive fullscreen is the monitor's own mode with the picture scaled, so Force
 60 Hz changes nothing there. An X11 run under XWayland doesn't change it either: XWayland can't set the monitor's mode.
