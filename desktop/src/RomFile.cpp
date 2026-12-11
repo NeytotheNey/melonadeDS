@@ -392,8 +392,14 @@ public:
         size_t len = SzArEx_GetFileNameUtf16(&Db, index, nullptr);
         std::vector<UInt16> name(len + 1);
         SzArEx_GetFileNameUtf16(&Db, index, name.data());
+#ifdef _WIN32
         std::wstring wide(name.begin(), name.begin() + (len ? len - 1 : 0));
         return PathToUtf8(fs::path(wide));
+#else
+        // Linux's wchar_t is UTF-32, so a surrogate pair copied unit by unit isn't a character and fs::path throws on it (a lone
+        // surrogate becomes U+FFFD, as Windows' conversion gives)
+        return LuaText::ToUtf8(std::u16string(name.begin(), name.begin() + (len ? len - 1 : 0)));
+#endif
     }
     // the entry's block decoded into memory (the SDK decodes a block whole); false when that fails (out of memory, damaged, cancelled)
     bool Extract(uint32_t index, SevenZipBlock& out)
