@@ -39,9 +39,9 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
 through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
 built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts), `libwebp` with `libwebpdemux` (WebP
-art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux)) and `x11` (the
-headers `SDL_syswm.h` includes). The C++ compiler must be GCC 13 or
-newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
+art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux)), `x11` (the
+headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
+[The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
 the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
 `app/src/main/cpp/enet`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
@@ -828,6 +828,26 @@ filtered fill, the ratio, underruns and overflows once a second.
 blank of the monitor the main window is on (DXGI's `IDXGIOutput::WaitForVBlank`), and picks the monitor again within a few vsyncs when
 the window moves to another one. Its times are on the app's clock (`monotonicNanos()`: MinGW's `CLOCK_MONOTONIC` reads
 QueryPerformanceCounter, as `std::chrono::steady_clock` does). Detached, the second window's monitor isn't followed.
+
+### The vsync source on Linux
+
+On Linux the thread waits for the DRM vblanks (`drmWaitVBlank`, libdrm) of the output that shows the main window, and hands on the
+kernel's time of each vblank (`CLOCK_MONOTONIC`), so a late wake doesn't move the grid. The compositor stays DRM master; any client
+that can open the card may wait for its vblanks, and the seat's user can (logind's ACL on `/dev/dri/card*`). The output is found
+across every `/dev/dri/card*`: of the connected connectors on a running CRTC, the one whose kernel name (`DP-4`) is a word of SDL's
+display name (KWin's Wayland name `... DP-4-DP1080P60`, the X11 name `DP-4 22"`), else the only one, else the only one at the display's
+mode. An SDL that names a display by its monitor model only, with two monitors at the same mode, finds none. When the main window
+goes to another monitor (`SDL_WINDOWEVENT_DISPLAY_CHANGED`) the thread finds the output again within 16 vsyncs, and after a failed wait
+(the output off or gone) it opens the card again after a pause.
+
+When no output can be used (no card this user can open, as in a sandbox; no DRM driver for the display, as NVIDIA without
+`nvidia-drm.modeset=1`; or no single match), the time each swap of the main window returns (swap interval 1) is the vsync instead, and
+the summary says so with a `vsync: no DRM output ...` line; with neither, the timer runs the game, as on Windows without a vsync thread.
+The swaps are the weaker source: under a full CPU load their times scatter by up to 8 ms, and pacing locked 71% of frames where the DRM
+vblanks held 99%. The test switch `MELONADE_TEST_VSYNC_SOURCE=swap` or `=timer` forces the swaps or the timer for a run.
+
+On Wayland the compositor keeps the monitor's mode: exclusive fullscreen is the monitor's own mode with the picture scaled, so Force
+60 Hz changes nothing there. An X11 run under XWayland doesn't change it either: XWayland can't set the monitor's mode.
 
 ### The emulator thread
 

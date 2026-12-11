@@ -41,8 +41,7 @@ It checks the tools and libraries first. When one is missing, it prints the inst
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
 | `--help` | Prints the options. |
 
-On Linux two parts of the Windows app are still missing: the display's vsync source for frame pacing (frames use the timer), and the
-window frame's size (the window manager draws the frame).
+On Linux one part of the Windows app is still missing: the window frame's size (the window manager draws the frame).
 
 ### Tests
 
@@ -456,10 +455,10 @@ the display's vsync grid and carries the vsync it's due on, so frames reach the 
 
 | Part | What it does |
 |---|---|
-| The vsyncs | A thread of their own (`src/VsyncSource.cpp`) waits for each vertical blank of the main window's monitor. [more](README-details.md#the-vsyncs) |
+| The vsyncs | A thread of their own (`src/VsyncSource.cpp`) waits for each vertical blank of the main window's monitor: DXGI on Windows, DRM on Linux, where the main window's swaps take over when no DRM output can be used. [more](README-details.md#the-vsyncs) |
 | The emulator thread | At normal speed, with VSync on and a refresh near a multiple of 60 Hz, each frame starts on the grid. Otherwise the timer runs it at 60 fps. [more](README-details.md#the-emulator-thread) |
 | The UI thread | Presents once per vsync: the newest frame due on that vsync. [more](README-details.md#the-ui-thread) |
-| Force 60 Hz | Only in exclusive fullscreen: the monitor's lowest refresh rate that's a multiple of 60. Off by default. [more](README-details.md#force-60-hz) |
+| Force 60 Hz | Only in exclusive fullscreen: the monitor's lowest refresh rate that's a multiple of 60. Off by default. Not on Wayland, where the monitor keeps its mode. [more](README-details.md#force-60-hz) |
 | Frame interpolation | `frame_pacing_smooth_30fps`, `--smooth30`: the app's in-between 3D scenes for 30 fps games, OpenGL and Compute only (`--halfcam N` sets its debug mode). |
 | The pacing line | Hidden and unthrottled runs never pace. Otherwise the run's summary has a `pacing:` line. [more](README-details.md#the-pacing-line) |
 
