@@ -10,13 +10,15 @@ import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
-import androidx.annotation.VisibleForTesting
 import androidx.core.content.getSystemService
 import me.magnum.melonds.impl.diagnostics.PerfCsv.appendMillis
 import me.magnum.melonds.impl.diagnostics.PerfCsv.appendSeconds
 import me.magnum.melonds.impl.diagnostics.PerfCsv.toCsvField
+import me.magnum.melonds.impl.diagnostics.SysfsReader.Companion.findStatName
+import me.magnum.melonds.impl.diagnostics.SysfsReader.Companion.parseLong
+import me.magnum.melonds.impl.diagnostics.SysfsReader.Companion.parseLongs
+import me.magnum.melonds.impl.diagnostics.SysfsReader.Companion.parseStatFields
 import java.io.File
-import java.io.FileInputStream
 import java.util.Locale
 
 /** Samples per-thread CPU time, CPU and GPU clocks, GPU busy time and battery about once a second; unreadable sources are left out. */
@@ -28,120 +30,13 @@ internal class SystemSampler(private val context: Context) {
         const val TOP_THREADS_PER_SAMPLE = 10
         // Threads (grouped by name) listed in the summary
         const val SUMMARY_TOP_THREADS = 12
-        private const val KGSL_DIR = "/sys/class/kgsl/kgsl-3d0"
-        private const val MALI_DIR = "/sys/class/misc/mali0/device"
         private const val CPUFREQ_DIR = "/sys/devices/system/cpu/cpufreq"
-        private const val MAX_GPU_LEVELS = 32
-
-        /** utime + stime in clock ticks of a /proc stat line, or -1; fields count from the last ')' since the name may hold parentheses. */
-        @VisibleForTesting
-        fun parseStatCpuTicks(buffer: ByteArray, length: Int): Long {
-            val fields = LongArray(2)
-            return if (parseStatFields(buffer, length, fields, needsStartTime = false)) fields[0] else -1L
-        }
-
-        /** Fills [out] with utime + stime and, if [needsStartTime], the start time since boot; false if unparsable. */
-        @VisibleForTesting
-        fun parseStatFields(buffer: ByteArray, length: Int, out: LongArray, needsStartTime: Boolean = true): Boolean {
-            var close = -1
-            for (i in length - 1 downTo 0) {
-                if (buffer[i] == ')'.code.toByte()) {
-                    close = i
-                    break
-                }
-            }
-            if (close < 0) {
-                return false
-            }
-
-            // Field 3 (state) is the first one after ") "; utime and stime are fields 14 and 15, starttime is 22
-            var position = close + 1
-            var field = 2
-            var utime = -1L
-            while (position < length) {
-                while (position < length && isSeparator(buffer[position])) position++
-                if (position >= length) break
-                val start = position
-                while (position < length && !isSeparator(buffer[position])) position++
-                field++
-                if (field == 14) {
-                    utime = parseLong(buffer, start, position)
-                } else if (field == 15) {
-                    val stime = parseLong(buffer, start, position)
-                    if (utime < 0 || stime < 0) return false
-                    out[0] = utime + stime
-                    if (!needsStartTime) return true
-                } else if (field == 22) {
-                    out[1] = parseLong(buffer, start, position)
-                    return out[1] >= 0
-                }
-            }
-            return false
-        }
-
-        /** The name between the first '(' and the last ')' of a /proc stat line, as packed [start, end) offsets, or -1. */
-        @VisibleForTesting
-        fun findStatName(buffer: ByteArray, length: Int): Long {
-            var open = -1
-            for (i in 0 until length) {
-                if (buffer[i] == '('.code.toByte()) {
-                    open = i
-                    break
-                }
-            }
-            var close = -1
-            for (i in length - 1 downTo 0) {
-                if (buffer[i] == ')'.code.toByte()) {
-                    close = i
-                    break
-                }
-            }
-            if (open < 0 || close <= open) {
-                return -1L
-            }
-            return ((open + 1).toLong() shl 32) or close.toLong()
-        }
-
-        private fun isSeparator(byte: Byte): Boolean {
-            return byte == ' '.code.toByte() || byte == '\n'.code.toByte() || byte == '\t'.code.toByte()
-        }
-
-        /** The non-negative decimal number in [start, end), or -1 if it doesn't start with a digit. */
-        @VisibleForTesting
-        fun parseLong(buffer: ByteArray, start: Int, end: Int): Long {
-            var value = 0L
-            var digits = 0
-            var i = start
-            while (i < end) {
-                val digit = buffer[i] - '0'.code.toByte()
-                if (digit !in 0..9) break
-                value = value * 10 + digit
-                digits++
-                i++
-            }
-            return if (digits > 0) value else -1L
-        }
-
-        /** Splits the whitespace-separated numbers in [buffer] into [out]; returns how many were read. */
-        @VisibleForTesting
-        fun parseLongs(buffer: ByteArray, length: Int, out: LongArray): Int {
-            var count = 0
-            var position = 0
-            while (position < length && count < out.size) {
-                while (position < length && (isSeparator(buffer[position]) || buffer[position] == ','.code.toByte())) position++
-                if (position >= length) break
-                val start = position
-                while (position < length && !isSeparator(buffer[position]) && buffer[position] != ','.code.toByte()) position++
-                val value = parseLong(buffer, start, position)
-                if (value < 0) break
-                out[count++] = value
-            }
-            return count
-        }
     }
 
     private val clockTicksPerSecond = Os.sysconf(OsConstants._SC_CLK_TCK).takeIf { it > 0 } ?: 100L
-    private val readBuffer = ByteArray(4096)
+    private val reader = SysfsReader()
+    private val readBuffer = reader.buffer
+    private val gpuBusyReader = GpuBusyReader(reader)
     private val powerManager = context.getSystemService<PowerManager>()
     private val batteryManager = context.getSystemService<BatteryManager>()
     private val batteryChangedFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -151,7 +46,6 @@ internal class SystemSampler(private val context: Context) {
         private set
     private var isProcessCpuAvailable = false
     private val cpuPolicies = ArrayList<CpuPolicy>()
-    private var gpuBusySource: GpuBusySource? = null
     private var gpuBusyPath: String? = null
     private var gpuClockPath: String? = null
     // gpuClockPath's unit: Hz for kgsl and devfreq, kHz or MHz on some Mali drivers (normalized by value)
@@ -160,7 +54,7 @@ internal class SystemSampler(private val context: Context) {
     private var isThermalHeadroomAvailable = false
     private val unavailableSources = ArrayList<String>()
     val gpuSourceDescription: String?
-        get() = listOfNotNull(gpuBusySource?.description, gpuClockPath?.let { "clock $it" }, gpuClockStatsFrequenciesMhz?.let { "$KGSL_DIR/gpu_clock_stats" })
+        get() = listOfNotNull(gpuBusyReader.source?.description, gpuClockPath?.let { "clock $it" }, gpuClockStatsFrequenciesMhz?.let { "$KGSL_DIR/gpu_clock_stats" })
             .takeIf { it.isNotEmpty() }?.joinToString(", ")
 
     // Per-sample state
@@ -214,7 +108,7 @@ internal class SystemSampler(private val context: Context) {
 
     /** Finds the readable sources and takes baselines; returns the unreadable sources for a one-time log note. */
     fun start(): List<String> {
-        isProcessCpuAvailable = readProcessTicks() >= 0
+        isProcessCpuAvailable = reader.readProcessCpuTicks() >= 0
         isThreadCpuAvailable = File("/proc/self/task").list()?.isNotEmpty() == true
         if (!isProcessCpuAvailable) unavailableSources.add("/proc/self/stat")
         if (!isThreadCpuAvailable) unavailableSources.add("/proc/self/task")
@@ -235,7 +129,7 @@ internal class SystemSampler(private val context: Context) {
         val header = StringBuilder()
         if (isProcessCpuAvailable) header.append(",process_cpu_cores")
         cpuPolicies.forEach { header.append(",cpu_").append(it.name).append("_mhz") }
-        if (gpuBusySource != null) header.append(",gpu_busy_pct")
+        if (gpuBusyReader.source != null) header.append(",gpu_busy_pct")
         if (gpuClockPath != null) header.append(",gpu_clock_mhz")
         if (gpuClockStatsFrequenciesMhz != null) header.append(",gpu_clock_stats_busy_pct,gpu_busy_weighted_mhz")
         header.append(",battery_current_ma,battery_voltage_mv,battery_temp_c,battery_plugged")
@@ -270,7 +164,7 @@ internal class SystemSampler(private val context: Context) {
         val bootNs = SystemClock.elapsedRealtimeNanos()
 
         if (isProcessCpuAvailable) {
-            val ticks = readProcessTicks()
+            val ticks = reader.readProcessCpuTicks()
             row.append(',')
             if (ticks >= 0) {
                 // Measured from the last successful read, so a failed read doesn't put two intervals' time over one
@@ -305,7 +199,7 @@ internal class SystemSampler(private val context: Context) {
 
         cpuPolicies.forEach { policy ->
             row.append(',')
-            val length = readFile(policy.curFreqPath)
+            val length = reader.readFile(policy.curFreqPath)
             val khz = if (length > 0) parseLong(readBuffer, 0, length) else -1L
             if (khz > 0) {
                 row.append(khz / 1000)
@@ -315,9 +209,9 @@ internal class SystemSampler(private val context: Context) {
             }
         }
 
-        gpuBusySource?.let { source ->
+        gpuBusyReader.source?.let {
             row.append(',')
-            val busy = readGpuBusyPct(source)
+            val busy = gpuBusyReader.read()
             if (busy != null) {
                 appendDecimal(row, busy, 1)
                 gpuBusySamples++
@@ -358,7 +252,7 @@ internal class SystemSampler(private val context: Context) {
     private fun sampleGpuClockStats(nowNs: Long, row: StringBuilder) {
         gpuClockStatsFrequenciesMhz?.let { frequencies ->
             row.append(',')
-            val length = readFile("$KGSL_DIR/gpu_clock_stats")
+            val length = reader.readFile("$KGSL_DIR/gpu_clock_stats")
             val count = if (length > 0) parseLongs(readBuffer, length, currentGpuClockStats) else 0
             val previous = lastGpuClockStats
             var busyUs = 0L
@@ -402,7 +296,7 @@ internal class SystemSampler(private val context: Context) {
             // Still listed, so kept (with its baseline) even if this read fails
             thread.seenGeneration = sampleGeneration
             thread.deltaTicks = 0L
-            val length = readFile(thread.statPath)
+            val length = reader.readFile(thread.statPath)
             if (length <= 0) continue
             if (!parseStatFields(readBuffer, length, statFields)) continue
             val ticks = statFields[0]
@@ -556,7 +450,7 @@ internal class SystemSampler(private val context: Context) {
             section.entry("cpu_${policy.name}_mhz_max", policy.maxMhz.takeIf { policy.samples > 0 })
         }
         gpuSourceDescription?.let { section.entry("gpu_source", it, "Where the GPU stats come from") }
-        gpuBusySource?.let {
+        gpuBusyReader.source?.let {
             section.entry("gpu_busy_pct_avg", decimal(if (gpuBusySamples > 0) gpuBusySum / gpuBusySamples else null, 1), "Mean of the per-second GPU busy readings")
             section.entry("gpu_busy_pct_max", decimal(if (gpuBusySamples > 0) gpuBusyMax else null, 1))
         }
@@ -615,20 +509,15 @@ internal class SystemSampler(private val context: Context) {
         return ticks * 1_000_000_000L / clockTicksPerSecond
     }
 
-    private fun readProcessTicks(): Long {
-        val length = readFile("/proc/self/stat")
-        return if (length > 0) parseStatCpuTicks(readBuffer, length) else -1L
-    }
-
     private fun probeCpuPolicies() {
         val policyDirs = File(CPUFREQ_DIR).listFiles { file -> file.name.startsWith("policy") }
             ?.sortedBy { it.name.removePrefix("policy").toIntOrNull() ?: Int.MAX_VALUE }
             .orEmpty()
         policyDirs.forEach { dir ->
             val curFreqPath = "${dir.absolutePath}/scaling_cur_freq"
-            val length = readFile(curFreqPath)
+            val length = reader.readFile(curFreqPath)
             if (length > 0 && parseLong(readBuffer, 0, length) > 0) {
-                val relatedCpus = readText("${dir.absolutePath}/related_cpus")?.trim()?.replace(' ', '-') ?: "?"
+                val relatedCpus = reader.readText("${dir.absolutePath}/related_cpus")?.trim()?.replace(' ', '-') ?: "?"
                 cpuPolicies.add(CpuPolicy(dir.name, curFreqPath, relatedCpus))
             }
         }
@@ -636,13 +525,7 @@ internal class SystemSampler(private val context: Context) {
     }
 
     private fun probeGpu() {
-        // Busy: kgsl's percentage or busy/total pair, else Mali's utilization
-        gpuBusySource = when {
-            readFirstNumber("$KGSL_DIR/gpu_busy_percentage") != null -> GpuBusySource.KGSL_PERCENTAGE
-            readGpuBusyPct(GpuBusySource.KGSL_GPUBUSY) != null -> GpuBusySource.KGSL_GPUBUSY
-            readFirstNumber("$MALI_DIR/utilization") != null -> GpuBusySource.MALI_UTILIZATION
-            else -> null
-        }
+        gpuBusyReader.probe()
 
         // Clock: kgsl's gpuclk, else a GPU devfreq node, else Mali's cur_freq
         val devfreqClock = File("/sys/class/devfreq").listFiles()
@@ -653,72 +536,28 @@ internal class SystemSampler(private val context: Context) {
             .firstOrNull { readGpuClockMhz(it) != null }
 
         // Per power level busy time, with the level clocks it's weighted by
-        val frequencies = readText("$KGSL_DIR/gpu_available_frequencies")
+        val frequencies = reader.readText("$KGSL_DIR/gpu_available_frequencies")
             ?.trim()?.split(Regex("\\s+"))?.mapNotNull { it.toLongOrNull()?.takeIf { hz -> hz > 0 } }
             ?.map { hz -> hz / 1_000_000 }
-        val clockStatsLength = readFile("$KGSL_DIR/gpu_clock_stats")
+        val clockStatsLength = reader.readFile("$KGSL_DIR/gpu_clock_stats")
         val clockStatsCount = if (clockStatsLength > 0) parseLongs(readBuffer, clockStatsLength, gpuNumbers) else 0
         if (frequencies != null && frequencies.isNotEmpty() && frequencies.size == clockStatsCount) {
             gpuClockStatsFrequenciesMhz = frequencies.toLongArray()
         }
 
-        if (gpuBusySource == null && gpuClockPath == null && gpuClockStatsFrequenciesMhz == null) {
+        if (gpuBusyReader.source == null && gpuClockPath == null && gpuClockStatsFrequenciesMhz == null) {
             unavailableSources.add("GPU busy and clock ($KGSL_DIR, /sys/class/devfreq, $MALI_DIR)")
-        }
-    }
-
-    private fun readGpuBusyPct(source: GpuBusySource): Double? {
-        return when (source) {
-            GpuBusySource.KGSL_PERCENTAGE -> readFirstNumber("$KGSL_DIR/gpu_busy_percentage")?.toDouble()
-            GpuBusySource.KGSL_GPUBUSY -> {
-                // "busy total" over the driver's last window
-                val length = readFile("$KGSL_DIR/gpubusy")
-                if (length <= 0 || parseLongs(readBuffer, length, gpuNumbers) < 2) return null
-                val total = gpuNumbers[1]
-                if (total > 0) gpuNumbers[0] * 100.0 / total else 0.0
-            }
-            GpuBusySource.MALI_UTILIZATION -> readFirstNumber("$MALI_DIR/utilization")?.toDouble()
         }
     }
 
     /** Reads a GPU clock node, normalizing Hz, kHz or MHz values to MHz. */
     private fun readGpuClockMhz(path: String): Long? {
-        val value = readFirstNumber(path) ?: return null
+        val value = reader.readFirstNumber(path) ?: return null
         return when {
             value >= 10_000_000L -> value / 1_000_000
             value >= 10_000L -> value / 1000
             value > 0 -> value
             else -> null
-        }
-    }
-
-    private fun readFirstNumber(path: String): Long? {
-        val length = readFile(path)
-        if (length <= 0) return null
-        var start = 0
-        while (start < length && isSeparator(readBuffer[start])) start++
-        return parseLong(readBuffer, start, length).takeIf { it >= 0 }
-    }
-
-    private fun readText(path: String): String? {
-        val length = readFile(path)
-        return if (length > 0) String(readBuffer, 0, length, Charsets.US_ASCII) else null
-    }
-
-    /** Reads [path] into [readBuffer]; returns the byte count, or -1 if missing or denied by SELinux. */
-    private fun readFile(path: String): Int {
-        return try {
-            FileInputStream(path).use { stream ->
-                var total = 0
-                while (total < readBuffer.size) {
-                    val read = stream.read(readBuffer, total, readBuffer.size - total)
-                    if (read <= 0) break
-                    total += read
-                }
-                total
-            }
-        } catch (e: Exception) {
-            -1
         }
     }
 
@@ -735,12 +574,6 @@ internal class SystemSampler(private val context: Context) {
             repeat(decimals - fraction.length) { builder.append('0') }
             builder.append(fraction)
         }
-    }
-
-    private enum class GpuBusySource(val description: String) {
-        KGSL_PERCENTAGE("busy $KGSL_DIR/gpu_busy_percentage"),
-        KGSL_GPUBUSY("busy $KGSL_DIR/gpubusy"),
-        MALI_UTILIZATION("busy $MALI_DIR/utilization"),
     }
 
     private class CpuPolicy(val name: String, val curFreqPath: String, val relatedCpus: String) {

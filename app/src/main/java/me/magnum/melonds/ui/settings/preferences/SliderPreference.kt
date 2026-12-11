@@ -5,6 +5,7 @@ import android.util.AttributeSet
 import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
+import androidx.core.content.withStyledAttributes
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SeekBarPreference
 import com.google.android.material.slider.Slider
@@ -14,9 +15,14 @@ import me.magnum.melonds.R
 class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreference(context, attrs) {
 
     private var isTrackingTouch = false
+    // Only an app:seekBarIncrement set in the XML steps the slider; SeekBarPreference fills in its own increment otherwise
+    private var sliderStep = 1
 
     init {
         layoutResource = R.layout.preference_slider
+        context.withStyledAttributes(attrs, intArrayOf(androidx.preference.R.attr.seekBarIncrement)) {
+            sliderStep = getInt(0, 1)
+        }
     }
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
@@ -35,9 +41,13 @@ class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreferen
         slider.clearOnSliderTouchListeners()
 
         val sliderMax = if (max > min) max else min + 1
+        // The Slider needs the range to be a whole number of steps
+        val step = sliderStep.takeIf { it > 1 && (sliderMax - min) % it == 0 } ?: 1
+        slider.stepSize = step.toFloat()
         slider.valueFrom = min.toFloat()
         slider.valueTo = sliderMax.toFloat()
-        slider.value = value.coerceIn(min, sliderMax).toFloat()
+        val shownValue = value.coerceIn(min, sliderMax)
+        slider.value = (min + (shownValue - min + step / 2) / step * step).toFloat()
         slider.isEnabled = isEnabled
 
         if (summary.isNullOrEmpty()) {

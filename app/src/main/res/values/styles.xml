@@ -102,6 +102,7 @@
         <item name="dialogPreferenceStyle">@style/PreferenceCard.Dialog</item>
         <item name="editTextPreferenceStyle">@style/PreferenceCard.EditText</item>
         <item name="switchPreferenceStyle">@style/Preference.SwitchPreference.MaterialSwitch</item>
+        <item name="checkBoxPreferenceStyle">@style/PreferenceCard.CheckBox</item>
     </style>
 
     <!-- Settings rows as grouped cards; the row layouts set the background and PreferenceCardDecoration rounds the corners -->
@@ -122,6 +123,11 @@
     </style>
 
     <style name="PreferenceCard.EditText" parent="@style/Preference.DialogPreference.EditTextPreference.Material">
+        <item name="android:layout">@layout/preference_card</item>
+        <item name="iconSpaceReserved">false</item>
+    </style>
+
+    <style name="PreferenceCard.CheckBox" parent="@style/Preference.CheckBoxPreference.Material">
         <item name="android:layout">@layout/preference_card</item>
         <item name="iconSpaceReserved">false</item>
     </style>

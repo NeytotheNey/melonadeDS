@@ -108,6 +108,8 @@ add_library(
         ${ANDROID-CPP}/debug/DebugLog.cpp
         ${ANDROID-CPP}/debug/DebugProperties.cpp
         ${ANDROID-CPP}/debug/LogQueue.cpp
+        ${ANDROID-CPP}/perf/GpuMemorySizes.cpp
+        ${ANDROID-CPP}/perf/GpuMemoryTracker.cpp
         ${ANDROID-CPP}/perf/PgoDump.cpp
         ${ANDROID-CPP}/performancehint/JniPerformanceHintManager.cpp
         ${ANDROID-CPP}/performancehint/NdkPerformanceHintManager.cpp
@@ -127,3 +129,12 @@ target_link_libraries(melonDS-android-frontend android melonade-shared core net-
 
 # -Bsymbolic binds the library's own calls at link time so the core's hot paths skip the PLT; JNI exports are unaffected
 target_link_options(melonDS-android-frontend PRIVATE -Wl,-Bsymbolic)
+
+# The performance overlay's GPU memory: these GL calls from the app's and the core's code go through perf/GpuMemoryTracker.cpp's __wrap_ functions
+set(GPU_MEMORY_WRAPPED_GL_FUNCTIONS
+        glActiveTexture glBindTexture glDeleteTextures glTexImage2D glTexStorage2D glTexStorage3D
+        glBindBuffer glBindBufferBase glBindBufferRange glBindVertexArray glDeleteBuffers glBufferData
+        glBindRenderbuffer glDeleteRenderbuffers glRenderbufferStorage)
+foreach(function ${GPU_MEMORY_WRAPPED_GL_FUNCTIONS})
+    target_link_options(melonDS-android-frontend PRIVATE "-Wl,--wrap=${function}")
+endforeach()

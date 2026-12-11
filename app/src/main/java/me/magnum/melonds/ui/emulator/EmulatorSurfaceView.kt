@@ -149,6 +149,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
                 glContext.useWithoutSurface()
             } catch (e: GlContext.GlContextException) {
                 Log.w(TAG, "Failed to make the GL context current to release the renderer", e)
+                renderer?.forgetGpuMemory()
                 return
             }
             renderer?.release()

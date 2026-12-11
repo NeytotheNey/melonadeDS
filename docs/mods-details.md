@@ -176,7 +176,7 @@ Images: `melon.image.load("img/hud.png")` → image, or nil plus an error (a sub
 - Colors are `0xAARRGGBB` masked to 32 bits (-1 = opaque white). `0xFF0000` has alpha 0 and draws nothing.
 - Auto-clear: a frame shows only what `on_frame` and `on_frame_end` drew for it. Draws anywhere else do nothing. There's no `clear()`.
 - Costs: 32 work steps per command plus 1 per clipped pixel at 2× (2 for images), plus 1 per byte of text; circles also 2 per visible row. Caps per script per frame: 4096 commands and 64 KB of text, across both callbacks. Fully off-screen draws aren't recorded or counted.
-- The app's FPS counter sits over the top-left of the top screen.
+- The app's performance overlay (Settings › Performance › Performance overlay), when shown, sits over a corner of one screen, by default the top-left of the top screen.
 - With the WideMelon camera on, the top screen's drawings follow the window: they stay on the frame's middle 256 columns and 192 rows wherever the window puts them, at the window's scale, cut to the picture when panned off its edge (sideways, or up and down into the margin).
 
 ### Folder content caps

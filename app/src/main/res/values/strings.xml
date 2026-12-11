@@ -179,7 +179,6 @@
     <string name="select_dsiware_title">Select DSiWare title</string>
     <string name="no_dsiware_roms_found">No DSiWare ROMs found</string>
 
-    <string name="info_fps">FPS: %1$d</string>
     <string name="info_loading">LOADING…</string>
     <string name="info_building_shaders">Building shaders (first launch only) %1$d/%2$d</string>
     <string name="save_state_slot">%1$s.</string>
@@ -247,7 +246,7 @@
     <string name="settings_group_extras">Extras</string>
     <string name="settings_group_system">System</string>
     <string name="settings_display">Display</string>
-    <string name="settings_display_summary">Renderer, resolution, filter, FPS counter</string>
+    <string name="settings_display_summary">Renderer, resolution, filter</string>
     <string name="settings_controls">Controls</string>
     <string name="settings_controls_summary">Key mapping, on-screen layouts, vibration</string>
     <string name="settings_audio_summary">Volume, quality, microphone</string>
@@ -328,6 +327,29 @@
     <string name="sustained_performance_mode_summary">Lower peak speed, but less throttling</string>
     <string name="performance_logging">Performance logging</string>
     <string name="performance_logging_summary">Saves frame timing and memory logs for each session</string>
+    <string name="performance_overlay">Performance overlay</string>
+    <string name="performance_overlay_summary">Shows FPS, CPU, GPU and more over the game</string>
+    <string name="perf_overlay_show">Show overlay</string>
+    <string name="perf_overlay_screen">Screen</string>
+    <string name="perf_overlay_screen_summary">%1$s. When a layout shows only one screen, or puts the screens on different displays, the overlay follows the screen you can see</string>
+    <string name="perf_overlay_position">Position</string>
+    <string name="perf_overlay_text_size">Text size</string>
+    <string name="perf_overlay_opacity">Background opacity</string>
+    <string name="perf_overlay_opacity_value">%1$d%%</string>
+    <string name="settings_section_perf_overlay_monitors">Monitors</string>
+    <string name="perf_overlay_fps">FPS</string>
+    <string name="perf_overlay_one_percent_low" formatted="false">1% low</string>
+    <string name="perf_overlay_one_percent_low_summary" formatted="false">Average of the slowest 1% of frames over the last 10 seconds</string>
+    <string name="perf_overlay_cpu">CPU</string>
+    <string name="perf_overlay_cpu_summary">melonadeDS\'s CPU use</string>
+    <string name="perf_overlay_gpu">GPU</string>
+    <string name="perf_overlay_ram">RAM</string>
+    <string name="perf_overlay_gpu_memory">GPU memory</string>
+    <string name="perf_overlay_gpu_memory_summary">Textures and buffers melonadeDS allocates on the GPU. The driver\'s own memory isn\'t included</string>
+    <string name="perf_overlay_temperature">Temperature</string>
+    <string name="perf_overlay_temperature_cpu">From the CPU temperature sensor</string>
+    <string name="perf_overlay_temperature_battery">From the battery temperature sensor, as this device\'s CPU sensors can\'t be read</string>
+    <string name="perf_overlay_not_available">Not available on this device</string>
     <string name="debug_log">Record debug log</string>
     <string name="debug_log_summary">Saves the app log and crash reports for bug hunting</string>
     <string name="debug_switches">Debug switches</string>
@@ -368,7 +390,6 @@
     <string name="settings_restore_success">Settings restored.\n\nThe following were unchanged:\n&#8226; RetroAchievements session\n&#8226; ROM/save directories\n&#8226; DS BIOS directory\n&#8226; DSi BIOS directory</string>
     <string name="settings_restore_error">Failed to restore settings</string>
     <string name="threaded_rendering">Threaded 3D rendering</string>
-    <string name="fps_counter_position">FPS counter position</string>
     <string name="show_status_bar">Show status bar</string>
     <string name="show_status_bar_summary">Shows the clock and battery while playing</string>
     <string name="threaded_rendering_summary">Faster, but can cause glitches</string>
@@ -815,14 +836,22 @@
         <item>@string/console_dsi</item>
     </string-array>
 
-    <string-array name="fps_counter_position_options">
-        <item>Hidden</item>
+    <string-array name="perf_overlay_screen_options">
+        <item>Top screen</item>
+        <item>Bottom screen</item>
+    </string-array>
+
+    <string-array name="perf_overlay_position_options">
         <item>Top left</item>
-        <item>Top center</item>
         <item>Top right</item>
         <item>Bottom left</item>
-        <item>Bottom center</item>
         <item>Bottom right</item>
+    </string-array>
+
+    <string-array name="perf_overlay_text_size_options">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
     </string-array>
 
     <string-array name="video_renderer_options">

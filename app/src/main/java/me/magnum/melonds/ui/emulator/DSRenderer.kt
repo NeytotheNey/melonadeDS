@@ -8,6 +8,7 @@ import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.GLES30
 import android.opengl.GLUtils
+import me.magnum.melonds.common.opengl.KotlinGpuMemory
 import me.magnum.melonds.common.opengl.Shader
 import me.magnum.melonds.common.opengl.ShaderFactory
 import me.magnum.melonds.common.opengl.ShaderProgramSource
@@ -77,6 +78,9 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var isBackgroundLoaded = false
 
     private var backgroundTexture = 0
+    // Counted in the performance overlay's GPU memory, which only sees native allocations on its own; GL thread only
+    private var backgroundTextureBytes = 0L
+    private val backgroundGpuMemory = KotlinGpuMemory()
 
     private var screenFilter: VideoFilterPipeline? = null
     // Settings the screen filter was built with, so it's only rebuilt when they change; GL thread only
@@ -306,6 +310,8 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         if (backgroundTexture != 0) {
             GLES30.glDeleteTextures(1, intArrayOf(backgroundTexture), 0)
             backgroundTexture = 0
+            backgroundGpuMemory.add(-backgroundTextureBytes)
+            backgroundTextureBytes = 0
         }
         if (screensVbo != 0) {
             GLES30.glDeleteBuffers(3, intArrayOf(screensVbo, backgroundVbo, shadowsVbo), 0)
@@ -331,6 +337,11 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
     override fun release() {
         deleteGlObjects()
+    }
+
+    override fun forgetGpuMemory() {
+        backgroundGpuMemory.forget()
+        screenFilter?.forgetGpuMemory()
     }
 
     private fun applyRendererConfiguration() {
@@ -977,6 +988,9 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private fun uploadBackgroundBitmap(bitmap: Bitmap) {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, backgroundTexture)
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+        val textureBytes = bitmap.byteCount.toLong()
+        backgroundGpuMemory.add(textureBytes - backgroundTextureBytes)
+        backgroundTextureBytes = textureBytes
         backgroundWidth = bitmap.width
         backgroundHeight = bitmap.height
         bitmap.recycle()

@@ -39,9 +39,10 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.EmulatorConfiguration
 import me.magnum.melonds.domain.model.FirmwareConfiguration
-import me.magnum.melonds.domain.model.FpsCounterPosition
 import me.magnum.melonds.domain.model.MacAddress
 import me.magnum.melonds.domain.model.MicSource
+import me.magnum.melonds.domain.model.PerformanceMonitor
+import me.magnum.melonds.domain.model.PerformanceOverlaySettings
 import me.magnum.melonds.domain.model.RendererConfiguration
 import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -105,6 +106,7 @@ class SharedPreferencesSettingsRepository(
         setDefaultThemeIfRequired()
         setDefaultMacAddressIfRequired()
         moveColorDitheringIntoDeband()
+        moveFpsCounterIntoPerformanceOverlay()
 
         // combine() takes at most 5 typed flows, so related settings are grouped first
         val lookSettingsFlow = combine(
@@ -174,6 +176,37 @@ class SharedPreferencesSettingsRepository(
                 putBoolean(PreferenceKeys.VIDEO_DEBAND, true)
             }
             remove(PreferenceKeys.VIDEO_COLOR_DITHERING)
+        }
+    }
+
+    // A shown FPS counter becomes the overlay with only FPS ticked, in the nearest top-screen corner; the old key is removed so this runs once
+    private fun moveFpsCounterIntoPerformanceOverlay() {
+        if (!preferences.contains(PreferenceKeys.FPS_COUNTER_POSITION)) {
+            return
+        }
+
+        val position = preferences.getString(PreferenceKeys.FPS_COUNTER_POSITION, null)
+        val corner = when (position) {
+            "top_left", "top_center" -> "top_left"
+            "top_right" -> "top_right"
+            "bottom_left", "bottom_center" -> "bottom_left"
+            "bottom_right" -> "bottom_right"
+            else -> null
+        }
+        preferences.edit {
+            if (corner != null) {
+                putBoolean(PreferenceKeys.PERF_OVERLAY_ENABLED, true)
+                putString(PreferenceKeys.PERF_OVERLAY_SCREEN, "top")
+                putString(PreferenceKeys.PERF_OVERLAY_POSITION, corner)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_FPS, true)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_ONE_PERCENT_LOW, false)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_CPU, false)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_GPU, false)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_RAM, false)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_GPU_MEMORY, false)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_TEMPERATURE, false)
+            }
+            remove(PreferenceKeys.FPS_COUNTER_POSITION)
         }
     }
 
@@ -497,9 +530,28 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override fun getFpsCounterPosition(): FpsCounterPosition {
-        val fpsCounterPreference = preferences.getString("fps_counter_position", "hidden")!!
-        return FpsCounterPosition.valueOf(fpsCounterPreference.uppercase())
+    override fun getPerformanceOverlaySettings(): PerformanceOverlaySettings {
+        val monitors = buildSet {
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_FPS, true)) add(PerformanceMonitor.FPS)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_ONE_PERCENT_LOW, true)) add(PerformanceMonitor.ONE_PERCENT_LOW)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_CPU, true)) add(PerformanceMonitor.CPU)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_GPU, true)) add(PerformanceMonitor.GPU)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_RAM, true)) add(PerformanceMonitor.RAM)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_GPU_MEMORY, false)) add(PerformanceMonitor.GPU_MEMORY)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_TEMPERATURE, true)) add(PerformanceMonitor.TEMPERATURE)
+        }
+        return PerformanceOverlaySettings(
+            isEnabled = preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_ENABLED, false),
+            // A value from a restored backup or a newer build that isn't one of the list's falls back to the default
+            screen = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Screen>(preferences.getString(PreferenceKeys.PERF_OVERLAY_SCREEN, "top"))
+                ?: PerformanceOverlaySettings.Screen.TOP,
+            corner = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Corner>(preferences.getString(PreferenceKeys.PERF_OVERLAY_POSITION, "top_left"))
+                ?: PerformanceOverlaySettings.Corner.TOP_LEFT,
+            textSize = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.TextSize>(preferences.getString(PreferenceKeys.PERF_OVERLAY_TEXT_SIZE, "medium"))
+                ?: PerformanceOverlaySettings.TextSize.MEDIUM,
+            opacityPercent = preferences.getInt(PreferenceKeys.PERF_OVERLAY_OPACITY, 60).coerceIn(0, 100),
+            monitors = monitors,
+        )
     }
 
     override fun showStatusBar(): Boolean {

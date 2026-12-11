@@ -1,10 +1,12 @@
 package me.magnum.melonds.ui.emulator.render
 
+import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.view.Display
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -26,6 +28,7 @@ import me.magnum.melonds.ui.emulator.EmulatorSurfaceView
 import me.magnum.melonds.ui.emulator.RuntimeLayoutView
 import me.magnum.melonds.ui.emulator.model.RuntimeInputLayoutConfiguration
 import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
+import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayView
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 
 class ExternalPresentation(
@@ -35,6 +38,8 @@ class ExternalPresentation(
 ) : Presentation(context, display) {
 
     val layoutView = RuntimeLayoutView(context)
+    // Shown by PerformanceOverlayController when the overlay's screen is on this display
+    val performanceOverlayView = PerformanceOverlayView(context)
     private val container = FrameLayout(context)
     private val pauseOverlay = View(context)
     private val emulatorRenderer: DSRenderer
@@ -63,6 +68,10 @@ class ExternalPresentation(
 
         container.addView(surfaceView)
         container.addView(layoutView)
+        // Left, not start: PerformanceOverlayController moves it by translation from the left edge, like the layout view's LTR coordinates
+        @SuppressLint("RtlHardcoded")
+        val overlayGravity = Gravity.TOP or Gravity.LEFT
+        container.addView(performanceOverlayView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, overlayGravity))
         container.addView(pauseOverlay)
 
         pauseOverlay.apply {

@@ -23,6 +23,7 @@
 #include "performancehint/ThreadSafePerformanceHintSession.h"
 #include "performancehint/PerformanceHintManagerFactory.h"
 #include "perf/FrameSampleRing.h"
+#include "perf/GpuMemoryTracker.h"
 #include "debug/AudioDiagnostics.h"
 #include "debug/DebugLog.h"
 #include "renderer/FramePacing.h"
@@ -90,6 +91,10 @@ static const jint PERF_STATE_FLAG_DS_SLEEP = 2;
 static const jint PERF_STATE_FLAG_FAST_FORWARD = 4;
 static FrameSampleRing<16384, PERF_FRAME_SAMPLE_FIELDS> perfFrameSamples;
 static std::atomic_bool isPerfCaptureEnabled = false;
+// Frame intervals (ns) for the performance overlay's 1% low; pushed by the emulator thread, drained by the overlay's sampler thread
+static FrameSampleRing<2048, 1> overlayFrameIntervals;
+// The sampler that turned the overlay's capture on, or 0 while it's off; an older sampler's late stop then can't turn off a newer one's
+static std::atomic<int64_t> overlayFrameCaptureOwner = 0;
 
 // Vsync timestamps come from the UI thread; the emulator and render threads use them to pace and pick frames.
 static DisplayVsyncTracker displayVsyncTracker;
@@ -461,6 +466,44 @@ JNIEXPORT jlong JNICALL
 Java_me_magnum_melonds_MelonEmulator_getDroppedPerformanceFrameSampleCount(JNIEnv* env, jobject thiz)
 {
     return (jlong) perfFrameSamples.getDroppedSampleCount();
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setOverlayFrameCaptureEnabled(JNIEnv* env, jobject thiz, jboolean enabled, jlong owner)
+{
+    if (enabled)
+    {
+        // Intervals left over from before are stale, and this is the thread that drains them
+        overlayFrameIntervals.discardAll();
+        overlayFrameCaptureOwner = owner;
+        return;
+    }
+    int64_t expectedOwner = owner;
+    overlayFrameCaptureOwner.compare_exchange_strong(expectedOwner, 0);
+}
+
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_MelonEmulator_drainOverlayFrameIntervals(JNIEnv* env, jobject thiz, jlongArray buffer)
+{
+    std::size_t count = overlayFrameIntervals.drain((std::size_t) env->GetArrayLength(buffer), [&](const int64_t* source, std::size_t offset, std::size_t sampleCount) {
+        env->SetLongArrayRegion(buffer, (jsize) offset, (jsize) sampleCount, (const jlong*) source);
+    });
+    // A full buffer may have left some behind; they're dropped, so the next drain starts from the newest frames
+    if (count == (std::size_t) env->GetArrayLength(buffer))
+        overlayFrameIntervals.discardAll();
+    return (jint) count;
+}
+
+JNIEXPORT jlong JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGpuMemoryBytes(JNIEnv* env, jobject thiz)
+{
+    return (jlong) GpuMemoryTracker::getTotalBytes();
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_addKotlinGpuMemoryBytes(JNIEnv* env, jobject thiz, jlong deltaBytes)
+{
+    GpuMemoryTracker::addKotlinBytes(deltaBytes);
 }
 
 JNIEXPORT jint JNICALL
@@ -1215,6 +1258,12 @@ void* emulate(void*)
 
         if (isPerfCaptureEnabled.load(std::memory_order_relaxed)) [[unlikely]]
             pushPerfSample(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFirstFrameAfterPause, isFrameLocked, frameDivisor, audioSample);
+        // The frames the FPS value counts, except the first after a pause, whose interval is timed from the resume
+        if (overlayFrameCaptureOwner.load(std::memory_order_relaxed) != 0 && !isFirstFrameAfterPause) [[unlikely]]
+        {
+            const int64_t interval[1] = { (int64_t) ((lastTick - frameBeginTick) * 1000000.0) };
+            overlayFrameIntervals.push(interval);
+        }
         isFirstFrameAfterPause = false;
 
         if (DebugLog::isEnabled()) [[unlikely]]
