@@ -778,7 +778,8 @@ class EmulatorActivity : AppCompatActivity() {
                         is EmulatorUiEvent.ShowPauseMenu -> showPauseMenu(it.pauseMenu)
                         is EmulatorUiEvent.ShowRewindWindow -> showRewindWindow(it.rewindWindow, it.windowPosition)
                         is EmulatorUiEvent.ShowRomSaveStates -> {
-                            showSaveStateSlotsDialog(it.saveStates) { slot ->
+                            val title = if (it.reason == EmulatorUiEvent.ShowRomSaveStates.Reason.SAVING) R.string.save_state else R.string.load_state
+                            showSaveStateSlotsDialog(it.saveStates, title) { slot ->
                                 if (it.reason == EmulatorUiEvent.ShowRomSaveStates.Reason.SAVING) {
                                     viewModel.saveStateToSlot(slot)
                                 } else {
@@ -1244,7 +1245,7 @@ class EmulatorActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun showSaveStateSlotsDialog(slots: List<SaveStateSlot>, onSlotPicked: (SaveStateSlot) -> Unit) {
+    private fun showSaveStateSlotsDialog(slots: List<SaveStateSlot>, @StringRes title: Int, onSlotPicked: (SaveStateSlot) -> Unit) {
         val dateFormatter = SimpleDateFormat("EEE, dd MMM yyyy", ConfigurationCompat.getLocales(resources.configuration)[0])
         val timeFormatter = SimpleDateFormat("kk:mm:ss", ConfigurationCompat.getLocales(resources.configuration)[0])
         var dialog: AlertDialog? = null
@@ -1277,7 +1278,7 @@ class EmulatorActivity : AppCompatActivity() {
         activeOverlays.addActiveOverlay(EmulatorOverlay.SAVE_STATES_DIALOG)
 
         dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.save_slot))
+            .setTitle(title)
             .setView(recyclerView)
             .setNegativeButton(R.string.cancel) { _dialog, _ ->
                 _dialog.cancel()
