@@ -17,8 +17,10 @@
 # PGO profiles (tools/pgo/README.md) stay local; PGO is opt-in with -PnativePgo=use
 /app/pgo/*
 
-# Maintainer's private notes: a clone of a private repo (plans, handoff, history, perf notes, research)
+# Maintainer's private notes: a clone of https://forgejo.numserv.net/ney/melonadeDS-docs.git (plans, handoff, history, perf notes, research)
 /notes/
+# Agent files kept in the private notes repo, linked in from notes/agents/
+/.claude/agents/phone-tester.md
 # Old note places, so a note made there by habit doesn't go public
 HANDOFF.md
 HANDOFF-gpu-2d.md
