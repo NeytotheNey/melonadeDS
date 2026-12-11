@@ -66,8 +66,10 @@ declare -A PACKAGES=(
     [glesv2]="libglvnd libgles-dev libglvnd-devel Mesa-libGLESv2-devel"
     [libsystemd]="systemd-libs libsystemd-dev systemd-devel systemd-devel"
     [x11]="libx11 libx11-dev libX11-devel libX11-devel"
-    [x86_64-w64-mingw32-gcc]="mingw-w64-gcc gcc-mingw-w64-x86-64-posix mingw64-gcc mingw64-cross-gcc"
-    [x86_64-w64-mingw32-g++]="mingw-w64-gcc g++-mingw-w64-x86-64-posix mingw64-gcc-c++ mingw64-cross-gcc-c++"
+    [x86_64-w64-mingw32-gcc]="mingw-w64-gcc - mingw64-gcc mingw64-cross-gcc"
+    [x86_64-w64-mingw32-g++]="mingw-w64-gcc - mingw64-gcc-c++ mingw64-cross-gcc-c++"
+    [x86_64-w64-mingw32-gcc-posix]="- gcc-mingw-w64-x86-64-posix - -"
+    [x86_64-w64-mingw32-g++-posix]="- g++-mingw-w64-x86-64-posix - -"
     [x86_64-w64-mingw32-windres]="mingw-w64-binutils binutils-mingw-w64-x86-64 mingw64-binutils mingw64-cross-binutils"
     [curl]="curl curl curl curl"
 )
@@ -116,8 +118,16 @@ init_submodules() {
 }
 
 if [ "$WINDOWS" = 1 ]; then
+    # Debian and Ubuntu can have two of each compiler, and their plain names may point at the win32 thread model's, which has no
+    # std::condition_variable; so there the -posix ones are asked for by name (on Arch, Fedora and openSUSE the plain names are posix)
+    MINGW_CC=x86_64-w64-mingw32-gcc
+    MINGW_CXX=x86_64-w64-mingw32-g++
+    if [ "$FAMILY" = debian ]; then
+        MINGW_CC+=-posix
+        MINGW_CXX+=-posix
+    fi
     need=()
-    for tool in cmake ninja x86_64-w64-mingw32-gcc x86_64-w64-mingw32-g++ x86_64-w64-mingw32-windres; do
+    for tool in cmake ninja "$MINGW_CC" "$MINGW_CXX" x86_64-w64-mingw32-windres; do
         command -v "$tool" >/dev/null || need+=("$tool")
     done
     # SDL2's official MinGW release, downloaded once and checked
@@ -143,15 +153,6 @@ if [ "$WINDOWS" = 1 ]; then
         tar -xzf "$archive" -C "$DEPS/sdl2-mingw"
     fi
 
-    # Debian and Ubuntu can have two of each compiler, and their default may be the win32 thread model's, which has no
-    # std::condition_variable; the -posix ones have it (on Arch and Fedora the plain names are posix ones)
-    MINGW_CC=x86_64-w64-mingw32-gcc
-    MINGW_CXX=x86_64-w64-mingw32-g++
-    if command -v "$MINGW_CXX-posix" >/dev/null; then
-        MINGW_CC+=-posix
-        MINGW_CXX+=-posix
-    fi
-
     init_submodules
     BUILD=build-desktop-windows
     cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
@@ -169,6 +170,13 @@ for tool in cmake ninja pkg-config; do
 done
 CC_BIN="${CC:-cc}"
 CXX_BIN="${CXX:-c++}"
+# a compiler named by CC or CXX has no package here: say its name and stop
+for var in CC CXX; do
+    if [ -n "${!var:-}" ] && ! command -v "${!var}" >/dev/null; then
+        echo "$var is ${!var}, which isn't installed or isn't on PATH" >&2
+        exit 1
+    fi
+done
 command -v "$CC_BIN" >/dev/null || need+=(cc)
 command -v "$CXX_BIN" >/dev/null || need+=(c++)
 # libsystemd: sd-bus for the desktop portal; x11: the headers SDL_syswm.h includes (the file dialog's parent window)
