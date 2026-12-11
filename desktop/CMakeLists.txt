@@ -299,6 +299,7 @@ else()
     install(FILES src/app.png DESTINATION share/icons/hicolor/256x256/apps RENAME melonade-desktop.png COMPONENT melonade)
     # the menu entry with Exec= the installed binary's full path, which only the install knows (its --prefix)
     install(CODE "set(MELONADE_DESKTOP_ENTRY \"${CMAKE_CURRENT_SOURCE_DIR}/src/melonade-desktop.desktop\")
+        set(MELONADE_DESKTOP_ENTRY_TEMP \"${CMAKE_CURRENT_BINARY_DIR}/desktop-entry\")
         include(\"${CMAKE_CURRENT_SOURCE_DIR}/InstallDesktopEntry.cmake\")" COMPONENT melonade)
 endif()
 
