@@ -36,7 +36,11 @@ while [ $# -gt 0 ]; do
             INSTALL="$HOME/.local"
             # the next argument is the prefix unless it's an option
             if [ $# -gt 1 ] && [[ "$2" != -* ]]; then
-                INSTALL="$2"
+                # a relative prefix is from the folder the script was started in (it changes folder below)
+                case "$2" in
+                    /*) INSTALL="$2" ;;
+                    *) INSTALL="$PWD/$2" ;;
+                esac
                 shift
             fi ;;
         --help|-h) usage; exit 0 ;;
