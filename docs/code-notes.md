@@ -63,7 +63,7 @@ Facts about the code that you can't easily see from reading it.
   - Latched at the polygon RAM swap with the view width (`GPU3D::PreciseDepthOn`) and kept per polygon (`Polygon::PreciseDepth`), not in savestates.
   - Nobody knows if the DS keeps more precision, which is why it's an opt-in enhancement.
   - Compute's DS-style Z interpolation (`InterpolateZZBuffer`, like soft's `Interpolator::InterpolateZ`) drops low bits too, so with the setting on its Z-buffer InterpSpans and Rasterise programs get an exact `InterpolateZPrecise`, inserted only then (sources with it off are unchanged); a toggle recompiles like ComputeOpt.
-  - Soft still truncates. See `docs/plan-precise-depth.md`.
+  - Soft still truncates. See `notes/plans/plan-precise-depth.md`.
 - SporkGL (Video > Renderer, "SporkGL (Experimental)") is a mode of `ComputeRenderer`, not a renderer of its own (`GPU3D_Compute_Spork.cpp`).
   - Kotlin's `VideoRenderer.SPORKGL` (3) becomes `Renderer::Compute` with `ComputeRenderSettings.sporkGL` in `MelonDSAndroidConfiguration.cpp`, so every `Renderer::Compute` path covers it.
   - `MelonInstance::updateRenderer` sets `GPU::SporkGL` from that (or from the `sporkgl` switch) before any new renderer is made; `ComputeRenderer::UpdateSporkMode` reads it at every render, before the render's resize and compile, and in `SetRenderSettings` before new targets, so a scale change in the same apply builds only the new mode's targets and programs.

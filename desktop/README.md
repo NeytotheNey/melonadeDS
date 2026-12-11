@@ -323,7 +323,7 @@ point `--sav` at a copy and `--state-dir` at a test folder, so slot saves never 
 
 ### Game library
 
-The home screen (`src/ui/LibraryScreen.cpp`, the app's launcher from `docs/plan-launcher.md`).
+The home screen (`src/ui/LibraryScreen.cpp`, the app's launcher from `notes/plans/plan-launcher.md`).
 
 | Part | What it does |
 |---|---|

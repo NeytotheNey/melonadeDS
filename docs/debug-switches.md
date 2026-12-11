@@ -78,7 +78,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | `heldworker` | 63 | Threaded 2D, OpenGL and Compute. A sum of bits that moves the drawing of held capture lines to the 2D thread. `0` is the old path and must match byte for byte (`hash2d`). [more](debug-switches-details.md#heldworker) |
 | `blitflush` | 1 | Compute. `0`: no GPU flush right after the line-192 Blit in frames that hold capture lines. |
 | `lateblit` | 1 | Threaded 2D, OpenGL and Compute. `0` keeps the frame-end 2D barrier and the Blit at line 192. |
-| `hirescap` | setting | `0` off, `1` on (overrides "Upscaled display capture"), `log` adds a `HIRESCAP` line, `check` also compares a 1x pass with native VRAM every 30 passes. See `docs/hires-capture.md`. |
+| `hirescap` | setting | `0` off, `1` on (overrides "Upscaled display capture"), `log` adds a `HIRESCAP` line, `check` also compares a 1x pass with native VRAM every 30 passes. See `notes/research/hires-capture.md`. |
 
 ## Pacing
 
@@ -87,30 +87,30 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | `glpace` | 1 | OpenGL. Holds the emulator thread (100 ms at most) while two frames are unfinished on the GPU, so a slow GPU drops fps a little instead of piling up delay. Setting it logs a `GLPACE` line. `0` is the old path. [more](debug-switches-details.md#glpace) |
 | `computepace` | 2 | Compute. `0` off. `1` waits before a render until at most one is unfinished. `2` skips the render instead and keeps the last 3D image. Setting it logs a `COMPPACE` line. [more](debug-switches-details.md#computepace) |
 | `capspin` | -1 | Compute. `-1` picks by GPU (`0` on Tegra, `6000` elsewhere). `0` sleeps in the capture readback's map. `1`-`20000` polls a fence for up to that many µs first. |
-| `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `docs/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
+| `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `notes/plans/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
 
 ## 2D
 
 | Switch | Default | What it does |
 |---|---|---|
-| `gpu2d` | setting | OpenGL and Compute, the GPU 2D shadow renderer. `0` off, `1` only lines that gain something, `all` every eligible line, `check` all plus a compare with CPU 2D every 30 frames, `log` adds a `GPU2D` line. Any value replaces "Sharper rotated 2D". See `docs/plan-gpu-2d-shadow.md`. |
+| `gpu2d` | setting | OpenGL and Compute, the GPU 2D shadow renderer. `0` off, `1` only lines that gain something, `all` every eligible line, `check` all plus a compare with CPU 2D every 30 frames, `log` adds a `GPU2D` line. Any value replaces "Sharper rotated 2D". See `notes/plans/plan-gpu-2d-shadow.md`. |
 | `gpu2dwide` | 0 | `1`: every layer draws past the screen edge. Test only. |
 | `gpu2daffine` | 0 | With `gpu2d` or the setting. `1` draws rotated or scaled BG lines with the plain composite (the affine stack is still written). `2` the same without the stack. `-1` lifts the 6x cap on the sharp composite (`Shadow2D::MaxSharpAffineScale`) and lets the setting run above 6x. |
-| `filter2d` | setting | OpenGL and Compute. `0` off, `1` on (overrides "Smooth 2D edges"), `2` only the 2x MMPX pass, `3` all passes with identity output, which must match off. See `docs/plan-gpu-2d.md`. |
+| `filter2d` | setting | OpenGL and Compute. `0` off, `1` on (overrides "Smooth 2D edges"), `2` only the 2x MMPX pass, `3` all passes with identity output, which must match off. See `notes/plans/plan-gpu-2d.md`. |
 | `filter2drows` | 1 | With filtered 2D, redraws only the map rows that changed keys can reach. `0` redraws the whole map. `2` compares every 30th partial redraw with a full one (`rowchecks`, `rowmismatches` on the `FILTER2D` line). |
 
 ## WideMelon
 
 | Switch | Default | What it does |
 |---|---|---|
-| `widey` | 1 | `0`: no margin rows above and below the top screen, so a zoomed-out camera letterboxes. See `docs/plan-widemelon.md`. |
+| `widey` | 1 | `0`: no margin rows above and below the top screen, so a zoomed-out camera letterboxes. See `notes/plans/plan-widemelon.md`. |
 | `widepolys` | 1 | Wide views keep a polygon list twice the DS's size; the game sees the native counts. `0` is the old code exactly. A/B it with `widedrops=1`. Latched at the next polygon RAM swap. [more](debug-switches-details.md#widepolys) |
 | `widefield` | 0 | The field edge carry ([mods-details.md](mods-details.md#field-edge-carry)). `0` the game's gate, `1` the rule on every frame, `2` every line of both screens, `3` off. Add `4` for a readback check: `5` or `6` must show 0 mismatches. [more](debug-switches-details.md#widefield) |
 | `wideweather` | -1 | White 2's rain and snow in the wings ([mods-details.md](mods-details.md#weather-in-the-wings)). `-1` the game's gate, `0` off, `1` drops the weather check (a clear map then matches `0` byte for byte). [more](debug-switches-details.md#wideweather) |
 
 ## OpenGL 3D
 
-The experiments are in `docs/plan-gpu-discovery.md`. All of these except `gltexprobe` must not change the image: A/B them with `hash3d=1`, and `gltimers=1` for the cost.
+The experiments are in `notes/plans/plan-gpu-discovery.md`. All of these except `gltexprobe` must not change the image: A/B them with `hash3d=1`, and `gltimers=1` for the cost.
 
 | Switch | Default | What it does |
 |---|---|---|
@@ -124,9 +124,9 @@ The experiments are in `docs/plan-gpu-discovery.md`. All of these except `gltexp
 | `glclear` | 3 | A sum of bits. `1` clears with `glClearBuffer` instead of a quad. `2` invalidates the attr and depth/stencil targets after the frame. |
 | `glnodiscard` | 3 | A sum of bits. `1` draws opaque polygons that can't discard with a program without `discard`. `2` adds textures that need a scan. `4` drops that scan cache every frame: `7` against `3` must hash the same. [more](debug-switches-details.md#glnodiscard) |
 | `glbuforphan` | 1 | Orphans `ShaderConfigUBO` before each map, which removes a ~3.5 ms/frame stall on Tegra. `0` is the old path. |
-| `glseams` | setting | Closes floor seams (T-junction cracks). A sum of bits: `1` keeps vertex sub-pixel positions, `2` draws a one-pixel skirt under the clear plane. The "Fix floor seams" setting sets `3` or `0`. See `docs/plan-gl-floor-seams.md`. [more](debug-switches-details.md#glseams) |
+| `glseams` | setting | Closes floor seams (T-junction cracks). A sum of bits: `1` keeps vertex sub-pixel positions, `2` draws a one-pixel skirt under the clear plane. The "Fix floor seams" setting sets `3` or `0`. See `notes/plans/plan-gl-floor-seams.md`. [more](debug-switches-details.md#glseams) |
 | `gltexprobe` | 0 | Renders wrong on purpose. Measures how much a texture cache could save. `1`-`4` are probe kinds. Never use it with `hash3d` or image checks. [more](debug-switches-details.md#gltexprobe) |
-| `gltexcache` | 449 | Decodes textures once on the CPU into a 16 MB heap. A sum of bits. `0` draws as before; `1` is the A/B baseline. `193` against `65`, or `129` against `1`, is exact. See `docs/plan-t2-texcache.md`. [more](debug-switches-details.md#gltexcache) |
+| `gltexcache` | 449 | Decodes textures once on the CPU into a 16 MB heap. A sum of bits. `0` draws as before; `1` is the A/B baseline. `193` against `65`, or `129` against `1`, is exact. See `notes/plans/plan-t2-texcache.md`. [more](debug-switches-details.md#gltexcache) |
 
 ## Compositor and output
 
@@ -139,7 +139,7 @@ OpenGL and Compute.
 | `compskiphidden` | 1 | Skips DS halves that no surface shows. `0` draws both halves. [more](debug-switches-details.md#compskiphidden) |
 | `debandfold` | 1 | Frontend. Debands inside the screen shader instead of in a pre-pass. `0` is the old pre-pass. The `DEBANDFOLD` line says which path each surface uses. [more](debug-switches-details.md#debandfold) |
 | `skiprepeat` | 1 | Frontend. Doesn't draw or swap a surface when nothing it shows changed. `0` draws every frame. Check it with `screencap -d` of both displays (`shotdiff.py`). [more](debug-switches-details.md#skiprepeat) |
-| `outcap` | 1 | Caps the output at the scale the screens are shown at. A sum of bits: `2` always allows fractional ratios, `4` never does (`2` wins). `0` keeps the output at the internal scale. The `OUTCAP` line gives the ratio and why. See `docs/plan-k4-output-cap.md`. [more](debug-switches-details.md#outcap) |
+| `outcap` | 1 | Caps the output at the scale the screens are shown at. A sum of bits: `2` always allows fractional ratios, `4` never does (`2` wins). `0` keeps the output at the internal scale. The `OUTCAP` line gives the ratio and why. See `notes/plans/plan-k4-output-cap.md`. [more](debug-switches-details.md#outcap) |
 | `outcapneed` | unset | `1`-`16` overrides the scale the screens need. |
 | `outcap3d` | 3 | How a capped output pixel is made from the 3D pixels under it. `0` exact supersample, `1` and `2` cheaper and inexact, `3` exact at edges and clamping blends. |
 
@@ -166,7 +166,7 @@ Fields of the `COMP*` lines are in `docs/code-notes.md`, "Debug log lines".
 
 ### Mali diagnostics
 
-See `docs/compute-on-mali.md`. All but `computecheck` recompile at the next render.
+See `notes/research/compute-on-mali.md`. All but `computecheck` recompile at the next render.
 
 | Switch | Default | What it does |
 |---|---|---|
@@ -178,7 +178,7 @@ See `docs/compute-on-mali.md`. All but `computecheck` recompile at the next rend
 
 ## SporkGL
 
-SporkGL is a mode of the compute renderer (`docs/plan-sporkgl.md`). The GPU's rasteriser draws each polygon's hull and a fragment shader runs Compute's per-pixel code. The image must be the same as Compute's. Set these before the game starts.
+SporkGL is a mode of the compute renderer (`notes/plans/plan-sporkgl.md`). The GPU's rasteriser draws each polygon's hull and a fragment shader runs Compute's per-pixel code. The image must be the same as Compute's. Set these before the game starts.
 
 | Switch | Default | What it does |
 |---|---|---|
@@ -190,7 +190,7 @@ With SporkGL on, a `SPORK` line each second counts renders, fallbacks and their 
 
 ## Fused Compute pass
 
-`computefuse` runs Rasterise's per-pixel code inside DepthBlend's walk, one pass per tile, so there is no tile memory and no work list (`docs/plan-compute-fused.md`). The image must be the same as Compute's. Set it before the game starts. Off while SporkGL is on.
+`computefuse` runs Rasterise's per-pixel code inside DepthBlend's walk, one pass per tile, so there is no tile memory and no work list (`notes/plans/plan-compute-fused.md`). The image must be the same as Compute's. Set it before the game starts. Off while SporkGL is on.
 
 | Switch | Default | What it does |
 |---|---|---|
@@ -210,7 +210,7 @@ A `FUSE` line each second (every build) counts fused renders and fallbacks. A `F
 
 | Switch | Default | What it does |
 |---|---|---|
-| `halfcam` | setting | OpenGL and Compute, for 30 FPS games. `4` is the one to use. `1` camera only, `2` adds characters, `3` adds batch logging, `5` a per-pair trace. Set, it replaces the Smooth 30 FPS setting, so `0` forces it off. See `docs/frame-interpolation.md`. |
+| `halfcam` | setting | OpenGL and Compute, for 30 FPS games. `4` is the one to use. `1` camera only, `2` adds characters, `3` adds batch logging, `5` a per-pair trace. Set, it replaces the Smooth 30 FPS setting, so `0` forces it off. See `notes/research/frame-interpolation.md`. |
 
 The `Debug switches` line shows `halfcam` as `-1` when unset; the setting itself is on the `frame_pacing_smooth_30fps` config line.
 

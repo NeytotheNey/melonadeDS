@@ -1,6 +1,6 @@
 # jitverify
 
-A headless runner for JIT verification (`docs/plan-optimization.md` step 7, "Verification"). It
+A headless runner for JIT verification (`notes/plans/plan-optimization.md` step 7, "Verification"). It
 runs a game from boot (or a savestate) with scripted input and writes one line per frame:
 
     F <n> top= bot= aud= a9ts= a7ts= sys= a9= a7= ctl= main= wram= tcm= vram= save=

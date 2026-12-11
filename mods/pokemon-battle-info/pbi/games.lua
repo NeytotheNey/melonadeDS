@@ -25,7 +25,7 @@ local B2W2_LAYOUT = {
   foe_hp = { right = 32, below = 6 },
   -- The foe's type icons on the grey part of its HP bar: where the last icon ends, just left of "HP", and the icons' top
   foe_bar_types = { right = 26.5, y = 40.5 },
-  -- By foe number. foes[1] is slot 0, the upper HP box, and foes[2] the lower: docs/pokemon-battle-ram.md, "Verified in game".
+  -- By foe number. foes[1] is slot 0, the upper HP box, and foes[2] the lower: notes/research/pokemon-battle-ram.md, "Verified in game".
   doubles_bar_types = { { right = 30.5, y = 29 }, { right = 26.5, y = 53 } },
   -- Weak, resist and immune on the bottom screen. The action menu's BAG button takes the lower left, so there they go above it in a
   -- narrow column and wrap; "moves" is the move menu and target select. Rows start at x, and limit is where they have to end.
@@ -56,7 +56,7 @@ local B2W2_LAYOUT = {
 }
 
 local GAMES = {
-  -- docs/pokemon-battle-ram.md, "Verified in game"
+  -- notes/research/pokemon-battle-ram.md, "Verified in game"
   IRDO = { name = "White 2", generation = GEN5, base_pointer = 0x02000024, party_table = 0x526A8, effect_pointer = 0x021F4280, layout = B2W2_LAYOUT },
   -- Black 2 is untested. The doc says it has the same layout.
   IREO = { name = "Black 2", generation = GEN5, base_pointer = 0x02000024, party_table = 0x526A8, effect_pointer = 0x021F4240, layout = B2W2_LAYOUT },

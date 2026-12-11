@@ -15,7 +15,7 @@ local M = {}
 
 local TOP, BOTTOM = "top", "bottom"
 local ICON_SHEET = "img/icons.png"
-local ACTION_SCREEN = 1 -- the "screen" value of the action menu: docs/pokemon-battle-ram.md, "Verified in game"
+local ACTION_SCREEN = 1 -- the "screen" value of the action menu: notes/research/pokemon-battle-ram.md, "Verified in game"
 
 local TYPE_COLOR = {
   NOR = 0xFF9A9A82, FIR = 0xFFE2622C, WAT = 0xFF3F7FE0, ELE = 0xFFF0C81E, GRA = 0xFF5AAE46, ICE = 0xFF7CD0D0,

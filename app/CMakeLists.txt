@@ -10,7 +10,7 @@ if(MELONADE_DEBUG_TOOLS)
     add_compile_definitions(MELONADE_DEBUG_TOOLS)
 endif()
 
-# Opt-in flags from build.gradle.kts (docs/plan-optimization.md), set before the subdirectories so the core and the libraries get them too
+# Opt-in flags from build.gradle.kts (notes/plans/plan-optimization.md), set before the subdirectories so the core and the libraries get them too
 option(MELONADE_O3 "Compile native code at -O3" OFF)
 option(MELONADE_LTO "Link native code with ThinLTO" OFF)
 option(MELONADE_ARMV82 "Target armv8.2-a on arm64" OFF)

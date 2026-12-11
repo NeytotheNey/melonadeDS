@@ -17,24 +17,14 @@
 # PGO profiles (tools/pgo/README.md) stay local; PGO is opt-in with -PnativePgo=use
 /app/pgo/*
 
-# Maintainer's local notes, kept out of git
+# Maintainer's private notes: a clone of a private repo (plans, handoff, history, perf notes, research)
+/notes/
+# Old note places, so a note made there by habit doesn't go public
 HANDOFF.md
 HANDOFF-gpu-2d.md
 PERF-NOTES.md
+HISTORY.md
 BUILD-NOTES.md
-# Plans in docs/ stay local too
 /docs/plan-*.md
-# Notes, research and shelved work in docs/ stay local too
-/docs/mockups/
-/docs/shelved/
-/docs/blackmagic3.md
-/docs/comment-triage.tsv
-/docs/compute-on-mali.md
-/docs/frame-interpolation.md
-/docs/hires-capture.md
-/docs/ideas.md
-/docs/pokemon-battle-ram.md
-/docs/polish.md
-/docs/test-engine-b-nohold.md
 /docs/HD2D-Plan.md
 /docs/bench.csv
