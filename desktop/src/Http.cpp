@@ -1,25 +1,209 @@
 #include "Http.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 
 #ifndef _WIN32
-// No HTTP client on Linux: every request fails as a network error, so the metadata sync and RetroAchievements stay offline
+#include <curl/curl.h>
+#include <strings.h>
+
+// Linux: libcurl, as WinHTTP does it on Windows. Each request runs in a multi handle of its own, so Cancel can wake its wait
+// (curl_multi_wakeup) and the request fails at once, as closing a WinHTTP handle makes it
 namespace Frontend::Http
 {
 
-Client::Client(const std::string& userAgent) {}
+namespace
+{
 
-Client::~Client() {}
+// the body as it comes, up to the cap: past it the write fails (CURLE_WRITE_ERROR) and the request is TooLarge
+struct BodySink
+{
+    Response* Out;
+    size_t MaxBytes;
+    bool TooLarge = false;
+};
 
-void Client::Cancel() { Stopped = true; }
+size_t WriteBody(char* data, size_t size, size_t count, void* user)
+{
+    BodySink* sink = (BodySink*)user;
+    size_t bytes = size * count;
+    if (sink->Out->Body.size() + bytes > sink->MaxBytes)
+    {
+        sink->TooLarge = true;
+        return 0;
+    }
+    sink->Out->Body.insert(sink->Out->Body.end(), (uint8_t*)data, (uint8_t*)data + bytes);
+    return bytes;
+}
 
-void Client::Resume() { Stopped = false; }
+bool StartsWithNoCase(const std::string& text, const char* prefix)
+{
+    return strncasecmp(text.c_str(), prefix, strlen(prefix)) == 0;
+}
+
+}
+
+Client::Client(const std::string& userAgent) : UserAgent(userAgent)
+{
+    // once for the process, before any request (curl_global_init isn't thread-safe on every libcurl)
+    static std::once_flag once;
+    std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+}
+
+Client::~Client()
+{
+    Cancel();
+}
+
+void Client::Cancel()
+{
+    std::lock_guard guard(Lock);
+    Stopped = true;
+    // each request in flight wakes from its wait, sees Stopped and fails; its owner removes it from Active and frees it
+    for (void* multi : Active)
+        curl_multi_wakeup((CURLM*)multi);
+}
+
+void Client::Resume()
+{
+    std::lock_guard guard(Lock);
+    Stopped = false;
+}
 
 Response Client::Send(const Request& request)
 {
     Response r;
-    r.Err = Stopped ? Response::Error::Cancelled : Response::Error::Network;
+    bool post = request.Method == "POST";
+    if (!post && request.Method != "GET")
+    {
+        r.Err = Response::Error::BadUrl;
+        return r;
+    }
+    if (Stopped)
+    {
+        r.Err = Response::Error::Cancelled;
+        return r;
+    }
+    // http and https only, as WinHttpCrackUrl's check
+    if (!StartsWithNoCase(request.Url, "http://") && !StartsWithNoCase(request.Url, "https://"))
+    {
+        r.Err = Response::Error::BadUrl;
+        return r;
+    }
+    CURL* easy = curl_easy_init();
+    CURLM* multi = easy ? curl_multi_init() : nullptr;
+    if (!multi)
+    {
+        if (easy)
+            curl_easy_cleanup(easy);
+        r.Err = Response::Error::Network;
+        return r;
+    }
+
+    BodySink sink {&r, request.MaxBytes};
+    // the request's headers: a POST's Content-Type (none when it's empty, as WinHTTP sends none) and no "Expect: 100-continue" wait
+    curl_slist* headers = nullptr;
+    if (post)
+    {
+        headers = curl_slist_append(headers, request.ContentType.empty() ? "Content-Type:" : ("Content-Type: " + request.ContentType).c_str());
+        headers = curl_slist_append(headers, "Expect:");
+    }
+    curl_easy_setopt(easy, CURLOPT_URL, request.Url.c_str());
+    curl_easy_setopt(easy, CURLOPT_USERAGENT, UserAgent.c_str());
+    curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+    if (post)
+    {
+        curl_easy_setopt(easy, CURLOPT_POST, 1L);
+        curl_easy_setopt(easy, CURLOPT_POSTFIELDS, request.Body.data());
+        curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)request.Body.size());
+    }
+    curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers);
+    // WinHTTP's redirects: at most 10, and never from https to http
+    curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, request.FollowRedirects ? 1L : 0L);
+    curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, StartsWithNoCase(request.Url, "https://") ? "https" : "http,https");
+    // WinHTTP's timeouts: connecting (the name lookup in it) and each wait for data take TimeoutMs (no byte for that long, in
+    // whole seconds), the whole request TotalTimeoutMs
+    curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT_MS, (long)request.TimeoutMs);
+    curl_easy_setopt(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(easy, CURLOPT_LOW_SPEED_TIME, (long)std::max(1, (request.TimeoutMs + 999) / 1000));
+    curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, (long)request.TotalTimeoutMs);
+    // the encodings this libcurl can decode (gzip and deflate, as WinHTTP's, and any other it has)
+    curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, "");
+    curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, WriteBody);
+    curl_easy_setopt(easy, CURLOPT_WRITEDATA, &sink);
+    curl_multi_add_handle(multi, easy);
+
+    {
+        std::lock_guard guard(Lock);
+        if (!Stopped)
+            Active.insert(multi);
+    }
+    CURLcode result = CURLE_OK;
+    bool done = false, cancelled = false;
+    for (;;)
+    {
+        if (Stopped)
+        {
+            cancelled = true;
+            break;
+        }
+        int running = 0;
+        if (curl_multi_perform(multi, &running) != CURLM_OK)
+        {
+            result = CURLE_FAILED_INIT;
+            break;
+        }
+        int queued = 0;
+        while (CURLMsg* msg = curl_multi_info_read(multi, &queued))
+        {
+            if (msg->msg == CURLMSG_DONE)
+            {
+                result = msg->data.result;
+                done = true;
+            }
+        }
+        if (done)
+            break;
+        // curl's own timers wake it sooner when they're due
+        if (curl_multi_poll(multi, nullptr, 0, 1000, nullptr) != CURLM_OK)
+        {
+            result = CURLE_FAILED_INIT;
+            break;
+        }
+    }
+    {
+        std::lock_guard guard(Lock);
+        Active.erase(multi);
+    }
+
+    if (cancelled)
+        r.Err = Response::Error::Cancelled;
+    else if (result == CURLE_OK)
+    {
+        long status = 0;
+        curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
+        r.Status = (int)status;
+        char* type = nullptr;
+        if (curl_easy_getinfo(easy, CURLINFO_CONTENT_TYPE, &type) == CURLE_OK && type)
+            r.ContentType = type;
+    }
+    else
+    {
+        r.Err = sink.TooLarge ? Response::Error::TooLarge
+            : result == CURLE_OPERATION_TIMEDOUT ? Response::Error::Timeout
+            : result == CURLE_URL_MALFORMAT || result == CURLE_UNSUPPORTED_PROTOCOL ? Response::Error::BadUrl : Response::Error::Network;
+        r.SystemError = (unsigned long)result;
+    }
+    curl_multi_remove_handle(multi, easy);
+    curl_multi_cleanup(multi);
+    curl_easy_cleanup(easy);
+    curl_slist_free_all(headers);
+    if (r.Err != Response::Error::None)
+        r.Body.clear();
     return r;
 }
 
