@@ -21,6 +21,11 @@ internal class PerformanceOverlaySources(private val context: Context) {
         // The first call is a cold one (the memtrack HAL lookup), so a single slow call isn't enough to drop it
         private const val MEMTRACK_MAX_SLOW_CALLS_IN_A_ROW = 2
         private const val MAX_PLAUSIBLE_TEMPERATURE_C = 150.0
+
+        /** Whether a thermal zone of [type] measures a CPU; "trip" zones (e.g. cpu-hw-trip-0) read a fixed threshold, not a temperature. */
+        fun isCpuTemperatureZone(type: String): Boolean {
+            return type.contains("cpu", ignoreCase = true) && !type.contains("trip", ignoreCase = true)
+        }
     }
 
     enum class GpuMemorySource {
@@ -91,7 +96,7 @@ internal class PerformanceOverlaySources(private val context: Context) {
         cpuThermalZonePaths = zones.mapNotNull { zone ->
             val type = reader.readText("${zone.absolutePath}/type") ?: return@mapNotNull null
             val tempPath = "${zone.absolutePath}/temp"
-            tempPath.takeIf { type.contains("cpu", ignoreCase = true) && readZoneTemperatureC(it) != null }
+            tempPath.takeIf { isCpuTemperatureZone(type) && readZoneTemperatureC(it) != null }
         }
         temperatureSource = when {
             cpuThermalZonePaths.isNotEmpty() -> TemperatureSource.CPU_SENSOR
