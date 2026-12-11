@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.Dp
@@ -129,15 +131,32 @@ internal fun Modifier.pixelTileInset(pressed: () -> Boolean): Modifier = layout 
     val width = constraints.constrainWidth(wholeCells(placeable.width + horizontal))
     val height = constraints.constrainHeight(wholeCells(placeable.height + vertical))
     layout(width, height) {
-        // Centered on the face the way pixelTile places it, so content stays on the cell grid
+        // Centered on the face as pixelTile places it, with the centering rounded down to whole cells to stay on the grid
         val columns = width / cell
         val rows = height / cell
         val faceWidth = columns * cell - horizontal
         val faceHeight = rows * cell - vertical
-        val x = (width - columns * cell) / 2 + inset + (faceWidth - placeable.width) / 2
-        val y = (height - rows * cell) / 2 + inset + (faceHeight - placeable.height) / 2
+        val x = (width - columns * cell) / 2 + inset + floorToCell((faceWidth - placeable.width) / 2, cell)
+        val y = (height - rows * cell) / 2 + inset + floorToCell((faceHeight - placeable.height) / 2, cell)
         placeable.place(x, y + if (pressed()) TRAVEL * cell else 0)
     }
+}
+
+private fun floorToCell(offset: Int, cell: Int) = Math.floorDiv(offset, cell) * cell
+
+/** [alignment] with its offset rounded down to whole cells, so aligned tile content stays on the cell grid. */
+internal class CellAlignment(private val alignment: Alignment, private val cell: Int) : Alignment {
+    override fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection): IntOffset {
+        val offset = alignment.align(size, space, layoutDirection)
+        return IntOffset(floorToCell(offset.x, cell), floorToCell(offset.y, cell))
+    }
+}
+
+/** [alignment] snapped to the current cell size. */
+@Composable
+internal fun rememberCellAlignment(alignment: Alignment): Alignment {
+    val cell = currentPixelCellPx()
+    return remember(alignment, cell) { CellAlignment(alignment, cell) }
 }
 
 // The space left for content once a tile's insets are taken off sizes rounded down to whole cells

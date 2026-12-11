@@ -51,7 +51,7 @@ internal fun PixelTileButton(
             .then(fade)
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .then(tile),
-        contentAlignment = contentAlignment,
+        contentAlignment = rememberCellAlignment(contentAlignment),
     ) {
         CompositionLocalProvider(LocalPixelInk provides colors.toInk()) {
             content()
@@ -73,7 +73,7 @@ fun PixelTab(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
         modifier
             .selectable(selected, interactionSource, indication = null, role = Role.Tab, onClick = onClick)
             .then(tile),
-        contentAlignment = Alignment.Center,
+        contentAlignment = rememberCellAlignment(Alignment.Center),
     ) {
         val ink = if (selected) palette.accent.toInk() else PixelInk(palette.muted, null)
         PixelText(text, ink = ink, maxLines = 1)

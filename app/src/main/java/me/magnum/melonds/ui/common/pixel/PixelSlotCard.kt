@@ -94,7 +94,7 @@ private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier,
             .then(outline)
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .then(inset),
-        contentAlignment = Alignment.Center,
+        contentAlignment = rememberCellAlignment(Alignment.Center),
     ) {
         val ink = PixelInk(palette.muted, null)
         Column(if (alpha < 1f) Modifier.alpha(alpha) else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {

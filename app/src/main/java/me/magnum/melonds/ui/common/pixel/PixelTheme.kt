@@ -137,5 +137,8 @@ object PixelTheme {
         @Composable @ReadOnlyComposable get() = LocalPixelPalette.current
 
     val typography: PixelTypography
-        @Composable @ReadOnlyComposable get() = LocalPixelTypography.current ?: PixelTypography(LocalDensity.current)
+        @Composable get() {
+            val density = LocalDensity.current
+            return LocalPixelTypography.current ?: remember(density) { PixelTypography(density) }
+        }
 }
