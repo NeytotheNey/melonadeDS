@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -74,9 +75,9 @@ private fun SlotScreenshot(screenshot: ImageBitmap?) {
                 } else {
                     drawRect(empty)
                 }
-                val cell = pixelCellPx().toFloat()
+                val cell = minOf(pixelCellPx().toFloat(), size.width, size.height)
                 drawRect(edge, size = Size(size.width, cell))
-                drawRect(edge, size = Size(cell, size.height))
+                drawRect(edge, topLeft = Offset(0f, cell), size = Size(cell, size.height - cell))
             },
     )
 }

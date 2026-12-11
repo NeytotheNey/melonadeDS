@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ImageBitmap
 import me.magnum.melonds.ui.common.view.PixelMask
 
@@ -17,13 +16,7 @@ private const val KNOB = 8
 @Composable
 fun PixelSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     val palette = PixelTheme.palette
-    val drawing = remember(checked, palette) {
-        val bitmap = switchBitmap(checked, palette)
-        Modifier.drawWithCache {
-            val grid = pixelGrid(size)
-            onDrawBehind { drawCells(bitmap, grid) }
-        }
-    }
+    val drawing = remember(checked, palette) { Modifier.drawCellsCentered(switchBitmap(checked, palette)) }
     Spacer(modifier.cellSize(SWITCH_COLUMNS, SWITCH_ROWS).then(drawing))
 }
 

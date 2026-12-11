@@ -167,11 +167,27 @@ private fun Constraints.shrunkToCells(cell: Int, horizontal: Int, vertical: Int)
     return Constraints(inner(minWidth, horizontal).coerceAtMost(maxWidth), maxWidth, inner(minHeight, vertical).coerceAtMost(maxHeight), maxHeight)
 }
 
-/** Sizes this box to exactly [columns] by [rows] cells. */
-internal fun Modifier.cellSize(columns: Int, rows: Int): Modifier = layout { measurable, _ ->
+/** Asks for [columns] by [rows] cells, within what the parent allows. */
+internal fun Modifier.cellSize(columns: Int, rows: Int): Modifier = layout { measurable, constraints ->
     val cell = pixelCellPx()
-    val placeable = measurable.measure(Constraints.fixed(columns * cell, rows * cell))
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    val width = constraints.constrainWidth(columns * cell)
+    val height = constraints.constrainHeight(rows * cell)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
+}
+
+/** Draws a [cellBitmap] centered in this box on whole cells, or nothing when the box is too small for it. */
+internal fun Modifier.drawCellsCentered(bitmap: ImageBitmap): Modifier = drawWithCache {
+    val cell = pixelCellPx()
+    val width = size.width.toInt()
+    val height = size.height.toInt()
+    val fits = bitmap.width * cell <= width && bitmap.height * cell <= height
+    val left = floorToCell((width - bitmap.width * cell) / 2, cell)
+    val top = floorToCell((height - bitmap.height * cell) / 2, cell)
+    val grid = PixelGrid(cell, bitmap.width, bitmap.height, left, top)
+    onDrawBehind {
+        if (fits) drawCells(bitmap, grid)
+    }
 }
 
 /** Draws the stepped controller-focus ring in [color] in a tile's focus margin while [focused]; put it before any alpha. */
@@ -194,25 +210,25 @@ internal fun Modifier.pixelFocusOutline(focused: Boolean, color: Color): Modifie
 /** Draws [icon] in [ink] with its one-cell drop shadow, [scale] cells per icon pixel. */
 @Composable
 fun PixelIconImage(icon: PixelIcon, modifier: Modifier = Modifier, ink: PixelInk = LocalPixelInk.current, scale: Int = 1) {
+    val cellsPerPixel = scale.coerceAtLeast(1)
     val shadowCells = if (ink.shadow != null) 1 else 0
-    val drawing = remember(icon, ink, scale) { Modifier.pixelIcon(icon, ink, scale) }
-    Spacer(modifier.cellSize(icon.width * scale + shadowCells, icon.height * scale + shadowCells).then(drawing))
+    val columns = icon.width * cellsPerPixel + shadowCells
+    val rows = icon.height * cellsPerPixel + shadowCells
+    val drawing = remember(icon, ink, cellsPerPixel) { Modifier.drawCellsCentered(iconBitmap(icon, ink, cellsPerPixel, columns, rows)) }
+    Spacer(modifier.cellSize(columns, rows).then(drawing))
 }
 
-private fun Modifier.pixelIcon(icon: PixelIcon, ink: PixelInk, scale: Int): Modifier = drawWithCache {
-    val grid = pixelGrid(size)
-    if (grid.columns == 0 || grid.rows == 0) return@drawWithCache onDrawBehind {}
+private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int, columns: Int, rows: Int): ImageBitmap {
     val inkColor = ink.color.toArgb()
     val shadowColor = ink.shadow?.toArgb()
     fun isInk(x: Int, y: Int) = x >= 0 && y >= 0 && x / scale < icon.width && y / scale < icon.height && icon[x / scale, y / scale]
-    val bitmap = cellBitmap(grid.columns, grid.rows) { x, y ->
+    return cellBitmap(columns, rows) { x, y ->
         when {
             isInk(x, y) -> inkColor
             shadowColor != null && isInk(x - 1, y - 1) -> shadowColor
             else -> AndroidColor.TRANSPARENT
         }
     }
-    onDrawBehind { drawCells(bitmap, grid) }
 }
 
 // The smallest tile that still has a face inside its outline

@@ -15,7 +15,7 @@ import me.magnum.melonds.ui.common.view.PixelColors
 
 /** A pixel UI color preset; [tiles] and [accent] are tile ramps that carry the ink drawn on them. */
 @Immutable
-class PixelPalette(
+data class PixelPalette(
     val background: Color,
     val muted: Color,
     val tiles: PixelColors,

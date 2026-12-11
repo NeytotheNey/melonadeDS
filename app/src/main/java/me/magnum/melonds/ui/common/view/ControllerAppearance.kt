@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.common.view
 
 import androidx.annotation.ColorInt
+import androidx.compose.runtime.Immutable
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.input.ControllerStyle
 
@@ -13,7 +14,8 @@ class ControllerButtonColors(
 )
 
 /** Colors of one pixel-art button by role; [ink] is the label and [inkShadow] its drop shadow. */
-class PixelColors(
+@Immutable
+data class PixelColors(
     @ColorInt val outline: Int,
     @ColorInt val lip: Int,
     @ColorInt val shadow: Int,
