@@ -13,6 +13,8 @@ import pathlib
 import re
 import sys
 
+from markdown import anchors, split_row
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs/debug-switches.md"
 DETAILS = ROOT / "docs/debug-switches-details.md"
@@ -35,12 +37,6 @@ def code_switches():
     return names
 
 
-def split_row(line):
-    """Cells of a Markdown table row; `\\|` stays inside a cell."""
-    cells = re.split(r"(?<!\\)\|", line.strip())
-    return [cell.strip() for cell in cells[1:-1]]
-
-
 def doc_rows():
     """(switch, what it does) for each row of a "| Switch | Default | What it does |" table."""
     rows = []
@@ -56,10 +52,6 @@ def doc_rows():
         if in_table and not set(cells[0]) <= set("-"):
             rows.append((cells[0].strip("`"), cells[2]))
     return rows
-
-
-def anchor(heading):
-    return re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
 
 
 def main():
@@ -78,7 +70,7 @@ def main():
         if len(text) > MAX_CELL:
             errors.append(f"`{name}`: cell is {len(text)} characters, over {MAX_CELL}; move the rest to {DETAILS.name}")
 
-    headings = {anchor(h) for h in re.findall(r"^#+ (.+)$", DETAILS.read_text(), re.M)}
+    headings = anchors(DETAILS.read_text())
     for target in re.findall(r"debug-switches-details\.md#([\w-]+)", DOC.read_text()):
         if target not in headings:
             errors.append(f"link to #{target}, which {DETAILS.name} has no heading for")
