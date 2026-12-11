@@ -1902,6 +1902,23 @@ int main(int argc, char** argv)
     } profileCleanup {temporaryProfile ? profileDir : fs::path()};
     Frontend::Settings settings;
     settings.Load(profileDir);
+#ifndef _WIN32
+    // Linux keeps a profile's saved secrets in the keyring, outside its folder: a temporary profile's go with it, as on Windows
+    struct TemporarySecrets
+    {
+        const fs::path& Dir;
+        Frontend::Settings& Stored;
+        bool Temporary;
+        ~TemporarySecrets()
+        {
+            for (const char* key : {"desktop_ra_token", "desktop_ra_web_api_key"})
+            {
+                if (Temporary && !Stored.GetString(key, "").empty())
+                    Frontend::ForgetSecret(Dir, key);
+            }
+        }
+    } temporarySecrets {profileDir, settings, temporaryProfile};
+#endif
     // the main window's vsync is the app's frame pacing switch now
     settings.RenameStored("desktop_vsync", "frame_pacing_vsync");
     for (const auto& [key, value] : opts.SettingOverrides)
@@ -2123,13 +2140,13 @@ int main(int argc, char** argv)
             config.DatUrl = opts.DatUrl;
         // a generic User-Agent: the app and its version, nothing about the user
         config.UserAgent = "melonadeDS-desktop/" MELONADE_VERSION_NAME;
-        // the key: the command line's for the run, else the one saved (DPAPI, settings.json's desktop_ra_web_api_key)
+        // the key: the command line's for the run, else the one saved (settings.json's desktop_ra_web_api_key: DPAPI, or the keyring on Linux)
         std::string key = opts.RaWebApiKey;
         if (key.empty())
         {
             std::string stored = settings.GetString("desktop_ra_web_api_key", "");
-            if (!stored.empty() && !Frontend::UnprotectSecret(stored, key))
-                fprintf(stderr, "metadata: the saved Web API key can't be read (another Windows account's?); it's ignored\n");
+            if (!stored.empty() && !Frontend::UnprotectSecret(profileDir, "desktop_ra_web_api_key", stored, key))
+                fprintf(stderr, "metadata: the saved Web API key can't be read (another account's, or no keyring?); it's ignored\n");
         }
         metadata.Open(library, config, key, settings.GetBool("desktop_libretro_thumbnails", true));
         // --sync-now: the scan now (its end asks for the sync), whatever screen opens
@@ -2401,8 +2418,8 @@ int main(int argc, char** argv)
         config.Host = opts.RaHost;
         config.UserName = settings.GetString("ra_username", "");
         std::string stored = settings.GetString("desktop_ra_token", "");
-        if (!stored.empty() && !Frontend::UnprotectSecret(stored, config.Token))
-            fprintf(stderr, "ra: the saved login can't be read (another Windows account's?); logged out\n");
+        if (!stored.empty() && !Frontend::UnprotectSecret(profileDir, "desktop_ra_token", stored, config.Token))
+            fprintf(stderr, "ra: the saved login can't be read (another account's, or no keyring?); logged out\n");
         config.RunUserName = opts.RaUser;
         config.RunToken = opts.RaToken;
         config.HardcoreRun = opts.RaHardcore;
@@ -2412,10 +2429,10 @@ int main(int argc, char** argv)
         hooks.PostToEmulator = [&](std::function<void()> task) { emuThread.Post([task](MelonDSAndroid::MelonInstance&) { task(); }); };
         hooks.SaveToken = [&](const std::string& userName, const std::string& token)
         {
-            std::string protectedToken = Frontend::ProtectSecret(token);
+            std::string protectedToken = Frontend::ProtectSecret(profileDir, "desktop_ra_token", token);
             settings.SetStored("ra_username", picojson::value(userName));
             if (protectedToken.empty())
-                fprintf(stderr, "ra: Windows couldn't encrypt the login; it's kept for this run only\n");
+                fprintf(stderr, "ra: the login couldn't be stored safely; it's kept for this run only\n");
             else
                 settings.SetStored("desktop_ra_token", picojson::value(protectedToken));
             settings.Save();
@@ -2423,6 +2440,7 @@ int main(int argc, char** argv)
         };
         hooks.ClearToken = [&]
         {
+            Frontend::ForgetSecret(profileDir, "desktop_ra_token");
             settings.SetStored("desktop_ra_token", picojson::value(std::string()));
             settings.Save();
             printf("settings: desktop_ra_token removed\n");
@@ -3221,10 +3239,10 @@ int main(int argc, char** argv)
     host.SaveRaKey = [&](const std::string& key) -> bool
     {
         bool kept = true;
-        std::string stored = Frontend::ProtectSecret(key);
+        std::string stored = Frontend::ProtectSecret(profileDir, "desktop_ra_web_api_key", key);
         if (stored.empty())
         {
-            ui.Toast("Windows couldn't encrypt the key; it's used for this run only");
+            ui.Toast("The key couldn't be stored safely; it's used for this run only");
             raKeySource = "command line";
             kept = false;
         }
@@ -3242,6 +3260,7 @@ int main(int argc, char** argv)
     };
     host.RemoveRaKey = [&]
     {
+        Frontend::ForgetSecret(profileDir, "desktop_ra_web_api_key");
         settings.SetStored("desktop_ra_web_api_key", picojson::value(std::string()));
         settings.Save();
         raKeySource.clear();

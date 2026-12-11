@@ -1,16 +1,95 @@
 #include "Secret.h"
 
 #ifndef _WIN32
-// Linux has no DPAPI: nothing is protected, so the callers keep a secret for the run only and never read a saved one
+#include <libsecret/secret.h>
+
+#include <cstdio>
+#include <mutex>
+
+// Linux: the Secret Service through libsecret. The item's attributes are the schema's name (the app), the profile folder and the settings
+// key, so each --profile folder keeps its own secrets as each profile's settings.json does on Windows; the settings key holds kStoredMarker
 namespace Frontend
 {
 
-std::string ProtectSecret(const std::string& plain) { return ""; }
+namespace
+{
 
-bool UnprotectSecret(const std::string& stored, std::string& plain)
+const char kStoredMarker[] = "secret-service";
+
+const SecretSchema* Schema()
+{
+    static const SecretSchema schema = {
+        "io.github.neytotheney.melonadeds.Desktop", SECRET_SCHEMA_NONE,
+        {
+            {"profile", SECRET_SCHEMA_ATTRIBUTE_STRING},
+            {"key", SECRET_SCHEMA_ATTRIBUTE_STRING},
+            {nullptr, SECRET_SCHEMA_ATTRIBUTE_STRING},
+        },
+    };
+    return &schema;
+}
+
+// the profile folder as one path whatever way --profile named it
+std::string ProfileKey(const std::filesystem::path& profileDir)
+{
+    std::error_code ec;
+    std::filesystem::path full = std::filesystem::weakly_canonical(profileDir, ec);
+    return (ec ? std::filesystem::absolute(profileDir, ec) : full).native();
+}
+
+// a failed call: said once a run, since every secret then stays for the run only
+void Failed(GError* error)
+{
+    static std::once_flag once;
+    std::call_once(once, [error]
+    {
+        fprintf(stderr, "secret: the Secret Service didn't answer (%s); saved logins and keys are kept for this run only\n",
+            error ? error->message : "no reason given");
+    });
+    if (error)
+        g_error_free(error);
+}
+
+}
+
+std::string ProtectSecret(const std::filesystem::path& profileDir, const std::string& name, const std::string& plain)
+{
+    GError* error = nullptr;
+    std::string label = "melonadeDS " + name;
+    if (!secret_password_store_sync(Schema(), SECRET_COLLECTION_DEFAULT, label.c_str(), plain.c_str(), nullptr, &error,
+            "profile", ProfileKey(profileDir).c_str(), "key", name.c_str(), nullptr))
+    {
+        Failed(error);
+        return "";
+    }
+    return kStoredMarker;
+}
+
+bool UnprotectSecret(const std::filesystem::path& profileDir, const std::string& name, const std::string& stored, std::string& plain)
 {
     plain.clear();
-    return false;
+    if (stored != kStoredMarker)
+        return false;
+    GError* error = nullptr;
+    gchar* secret = secret_password_lookup_sync(Schema(), nullptr, &error, "profile", ProfileKey(profileDir).c_str(), "key", name.c_str(), nullptr);
+    if (error)
+    {
+        Failed(error);
+        return false;
+    }
+    if (!secret)
+        return false;
+    plain = secret;
+    secret_password_free(secret);
+    return true;
+}
+
+void ForgetSecret(const std::filesystem::path& profileDir, const std::string& name)
+{
+    GError* error = nullptr;
+    secret_password_clear_sync(Schema(), nullptr, &error, "profile", ProfileKey(profileDir).c_str(), "key", name.c_str(), nullptr);
+    if (error)
+        Failed(error);
 }
 
 }
@@ -39,7 +118,7 @@ DATA_BLOB Entropy()
 
 }
 
-std::string ProtectSecret(const std::string& plain)
+std::string ProtectSecret(const std::filesystem::path& profileDir, const std::string& name, const std::string& plain)
 {
     DATA_BLOB in {(DWORD)plain.size(), (BYTE*)plain.data()}, out {}, entropy = Entropy();
     if (!CryptProtectData(&in, L"melonadeDS", &entropy, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out))
@@ -59,7 +138,7 @@ std::string ProtectSecret(const std::string& plain)
     return text;
 }
 
-bool UnprotectSecret(const std::string& stored, std::string& plain)
+bool UnprotectSecret(const std::filesystem::path& profileDir, const std::string& name, const std::string& stored, std::string& plain)
 {
     plain.clear();
     if (stored.empty())
@@ -78,6 +157,8 @@ bool UnprotectSecret(const std::string& stored, std::string& plain)
     LocalFree(out.pbData);
     return true;
 }
+
+void ForgetSecret(const std::filesystem::path& profileDir, const std::string& name) {}
 
 }
 #endif
