@@ -38,7 +38,7 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
 through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
-built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts) and `libwebp` (WebP art). The C++ compiler must be GCC 13 or
+built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts) and `libwebp` with `libwebpdemux` (WebP art, an animated one's first frame). The C++ compiler must be GCC 13 or
 newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
 the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and

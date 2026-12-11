@@ -318,13 +318,13 @@ if (WIN32)
 else()
     # OpenSSL's libcrypto for the hashes bcrypt makes on Windows; through pkg-config, the system libraries for what Windows has built
     # in: libcurl for HTTP (WinHTTP), libsecret for the saved secrets (DPAPI), fontconfig for the CJK fonts (the Windows font folder),
-    # libwebp for WebP art (WIC)
+    # libwebp and libwebpdemux (animated WebP) for WebP art (WIC)
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
     pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
     pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
-    pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
+    pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
     target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto PkgConfig::CURL PkgConfig::LIBSECRET PkgConfig::FONTCONFIG
         PkgConfig::WEBP)
 endif()
