@@ -19,13 +19,16 @@ class LeakCanaryInitializer : Initializer<Unit> {
         LeakCanary.config = LeakCanary.config.copy(
             // A threshold that is never reached: dumps while the app is visible only happen when the notification is tapped
             retainedVisibleThreshold = Int.MAX_VALUE,
-            // Android framework singleton that keeps the first text field's activity and predates our code.
+            // Android framework singletons (TextKeyListener, InputMethodManager) that hold a destroyed activity's views, not our code.
             referenceMatchers = LeakCanary.config.referenceMatchers + listOf(
                 IgnoredReferenceMatcher(
                     ReferencePattern.StaticFieldPattern("android.text.method.TextKeyListener", "sInstance"),
                 ),
                 IgnoredReferenceMatcher(
                     ReferencePattern.InstanceFieldPattern("android.text.method.TextKeyListener", "mShowSecretsUnregisterRunnable"),
+                ),
+                IgnoredReferenceMatcher(
+                    ReferencePattern.InstanceFieldPattern("android.view.inputmethod.InputMethodManager", "mNextServedView"),
                 ),
             ),
         )
