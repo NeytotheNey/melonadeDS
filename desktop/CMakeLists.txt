@@ -306,6 +306,11 @@ else()
     # OpenSSL's libcrypto for the hashes bcrypt makes on Windows
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
     target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto)
+    # sd-bus (libsystemd) for the desktop portal: the file dialog, the dark mode and the trash
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+    target_sources(melonade-desktop PRIVATE src/Portal.cpp src/Portal.h)
+    target_link_libraries(melonade-desktop PRIVATE PkgConfig::SYSTEMD)
 endif()
 
 if (MINGW)
@@ -406,11 +411,12 @@ if (NOT WIN32)
         src/Library.cpp
         src/LibraryDb.cpp
         src/MetadataSync.cpp
+        src/Portal.cpp
         src/RomFile.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         "${APP_CPP}/RomIconBuilder.cpp")
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
+    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::SYSTEMD)
 endif()
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)

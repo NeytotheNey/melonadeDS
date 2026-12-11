@@ -266,7 +266,7 @@ F10 = fit of the focused detached window.
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
 | `desktop_fullscreen_mode` | `borderless`, `exclusive` | what F11 does to the main window |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
-| `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode |
+| `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
 | (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
 | `rom_list_view_mode` | `list`, `grid` | the library's view (the app's key; desktop default `grid`, the app's `list`) |

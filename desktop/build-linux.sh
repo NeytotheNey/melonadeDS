@@ -64,6 +64,8 @@ declare -A PACKAGES=(
     [libcrypto]="openssl libssl-dev openssl-devel libopenssl-devel"
     [egl]="libglvnd libegl-dev libglvnd-devel Mesa-libEGL-devel"
     [glesv2]="libglvnd libgles-dev libglvnd-devel Mesa-libGLESv2-devel"
+    [libsystemd]="systemd-libs libsystemd-dev systemd-devel systemd-devel"
+    [x11]="libx11 libx11-dev libX11-devel libX11-devel"
     [x86_64-w64-mingw32-gcc]="mingw-w64-gcc gcc-mingw-w64-x86-64-posix mingw64-gcc mingw64-cross-gcc"
     [x86_64-w64-mingw32-g++]="mingw-w64-gcc g++-mingw-w64-x86-64-posix mingw64-gcc-c++ mingw64-cross-gcc-c++"
     [x86_64-w64-mingw32-windres]="mingw-w64-binutils binutils-mingw-w64-x86-64 mingw64-binutils mingw64-cross-binutils"
@@ -169,7 +171,8 @@ CC_BIN="${CC:-cc}"
 CXX_BIN="${CXX:-c++}"
 command -v "$CC_BIN" >/dev/null || need+=(cc)
 command -v "$CXX_BIN" >/dev/null || need+=(c++)
-LIBS=(sdl2 libcrypto egl glesv2)
+# libsystemd: sd-bus for the desktop portal; x11: the headers SDL_syswm.h includes (the file dialog's parent window)
+LIBS=(sdl2 libcrypto egl glesv2 libsystemd x11)
 if command -v pkg-config >/dev/null; then
     for lib in "${LIBS[@]}"; do
         pkg-config --exists "$lib" || need+=("$lib")
