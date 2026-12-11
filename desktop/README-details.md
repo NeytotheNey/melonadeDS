@@ -37,7 +37,8 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 ### Building on Linux
 
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
-through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl` and `glesv2`. The C++ compiler must be GCC 13 or
+through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
+built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts) and `libwebp` (WebP art). The C++ compiler must be GCC 13 or
 newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
 the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
@@ -45,6 +46,14 @@ the same code once to check. It fetches the two submodules the build uses (`melo
 MinGW release into `~/.cache/melonadeDS-deps/`, checked by its SHA-256. It builds but doesn't run the Windows tests. On Debian and
 Ubuntu it uses the `-posix` compilers (the win32 thread model's have no `std::condition_variable`). Ubuntu 24.04's MinGW-w64 11.0.1
 has no `libonecore.a`, which the core links for the JIT's memory mapping, so there the link fails.
+
+`--install [PREFIX]` runs `cmake --install` for the app's own files (`--component melonade`, so not the enet submodule's library and
+headers) into PREFIX, `~/.local` by default: `bin/melonade-desktop`; `share/melonadeDS/` with the menu fonts (`fonts/roboto/`,
+`fonts/material-symbols/`, each with its license) and `gamecontrollerdb.txt`; `share/icons/hicolor/256x256/apps/melonade-desktop.png`
+(`src/app.png`, the 256 x 256 image of `src/app.ico`); and `share/applications/melonade-desktop.desktop`, which starts the game library.
+The binary finds the fonts and `gamecontrollerdb.txt` in `../share/melonadeDS/` from its own folder, else in the source tree's
+`desktop/third_party/` (the path is compiled in), so a build that isn't installed runs from `build-desktop-linux/` as before. On
+Linux the profile is `~/.config/melonadeDS` (or `$XDG_CONFIG_HOME/melonadeDS`).
 
 ## Tests
 
@@ -420,7 +429,9 @@ and read again at the next scan; an archive whose ROM claims more than 1 GB isn'
 folders for a run, the saved folders' rows stay in the database, only hidden. A zip's names without the UTF-8 flag are read as code page
 437, and a file whose name UTF-8 can't hold (a lone surrogate) is skipped. The header shows the progress ("Scanning 12 of 40"). Quitting
 stops a scan or an unpack at the next block it reads, a 7z decode included. Japanese, Korean and Chinese titles draw with Windows' own
-fonts, merged into Roboto.
+fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK first, else the system's choice for each language, at
+Roboto's weight); without a CJK font installed (`noto-fonts-cjk`, `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show
+as boxes.
 
 ### library.db
 
@@ -498,6 +509,8 @@ trailing dots and spaces dropped, so `.` and `..` have none and are skipped; a r
 `media\libretro`. An image over 4096 pixels a side or 4 megapixels in all doesn't count as an image (its size is read before it's
 decoded). WebP, which RetroAchievements allows and stb_image can't read, is decoded with Windows' WIC when Windows has a WebP decoder
 (Windows 11, and 10 with the WebP Image Extensions); without one, a WebP is skipped without counting as a failure or clearing its path.
+Linux decodes WebP with libwebp, and its HTTP requests go through libcurl with the same timeouts, size caps and redirect rules as
+WinHTTP's (at most 10 redirects, none from https to http).
 Requests have a two-minute deadline in all (ten for the DAT), so a server sending a byte at a time can't hold the sync. The menus key each image's texture to the file's save stamp, so art replaced on disk (a game whose image changed, or art cleared and
 downloaded again) shows the new image at once. A tile prefers RetroAchievements' box art, then its title screen, then libretro's box art and title screen,
 and the RetroAchievements icon last. The menus read images with stb_image on a worker thread, shrunk to at most 512 pixels a side, and
@@ -516,7 +529,7 @@ RetroAchievements Web API key set", "RetroAchievements metadata not downloaded y
 
 **Settings > Library** has the RetroAchievements Web API key (from retroachievements.org, under Settings; typed on the on-screen keyboard
 as dots, or pasted with Ctrl+V; X removes it), stored in `settings.json`'s `desktop_ra_web_api_key` encrypted with Windows' DPAPI for
-the Windows user, so the file alone gives it to no one; Test the key (one `API_GetGame` call for game 1); Use libretro thumbnails
+the Windows user, so the file alone gives it to no one (on Linux it's in the desktop's keyring, see [Login](#login)); Test the key (one `API_GetGame` call for game 1); Use libretro thumbnails
 (`desktop_libretro_thumbnails`); Refresh metadata (rows fetched over two weeks ago, or whose image failed, fetched again, and libretro
 images found missing that long ago asked for again); Clear downloaded art (the sync stops and the media folder is deleted; the next
 sync downloads the art again with no API calls); and a status line ("Art: 5 of 7 games, last synced Nov 21, 01:01 AM", and what it's
@@ -548,7 +561,11 @@ clause (`Achievements::USER_AGENT_PRODUCT`). Only the request's `r=` value is ev
 
 **The login**: with a password (its token is saved as `desktop_ra_token`, DPAPI-encrypted like the Web API key, and the name as
 `ra_username`), and with the saved token at the start. An expired or refused token logs out, keeps the name and forgets the token; a
-logout forgets it and unloads the game.
+logout forgets it and unloads the game. On Linux the token and the Web API key go into the Secret Service (KWallet, GNOME Keyring)
+through libsecret, as items keyed by the app, the profile folder and the settings key, so each `--profile` keeps its own;
+`settings.json` holds only the marker `secret-service`. Logging out or removing the key deletes the item, and a temporary profile's
+items go with it at exit. When no Secret Service answers, the login or key is kept for the run only, and the log says so once
+(`secret: the Secret Service didn't answer ...`).
 
 ### A session per game
 

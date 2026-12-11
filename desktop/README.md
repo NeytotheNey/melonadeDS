@@ -38,6 +38,7 @@ It checks the tools and libraries first. When one is missing, it prints the inst
 | (none) | Builds `build-desktop-linux/melonade-desktop` (Release). |
 | `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
 | `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. |
+| `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
 | `--help` | Prints the options. |
 
 ### Tests
@@ -361,7 +362,7 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 
 - Art goes in the profile's `media` folder and stays until Clear downloaded art. [more](README-details.md#art-files)
 - The details screen lists RetroAchievements' publisher, developer, genre and release date, and where the details and art came from. [more](README-details.md#details-screen)
-- Settings > Library has the Web API key (stored encrypted with Windows' DPAPI), Test the key, Refresh metadata and Clear downloaded art. [more](README-details.md#settings--library)
+- Settings > Library has the Web API key (stored encrypted with Windows' DPAPI, on Linux in the desktop's keyring), Test the key, Refresh metadata and Clear downloaded art. [more](README-details.md#settings--library)
 
 ### RetroAchievements
 
@@ -370,7 +371,7 @@ The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client
 | Part | What it does |
 |---|---|
 | Server calls | A queue served by two worker threads. Only the request's `r=` value is ever logged. [more](README-details.md#server-calls) |
-| Login | With a password, or the saved token at the start. The token is stored DPAPI-encrypted. [more](README-details.md#login) |
+| Login | With a password, or the saved token at the start. The token is stored DPAPI-encrypted (on Linux, in the desktop's keyring). [more](README-details.md#login) |
 | Sessions | One per game, started as it boots. Hardcore is decided then and stays for the session. [more](README-details.md#a-session-per-game) |
 | Memory reads | `rc_client` reads main RAM and the ARM9's DTCM, only on the emulator thread. [more](README-details.md#emulator-thread-reads) |
 | Savestates | Keep `rc_client`'s progress in the app's `RCHV` section. [more](README-details.md#savestates) |
