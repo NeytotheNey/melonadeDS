@@ -52,8 +52,8 @@ has no `libonecore.a`, which the core links for the JIT's memory mapping, so the
 The Linux build talks to the XDG desktop portal (`org.freedesktop.portal.Desktop` on the session bus, KDE's or GNOME's) through
 sd-bus (`src/Portal.cpp`) for three things. The file and folder dialogs are its `FileChooser.OpenFile`, with the Windows dialogs'
 titles, filters and start folder; the dialog's parent is the X11 window, and on Wayland it has none (SDL2 gives no xdg-foreign
-handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding, and its input is
-dropped. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
+handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding; presses, text and
+motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait as cancelled. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
 slot's state goes through `Trash.TrashFile`. Without a portal the dialogs act as cancelled, the theme is light and a slot is deleted
 for good; the log says which.
 

@@ -20,6 +20,8 @@ const char* const OBJECT_PATH = "/org/freedesktop/portal/desktop";
 // each call has its own connection, so its unique name alone keeps the request path unique
 const char* const HANDLE_TOKEN = "melonade";
 constexpr uint64_t WAIT_STEP_USEC = 16000;
+// every method call answers at once (OpenFile's Response is a signal, not a reply), and they run on the UI thread
+constexpr uint64_t CALL_TIMEOUT_USEC = 3000000;
 
 struct BusClose
 {
@@ -52,12 +54,13 @@ Bus OpenBus()
         fprintf(stderr, "portal: no session bus (%s)\n", strerror(-r));
         return nullptr;
     }
+    (void)sd_bus_set_method_call_timeout(bus, CALL_TIMEOUT_USEC); // fails only for a NULL bus
     return Bus(bus);
 }
 
 void LogFailure(const char* call, int r, const Error& error)
 {
-    fprintf(stderr, "portal: %s failed: %s\n", call, error.Value.message ? error.Value.message : strerror(-r));
+    fprintf(stderr, "portal: %s failed: %s\n", call, error.Value.message ? error.Value.message : r < 0 ? strerror(-r) : "unexpected reply");
 }
 
 // a u in a variant; Settings.Read wraps it in a second variant
@@ -189,6 +192,52 @@ int OnResponse(sd_bus_message* message, void* userdata, sd_bus_error* error)
     return 0;
 }
 
+// the portal left the bus (it crashed or was stopped): its Response won't come
+int OnOwnerChanged(sd_bus_message* message, void* userdata, sd_bus_error* error)
+{
+    const char* name = nullptr;
+    const char* oldOwner = nullptr;
+    const char* newOwner = nullptr;
+    if (sd_bus_message_read(message, "sss", &name, &oldOwner, &newOwner) > 0 && newOwner[0] == '\0')
+    {
+        fprintf(stderr, "portal: the portal left the bus while the file dialog was open\n");
+        static_cast<Response*>(userdata)->Done = true;
+    }
+    return 0;
+}
+
+// the Response on [path] from the portal; [slot] keeps the match
+bool ListenForResponse(sd_bus* bus, const char* path, Response& response, Slot& slot)
+{
+    sd_bus_slot* added = nullptr;
+    if (sd_bus_match_signal(bus, &added, DESTINATION, path, "org.freedesktop.portal.Request", "Response", OnResponse, &response) < 0)
+        return false;
+    slot.reset(added);
+    return true;
+}
+
+// until the Response, the portal leaving the bus, or [keepWaiting] giving up
+void WaitForResponse(sd_bus* bus, Response& response, const std::function<bool()>& keepWaiting)
+{
+    while (!response.Done)
+    {
+        int r = sd_bus_process(bus, nullptr);
+        if (r < 0)
+        {
+            fprintf(stderr, "portal: the bus failed while the file dialog was open (%s)\n", strerror(-r));
+            return;
+        }
+        if (r > 0)
+            continue;
+        if (!keepWaiting())
+        {
+            fprintf(stderr, "portal: stopped waiting for the file dialog (the app is quitting)\n");
+            return;
+        }
+        (void)sd_bus_wait(bus, WAIT_STEP_USEC); // a failed wait shows as a failed process next pass
+    }
+}
+
 int HexDigit(char c)
 {
     if (c >= '0' && c <= '9')
@@ -230,7 +279,7 @@ std::string PathFromFileUri(const std::string& uri)
     return path.find('\0') == std::string::npos ? path : "";
 }
 
-std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::function<void()>& whileWaiting)
+std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting)
 {
     Bus bus = OpenBus();
     if (!bus)
@@ -238,14 +287,16 @@ std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::f
     // listen on the Request's path before the call, so a quick Response can't come before the match
     Response response;
     std::string requestPath = RequestPath(bus.get());
-    sd_bus_slot* slot = nullptr;
-    if (requestPath.empty()
-        || sd_bus_match_signal(bus.get(), &slot, nullptr, requestPath.c_str(), "org.freedesktop.portal.Request", "Response", OnResponse, &response) < 0)
+    Slot match, ownerMatch;
+    sd_bus_slot* added = nullptr;
+    if (requestPath.empty() || !ListenForResponse(bus.get(), requestPath.c_str(), response, match)
+        || sd_bus_add_match(bus.get(), &added, "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+               "member='NameOwnerChanged',arg0='org.freedesktop.portal.Desktop'", OnOwnerChanged, &response) < 0)
     {
         fprintf(stderr, "portal: can't listen for the file dialog's answer\n");
         return std::nullopt;
     }
-    Slot match(slot);
+    ownerMatch.reset(added);
 
     sd_bus_message* call = nullptr;
     if (sd_bus_message_new_method_call(bus.get(), &call, DESTINATION, OBJECT_PATH, "org.freedesktop.portal.FileChooser", "OpenFile") < 0)
@@ -267,27 +318,9 @@ std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::f
         return std::nullopt;
     }
     // portals before 0.9 ignore handle_token and name their own path
-    if (requestPath != handle)
-    {
-        slot = nullptr;
-        if (sd_bus_match_signal(bus.get(), &slot, nullptr, handle, "org.freedesktop.portal.Request", "Response", OnResponse, &response) < 0)
-            return std::nullopt;
-        match.reset(slot);
-    }
-
-    while (!response.Done)
-    {
-        r = sd_bus_process(bus.get(), nullptr);
-        if (r < 0)
-        {
-            fprintf(stderr, "portal: the bus failed while the file dialog was open (%s)\n", strerror(-r));
-            return std::nullopt;
-        }
-        if (r > 0)
-            continue;
-        whileWaiting();
-        (void)sd_bus_wait(bus.get(), WAIT_STEP_USEC); // a failed wait shows as a failed process next pass
-    }
+    if (requestPath != handle && !ListenForResponse(bus.get(), handle, response, match))
+        return std::nullopt;
+    WaitForResponse(bus.get(), response, keepWaiting);
     return response.Path;
 }
 
