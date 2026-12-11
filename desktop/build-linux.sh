@@ -180,13 +180,14 @@ else
 fi
 [ ${#need[@]} -eq 0 ] || missing "${need[@]}"
 
-# The oldest compiler that builds the code is GCC 11: the desktop is C++20 and parses and prints doubles with std::from_chars and
-# std::to_chars (src/lua/LuaText.cpp, LuaScriptOption.cpp), which libstdc++ has since 11. This compiles the same calls.
-if ! printf '%s\n' '#include <charconv>' '#include <set>' \
+# The oldest compiler that builds the code is GCC 13. The desktop is C++20 and parses and prints doubles with std::from_chars and
+# std::to_chars (src/lua/LuaText.cpp, LuaScriptOption.cpp), which libstdc++ has since 11; and app/src/main/cpp/RewindManager.h uses
+# size_t with only <list>, <stdint.h> and <array> included, which declare it since libstdc++ 13. This compiles the same code.
+if ! printf '%s\n' '#include <list>' '#include <stdint.h>' '#include <array>' 'void f(size_t);' '#include <charconv>' '#include <set>' \
     'int main() { char b[32]; double v = 0; std::to_chars(b, b + 32, 1.5, std::chars_format::fixed, 3);' \
     'std::from_chars(b, b + 32, v); return std::set<int>{}.contains(1); }' \
     | "$CXX_BIN" -std=c++20 -x c++ -fsyntax-only - 2>/dev/null; then
-    echo "$CXX_BIN ($("$CXX_BIN" --version | head -n 1)) can't build this C++20 code: it needs GCC 11 or newer (or Clang with libstdc++ 11)." >&2
+    echo "$CXX_BIN ($("$CXX_BIN" --version | head -n 1)) can't build this C++20 code: it needs GCC 13 or newer (or Clang with libstdc++ 13)." >&2
     echo "Install a newer compiler and point CXX and CC at it, then run this script again." >&2
     exit 1
 fi

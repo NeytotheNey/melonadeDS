@@ -37,9 +37,10 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 ### Building on Linux
 
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
-through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl` and `glesv2`. The C++ compiler must be GCC 11 or
-newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars`, which libstdc++ has since 11. The
-script compiles those calls once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
+through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl` and `glesv2`. The C++ compiler must be GCC 13 or
+newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
+`app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
+the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
 `app/src/main/cpp/enet`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
 MinGW release into `~/.cache/melonadeDS-deps/`, checked by its SHA-256. It builds but doesn't run the Windows tests. On Debian and
 Ubuntu it uses the `-posix` compilers (the win32 thread model's have no `std::condition_variable`). Ubuntu 24.04's MinGW-w64 11.0.1
