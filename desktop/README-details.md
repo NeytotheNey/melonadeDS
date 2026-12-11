@@ -53,9 +53,22 @@ has no `libonecore.a`, which the core links for the JIT's memory mapping, so the
 headers) into PREFIX, `~/.local` by default: `bin/melonade-desktop`; `share/melonadeDS/` with the menu fonts (`fonts/roboto/`,
 `fonts/material-symbols/`, each with its license) and `gamecontrollerdb.txt`; `share/icons/hicolor/256x256/apps/melonade-desktop.png`
 (`src/app.png`, the 256 x 256 image of `src/app.ico`); and `share/applications/melonade-desktop.desktop`, which starts the game library.
+The menu entry's `Exec=` is the installed binary's full path in quotes (`desktop/InstallDesktopEntry.cmake` writes it at install time
+from the prefix), so the menu starts it even when `~/.local/bin` isn't on the session's `PATH`; a prefix with `"`, `` ` ``, `$`, `\` or
+`%` stops the install, as the entry would need escapes for them.
 The binary finds the fonts and `gamecontrollerdb.txt` in `../share/melonadeDS/` from its own folder, else in the source tree's
 `desktop/third_party/` (the path is compiled in), so a build that isn't installed runs from `build-desktop-linux/` as before. On
 Linux the profile is `~/.config/melonadeDS` (or `$XDG_CONFIG_HOME/melonadeDS`).
+
+An installed build (one with that `../share/melonadeDS/`) doesn't write next to its binary, as `~/.local/bin` or `/usr/bin` isn't
+its own folder: the log (`melonade.log`) goes in the profile folder, the Compute program cache in `$XDG_CACHE_HOME/melonadeDS`
+(`~/.cache/melonadeDS`) and F12's screenshots in the pictures folder's `melonadeDS/` (`XDG_PICTURES_DIR` from `user-dirs.dirs`, else
+`~/Pictures`). A relative `XDG_CACHE_HOME` or `XDG_CONFIG_HOME` is ignored, as the XDG spec says. Without `HOME` there's no disk cache
+(the log says so, and the Compute programs are built at each start) and no F12 screenshots; a cache folder that can't be made is logged
+and the run goes on without one. With a `portable.txt` next to the binary all three stay there, as on Windows; `--log` and
+`--cache-dir` still win. A scripted run's temporary profile goes when the run ends, and an installed build's log with it: pass `--log` to keep it. A
+build that isn't installed keeps them next to the binary in `build-desktop-linux/`, so a scripted run's log is still there after
+the run, and each build folder keeps its own Compute cache.
 
 ### The desktop portal on Linux
 
@@ -730,6 +743,13 @@ X, north = Y, as an Xbox pad's labels say; the default for Xbox, PlayStation and
 has no mapping for gets a toast ("... has no controller mapping"), since it can't be bound. The input setup opens on the page of
 the device used last.
 
+SDL reads DualSense, DualShock 4 and Switch Pro pads through its HIDAPI drivers (on by default; the `joystick hints:` line shows
+any set outside), which give rumble, gyro and their own button layout. On Linux that needs read and write access to the pad's
+`/dev/hidraw*` node, which a udev rules package gives: `steam-devices` on Arch (multilib), Debian, Ubuntu, Fedora and openSUSE, or
+`game-devices-udev` (AUR) on Arch. A hidraw node that no rule matches is root's only (mode 600). The rules match these pads by their
+USB ids, so when one is plugged in, udev gives the person at the seat access to its new node; the root-only nodes there before any
+pad is plugged in belong to other devices. Without the rules SDL falls back to the kernel's joystick device, with fewer features.
+
 ### Right stick and rumble
 
 The right stick moves a touch cursor over the bottom screen, drawn in whichever window shows it, and the Touch binding taps where it
@@ -1095,6 +1115,22 @@ keep the plain window scale. The main window remembers its size, position and mo
 fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
 [Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor.
+
+### Wayland and X11
+
+On Linux SDL picks Wayland or X11. sdl2-compat (SDL3), which new distros ship as their SDL2, uses Wayland when the session has
+it, and X11 (XWayland) with `SDL_VIDEODRIVER=x11`; SDL2 2.32 itself tries X11 first, so it runs on XWayland unless
+`SDL_VIDEODRIVER=wayland`. Wayland doesn't let an app set or
+read its windows' positions or switch a monitor's mode, and this is the protocol's rule, not a bug. So on Wayland each window remembers
+only its size: the compositor places it, and a position saved by an X11 or Windows session stays in `settings.json` for the next
+one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
+carry the app ID `melonade-desktop`, the menu entry's name, so the taskbar shows its icon and name. With sdl2-compat the windows
+are sized in pixels on a scaled monitor as on Windows (SDL scales them to the display); where the drawable is bigger than its
+window (`SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`, or SDL2 itself), the menus are scaled by the difference, so they fit the same, and
+the window sizes are held in SDL's points but saved in pixels (`windows: 1.50 pixels a window unit` in the log), so a profile opens at
+the same size with either.
+A known limit: started detached on KWin, F9 twice in one run can leave the main window at its together size when detached again,
+as the compositor sends back the size it had before.
 
 ### Detached
 

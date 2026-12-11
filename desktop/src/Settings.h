@@ -22,6 +22,14 @@ std::string PathToUtf8(const std::filesystem::path& path);
 // A data file the Linux install puts in share/melonadeDS/ as [installed] (CMakeLists.txt): there, beside the binary's bin/ folder
 // (<exe dir>/../share/melonadeDS/), else [inSource] under the source tree's desktop/third_party/, compiled in, for a build that isn't installed
 std::filesystem::path FindDataFile(const std::string& installed, const std::string& inSource);
+// that share/melonadeDS/ beside the binary's bin/ folder, or empty for a build that isn't installed
+std::filesystem::path InstalledDataDir();
+// $XDG_CONFIG_HOME, ~/.config without it (or with a relative one); empty without HOME either
+std::filesystem::path XdgConfigHome();
+// $XDG_CACHE_HOME/melonadeDS, ~/.cache/melonadeDS without it (or with a relative one); empty without HOME either
+std::filesystem::path XdgCacheDir();
+// the pictures folder of user-dirs.dirs (XDG_PICTURES_DIR), else ~/Pictures, with melonadeDS/ under it; empty without HOME
+std::filesystem::path XdgPicturesDir();
 #endif
 
 // picojson::parse with a nesting limit of 64 so deep input cannot overflow the stack.

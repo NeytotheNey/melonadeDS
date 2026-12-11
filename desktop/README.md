@@ -65,7 +65,7 @@ tests: `cmake --build build-desktop --target melonade-desktop-tests`.
 - It's a GUI program. Started from bash or cmd, test runs write to that console. In PowerShell, pipe the output: `& .\melonade-desktop.exe ... 2>&1 | Out-File out.txt`. [more](README-details.md#console-output)
 - FreeBIOS and a generated firmware are used unless `--bios DIR` points at the official files.
 - The save goes next to the ROM as `.sav` unless `--sav` says otherwise. [more](README-details.md#save-file-and-bios)
-- The Compute program cache and the log (`melonade.log`) go next to the exe.
+- The Compute program cache, the log (`melonade.log`) and F12's screenshots (`screenshots/`) go next to the exe. An installed Linux build (not portable) puts the log in the profile folder, the cache in `~/.cache/melonadeDS` and the screenshots in `~/Pictures/melonadeDS`. [more](README-details.md#building-on-linux)
 
 ### Command-line flags
 
@@ -205,7 +205,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--unthrottled`, `--hidden`, `--no-audio`, `--gpu-sync` | for benchmarks and scripted runs (both of the first two leave frame pacing off); with `--gpu-sync` the run's summary adds a `present` line, each game frame's present with its GPU work (the screen filters and the Lua passes) |
 | `--virtual-pad xbox\|switch\|ps\|generic` | an SDL virtual controller of that model (generic: a joystick SDL has no mapping for), the one controller a hidden run takes; `--ui-script`'s `pad` and `axis` steps drive it through SDL's own events, and its rumble is printed |
 | `--audio-log`, `--audio-wav F.wav`, `--audio-trace F.csv` | the sound: the ring's fill and ratio once a second, what the callback plays (before the volume), every callback's and frame's fill |
-| `--log FILE` | the core log file (default `melonade.log` next to the exe) |
+| `--log FILE` | the core log file (default `melonade.log` next to the exe; an installed Linux build's is in the profile folder) |
 | `--cache-dir DIR` | the Compute program cache folder |
 | `--verbose` | debug log lines on the console too |
 | `--help`, `-h` | list the options and the default keys, and quit |
@@ -405,6 +405,7 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 | Wide camera zoom (`CAMERA_ZOOM`) | none | none (the right stick's click switches the stick, below) |
 
 - Controllers are SDL GameControllers, with the mappings in `gamecontrollerdb.txt`. Each pad's face layout says where the DS's A is. [more](README-details.md#controllers)
+- On Linux, DualSense and Switch Pro pads (rumble, gyro, their own layout) need read and write access to their `/dev/hidraw*` node, which a udev rules package gives: `steam-devices` on Arch (multilib; or `game-devices-udev` from the AUR), Debian, Ubuntu, Fedora and openSUSE. [more](README-details.md#controllers)
 - The right stick moves a touch cursor over the bottom screen. While the [WideMelon camera](#widemelon-camera) is on, it pans the camera, and R3 switches between the two. [more](README-details.md#right-stick-and-rumble)
 - Rumble goes to the pad that played last; `desktop_rumble` turns it off.
 
@@ -545,6 +546,7 @@ screen's corner that's nearest a corner of the window in place; a dragged handle
 - Detached (F9, `--detach`), the top and bottom screens each get a window, each with its own place and layout or fit. Closing the second window goes back to together. [more](README-details.md#detached)
 - Only the main window waits for vsync, so detaching doesn't halve the frame rate. [more](README-details.md#one-context-two-windows)
 - `--hidden` runs never go fullscreen and save no window places unless `--save-window-places` asks.
+- With sdl2-compat (SDL3) the app uses Wayland when the session has it; SDL2 2.32 itself picks X11 (XWayland) unless `SDL_VIDEODRIVER=wayland`. On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. [more](README-details.md#wayland-and-x11)
 
 A scripted check, e.g. comparing renderers on the same frame:
 
