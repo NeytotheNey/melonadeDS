@@ -740,6 +740,12 @@ X, north = Y, as an Xbox pad's labels say; the default for Xbox, PlayStation and
 has no mapping for gets a toast ("... has no controller mapping"), since it can't be bound. The input setup opens on the page of
 the device used last.
 
+SDL reads DualSense, DualShock 4 and Switch Pro pads through its HIDAPI drivers (on by default; the `joystick hints:` line shows
+any set outside), which give rumble, gyro and their own button layout. On Linux that needs read and write access to their
+`/dev/hidraw*` node. udev gives it to the person at the seat once a rules package says so: `steam-devices` on Arch (multilib), Debian,
+Ubuntu, Fedora and openSUSE, or `game-devices-udev` (AUR) on Arch. The nodes are root's alone until such a pad is
+plugged in, and without the rules SDL falls back to the kernel's joystick device, with fewer features.
+
 ### Right stick and rumble
 
 The right stick moves a touch cursor over the bottom screen, drawn in whichever window shows it, and the Touch binding taps where it
@@ -1080,6 +1086,18 @@ keep the plain window scale. The main window remembers its size, position and mo
 fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
 [Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor.
+
+### Wayland and X11
+
+On Linux the app runs on Wayland first, and on X11 (or XWayland, `SDL_VIDEODRIVER=x11`) too. Wayland doesn't let an app set or
+read its windows' positions or switch a monitor's mode, and this is the protocol's rule, not a bug. So on Wayland each window remembers
+only its size: the compositor places it, and a position saved by an X11 or Windows session stays in `settings.json` for the next
+one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
+carry the app ID `melonade-desktop`, the menu entry's name, so the taskbar shows its icon and name. With sdl2-compat the windows
+are sized in pixels on a scaled monitor as on Windows (SDL scales them to the display); where the drawable is bigger than its
+window (`SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`, or SDL2 itself), the menus are scaled by the difference, so they fit the same.
+A known limit: started detached on KWin, F9 twice in one run can leave the main window at its together size when detached again,
+as the compositor sends back the size it had before.
 
 ### Detached
 

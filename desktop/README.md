@@ -406,6 +406,7 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 | Wide camera zoom (`CAMERA_ZOOM`) | none | none (the right stick's click switches the stick, below) |
 
 - Controllers are SDL GameControllers, with the mappings in `gamecontrollerdb.txt`. Each pad's face layout says where the DS's A is. [more](README-details.md#controllers)
+- On Linux, DualSense and Switch Pro pads (rumble, gyro, their own layout) need read access to `/dev/hidraw*`, which a udev rules package gives: `steam-devices` on Arch (multilib; or `game-devices-udev` from the AUR), Debian, Ubuntu, Fedora and openSUSE. [more](README-details.md#controllers)
 - The right stick moves a touch cursor over the bottom screen. While the [WideMelon camera](#widemelon-camera) is on, it pans the camera, and R3 switches between the two. [more](README-details.md#right-stick-and-rumble)
 - Rumble goes to the pad that played last; `desktop_rumble` turns it off.
 
@@ -546,6 +547,7 @@ screen's corner that's nearest a corner of the window in place; a dragged handle
 - Detached (F9, `--detach`), the top and bottom screens each get a window, each with its own place and layout or fit. Closing the second window goes back to together. [more](README-details.md#detached)
 - Only the main window waits for vsync, so detaching doesn't halve the frame rate. [more](README-details.md#one-context-two-windows)
 - `--hidden` runs never go fullscreen and save no window places unless `--save-window-places` asks.
+- On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. [more](README-details.md#wayland-and-x11)
 
 A scripted check, e.g. comparing renderers on the same frame:
 

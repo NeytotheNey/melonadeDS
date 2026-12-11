@@ -24,6 +24,14 @@ namespace
 
 const char* const kFitNames[] = {"aspect", "integer", "stretch"};
 
+// Wayland doesn't let an app set or read its windows' positions (the compositor places them): there a window keeps only its size,
+// and a position stored in an X11 or Windows session stays as it was
+bool PositionsWork()
+{
+    const char* driver = SDL_GetCurrentVideoDriver();
+    return !driver || strcmp(driver, "wayland") != 0;
+}
+
 // The window's icon on Linux, src/app.png (installed as the menu entry's icon); Windows takes the exe's.
 void SetIcon(SDL_Window* window)
 {
@@ -632,6 +640,8 @@ void ScreenWindows::RecordNormal(SDL_Window* window, WindowPlace& place)
     const char* name = SDL_GetDisplayName(display);
     place.W = w;
     place.H = h;
+    if (!PositionsWork())
+        return;
     place.X = x - bounds.x;
     place.Y = y - bounds.y;
     place.HasPosition = true;
@@ -662,7 +672,8 @@ void ScreenWindows::Track(SDL_Window* window)
     int x, y, w, h;
     SDL_GetWindowPosition(window, &x, &y);
     SDL_GetWindowSize(window, &w, &h);
-    if (place.HasApplied && (x != place.AppliedX || y != place.AppliedY || w != place.AppliedW || h != place.AppliedH))
+    bool moved = PositionsWork() && (x != place.AppliedX || y != place.AppliedY);
+    if (place.HasApplied && (moved || w != place.AppliedW || h != place.AppliedH))
         place.Keep = true;
     RecordNormal(window, place);
 }
@@ -681,7 +692,7 @@ void ScreenWindows::PlaceWindow(SDL_Window* window, const WindowPlace& place, bo
         positioned = true;
     }
     SDL_SetWindowSize(window, w, h);
-    if (positioned)
+    if (positioned && PositionsWork())
         SDL_SetWindowPosition(window, x, y);
 }
 
