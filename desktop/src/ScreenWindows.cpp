@@ -11,6 +11,7 @@
 #include <cstring>
 #include <vector>
 
+#include "ImageFile.h"
 #include "PosixCompat.h"
 #include "Settings.h"
 #include "layout/LayoutGeometry.h"
@@ -22,6 +23,22 @@ namespace
 {
 
 const char* const kFitNames[] = {"aspect", "integer", "stretch"};
+
+// The window's icon on Linux, src/app.png (installed as the menu entry's icon); Windows takes the exe's.
+void SetIcon(SDL_Window* window)
+{
+#ifndef _WIN32
+    std::vector<melonDS::u8> rgba;
+    int w = 0, h = 0;
+    if (!ReadImage(FindDataFile("../icons/hicolor/256x256/apps/melonade-desktop.png", "../src/app.png"), rgba, w, h))
+        return;
+    if (SDL_Surface* icon = SDL_CreateRGBSurfaceWithFormatFrom(rgba.data(), w, h, 32, w * 4, SDL_PIXELFORMAT_RGBA32))
+    {
+        SDL_SetWindowIcon(window, icon);
+        SDL_FreeSurface(icon);
+    }
+#endif
+}
 
 // a rect the desktop's placement made, on whole pixels (its edges rounded, so neighbors stay neighbors)
 IntRect Whole(const Rect& r)
@@ -377,7 +394,11 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
         flags |= SDL_WINDOW_MAXIMIZED;
     MainWindow = SDL_CreateWindow(Title(true).c_str(), x, y, w, h, flags);
     if (MainWindow)
+    {
+        if (!Opts.Hidden)
+            SetIcon(MainWindow);
         MarkApplied(MainWindow, place);
+    }
     return MainWindow;
 }
 
@@ -823,6 +844,8 @@ bool ScreenWindows::OpenSecond()
         SDL_ResetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS);
         return false;
     }
+    if (!Opts.Hidden)
+        SetIcon(SecondWindow);
     if (noTitle)
         SDL_SetWindowHitTest(SecondWindow, HitTest, this);
     if (SDL_GL_MakeCurrent(SecondWindow, Context) != 0)

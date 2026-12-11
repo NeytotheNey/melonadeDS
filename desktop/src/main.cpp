@@ -1878,6 +1878,11 @@ int main(int argc, char** argv)
     // a hidden window never has the focus, and its virtual pad (--virtual-pad) has to be heard anyway
     if (opts.Hidden)
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+#ifndef _WIN32
+    // the Wayland app ID and the X11 window class are the menu entry's name (melonade-desktop.desktop), so the taskbar shows its icon
+    // and name whatever the binary is called; SDL2 reads it from the environment (sdl2-compat makes it SDL3's SDL_APP_ID), one set outside wins
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS", "melonade-desktop", 0);
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0)
     {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
