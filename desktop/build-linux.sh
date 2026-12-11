@@ -64,8 +64,8 @@ declare -A PACKAGES=(
     [libcrypto]="openssl libssl-dev openssl-devel libopenssl-devel"
     [egl]="libglvnd libegl-dev libglvnd-devel Mesa-libEGL-devel"
     [glesv2]="libglvnd libgles-dev libglvnd-devel Mesa-libGLESv2-devel"
-    [x86_64-w64-mingw32-gcc]="mingw-w64-gcc gcc-mingw-w64-x86-64 mingw64-gcc mingw64-cross-gcc"
-    [x86_64-w64-mingw32-g++]="mingw-w64-gcc g++-mingw-w64-x86-64 mingw64-gcc-c++ mingw64-cross-gcc-c++"
+    [x86_64-w64-mingw32-gcc]="mingw-w64-gcc gcc-mingw-w64-x86-64-posix mingw64-gcc mingw64-cross-gcc"
+    [x86_64-w64-mingw32-g++]="mingw-w64-gcc g++-mingw-w64-x86-64-posix mingw64-gcc-c++ mingw64-cross-gcc-c++"
     [x86_64-w64-mingw32-windres]="mingw-w64-binutils binutils-mingw-w64-x86-64 mingw64-binutils mingw64-cross-binutils"
     [curl]="curl curl curl curl"
 )
@@ -141,11 +141,20 @@ if [ "$WINDOWS" = 1 ]; then
         tar -xzf "$archive" -C "$DEPS/sdl2-mingw"
     fi
 
+    # Debian and Ubuntu can have two of each compiler, and their default may be the win32 thread model's, which has no
+    # std::condition_variable; the -posix ones have it (on Arch and Fedora the plain names are posix ones)
+    MINGW_CC=x86_64-w64-mingw32-gcc
+    MINGW_CXX=x86_64-w64-mingw32-g++
+    if command -v "$MINGW_CXX-posix" >/dev/null; then
+        MINGW_CC+=-posix
+        MINGW_CXX+=-posix
+    fi
+
     init_submodules
     BUILD=build-desktop-windows
     cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
-        -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
+        -DCMAKE_C_COMPILER="$MINGW_CC" -DCMAKE_CXX_COMPILER="$MINGW_CXX" \
         -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres -DCMAKE_PREFIX_PATH="$SDL_PREFIX"
     cmake --build "$BUILD"
     echo "built $BUILD/melonade-desktop.exe, with SDL2.dll next to it"
