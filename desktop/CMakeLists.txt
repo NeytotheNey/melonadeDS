@@ -317,13 +317,16 @@ if (WIN32)
     target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi)
 else()
     # OpenSSL's libcrypto for the hashes bcrypt makes on Windows; through pkg-config, the system libraries for what Windows has built
-    # in: libcurl for HTTP (WinHTTP), libsecret for the saved secrets (DPAPI), fontconfig for the CJK fonts (the Windows font folder)
+    # in: libcurl for HTTP (WinHTTP), libsecret for the saved secrets (DPAPI), fontconfig for the CJK fonts (the Windows font folder),
+    # libwebp for WebP art (WIC)
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
     pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
     pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
-    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto PkgConfig::CURL PkgConfig::LIBSECRET PkgConfig::FONTCONFIG)
+    pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
+    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto PkgConfig::CURL PkgConfig::LIBSECRET PkgConfig::FONTCONFIG
+        PkgConfig::WEBP)
 endif()
 
 if (MINGW)
@@ -428,7 +431,7 @@ if (NOT WIN32)
         src/SaveSlots.cpp
         src/Settings.cpp
         "${APP_CPP}/RomIconBuilder.cpp")
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL)
+    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP)
 endif()
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)

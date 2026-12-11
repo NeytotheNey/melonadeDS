@@ -1,4 +1,4 @@
-// Decodes downloaded art (stb_image, or WIC for WebP) and rejects images over the size caps.
+// Decodes downloaded art (stb_image, or for WebP WIC on Windows and libwebp on Linux) and rejects images over the size caps.
 #pragma once
 
 #include <cstdint>
@@ -14,11 +14,11 @@ constexpr int64_t kMaxArtPixels = 2048ll * 2048;
 enum class ImageCheck
 {
     Ok,
-    NotAnImage,   // not one stb_image or WIC can read, or too big
+    NotAnImage,   // not one stb_image or WIC (Linux: libwebp) can read, or too big
     Unsupported,  // a WebP and this Windows has no WebP decoder: says nothing about the image
 };
 ImageCheck CheckImage(const uint8_t* data, size_t size);
-// Windows can decode WebP (WIC has a decoder for it); asked once
+// Windows can decode WebP (WIC has a decoder for it), Linux always can (libwebp); asked once
 bool WebpSupported();
 
 struct ArtPixels

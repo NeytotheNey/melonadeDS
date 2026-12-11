@@ -3,6 +3,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <wincodec.h>
+#else
+#include <webp/decode.h>
 #endif
 
 #include <algorithm>
@@ -46,8 +48,19 @@ bool WithinCaps(int64_t w, int64_t h)
 }
 
 #ifndef _WIN32
-// no WebP decoder on Linux (WebpSupported is false, so this isn't called)
-bool DecodeWebp(const uint8_t* data, size_t size, int& w, int& h, std::vector<uint8_t>* rgba) { return false; }
+// a WebP through libwebp: its size (checked against the caps) and, with [rgba], its pixels
+bool DecodeWebp(const uint8_t* data, size_t size, int& w, int& h, std::vector<uint8_t>* rgba)
+{
+    int fw = 0, fh = 0;
+    if (!WebPGetInfo(data, size, &fw, &fh) || !WithinCaps(fw, fh))
+        return false;
+    w = fw;
+    h = fh;
+    if (!rgba)
+        return true;
+    rgba->resize((size_t)fw * fh * 4);
+    return WebPDecodeRGBAInto(data, size, rgba->data(), rgba->size(), fw * 4) != nullptr;
+}
 #else
 // COM for the calling thread while it's in scope (the threads here are workers; one already in COM keeps its own)
 struct ComScope
@@ -134,7 +147,8 @@ bool WebpSupported()
     std::call_once(once, []
     {
 #ifndef _WIN32
-        printf("art: no WebP decoder on Linux: WebP art is skipped\n");
+        supported = true;
+        printf("art: WebP images through libwebp\n");
         fflush(stdout);
 #else
         ComScope com;

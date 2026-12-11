@@ -85,6 +85,7 @@ declare -A PACKAGES=(
     [libcurl]="curl libcurl4-openssl-dev libcurl-devel libcurl-devel"
     [libsecret-1]="libsecret libsecret-1-dev libsecret-devel libsecret-devel"
     [fontconfig]="fontconfig libfontconfig-dev fontconfig-devel fontconfig-devel"
+    [libwebp]="libwebp libwebp-dev libwebp-devel libwebp-devel"
 )
 
 # Prints the install command for the missing names (the arguments) and stops
@@ -186,7 +187,7 @@ CC_BIN="${CC:-cc}"
 CXX_BIN="${CXX:-c++}"
 command -v "$CC_BIN" >/dev/null || need+=(cc)
 command -v "$CXX_BIN" >/dev/null || need+=(c++)
-LIBS=(sdl2 libcrypto egl glesv2 libcurl libsecret-1 fontconfig)
+LIBS=(sdl2 libcrypto egl glesv2 libcurl libsecret-1 fontconfig libwebp)
 if command -v pkg-config >/dev/null; then
     for lib in "${LIBS[@]}"; do
         pkg-config --exists "$lib" || need+=("$lib")
