@@ -66,7 +66,7 @@ tests: `cmake --build build-desktop --target melonade-desktop-tests`.
 - It's a GUI program. Started from bash or cmd, test runs write to that console. In PowerShell, pipe the output: `& .\melonade-desktop.exe ... 2>&1 | Out-File out.txt`. [more](README-details.md#console-output)
 - FreeBIOS and a generated firmware are used unless `--bios DIR` points at the official files.
 - The save goes next to the ROM as `.sav` unless `--sav` says otherwise. [more](README-details.md#save-file-and-bios)
-- The Compute program cache and the log (`melonade.log`) go next to the exe.
+- The Compute program cache and the log (`melonade.log`) go next to the exe. An installed Linux build (not portable) puts the log in the profile folder and the cache in `~/.cache/melonadeDS`. [more](README-details.md#building-on-linux)
 
 ### Command-line flags
 
@@ -206,7 +206,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--unthrottled`, `--hidden`, `--no-audio`, `--gpu-sync` | for benchmarks and scripted runs (both of the first two leave frame pacing off); with `--gpu-sync` the run's summary adds a `present` line, each game frame's present with its GPU work (the screen filters and the Lua passes) |
 | `--virtual-pad xbox\|switch\|ps\|generic` | an SDL virtual controller of that model (generic: a joystick SDL has no mapping for), the one controller a hidden run takes; `--ui-script`'s `pad` and `axis` steps drive it through SDL's own events, and its rumble is printed |
 | `--audio-log`, `--audio-wav F.wav`, `--audio-trace F.csv` | the sound: the ring's fill and ratio once a second, what the callback plays (before the volume), every callback's and frame's fill |
-| `--log FILE` | the core log file (default `melonade.log` next to the exe) |
+| `--log FILE` | the core log file (default `melonade.log` next to the exe; an installed Linux build's is in the profile folder) |
 | `--cache-dir DIR` | the Compute program cache folder |
 | `--verbose` | debug log lines on the console too |
 | `--help`, `-h` | list the options and the default keys, and quit |

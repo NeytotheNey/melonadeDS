@@ -68,17 +68,34 @@ std::string PathToUtf8(const fs::path& path)
     return path.native();
 }
 
-fs::path FindDataFile(const std::string& installed, const std::string& inSource)
+fs::path InstalledDataDir()
 {
     std::error_code ec;
     fs::path exe = fs::read_symlink("/proc/self/exe", ec);
-    if (!ec)
-    {
-        fs::path file = exe.parent_path().parent_path() / "share" / "melonadeDS" / installed;
-        if (fs::exists(file, ec))
-            return file;
-    }
+    if (ec)
+        return {};
+    fs::path dir = exe.parent_path().parent_path() / "share" / "melonadeDS";
+    return fs::is_directory(dir, ec) ? dir : fs::path();
+}
+
+fs::path FindDataFile(const std::string& installed, const std::string& inSource)
+{
+    std::error_code ec;
+    fs::path dir = InstalledDataDir();
+    if (!dir.empty() && fs::exists(dir / installed, ec))
+        return dir / installed;
     return fs::path(MELONADE_THIRD_PARTY_DIR) / inSource;
+}
+
+fs::path XdgCacheDir()
+{
+    const char* cache = getenv("XDG_CACHE_HOME");
+    const char* home = getenv("HOME");
+    if (cache && *cache)
+        return fs::path(cache) / "melonadeDS";
+    if (home && *home)
+        return fs::path(home) / ".cache" / "melonadeDS";
+    return {};
 }
 #else
 fs::path PathFromUtf8(const std::string& text)

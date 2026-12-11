@@ -297,7 +297,9 @@ else()
     install(FILES third_party/gamecontrollerdb/LICENSE DESTINATION share/melonadeDS RENAME gamecontrollerdb-LICENSE COMPONENT melonade)
     # src/app.png is app.ico's 256 x 256 image
     install(FILES src/app.png DESTINATION share/icons/hicolor/256x256/apps RENAME melonade-desktop.png COMPONENT melonade)
-    install(FILES src/melonade-desktop.desktop DESTINATION share/applications COMPONENT melonade)
+    # the menu entry with Exec= the installed binary's full path, which only the install knows (its --prefix)
+    install(CODE "set(MELONADE_DESKTOP_ENTRY \"${CMAKE_CURRENT_SOURCE_DIR}/src/melonade-desktop.desktop\")
+        include(\"${CMAKE_CURRENT_SOURCE_DIR}/InstallDesktopEntry.cmake\")" COMPONENT melonade)
 endif()
 
 # third_party/: vendored libraries (third_party/README.md)

@@ -53,9 +53,19 @@ has no `libonecore.a`, which the core links for the JIT's memory mapping, so the
 headers) into PREFIX, `~/.local` by default: `bin/melonade-desktop`; `share/melonadeDS/` with the menu fonts (`fonts/roboto/`,
 `fonts/material-symbols/`, each with its license) and `gamecontrollerdb.txt`; `share/icons/hicolor/256x256/apps/melonade-desktop.png`
 (`src/app.png`, the 256 x 256 image of `src/app.ico`); and `share/applications/melonade-desktop.desktop`, which starts the game library.
+The menu entry's `Exec=` is the installed binary's full path in quotes (`desktop/InstallDesktopEntry.cmake` writes it at install time
+from the prefix), so the menu starts it even when `~/.local/bin` isn't on the session's `PATH`; a prefix with `"`, `` ` ``, `$`, `\` or
+`%` stops the install, as the entry would need escapes for them.
 The binary finds the fonts and `gamecontrollerdb.txt` in `../share/melonadeDS/` from its own folder, else in the source tree's
 `desktop/third_party/` (the path is compiled in), so a build that isn't installed runs from `build-desktop-linux/` as before. On
 Linux the profile is `~/.config/melonadeDS` (or `$XDG_CONFIG_HOME/melonadeDS`).
+
+An installed build (one with that `../share/melonadeDS/`) doesn't write next to its binary, as `~/.local/bin` or `/usr/bin` isn't
+its own folder: the log (`melonade.log`) goes in the profile folder and the Compute program cache in `$XDG_CACHE_HOME/melonadeDS`
+(`~/.cache/melonadeDS`). With a `portable.txt` next to the binary both stay there, as on Windows; `--log` and `--cache-dir` still
+win. A scripted run's temporary profile goes when the run ends, and an installed build's log with it: pass `--log` to keep it. A
+build that isn't installed keeps both next to the binary in `build-desktop-linux/`, so a scripted run's log is still there after
+the run, and each build folder keeps its own Compute cache.
 
 ### The desktop portal on Linux
 

@@ -444,7 +444,8 @@ void Usage()
         "  --focus-textures HASH,...   --dof focuses on the biggest polygon of these textures (hex content hashes)\n"
         "  --hidden                   no visible window (with --frames); never fullscreen, saves no window places\n"
         "  --save-window-places        save the window places with --hidden too (tests)\n"
-        "  --log FILE                  core log file (default melonade.log next to the exe)\n"
+        "  --log FILE                  core log file (default melonade.log next to the exe; an installed Linux build's\n"
+        "                              is in the profile folder)\n"
         "  --cache-dir DIR             Compute program cache directory\n"
         "  --verbose                   debug log lines on the console too\n"
         "\n"
@@ -1884,7 +1885,6 @@ int main(int argc, char** argv)
     }
 
     std::string exeDir = ExeDir();
-    Frontend::LogFile = fopen((opts.LogPath.empty() ? exeDir + "melonade.log" : opts.LogPath).c_str(), "w");
 
     // the profile and its settings, with the command line's settings on top for this run
     bool temporaryProfile = false;
@@ -1900,6 +1900,23 @@ int main(int argc, char** argv)
         fs::path Dir;
         ~ProfileCleanup() { std::error_code ec; if (!Dir.empty()) fs::remove_all(Dir, ec); }
     } profileCleanup {temporaryProfile ? profileDir : fs::path()};
+    // the log and the Compute program cache next to the exe; an installed Linux build's folder isn't its own (~/.local/bin, /usr/bin),
+    // so unless it's portable its log goes in the profile and its cache in the XDG cache folder. A build run from its build folder
+    // keeps them there: a scripted run's temporary profile goes when the run ends, and its log with it.
+    std::string logPath = opts.LogPath.empty() ? exeDir + "melonade.log" : opts.LogPath;
+    std::string cacheDir = opts.CacheDir.empty() ? exeDir + "cache" : opts.CacheDir;
+#ifndef _WIN32
+    std::error_code portableEc;
+    if (!Frontend::InstalledDataDir().empty() && !fs::exists(Frontend::PathFromUtf8(exeDir) / "portable.txt", portableEc))
+    {
+        fs::path xdgCache = Frontend::XdgCacheDir();
+        if (opts.LogPath.empty())
+            logPath = Frontend::PathToUtf8(profileDir / "melonade.log");
+        if (opts.CacheDir.empty() && !xdgCache.empty())
+            cacheDir = Frontend::PathToUtf8(xdgCache);
+    }
+#endif
+    Frontend::LogFile = fopen(logPath.c_str(), "w");
     Frontend::Settings settings;
     settings.Load(profileDir);
 #ifndef _WIN32
@@ -2098,7 +2115,6 @@ int main(int argc, char** argv)
     presenter.SetSun(opts.Sun);
     presenter.SetBackgrounds(&backgrounds);
 
-    std::string cacheDir = opts.CacheDir.empty() ? exeDir + "cache" : opts.CacheDir;
     std::error_code ec;
     fs::create_directories(cacheDir, ec);
     OpenGL::SetShaderCachePath(cacheDir + "/compute_programs.bin");
