@@ -184,6 +184,10 @@ private:
     std::vector<unsigned char> FontData[3];
     // the system's CJK fonts merged into Regular and Medium (file mappings)
     std::vector<std::pair<void*, const void*>> MappedFonts;
+#ifndef _WIN32
+    // Linux: the same, as each mapping's start and size (munmap)
+    std::vector<std::pair<void*, size_t>> MappedFiles;
+#endif
 };
 
 // "\xee\x80\xb7" for an icon's codepoint, to draw with App::Icons

@@ -3,8 +3,16 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <fontconfig/fontconfig.h>
+
 #include <fstream>
 #include <iterator>
+#include <map>
 #endif
 
 #include <algorithm>
@@ -109,6 +117,71 @@ void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pai
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<void*>(view), (int)size.QuadPart, 18.0f, &config);
     }
 }
+#else
+// Linux: fontconfig's font for Japanese, Korean and Simplified Chinese in that order (as the Windows files above), at [weight]
+// (FC_WEIGHT_REGULAR, FC_WEIGHT_MEDIUM), Noto Sans CJK first, merged and mapped as on Windows; a match without the language is skipped
+void AddFallbacks(int weight, const char* label, std::vector<std::pair<void*, size_t>>& mapped)
+{
+    if (!FcInit())
+        return;
+    const char* const langs[][2] = {{"ja", "Noto Sans CJK JP"}, {"ko", "Noto Sans CJK KR"}, {"zh-cn", "Noto Sans CJK SC"}};
+    std::map<std::string, std::pair<void*, size_t>> files;
+    std::string added;
+    for (const auto& [lang, preferred] : langs)
+    {
+        FcPattern* pattern = FcPatternCreate();
+        FcPatternAddString(pattern, FC_FAMILY, (const FcChar8*)preferred);
+        FcPatternAddString(pattern, FC_FAMILY, (const FcChar8*)"sans-serif");
+        FcPatternAddString(pattern, FC_LANG, (const FcChar8*)lang);
+        FcPatternAddInteger(pattern, FC_WEIGHT, weight);
+        FcConfigSubstitute(nullptr, pattern, FcMatchPattern);
+        FcDefaultSubstitute(pattern);
+        FcResult result;
+        FcPattern* match = FcFontMatch(nullptr, pattern, &result);
+        FcPatternDestroy(pattern);
+        FcChar8* file = nullptr;
+        FcLangSet* langSet = nullptr;
+        int index = 0;
+        if (match && FcPatternGetString(match, FC_FILE, 0, &file) == FcResultMatch && FcPatternGetLangSet(match, FC_LANG, 0, &langSet) == FcResultMatch
+            && FcLangSetHasLang(langSet, (const FcChar8*)lang) != FcLangDifferentLang)
+        {
+            FcPatternGetInteger(match, FC_INDEX, 0, &index);
+            std::string path = (const char*)file;
+            auto it = files.find(path);
+            if (it == files.end())
+            {
+                std::pair<void*, size_t> view {nullptr, 0};
+                int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+                struct stat st {};
+                if (fd >= 0 && fstat(fd, &st) == 0 && st.st_size > 0)
+                {
+                    void* at = mmap(nullptr, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+                    if (at != MAP_FAILED)
+                    {
+                        view = {at, (size_t)st.st_size};
+                        mapped.push_back(view);
+                    }
+                }
+                if (fd >= 0)
+                    close(fd);
+                it = files.emplace(path, view).first;
+            }
+            if (it->second.first)
+            {
+                ImFontConfig config;
+                config.FontDataOwnedByAtlas = false;
+                config.MergeMode = true;
+                config.FontNo = index;
+                snprintf(config.Name, sizeof(config.Name), "%s %s", lang, path.substr(path.rfind('/') + 1).c_str());
+                ImGui::GetIO().Fonts->AddFontFromMemoryTTF(it->second.first, (int)it->second.second, 18.0f, &config);
+                added += std::string(added.empty() ? "" : ", ") + lang + " " + path + ":" + std::to_string(index);
+            }
+        }
+        if (match)
+            FcPatternDestroy(match);
+    }
+    printf("ui: CJK fallback fonts (%s): %s\n", label, added.empty() ? "none found" : added.c_str());
+}
 #endif
 
 size_t Utf8Length(const std::string& text)
@@ -169,10 +242,14 @@ bool App::Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidde
     Regular = AddFont(FontData[0], "Roboto Regular");
 #ifdef _WIN32
     AddFallbacks({L"YuGothR.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
+#else
+    AddFallbacks(FC_WEIGHT_REGULAR, "regular", MappedFiles);
 #endif
     Medium = AddFont(FontData[1], "Roboto Medium");
 #ifdef _WIN32
     AddFallbacks({L"YuGothM.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
+#else
+    AddFallbacks(FC_WEIGHT_MEDIUM, "medium", MappedFiles);
 #endif
     Icons = AddFont(FontData[2], "Material Symbols Outlined");
     if (!Regular || !Medium || !Icons)
@@ -211,6 +288,10 @@ void App::Shutdown()
         UnmapViewOfFile(view);
         CloseHandle(mapping);
     }
+#else
+    for (auto& [view, size] : MappedFiles)
+        munmap(view, size);
+    MappedFiles.clear();
 #endif
     MappedFonts.clear();
     Initialized = false;
