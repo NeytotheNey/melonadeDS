@@ -18,6 +18,12 @@ std::filesystem::path ResolveProfileDir(const std::string& profileArg, bool scri
 std::filesystem::path PathFromUtf8(const std::string& text);
 std::string PathToUtf8(const std::filesystem::path& path);
 
+#ifndef _WIN32
+// A data file the Linux install puts in share/melonadeDS/ as [installed] (CMakeLists.txt): there, beside the binary's bin/ folder
+// (<exe dir>/../share/melonadeDS/), else [inSource] under the source tree's desktop/third_party/, compiled in, for a build that isn't installed
+std::filesystem::path FindDataFile(const std::string& installed, const std::string& inSource);
+#endif
+
 // picojson::parse with a nesting limit of 64 so deep input cannot overflow the stack.
 std::string ParseJson(const std::string& text, picojson::value& out);
 

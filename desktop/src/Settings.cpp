@@ -67,6 +67,19 @@ std::string PathToUtf8(const fs::path& path)
 {
     return path.native();
 }
+
+fs::path FindDataFile(const std::string& installed, const std::string& inSource)
+{
+    std::error_code ec;
+    fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+    if (!ec)
+    {
+        fs::path file = exe.parent_path().parent_path() / "share" / "melonadeDS" / installed;
+        if (fs::exists(file, ec))
+            return file;
+    }
+    return fs::path(MELONADE_THIRD_PARTY_DIR) / inSource;
+}
 #else
 fs::path PathFromUtf8(const std::string& text)
 {

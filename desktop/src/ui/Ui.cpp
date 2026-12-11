@@ -36,17 +36,21 @@ namespace
 {
 
 #ifndef _WIN32
-// Linux has no resources in the executable: the same files, read from the source tree (MELONADE_FONT_DIR, CMakeLists.txt)
+// Linux has no resources in the executable: the same files, from the install's share/melonadeDS/fonts or the source tree (FindDataFile)
 bool LoadResource(int id, std::vector<unsigned char>& out)
 {
-    const char* file = id == IDR_FONT_REGULAR ? "roboto/Roboto-Regular.ttf"
-        : id == IDR_FONT_MEDIUM ? "roboto/Roboto-Medium.ttf"
-        : id == IDR_FONT_ICONS ? "material-symbols/MaterialSymbolsOutlined-subset.ttf" : nullptr;
+    const char* file = id == IDR_FONT_REGULAR ? "fonts/roboto/Roboto-Regular.ttf"
+        : id == IDR_FONT_MEDIUM ? "fonts/roboto/Roboto-Medium.ttf"
+        : id == IDR_FONT_ICONS ? "fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf" : nullptr;
     if (!file)
         return false;
-    std::ifstream in(std::string(MELONADE_FONT_DIR) + "/" + file, std::ios::binary);
+    std::filesystem::path path = Frontend::FindDataFile(file, file);
+    std::ifstream in(path, std::ios::binary);
     if (!in)
+    {
+        fprintf(stderr, "ui: can't read %s\n", path.c_str());
         return false;
+    }
     out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     return !out.empty();
 }

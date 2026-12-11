@@ -1982,7 +1982,13 @@ int main(int argc, char** argv)
     // the input mapping (input.json), with the controller mappings shipped next to the exe and the profile's own on top
     Frontend::Input input;
     input.Load(profileDir, opts.Hidden);
-    for (const fs::path& db : {Frontend::PathFromUtf8(exeDir) / "gamecontrollerdb.txt", profileDir / "gamecontrollerdb.txt"})
+#ifdef _WIN32
+    fs::path shippedDb = Frontend::PathFromUtf8(exeDir) / "gamecontrollerdb.txt";
+#else
+    // Linux: the install's share/melonadeDS/, else the source tree's
+    fs::path shippedDb = Frontend::FindDataFile("gamecontrollerdb.txt", "gamecontrollerdb/gamecontrollerdb.txt");
+#endif
+    for (const fs::path& db : {shippedDb, profileDir / "gamecontrollerdb.txt"})
     {
         std::error_code dbError;
         if (!fs::exists(db, dbError))

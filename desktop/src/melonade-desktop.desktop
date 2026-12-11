@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=melonadeDS
+GenericName=Nintendo DS emulator
+Comment=Play Nintendo DS games
+Exec=melonade-desktop
+Icon=melonade-desktop
+Terminal=false
+Categories=Game;Emulator;
+Keywords=nds;ds;emulator;
+StartupWMClass=melonade-desktop

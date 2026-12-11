@@ -283,8 +283,21 @@ set_source_files_properties(src/resources.rc PROPERTIES OBJECT_DEPENDS
 if (WIN32)
     target_sources(melonade-desktop PRIVATE src/resources.rc)
 else()
-    # Linux has no resources in the executable: the menus' fonts are read from the source tree (ui/Ui.cpp)
-    target_compile_definitions(melonade-desktop PRIVATE "MELONADE_FONT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts\"")
+    # Linux has no resources in the executable: the menus' fonts and the controller mappings are files, found in the install's
+    # share/melonadeDS/ (the rules below) and else in third_party/, the path compiled in here (FindDataFile, Settings.cpp)
+    set_source_files_properties(src/Settings.cpp PROPERTIES COMPILE_DEFINITIONS "MELONADE_THIRD_PARTY_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/third_party\"")
+    # cmake --install --component melonade (build-linux.sh --install): the binary in bin/, its data in share/melonadeDS/ (each file
+    # with its license), the icon and the menu entry; the component leaves out enet's own rules (its library and headers)
+    install(TARGETS melonade-desktop RUNTIME DESTINATION bin COMPONENT melonade)
+    install(FILES third_party/gamecontrollerdb/gamecontrollerdb.txt DESTINATION share/melonadeDS COMPONENT melonade)
+    install(FILES third_party/fonts/roboto/Roboto-Regular.ttf third_party/fonts/roboto/Roboto-Medium.ttf third_party/fonts/roboto/OFL.txt
+        DESTINATION share/melonadeDS/fonts/roboto COMPONENT melonade)
+    install(FILES third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf third_party/fonts/material-symbols/LICENSE
+        DESTINATION share/melonadeDS/fonts/material-symbols COMPONENT melonade)
+    install(FILES third_party/gamecontrollerdb/LICENSE DESTINATION share/melonadeDS RENAME gamecontrollerdb-LICENSE COMPONENT melonade)
+    # src/app.png is app.ico's 256 x 256 image
+    install(FILES src/app.png DESTINATION share/icons/hicolor/256x256/apps RENAME melonade-desktop.png COMPONENT melonade)
+    install(FILES src/melonade-desktop.desktop DESTINATION share/applications COMPONENT melonade)
 endif()
 
 # third_party/: vendored libraries (third_party/README.md)

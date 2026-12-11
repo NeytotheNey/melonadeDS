@@ -5,33 +5,47 @@
 #   desktop/build-linux.sh            the Linux build
 #   desktop/build-linux.sh --test     the Linux build, then the desktop's unit tests (the exit code is theirs)
 #   desktop/build-linux.sh --windows  the MinGW-w64 cross build into build-desktop-windows/: the exe with SDL2.dll next to it
+#   desktop/build-linux.sh --install [PREFIX]  the Linux build, then installed into PREFIX (~/.local by default)
 set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: desktop/build-linux.sh [--test | --windows]
+Usage: desktop/build-linux.sh [--test] [--install [PREFIX]] | --windows
 
 Builds melonade-desktop (Release) into build-desktop-linux/ at the repo root.
 
   --test     also build and run melonade-desktop-tests; the exit code is the tests'
   --windows  cross build for Windows with MinGW-w64 into build-desktop-windows/
              (melonade-desktop.exe with SDL2.dll next to it); no tests are run
+  --install [PREFIX]
+             also install into PREFIX (~/.local by default): the binary in bin/,
+             its fonts and controller mappings in share/melonadeDS/, the icon and
+             the menu entry in share/icons/ and share/applications/
   --help     show this text
 EOF
 }
 
 TEST=0
 WINDOWS=0
-for arg in "$@"; do
-    case "$arg" in
+INSTALL=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         --test) TEST=1 ;;
         --windows) WINDOWS=1 ;;
+        --install)
+            INSTALL="$HOME/.local"
+            # the next argument is the prefix unless it's an option
+            if [ $# -gt 1 ] && [[ "$2" != -* ]]; then
+                INSTALL="$2"
+                shift
+            fi ;;
         --help|-h) usage; exit 0 ;;
-        *) echo "unknown option: $arg" >&2; usage >&2; exit 2 ;;
+        *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
+    shift
 done
-if [ "$TEST" = 1 ] && [ "$WINDOWS" = 1 ]; then
-    echo "--test runs the Linux build's tests; the Windows build can't run them here" >&2
+if [ "$WINDOWS" = 1 ] && { [ "$TEST" = 1 ] || [ -n "$INSTALL" ]; }; then
+    echo "--test and --install are for the Linux build; the Windows build can't run or install here" >&2
     exit 2
 fi
 
@@ -202,4 +216,9 @@ if [ "$TEST" = 1 ]; then
 else
     cmake --build "$BUILD" --target melonade-desktop
     echo "built $BUILD/melonade-desktop"
+fi
+if [ -n "$INSTALL" ]; then
+    # only the app's own rules (the enet submodule has rules for its library and headers)
+    cmake --install "$BUILD" --component melonade --prefix "$INSTALL"
+    echo "installed into $INSTALL: run $INSTALL/bin/melonade-desktop, or start melonadeDS from the menu"
 fi
