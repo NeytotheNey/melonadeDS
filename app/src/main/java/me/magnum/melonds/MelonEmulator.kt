@@ -170,6 +170,9 @@ object MelonEmulator {
 
 	external fun getFPS(): Float
 
+    /** The Compute shader batch that has run for 1 s or more as (programs done shl 16) or count, or 0 when none has. */
+    external fun getShownShaderBuild(): Int
+
     /** Enables or disables per-frame performance capture; call it from the thread that drains samples. */
     external fun setPerformanceCaptureEnabled(enabled: Boolean)
 
