@@ -342,7 +342,7 @@ bool App::HasScreen(const char* id) const
     return false;
 }
 
-void App::ApplyScale(int w, int h)
+void App::ApplyScale(int w, int h, float framebufferScale)
 {
     if (!Hidden)
     {
@@ -355,6 +355,9 @@ void App::ApplyScale(int w, int h)
     s = std::max(s, DpiScale * std::clamp(h / (720.f * DpiScale), 0.75f, 1.f));
     s = std::min(s, w / 440.f);
     s = std::max(s, 0.5f);
+    // that's in pixels, and ImGui's sizes are in window points: a drawable bigger than its window (Wayland's own fractional
+    // scaling, with SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0 or SDL2 itself) has more than one pixel a point, and ImGui draws them bigger
+    s /= framebufferScale;
     s = std::round(s * 20.f) / 20.f;
     if (s != Scale || StyleDirty)
     {
@@ -372,7 +375,7 @@ void App::BuildFrame()
     // the controller's input is fed in by Feed*(), whether or not the backend sees a pad
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     int w = (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x), h = (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y);
-    ApplyScale(std::max(w, 1), std::max(h, 1));
+    ApplyScale(std::max(w, 1), std::max(h, 1), std::max(io.DisplayFramebufferScale.x, 0.01f));
     FrameNumber++;
     UploadArt();
     ImGui::NewFrame();

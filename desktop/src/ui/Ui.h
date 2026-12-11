@@ -111,7 +111,7 @@ public:
     bool ArtPending();
 
 private:
-    void ApplyScale(int w, int h);
+    void ApplyScale(int w, int h, float framebufferScale);
     void DrawToasts();
     void DrawKeyboard();
     void KeyboardType(const char* utf8);
