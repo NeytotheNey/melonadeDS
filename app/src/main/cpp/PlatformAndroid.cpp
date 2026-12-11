@@ -372,14 +372,15 @@ namespace Platform
             return;
         }
         shaderBatchProgress.store((current << 16) | count, std::memory_order_relaxed);
-        // The first call comes after the first program, so the time counts from there
-        if (current == 1)
-            shaderBatchStartNs.store(monotonicNanos(), std::memory_order_relaxed);
+        // The batch's first call (after its first program, so the time counts from there; a SporkGL-only batch starts
+        // past 1). Release: the UI thread that sees the start sees this batch's progress, not the last one's.
+        if (shaderBatchStartNs.load(std::memory_order_relaxed) == 0)
+            shaderBatchStartNs.store(monotonicNanos(), std::memory_order_release);
     }
 
     int GetShownShaderBuild()
     {
-        int64_t start = shaderBatchStartNs.load(std::memory_order_relaxed);
+        int64_t start = shaderBatchStartNs.load(std::memory_order_acquire);
         if (start == 0 || monotonicNanos() - start < SHADER_BUILD_SHOWN_AFTER_NS)
             return 0;
         return shaderBatchProgress.load(std::memory_order_relaxed);
