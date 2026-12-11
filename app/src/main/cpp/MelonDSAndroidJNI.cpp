@@ -23,6 +23,7 @@
 #include "performancehint/ThreadSafePerformanceHintSession.h"
 #include "performancehint/PerformanceHintManagerFactory.h"
 #include "perf/FrameSampleRing.h"
+#include "perf/GpuMemoryTracker.h"
 #include "debug/AudioDiagnostics.h"
 #include "debug/DebugLog.h"
 #include "renderer/FramePacing.h"
@@ -491,6 +492,18 @@ Java_me_magnum_melonds_MelonEmulator_drainOverlayFrameIntervals(JNIEnv* env, job
     if (count == (std::size_t) env->GetArrayLength(buffer))
         overlayFrameIntervals.discardAll();
     return (jint) count;
+}
+
+JNIEXPORT jlong JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGpuMemoryBytes(JNIEnv* env, jobject thiz)
+{
+    return (jlong) GpuMemoryTracker::getTotalBytes();
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_addKotlinGpuMemoryBytes(JNIEnv* env, jobject thiz, jlong deltaBytes)
+{
+    GpuMemoryTracker::addKotlinBytes(deltaBytes);
 }
 
 JNIEXPORT jint JNICALL

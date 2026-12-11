@@ -3,6 +3,7 @@ package me.magnum.melonds.common.opengl
 import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
+import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
@@ -1142,6 +1143,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         private var width = 0
         private var height = 0
         private var isFramebufferComplete = false
+        // Counted in the performance overlay's GPU memory, which only sees native allocations on its own
+        private var textureBytes = 0L
 
         /** Makes sure the target has the given size and returns whether its framebuffer can be drawn to. */
         fun prepareTarget(width: Int, height: Int): Boolean {
@@ -1158,6 +1161,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             texture = ids[0]
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
             GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+            textureBytes = width.toLong() * height * 4
+            MelonEmulator.addKotlinGpuMemoryBytes(textureBytes)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
@@ -1255,6 +1260,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             if (texture != 0) {
                 GLES30.glDeleteTextures(1, intArrayOf(texture), 0)
                 texture = 0
+                MelonEmulator.addKotlinGpuMemoryBytes(-textureBytes)
+                textureBytes = 0
             }
             isFramebufferComplete = false
         }

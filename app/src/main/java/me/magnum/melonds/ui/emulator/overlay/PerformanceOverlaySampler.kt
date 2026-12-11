@@ -89,11 +89,10 @@ internal class PerformanceOverlaySampler(
         runGeneration = startGeneration
         newMonitors.filter { probedMonitors.add(it) }.forEach { monitor ->
             val isAvailable = when (monitor) {
-                PerformanceMonitor.FPS, PerformanceMonitor.ONE_PERCENT_LOW -> true
+                PerformanceMonitor.FPS, PerformanceMonitor.ONE_PERCENT_LOW, PerformanceMonitor.GPU_MEMORY -> true
                 PerformanceMonitor.CPU -> sources.probeCpu()
                 PerformanceMonitor.GPU -> sources.probeGpu()
                 PerformanceMonitor.RAM -> sources.probeRam()
-                PerformanceMonitor.GPU_MEMORY -> sources.probeGpuMemory() != null
                 PerformanceMonitor.TEMPERATURE -> sources.probeTemperature() != null
             }
             if (isAvailable) availableMonitors.add(monitor)
@@ -137,7 +136,7 @@ internal class PerformanceOverlaySampler(
             sources.readResidentSetKb().takeIf { it >= 0 }?.let { line.addMemory("RAM", it) }
         }
         if (isShown(PerformanceMonitor.GPU_MEMORY)) {
-            sources.readGpuMemoryKb().takeIf { it >= 0 }?.let { line.addMemory("VRAM", it) }
+            line.addMemory("VRAM", MelonEmulator.getGpuMemoryBytes().coerceAtLeast(0) / 1024)
         }
         if (isShown(PerformanceMonitor.TEMPERATURE)) {
             sources.readTemperatureC()?.let { line.addTemperature(it.roundToInt()) }

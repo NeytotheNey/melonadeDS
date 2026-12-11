@@ -345,7 +345,7 @@
     <string name="perf_overlay_gpu">GPU</string>
     <string name="perf_overlay_ram">RAM</string>
     <string name="perf_overlay_gpu_memory">GPU memory</string>
-    <string name="perf_overlay_gpu_memory_summary">Phones share RAM with the GPU, so this is what the GPU driver reports</string>
+    <string name="perf_overlay_gpu_memory_summary">Textures and buffers melonadeDS allocates on the GPU. The driver\'s own memory isn\'t included</string>
     <string name="perf_overlay_temperature">Temperature</string>
     <string name="perf_overlay_temperature_cpu">From the CPU temperature sensor</string>
     <string name="perf_overlay_temperature_battery">From the battery temperature sensor, as this device\'s CPU sensors can\'t be read</string>

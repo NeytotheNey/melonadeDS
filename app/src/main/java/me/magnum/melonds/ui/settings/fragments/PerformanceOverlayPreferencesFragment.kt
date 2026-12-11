@@ -28,7 +28,7 @@ class PerformanceOverlayPreferencesFragment : BasePreferenceFragment(), Preferen
             getString(R.string.perf_overlay_opacity_value, it)
         }
 
-        // Probed once each time the screen opens; reading the GPU memory can take tens of milliseconds
+        // Probed once each time the screen opens, off the main thread as it reads many sysfs files
         val context = requireContext().applicationContext
         lifecycleScope.launch {
             val availability = withContext(Dispatchers.IO) { PerformanceOverlaySources(context).probeAll() }
@@ -40,7 +40,6 @@ class PerformanceOverlayPreferencesFragment : BasePreferenceFragment(), Preferen
         showAvailable(PreferenceKeys.PERF_OVERLAY_CPU, availability.isCpuAvailable)
         showAvailable(PreferenceKeys.PERF_OVERLAY_GPU, availability.isGpuAvailable)
         showAvailable(PreferenceKeys.PERF_OVERLAY_RAM, availability.isRamAvailable)
-        showAvailable(PreferenceKeys.PERF_OVERLAY_GPU_MEMORY, availability.gpuMemorySource != null)
 
         val temperaturePreference = findPreference<CheckBoxPreference>(PreferenceKeys.PERF_OVERLAY_TEMPERATURE)!!
         when (availability.temperatureSource) {
