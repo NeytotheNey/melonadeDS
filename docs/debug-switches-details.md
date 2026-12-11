@@ -423,7 +423,7 @@ One that fails logs `FUSE unavailable: <program> didn't build: <driver message>.
 
 ## widefield
 
-Default 0 (the game's gate). The field edge carry (MODS.md, Camera, "Field edge carry"). In a wide view on OpenGL and Compute, the wings of flagged rows repeat the screen's last two columns on that side as shown; the CPU 2D line flags them in control word bits 19 (left) and 20 (right).
+Default 0 (the game's gate). The field edge carry ([mods-details.md](mods-details.md#field-edge-carry)). In a wide view on OpenGL and Compute, the wings of flagged rows repeat the screen's last two columns on that side as shown; the CPU 2D line flags them in control word bits 19 (left) and 20 (right).
 
 - `0` follows the app's gate (a known Pokemon cart's overworld, the top screen wider than 256).
 - `1` applies PokeDaisy's rule on every frame with no game gate: unit A on the top screen, a text BG1-3 over BG0, shown, not a fog layer, its own edge pixel seen through the windows and black, or the BG at both edges.
@@ -433,7 +433,7 @@ Default 0 (the game's gate). The field edge carry (MODS.md, Camera, "Field edge 
 
 ## wideweather
 
-Unset by default (the game's gate). White 2's rain and snow in the wings (MODS.md, Camera, "Weather in the wings"). Unset or `-1` follows the app's gate: White 2 (USA / Europe, rev 0), the field shown with no menu screen and no battle, its weather u16 not 0, the top screen and the renderer's output wider than 256, OpenGL or Compute. `0` is off. `1` drops the weather check, so the layer is drawn on any field map (on a clear map the frames match `0` byte for byte).
+Unset by default (the game's gate). White 2's rain and snow in the wings ([mods-details.md](mods-details.md#weather-in-the-wings)). Unset or `-1` follows the app's gate: White 2 (USA / Europe, rev 0), the field shown with no menu screen and no battle, its weather u16 not 0, the top screen and the renderer's output wider than 256, OpenGL or Compute. `0` is off. `1` drops the weather check, so the layer is drawn on any field map (on a clear map the frames match `0` byte for byte).
 
 ## gltrans
 
