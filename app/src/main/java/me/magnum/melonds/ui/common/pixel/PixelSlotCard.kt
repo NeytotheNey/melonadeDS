@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.common.pixel
 
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -21,7 +23,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.view.PixelMask
 
@@ -39,13 +40,17 @@ fun PixelSlotCard(
     focused: Boolean = false,
     faded: Boolean = false,
 ) {
-    val cardModifier = if (faded) modifier.alpha(FADED_ALPHA) else modifier
+    val alpha = if (faded) FADED_ALPHA else 1f
     if (date == null) {
-        EmptySlotCard(name, onClick, cardModifier, focused)
+        EmptySlotCard(name, onClick, modifier, focused, alpha)
         return
     }
-    PixelButton(onClick, cardModifier, focused = focused, contentAlignment = Alignment.CenterStart) {
-        Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    PixelTileButton(onClick, modifier, PixelTheme.palette.tiles, focused, alpha, Alignment.CenterStart) {
+        Row(
+            Modifier.padding(horizontal = cellsDp(3)),
+            horizontalArrangement = Arrangement.spacedBy(cellsDp(5)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             SlotScreenshot(screenshot)
             Column {
                 PixelText(name, maxLines = 1)
@@ -62,7 +67,7 @@ private fun SlotScreenshot(screenshot: ImageBitmap?) {
     val edge = LocalPixelInk.current.shadow ?: empty
     Box(
         Modifier
-            .size(64.dp, 48.dp)
+            .size(cellsDp(32), cellsDp(24))
             .drawBehind {
                 if (screenshot != null) {
                     drawImage(screenshot, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
@@ -76,32 +81,39 @@ private fun SlotScreenshot(screenshot: ImageBitmap?) {
     )
 }
 
-// Empty slots have no tile: a dashed outline where the tile's would be, solid in the focus color while focused
+// Empty slots have no tile: a dashed outline where the tile's would be, solid in the focus color and unfaded while focused
 @Composable
-private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier, focused: Boolean) {
+private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier, focused: Boolean, alpha: Float) {
     val palette = PixelTheme.palette
-    val outline = (if (focused) palette.focus else Color(palette.tiles.base)).toArgb()
+    val outlineColor = if (focused) palette.focus else Color(palette.tiles.base).copy(alpha = alpha)
+    val outline = remember(focused, outlineColor) { Modifier.emptySlotOutline(focused, outlineColor) }
+    val inset = remember { Modifier.pixelTileInset { false } }
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier
-            .clickable(role = Role.Button, onClick = onClick)
-            .drawWithCache {
-                val grid = pixelGrid(size)
-                val face = PixelMask(grid.columns, grid.rows)
-                face.addNotchedRect(0, 0, grid.columns, grid.rows - LIP)
-                val inside = face.interior()
-                val ring = cellBitmap(grid.columns, grid.rows) { x, y ->
-                    val isDash = focused || ((x + y) / DASH) % 2 == 0
-                    if (face[x, y] && !inside[x, y] && isDash) outline else AndroidColor.TRANSPARENT
-                }
-                onDrawBehind { drawCells(ring, grid) }
-            }
-            .pixelTileInset { false },
+            .then(outline)
+            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
+            .then(inset),
         contentAlignment = Alignment.Center,
     ) {
         val ink = PixelInk(palette.muted, null)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(if (alpha < 1f) Modifier.alpha(alpha) else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
             PixelText(name, ink = ink, maxLines = 1)
             PixelText(stringResource(R.string.pixel_slot_empty), style = PixelTheme.typography.small, ink = ink, maxLines = 1)
         }
     }
+}
+
+private fun Modifier.emptySlotOutline(solid: Boolean, color: Color): Modifier = drawWithCache {
+    val grid = pixelGrid(size)
+    if (!grid.fitsTile) return@drawWithCache onDrawBehind {}
+    val face = PixelMask(grid.columns, grid.rows)
+    face.addNotchedRect(FOCUS_MARGIN, FOCUS_MARGIN, grid.tileColumns, grid.tileRows - LIP)
+    val inside = face.interior()
+    val argb = color.toArgb()
+    val ring = cellBitmap(grid.columns, grid.rows) { x, y ->
+        val isDash = solid || ((x + y) / DASH) % 2 == 0
+        if (face[x, y] && !inside[x, y] && isDash) argb else AndroidColor.TRANSPARENT
+    }
+    onDrawBehind { drawCells(ring, grid) }
 }

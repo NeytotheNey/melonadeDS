@@ -108,7 +108,7 @@ object PixelButtonColors {
 
 /** The color of text and icons and of their one-cell drop shadow, none if [shadow] is null. */
 @Immutable
-class PixelInk(val color: Color, val shadow: Color?)
+data class PixelInk(val color: Color, val shadow: Color?)
 
 /** The ink a tile in these colors gives the text and icons on it. */
 fun PixelColors.toInk() = PixelInk(Color(ink), Color(inkShadow))
@@ -137,5 +137,5 @@ object PixelTheme {
         @Composable @ReadOnlyComposable get() = LocalPixelPalette.current
 
     val typography: PixelTypography
-        @Composable @ReadOnlyComposable get() = checkNotNull(LocalPixelTypography.current) { "Pixel UI used outside PixelTheme" }
+        @Composable @ReadOnlyComposable get() = LocalPixelTypography.current ?: PixelTypography(LocalDensity.current)
 }

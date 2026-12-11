@@ -11,10 +11,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import me.magnum.melonds.ui.common.view.PixelColors
 
-/** A raised 16-bit button in [colors], its bounds taking in the outline and lip; [focused] shows the controller focus ring. */
+/** A raised 16-bit button in [colors]; its bounds take in a one-cell margin for the [focused] ring, the outline and the lip. */
 @Composable
 fun PixelButton(
     onClick: () -> Unit,
@@ -24,14 +25,32 @@ fun PixelButton(
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    PixelTileButton(onClick, modifier, colors, focused, 1f, contentAlignment, content)
+}
+
+/** [PixelButton] with the tile and its content drawn at [alpha], the focus ring staying solid. */
+@Composable
+internal fun PixelTileButton(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    colors: PixelColors,
+    focused: Boolean,
+    alpha: Float,
+    contentAlignment: Alignment,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed = interactionSource.collectIsPressedAsState()
+    val focusColor = PixelTheme.palette.focus
+    val ring = remember(focused, focusColor) { Modifier.pixelFocusOutline(focused, focusColor) }
+    val fade = if (alpha < 1f) Modifier.alpha(alpha) else Modifier
+    val tile = remember(colors, pressed) { Modifier.pixelTile(colors) { pressed.value }.pixelTileInset { pressed.value } }
     Box(
         modifier
-            .pixelFocusOutline(focused, PixelTheme.palette.focus)
+            .then(ring)
+            .then(fade)
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
-            .pixelTile(colors) { pressed.value }
-            .pixelTileInset { pressed.value },
+            .then(tile),
         contentAlignment = contentAlignment,
     ) {
         CompositionLocalProvider(LocalPixelInk provides colors.toInk()) {
@@ -46,9 +65,16 @@ fun PixelTab(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
     val palette = PixelTheme.palette
     val interactionSource = remember { MutableInteractionSource() }
     val pressed = interactionSource.collectIsPressedAsState()
-    val tabModifier = modifier.selectable(selected, interactionSource, indication = null, role = Role.Tab, onClick = onClick)
-    val tile = if (selected) tabModifier.pixelTile(palette.accent) { pressed.value } else tabModifier
-    Box(tile.pixelTileInset { selected && pressed.value }, contentAlignment = Alignment.Center) {
+    val tile = remember(selected, palette.accent, pressed) {
+        val inset = Modifier.pixelTileInset { selected && pressed.value }
+        if (selected) Modifier.pixelTile(palette.accent) { pressed.value }.then(inset) else inset
+    }
+    Box(
+        modifier
+            .selectable(selected, interactionSource, indication = null, role = Role.Tab, onClick = onClick)
+            .then(tile),
+        contentAlignment = Alignment.Center,
+    ) {
         val ink = if (selected) palette.accent.toInk() else PixelInk(palette.muted, null)
         PixelText(text, ink = ink, maxLines = 1)
     }

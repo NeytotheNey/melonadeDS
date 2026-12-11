@@ -17,15 +17,14 @@ private const val KNOB = 8
 @Composable
 fun PixelSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     val palette = PixelTheme.palette
-    val bitmap = remember(checked, palette) { switchBitmap(checked, palette) }
-    Spacer(
-        modifier
-            .cellSize(SWITCH_COLUMNS, SWITCH_ROWS)
-            .drawWithCache {
-                val grid = pixelGrid(size)
-                onDrawBehind { drawCells(bitmap, grid) }
-            },
-    )
+    val drawing = remember(checked, palette) {
+        val bitmap = switchBitmap(checked, palette)
+        Modifier.drawWithCache {
+            val grid = pixelGrid(size)
+            onDrawBehind { drawCells(bitmap, grid) }
+        }
+    }
+    Spacer(modifier.cellSize(SWITCH_COLUMNS, SWITCH_ROWS).then(drawing))
 }
 
 // An outlined track, accent when on, with a ringed knob lit like a tile's glint and shaded on its right and bottom
