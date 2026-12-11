@@ -2,6 +2,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "Portal.h"
 #endif
 
 #include <algorithm>
@@ -136,8 +138,9 @@ bool IsDarkTheme(const std::string& setting)
         return false;
     return light == 0;
 #else
-    // no system setting read on Linux: light, as on Windows without one
-    return false;
+    // the portal's color-scheme is 1 for dark; no preference or no portal is light, as on Windows without the setting
+    std::optional<uint32_t> scheme = Frontend::Portal::ColorScheme();
+    return scheme && *scheme == 1;
 #endif
 }
 

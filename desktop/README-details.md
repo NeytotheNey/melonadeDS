@@ -38,7 +38,9 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
 through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
-built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts) and `libwebp` with `libwebpdemux` (WebP art, an animated one's first frame). The C++ compiler must be GCC 13 or
+built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts), `libwebp` with `libwebpdemux` (WebP
+art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux)) and `x11` (the
+headers `SDL_syswm.h` includes). The C++ compiler must be GCC 13 or
 newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
 the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
@@ -54,6 +56,16 @@ headers) into PREFIX, `~/.local` by default: `bin/melonade-desktop`; `share/melo
 The binary finds the fonts and `gamecontrollerdb.txt` in `../share/melonadeDS/` from its own folder, else in the source tree's
 `desktop/third_party/` (the path is compiled in), so a build that isn't installed runs from `build-desktop-linux/` as before. On
 Linux the profile is `~/.config/melonadeDS` (or `$XDG_CONFIG_HOME/melonadeDS`).
+
+### The desktop portal on Linux
+
+The Linux build talks to the XDG desktop portal (`org.freedesktop.portal.Desktop` on the session bus, KDE's or GNOME's) through
+sd-bus (`src/Portal.cpp`) for three things. The file and folder dialogs are its `FileChooser.OpenFile`, with the Windows dialogs'
+titles, filters and start folder; the dialog's parent is the X11 window, and on Wayland it has none (SDL2 gives no xdg-foreign
+handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding; presses, text and
+motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait as cancelled. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
+slot's state goes through `Trash.TrashFile`. Without a portal the dialogs act as cancelled, the theme is light and a slot is deleted
+for good; the log says which.
 
 ## Tests
 
@@ -313,7 +325,7 @@ this screen, so the press that opened it can't start the game (the app's `Carrie
 the mouse on a tile for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
 boots. Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows Settings >
 Emulation > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
-ROM with its file through the Windows file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
+ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
 in Settings), Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
@@ -359,7 +371,7 @@ the `.sav` on disk isn't touched until the game saves again. Each slot shows a s
 PNG, top over bottom, as the app's), kept in the profile's `ss_screenshots` folder like the app keeps
 them in its own files; they don't travel with the states. The screenshot is read from the frame the
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
-first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin with its screenshot.
+first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
 ### Settings screen
 
@@ -1023,7 +1035,7 @@ and vertically, swap places with the other screen, remove this screen (the menu 
 
 **The menu** (the app's): Properties (the name on the on-screen keyboard, and the orientation and buttons' opacity the phone uses),
 Background (the app's built-ins and the user's from `backgrounds.json`, None, the six modes, and Add an image file, which goes into
-`backgrounds.json` with its path; that's the Windows file dialog, after the frame, so it needs a mouse or keyboard and isn't offered in a
+`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard and isn't offered in a
 hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
 window (detached), Revert changes (to the layout as saved last), Reset to default (no variants of its own; detached, no detached pair),
 Save, Save and exit, Exit without saving (asked when there are unsaved changes). A layout without a name asks for one before it's saved,

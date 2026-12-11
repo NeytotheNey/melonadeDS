@@ -3,6 +3,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include "Portal.h"
 #endif
 
 #include <sys/stat.h>
@@ -231,14 +233,20 @@ bool SaveSlots::Delete(int slot) const
         return false;
     // Recycle bin needs a full path and a double-zero list; FOF_WANTNUKEWARNING asks if there is no bin.
 #ifndef _WIN32
-    // Linux: deleted for good, no trash
+    // Linux: the portal's trash, as Windows' recycle bin; without a portal, or when it fails, deleted for good
+    if (Portal::TrashFile(PathToUtf8(file)) && !fs::exists(file, ec))
+    {
+        DeleteScreenshot(slot);
+        printf("slot %d deleted: %s (in the trash)\n", slot, PathToUtf8(file).c_str());
+        return true;
+    }
     if (!fs::remove(file, ec) || ec)
     {
         fprintf(stderr, "slot %d: can't delete %s\n", slot, PathToUtf8(file).c_str());
         return false;
     }
     DeleteScreenshot(slot);
-    printf("slot %d deleted: %s\n", slot, PathToUtf8(file).c_str());
+    printf("slot %d deleted: %s (for good, no trash)\n", slot, PathToUtf8(file).c_str());
     return true;
 #else
     std::wstring from = fs::absolute(file, ec).lexically_normal().wstring();

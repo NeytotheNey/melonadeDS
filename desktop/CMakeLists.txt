@@ -325,8 +325,11 @@ else()
     pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
     pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
     pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
+    # sd-bus (libsystemd) for the desktop portal: the file dialog, the dark mode and the trash
+    pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+    target_sources(melonade-desktop PRIVATE src/Portal.cpp src/Portal.h)
     target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto PkgConfig::CURL PkgConfig::LIBSECRET PkgConfig::FONTCONFIG
-        PkgConfig::WEBP)
+        PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()
 
 if (MINGW)
@@ -427,11 +430,12 @@ if (NOT WIN32)
         src/Library.cpp
         src/LibraryDb.cpp
         src/MetadataSync.cpp
+        src/Portal.cpp
         src/RomFile.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         "${APP_CPP}/RomIconBuilder.cpp")
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP)
+    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)

@@ -1,4 +1,4 @@
-// The Windows file dialog (IFileOpenDialog) for ROMs, folders and background images; it is modal and runs on the UI thread
+// The file dialog for ROMs, folders and background images: IFileOpenDialog on Windows, the desktop portal on Linux; it is modal and runs on the UI thread
 #pragma once
 
 #include <optional>

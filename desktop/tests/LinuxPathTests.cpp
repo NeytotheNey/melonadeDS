@@ -1,4 +1,4 @@
-// The Linux paths of the library folders, the save slots' screenshot folder and the ROM file opener
+// The Linux paths of the library folders, the save slots' screenshot folder, the ROM file opener and the file dialog's URIs
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "Library.h"
+#include "Portal.h"
 #include "RomFile.h"
 #include "SaveSlots.h"
 #include "Test.h"
@@ -96,6 +97,17 @@ TEST(LinuxPaths, a7zEntryNameOutsideTheBmpIsReadAsUtf8)
     CHECK(found);
     CHECK(std::string("Game \xf0\x9f\x98\x80.nds") == entry.Name);
     CHECK(entry.Size == 512);
+}
+
+// the portal's file dialog answers with file:// URIs, percent-encoded as UTF-8
+TEST(LinuxPaths, aFileUriIsDecodedToItsPath)
+{
+    CHECK(std::string("/roms/Pok\xc3\xa9mon 100%.nds") == Portal::PathFromFileUri("file:///roms/Pok%C3%A9mon%20100%25.nds"));
+    CHECK(std::string("/a b") == Portal::PathFromFileUri("file://localhost/a%20b"));
+    CHECK(std::string("/50%x") == Portal::PathFromFileUri("file:///50%x"));
+    CHECK(Portal::PathFromFileUri("file://server/share/a.nds").empty());
+    CHECK(Portal::PathFromFileUri("https://example.com/a.nds").empty());
+    CHECK(Portal::PathFromFileUri("file:///a%00b").empty());
 }
 
 TEST(LinuxPaths, aFolderIsNoRomFile)
