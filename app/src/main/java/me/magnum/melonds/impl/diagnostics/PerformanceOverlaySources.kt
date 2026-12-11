@@ -16,8 +16,10 @@ internal class PerformanceOverlaySources(private val context: Context) {
         private const val TAG = "PerformanceOverlay"
         private const val THERMAL_DIR = "/sys/class/thermal"
         private const val KGSL_PROC_DIR = "/sys/class/kgsl/kgsl/proc"
-        // Debug.getMemoryInfo walks smaps, stalling the emulator thread's mmaps; a call slower than this drops it for the kgsl file
+        // Debug.getMemoryInfo walks smaps, stalling the emulator thread's mmaps; calls slower than this count towards dropping it
         private const val MEMTRACK_MAX_COST_NS = 5_000_000L
+        // The first call is a cold one (the memtrack HAL lookup), so a single slow call isn't enough to drop it
+        private const val MEMTRACK_MAX_SLOW_CALLS_IN_A_ROW = 2
         private const val MAX_PLAUSIBLE_TEMPERATURE_C = 150.0
     }
 
@@ -45,6 +47,7 @@ internal class PerformanceOverlaySources(private val context: Context) {
     private val batteryChangedFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
     private val memoryInfo = Debug.MemoryInfo()
     private var gpuMemorySource: GpuMemorySource? = null
+    private val memtrackCostGuard = MemtrackCostGuard(MEMTRACK_MAX_COST_NS, MEMTRACK_MAX_SLOW_CALLS_IN_A_ROW)
     private var kgslMemoryPaths: List<String> = emptyList()
     private var temperatureSource: TemperatureSource? = null
     private var cpuThermalZonePaths: List<String> = emptyList()
@@ -65,7 +68,7 @@ internal class PerformanceOverlaySources(private val context: Context) {
 
     fun probeRam(): Boolean = reader.readResidentSetKb() >= 0
 
-    /** Memtrack through one timed Debug.getMemoryInfo call if it answers and is cheap enough, else Adreno's per-process kgsl file. */
+    /** Memtrack through one timed Debug.getMemoryInfo call if it answers, else Adreno's per-process kgsl file. */
     fun probeGpuMemory(): GpuMemorySource? {
         val pid = Process.myPid()
         val kgslCandidates = listOf(
@@ -140,7 +143,7 @@ internal class PerformanceOverlaySources(private val context: Context) {
 
     private fun kgslSourceOrNull(): GpuMemorySource? = if (kgslMemoryPaths.isNotEmpty()) GpuMemorySource.KGSL else null
 
-    /** Every call is timed, and one slower than [MEMTRACK_MAX_COST_NS] switches GPU memory off memtrack for good. */
+    /** Every call is timed, and [memtrackCostGuard] decides when slow calls switch GPU memory off memtrack for good. */
     private fun readMemtrackGraphicsKb(): Long {
         val startNs = System.nanoTime()
         val kb = try {
@@ -151,7 +154,7 @@ internal class PerformanceOverlaySources(private val context: Context) {
             -1L
         }
         val costNs = System.nanoTime() - startNs
-        if (costNs > MEMTRACK_MAX_COST_NS) {
+        if (memtrackCostGuard.onCall(costNs)) {
             gpuMemorySource = kgslSourceOrNull()
             Log.i(TAG, "GPU memory: memtrack took ${costNs / 1000} us, now using ${gpuMemorySource ?: "nothing"}")
         }
