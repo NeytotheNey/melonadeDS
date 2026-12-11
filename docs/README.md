@@ -33,6 +33,7 @@ Notes for working on melonadeDS. The user-facing overview is the [README](../REA
 - [test-engine-b-nohold.md](test-engine-b-nohold.md): the engine B no-hold test. Done and passed; on in release since 11-16. Kept for its rerun recipe.
 - [debug-switches.md](debug-switches.md): what the `debug.melonade.*` switches do and how to set them without adb.
 - [debug-switches-details.md](debug-switches-details.md): the long notes behind debug-switches.md: log fields, bit lists, when each default changed.
+- [lua-guide.md](lua-guide.md): writing a first Lua script, step by step, and the common mistakes.
 - [mods-details.md](mods-details.md): the long notes behind MODS.md: exact API rules, limits, edge cases and how WideMelon and the camera work.
 - [coding-standards.md](coding-standards.md): the rules coding and review agents work to, and how reviewers weigh a rule break.
 - [code-notes.md](code-notes.md): non-obvious facts about the code, and known issues left alone.

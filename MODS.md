@@ -5,7 +5,7 @@ Two mods, both set per game in ROM details → Mods tab, and stored in `RomConfi
 - **WideMelon** widens the 3D view past the DS's 256 columns.
 - **Lua scripts** read and change input and memory, draw on the screens, add screen effects and control a few emulator settings.
 
-This file is the quick reference. Exact rules, limits, edge cases and how the code works are in [docs/mods-details.md](docs/mods-details.md), linked as "more". Paths are under `app/src/main/` unless they start with `melonDS-android-lib/`.
+New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is the quick reference. Exact rules, limits, edge cases and how the code works are in [docs/mods-details.md](docs/mods-details.md), linked as "more". Paths are under `app/src/main/` unless they start with `melonDS-android-lib/`.
 
 ## Decisions to keep
 

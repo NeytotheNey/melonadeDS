@@ -39,7 +39,7 @@ no HDR, a 4096-pixel limit on each side, and (in `ArtImage.cpp`) at most 4 megap
 
 nanosvg: the two headers as they are at that commit, unchanged, built once as C in `src/render/NanoSvg.c` (its own static library, without
 our warnings, like the other vendored code). What it can't read of the app's built-in backgrounds is rewritten before it parses them, in
-`src/render/SvgBackground.cpp` (see there and `desktop/README.md`), so the headers stay as released.
+`src/render/SvgBackground.cpp` (see there and `desktop/README-details.md`, SVG backgrounds), so the headers stay as released.
 
 SDL_GameControllerDB: the file as it is at that commit, unchanged; `build.sh` copies it next to the exe. To update it, take the file at a newer
 commit and change the commit and hash here.

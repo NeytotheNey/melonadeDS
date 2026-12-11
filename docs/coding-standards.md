@@ -31,7 +31,7 @@ A few rules are adapted from Holzmann's "The Power of Ten" (NASA/JPL), cut down 
 
 11. **A comment is one line.** One sentence at most, on one line, saying why, not what. History, measurements, restated code and plan-doc or PR citations go in the commit message; a non-obvious fact a reader needs goes in [code-notes.md](code-notes.md). Doc comments follow the same rule, with no `@param` or `@return` lists; a parameter that needs explaining needs a better name. Delete commented-out code. License headers are the only exception.
 
-12. **A debug switch or Lua function has one short row.** A switch the code reads has exactly one row in [debug-switches.md](debug-switches.md), and a `melon` function or field one row in [MODS.md](../MODS.md), with 3 short sentences at most. Longer notes go under its heading in [debug-switches-details.md](debug-switches-details.md) or [mods-details.md](mods-details.md). Adding, renaming, removing or changing a switch or function updates its row in the same change. `python tools/doccheck/switches.py` and `python tools/doccheck/mods.py` check it; run them before you hand back.
+12. **A debug switch, Lua function or desktop flag has one short row.** A switch the code reads has exactly one row in [debug-switches.md](debug-switches.md), a `melon` function or field one row in [MODS.md](../MODS.md), and a command-line flag the PC build parses one row in [desktop/README.md](../desktop/README.md), with 3 short sentences at most. Longer notes go under its heading in [debug-switches-details.md](debug-switches-details.md), [mods-details.md](mods-details.md) or [desktop/README-details.md](../desktop/README-details.md). Adding, renaming, removing or changing a switch, function or flag updates its row in the same change. `python tools/doccheck/switches.py`, `python tools/doccheck/mods.py` and `python tools/doccheck/desktop.py` check it; run them before you hand back.
 
 ## For coding agents
 
@@ -39,7 +39,7 @@ Read this file before writing code. If you break a rule on purpose, say which on
 
 ## For review agents
 
-Report a rule break only when it creates a real risk in this diff: a crash, corrupted or lost data (saves, states, settings, the library), a hang, a race between threads, or a slowdown on a per-frame path. Report that as a finding like any bug. A rule break with no such risk is a nit at most, and rules 4 and 9 are always nits. The exceptions are rule 11, a comment longer than one line in changed lines, and rule 12, a failure of `tools/doccheck/switches.py` or `tools/doccheck/mods.py`: report those as findings. Don't report code the diff didn't change, and don't hold upstream core code to these rules unless the diff touches it. A real bug matters more than any rule here.
+Report a rule break only when it creates a real risk in this diff: a crash, corrupted or lost data (saves, states, settings, the library), a hang, a race between threads, or a slowdown on a per-frame path. Report that as a finding like any bug. A rule break with no such risk is a nit at most, and rules 4 and 9 are always nits. The exceptions are rule 11, a comment longer than one line in changed lines, and rule 12, a failure of `tools/doccheck/switches.py`, `tools/doccheck/mods.py` or `tools/doccheck/desktop.py`: report those as findings. Don't report code the diff didn't change, and don't hold upstream core code to these rules unless the diff touches it. A real bug matters more than any rule here.
 
 ## Left out from The Power of Ten
 

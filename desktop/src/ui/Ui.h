@@ -59,7 +59,7 @@ public:
     void CloseAll();
     // the library alone (no game), the home screen; [open] as MakeLibraryScreen's
     void ShowStart(LibraryOpen open = LibraryOpen::None);
-    // The valid --open names are in desktop/README.md; in a RetroAchievements hardcore session "pause/load" is the pause menu.
+    // The valid --open names are in desktop/README-details.md; in a RetroAchievements hardcore session "pause/load" is the pause menu.
     bool OpenPath(const std::string& path);
     void OpenPause();
 
