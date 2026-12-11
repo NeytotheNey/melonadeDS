@@ -135,16 +135,21 @@ Response Client::Send(const Request& request)
     curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, WriteBody);
     curl_easy_setopt(easy, CURLOPT_WRITEDATA, &sink);
-    curl_multi_add_handle(multi, easy);
+    CURLcode result = CURLE_OK;
+    bool done = false, cancelled = false;
+    // (it fails only out of memory, and so does the request, as a network error)
+    if (curl_multi_add_handle(multi, easy) != CURLM_OK)
+    {
+        result = CURLE_OUT_OF_MEMORY;
+        done = true;
+    }
 
     {
         std::lock_guard guard(Lock);
         if (!Stopped)
             Active.insert(multi);
     }
-    CURLcode result = CURLE_OK;
-    bool done = false, cancelled = false;
-    for (;;)
+    while (!done)
     {
         if (Stopped)
         {
