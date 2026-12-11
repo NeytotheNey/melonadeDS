@@ -1,0 +1,107 @@
+package me.magnum.melonds.ui.common.pixel
+
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import me.magnum.melonds.R
+import me.magnum.melonds.ui.common.view.PixelMask
+
+private const val FADED_ALPHA = 0.4f
+private const val DASH = 2
+
+/** A save slot: its [screenshot], [name] and [date] on a tile, or a dashed outline when [date] is null because the slot is empty. */
+@Composable
+fun PixelSlotCard(
+    name: String,
+    date: String?,
+    screenshot: ImageBitmap?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    focused: Boolean = false,
+    faded: Boolean = false,
+) {
+    val cardModifier = if (faded) modifier.alpha(FADED_ALPHA) else modifier
+    if (date == null) {
+        EmptySlotCard(name, onClick, cardModifier, focused)
+        return
+    }
+    PixelButton(onClick, cardModifier, focused = focused, contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SlotScreenshot(screenshot)
+            Column {
+                PixelText(name, maxLines = 1)
+                PixelText(date, style = PixelTheme.typography.small, maxLines = 1)
+            }
+        }
+    }
+}
+
+// The screenshot sunk into the face, with the ink shadow along its top and left edges
+@Composable
+private fun SlotScreenshot(screenshot: ImageBitmap?) {
+    val empty = Color(PixelTheme.palette.tiles.lip)
+    val edge = LocalPixelInk.current.shadow ?: empty
+    Box(
+        Modifier
+            .size(64.dp, 48.dp)
+            .drawBehind {
+                if (screenshot != null) {
+                    drawImage(screenshot, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+                } else {
+                    drawRect(empty)
+                }
+                val cell = pixelCellPx().toFloat()
+                drawRect(edge, size = Size(size.width, cell))
+                drawRect(edge, size = Size(cell, size.height))
+            },
+    )
+}
+
+// Empty slots have no tile: a dashed outline where the tile's would be, solid in the focus color while focused
+@Composable
+private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier, focused: Boolean) {
+    val palette = PixelTheme.palette
+    val outline = (if (focused) palette.focus else Color(palette.tiles.base)).toArgb()
+    Box(
+        modifier
+            .clickable(role = Role.Button, onClick = onClick)
+            .drawWithCache {
+                val grid = pixelGrid(size)
+                val face = PixelMask(grid.columns, grid.rows)
+                face.addNotchedRect(0, 0, grid.columns, grid.rows - LIP)
+                val inside = face.interior()
+                val ring = cellBitmap(grid.columns, grid.rows) { x, y ->
+                    val isDash = focused || ((x + y) / DASH) % 2 == 0
+                    if (face[x, y] && !inside[x, y] && isDash) outline else AndroidColor.TRANSPARENT
+                }
+                onDrawBehind { drawCells(ring, grid) }
+            }
+            .pixelTileInset { false },
+        contentAlignment = Alignment.Center,
+    ) {
+        val ink = PixelInk(palette.muted, null)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            PixelText(name, ink = ink, maxLines = 1)
+            PixelText(stringResource(R.string.pixel_slot_empty), style = PixelTheme.typography.small, ink = ink, maxLines = 1)
+        }
+    }
+}

@@ -218,7 +218,7 @@ aboutLibraries {
         strictMode = com.mikepenz.aboutlibraries.plugin.StrictMode.FAIL
         allowedLicenses.addAll(
             "Apache-2.0", "0BSD", "CC0-1.0", "MIT", "Unlicense", "GPL-2.0-or-later", "GPL-3.0-only", "GPL-3.0-or-later", "LGPL-2.1-or-later",
-            "public-domain", "see-source", "fatfs",
+            "public-domain", "see-source", "fatfs", "OFL-1.1",
         )
         allowedLicensesMap = mapOf(
             "BSD-2-Clause" to listOf("com.atlassian.commonmark", "native:xxhash", "native:freebios"),

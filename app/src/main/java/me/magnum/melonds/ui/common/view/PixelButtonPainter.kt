@@ -2,7 +2,6 @@ package me.magnum.melonds.ui.common.view
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -20,40 +19,11 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
     /** One part's cached lip, face and pressed face bitmaps and where they are drawn. */
     private class PartBitmaps(val lip: Bitmap, val face: Bitmap, val pressedFace: Bitmap, val bounds: Rect, val pressedBounds: Rect)
 
-    /** A grid of in or out cells; cells outside the grid read as out. */
-    private class Mask(val width: Int, val height: Int) {
-        private val cells = BooleanArray(width * height)
-
-        operator fun get(x: Int, y: Int): Boolean {
-            return x in 0 until width && y in 0 until height && cells[y * width + x]
-        }
-
-        operator fun set(x: Int, y: Int, value: Boolean) {
-            if (x in 0 until width && y in 0 until height) {
-                cells[y * width + x] = value
-            }
-        }
-
-        /** Calls [action] with every cell's position, row by row. */
-        inline fun forEachCell(action: (x: Int, y: Int) -> Unit) {
-            for (y in 0 until height) {
-                for (x in 0 until width) {
-                    action(x, y)
-                }
-            }
-        }
-
-        /** Sets every cell to what [value] gives for its position, row by row. */
-        inline fun fill(value: (x: Int, y: Int) -> Boolean) {
-            forEachCell { x, y -> this[x, y] = value(x, y) }
-        }
-    }
-
     /** A part's shape snapped to its cell grid at ([originX], [originY]), with a one-cell border and room for the lip. */
-    private class PartGrid(val originX: Float, val originY: Float, val mask: Mask)
+    private class PartGrid(val originX: Float, val originY: Float, val mask: PixelMask)
 
     /** Cells whose four neighbors are also in the shape, on the cell grid and the [detail] grid. */
-    private class Interior(val cells: Mask, val detail: Mask)
+    private class Interior(val cells: PixelMask, val detail: PixelMask)
 
     /** The D-pad center's round dent, centered on ([x], [y]) in detail cells. */
     private class Dimple(val x: Float, val y: Float, val radius: Float) {
@@ -66,29 +36,24 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
 
     /** Colors one part: shape and lip on the cell grid, ink, shadow and dimple on the detail grid. */
     private class PartShader(
-        private val art: PixelArt,
+        art: PixelArt,
         private val colors: PixelColors,
-        private val mask: Mask,
+        mask: PixelMask,
         partInterior: Interior,
-        private val ink: Mask,
-        private val inkShadow: Mask,
+        private val ink: PixelMask,
+        private val inkShadow: PixelMask,
         private val inkColor: Int,
         private val dimple: Dimple?,
     ) {
-        private val interior = partInterior.cells
+        private val shading = PixelShading(art.sixteenBit, art.lip, mask, partInterior.cells)
         private val detailInterior = partInterior.detail
         private val perCell = art.detailPerCell
         private val columns = mask.width
-        private val shapeColors = IntArray(columns * mask.height) { shapeColor(it % columns, it / columns, false) }
-        private val pressedShapeColors = IntArray(columns * mask.height) { shapeColor(it % columns, it / columns, true) }
+        private val shapeColors = IntArray(columns * mask.height) { shading.shapeColor(colors, it % columns, it / columns, false) }
+        private val pressedShapeColors = IntArray(columns * mask.height) { shading.shapeColor(colors, it % columns, it / columns, true) }
 
         /** The lip's color at a cell, transparent outside the lip. */
-        fun lipColor(x: Int, y: Int): Int {
-            if (!isLip(x, y)) return Color.TRANSPARENT
-            if (!art.sixteenBit) return colors.outline
-            // 16-bit lips are outlined where they meet empty space
-            return if (!isButton(x, y + 1) || !isButton(x - 1, y) || !isButton(x + 1, y)) colors.outline else colors.lip
-        }
+        fun lipColor(x: Int, y: Int) = shading.lipColor(colors, x, y)
 
         /** The face's color at a detail cell, with ink and its drop shadow over the interior. */
         fun faceColor(x: Int, y: Int, pressed: Boolean): Int {
@@ -106,56 +71,6 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
             if (dimple.contains(x - 1, y) && dimple.contains(x + 1, y) && dimple.contains(x, y - 1) && dimple.contains(x, y + 1)) return colors.base
             return if (x - dimple.x + y - dimple.y < 0) colors.shadow else colors.highlight
         }
-
-        // How many steps it takes to reach a cell that isn't interior, where a cell touching the outline counts 1
-        private fun distance(x: Int, y: Int, dx: Int, dy: Int): Int {
-            var steps = 1
-            while (interior[x + dx * steps, y + dy * steps]) {
-                steps++
-            }
-            return steps
-        }
-
-        private fun shapeColor(x: Int, y: Int, pressed: Boolean): Int {
-            if (!mask[x, y]) return Color.TRANSPARENT
-            if (!interior[x, y]) return colors.outline
-
-            if (!art.sixteenBit) {
-                val topLeft = !interior[x, y - 1] || !interior[x - 1, y]
-                val bottomRight = !interior[x, y + 1] || !interior[x + 1, y]
-                return when {
-                    topLeft && !bottomRight -> if (pressed) colors.shadow else colors.highlight
-                    bottomRight && !topLeft -> if (pressed) colors.highlight else colors.shadow
-                    else -> colors.base
-                }
-            }
-
-            val up = distance(x, y, 0, -1)
-            val toLeft = distance(x, y, -1, 0)
-            val isDitherCell = (x + y) % 2 == 0
-            if (pressed) {
-                return if (up <= 2 || toLeft == 1 || (up == 3 && isDitherCell)) colors.lip else colors.shadow
-            }
-            val down = distance(x, y, 0, 1)
-            val toRight = distance(x, y, 1, 0)
-            return when {
-                (up == 2 && toLeft in 2..4) || (up == 3 && toLeft == 2) -> colors.glint
-                down <= 2 || toRight == 1 || (down == 3 && isDitherCell) -> colors.shadow
-                up <= 2 || toLeft == 1 -> colors.highlight
-                else -> colors.base
-            }
-        }
-
-        // The lip is the shape moved down by 1 to lip cells, wherever the shape itself isn't
-        private fun isLip(x: Int, y: Int): Boolean {
-            if (mask[x, y]) return false
-            for (depth in 1..art.lip) {
-                if (mask[x, y - depth]) return true
-            }
-            return false
-        }
-
-        private fun isButton(x: Int, y: Int) = mask[x, y] || isLip(x, y)
     }
 
     /** Where icons fit: scale and top-left corner of their box, shadow included, in detail cells. */
@@ -249,11 +164,10 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
         }
     }
 
-    private fun interiorOf(mask: Mask): Interior {
+    private fun interiorOf(mask: PixelMask): Interior {
         val perCell = art.detailPerCell
-        val cells = Mask(mask.width, mask.height)
-        cells.fill { x, y -> mask[x, y] && mask[x - 1, y] && mask[x + 1, y] && mask[x, y - 1] && mask[x, y + 1] }
-        val detail = Mask(mask.width * perCell, mask.height * perCell)
+        val cells = mask.interior()
+        val detail = PixelMask(mask.width * perCell, mask.height * perCell)
         detail.fill { x, y -> cells[x / perCell, y / perCell] }
         return Interior(cells, detail)
     }
@@ -336,8 +250,8 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
         val pixelIcon = part.pixelIconFor(isToggledOn)
         // Dimmed icons are drawn in the shadow color instead, since see-through pixels don't suit pixel art
         val isDimmed = icon != null && icon.alpha < 255
-        val ink = Mask(detailInterior.width, detailInterior.height)
-        val inkShadow = Mask(detailInterior.width, detailInterior.height)
+        val ink = PixelMask(detailInterior.width, detailInterior.height)
+        val inkShadow = PixelMask(detailInterior.width, detailInterior.height)
         val iconAt = iconCenter(part, grid, face, glyph)
         // Hand-drawn icons, then their compact version, are tried with and then without their shadow before the vector icon is rasterized
         val drewPixelIcon = listOfNotNull(pixelIcon, pixelIcon?.compact).any { option ->
@@ -394,7 +308,7 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
     }
 
     /** Rasterizes [draw] onto a [width] by [height] grid of [size]-pixel cells; a cell is in when half-covered. */
-    private fun rasterize(width: Int, height: Int, originX: Float, originY: Float, size: Int, draw: (Canvas) -> Unit): Mask {
+    private fun rasterize(width: Int, height: Int, originX: Float, originY: Float, size: Int, draw: (Canvas) -> Unit): PixelMask {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
         val canvas = Canvas(bitmap)
         canvas.scale(1f / size, 1f / size)
@@ -403,13 +317,13 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
 
         val alphas = ByteArray(bitmap.rowBytes * height)
         bitmap.copyPixelsToBuffer(ByteBuffer.wrap(alphas))
-        val mask = Mask(width, height)
+        val mask = PixelMask(width, height)
         mask.fill { x, y -> (alphas[y * bitmap.rowBytes + x].toInt() and 0xFF) >= 128 }
         bitmap.recycle()
         return mask
     }
 
-    private fun stampText(text: String, font: Map<Char, PixelIcon>, center: FloatArray, maxScale: Int, interior: Mask, ink: Mask, inkShadow: Mask): Boolean {
+    private fun stampText(text: String, font: Map<Char, PixelIcon>, center: FloatArray, maxScale: Int, interior: PixelMask, ink: PixelMask, inkShadow: PixelMask): Boolean {
         val letters = text.map { font[it] ?: return false }
         return stamp(letters, center[0], center[1], maxScale, interior, ink, inkShadow, true)
     }
@@ -432,7 +346,7 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
     }
 
     /** The biggest scale up to [maxScale] at which [icons] land on [interior] with their shadow, and where; null if none. */
-    private fun fit(icons: List<PixelIcon>, centerX: Float, centerY: Float, maxScale: Int, interior: Mask, withShadow: Boolean): Placement? {
+    private fun fit(icons: List<PixelIcon>, centerX: Float, centerY: Float, maxScale: Int, interior: PixelMask, withShadow: Boolean): Placement? {
         val shadowSize = if (withShadow) 1 else 0
         val iconsWidth = icons.sumOf { it.width } + icons.size - 1
         val iconsHeight = icons.maxOf { it.height }
@@ -448,7 +362,7 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
     }
 
     /** Stamps [icons] into [ink], and shadows into [inkShadow] if [withShadow], at the biggest scale [fit] allows. */
-    private fun stamp(icons: List<PixelIcon>, centerX: Float, centerY: Float, maxScale: Int, interior: Mask, ink: Mask, inkShadow: Mask, withShadow: Boolean): Boolean {
+    private fun stamp(icons: List<PixelIcon>, centerX: Float, centerY: Float, maxScale: Int, interior: PixelMask, ink: PixelMask, inkShadow: PixelMask, withShadow: Boolean): Boolean {
         val placement = fit(icons, centerX, centerY, maxScale, interior, withShadow) ?: return false
         val scale = placement.scale
         forEachInkCell(icons, placement.left, placement.top, scale) { cellLeft, cellTop ->

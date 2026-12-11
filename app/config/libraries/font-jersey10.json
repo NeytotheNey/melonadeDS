@@ -1,0 +1,14 @@
+{
+  "uniqueId": "font:jersey10",
+  "name": "Jersey 10",
+  "description": "Pixel font for the in-game menu. Copyright 2023 The Soft Type Project Authors.",
+  "website": "https://github.com/scfried/soft-type-jersey",
+  "developers": [
+    {
+      "name": "The Soft Type Project Authors"
+    }
+  ],
+  "licenses": [
+    "OFL-1.1"
+  ]
+}

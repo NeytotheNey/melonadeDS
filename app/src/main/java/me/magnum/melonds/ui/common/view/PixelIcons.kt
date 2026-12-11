@@ -35,7 +35,7 @@ object PixelIcons {
     val ARROW_DOWN = ARROW_RIGHT.rotated()
     val ARROW_LEFT = ARROW_DOWN.rotated()
 
-    private val GEAR = icon(
+    val GEAR = icon(
         "....###....",
         ".##.###.##.",
         ".#########.",
@@ -79,7 +79,7 @@ object PixelIcons {
             "#...#....",
         ),
     )
-    private val REWIND = FAST_FORWARD.mirrored()
+    val REWIND = FAST_FORWARD.mirrored()
     // An open eye for touch controls shown: almond lids with pointed corners and a solid iris with a highlight at its top left
     private val TOUCH = icon(
         "....#####....",
@@ -112,7 +112,7 @@ object PixelIcons {
             ".#..#..#.",
         ),
     )
-    private val REFRESH = icon(
+    val REFRESH = icon(
         ".....#.....",
         ".....##....",
         "...#####...",
@@ -138,7 +138,7 @@ object PixelIcons {
             "..#####..",
         ),
     )
-    private val SWAP_SCREENS = icon(
+    val SWAP_SCREENS = icon(
         "..#........",
         ".###.......",
         "#####......",
@@ -162,7 +162,7 @@ object PixelIcons {
             "......#..",
         ),
     )
-    private val QUICK_SAVE = icon(
+    val QUICK_SAVE = icon(
         ".....#.....",
         ".....#.....",
         ".....#.....",
@@ -186,7 +186,7 @@ object PixelIcons {
             "#########",
         ),
     )
-    private val QUICK_LOAD = icon(
+    val QUICK_LOAD = icon(
         ".....#.....",
         "....###....",
         "...#.#.#...",
@@ -287,6 +287,93 @@ object PixelIcons {
             ".........",
             "#########",
         ),
+    )
+
+    // The pixel menu's own icons; it also uses ARROW_RIGHT, GEAR, REWIND, REFRESH, SWAP_SCREENS, QUICK_SAVE and QUICK_LOAD
+    val CHEATS = icon(
+        "..#........",
+        ".###.......",
+        "..#.....##.",
+        ".......###.",
+        "......###..",
+        ".....###...",
+        "....###....",
+        "...###.....",
+        "..###...#..",
+        ".###...###.",
+        ".##.....#..",
+    )
+    val MODS = icon(
+        ".....#.....",
+        "...##.##...",
+        ".##.....##.",
+        "#.........#",
+        ".##.....##.",
+        "#..##.##..#",
+        ".##..#..##.",
+        "...##.##...",
+        ".....#.....",
+    )
+    val TROPHY = icon(
+        ".#########.",
+        "##.#####.##",
+        "#..#####..#",
+        "#..#####..#",
+        ".#.#####.#.",
+        "..#######..",
+        "....###....",
+        ".....#.....",
+        ".....#.....",
+        "...#####...",
+        "..#######..",
+    )
+    val EXIT = icon(
+        "#####......",
+        "#...#......",
+        "#...#...#..",
+        "#.......##.",
+        "#..########",
+        "#.......##.",
+        "#...#...#..",
+        "#...#......",
+        "#####......",
+    )
+    val PERF_CHART = icon(
+        "#..........",
+        "#.......##.",
+        "#.......##.",
+        "#....##.##.",
+        "#....##.##.",
+        "#.##.##.##.",
+        "#.##.##.##.",
+        "#.##.##.##.",
+        "###########",
+    )
+    val GAME_SETTINGS = icon(
+        "#######..",
+        "#.....##.",
+        "#......##",
+        "#.#####.#",
+        "#.#...#.#",
+        "#.#...#.#",
+        "#.#####.#",
+        "#.......#",
+        "#.#.#.#.#",
+        "#.......#",
+        "#########",
+    )
+    val PLAY = icon(
+        "#.....",
+        "##....",
+        "###...",
+        "####..",
+        "#####.",
+        "######",
+        "#####.",
+        "####..",
+        "###...",
+        "##....",
+        "#.....",
     )
 
     private val BY_DRAWABLE = mapOf(
