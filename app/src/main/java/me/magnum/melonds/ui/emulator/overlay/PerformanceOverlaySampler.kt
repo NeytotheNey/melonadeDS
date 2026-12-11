@@ -12,6 +12,7 @@ import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.impl.diagnostics.FrameIntervalWindow
 import me.magnum.melonds.impl.diagnostics.PerformanceOverlaySources
 import java.util.EnumSet
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 /** Samples the overlay's values once a second on its own thread while started, and gives each line to [onLine] on the main thread. */
@@ -27,12 +28,15 @@ internal class PerformanceOverlaySampler(
         private const val ONE_PERCENT_LOW_WINDOW_SECONDS = 10
         // Frames kept per second for the 1% low; fast-forward beyond this rate is cut short
         private const val MAX_FRAMES_PER_SECOND = 1024
+        // Each sampler owns the native frame capture while it runs, so an older one's late stop can't turn off a newer one's capture
+        private val nextCaptureOwner = AtomicLong()
     }
 
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("PerfOverlay", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
     private val handler = Handler(thread.looper)
+    private val captureOwner = nextCaptureOwner.incrementAndGet()
     // Main thread: bumped by each start and stop, so a line from an earlier run is dropped
     private var generation = 0
 
@@ -44,6 +48,7 @@ internal class PerformanceOverlaySampler(
     private val availableMonitors = EnumSet.of(PerformanceMonitor.FPS, PerformanceMonitor.ONE_PERCENT_LOW)
     private var monitors: Set<PerformanceMonitor> = emptySet()
     private var runGeneration = 0
+    private var isRunning = false
     private val clockTicksPerSecond = Os.sysconf(OsConstants._SC_CLK_TCK).takeIf { it > 0 } ?: 100L
     private val coreCount = Os.sysconf(OsConstants._SC_NPROCESSORS_CONF).takeIf { it > 0 } ?: Runtime.getRuntime().availableProcessors().toLong()
     private var lastCpuTicks = -1L
@@ -62,7 +67,7 @@ internal class PerformanceOverlaySampler(
     fun stop() {
         generation++
         handler.removeCallbacksAndMessages(null)
-        handler.post { MelonEmulator.setOverlayFrameCaptureEnabled(false) }
+        handler.post { stopOnSamplerThread() }
     }
 
     /** Stops sampling for good and ends the thread. */
@@ -71,7 +76,15 @@ internal class PerformanceOverlaySampler(
         thread.quitSafely()
     }
 
+    private fun stopOnSamplerThread() {
+        isRunning = false
+        // A sample() that was running when stop() cleared the queue may have posted itself again
+        handler.removeCallbacks(sampleRunnable)
+        MelonEmulator.setOverlayFrameCaptureEnabled(false, captureOwner)
+    }
+
     private fun startOnSamplerThread(newMonitors: Set<PerformanceMonitor>, startGeneration: Int) {
+        isRunning = true
         monitors = newMonitors
         runGeneration = startGeneration
         newMonitors.filter { probedMonitors.add(it) }.forEach { monitor ->
@@ -90,15 +103,20 @@ internal class PerformanceOverlaySampler(
         if (isOnePercentLowShown) {
             frameWindow.clear()
         }
-        MelonEmulator.setOverlayFrameCaptureEnabled(isOnePercentLowShown)
+        MelonEmulator.setOverlayFrameCaptureEnabled(isOnePercentLowShown, captureOwner)
         lastCpuTicks = if (isShown(PerformanceMonitor.CPU)) sources.readCpuTicks() else -1L
         lastCpuTicksNs = System.nanoTime()
+        // Likewise for a restart, which would otherwise sample twice a second
+        handler.removeCallbacks(sampleRunnable)
         handler.postDelayed(sampleRunnable, SAMPLE_INTERVAL_MS)
     }
 
     private fun isShown(monitor: PerformanceMonitor) = monitor in monitors && monitor in availableMonitors
 
     private fun sample() {
+        if (!isRunning) {
+            return
+        }
         handler.postDelayed(sampleRunnable, SAMPLE_INTERVAL_MS)
         line.clear()
         if (isShown(PerformanceMonitor.FPS)) {

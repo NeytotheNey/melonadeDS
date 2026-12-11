@@ -421,10 +421,20 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }.orEmpty()
     }
 
-    /** Where this view draws the DS top screen (or bottom with [isTopScreen] false), or null if its layout doesn't show it. */
+    /** Where the renderer draws the DS top screen's picture (or bottom with [isTopScreen] false), or null if this layout doesn't show it. */
     fun getDsScreenRect(isTopScreen: Boolean): Rect? {
         val (topScreen, bottomScreen) = getDrawnScreens()
-        return getLayoutComponentView(if (isTopScreen) topScreen else bottomScreen)?.getRect()
+        // A wide layout or the WideMelon camera can draw the picture smaller than its component, so the component's rect isn't enough
+        val drawing = getScreensDrawing(
+            getLayoutComponentView(topScreen)?.getRect(),
+            getLayoutComponentView(bottomScreen)?.getRect(),
+            frameWidthProvider(),
+            currentRuntimeLayout?.isWideLayout == true,
+            areScreensSwapped,
+            width.toFloat(),
+            wideWindowProvider(),
+        )
+        return (if (isTopScreen) drawing.topScreen else drawing.bottomScreen)?.drawRect
     }
 
     /** The layout components the DS top and bottom screens are drawn in, in that order. */

@@ -16,7 +16,7 @@ internal class PerformanceOverlaySources(private val context: Context) {
         private const val TAG = "PerformanceOverlay"
         private const val THERMAL_DIR = "/sys/class/thermal"
         private const val KGSL_PROC_DIR = "/sys/class/kgsl/kgsl/proc"
-        // Above this per call, Debug.getMemoryInfo is too slow to run every second and the kgsl file is tried instead
+        // Debug.getMemoryInfo walks smaps, stalling the emulator thread's mmaps; a call slower than this drops it for the kgsl file
         private const val MEMTRACK_MAX_COST_NS = 5_000_000L
         private const val MAX_PLAUSIBLE_TEMPERATURE_C = 150.0
     }
@@ -65,27 +65,20 @@ internal class PerformanceOverlaySources(private val context: Context) {
 
     fun probeRam(): Boolean = reader.readResidentSetKb() >= 0
 
-    /** Memtrack through Debug.getMemoryInfo if it answers and is cheap enough, else Adreno's per-process kgsl file. */
+    /** Memtrack through one timed Debug.getMemoryInfo call if it answers and is cheap enough, else Adreno's per-process kgsl file. */
     fun probeGpuMemory(): GpuMemorySource? {
-        // The first call warms up, so the second one is timed
-        readMemtrackGraphicsKb()
-        val startNs = System.nanoTime()
-        val memtrackKb = readMemtrackGraphicsKb()
-        val memtrackCostNs = System.nanoTime() - startNs
-
         val pid = Process.myPid()
         val kgslCandidates = listOf(
             listOf("$KGSL_PROC_DIR/$pid/kernel"),
             listOf("$KGSL_PROC_DIR/$pid/gpumem_mapped", "$KGSL_PROC_DIR/$pid/gpumem_unmapped"),
         )
-        kgslMemoryPaths = emptyList()
-        gpuMemorySource = if (memtrackKb > 0 && memtrackCostNs <= MEMTRACK_MAX_COST_NS) {
-            GpuMemorySource.MEMTRACK
-        } else {
-            kgslMemoryPaths = kgslCandidates.firstOrNull { paths -> paths.all { reader.readFirstNumber(it) != null } }.orEmpty()
-            if (kgslMemoryPaths.isNotEmpty()) GpuMemorySource.KGSL else null
+        kgslMemoryPaths = kgslCandidates.firstOrNull { paths -> paths.all { reader.readFirstNumber(it) != null } }.orEmpty()
+        gpuMemorySource = GpuMemorySource.MEMTRACK
+        val memtrackKb = readMemtrackGraphicsKb()
+        if (memtrackKb <= 0) {
+            gpuMemorySource = kgslSourceOrNull()
         }
-        Log.i(TAG, "GPU memory: memtrack ${if (memtrackKb > 0) "$memtrackKb kB" else "empty"} in ${memtrackCostNs / 1000} us, using ${gpuMemorySource ?: "nothing"}")
+        Log.i(TAG, "GPU memory: memtrack ${if (memtrackKb > 0) "$memtrackKb kB" else "empty"}, using ${gpuMemorySource ?: "nothing"}")
         return gpuMemorySource
     }
 
@@ -117,7 +110,7 @@ internal class PerformanceOverlaySources(private val context: Context) {
     /** GPU memory in kB from the probed source, or -1. */
     fun readGpuMemoryKb(): Long {
         return when (gpuMemorySource) {
-            GpuMemorySource.MEMTRACK -> readMemtrackGraphicsKb()
+            GpuMemorySource.MEMTRACK -> readMemtrackGraphicsKb().also { if (it <= 0) gpuMemorySource = kgslSourceOrNull() }
             GpuMemorySource.KGSL -> {
                 var bytes = 0L
                 for (path in kgslMemoryPaths) {
@@ -145,14 +138,24 @@ internal class PerformanceOverlaySources(private val context: Context) {
         }
     }
 
+    private fun kgslSourceOrNull(): GpuMemorySource? = if (kgslMemoryPaths.isNotEmpty()) GpuMemorySource.KGSL else null
+
+    /** Every call is timed, and one slower than [MEMTRACK_MAX_COST_NS] switches GPU memory off memtrack for good. */
     private fun readMemtrackGraphicsKb(): Long {
-        return try {
+        val startNs = System.nanoTime()
+        val kb = try {
             Debug.getMemoryInfo(memoryInfo)
             memoryInfo.getMemoryStat("summary.graphics")?.toLongOrNull() ?: -1L
         } catch (e: RuntimeException) {
             Log.w(TAG, "Debug.getMemoryInfo failed", e)
             -1L
         }
+        val costNs = System.nanoTime() - startNs
+        if (costNs > MEMTRACK_MAX_COST_NS) {
+            gpuMemorySource = kgslSourceOrNull()
+            Log.i(TAG, "GPU memory: memtrack took ${costNs / 1000} us, now using ${gpuMemorySource ?: "nothing"}")
+        }
+        return kb
     }
 
     /** A thermal zone in °C; most report millidegrees, a few tenths or whole degrees. */

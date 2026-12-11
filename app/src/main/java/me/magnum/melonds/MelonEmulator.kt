@@ -188,8 +188,8 @@ object MelonEmulator {
     // The frame sample field order is in docs/code-notes.md.
     external fun drainPerformanceFrameSamples(buffer: LongArray): Int
 
-    /** Turns on or off the frame intervals for the performance overlay; call it from the thread that drains them. */
-    external fun setOverlayFrameCaptureEnabled(enabled: Boolean)
+    /** Turns the overlay's frame intervals on for [owner], or off unless another owner turned them on since; call it from the draining thread. */
+    external fun setOverlayFrameCaptureEnabled(enabled: Boolean, owner: Long)
 
     /** Takes the frame intervals (ns) since the last drain into [buffer], dropping any that don't fit; returns the count. */
     external fun drainOverlayFrameIntervals(buffer: LongArray): Int
