@@ -1,0 +1,2073 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.3.1" type="baseline" client="gradle" dependencies="false" name="AGP (9.3.1)" variant="all" version="9.3.1">
+
+    <issue
+        id="EmptySuperCall"
+        message="No need to call `super.onCleared`; the super method is defined to be empty"
+        errorLine1="        super.onCleared()"
+        errorLine2="              ~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/dsiwaremanager/DSiWareManagerViewModel.kt"
+            line="147"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="EmptySuperCall"
+        message="No need to call `super.onCleared`; the super method is defined to be empty"
+        errorLine1="        super.onCleared()"
+        errorLine2="              ~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/emulator/EmulatorViewModel.kt"
+            line="1506"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="MissingConstraints"
+        message="This view is not constrained. It only has designtime positions, so it will jump to (0,0) at runtime unless you add the constraints"
+        errorLine1="    &lt;TextView"
+        errorLine2="     ~~~~~~~~">
+        <location
+            file="src/main/res/layout/activity_emulator.xml"
+            line="22"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            Class.forName(&quot;android.os.SystemProperties&quot;).getMethod(&quot;get&quot;, String::class.java, String::class.java).invoke(null, name, &quot;&quot;) as String"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/DebugSwitches.kt"
+            line="112"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedAttribute"
+        message="Attribute `usesPermissionFlags` is only used in API level 31 and higher (current min is 29)"
+        errorLine1="    &lt;uses-permission android:name=&quot;android.permission.NEARBY_WIFI_DEVICES&quot; android:usesPermissionFlags=&quot;neverForLocation&quot; />"
+        errorLine2="                                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="12"
+            column="76"/>
+    </issue>
+
+    <issue
+        id="UnusedAttribute"
+        message="Attribute `enableOnBackInvokedCallback` is only used in API level 33 and higher (current min is 29)"
+        errorLine1="        android:enableOnBackInvokedCallback=&quot;true&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="42"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UnusedAttribute"
+        message="Attribute `supportsBatteryGameMode` is only used in API level 33 and higher (current min is 29)"
+        errorLine1="    android:supportsBatteryGameMode=&quot;false&quot;"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/xml/game_mode_config.xml"
+            line="3"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UnusedAttribute"
+        message="Attribute `supportsPerformanceGameMode` is only used in API level 33 and higher (current min is 29)"
+        errorLine1="    android:supportsPerformanceGameMode=&quot;false&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/xml/game_mode_config.xml"
+            line="4"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one of: LayoutParams.TYPE_BASE_APPLICATION, LayoutParams.TYPE_APPLICATION, LayoutParams.TYPE_APPLICATION_STARTING, LayoutParams.TYPE_DRAWN_APPLICATION, LayoutParams.TYPE_APPLICATION_PANEL, LayoutParams.TYPE_APPLICATION_MEDIA, LayoutParams.TYPE_APPLICATION_SUB_PANEL, LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG, LayoutParams.TYPE_STATUS_BAR, LayoutParams.TYPE_SEARCH_BAR, LayoutParams.TYPE_PHONE, LayoutParams.TYPE_SYSTEM_ALERT, LayoutParams.TYPE_TOAST, LayoutParams.TYPE_SYSTEM_OVERLAY, LayoutParams.TYPE_PRIORITY_PHONE, LayoutParams.TYPE_SYSTEM_DIALOG, LayoutParams.TYPE_KEYGUARD_DIALOG, LayoutParams.TYPE_SYSTEM_ERROR, LayoutParams.TYPE_INPUT_METHOD, LayoutParams.TYPE_INPUT_METHOD_DIALOG, LayoutParams.TYPE_WALLPAPER, LayoutParams.TYPE_PRIVATE_PRESENTATION, LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, LayoutParams.TYPE_APPLICATION_OVERLAY"
+        errorLine1="            val displayWindowContext = context.createDisplayContext(display).createWindowContext(displayContextType, null)"
+        errorLine2="                                                                                                 ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/layout/DeviceLayoutDisplayMapper.kt"
+            line="27"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="AndroidGradlePluginVersion"
+        message="A newer version of Gradle than 9.7.1 is available: 9.9.4"
+        errorLine1="distributionUrl=https\://services.gradle.org/distributions/gradle-9.7.1-bin.zip"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/wrapper/gradle-wrapper.properties"
+            line="6"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="AndroidGradlePluginVersion"
+        message="A newer version of com.android.application than 9.3.1 is available: 9.5.3. (There is also a newer version of 9.3.𝑥 available, if upgrading to 9.5.3 is difficult: 9.3.3)"
+        errorLine1="gradle = &quot;9.3.1&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="18"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="AndroidGradlePluginVersion"
+        message="A newer version of com.android.library than 9.3.1 is available: 9.5.3. (There is also a newer version of 9.3.𝑥 available, if upgrading to 9.5.3 is difficult: 9.3.3)"
+        errorLine1="gradle = &quot;9.3.1&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="18"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.camera:camera-camera2 than 1.6.1 is available: 1.7.0"
+        errorLine1="cameraX = &quot;1.6.1&quot;"
+        errorLine2="          ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="8"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.camera:camera-lifecycle than 1.6.1 is available: 1.7.0"
+        errorLine1="cameraX = &quot;1.6.1&quot;"
+        errorLine2="          ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="8"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.compose:compose-bom than 2026.08.00 is available: 2026.12.00"
+        errorLine1="composeBom = &quot;2026.08.00&quot;"
+        errorLine2="             ~~~~~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="12"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.core:core-ktx than 1.19.0 is available: 1.19.1"
+        errorLine1="core = &quot;1.19.0&quot;"
+        errorLine2="       ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="15"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.fragment:fragment-ktx than 1.9.0 is available: 1.9.1"
+        errorLine1="fragment = &quot;1.9.0&quot;"
+        errorLine2="           ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="17"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.lifecycle:lifecycle-viewmodel-compose than 2.11.0 is available: 2.11.1"
+        errorLine1="lifecycleViewModel = &quot;2.11.0&quot;"
+        errorLine2="                     ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="29"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.lifecycle:lifecycle-viewmodel-ktx than 2.11.0 is available: 2.11.1"
+        errorLine1="lifecycleViewModel = &quot;2.11.0&quot;"
+        errorLine2="                     ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="29"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.navigation:navigation-compose than 2.9.8 is available: 2.10.2"
+        errorLine1="navigation = &quot;2.9.8&quot;"
+        errorLine2="             ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="31"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.room than 2.8.4 is available: 2.8.5"
+        errorLine1="room = &quot;2.8.4&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="36"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.room:room-compiler than 2.8.4 is available: 2.8.5"
+        errorLine1="room = &quot;2.8.4&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="36"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.room:room-ktx than 2.8.4 is available: 2.8.5"
+        errorLine1="room = &quot;2.8.4&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="36"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.room:room-runtime than 2.8.4 is available: 2.8.5"
+        errorLine1="room = &quot;2.8.4&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="36"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.room:room-rxjava2 than 2.8.4 is available: 2.8.5"
+        errorLine1="room = &quot;2.8.4&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="36"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.room:room-testing than 2.8.4 is available: 2.8.5"
+        errorLine1="room = &quot;2.8.4&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="36"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.work:work-runtime than 2.11.2 is available: 2.12.0"
+        errorLine1="work = &quot;2.11.2&quot;"
+        errorLine2="       ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="40"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.mikepenz.aboutlibraries.plugin.android than 15.2.0 is available: 15.3.0"
+        errorLine1="aboutLibraries = &quot;15.2.0&quot;"
+        errorLine2="                 ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="2"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.mikepenz:aboutlibraries-compose-m3 than 15.2.0 is available: 15.3.0"
+        errorLine1="aboutLibraries = &quot;15.2.0&quot;"
+        errorLine2="                 ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="2"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.apache.commons:commons-compress than 1.27.1 is available: 1.28.0"
+        errorLine1="commonsCompress = &quot;1.27.1&quot;"
+        errorLine2="                  ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="11"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.google.code.gson:gson than 2.14.0 is available: 2.15.0"
+        errorLine1="gson = &quot;2.14.0&quot;"
+        errorLine2="       ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="19"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.google.dagger.hilt.android than 2.60.1 is available: 2.61"
+        errorLine1="hilt = &quot;2.60.1&quot;"
+        errorLine2="       ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="21"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.google.dagger:hilt-android than 2.60.1 is available: 2.61"
+        errorLine1="hilt = &quot;2.60.1&quot;"
+        errorLine2="       ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="21"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.google.dagger:hilt-android-compiler than 2.60.1 is available: 2.61"
+        errorLine1="hilt = &quot;2.60.1&quot;"
+        errorLine2="       ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="21"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.json:json than 20250517 is available: 20260814"
+        errorLine1="orgJson = &quot;20250517&quot;"
+        errorLine2="          ~~~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="23"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.jvm than 2.4.10 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.10&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="24"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.plugin.compose than 2.4.10 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.10&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="24"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.plugin.parcelize than 2.4.10 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.10&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="24"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.plugin.serialization than 2.4.10 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.10&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="24"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlinx:kotlinx-serialization-json than 1.11.0 is available: 1.13.0"
+        errorLine1="kotlinxSerialization = &quot;1.11.0&quot;"
+        errorLine2="                       ~~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="26"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.squareup.okhttp3:okhttp than 5.5.0 is available: 5.5.1"
+        errorLine1="okHttp = &quot;5.5.0&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="32"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.tukaani:xz than 1.11 is available: 1.12"
+        errorLine1="xz = &quot;1.11&quot;"
+        errorLine2="     ~~~~~~">
+        <location
+            file="$HOME/Documents/dev/melonadeDS/gradle/libs.versions.toml"
+            line="41"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This declaration implicitly references SessionStatistics, which should only be accessed from tests or within private scope"
+        errorLine1="        val stats = SessionStatistics()"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="158"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val stats = SessionStatistics()"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="158"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                stats.setInitialRefreshRate(displayRefreshRate)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="219"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                    lineBuilder.append(stats.totalFrames).append(&apos;,&apos;)"
+        errorLine2="                                             ~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="323"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                    stats.trackFrame(workDuration, interval, isFastForward, isAfterPause, isPacingLocked, pacingDivisor)"
+        errorLine2="                          ~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="349"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                    stats.trackAudioFrame(audioFill, audioSilence, isAudioBufferFull, audioSkewPpm, isFastForward, isFastForward || isAfterPause)"
+        errorLine2="                          ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="351"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                    stats.trackAudioFastForwardSpeed(audioFastForwardSpeedMilli, isFastForward &amp;&amp; audioFill >= 0)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="352"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                    val previousHold = stats.trackDisplayFrame(timestamp, renderDuration, isValid, isNewFrame, skippedFrames, isPaused, isDsSleeping, isFastForward, refreshPeriod)"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="378"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                    if (stats.refreshRateChangedOnLastSample) {"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="379"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="                        stats.currentRefreshRate?.let { queueEvent(&quot;display_refresh_rate&quot;, formatRefreshRate(it.refreshRate), timestamp) }"
+        errorLine2="                              ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="380"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            stats.trackMemory(rss, nativeHeapAllocated, thermalStatus)"
+        errorLine2="                  ~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="470"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            stats.trackPss(snapshot)"
+        errorLine2="                  ~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="503"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_refresh_rate_hz&quot;, decimal(stats.averageRefreshRate() ?: displayRefreshRate?.toDouble()),"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="78"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_refresh_rate_start_hz&quot;, decimal(stats.firstCountedRefreshRate?.refreshRate ?: displayRefreshRate?.toDouble()),"
+        errorLine2="                                                           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="84"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_refresh_rate_last_hz&quot;, decimal(stats.lastCountedRefreshRate?.refreshRate ?: lastDisplayState?.refreshRate?.toDouble()),"
+        errorLine2="                                                          ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="88"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_refresh_rate_changes&quot;, stats.refreshRateChanges, &quot;How many times the rate changed between counted samples&quot;)"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="91"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_refresh_rate_samples&quot;, stats.formatRefreshRateSamples(), &quot;Counted samples at each refresh rate&quot;)"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="92"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_refresh_rate_time_pct&quot;, stats.formatRefreshRateTimeShares(), &quot;Share of the counted samples&apos; time at each refresh rate&quot;)"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="93"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val intervals = stats.frameIntervals"
+        errorLine2="                              ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="135"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val workDurations = stats.frameWorkDurations"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="136"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;frames_total&quot;, stats.totalFrames)"
+        errorLine2="                                    ~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="138"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;frames_fast_forward&quot;, stats.fastForwardFrames)"
+        errorLine2="                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="139"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;frames_after_pause&quot;, stats.afterPauseFrames)"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="140"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;missed_frames_threshold_ms&quot;, millis(SessionStatistics.MISSED_FRAME_THRESHOLD_NS), &quot;An analyzed frame whose interval is above this counts as missed&quot;)"
+        errorLine2="                                                   ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="155"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;missed_frames_threshold_ms&quot;, millis(SessionStatistics.MISSED_FRAME_THRESHOLD_NS), &quot;An analyzed frame whose interval is above this counts as missed&quot;)"
+        errorLine2="                                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="155"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;missed_frames&quot;, stats.missedFrames)"
+        errorLine2="                                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="156"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;missed_frames_pct&quot;, decimal(if (hasFrames) stats.missedFrames * 100.0 / intervals.count else null))"
+        errorLine2="                                                                ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="157"
+            column="65"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;pacing_locked_frames_pct&quot;, decimal(if (hasFrames) stats.pacingLockedFrames * 100.0 / intervals.count else null),"
+        errorLine2="                                                                     ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="162"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;pacing_divisor_last&quot;, stats.lastPacingDivisor.takeIf { it > 0 }, &quot;Refreshes per frame (N) of the last locked frame&quot;)"
+        errorLine2="                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="165"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val countedFrames = stats.cadenceCountedFrames"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="169"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val unexpectedRepeats = stats.unexpectedRepeats()"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="170"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_samples&quot;, stats.displaySamples)"
+        errorLine2="                                       ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="171"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_samples_while_paused&quot;, stats.displayPausedSamples)"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="172"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_samples_while_ds_sleep&quot;, stats.displaySleepSamples)"
+        errorLine2="                                                      ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="173"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_new_frames&quot;, stats.displayNewFrames)"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="175"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_repeated_frames&quot;, stats.displayRepeatedFrames)"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="176"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_expected_repeat_ratio&quot;, decimal(stats.expectedRepeatRatio(), 3),"
+        errorLine2="                                                           ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="178"
+            column="60"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_invalid_frames&quot;, stats.displayInvalidFrames)"
+        errorLine2="                                              ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="183"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_longest_repeat_run&quot;, stats.displayLongestRepeatRun)"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="184"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_longest_repeat_run_expected&quot;, stats.expectedLongestRepeatRun(),"
+        errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="186"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_repeat_runs_over_expected&quot;, stats.displayRepeatRunsOverExpected, &quot;Runs longer than their own rate explains, counted once per run&quot;)"
+        errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="189"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_skipped_emulator_frames&quot;, stats.displaySkippedFrames)"
+        errorLine2="                                                       ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="190"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_samples_while_fast_forward&quot;, stats.displayFastForwardSamples)"
+        errorLine2="                                                          ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="191"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val hasHolds = stats.displayHoldFrames > 0"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="192"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val tracksCadence = stats.currentRefreshRate != null"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="193"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_expected_hold_refreshes&quot;, decimal(stats.expectedHoldRefreshes()),"
+        errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="195"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_on_cadence_holds&quot;, stats.formatOnCadenceHolds(), &quot;The holds that count as on-cadence, for each rate if the rate changed&quot;)"
+        errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="199"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_hold_frames&quot;, stats.displayHoldFrames.takeIf { tracksCadence }, &quot;Frames whose hold was measured&quot;)"
+        errorLine2="                                           ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="200"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_hold_histogram&quot;, if (hasHolds) stats.formatHoldHistogram() else null, &quot;Frames per hold length&quot;)"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="201"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_off_cadence_frames&quot;, stats.displayOffCadenceFrames.takeIf { tracksCadence },"
+        errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="203"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_off_cadence_pct&quot;, decimal(if (tracksCadence &amp;&amp; hasHolds) stats.displayOffCadenceFrames * 100.0 / stats.displayHoldFrames else null))"
+        errorLine2="                                                                                      ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="207"
+            column="87"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_off_cadence_pct&quot;, decimal(if (tracksCadence &amp;&amp; hasHolds) stats.displayOffCadenceFrames * 100.0 / stats.displayHoldFrames else null))"
+        errorLine2="                                                                                                                              ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="207"
+            column="127"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_judder_window_min_frames&quot;, SessionStatistics.JUDDER_WINDOW_MIN_FRAMES,"
+        errorLine2="                                                ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="209"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;display_judder_window_min_frames&quot;, SessionStatistics.JUDDER_WINDOW_MIN_FRAMES,"
+        errorLine2="                                                                  ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="209"
+            column="67"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;display_judder_worst_10s_pct&quot;, decimal(stats.worstJudderWindowPct()), &quot;Highest off-cadence percentage in any 10 s window&quot;)"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="212"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;render_avg_ms&quot;, decimal(stats.averageRenderDurationNs()?.div(1e6), 3))"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="213"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;render_max_ms&quot;, millis(stats.displayMaxRenderDuration.takeIf { stats.displaySamples > 0 }))"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="214"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;render_max_ms&quot;, millis(stats.displayMaxRenderDuration.takeIf { stats.displaySamples > 0 }))"
+        errorLine2="                                                                                    ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="214"
+            column="85"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_emulator_frames_with_silence&quot;, stats.audioFramesWithSilenceOutsideFastForward)"
+        errorLine2="                                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="259"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_emulator_frames_with_silence_ff&quot;, stats.audioFramesWithSilence - stats.audioFramesWithSilenceOutsideFastForward)"
+        errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="263"
+            column="62"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_emulator_frames_with_silence_ff&quot;, stats.audioFramesWithSilence - stats.audioFramesWithSilenceOutsideFastForward)"
+        errorLine2="                                                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="263"
+            column="93"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val hasAudioFill = stats.audioFillSamples > 0"
+        errorLine2="                                 ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="278"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_buffer_fill_min_frames&quot;, stats.audioFillMin.takeIf { hasAudioFill }, &quot;The fill is taken after each frame&apos;s sleep, so these are the low points&quot;)"
+        errorLine2="                                                    ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="279"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_buffer_fill_min_ms&quot;, decimal(if (hasAudioFill) stats.audioFillMin * 1000.0 / AUDIO_BUFFER_SAMPLE_RATE else null, 1))"
+        errorLine2="                                                                          ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="280"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_buffer_fill_avg_frames&quot;, decimal(stats.averageAudioFill(), 0))"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="281"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_buffer_full_frames&quot;, stats.audioBufferFullFrames, &quot;Frames after which the buffer was full, so some of the emulator&apos;s samples were dropped&quot;)"
+        errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="282"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;audio_skew_min_ppm&quot;, stats.audioSkewMinPpm.takeIf { hasAudioFill },"
+        errorLine2="                                        ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="284"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_skew_avg_ppm&quot;, decimal(stats.averageAudioSkewPpm(), 0))"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="287"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_skew_max_ppm&quot;, stats.audioSkewMaxPpm.takeIf { hasAudioFill })"
+        errorLine2="                                          ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="288"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        val hasFastForwardSpeed = stats.audioFastForwardSpeedSamples > 0"
+        errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="289"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;audio_ff_speed_min&quot;, decimal(if (hasFastForwardSpeed) stats.audioFastForwardSpeedMinMilli / 1000.0 else null, 3),"
+        errorLine2="                                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="291"
+            column="74"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;audio_ff_speed_avg&quot;, decimal(stats.averageAudioFastForwardSpeed(), 3))"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="295"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;memory_samples&quot;, stats.memorySamples)"
+        errorLine2="                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="310"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;rss_peak_kb&quot;, stats.peakRss.takeIf { stats.memorySamples > 0 })"
+        errorLine2="                                   ~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="311"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;rss_peak_kb&quot;, stats.peakRss.takeIf { stats.memorySamples > 0 })"
+        errorLine2="                                                          ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="311"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;rss_avg_kb&quot;, stats.averageRss()?.roundToLong())"
+        errorLine2="                                  ~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="312"
+            column="35"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;native_heap_alloc_peak_kb&quot;, stats.peakNativeHeap.takeIf { stats.memorySamples > 0 })"
+        errorLine2="                                                 ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="313"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;native_heap_alloc_peak_kb&quot;, stats.peakNativeHeap.takeIf { stats.memorySamples > 0 })"
+        errorLine2="                                                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="313"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;pss_samples&quot;, stats.pssSamples, &quot;PSS is only sampled at the start and the end, since a sample can stall the emulator thread&quot;)"
+        errorLine2="                                   ~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="322"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;pss_graphics_min_kb&quot;, stats.minPssGraphics.takeIf { it >= 0 }, &quot;Of the start and end samples&quot;)"
+        errorLine2="                                           ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="323"
+            column="44"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;pss_graphics_peak_kb&quot;, stats.peakPssGraphics.takeIf { it >= 0 }, &quot;Of the start and end samples&quot;)"
+        errorLine2="                                            ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="324"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;pss_sample_max_ms&quot;, millis(stats.maxPssSampleDuration.takeIf { stats.pssSamples > 0 }),"
+        errorLine2="                                              ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="326"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="            &quot;pss_sample_max_ms&quot;, millis(stats.maxPssSampleDuration.takeIf { stats.pssSamples > 0 }),"
+        errorLine2="                                                                                  ~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="326"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;thermal_status_final&quot;, stats.lastThermalStatus)"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="329"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="        entry(&quot;thermal_status_max&quot;, stats.maxThermalStatus)"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceSummary.kt"
+            line="330"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="PrivateResource"
+        message="Overriding `@string/not_set` which is marked as private in androidx.preference:preference:1.2.1. If deliberate, use tools:override=&quot;true&quot;, otherwise pick a different name."
+        errorLine1="    &lt;string name=&quot;not_set&quot;>Not set&lt;/string>"
+        errorLine2="                  ~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="7"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="PrivateResource"
+        message="Overriding `@string/copy` which is marked as private in androidx.preference:preference:1.2.1. If deliberate, use tools:override=&quot;true&quot;, otherwise pick a different name."
+        errorLine1="    &lt;string name=&quot;copy&quot;>Copy&lt;/string>"
+        errorLine2="                  ~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="11"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="SwitchIntDef"
+        message="Don&apos;t use a constant here; expected one of: `DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN`, `DeviceProductInfo.CONNECTION_TO_SINK_DIRECT`, `DeviceProductInfo.CONNECTION_TO_SINK_TRANSITIVE`, `DeviceProductInfo.CONNECTION_TO_SINK_UNKNOWN`"
+        errorLine1="            DeviceProductInfo.CONNECTION_TO_SINK_UNKNOWN, null -> Unit"
+        errorLine2="                                                          ~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/layout/devicemapper/DefaultLayoutDisplayMapper.kt"
+            line="40"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="UseCompatTextViewDrawableApis"
+        message="Use `TextViewCompat.setCompoundDrawableTintList()`"
+        errorLine1="        binding.switchAboveScreen.compoundDrawableTintList = iconTint"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/layouteditor/LayoutEditorItemControls.kt"
+            line="203"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="PluralsCandidate"
+        message="Formatting %d followed by words (&quot;earned&quot;): This should probably be a plural rather than a string"
+        errorLine1="    &lt;string name=&quot;rom_sheet_achievements_earned&quot;>%1$s · %2$d earned&lt;/string>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="85"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="PluralsCandidate"
+        message="Formatting %d followed by words (&quot;pixels&quot;): This should probably be a plural rather than a string"
+        errorLine1="    &lt;string name=&quot;wide_camera_width_pixels&quot;>%1$d pixels wide&lt;/string>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="521"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 26"
+        errorLine1="@RequiresApi(Build.VERSION_CODES.O)"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/common/vibration/Api26VibratorDelegate.kt"
+            line="8"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        val isEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/emulator/input/ConnectedControllerManager.kt"
+            line="131"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is never &lt; 29"
+        errorLine1="        if (Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.Q) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/layout/DefaultLayoutProvider.kt"
+            line="107"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &amp;&amp; input != null) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/common/contracts/DirectoryPickerContract.kt"
+            line="25"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/emulator/EmulatorActivity.kt"
+            line="1205"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/emulator/input/EmulatorRumbleManager.kt"
+            line="74"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/di/EmulatorRuntimeModule.kt"
+            line="58"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/emulator/render/ExternalPresentation.kt"
+            line="99"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &amp;&amp; input.first != null) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/common/contracts/FilePickerContract.kt"
+            line="24"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 28"
+        errorLine1="@RequiresApi(Build.VERSION_CODES.P)"
+        errorLine2="~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/image/ImageDecoderBitmapLoader.kt"
+            line="14"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="        val delegate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/di/MelonModule.kt"
+            line="202"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is never &lt; 29"
+        errorLine1="        if (Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.Q) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/migrations/Migration39to40.kt"
+            line="186"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/diagnostics/PerformanceLogger.kt"
+            line="508"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 28"
+        errorLine1="    @RequiresApi(Build.VERSION_CODES.P)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/camera/StaticImageDSiCameraSource.kt"
+            line="37"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q` is always true here (`SDK_INT` = 29)"
+        errorLine1="            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/utils/WindowManagerCompat.kt"
+            line="25"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/utils/WindowManagerCompat.kt"
+            line="37"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 29"
+        errorLine1="            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/utils/WindowManagerCompat.kt"
+            line="47"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 29. Merge all the resources in this folder into `mipmap-anydpi`.">
+        <location
+            file="src/main/res/mipmap-anydpi-v26"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="This folder configuration (`v29`) is unnecessary; `minSdkVersion` is 29. Merge all the resources in this folder into `values`.">
+        <location
+            file="src/main/res/values-v29"/>
+    </issue>
+
+    <issue
+        id="UseCompoundDrawables"
+        message="This tag and its children can be replaced by one `&lt;TextView/>` and a compound drawable"
+        errorLine1="&lt;LinearLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
+        errorLine2=" ~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/item_file_status.xml"
+            line="2"
+            column="2"/>
+    </issue>
+
+    <issue
+        id="MergeRootFrame"
+        message="This `&lt;FrameLayout>` can be replaced with a `&lt;merge>` tag"
+        errorLine1="&lt;FrameLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
+        errorLine2="^">
+        <location
+            file="src/main/res/layout/dialog_loading.xml"
+            line="2"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="Overdraw"
+        message="Possible overdraw: Root element paints background `@android:color/black` with a theme that also paints a background (inferred theme is `@style/EmulatorTheme`)"
+        errorLine1="        android:background=&quot;@android:color/black&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/activity_emulator.xml"
+            line="9"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="Overdraw"
+        message="Possible overdraw: Root element paints background `?attr/selectableItemBackground` with a theme that also paints a background (inferred theme is `@style/AppTheme`)"
+        errorLine1="        android:background=&quot;?attr/selectableItemBackground&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/item_save_state_slot.xml"
+            line="10"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="Overdraw"
+        message="Possible overdraw: Root element paints background `@android:color/black` with a theme that also paints a background (inferred theme is `@style/AppTheme`)"
+        errorLine1="    android:background=&quot;@android:color/black&quot;>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/view_layout_editor_manager.xml"
+            line="7"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.leak_canary_notification_retained_visible` appears to be unused"
+        errorLine1="    &lt;string name=&quot;leak_canary_notification_retained_visible&quot; tools:ignore=&quot;StringFormatCount,StringFormatMatches&quot;>Dumped automatically once the app is in the background&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/debug/res/values/strings.xml"
+            line="5"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IconLocation"
+        message="Found bitmap drawable `res/drawable/ic_completed.png` in densityless folder">
+        <location
+            file="src/main/res/drawable/ic_completed.png"/>
+    </issue>
+
+    <issue
+        id="IconLocation"
+        message="Found bitmap drawable `res/drawable/ic_melon_small.png` in densityless folder">
+        <location
+            file="src/main/res/drawable/ic_melon_small.png"/>
+    </issue>
+
+    <issue
+        id="IconLocation"
+        message="Found bitmap drawable `res/drawable/ic_points.png` in densityless folder">
+        <location
+            file="src/main/res/drawable/ic_points.png"/>
+    </issue>
+
+    <issue
+        id="IconLocation"
+        message="Found bitmap drawable `res/drawable/ic_ra_error.png` in densityless folder">
+        <location
+            file="src/main/res/drawable/ic_ra_error.png"/>
+    </issue>
+
+    <issue
+        id="IconLocation"
+        message="Found bitmap drawable `res/drawable/logo_dsiware.png` in densityless folder">
+        <location
+            file="src/main/res/drawable/logo_dsiware.png"/>
+    </issue>
+
+    <issue
+        id="IconMissingDensityFolder"
+        message="Missing density variation folders in `src/main/res`: drawable-hdpi, drawable-mdpi, drawable-xxhdpi">
+        <location
+            file="src/main/res"/>
+    </issue>
+
+    <issue
+        id="Autofill"
+        message="Missing `autofillHints` attribute"
+        errorLine1="    &lt;EditText"
+        errorLine2="     ~~~~~~~~">
+        <location
+            file="src/main/res/layout/dialog_text_input.xml"
+            line="10"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="ViewConstructor"
+        message="Custom view `LayoutEditorManagerView` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`"
+        errorLine1="class LayoutEditorManagerView("
+        errorLine2="      ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/layouteditor/LayoutEditorManagerView.kt"
+            line="72"
+            column="7"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.scale` instead?"
+        errorLine1="                Bitmap.createScaledBitmap(current, stepWidth, stepHeight, true).also {"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/utils/BackgroundDecoder.kt"
+            line="131"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        val bitmap = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.onFailure { it.printStackTrace() }.getOrNull()"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/utils/BackgroundDecoder.kt"
+            line="143"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        return Bitmap.createBitmap(SCREEN_WIDTH, SCREEN_HEIGHT, Bitmap.Config.ARGB_8888).apply {"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/utils/DsScreenshotConverter.kt"
+            line="11"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.set` instead?"
+        errorLine1="                    setPixel(x, y, argbPixel)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/utils/DsScreenshotConverter.kt"
+            line="19"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Int.toDrawable` instead?"
+        errorLine1="        window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))"
+        errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/common/LoadingDialog.kt"
+            line="17"
+            column="39"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/common/view/PixelButtonPainter.kt"
+            line="398"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Canvas.withClip` instead?"
+        errorLine1="            val clipSave = canvas.save()"
+        errorLine2="                           ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/common/view/RaisedButtonView.kt"
+            line="256"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        return Bitmap.createBitmap(SCREEN_WIDTH, SCREEN_HEIGHT, Bitmap.Config.ARGB_8888).apply {"
+        errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/common/runtime/ScreenshotFrameBufferProvider.kt"
+            line="23"
+            column="16"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.set` instead?"
+        errorLine1="                    setPixel(x, y, argbPixel)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/common/runtime/ScreenshotFrameBufferProvider.kt"
+            line="29"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.get` instead?"
+        errorLine1="                val pixel1 = bitmap.getPixel(x, y)"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/camera/StaticImageDSiCameraSource.kt"
+            line="63"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.get` instead?"
+        errorLine1="                val pixel2 = bitmap.getPixel(x + 1, y)"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/impl/camera/StaticImageDSiCameraSource.kt"
+            line="64"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``RaisedButtonView`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="                view.setOnTouchListener(null)"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/settings/fragments/ControllerStylePreferencesFragment.kt"
+            line="225"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="Custom view ``RaisedButtonView`` has `setOnTouchListener` called on it but does not override `performClick`"
+        errorLine1="                view.setOnTouchListener(createInputHandler(touchVibrator))"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/settings/fragments/ControllerStylePreferencesFragment.kt"
+            line="229"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`SingleButtonInputHandler#onTouch` should call `View#performClick` when a click is detected"
+        errorLine1="    override fun onTouch(v: View, event: MotionEvent): Boolean {"
+        errorLine2="                 ~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/emulator/input/SingleButtonInputHandler.kt"
+            line="9"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="ContentDescription"
+        message="Missing `contentDescription` attribute on image"
+        errorLine1="    &lt;ImageView"
+        errorLine2="     ~~~~~~~~~">
+        <location
+            file="src/main/res/layout/item_file_status.xml"
+            line="10"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="ContentDescription"
+        message="Missing `contentDescription` attribute on image"
+        errorLine1="    &lt;ImageView"
+        errorLine2="     ~~~~~~~~~">
+        <location
+            file="src/main/res/layout/preference_directory_picker_status.xml"
+            line="8"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="LabelFor"
+        message="Missing accessibility label: provide either a view with an `android:labelFor` that references this view or provide an `android:hint`"
+        errorLine1="    &lt;EditText"
+        errorLine2="     ~~~~~~~~">
+        <location
+            file="src/main/res/layout/dialog_text_input.xml"
+            line="10"
+            column="6"/>
+    </issue>
+
+    <issue
+        id="SetTextI18n"
+        message="Number formatting does not take into account locale settings. Consider using `String.format` instead."
+        errorLine1="            binding.layoutWidthRow.textValue.text = view.getWidth().toString()"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/layouteditor/LayoutEditorItemControls.kt"
+            line="317"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="SetTextI18n"
+        message="Number formatting does not take into account locale settings. Consider using `String.format` instead."
+        errorLine1="            binding.layoutHeightRow.textValue.text = view.getHeight().toString()"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/layouteditor/LayoutEditorItemControls.kt"
+            line="319"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="SetTextI18n"
+        message="Number formatting does not take into account locale settings. Consider using `String.format` instead."
+        errorLine1="            binding.layoutSizeRow.textValue.text = view.getWidth().toString()"
+        errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/layouteditor/LayoutEditorItemControls.kt"
+            line="322"
+            column="52"/>
+    </issue>
+
+    <issue
+        id="SetTextI18n"
+        message="Number formatting does not take into account locale settings. Consider using `String.format` instead."
+        errorLine1="            summaryView?.text = value.toString()"
+        errorLine2="                                ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/settings/preferences/SliderPreference.kt"
+            line="44"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="SetTextI18n"
+        message="Number formatting does not take into account locale settings. Consider using `String.format` instead."
+        errorLine1="                summaryView?.text = newValue.toInt().toString()"
+        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/me/magnum/melonds/ui/settings/preferences/SliderPreference.kt"
+            line="50"
+            column="37"/>
+    </issue>
+
+    <issue
+        id="RtlSymmetry"
+        message="When you define `paddingEnd` you should probably also define `paddingStart` for right-to-left symmetry"
+        errorLine1="        android:paddingEnd=&quot;16dp&quot;>"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/preference_card.xml"
+            line="21"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="RtlSymmetry"
+        message="When you define `paddingStart` you should probably also define `paddingEnd` for right-to-left symmetry"
+        errorLine1="        android:paddingStart=&quot;16dp&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/preference_card.xml"
+            line="62"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="RtlSymmetry"
+        message="When you define `paddingStart` you should probably also define `paddingEnd` for right-to-left symmetry"
+        errorLine1="                        android:paddingStart=&quot;8dp&quot;"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/view_layout_editor_manager.xml"
+            line="57"
+            column="25"/>
+    </issue>
+
+</issues>
