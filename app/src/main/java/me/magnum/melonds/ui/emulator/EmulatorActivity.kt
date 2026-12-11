@@ -54,6 +54,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.squareup.picasso.Picasso
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
@@ -141,6 +142,8 @@ class EmulatorActivity : AppCompatActivity() {
         const val KEY_BOOT_FIRMWARE_ONLY = "boot_firmware_only"
         // How far the left stick has to be pushed to count as the player moving, for the WideMelon camera's return to center
         private const val LEFT_STICK_MOVE_THRESHOLD = 0.3f
+        // How often the shader build message reads the native progress while the screen is shown
+        private const val SHADER_BUILD_POLL_MS = 250L
 
         fun getRomEmulatorActivityIntent(context: Context, rom: Rom): Intent {
             return Intent(context, EmulatorActivity::class.java).apply {
@@ -682,6 +685,19 @@ class EmulatorActivity : AppCompatActivity() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.luaWideCamera.collect {
                     wideCameraController.setScriptRequest(it)
+                }
+            }
+        }
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // The emulator thread is blocked while a batch builds, so the UI thread reads its progress instead
+                while (true) {
+                    val shaderBuild = MelonEmulator.getShownShaderBuild()
+                    binding.textShaderBuild.isVisible = shaderBuild != 0
+                    if (shaderBuild != 0) {
+                        binding.textShaderBuild.text = getString(R.string.info_building_shaders, shaderBuild ushr 16, shaderBuild and 0xFFFF)
+                    }
+                    delay(SHADER_BUILD_POLL_MS)
                 }
             }
         }

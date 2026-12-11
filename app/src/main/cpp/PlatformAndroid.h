@@ -15,6 +15,9 @@ melonDS::Platform::FileHandle* OpenInternalFile(const std::string path, FileMode
 /** Kernel thread ID of a Thread_Create thread, or 0 if it has not started. */
 pid_t GetThreadTid(Thread* thread);
 
+/** The Compute shader batch that has run for 1 s or more as (programs done << 16) | count, or 0 when none has. */
+int GetShownShaderBuild();
+
 }
 }
 

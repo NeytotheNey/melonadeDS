@@ -28,6 +28,7 @@
 #include "renderer/FramePacing.h"
 #include "MelonLog.h"
 #include "MonotonicClock.h"
+#include "PlatformAndroid.h"
 
 #include "Platform.h"
 #ifdef MELONADE_DEBUG_TOOLS
@@ -388,6 +389,12 @@ JNIEXPORT jfloat JNICALL
 Java_me_magnum_melonds_MelonEmulator_getFPS(JNIEnv* env, jobject thiz)
 {
     return fps;
+}
+
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_MelonEmulator_getShownShaderBuild(JNIEnv* env, jobject thiz)
+{
+    return melonDS::Platform::GetShownShaderBuild();
 }
 
 JNIEXPORT void JNICALL

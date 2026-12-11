@@ -181,6 +181,7 @@
 
     <string name="info_fps">FPS: %1$d</string>
     <string name="info_loading">LOADING…</string>
+    <string name="info_building_shaders">Building shaders (first launch only) %1$d/%2$d</string>
     <string name="save_state_slot">%1$s.</string>
     <string name="failed_save_state">Failed to save state</string>
     <string name="failed_load_state">Failed to load state</string>

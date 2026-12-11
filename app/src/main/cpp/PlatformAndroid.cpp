@@ -35,6 +35,7 @@
 #include "PlatformAndroid.h"
 #include "MelonInstance.h"
 #include "MelonLog.h"
+#include "MonotonicClock.h"
 #include "debug/DebugLog.h"
 #include "net/MPInterface.h"
 
@@ -354,6 +355,34 @@ namespace Platform
 
         pthread_t pthread = ((AndroidThread*) thread)->ID;
         pthread_join(pthread, NULL);
+    }
+
+    // The Compute batch shows its message once it has run this long, so a warm start's batches never do
+    constexpr int64_t SHADER_BUILD_SHOWN_AFTER_NS = 1000000000;
+
+    // Written by the emulator thread, read by the UI thread: the batch's start (0 when none runs) and (done << 16) | count
+    static std::atomic<int64_t> shaderBatchStartNs {0};
+    static std::atomic<int> shaderBatchProgress {0};
+
+    void ShaderCompileProgress(int current, int count)
+    {
+        if (current >= count)
+        {
+            shaderBatchStartNs.store(0, std::memory_order_relaxed);
+            return;
+        }
+        shaderBatchProgress.store((current << 16) | count, std::memory_order_relaxed);
+        // The first call comes after the first program, so the time counts from there
+        if (current == 1)
+            shaderBatchStartNs.store(monotonicNanos(), std::memory_order_relaxed);
+    }
+
+    int GetShownShaderBuild()
+    {
+        int64_t start = shaderBatchStartNs.load(std::memory_order_relaxed);
+        if (start == 0 || monotonicNanos() - start < SHADER_BUILD_SHOWN_AFTER_NS)
+            return 0;
+        return shaderBatchProgress.load(std::memory_order_relaxed);
     }
 
     Semaphore* Semaphore_Create()
