@@ -154,6 +154,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+    lint {
+        // Known issues live in the baseline; only new ones fail ./gradlew :app:lint. Refresh with :app:updateLintBaseline
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 androidComponents {

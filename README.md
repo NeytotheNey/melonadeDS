@@ -48,6 +48,8 @@ Use `gradlew.bat` on Windows, and `x86_64` instead of `arm64-v8a` for the Androi
 
 Flavors are `gitHub` (also builds 32 bit ARM) or `playStore`, crossed with `prod` or `nightly`. Debug builds install beside the release app as `io.github.neytotheney.melonadeds.dev` and have optimized native code, so they work for performance tests; add `-PnativeBuildType=Debug` for an unoptimized native build.
 
+Run `./gradlew :app:lint` before you commit. It checks the app with Android Lint and fails only on issues that are not in `app/lint-baseline.xml`; the full report is in `app/build/reports/`. After you fix old issues, run `./gradlew :app:updateLintBaseline` to drop them from the baseline.
+
 There's also a Windows desktop build in `desktop/` for testing the core and renderers without a phone (see `desktop/README.md`).
 
 Release builds need `MELONDS_KEYSTORE`, `MELONDS_KEYSTORE_PASSWORD`, `MELONDS_KEY_ALIAS` and `MELONDS_KEY_PASSWORD` in `local.properties`.
