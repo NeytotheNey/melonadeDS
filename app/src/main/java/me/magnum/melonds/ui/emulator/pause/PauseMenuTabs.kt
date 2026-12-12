@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -126,7 +128,13 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             row.forEach { (index, slot) ->
                 val onClick = {
-                    if (slot.exists && state.canLoad) actions.onLoadFromSlot(slot) else state.openStates(SaveStateMode.SAVE, slotTag(slot.slot))
+                    if (state.isDeleting(slot)) {
+                        Unit
+                    } else if (slot.exists && state.canLoad) {
+                        actions.onLoadFromSlot(slot)
+                    } else {
+                        state.openStates(SaveStateMode.SAVE, slotTag(slot.slot))
+                    }
                 }
                 val item = rememberMenuItem("pause_quick_$index", onClick)
                 PixelSlotCard(
@@ -145,9 +153,8 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
 
 @Composable
 internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    val content = state.content
     state.pendingDelete?.let {
-        DeleteConfirm(state, actions, it)
+        DeleteConfirm(state, it)
         return
     }
     Row(Modifier.height(cellsDp(MODE_ROW_HEIGHT)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
@@ -161,7 +168,13 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             row.forEach { slot ->
                 val onClick = {
-                    if (!loading) actions.onSaveToSlot(slot) else if (slot.exists) actions.onLoadFromSlot(slot)
+                    if (state.isDeleting(slot)) {
+                        Unit
+                    } else if (!loading) {
+                        actions.onSaveToSlot(slot)
+                    } else if (slot.exists) {
+                        actions.onLoadFromSlot(slot)
+                    }
                 }
                 val item = rememberMenuItem(slotTag(slot.slot), onClick)
                 PixelSlotCard(
@@ -179,20 +192,30 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
     }
 }
 
+// Its buttons aren't registered for D-pad navigation: the state drives them while the delete is pending
 @Composable
-private fun DeleteConfirm(state: PixelPauseMenuState, actions: PauseMenuActions, slot: SaveStateSlot) {
+private fun DeleteConfirm(state: PixelPauseMenuState, slot: SaveStateSlot) {
     PixelText(stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot)), style = PixelTheme.typography.label, maxLines = 1)
     Row(Modifier.fillMaxWidth().height(cellsDp(GRID_BUTTON_HEIGHT)), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
-        val confirm = rememberMenuItem(PixelPauseMenuState.TAG_DELETE_CONFIRM, { state.onSlotDeleted(actions.onDeleteSlot(slot)) })
-        PixelButton(onClick = confirm.onClick, modifier = confirm.modifier.weight(1f).fillMaxHeight(), focused = confirm.focused) {
+        val focused = state.focus.focused
+        PixelButton(
+            onClick = { state.confirmDelete(slot) },
+            modifier = Modifier.confirmButton(PixelPauseMenuState.TAG_DELETE_CONFIRM).weight(1f).fillMaxHeight(),
+            focused = focused == PixelPauseMenuState.TAG_DELETE_CONFIRM,
+        ) {
             PixelText(stringResource(R.string.delete), ink = PixelInk(PixelTheme.palette.danger, LocalPixelInk.current.shadow), maxLines = 1)
         }
-        val cancel = rememberMenuItem(PixelPauseMenuState.TAG_DELETE_CANCEL, state::cancelDelete)
-        PixelButton(onClick = cancel.onClick, modifier = cancel.modifier.weight(1f).fillMaxHeight(), focused = cancel.focused) {
+        PixelButton(
+            onClick = state::cancelDelete,
+            modifier = Modifier.confirmButton(PixelPauseMenuState.TAG_DELETE_CANCEL).weight(1f).fillMaxHeight(),
+            focused = focused != PixelPauseMenuState.TAG_DELETE_CONFIRM,
+        ) {
             PixelText(stringResource(R.string.cancel), maxLines = 1)
         }
     }
 }
+
+private fun Modifier.confirmButton(tag: String) = testTag(tag).focusProperties { canFocus = false }
 
 @Composable
 private fun ModeTab(state: PixelPauseMenuState, mode: SaveStateMode, text: String, tag: String) {

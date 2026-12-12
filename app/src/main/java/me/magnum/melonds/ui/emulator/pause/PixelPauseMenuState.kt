@@ -53,6 +53,10 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     var pendingDelete by mutableStateOf<SaveStateSlot?>(null)
         private set
 
+    /** The slot being deleted off the main thread; the host runs the delete and reports back to [onSlotDeleted]. */
+    var deleting by mutableStateOf<SaveStateSlot?>(null)
+        private set
+
     internal val focus = PauseMenuFocus(TAG_RESUME)
 
     // Only the release of a press the menu saw acts, so the press that opened the menu can't also close it
@@ -67,7 +71,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
     }
 
-    /** Goes back to the Game tab, or returns false when already there so the caller closes the menu. */
+    /** Cancels a pending delete or goes back to the Game tab; returns false when already on Game with nothing to cancel, so the caller closes the menu. */
     fun back(): Boolean {
         if (pendingDelete != null) {
             cancelDelete()
@@ -92,6 +96,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         if (isFirstPress && event.keyCode in RELEASE_KEYS) {
             pressedKeys.add(event.keyCode)
         }
+        if (pendingDelete != null && moveInDeleteConfirm(event.keyCode)) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> focus.move(0, -1)
             KeyEvent.KEYCODE_DPAD_DOWN -> focus.move(0, 1)
@@ -107,7 +112,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     private fun onKeyUp(keyCode: Int, onResume: () -> Unit): Boolean {
         val wasPressed = pressedKeys.remove(keyCode)
         when (keyCode) {
-            in SELECT_KEYS -> if (wasPressed) focus.select()
+            in SELECT_KEYS -> if (wasPressed) select()
             KeyEvent.KEYCODE_BUTTON_B -> if (wasPressed && !back()) onResume()
             KeyEvent.KEYCODE_BUTTON_START -> if (wasPressed) onResume()
             KeyEvent.KEYCODE_BUTTON_Y -> if (wasPressed) focusedSlot()?.let { requestDelete(it) }
@@ -124,11 +129,43 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         openTab(PauseMenuTab.STATES, focusTag)
     }
 
+    // The confirm's two buttons are driven from here rather than from the registered items, which lag a composition behind
+    private fun moveInDeleteConfirm(keyCode: Int): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> focus.focused = TAG_DELETE_CONFIRM
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> focus.focused = TAG_DELETE_CANCEL
+            else -> return false
+        }
+        return true
+    }
+
+    private fun select() {
+        val slot = pendingDelete
+        if (slot == null) {
+            focus.select()
+        } else if (focus.focused == TAG_DELETE_CONFIRM) {
+            confirmDelete(slot)
+        } else {
+            cancelDelete()
+        }
+    }
+
+    /** Whether [slot] is being deleted, so taps and keys on it are ignored until that's done. */
+    fun isDeleting(slot: SaveStateSlot) = deleting?.slot == slot.slot
+
     /** Asks to confirm deleting [slot], a saved slot on the States tab, with the focus on Cancel. */
     fun requestDelete(slot: SaveStateSlot) {
-        if (tab != PauseMenuTab.STATES || !slot.exists || pendingDelete != null) return
+        if (tab != PauseMenuTab.STATES || !slot.exists || pendingDelete != null || deleting != null) return
         pendingDelete = slot
         focus.focused = TAG_DELETE_CANCEL
+    }
+
+    /** Starts deleting [slot] if it's still the one waiting for confirmation. */
+    fun confirmDelete(slot: SaveStateSlot) {
+        if (pendingDelete != slot || deleting != null) return
+        pendingDelete = null
+        deleting = slot
+        focus.focused = slotTag(slot.slot)
     }
 
     fun cancelDelete() {
@@ -137,10 +174,13 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         focus.focused = slotTag(slot.slot)
     }
 
-    /** Shows the slots as they are after the pending slot was deleted, or as they were when [newSlots] is null because it failed. */
-    internal fun onSlotDeleted(newSlots: List<SaveStateSlot>?) {
-        newSlots?.let { slots = it }
-        cancelDelete()
+    /** Shows the slots after [slot] was deleted, or as they were when [newSlots] is null because the delete failed. */
+    internal fun onSlotDeleted(slot: SaveStateSlot, newSlots: List<SaveStateSlot>?) {
+        if (deleting != slot) return
+        deleting = null
+        if (newSlots == null) return
+        // A listing that came back empty still leaves the other slots as they were and this one empty
+        slots = newSlots.ifEmpty { slots.map { if (it.slot == slot.slot) SaveStateSlot(it.slot, false, null, null) else it } }
     }
 
     private fun focusedSlot(): SaveStateSlot? {
@@ -151,6 +191,10 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     /** Opens the tab [step] tabs away, wrapping around. */
     fun switchTab(step: Int) {
         val index = tabs.indexOf(tab)
+        if (index < 0) {
+            openTab(PauseMenuTab.GAME)
+            return
+        }
         openTab(tabs[Math.floorMod(index + step, tabs.size)])
     }
 
@@ -214,9 +258,14 @@ internal class PauseMenuFocus(initialFocus: String?) {
         }
     }
 
+    /** Selects the focused item if it's on screen; otherwise only moves the focus, so a key never acts on an item that's on its way out. */
     fun select() {
-        ensureFocus()
-        focused?.let { items[it] }?.select?.invoke()
+        val item = focused?.let { items[it] }
+        if (item == null) {
+            ensureFocus()
+            return
+        }
+        item.select()
     }
 
     fun move(dx: Int, dy: Int) {

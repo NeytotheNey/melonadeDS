@@ -26,6 +26,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
@@ -375,6 +377,8 @@ class EmulatorActivity : AppCompatActivity() {
     private val luaScriptOptionsDialogState = mutableStateOf<LuaScriptOptionsDialogState?>(null)
     private val showPendingSubmissionsDialog = mutableStateOf(false)
     private val pauseMenuState = mutableStateOf<PauseMenu?>(null)
+    // Counts the opens, so a menu reopened before the next frame still gets fresh state rather than the last one's
+    private val pauseMenuOpenCount = mutableIntStateOf(0)
     private val pauseMenuActions = PauseMenuActions(
         onResume = { runFromPauseMenu { viewModel.resumeEmulator() } },
         onOptionSelected = { option -> runFromPauseMenu { viewModel.onPauseMenuOptionSelected(option) } },
@@ -568,7 +572,9 @@ class EmulatorActivity : AppCompatActivity() {
                 }
 
                 pauseMenuState.value?.let { menu ->
-                    PixelPauseMenuDialog(menu, pauseMenuActions)
+                    key(pauseMenuOpenCount.intValue) {
+                        PixelPauseMenuDialog(menu, pauseMenuActions)
+                    }
                 }
 
                 if (showPendingSubmissionsDialog.value) {
@@ -1178,6 +1184,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
+        pauseMenuOpenCount.intValue++
         pauseMenuState.value = pauseMenu
     }
 

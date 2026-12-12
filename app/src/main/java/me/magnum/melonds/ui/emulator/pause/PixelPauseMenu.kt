@@ -62,7 +62,7 @@ class PauseMenuActions(
     val onSaveToSlot: (SaveStateSlot) -> Unit,
     val onLoadFromSlot: (SaveStateSlot) -> Unit,
     val onPerformanceOverlayChanged: (Boolean) -> Unit,
-    val onDeleteSlot: (SaveStateSlot) -> List<SaveStateSlot>?,
+    val onDeleteSlot: suspend (SaveStateSlot) -> List<SaveStateSlot>?,
     val loadSlots: suspend () -> List<SaveStateSlot>,
 )
 
@@ -81,6 +81,10 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
         if (!state.content.isFirmware) {
             state.slots = actions.loadSlots()
         }
+    }
+    // Runs the confirmed delete off the menu's key and click handlers, and cancels it if the menu closes first
+    LaunchedEffect(state.deleting) {
+        state.deleting?.let { slot -> state.onSlotDeleted(slot, actions.onDeleteSlot(slot)) }
     }
     val screenshots = rememberSlotScreenshots(state.slots)
     val padding = cellsDp(PANEL_PADDING)
@@ -108,7 +112,7 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
                 }
             }
         }
-        PauseHints(showTabs = state.tabs.size > 1, showDelete = state.tab == PauseMenuTab.STATES)
+        PauseHints(showTabs = state.tabs.size > 1, showDelete = state.tab == PauseMenuTab.STATES && state.pendingDelete == null)
     }
 }
 
