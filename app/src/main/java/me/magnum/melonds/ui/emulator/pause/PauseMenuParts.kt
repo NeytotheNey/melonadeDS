@@ -161,7 +161,7 @@ private fun topScreen(bitmap: Bitmap): Bitmap {
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height / 2)
 }
 
-/** The controller hints along the bottom: A Select, B Back, Y Delete on the States tab, L R Tabs and START Resume. */
+/** The controller hints along the bottom: A Select, B Back, L R Tabs, START Resume and Y Delete on the States tab. */
 @Composable
 internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
     val tiles = PixelTheme.palette.tiles
@@ -174,9 +174,6 @@ internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
     ) {
         Hint(stringResource(R.string.pause_menu_hint_select)) { HintBadge("A", PixelIcons.LETTERS, PixelButtonColors.A) }
         Hint(stringResource(R.string.pause_menu_hint_back)) { HintBadge("B", PixelIcons.LETTERS, PixelButtonColors.B) }
-        // Always laid out, only shown on the States tab, so the hints never rewrap and move the panel
-        val deleteHint = if (showDelete) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
-        Hint(stringResource(R.string.delete), deleteHint) { HintBadge("Y", PixelIcons.LETTERS, PixelButtonColors.Y) }
         if (showTabs) {
             Hint(stringResource(R.string.pause_menu_hint_tabs)) {
                 HintBadge("L", PixelIcons.LETTERS, tiles)
@@ -184,6 +181,9 @@ internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
             }
         }
         Hint(stringResource(R.string.pause_menu_resume)) { HintBadge("START", PixelIcons.SMALL_LETTERS, tiles) }
+        // Always laid out but only shown on the States tab, and last, so the other hints never move or rewrap
+        val deleteHint = if (showDelete) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
+        Hint(stringResource(R.string.delete), deleteHint) { HintBadge("Y", PixelIcons.LETTERS, PixelButtonColors.Y) }
     }
 }
 

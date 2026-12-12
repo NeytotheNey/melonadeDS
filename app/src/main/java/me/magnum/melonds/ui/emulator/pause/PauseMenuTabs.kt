@@ -35,6 +35,7 @@ import me.magnum.melonds.ui.common.pixel.PixelTab
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
+import me.magnum.melonds.ui.common.pixel.pixelTileCells
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelIcons
 
@@ -56,12 +57,13 @@ internal fun GameTab(state: PixelPauseMenuState, actions: PauseMenuActions, scre
     val rows = buttons.chunked(2)
     if (wide) {
         val gridRows = maxOf(rows.size, 2)
-        Row(Modifier.fillMaxWidth().height(cellsDp(gridRows * GRID_BUTTON_HEIGHT + (gridRows - 1) * ROW_GAP)), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
+        val buttonCells = pixelTileCells(GRID_BUTTON_HEIGHT, PixelTheme.typography.body)
+        Row(Modifier.fillMaxWidth().height(cellsDp(gridRows * buttonCells + (gridRows - 1) * ROW_GAP)), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             ResumeButton(actions, Modifier.width(cellsDp(RESUME_WIDTH)).fillMaxHeight())
             GameButtonGrid(rows, Modifier.weight(1f))
         }
     } else {
-        ResumeButton(actions, Modifier.fillMaxWidth().height(cellsDp(NARROW_RESUME_HEIGHT)))
+        ResumeButton(actions, Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(NARROW_RESUME_HEIGHT, PixelTheme.typography.big))))
         GameButtonGrid(rows, Modifier.fillMaxWidth())
     }
     if (state.quickSlots.isNotEmpty()) {
@@ -96,7 +98,7 @@ private fun ResumeButton(actions: PauseMenuActions, modifier: Modifier) {
 private fun GameButtonGrid(rows: List<List<GameButton>>, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP))) {
         rows.forEach { row ->
-            Row(Modifier.fillMaxWidth().height(cellsDp(GRID_BUTTON_HEIGHT)), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
+            Row(Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(GRID_BUTTON_HEIGHT, PixelTheme.typography.body))), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
                 row.forEach { button ->
                     val item = rememberMenuItem(button.tag, button.onClick)
                     PixelButton(onClick = item.onClick, modifier = item.modifier.weight(1f).fillMaxHeight(), focused = item.focused, contentAlignment = Alignment.CenterStart) {
@@ -142,7 +144,7 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                     date = slotDate(slot),
                     screenshot = screenshots[slot.slot],
                     onClick = item.onClick,
-                    modifier = item.modifier.weight(1f).height(cellsDp(QUICK_SLOT_HEIGHT)),
+                    modifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(QUICK_SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small))),
                     focused = item.focused,
                     compact = true,
                 )
@@ -157,7 +159,7 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         DeleteConfirm(state, it)
         return
     }
-    Row(Modifier.height(cellsDp(MODE_ROW_HEIGHT)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
+    Row(Modifier.height(cellsDp(pixelTileCells(MODE_ROW_HEIGHT, PixelTheme.typography.body))), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
         if (state.content.allowsSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
         if (state.content.allowsLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
         val prompt = if (state.mode == SaveStateMode.SAVE) R.string.pause_menu_pick_save_slot else R.string.pause_menu_pick_load_slot
@@ -182,7 +184,7 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                     date = slotDate(slot),
                     screenshot = screenshots[slot.slot],
                     onClick = item.onClick,
-                    modifier = item.modifier.weight(1f).height(cellsDp(SLOT_HEIGHT)),
+                    modifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small))),
                     focused = item.focused,
                     faded = loading && !slot.exists,
                     onLongClick = { state.requestDelete(slot) },
@@ -196,7 +198,7 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
 @Composable
 private fun DeleteConfirm(state: PixelPauseMenuState, slot: SaveStateSlot) {
     PixelText(stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot)), style = PixelTheme.typography.label, maxLines = 1)
-    Row(Modifier.fillMaxWidth().height(cellsDp(GRID_BUTTON_HEIGHT)), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
+    Row(Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(GRID_BUTTON_HEIGHT, PixelTheme.typography.body))), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
         val focused = state.focus.focused
         PixelButton(
             onClick = { state.confirmDelete(slot) },
@@ -302,7 +304,7 @@ private fun MenuRow(
     val dangerColor = if (danger) PixelTheme.palette.danger else null
     PixelButton(
         onClick = item.onClick,
-        modifier = item.modifier.then(modifier).fillMaxWidth().height(cellsDp(LIST_ROW_HEIGHT)),
+        modifier = item.modifier.then(modifier).fillMaxWidth().height(cellsDp(pixelTileCells(LIST_ROW_HEIGHT, PixelTheme.typography.label, PixelTheme.typography.small))),
         focused = item.focused,
         enabled = enabled,
         contentAlignment = Alignment.CenterStart,

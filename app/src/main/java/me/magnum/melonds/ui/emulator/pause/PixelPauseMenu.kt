@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +43,7 @@ import me.magnum.melonds.ui.common.pixel.PixelTab
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
+import me.magnum.melonds.ui.common.pixel.pixelTileCells
 import me.magnum.melonds.ui.common.view.PixelIcons
 import me.magnum.melonds.ui.emulator.PauseMenuOption
 
@@ -142,7 +143,7 @@ private fun PauseHeader(title: String?) {
 @Composable
 private fun PauseTabRow(state: PixelPauseMenuState) {
     Row(
-        Modifier.fillMaxWidth().height(cellsDp(TAB_ROW_HEIGHT)),
+        Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(TAB_ROW_HEIGHT, PixelTheme.typography.body))),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(cellsDp(5)),
     ) {
@@ -167,7 +168,8 @@ private fun TabArrow(letter: Char, description: String, tag: String, onClick: ()
             .testTag(tag)
             .focusProperties { canFocus = false }
             .semantics { contentDescription = description }
-            .size(cellsDp(TAB_ARROW_WIDTH), cellsDp(TAB_ROW_HEIGHT)),
+            .width(cellsDp(TAB_ARROW_WIDTH))
+            .fillMaxHeight(),
     ) {
         PixelIconImage(PixelIcons.LETTERS.getValue(letter))
     }
