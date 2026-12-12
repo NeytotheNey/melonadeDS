@@ -27,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
@@ -111,7 +110,8 @@ import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRenderer
 import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRendererFactory
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
-import me.magnum.melonds.ui.emulator.pause.PixelPauseMenuDialog
+import me.magnum.melonds.ui.emulator.pause.PixelPauseMenu
+import me.magnum.melonds.ui.emulator.pause.PixelPauseMenuState
 import me.magnum.melonds.ui.emulator.render.ExternalPresentation
 import me.magnum.melonds.ui.emulator.render.FrameRenderCoordinator
 import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
@@ -376,9 +376,9 @@ class EmulatorActivity : AppCompatActivity() {
     private val luaScriptsDialogState = mutableStateOf<List<LuaScriptStatus>?>(null)
     private val luaScriptOptionsDialogState = mutableStateOf<LuaScriptOptionsDialogState?>(null)
     private val showPendingSubmissionsDialog = mutableStateOf(false)
-    private val pauseMenuState = mutableStateOf<PauseMenu?>(null)
-    // Counts the opens, so a menu reopened before the next frame still gets fresh state rather than the last one's
-    private val pauseMenuOpenCount = mutableIntStateOf(0)
+    // A new state per open, kept here so the menu can move between the presentation and this window without losing it
+    private val pauseMenuState = mutableStateOf<PixelPauseMenuState?>(null)
+    private val isPauseMenuOnPresentation = mutableStateOf(false)
     private val pauseMenuActions = PauseMenuActions(
         onResume = { runFromPauseMenu { viewModel.resumeEmulator() } },
         onOptionSelected = { option -> runFromPauseMenu { viewModel.onPauseMenuOptionSelected(option) } },
@@ -571,9 +571,9 @@ class EmulatorActivity : AppCompatActivity() {
                     )
                 }
 
-                pauseMenuState.value?.let { menu ->
-                    key(pauseMenuOpenCount.intValue) {
-                        PixelPauseMenuDialog(menu, pauseMenuActions)
+                pauseMenuState.value?.takeUnless { isPauseMenuOnPresentation.value }?.let { menu ->
+                    key(menu) {
+                        PixelPauseMenu(menu, pauseMenuActions)
                     }
                 }
 
@@ -904,6 +904,7 @@ class EmulatorActivity : AppCompatActivity() {
                     presentation?.dismiss()
                     presentation = null
                     performanceOverlay.setPresentation(null)
+                    updatePauseMenuHost()
                 }
             }
         }
@@ -942,6 +943,7 @@ class EmulatorActivity : AppCompatActivity() {
         presentation?.dismiss()
         presentation = null
         performanceOverlay.setPresentation(null)
+        updatePauseMenuHost()
 
         if (secondaryDisplay != null) {
             presentation = ExternalPresentation(
@@ -980,6 +982,7 @@ class EmulatorActivity : AppCompatActivity() {
                 show()
             }
             performanceOverlay.setPresentation(presentation)
+            updatePauseMenuHost()
         }
     }
 
@@ -1174,7 +1177,12 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun handleBackPressed() {
-        viewModel.pauseEmulator(true)
+        val pauseMenu = pauseMenuState.value
+        if (pauseMenu == null) {
+            viewModel.pauseEmulator(true)
+        } else if (!pauseMenu.back()) {
+            pauseMenuActions.onResume()
+        }
     }
 
     private fun showPauseMenu(pauseMenu: PauseMenu) {
@@ -1184,8 +1192,22 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-        pauseMenuOpenCount.intValue++
-        pauseMenuState.value = pauseMenu
+        pauseMenuState.value = PixelPauseMenuState(pauseMenu)
+        updatePauseMenuHost()
+    }
+
+    /** Shows the open pause menu full screen on the presentation's display when there is one, so it covers the lower screen, and on this window otherwise. */
+    private fun updatePauseMenuHost() {
+        val pauseMenu = pauseMenuState.value
+        val hostPresentation = presentation?.takeIf { pauseMenu != null && it.isShowing }
+        isPauseMenuOnPresentation.value = hostPresentation != null
+        presentation?.setMenuContent(
+            if (hostPresentation != null && pauseMenu != null) {
+                { key(pauseMenu) { PixelPauseMenu(pauseMenu, pauseMenuActions) } }
+            } else {
+                null
+            },
+        )
     }
 
     /** Closes the pause menu after [action], once: a second tap that lands before the menu is gone does nothing. */
@@ -1196,6 +1218,7 @@ class EmulatorActivity : AppCompatActivity() {
 
         action()
         pauseMenuState.value = null
+        updatePauseMenuHost()
         activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
     }
 
@@ -1208,6 +1231,10 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // The menu may be on the presentation, whose window never takes key focus, so its keys come from here wherever it is
+        if (pauseMenuState.value?.handleKey(event, pauseMenuActions.onResume) == true)
+            return true
+
         if (!activeOverlays.hasActiveOverlays() && nativeInputListener.onKeyEvent(event))
             return true
 
@@ -1361,6 +1388,7 @@ class EmulatorActivity : AppCompatActivity() {
             presentation?.dismiss()
             presentation = null
             performanceOverlay.setPresentation(null)
+            updatePauseMenuHost()
         }
         getSystemService<DisplayManager>()?.unregisterDisplayListener(displayListener)
         getSystemService<InputManager>()?.unregisterInputDeviceListener(connectedControllerManager)

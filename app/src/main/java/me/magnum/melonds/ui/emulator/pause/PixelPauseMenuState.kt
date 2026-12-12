@@ -2,11 +2,9 @@ package me.magnum.melonds.ui.emulator.pause
 
 import android.view.KeyEvent
 import androidx.annotation.StringRes
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import me.magnum.melonds.R
@@ -27,16 +25,22 @@ enum class SaveStateMode {
     LOAD,
 }
 
-/** The pause menu's open tab, save or load mode and controller focus; a host without key focus forwards keys to [handleKey]. */
+/** The pause menu's open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
 @Stable
 class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent) {
-    /** The game's save slots: none until the host has listed them, then updated when one is deleted. */
-    var slots by mutableStateOf(emptyList<SaveStateSlot>())
-        internal set
+    constructor(menu: PauseMenu) : this(PauseMenuContent(menu))
 
-    val canSave: Boolean get() = content.allowsSave && slots.isNotEmpty()
-    val canLoad: Boolean get() = content.allowsLoad && slots.isNotEmpty()
-    val tabs: List<PauseMenuTab> get() = content.tabs(slots.isNotEmpty())
+    /** The game's save slots: empty stand-ins that take the real ones' place until they're listed, then updated when one is deleted. */
+    var slots by mutableStateOf(if (content.hasSlots) emptySlots() else emptyList())
+        private set
+
+    /** Whether [slots] are the real ones yet; until then the slot actions do nothing. */
+    var slotsLoaded by mutableStateOf(false)
+        private set
+
+    val canSave: Boolean get() = content.allowsSave && slotsLoaded
+    val canLoad: Boolean get() = content.allowsLoad && slotsLoaded
+    val tabs: List<PauseMenuTab> get() = content.tabs
 
     /** The performance overlay switch, null where the menu doesn't offer it. */
     var isPerformanceOverlayEnabled by mutableStateOf(content.isPerformanceOverlayEnabled)
@@ -47,7 +51,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     var mode by mutableStateOf(if (content.allowsSave) SaveStateMode.SAVE else SaveStateMode.LOAD)
         internal set
 
-    val quickSlots: List<SaveStateSlot> get() = if (canSave || canLoad) pickQuickSlots(slots) else emptyList()
+    val quickSlots: List<SaveStateSlot> get() = if (content.hasSlots) pickQuickSlots(slots) else emptyList()
 
     /** The slot waiting for the player to confirm its deletion, if any. */
     var pendingDelete by mutableStateOf<SaveStateSlot?>(null)
@@ -159,8 +163,14 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         }
     }
 
-    /** Whether [slot] is being deleted, so taps and keys on it are ignored until that's done. */
-    fun isDeleting(slot: SaveStateSlot) = deleting?.slot == slot.slot
+    /** Whether [slot] can't be used yet: the slots aren't listed or it's being deleted, so taps and keys on it are ignored. */
+    fun isSlotBusy(slot: SaveStateSlot) = !slotsLoaded || deleting?.slot == slot.slot
+
+    /** Shows the listed slots; an empty listing (an unreadable folder) keeps the empty stand-ins. */
+    internal fun onSlotsLoaded(listed: List<SaveStateSlot>) {
+        slots = listed.ifEmpty { emptySlots() }
+        slotsLoaded = true
+    }
 
     /** Asks to confirm deleting [slot], a saved slot on the States tab, with the focus on Cancel. */
     fun requestDelete(slot: SaveStateSlot) {
@@ -225,10 +235,9 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     }
 }
 
-@Composable
-fun rememberPixelPauseMenuState(menu: PauseMenu): PixelPauseMenuState {
-    return remember(menu) { PixelPauseMenuState(PauseMenuContent(menu)) }
-}
+private const val SLOT_COUNT = 9
+
+private fun emptySlots() = List(SLOT_COUNT) { SaveStateSlot(it, false, null, null) }
 
 /** The items the controller can focus, by tag and the screen (tab) they were composed for; keys only act on the current screen's items, as the rest are on their way out. */
 internal class PauseMenuFocus(initialFocus: String?) {

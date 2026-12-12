@@ -48,15 +48,6 @@ private const val SLOT_HEIGHT = 34
 private const val LIST_ROW_HEIGHT = 32
 private const val MODE_TAB_WIDTH = 48
 private const val MODE_ROW_HEIGHT = 20
-private const val MAX_LIST_ROWS = 4
-
-/** The tallest tab body in cells: the States grid or a full four-row list, whichever is taller at this width. */
-internal fun tallestTabCells(wide: Boolean): Int {
-    val slotRows = if (wide) 3 else 5
-    val states = MODE_ROW_HEIGHT + slotRows * (SECTION_GAP + SLOT_HEIGHT)
-    val list = MAX_LIST_ROWS * LIST_ROW_HEIGHT + (MAX_LIST_ROWS - 1) * SECTION_GAP
-    return maxOf(states, list)
-}
 
 @Composable
 internal fun GameTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
@@ -83,8 +74,8 @@ private class GameButton(val tag: String, val icon: PixelIcon, val text: Int, va
 private fun gameButtons(state: PixelPauseMenuState, actions: PauseMenuActions): List<GameButton> {
     val content = state.content
     return buildList {
-        if (state.canSave) add(GameButton("pause_save_state", PixelIcons.QUICK_SAVE, R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
-        if (state.canLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
+        if (state.content.allowsSave) add(GameButton("pause_save_state", PixelIcons.QUICK_SAVE, R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
+        if (state.content.allowsLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
         content.options[PauseEntry.REWIND]?.let { add(GameButton("pause_rewind", PixelIcons.REWIND, R.string.rewind) { actions.onOptionSelected(it) }) }
         content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", PixelIcons.SWAP_SCREENS, R.string.swap_screens) { actions.onOptionSelected(it) }) }
     }
@@ -137,7 +128,7 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             row.forEach { (index, slot) ->
                 val onClick = {
-                    if (state.isDeleting(slot)) {
+                    if (state.isSlotBusy(slot)) {
                         Unit
                     } else if (slot.exists && state.canLoad) {
                         actions.onLoadFromSlot(slot)
@@ -167,8 +158,8 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         return
     }
     Row(Modifier.height(cellsDp(MODE_ROW_HEIGHT)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
-        if (state.canSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
-        if (state.canLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
+        if (state.content.allowsSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
+        if (state.content.allowsLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
         val prompt = if (state.mode == SaveStateMode.SAVE) R.string.pause_menu_pick_save_slot else R.string.pause_menu_pick_load_slot
         PixelText(stringResource(prompt), style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
     }
@@ -177,7 +168,7 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             row.forEach { slot ->
                 val onClick = {
-                    if (state.isDeleting(slot)) {
+                    if (state.isSlotBusy(slot)) {
                         Unit
                     } else if (!loading) {
                         actions.onSaveToSlot(slot)

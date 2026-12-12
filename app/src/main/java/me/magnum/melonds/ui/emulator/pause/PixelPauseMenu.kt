@@ -1,36 +1,32 @@
 package me.magnum.melonds.ui.emulator.pause
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +38,7 @@ import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
+import me.magnum.melonds.ui.common.pixel.PixelPalettes
 import me.magnum.melonds.ui.common.pixel.PixelTab
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
@@ -49,10 +46,9 @@ import me.magnum.melonds.ui.common.pixel.cellsDp
 import me.magnum.melonds.ui.common.view.PixelIcons
 import me.magnum.melonds.ui.emulator.PauseMenuOption
 
-private val MAX_WIDTH = 640.dp
 private val WIDE_MIN_WIDTH = 440.dp
 private const val PANEL_PADDING = 8
-internal const val SECTION_GAP = 6
+private const val SECTION_GAP = 6
 private const val TAB_ROW_HEIGHT = 20
 private const val TAB_ARROW_WIDTH = 20
 
@@ -67,20 +63,21 @@ class PauseMenuActions(
     val loadSlots: suspend () -> List<SaveStateSlot>,
 )
 
-/** The 16-bit pause menu: header, tabs, the open tab's items and the controller hints, sized to fit its host. */
-@OptIn(ExperimentalComposeUiApi::class)
+/** The 16-bit pause menu, filling its host: header, tabs, the open tab's items and the controller hints. The host forwards its keys to [PixelPauseMenuState.handleKey]. */
 @Composable
 fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifier: Modifier = Modifier) {
-    val palette = PixelTheme.palette
-    val keyFocus = remember { FocusRequester() }
-    // Again on every tab switch, in case a child took the focus and was then removed with its tab
-    LaunchedEffect(state.tab) {
-        keyFocus.requestFocus()
+    PixelTheme(PixelPalettes.CLASSIC) {
+        PauseMenuScreen(state, actions, modifier)
     }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PauseMenuScreen(state: PixelPauseMenuState, actions: PauseMenuActions, modifier: Modifier) {
     // The slots arrive after the menu shows, so opening it never waits on the save folder; leaving the menu cancels the listing
     LaunchedEffect(state) {
-        if (!state.content.isFirmware) {
-            state.slots = actions.loadSlots()
+        if (state.content.hasSlots) {
+            state.onSlotsLoaded(actions.loadSlots())
         }
     }
     // Runs the confirmed delete off the menu's key and click handlers, and cancels it if the menu closes first
@@ -95,39 +92,40 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
         }
     }
     val screenshots = rememberSlotScreenshots(state.slots)
-    val padding = cellsDp(PANEL_PADDING)
 
     Column(
         modifier
             .semantics { testTagsAsResourceId = true }
             .testTag("pause_menu")
-            .widthIn(max = MAX_WIDTH)
-            .fillMaxWidth()
-            .background(palette.background)
-            .border(cellsDp(1), Color(palette.tiles.outline))
-            .onPreviewKeyEvent { state.handleKey(it.nativeKeyEvent, actions.onResume) }
-            .focusRequester(keyFocus)
-            .focusable()
-            .padding(padding),
+            .fillMaxSize()
+            .background(PixelTheme.palette.background)
+            .blockTouchesBehind()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(cellsDp(PANEL_PADDING)),
         verticalArrangement = Arrangement.spacedBy(cellsDp(SECTION_GAP)),
     ) {
         PauseHeader(state.content.title)
         PauseTabRow(state)
-        BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-            // Every tab gets the tallest tab's height, or all there is, so the panel doesn't move or resize between tabs
-            val bodyHeight = cellsDp(tallestTabCells(maxWidth >= WIDE_MIN_WIDTH))
-            Box(Modifier.heightIn(min = bodyHeight)) {
-                CompositionLocalProvider(LocalPauseMenuFocus provides state.focus) {
-                    val tab = state.tab
-                    key(tab) {
-                        CompositionLocalProvider(LocalPauseMenuScreen provides tab) {
-                            PauseTabBody(tab, state, actions, screenshots)
-                        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            CompositionLocalProvider(LocalPauseMenuFocus provides state.focus) {
+                val tab = state.tab
+                key(tab) {
+                    CompositionLocalProvider(LocalPauseMenuScreen provides tab) {
+                        PauseTabBody(tab, state, actions, screenshots)
                     }
                 }
             }
         }
         PauseHints(showTabs = state.tabs.size > 1, showDelete = state.tab == PauseMenuTab.STATES && state.pendingDelete == null)
+    }
+}
+
+// Takes every touch the menu's items don't, so nothing reaches the game's controls underneath
+private fun Modifier.blockTouchesBehind(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent()
+        }
     }
 }
 

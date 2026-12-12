@@ -29,10 +29,12 @@ internal class PauseMenuContent(menu: PauseMenu) {
     val allowsLoad = PauseEntry.LOAD_STATE in options
     val isPerformanceOverlayEnabled = menu.isPerformanceOverlayEnabled
 
-    /** The tabs with something in them; States only once the game's slots are known to be there. */
-    fun tabs(hasSlots: Boolean): List<PauseMenuTab> = buildList {
+    val hasSlots = allowsSave || allowsLoad
+
+    /** The tabs with something in them, fixed for the menu's life so nothing moves when the slots arrive. */
+    val tabs: List<PauseMenuTab> = buildList {
         add(PauseMenuTab.GAME)
-        if (hasSlots && (allowsSave || allowsLoad)) add(PauseMenuTab.STATES)
+        if (hasSlots) add(PauseMenuTab.STATES)
         if (TOOL_ENTRIES.any { it in options } || isPerformanceOverlayEnabled != null) add(PauseMenuTab.TOOLS)
         if (SYSTEM_ENTRIES.any { it in options } || !isFirmware) add(PauseMenuTab.SYSTEM)
     }
