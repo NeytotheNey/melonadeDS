@@ -14,11 +14,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
+import kotlin.math.roundToInt
 
 // The one place the pixel font is chosen
 private val PixelFontFamily = FontFamily(Font(R.font.jersey10_regular))
 
-/** The pixel UI's text styles, sized in dp rather than sp so the pixel font keeps its grid at any font scale. */
+/** The pixel UI's text styles, sized in dp rather than sp so the pixel font keeps its grid at any font scale, then snapped to it. */
 @Immutable
 class PixelTypography internal constructor(density: Density) {
     val big = style(density, 32.dp, WIDE_SPACING)
@@ -32,8 +33,17 @@ class PixelTypography internal constructor(density: Density) {
         val SPACING = 1.dp
         val WIDE_SPACING = 2.dp
 
+        // Jersey 10 draws on a grid of 75 font units in a 1400-unit em, so a size of n * 1400 / 75 px makes each font pixel n device pixels
+        const val UNITS_PER_EM = 1400f
+        const val UNITS_PER_FONT_PIXEL = 75f
+
         fun style(density: Density, size: Dp, spacing: Dp = SPACING): TextStyle {
-            return with(density) { TextStyle(fontFamily = PixelFontFamily, fontSize = size.toSp(), letterSpacing = spacing.toSp()) }
+            return with(density) {
+                val devicePixelsPerFontPixel = (size.toPx() * UNITS_PER_FONT_PIXEL / UNITS_PER_EM).roundToInt().coerceAtLeast(1)
+                val fontSize = devicePixelsPerFontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
+                val letterSpacing = spacing.toPx().roundToInt().coerceAtLeast(1).toFloat()
+                TextStyle(fontFamily = PixelFontFamily, fontSize = fontSize.toSp(), letterSpacing = letterSpacing.toSp())
+            }
         }
     }
 }
