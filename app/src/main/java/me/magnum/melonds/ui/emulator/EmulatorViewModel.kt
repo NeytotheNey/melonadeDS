@@ -729,17 +729,17 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /** Deletes the slot's save state and screenshot off the main thread and returns the slots after it, or null when that failed. */
+    /** Deletes the slot's save state and screenshot off the main thread; returns the slots after it (empty if they couldn't be listed), or null when the delete failed. */
     suspend fun deleteSaveStateSlot(slot: SaveStateSlot): List<SaveStateSlot>? {
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return null
         return withContext(Dispatchers.IO) {
             try {
                 saveStatesRepository.deleteRomSaveState(rom, slot)
-                saveStatesRepository.getRomSaveStates(rom)
             } catch (e: Exception) {
                 DebugLog.warn(DebugLog.TAG, "Could not delete save state slot ${slot.slot}", e)
-                null
+                return@withContext null
             }
+            getRomSaveStateSlotsOrEmpty(rom)
         }
     }
 

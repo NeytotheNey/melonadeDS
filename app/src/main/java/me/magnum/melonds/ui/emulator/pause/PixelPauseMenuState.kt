@@ -66,9 +66,14 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
         // Reopening the open tab keeps its focus, as its items stay registered and none would claim it
         if (tab !in tabs || (tab == this.tab && focusTag == null)) return
+        val newFocus = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
+        if (tab == this.tab && pendingDelete == null) {
+            focus.focused = newFocus
+            return
+        }
         pendingDelete = null
         this.tab = tab
-        focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
+        focus.showNewScreen(newFocus)
     }
 
     /** Cancels a pending delete or goes back to the Game tab; returns false when already on Game with nothing to cancel, so the caller closes the menu. */
@@ -96,7 +101,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         if (isFirstPress && event.keyCode in RELEASE_KEYS) {
             pressedKeys.add(event.keyCode)
         }
-        if (pendingDelete != null && moveInDeleteConfirm(event.keyCode)) return true
+        if (pendingDelete != null && moveInDeleteConfirm(event.keyCode, isFirstPress)) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> focus.move(0, -1)
             KeyEvent.KEYCODE_DPAD_DOWN -> focus.move(0, 1)
@@ -130,11 +135,15 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     }
 
     // The confirm's two buttons are driven from here rather than from the registered items, which lag a composition behind
-    private fun moveInDeleteConfirm(keyCode: Int): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> focus.focused = TAG_DELETE_CONFIRM
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> focus.focused = TAG_DELETE_CANCEL
+    // Repeats are swallowed, so a D-pad held since before the confirm opened can't pick Delete
+    private fun moveInDeleteConfirm(keyCode: Int, isFirstPress: Boolean): Boolean {
+        val target = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> TAG_DELETE_CONFIRM
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> TAG_DELETE_CANCEL
             else -> return false
+        }
+        if (isFirstPress) {
+            focus.focused = target
         }
         return true
     }
@@ -157,7 +166,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     fun requestDelete(slot: SaveStateSlot) {
         if (tab != PauseMenuTab.STATES || !slot.exists || pendingDelete != null || deleting != null) return
         pendingDelete = slot
-        focus.focused = TAG_DELETE_CANCEL
+        focus.showNewScreen(TAG_DELETE_CANCEL)
     }
 
     /** Starts deleting [slot] if it's still the one waiting for confirmation. */
@@ -165,13 +174,13 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         if (pendingDelete != slot || deleting != null) return
         pendingDelete = null
         deleting = slot
-        focus.focused = slotTag(slot.slot)
+        focus.showNewScreen(slotTag(slot.slot))
     }
 
     fun cancelDelete() {
         val slot = pendingDelete ?: return
         pendingDelete = null
-        focus.focused = slotTag(slot.slot)
+        focus.showNewScreen(slotTag(slot.slot))
     }
 
     /** Shows the slots after [slot] was deleted, or as they were when [newSlots] is null because the delete failed. */
@@ -251,6 +260,12 @@ internal class PauseMenuFocus(initialFocus: String?) {
         items[tag]?.bounds = bounds
     }
 
+    /** Forgets the items on screen, as they're about to be replaced, so keys act on nothing until the new screen's items register. */
+    fun showNewScreen(focusTag: String?) {
+        items.clear()
+        focused = focusTag
+    }
+
     /** Puts the focus on the first item when the focused one is gone, as when a tab was opened on an item it doesn't have. */
     fun ensureFocus() {
         if (focused !in items && items.isNotEmpty()) {
@@ -258,7 +273,7 @@ internal class PauseMenuFocus(initialFocus: String?) {
         }
     }
 
-    /** Selects the focused item if it's on screen; otherwise only moves the focus, so a key never acts on an item that's on its way out. */
+    /** Selects the focused item if it's registered; otherwise only moves the focus to one that is, so a key never acts on a guessed item. */
     fun select() {
         val item = focused?.let { items[it] }
         if (item == null) {

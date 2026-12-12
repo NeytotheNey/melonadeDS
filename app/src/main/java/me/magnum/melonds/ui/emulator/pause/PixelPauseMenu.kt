@@ -83,8 +83,15 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
         }
     }
     // Runs the confirmed delete off the menu's key and click handlers, and cancels it if the menu closes first
-    LaunchedEffect(state.deleting) {
-        state.deleting?.let { slot -> state.onSlotDeleted(slot, actions.onDeleteSlot(slot)) }
+    LaunchedEffect(state, state.deleting) {
+        val slot = state.deleting ?: return@LaunchedEffect
+        var result: List<SaveStateSlot>? = null
+        try {
+            result = actions.onDeleteSlot(slot)
+        } finally {
+            // Also when cancelled or failed, so the slot doesn't stay locked
+            state.onSlotDeleted(slot, result)
+        }
     }
     val screenshots = rememberSlotScreenshots(state.slots)
     val padding = cellsDp(PANEL_PADDING)
