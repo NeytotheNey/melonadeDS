@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -62,6 +63,7 @@ class PauseMenuActions(
     val onLoadFromSlot: (SaveStateSlot) -> Unit,
     val onPerformanceOverlayChanged: (Boolean) -> Unit,
     val onDeleteSlot: (SaveStateSlot) -> List<SaveStateSlot>?,
+    val loadSlots: suspend () -> List<SaveStateSlot>,
 )
 
 /** The 16-bit pause menu: header, tabs, the open tab's items and the controller hints, sized to fit its host. */
@@ -70,10 +72,17 @@ class PauseMenuActions(
 fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifier: Modifier = Modifier) {
     val palette = PixelTheme.palette
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    // Again on every tab switch, in case a child took the focus and was then removed with its tab
+    LaunchedEffect(state.tab) {
         keyFocus.requestFocus()
     }
-    val screenshots = rememberSlotScreenshots(state.content.slots)
+    // The slots arrive after the menu shows, so opening it never waits on the save folder; leaving the menu cancels the listing
+    LaunchedEffect(state) {
+        if (!state.content.isFirmware) {
+            state.slots = actions.loadSlots()
+        }
+    }
+    val screenshots = rememberSlotScreenshots(state.slots)
     val padding = cellsDp(PANEL_PADDING)
 
     Column(
@@ -126,7 +135,7 @@ private fun PauseTabRow(state: PixelPauseMenuState) {
                 text = stringResource(tab.label),
                 selected = tab == state.tab,
                 onClick = { state.openTab(tab) },
-                modifier = Modifier.testTag(tab.tag).weight(1f).fillMaxHeight(),
+                modifier = Modifier.testTag(tab.tag).focusProperties { canFocus = false }.weight(1f).fillMaxHeight(),
             )
         }
         TabArrow('R', stringResource(R.string.pause_menu_next_tab), "pause_tab_next") { state.switchTab(1) }
@@ -139,6 +148,7 @@ private fun TabArrow(letter: Char, description: String, tag: String, onClick: ()
         onClick = onClick,
         modifier = Modifier
             .testTag(tag)
+            .focusProperties { canFocus = false }
             .semantics { contentDescription = description }
             .size(cellsDp(TAB_ARROW_WIDTH), cellsDp(TAB_ROW_HEIGHT)),
     ) {

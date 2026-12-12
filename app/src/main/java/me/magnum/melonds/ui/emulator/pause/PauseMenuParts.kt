@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -81,6 +83,7 @@ internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolea
     val modifier = remember(focus, tag) {
         Modifier
             .testTag(tag)
+            .focusProperties { canFocus = false }
             .bringIntoViewRequester(requester)
             .onGloballyPositioned { focus?.setBounds(tag, Rect(it.positionInRoot(), it.size.toSize())) }
     }
@@ -156,7 +159,13 @@ private fun topScreen(bitmap: Bitmap): Bitmap {
 @Composable
 internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
     val tiles = PixelTheme.palette.tiles
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(8))) {
+    // Wraps to a second line on narrow screens rather than squeezing the last hints
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(cellsDp(8)),
+        verticalArrangement = Arrangement.spacedBy(cellsDp(2)),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Hint(stringResource(R.string.pause_menu_hint_select)) { HintBadge("A", PixelIcons.LETTERS, PixelButtonColors.A) }
         Hint(stringResource(R.string.pause_menu_hint_back)) { HintBadge("B", PixelIcons.LETTERS, PixelButtonColors.B) }
         if (showDelete) {
@@ -168,7 +177,6 @@ internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
                 HintBadge("R", PixelIcons.LETTERS, tiles)
             }
         }
-        Spacer(Modifier.weight(1f))
         Hint(stringResource(R.string.pause_menu_resume)) { HintBadge("START", PixelIcons.SMALL_LETTERS, tiles) }
     }
 }

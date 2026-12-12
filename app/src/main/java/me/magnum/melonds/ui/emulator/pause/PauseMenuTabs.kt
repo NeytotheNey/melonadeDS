@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -76,8 +72,8 @@ private class GameButton(val tag: String, val icon: PixelIcon, val text: Int, va
 private fun gameButtons(state: PixelPauseMenuState, actions: PauseMenuActions): List<GameButton> {
     val content = state.content
     return buildList {
-        if (content.canSave) add(GameButton("pause_save_state", PixelIcons.QUICK_SAVE, R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
-        if (content.canLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
+        if (state.canSave) add(GameButton("pause_save_state", PixelIcons.QUICK_SAVE, R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
+        if (state.canLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
         content.options[PauseEntry.REWIND]?.let { add(GameButton("pause_rewind", PixelIcons.REWIND, R.string.rewind) { actions.onOptionSelected(it) }) }
         content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", PixelIcons.SWAP_SCREENS, R.string.swap_screens) { actions.onOptionSelected(it) }) }
     }
@@ -130,7 +126,7 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             row.forEach { (index, slot) ->
                 val onClick = {
-                    if (slot.exists && content.canLoad) actions.onLoadFromSlot(slot) else state.openStates(SaveStateMode.SAVE, slotTag(slot.slot))
+                    if (slot.exists && state.canLoad) actions.onLoadFromSlot(slot) else state.openStates(SaveStateMode.SAVE, slotTag(slot.slot))
                 }
                 val item = rememberMenuItem("pause_quick_$index", onClick)
                 PixelSlotCard(
@@ -155,8 +151,8 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         return
     }
     Row(Modifier.height(cellsDp(MODE_ROW_HEIGHT)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
-        if (content.canSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
-        if (content.canLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
+        if (state.canSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
+        if (state.canLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
         val prompt = if (state.mode == SaveStateMode.SAVE) R.string.pause_menu_pick_save_slot else R.string.pause_menu_pick_load_slot
         PixelText(stringResource(prompt), style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
     }
@@ -216,14 +212,16 @@ internal fun ToolsTab(state: PixelPauseMenuState, actions: PauseMenuActions) {
     content.options[PauseEntry.ACHIEVEMENTS]?.let {
         MenuRow("pause_achievements", PixelIcons.TROPHY, stringResource(R.string.achievements), stringResource(R.string.pause_menu_achievements_summary)) { actions.onOptionSelected(it) }
     }
-    content.isPerformanceOverlayEnabled?.let { initial ->
-        PerformanceOverlayRow(initial, actions.onPerformanceOverlayChanged)
+    state.isPerformanceOverlayEnabled?.let { enabled ->
+        PerformanceOverlayRow(enabled) {
+            state.isPerformanceOverlayEnabled = it
+            actions.onPerformanceOverlayChanged(it)
+        }
     }
 }
 
 @Composable
-private fun PerformanceOverlayRow(initial: Boolean, onChanged: (Boolean) -> Unit) {
-    var enabled by remember { mutableStateOf(initial) }
+private fun PerformanceOverlayRow(enabled: Boolean, onChanged: (Boolean) -> Unit) {
     val label = stringResource(if (enabled) R.string.pause_menu_on else R.string.pause_menu_off)
     val toggle = Modifier.semantics {
         role = Role.Switch
@@ -243,8 +241,7 @@ private fun PerformanceOverlayRow(initial: Boolean, onChanged: (Boolean) -> Unit
             }
         },
     ) {
-        enabled = !enabled
-        onChanged(enabled)
+        onChanged(!enabled)
     }
 }
 

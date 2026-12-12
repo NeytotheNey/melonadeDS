@@ -25,19 +25,17 @@ internal class PauseMenuContent(menu: PauseMenu) {
     val title = menu.title
     val isFirmware = menu.title == null
     val options: Map<PauseEntry, PauseMenuOption> = menu.options.mapNotNull { option -> option.entry()?.let { it to option } }.toMap()
-    val slots = menu.saveStateSlots
-    val canSave = PauseEntry.SAVE_STATE in options && slots.isNotEmpty()
-    val canLoad = PauseEntry.LOAD_STATE in options && slots.isNotEmpty()
+    val allowsSave = PauseEntry.SAVE_STATE in options
+    val allowsLoad = PauseEntry.LOAD_STATE in options
     val isPerformanceOverlayEnabled = menu.isPerformanceOverlayEnabled
 
-    val tabs: List<PauseMenuTab> = buildList {
+    /** The tabs with something in them; States only once the game's slots are known to be there. */
+    fun tabs(hasSlots: Boolean): List<PauseMenuTab> = buildList {
         add(PauseMenuTab.GAME)
-        if (canSave || canLoad) add(PauseMenuTab.STATES)
+        if (hasSlots && (allowsSave || allowsLoad)) add(PauseMenuTab.STATES)
         if (TOOL_ENTRIES.any { it in options } || isPerformanceOverlayEnabled != null) add(PauseMenuTab.TOOLS)
         if (SYSTEM_ENTRIES.any { it in options } || !isFirmware) add(PauseMenuTab.SYSTEM)
     }
-
-    fun has(entry: PauseEntry) = entry in options
 
     private companion object {
         val TOOL_ENTRIES = listOf(PauseEntry.CHEATS, PauseEntry.MODS, PauseEntry.ACHIEVEMENTS)

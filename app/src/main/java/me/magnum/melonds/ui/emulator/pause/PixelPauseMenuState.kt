@@ -30,18 +30,24 @@ enum class SaveStateMode {
 /** The pause menu's open tab, save or load mode and controller focus; a host without key focus forwards keys to [handleKey]. */
 @Stable
 class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent) {
-    val tabs: List<PauseMenuTab> get() = content.tabs
+    /** The game's save slots: none until the host has listed them, then updated when one is deleted. */
+    var slots by mutableStateOf(emptyList<SaveStateSlot>())
+        internal set
+
+    val canSave: Boolean get() = content.allowsSave && slots.isNotEmpty()
+    val canLoad: Boolean get() = content.allowsLoad && slots.isNotEmpty()
+    val tabs: List<PauseMenuTab> get() = content.tabs(slots.isNotEmpty())
+
+    /** The performance overlay switch, null where the menu doesn't offer it. */
+    var isPerformanceOverlayEnabled by mutableStateOf(content.isPerformanceOverlayEnabled)
+        internal set
 
     var tab by mutableStateOf(PauseMenuTab.GAME)
         private set
-    var mode by mutableStateOf(if (content.canSave) SaveStateMode.SAVE else SaveStateMode.LOAD)
+    var mode by mutableStateOf(if (content.allowsSave) SaveStateMode.SAVE else SaveStateMode.LOAD)
         internal set
 
-    /** The game's save slots, updated when one is deleted. */
-    var slots by mutableStateOf(content.slots)
-        private set
-
-    val quickSlots: List<SaveStateSlot> get() = if (content.canSave || content.canLoad) pickQuickSlots(slots) else emptyList()
+    val quickSlots: List<SaveStateSlot> get() = if (canSave || canLoad) pickQuickSlots(slots) else emptyList()
 
     /** The slot waiting for the player to confirm its deletion, if any. */
     var pendingDelete by mutableStateOf<SaveStateSlot?>(null)
@@ -112,7 +118,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
 
     /** Opens the States tab in [mode] with the focus on [focusTag]. */
     fun openStates(mode: SaveStateMode, focusTag: String?) {
-        val allowed = if (mode == SaveStateMode.SAVE) content.canSave else content.canLoad
+        val allowed = if (mode == SaveStateMode.SAVE) canSave else canLoad
         if (!allowed) return
         this.mode = mode
         openTab(PauseMenuTab.STATES, focusTag)

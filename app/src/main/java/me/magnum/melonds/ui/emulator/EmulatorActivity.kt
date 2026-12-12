@@ -385,6 +385,7 @@ class EmulatorActivity : AppCompatActivity() {
             performanceOverlay.applySettings(viewModel.getScreenSettings().performanceOverlay)
         },
         onDeleteSlot = { slot -> viewModel.deleteSaveStateSlot(slot) },
+        loadSlots = { viewModel.loadSaveStateSlots() },
     )
 
     private val activeOverlays = EmulatorOverlayTracker(

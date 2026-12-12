@@ -139,6 +139,8 @@ class EmulatorViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val sessionCoroutineScope = EmulatorSessionCoroutineScope()
+    // Main thread only
+    private var pauseMenuJob: Job? = null
     private var raSessionJob: Job? = null
 
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
@@ -474,7 +476,9 @@ class EmulatorViewModel @Inject constructor(
     }
 
     fun pauseEmulator(showPauseMenu: Boolean) {
-        sessionCoroutineScope.launch {
+        // One menu per press: a second request while the first is still on its way is dropped
+        if (showPauseMenu && pauseMenuJob?.isActive == true) return
+        val job = sessionCoroutineScope.launch {
             emulatorManager.pauseEmulator()
             if (showPauseMenu) {
                 val pauseMenu = when (val state = _emulatorState.value) {
@@ -482,11 +486,10 @@ class EmulatorViewModel @Inject constructor(
                         val options = RomPauseMenuOption.entries.filter {
                             filterRomPauseMenuOption(it)
                         }
-                        val slots = withContext(Dispatchers.IO) { getRomSaveStateSlotsOrEmpty(state.rom) }
-                        PauseMenu(state.rom.name, options, slots, settingsRepository.getPerformanceOverlaySettings().isEnabled)
+                        PauseMenu(state.rom.name, options, settingsRepository.getPerformanceOverlaySettings().isEnabled)
                     }
                     is EmulatorState.RunningFirmware -> {
-                        PauseMenu(null, FirmwarePauseMenuOption.entries, emptyList(), null)
+                        PauseMenu(null, FirmwarePauseMenuOption.entries, null)
                     }
                     else -> null
                 }
@@ -496,6 +499,15 @@ class EmulatorViewModel @Inject constructor(
                 }
             }
         }
+        if (showPauseMenu) {
+            pauseMenuJob = job
+        }
+    }
+
+    /** The running game's save state slots for the pause menu, listed off the main thread; none for the firmware or an unreadable folder. */
+    suspend fun loadSaveStateSlots(): List<SaveStateSlot> {
+        val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return emptyList()
+        return withContext(Dispatchers.IO) { getRomSaveStateSlotsOrEmpty(rom) }
     }
 
     /** Switches the performance overlay on or off from the pause menu; the caller reapplies the overlay's settings. */
