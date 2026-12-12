@@ -202,6 +202,9 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         slots = newSlots.ifEmpty { slots.map { if (it.slot == slot.slot) SaveStateSlot(it.slot, false, null, null) else it } }
     }
 
+    /** Whether Y would delete something: a saved slot has the focus on the States tab and no delete is pending or running. */
+    val canDeleteFocusedSlot: Boolean get() = pendingDelete == null && deleting == null && slotsLoaded && focusedSlot()?.exists == true
+
     private fun focusedSlot(): SaveStateSlot? {
         if (tab != PauseMenuTab.STATES) return null
         return slots.firstOrNull { slotTag(it.slot) == focus.focused }

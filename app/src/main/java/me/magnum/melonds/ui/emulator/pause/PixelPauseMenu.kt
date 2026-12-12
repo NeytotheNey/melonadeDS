@@ -117,7 +117,7 @@ private fun PauseMenuScreen(state: PixelPauseMenuState, actions: PauseMenuAction
                 }
             }
         }
-        PauseHints(showTabs = state.tabs.size > 1, showDelete = state.tab == PauseMenuTab.STATES && state.pendingDelete == null)
+        PauseHints(showTabs = state.tabs.size > 1, showDelete = state.canDeleteFocusedSlot)
     }
 }
 

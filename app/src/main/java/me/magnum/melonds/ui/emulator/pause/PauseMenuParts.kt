@@ -161,7 +161,7 @@ private fun topScreen(bitmap: Bitmap): Bitmap {
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height / 2)
 }
 
-/** The controller hints along the bottom: A Select, B Back, L R Tabs, START Resume and Y Delete on the States tab. */
+/** The controller hints along the bottom: A Select, B Back, L R Tabs, START Resume and Y Delete on a saved slot. */
 @Composable
 internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
     val tiles = PixelTheme.palette.tiles
@@ -181,7 +181,7 @@ internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
             }
         }
         Hint(stringResource(R.string.pause_menu_resume)) { HintBadge("START", PixelIcons.SMALL_LETTERS, tiles) }
-        // Always laid out but only shown on the States tab, and last, so the other hints never move or rewrap
+        // Always laid out but only shown while Y would delete the focused slot, and last, so the other hints never move or rewrap
         val deleteHint = if (showDelete) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
         Hint(stringResource(R.string.delete), deleteHint) { HintBadge("Y", PixelIcons.LETTERS, PixelButtonColors.Y) }
     }
