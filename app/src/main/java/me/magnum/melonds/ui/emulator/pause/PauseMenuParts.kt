@@ -59,6 +59,9 @@ private const val MAX_SCREENSHOT_WIDTH = 256
 /** The menu's controller focus, for the items to register with. */
 internal val LocalPauseMenuFocus = staticCompositionLocalOf<PauseMenuFocus?> { null }
 
+/** The tab the items below were composed for, which they register with. */
+internal val LocalPauseMenuScreen = staticCompositionLocalOf { PauseMenuTab.GAME }
+
 /** A menu item's controller focus, its click (which also moves the focus to it) and the modifier that tags it and tracks where it is. */
 internal class MenuItem(val focused: Boolean, val onClick: () -> Unit, val modifier: Modifier)
 
@@ -66,9 +69,10 @@ internal class MenuItem(val focused: Boolean, val onClick: () -> Unit, val modif
 @Composable
 internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolean = true): MenuItem {
     val focus = LocalPauseMenuFocus.current
+    val screen = LocalPauseMenuScreen.current
     val currentOnSelect by rememberUpdatedState(onSelect)
-    DisposableEffect(focus, tag, enabled) {
-        val handle = if (enabled) focus?.register(tag) { currentOnSelect() } else null
+    DisposableEffect(focus, tag, enabled, screen) {
+        val handle = if (enabled) focus?.register(tag, screen) { currentOnSelect() } else null
         onDispose {
             handle?.let { focus?.unregister(tag, it) }
         }

@@ -66,15 +66,13 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
         // Reopening the open tab keeps its focus, as its items stay registered and none would claim it
         if (tab !in tabs || (tab == this.tab && focusTag == null)) return
-        val newFocus = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
-        if (tab == this.tab && pendingDelete == null) {
-            focus.focused = newFocus
-            return
-        }
         pendingDelete = null
         this.tab = tab
-        focus.showNewScreen(newFocus)
+        focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
     }
+
+    // The screen whose items keys may act on: the open tab, or none while the delete confirm (driven from here) is up
+    private val currentScreen: PauseMenuTab? get() = if (pendingDelete != null) null else tab
 
     /** Cancels a pending delete or goes back to the Game tab; returns false when already on Game with nothing to cancel, so the caller closes the menu. */
     fun back(): Boolean {
@@ -103,10 +101,10 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         }
         if (pendingDelete != null && moveInDeleteConfirm(event.keyCode, isFirstPress)) return true
         when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> focus.move(0, -1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> focus.move(0, 1)
-            KeyEvent.KEYCODE_DPAD_LEFT -> focus.move(-1, 0)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> focus.move(1, 0)
+            KeyEvent.KEYCODE_DPAD_UP -> focus.move(currentScreen, 0, -1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> focus.move(currentScreen, 0, 1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> focus.move(currentScreen, -1, 0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> focus.move(currentScreen, 1, 0)
             KeyEvent.KEYCODE_BUTTON_L1 -> if (isFirstPress) switchTab(-1)
             KeyEvent.KEYCODE_BUTTON_R1 -> if (isFirstPress) switchTab(1)
             !in RELEASE_KEYS -> return false
@@ -151,7 +149,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     private fun select() {
         val slot = pendingDelete
         if (slot == null) {
-            focus.select()
+            focus.select(currentScreen)
         } else if (focus.focused == TAG_DELETE_CONFIRM) {
             confirmDelete(slot)
         } else {
@@ -166,7 +164,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     fun requestDelete(slot: SaveStateSlot) {
         if (tab != PauseMenuTab.STATES || !slot.exists || pendingDelete != null || deleting != null) return
         pendingDelete = slot
-        focus.showNewScreen(TAG_DELETE_CANCEL)
+        focus.focused = TAG_DELETE_CANCEL
     }
 
     /** Starts deleting [slot] if it's still the one waiting for confirmation. */
@@ -174,13 +172,13 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         if (pendingDelete != slot || deleting != null) return
         pendingDelete = null
         deleting = slot
-        focus.showNewScreen(slotTag(slot.slot))
+        focus.focused = slotTag(slot.slot)
     }
 
     fun cancelDelete() {
         val slot = pendingDelete ?: return
         pendingDelete = null
-        focus.showNewScreen(slotTag(slot.slot))
+        focus.focused = slotTag(slot.slot)
     }
 
     /** Shows the slots after [slot] was deleted, or as they were when [newSlots] is null because the delete failed. */
@@ -230,19 +228,19 @@ fun rememberPixelPauseMenuState(menu: PauseMenu): PixelPauseMenuState {
     return remember(menu) { PixelPauseMenuState(PauseMenuContent(menu)) }
 }
 
-/** The items the controller can focus, by tag, and the D-pad moves between them by where they are on screen, like Android's focus search. */
+/** The items the controller can focus, by tag and the screen (tab) they were composed for; keys only act on the current screen's items, as the rest are on their way out. */
 internal class PauseMenuFocus(initialFocus: String?) {
     var focused by mutableStateOf(initialFocus)
 
-    private class Item(val select: () -> Unit) {
+    private class Item(val screen: PauseMenuTab, val select: () -> Unit) {
         var bounds = Rect.Zero
     }
 
     private val items = LinkedHashMap<String, Item>()
 
     /** Adds an item, focused if nothing is, and returns the handle [unregister] takes so an older item can't remove a newer one's tag. */
-    fun register(tag: String, select: () -> Unit): Any {
-        val item = Item(select)
+    fun register(tag: String, screen: PauseMenuTab, select: () -> Unit): Any {
+        val item = Item(screen, select)
         items[tag] = item
         if (focused == null) {
             focused = tag
@@ -260,33 +258,29 @@ internal class PauseMenuFocus(initialFocus: String?) {
         items[tag]?.bounds = bounds
     }
 
-    /** Forgets the items on screen, as they're about to be replaced, so keys act on nothing until the new screen's items register. */
-    fun showNewScreen(focusTag: String?) {
-        items.clear()
-        focused = focusTag
-    }
+    private fun focusedItem(screen: PauseMenuTab?): Item? = focused?.let { items[it] }?.takeIf { it.screen == screen }
 
-    /** Puts the focus on the first item when the focused one is gone, as when a tab was opened on an item it doesn't have. */
-    fun ensureFocus() {
-        if (focused !in items && items.isNotEmpty()) {
-            focused = items.keys.first()
+    // Puts the focus on the screen's first item when the focused one isn't there, as when a tab was opened on an item it doesn't have
+    private fun ensureFocus(screen: PauseMenuTab?) {
+        if (focusedItem(screen) == null) {
+            items.entries.firstOrNull { it.value.screen == screen }?.let { focused = it.key }
         }
     }
 
-    /** Selects the focused item if it's registered; otherwise only moves the focus to one that is, so a key never acts on a guessed item. */
-    fun select() {
-        val item = focused?.let { items[it] }
+    /** Selects the focused item if it's on [screen]; otherwise only moves the focus to one that is, so a key never acts on a guessed item. */
+    fun select(screen: PauseMenuTab?) {
+        val item = focusedItem(screen)
         if (item == null) {
-            ensureFocus()
+            ensureFocus(screen)
             return
         }
         item.select()
     }
 
-    fun move(dx: Int, dy: Int) {
-        val current = focused?.let { items[it] }
+    fun move(screen: PauseMenuTab?, dx: Int, dy: Int) {
+        val current = focusedItem(screen)
         if (current == null) {
-            ensureFocus()
+            ensureFocus(screen)
             return
         }
         nearest(current, dx, dy)?.let { focused = it }
@@ -298,7 +292,7 @@ internal class PauseMenuFocus(initialFocus: String?) {
         var bestScore = Float.MAX_VALUE
         val source = from.bounds
         for ((tag, item) in items) {
-            if (item === from) continue
+            if (item === from || item.screen != from.screen) continue
             val target = item.bounds
             val gap = when {
                 dx > 0 -> target.left - source.right

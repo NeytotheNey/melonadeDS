@@ -114,8 +114,11 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
         PauseTabRow(state)
         Box(Modifier.weight(1f, fill = false)) {
             CompositionLocalProvider(LocalPauseMenuFocus provides state.focus) {
-                key(state.tab) {
-                    PauseTabBody(state, actions, screenshots)
+                val tab = state.tab
+                key(tab) {
+                    CompositionLocalProvider(LocalPauseMenuScreen provides tab) {
+                        PauseTabBody(state, actions, screenshots)
+                    }
                 }
             }
         }
