@@ -69,6 +69,8 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         pendingDelete = null
         this.tab = tab
         focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
+        // A tab still composed from a quick round trip won't register again to claim a null focus
+        focus.ensureFocus(tab)
     }
 
     // The screen whose items keys may act on: the open tab, or none while the delete confirm (driven from here) is up
@@ -260,8 +262,8 @@ internal class PauseMenuFocus(initialFocus: String?) {
 
     private fun focusedItem(screen: PauseMenuTab?): Item? = focused?.let { items[it] }?.takeIf { it.screen == screen }
 
-    // Puts the focus on the screen's first item when the focused one isn't there, as when a tab was opened on an item it doesn't have
-    private fun ensureFocus(screen: PauseMenuTab?) {
+    /** Puts the focus on the screen's first registered item when the focused one isn't there, leaving it as it is when the screen has none yet. */
+    fun ensureFocus(screen: PauseMenuTab?) {
         if (focusedItem(screen) == null) {
             items.entries.firstOrNull { it.value.screen == screen }?.let { focused = it.key }
         }

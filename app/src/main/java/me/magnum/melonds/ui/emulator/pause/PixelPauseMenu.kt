@@ -117,7 +117,7 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
                 val tab = state.tab
                 key(tab) {
                     CompositionLocalProvider(LocalPauseMenuScreen provides tab) {
-                        PauseTabBody(state, actions, screenshots)
+                        PauseTabBody(tab, state, actions, screenshots)
                     }
                 }
             }
@@ -171,14 +171,14 @@ private fun TabArrow(letter: Char, description: String, tag: String, onClick: ()
 }
 
 @Composable
-private fun PauseTabBody(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>) {
+private fun PauseTabBody(tab: PauseMenuTab, state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>) {
     BoxWithConstraints {
         val wide = maxWidth >= WIDE_MIN_WIDTH
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(cellsDp(SECTION_GAP)),
         ) {
-            when (state.tab) {
+            when (tab) {
                 PauseMenuTab.GAME -> GameTab(state, actions, screenshots, wide)
                 PauseMenuTab.STATES -> StatesTab(state, actions, screenshots, wide)
                 PauseMenuTab.TOOLS -> ToolsTab(state, actions)
