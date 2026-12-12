@@ -381,6 +381,13 @@ class EmulatorActivity : AppCompatActivity() {
     // A new state per open, kept here so the menu can move between the presentation and this window without losing it
     private val pauseMenuState = mutableStateOf<PixelPauseMenuState?>(null)
     private val isPauseMenuOnPresentation = mutableStateOf(false)
+    // Ends a held on-screen button or drag under the menu
+    private val cancelTouchesUnderPauseMenu = Runnable {
+        if (pauseMenuState.value != null && !isFinishing && !isDestroyed) {
+            binding.root.cancelTouches()
+            presentation?.takeIf { it.isShowing }?.cancelTouches()
+        }
+    }
     private val pauseMenuActions = PauseMenuActions(
         onResume = { runFromPauseMenu { viewModel.resumeEmulator() } },
         onOptionSelected = { option -> runFromPauseMenu { viewModel.onPauseMenuOptionSelected(option) } },
@@ -1214,13 +1221,8 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-        // Ends held buttons and drags under the menu; posted, as the on-screen Pause button opens it mid-dispatch, before touch targets are set
-        handler.post {
-            if (pauseMenuState.value != null) {
-                binding.root.cancelTouches()
-                presentation?.cancelTouches()
-            }
-        }
+        // Posted, as the on-screen Pause button opens the menu mid-dispatch, before the touch targets are set
+        handler.post(cancelTouchesUnderPauseMenu)
         pauseMenuState.value = PixelPauseMenuState(pauseMenu)
         updatePauseMenuHost()
     }
@@ -1246,6 +1248,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         action()
+        handler.removeCallbacks(cancelTouchesUnderPauseMenu)
         pauseMenuState.value = null
         updatePauseMenuHost()
         activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
@@ -1428,6 +1431,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(cancelTouchesUnderPauseMenu)
         audioFocusManager.abandonFocus()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()

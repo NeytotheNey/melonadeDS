@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.view.PixelMask
@@ -45,15 +47,11 @@ fun PixelSlotCard(
 ) {
     val alpha = if (faded) FADED_ALPHA else 1f
     if (date == null) {
-        EmptySlotCard(name, onClick, modifier, focused, alpha)
+        EmptySlotCard(name, onClick, modifier, focused, alpha, compact)
         return
     }
     PixelTileButton(onClick, modifier, PixelTheme.palette.tiles, focused, alpha, Alignment.CenterStart, onLongClick = onLongClick) {
-        Row(
-            Modifier.padding(horizontal = cellsDp(if (compact) 2 else 3)),
-            horizontalArrangement = Arrangement.spacedBy(cellsDp(if (compact) 3 else 5)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        SlotCardRow(compact, Modifier) {
             SlotScreenshot(screenshot, compact)
             Column {
                 PixelText(name, maxLines = 1)
@@ -63,6 +61,21 @@ fun PixelSlotCard(
     }
 }
 
+// The layout saved and empty cards share, so a card's text stays put whichever its slot turns out to be
+@Composable
+private fun SlotCardRow(compact: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    Row(
+        modifier.padding(horizontal = cellsDp(if (compact) 2 else 3)),
+        horizontalArrangement = Arrangement.spacedBy(cellsDp(if (compact) 3 else 5)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun screenshotSize(compact: Boolean) = DpSize(cellsDp(if (compact) 16 else 32), cellsDp(if (compact) 12 else 24))
+
 // The screenshot sunk into the face, with the ink shadow along its top and left edges
 @Composable
 private fun SlotScreenshot(screenshot: ImageBitmap?, compact: Boolean) {
@@ -70,7 +83,7 @@ private fun SlotScreenshot(screenshot: ImageBitmap?, compact: Boolean) {
     val edge = LocalPixelInk.current.shadow ?: empty
     Box(
         Modifier
-            .size(cellsDp(if (compact) 16 else 32), cellsDp(if (compact) 12 else 24))
+            .size(screenshotSize(compact))
             .drawBehind {
                 if (screenshot != null) {
                     drawImage(screenshot, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
@@ -84,9 +97,9 @@ private fun SlotScreenshot(screenshot: ImageBitmap?, compact: Boolean) {
     )
 }
 
-// Empty slots have no tile: a dashed outline where the tile's would be, solid in the focus color and unfaded while focused
+// Empty slots have no tile: a dashed outline where the tile's would be, solid in the focus color and unfaded while focused, text where a saved card has it
 @Composable
-private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier, focused: Boolean, alpha: Float) {
+private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier, focused: Boolean, alpha: Float, compact: Boolean) {
     val palette = PixelTheme.palette
     val outlineColor = if (focused) palette.focus else Color(palette.tiles.base).copy(alpha = alpha)
     val outline = remember(focused, outlineColor) { Modifier.emptySlotOutline(focused, outlineColor) }
@@ -97,12 +110,15 @@ private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier,
             .then(outline)
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .then(inset),
-        contentAlignment = rememberCellAlignment(Alignment.Center),
+        contentAlignment = rememberCellAlignment(Alignment.CenterStart),
     ) {
         val ink = PixelInk(palette.muted, null)
-        Column(if (alpha < 1f) Modifier.alpha(alpha) else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            PixelText(name, ink = ink, maxLines = 1)
-            PixelText(stringResource(R.string.pixel_slot_empty), style = PixelTheme.typography.small, ink = ink, maxLines = 1)
+        SlotCardRow(compact, if (alpha < 1f) Modifier.alpha(alpha) else Modifier) {
+            Spacer(Modifier.size(screenshotSize(compact)))
+            Column {
+                PixelText(name, ink = ink, maxLines = 1)
+                PixelText(stringResource(R.string.pixel_slot_empty), style = PixelTheme.typography.small, ink = ink, maxLines = 1)
+            }
         }
     }
 }

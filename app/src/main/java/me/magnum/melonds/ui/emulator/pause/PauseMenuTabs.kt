@@ -1,7 +1,6 @@
 package me.magnum.melonds.ui.emulator.pause
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +35,6 @@ import me.magnum.melonds.ui.common.pixel.PixelTab
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.pixelFocusOutline
 import me.magnum.melonds.ui.common.pixel.pixelTileCells
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelIcons
@@ -142,19 +140,15 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                 }
                 val item = rememberMenuItem("pause_quick_$index", onClick)
                 val quickModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(QUICK_SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
-                if (!state.slotsLoaded) {
-                    SlotStandIn(slotName(slot), quickModifier, item.focused)
-                } else {
-                    PixelSlotCard(
-                        name = slotName(slot),
-                        date = slotDate(slot),
-                        screenshot = screenshots[slot.slot],
-                        onClick = item.onClick,
-                        modifier = quickModifier,
-                        focused = item.focused,
-                        compact = true,
-                    )
-                }
+                PixelSlotCard(
+                    name = slotName(slot),
+                    date = slotDateOrStandIn(state, slot),
+                    screenshot = screenshots[slot.slot],
+                    onClick = item.onClick,
+                    modifier = quickModifier,
+                    focused = item.focused,
+                    compact = true,
+                )
             }
         }
     }
@@ -193,32 +187,26 @@ private fun SlotGrid(state: PixelPauseMenuState, actions: PauseMenuActions, scre
                 }
                 val item = rememberMenuItem(slotTag(slot.slot), onClick)
                 val slotModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
-                if (!state.slotsLoaded) {
-                    SlotStandIn(slotName(slot), slotModifier, item.focused)
-                } else {
-                    PixelSlotCard(
-                        name = slotName(slot),
-                        date = slotDate(slot),
-                        screenshot = screenshots[slot.slot],
-                        onClick = item.onClick,
-                        modifier = slotModifier,
-                        focused = item.focused,
-                        faded = loading && !slot.exists,
-                        onLongClick = { state.requestDelete(slot) },
-                    )
-                }
+                PixelSlotCard(
+                    name = slotName(slot),
+                    date = slotDateOrStandIn(state, slot),
+                    screenshot = screenshots[slot.slot],
+                    onClick = item.onClick,
+                    modifier = slotModifier,
+                    focused = item.focused,
+                    faded = loading && state.slotsLoaded && !slot.exists,
+                    onLongClick = { state.requestDelete(slot) },
+                )
             }
         }
     }
 }
 
-// Until the slots are listed: just the slot's name where its card goes, so the first frame claims nothing about what's saved
+// Until the slots are listed, a saved-looking card with a blank date line: it claims nothing, and the real card's text lands in the same place
 @Composable
-private fun SlotStandIn(name: String, modifier: Modifier, focused: Boolean) {
-    val palette = PixelTheme.palette
-    Box(modifier.pixelFocusOutline(focused, palette.focus), contentAlignment = Alignment.Center) {
-        PixelText(name, ink = PixelInk(palette.muted, null), maxLines = 1)
-    }
+private fun slotDateOrStandIn(state: PixelPauseMenuState, slot: SaveStateSlot): String? {
+    val date = slotDate(slot)
+    return if (state.slotsLoaded) date else " "
 }
 
 // Its buttons aren't registered for D-pad navigation: the state drives them while the delete is pending
