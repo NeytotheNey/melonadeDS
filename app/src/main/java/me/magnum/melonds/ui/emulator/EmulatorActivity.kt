@@ -1214,9 +1214,13 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-        // A held on-screen button or camera drag would otherwise keep getting its touch under the menu
-        binding.root.cancelTouches()
-        presentation?.cancelTouches()
+        // Ends held buttons and drags under the menu; posted, as the on-screen Pause button opens it mid-dispatch, before touch targets are set
+        handler.post {
+            if (pauseMenuState.value != null) {
+                binding.root.cancelTouches()
+                presentation?.cancelTouches()
+            }
+        }
         pauseMenuState.value = PixelPauseMenuState(pauseMenu)
         updatePauseMenuHost()
     }

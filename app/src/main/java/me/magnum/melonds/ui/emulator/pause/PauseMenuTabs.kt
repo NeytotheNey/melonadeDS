@@ -144,17 +144,17 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                 val quickModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(QUICK_SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
                 if (!state.slotsLoaded) {
                     SlotStandIn(slotName(slot), quickModifier, item.focused)
-                    return@forEach
+                } else {
+                    PixelSlotCard(
+                        name = slotName(slot),
+                        date = slotDate(slot),
+                        screenshot = screenshots[slot.slot],
+                        onClick = item.onClick,
+                        modifier = quickModifier,
+                        focused = item.focused,
+                        compact = true,
+                    )
                 }
-                PixelSlotCard(
-                    name = slotName(slot),
-                    date = slotDate(slot),
-                    screenshot = screenshots[slot.slot],
-                    onClick = item.onClick,
-                    modifier = quickModifier,
-                    focused = item.focused,
-                    compact = true,
-                )
             }
         }
     }
@@ -162,10 +162,16 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
 
 @Composable
 internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    state.pendingDelete?.let {
-        DeleteConfirm(state, it)
-        return
+    val pendingDelete = state.pendingDelete
+    if (pendingDelete != null) {
+        DeleteConfirm(state, pendingDelete)
+    } else {
+        SlotGrid(state, actions, screenshots, wide)
     }
+}
+
+@Composable
+private fun SlotGrid(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
     Row(Modifier.height(cellsDp(pixelTileCells(MODE_ROW_HEIGHT, PixelTheme.typography.body))), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
         if (state.content.allowsSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
         if (state.content.allowsLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
@@ -189,18 +195,18 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                 val slotModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
                 if (!state.slotsLoaded) {
                     SlotStandIn(slotName(slot), slotModifier, item.focused)
-                    return@forEach
+                } else {
+                    PixelSlotCard(
+                        name = slotName(slot),
+                        date = slotDate(slot),
+                        screenshot = screenshots[slot.slot],
+                        onClick = item.onClick,
+                        modifier = slotModifier,
+                        focused = item.focused,
+                        faded = loading && !slot.exists,
+                        onLongClick = { state.requestDelete(slot) },
+                    )
                 }
-                PixelSlotCard(
-                    name = slotName(slot),
-                    date = slotDate(slot),
-                    screenshot = screenshots[slot.slot],
-                    onClick = item.onClick,
-                    modifier = slotModifier,
-                    focused = item.focused,
-                    faded = loading && !slot.exists,
-                    onLongClick = { state.requestDelete(slot) },
-                )
             }
         }
     }
