@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator.pause
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,7 @@ import me.magnum.melonds.ui.common.pixel.PixelTab
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
+import me.magnum.melonds.ui.common.pixel.pixelFocusOutline
 import me.magnum.melonds.ui.common.pixel.pixelTileCells
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelIcons
@@ -139,12 +141,17 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                     }
                 }
                 val item = rememberMenuItem("pause_quick_$index", onClick)
+                val quickModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(QUICK_SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
+                if (!state.slotsLoaded) {
+                    SlotStandIn(slotName(slot), quickModifier, item.focused)
+                    return@forEach
+                }
                 PixelSlotCard(
                     name = slotName(slot),
                     date = slotDate(slot),
                     screenshot = screenshots[slot.slot],
                     onClick = item.onClick,
-                    modifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(QUICK_SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small))),
+                    modifier = quickModifier,
                     focused = item.focused,
                     compact = true,
                 )
@@ -179,18 +186,32 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                     }
                 }
                 val item = rememberMenuItem(slotTag(slot.slot), onClick)
+                val slotModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
+                if (!state.slotsLoaded) {
+                    SlotStandIn(slotName(slot), slotModifier, item.focused)
+                    return@forEach
+                }
                 PixelSlotCard(
                     name = slotName(slot),
                     date = slotDate(slot),
                     screenshot = screenshots[slot.slot],
                     onClick = item.onClick,
-                    modifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small))),
+                    modifier = slotModifier,
                     focused = item.focused,
                     faded = loading && !slot.exists,
                     onLongClick = { state.requestDelete(slot) },
                 )
             }
         }
+    }
+}
+
+// Until the slots are listed: just the slot's name where its card goes, so the first frame claims nothing about what's saved
+@Composable
+private fun SlotStandIn(name: String, modifier: Modifier, focused: Boolean) {
+    val palette = PixelTheme.palette
+    Box(modifier.pixelFocusOutline(focused, palette.focus), contentAlignment = Alignment.Center) {
+        PixelText(name, ink = PixelInk(palette.muted, null), maxLines = 1)
     }
 }
 

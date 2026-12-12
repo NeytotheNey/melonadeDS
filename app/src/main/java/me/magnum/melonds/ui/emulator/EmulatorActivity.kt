@@ -67,6 +67,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.extensions.cancelTouches
 import me.magnum.melonds.extensions.find60HzMode
 import me.magnum.melonds.extensions.setLayoutOrientation
 import me.magnum.melonds.extensions.setupGameSystemBars
@@ -110,6 +111,7 @@ import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRenderer
 import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRendererFactory
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
+import me.magnum.melonds.ui.emulator.pause.PauseMenuTouchBlocker
 import me.magnum.melonds.ui.emulator.pause.PixelPauseMenu
 import me.magnum.melonds.ui.emulator.pause.PixelPauseMenuState
 import me.magnum.melonds.ui.emulator.render.ExternalPresentation
@@ -571,9 +573,14 @@ class EmulatorActivity : AppCompatActivity() {
                     )
                 }
 
-                pauseMenuState.value?.takeUnless { isPauseMenuOnPresentation.value }?.let { menu ->
-                    key(menu) {
-                        PixelPauseMenu(menu, pauseMenuActions)
+                pauseMenuState.value?.let { menu ->
+                    if (isPauseMenuOnPresentation.value) {
+                        // The game stays visible here, but its controls get no touches while the menu is open below
+                        PauseMenuTouchBlocker()
+                    } else {
+                        key(menu) {
+                            PixelPauseMenu(menu, pauseMenuActions)
+                        }
                     }
                 }
 
@@ -936,7 +943,8 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showExternalDisplay(secondaryDisplay: Display?) {
-        if (presentation?.display?.displayId == secondaryDisplay?.displayId) {
+        // A presentation that dismissed itself (its display changed or went away) is made again
+        if (presentation?.display?.displayId == secondaryDisplay?.displayId && (secondaryDisplay == null || presentation?.isShowing == true)) {
             return
         }
 
@@ -979,10 +987,24 @@ class EmulatorActivity : AppCompatActivity() {
                     setPauseOverlayVisibility(true)
                 }
 
+                setOnDismissListener { onPresentationDismissed(this) }
                 show()
             }
             performanceOverlay.setPresentation(presentation)
             updatePauseMenuHost()
+        }
+    }
+
+    // Ours are dropped right after dismiss(); one Android dismissed on its own (display changed or removed) is dropped here and made again
+    private fun onPresentationDismissed(dismissed: ExternalPresentation) {
+        if (presentation !== dismissed || isFinishing || isDestroyed) return
+        presentation = null
+        performanceOverlay.setPresentation(null)
+        updatePauseMenuHost()
+        handler.post {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isFinishing) {
+                updateDisplays()
+            }
         }
     }
 
@@ -1192,6 +1214,9 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
+        // A held on-screen button or camera drag would otherwise keep getting its touch under the menu
+        binding.root.cancelTouches()
+        presentation?.cancelTouches()
         pauseMenuState.value = PixelPauseMenuState(pauseMenu)
         updatePauseMenuHost()
     }

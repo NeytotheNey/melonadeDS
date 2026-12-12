@@ -34,7 +34,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     var slots by mutableStateOf(if (content.hasSlots) emptySlots() else emptyList())
         private set
 
-    /** Whether [slots] are the real ones yet; until then the slot actions do nothing. */
+    /** Whether the slot listing is done (even when it came back empty and the stand-ins stayed); until then the slot actions do nothing. */
     var slotsLoaded by mutableStateOf(false)
         private set
 

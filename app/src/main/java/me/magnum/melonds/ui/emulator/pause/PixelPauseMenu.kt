@@ -121,6 +121,12 @@ private fun PauseMenuScreen(state: PixelPauseMenuState, actions: PauseMenuAction
     }
 }
 
+/** A clear full-screen layer that takes every touch, over the game's controls on the screen the menu isn't on. */
+@Composable
+fun PauseMenuTouchBlocker() {
+    Box(Modifier.fillMaxSize().blockTouchesBehind())
+}
+
 // Takes every touch the menu's items don't, so nothing reaches the game's controls underneath
 private fun Modifier.blockTouchesBehind(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {

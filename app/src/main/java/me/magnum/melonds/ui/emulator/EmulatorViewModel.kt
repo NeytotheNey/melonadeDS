@@ -1133,7 +1133,7 @@ class EmulatorViewModel @Inject constructor(
         fileRomProcessor?.getRomInfo(rom)
     }
 
-    /** The game's save state slots, or none when its save state folder can't be read, so the menu leaves the slots out instead of crashing. */
+    /** The game's save state slots, or none when its save state folder can't be read, so the menu keeps its empty slots instead of crashing. */
     private fun getRomSaveStateSlotsOrEmpty(rom: Rom): List<SaveStateSlot> {
         return try {
             saveStatesRepository.getRomSaveStates(rom)
