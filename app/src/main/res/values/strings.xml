@@ -247,6 +247,7 @@
     <string name="pause_menu_quick_slot">Quick</string>
     <string name="pause_menu_slot">Slot %1$d</string>
     <string name="pause_menu_load">Load</string>
+    <string name="pause_menu_delete_slot_confirm">Delete %1$s?</string>
     <string name="pause_menu_pick_save_slot">Pick a slot to save to</string>
     <string name="pause_menu_pick_load_slot">Pick a slot to load</string>
     <string name="pause_menu_cheats_summary">Codes for this game</string>

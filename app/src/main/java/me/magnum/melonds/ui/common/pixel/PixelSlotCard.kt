@@ -30,7 +30,7 @@ import me.magnum.melonds.ui.common.view.PixelMask
 private const val FADED_ALPHA = 0.4f
 private const val DASH = 2
 
-/** A save slot: its [screenshot], [name] and [date] on a tile, or a dashed outline when [date] is null because the slot is empty; [compact] shrinks the screenshot for narrow cards. */
+/** A save slot: its [screenshot], [name] and [date] on a tile, or a dashed outline when [date] is null because the slot is empty; [compact] shrinks the screenshot, [onLongClick] is for saved slots. */
 @Composable
 fun PixelSlotCard(
     name: String,
@@ -41,13 +41,14 @@ fun PixelSlotCard(
     focused: Boolean = false,
     faded: Boolean = false,
     compact: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val alpha = if (faded) FADED_ALPHA else 1f
     if (date == null) {
         EmptySlotCard(name, onClick, modifier, focused, alpha)
         return
     }
-    PixelTileButton(onClick, modifier, PixelTheme.palette.tiles, focused, alpha, Alignment.CenterStart) {
+    PixelTileButton(onClick, modifier, PixelTheme.palette.tiles, focused, alpha, Alignment.CenterStart, onLongClick = onLongClick) {
         Row(
             Modifier.padding(horizontal = cellsDp(if (compact) 2 else 3)),
             horizontalArrangement = Arrangement.spacedBy(cellsDp(if (compact) 3 else 5)),

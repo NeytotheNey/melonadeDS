@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import me.magnum.melonds.R
+import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.ui.emulator.model.PauseMenu
 import kotlin.math.abs
 import kotlin.math.max
@@ -36,6 +37,16 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     var mode by mutableStateOf(if (content.canSave) SaveStateMode.SAVE else SaveStateMode.LOAD)
         internal set
 
+    /** The game's save slots, updated when one is deleted. */
+    var slots by mutableStateOf(content.slots)
+        private set
+
+    val quickSlots: List<SaveStateSlot> get() = if (content.canSave || content.canLoad) pickQuickSlots(slots) else emptyList()
+
+    /** The slot waiting for the player to confirm its deletion, if any. */
+    var pendingDelete by mutableStateOf<SaveStateSlot?>(null)
+        private set
+
     internal val focus = PauseMenuFocus(TAG_RESUME)
 
     // Only the release of a press the menu saw acts, so the press that opened the menu can't also close it
@@ -45,18 +56,23 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
     fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
         // Reopening the open tab keeps its focus, as its items stay registered and none would claim it
         if (tab !in tabs || (tab == this.tab && focusTag == null)) return
+        pendingDelete = null
         this.tab = tab
         focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
     }
 
     /** Goes back to the Game tab, or returns false when already there so the caller closes the menu. */
     fun back(): Boolean {
+        if (pendingDelete != null) {
+            cancelDelete()
+            return true
+        }
         if (tab == PauseMenuTab.GAME) return false
         openTab(PauseMenuTab.GAME)
         return true
     }
 
-    /** Handles the menu's controller keys: D-pad moves, A selects, B goes back, L and R switch tabs, START resumes. */
+    /** Handles the menu's controller keys: D-pad moves, A selects, B goes back, Y deletes a slot, L and R switch tabs, START resumes. */
     fun handleKey(event: KeyEvent, onResume: () -> Unit): Boolean {
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> onKeyDown(event)
@@ -88,6 +104,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
             in SELECT_KEYS -> if (wasPressed) focus.select()
             KeyEvent.KEYCODE_BUTTON_B -> if (wasPressed && !back()) onResume()
             KeyEvent.KEYCODE_BUTTON_START -> if (wasPressed) onResume()
+            KeyEvent.KEYCODE_BUTTON_Y -> if (wasPressed) focusedSlot()?.let { requestDelete(it) }
             !in NAVIGATION_KEYS -> return false
         }
         return true
@@ -101,6 +118,30 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         openTab(PauseMenuTab.STATES, focusTag)
     }
 
+    /** Asks to confirm deleting [slot], a saved slot on the States tab, with the focus on Cancel. */
+    fun requestDelete(slot: SaveStateSlot) {
+        if (tab != PauseMenuTab.STATES || !slot.exists || pendingDelete != null) return
+        pendingDelete = slot
+        focus.focused = TAG_DELETE_CANCEL
+    }
+
+    fun cancelDelete() {
+        val slot = pendingDelete ?: return
+        pendingDelete = null
+        focus.focused = slotTag(slot.slot)
+    }
+
+    /** Shows the slots as they are after the pending slot was deleted, or as they were when [newSlots] is null because it failed. */
+    internal fun onSlotDeleted(newSlots: List<SaveStateSlot>?) {
+        newSlots?.let { slots = it }
+        cancelDelete()
+    }
+
+    private fun focusedSlot(): SaveStateSlot? {
+        if (tab != PauseMenuTab.STATES) return null
+        return slots.firstOrNull { slotTag(it.slot) == focus.focused }
+    }
+
     /** Opens the tab [step] tabs away, wrapping around. */
     fun switchTab(step: Int) {
         val index = tabs.indexOf(tab)
@@ -109,9 +150,11 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
 
     companion object {
         const val TAG_RESUME = "pause_resume"
+        const val TAG_DELETE_CONFIRM = "pause_delete_confirm"
+        const val TAG_DELETE_CANCEL = "pause_delete_cancel"
 
         private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
-        private val RELEASE_KEYS = SELECT_KEYS + setOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START)
+        private val RELEASE_KEYS = SELECT_KEYS + setOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y)
         private val NAVIGATION_KEYS = RELEASE_KEYS + setOf(
             KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN,

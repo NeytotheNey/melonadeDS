@@ -66,7 +66,7 @@ internal fun GameTab(state: PixelPauseMenuState, actions: PauseMenuActions, scre
         ResumeButton(actions, Modifier.fillMaxWidth().height(cellsDp(NARROW_RESUME_HEIGHT)))
         GameButtonGrid(rows, Modifier.fillMaxWidth())
     }
-    if (content.quickSlots.isNotEmpty()) {
+    if (state.quickSlots.isNotEmpty()) {
         QuickSlots(state, actions, screenshots, wide)
     }
 }
@@ -77,7 +77,7 @@ private fun gameButtons(state: PixelPauseMenuState, actions: PauseMenuActions): 
     val content = state.content
     return buildList {
         if (content.canSave) add(GameButton("pause_save_state", PixelIcons.QUICK_SAVE, R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
-        if (content.canLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(content.slots)) })
+        if (content.canLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
         content.options[PauseEntry.REWIND]?.let { add(GameButton("pause_rewind", PixelIcons.REWIND, R.string.rewind) { actions.onOptionSelected(it) }) }
         content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", PixelIcons.SWAP_SCREENS, R.string.swap_screens) { actions.onOptionSelected(it) }) }
     }
@@ -125,8 +125,8 @@ private fun IconLabel(icon: PixelIcon, text: String) {
 private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
     val content = state.content
     PixelText(stringResource(R.string.pause_menu_quick_slots), style = PixelTheme.typography.caps, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
-    val perRow = if (wide) content.quickSlots.size else 2
-    content.quickSlots.withIndex().chunked(perRow).forEach { row ->
+    val perRow = if (wide) state.quickSlots.size else 2
+    state.quickSlots.withIndex().chunked(perRow).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             row.forEach { (index, slot) ->
                 val onClick = {
@@ -150,6 +150,10 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
 @Composable
 internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
     val content = state.content
+    state.pendingDelete?.let {
+        DeleteConfirm(state, actions, it)
+        return
+    }
     Row(Modifier.height(cellsDp(MODE_ROW_HEIGHT)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
         if (content.canSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
         if (content.canLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
@@ -157,7 +161,7 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
         PixelText(stringResource(prompt), style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
     }
     val loading = state.mode == SaveStateMode.LOAD
-    content.slots.chunked(if (wide) 3 else 2).forEach { row ->
+    state.slots.chunked(if (wide) 3 else 2).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
             row.forEach { slot ->
                 val onClick = {
@@ -172,8 +176,24 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                     modifier = item.modifier.weight(1f).height(cellsDp(SLOT_HEIGHT)),
                     focused = item.focused,
                     faded = loading && !slot.exists,
+                    onLongClick = { state.requestDelete(slot) },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DeleteConfirm(state: PixelPauseMenuState, actions: PauseMenuActions, slot: SaveStateSlot) {
+    PixelText(stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot)), style = PixelTheme.typography.label, maxLines = 1)
+    Row(Modifier.fillMaxWidth().height(cellsDp(GRID_BUTTON_HEIGHT)), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
+        val confirm = rememberMenuItem(PixelPauseMenuState.TAG_DELETE_CONFIRM, { state.onSlotDeleted(actions.onDeleteSlot(slot)) })
+        PixelButton(onClick = confirm.onClick, modifier = confirm.modifier.weight(1f).fillMaxHeight(), focused = confirm.focused) {
+            PixelText(stringResource(R.string.delete), ink = PixelInk(PixelTheme.palette.danger, LocalPixelInk.current.shadow), maxLines = 1)
+        }
+        val cancel = rememberMenuItem(PixelPauseMenuState.TAG_DELETE_CANCEL, state::cancelDelete)
+        PixelButton(onClick = cancel.onClick, modifier = cancel.modifier.weight(1f).fillMaxHeight(), focused = cancel.focused) {
+            PixelText(stringResource(R.string.cancel), maxLines = 1)
         }
     }
 }

@@ -54,13 +54,14 @@ private const val SECTION_GAP = 6
 private const val TAB_ROW_HEIGHT = 20
 private const val TAB_ARROW_WIDTH = 20
 
-/** What the menu's items do; all of them but the performance overlay switch close the menu. */
+/** What the menu's items do; all but the overlay switch and slot delete close the menu, and delete returns the slots after it, null if it failed. */
 class PauseMenuActions(
     val onResume: () -> Unit,
     val onOptionSelected: (PauseMenuOption) -> Unit,
     val onSaveToSlot: (SaveStateSlot) -> Unit,
     val onLoadFromSlot: (SaveStateSlot) -> Unit,
     val onPerformanceOverlayChanged: (Boolean) -> Unit,
+    val onDeleteSlot: (SaveStateSlot) -> List<SaveStateSlot>?,
 )
 
 /** The 16-bit pause menu: header, tabs, the open tab's items and the controller hints, sized to fit its host. */
@@ -98,7 +99,7 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
                 }
             }
         }
-        PauseHints(showTabs = state.tabs.size > 1)
+        PauseHints(showTabs = state.tabs.size > 1, showDelete = state.tab == PauseMenuTab.STATES)
     }
 }
 

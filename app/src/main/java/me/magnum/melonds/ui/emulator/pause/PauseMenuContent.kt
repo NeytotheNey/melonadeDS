@@ -30,9 +30,6 @@ internal class PauseMenuContent(menu: PauseMenu) {
     val canLoad = PauseEntry.LOAD_STATE in options && slots.isNotEmpty()
     val isPerformanceOverlayEnabled = menu.isPerformanceOverlayEnabled
 
-    /** The quick slot and the three most recently saved numbered slots, topped up with the first empty ones. */
-    val quickSlots: List<SaveStateSlot> = if (canSave || canLoad) pickQuickSlots(slots) else emptyList()
-
     val tabs: List<PauseMenuTab> = buildList {
         add(PauseMenuTab.GAME)
         if (canSave || canLoad) add(PauseMenuTab.STATES)
@@ -43,17 +40,8 @@ internal class PauseMenuContent(menu: PauseMenu) {
     fun has(entry: PauseEntry) = entry in options
 
     private companion object {
-        const val QUICK_STRIP_SIZE = 4
         val TOOL_ENTRIES = listOf(PauseEntry.CHEATS, PauseEntry.MODS, PauseEntry.ACHIEVEMENTS)
         val SYSTEM_ENTRIES = listOf(PauseEntry.SETTINGS, PauseEntry.RESET, PauseEntry.EXIT)
-
-        fun pickQuickSlots(slots: List<SaveStateSlot>): List<SaveStateSlot> {
-            val quick = slots.firstOrNull { it.slot == SaveStateSlot.QUICK_SAVE_SLOT } ?: return emptyList()
-            val numbered = slots.filter { it.slot != SaveStateSlot.QUICK_SAVE_SLOT }
-            val recent = numbered.filter { it.exists }.sortedByDescending { it.lastUsedDate }
-            val empty = numbered.filter { !it.exists }
-            return listOf(quick) + (recent + empty).take(QUICK_STRIP_SIZE - 1)
-        }
 
         fun PauseMenuOption.entry(): PauseEntry? = when (this) {
             is RomPauseMenuOption -> when (this) {
@@ -77,4 +65,15 @@ internal class PauseMenuContent(menu: PauseMenu) {
             else -> null
         }
     }
+}
+
+private const val QUICK_STRIP_SIZE = 4
+
+/** The quick slot and the three most recently saved numbered slots, topped up with the first empty ones. */
+internal fun pickQuickSlots(slots: List<SaveStateSlot>): List<SaveStateSlot> {
+    val quick = slots.firstOrNull { it.slot == SaveStateSlot.QUICK_SAVE_SLOT } ?: return emptyList()
+    val numbered = slots.filter { it.slot != SaveStateSlot.QUICK_SAVE_SLOT }
+    val recent = numbered.filter { it.exists }.sortedByDescending { it.lastUsedDate }
+    val empty = numbered.filter { !it.exists }
+    return listOf(quick) + (recent + empty).take(QUICK_STRIP_SIZE - 1)
 }

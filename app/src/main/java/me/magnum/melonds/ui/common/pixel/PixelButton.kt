@@ -1,6 +1,6 @@
 package me.magnum.melonds.ui.common.pixel
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -28,7 +28,7 @@ fun PixelButton(
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    PixelTileButton(onClick, modifier, colors, focused, if (enabled) 1f else DISABLED_ALPHA, contentAlignment, enabled, content)
+    PixelTileButton(onClick, modifier, colors, focused, if (enabled) 1f else DISABLED_ALPHA, contentAlignment, enabled, content = content)
 }
 
 /** [PixelButton] with the tile and its content drawn at [alpha], the focus ring staying solid. */
@@ -41,6 +41,7 @@ internal fun PixelTileButton(
     alpha: Float,
     contentAlignment: Alignment,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -53,7 +54,7 @@ internal fun PixelTileButton(
         modifier
             .then(ring)
             .then(fade)
-            .clickable(interactionSource, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .combinedClickable(interactionSource, indication = null, enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
             .then(tile),
         contentAlignment = rememberCellAlignment(contentAlignment),
     ) {

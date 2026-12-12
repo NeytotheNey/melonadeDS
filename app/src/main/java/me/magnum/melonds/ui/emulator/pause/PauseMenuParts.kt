@@ -152,13 +152,16 @@ private fun topScreen(bitmap: Bitmap): Bitmap {
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height / 2)
 }
 
-/** The controller hints along the bottom: A Select, B Back, L R Tabs and START Resume. */
+/** The controller hints along the bottom: A Select, B Back, Y Delete on the States tab, L R Tabs and START Resume. */
 @Composable
-internal fun PauseHints(showTabs: Boolean) {
+internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
     val tiles = PixelTheme.palette.tiles
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(8))) {
         Hint(stringResource(R.string.pause_menu_hint_select)) { HintBadge("A", PixelIcons.LETTERS, PixelButtonColors.A) }
         Hint(stringResource(R.string.pause_menu_hint_back)) { HintBadge("B", PixelIcons.LETTERS, PixelButtonColors.B) }
+        if (showDelete) {
+            Hint(stringResource(R.string.delete)) { HintBadge("Y", PixelIcons.LETTERS, PixelButtonColors.Y) }
+        }
         if (showTabs) {
             Hint(stringResource(R.string.pause_menu_hint_tabs)) {
                 HintBadge("L", PixelIcons.LETTERS, tiles)
