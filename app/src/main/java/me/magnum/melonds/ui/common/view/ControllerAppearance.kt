@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.common.view
 
 import androidx.annotation.ColorInt
+import androidx.compose.runtime.Immutable
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.input.ControllerStyle
 
@@ -13,7 +14,8 @@ class ControllerButtonColors(
 )
 
 /** Colors of one pixel-art button by role; [ink] is the label and [inkShadow] its drop shadow. */
-class PixelColors(
+@Immutable
+data class PixelColors(
     @ColorInt val outline: Int,
     @ColorInt val lip: Int,
     @ColorInt val shadow: Int,
@@ -31,9 +33,9 @@ class PixelArt(
     private val dpadColors: PixelColors,
     private val inputColors: Map<Input, PixelColors>,
 ) {
-    val pixelSizeDp = if (sixteenBit) 2f else 4f
-    val lip = if (sixteenBit) 4 else 2
-    val travel = if (sixteenBit) 3 else 2
+    val pixelSizeDp = if (sixteenBit) SIXTEEN_BIT_CELL_DP else 4f
+    val lip = if (sixteenBit) SIXTEEN_BIT_LIP else 2
+    val travel = if (sixteenBit) SIXTEEN_BIT_TRAVEL else 2
     val minCells = if (sixteenBit) 20 else 10
     val detailPerCell = if (sixteenBit) 1 else 2
 
@@ -42,6 +44,13 @@ class PixelArt(
             return dpadColors
         }
         return input?.let { inputColors[it] } ?: colors
+    }
+
+    companion object {
+        // The 16-bit cell size in dp, lip depth and press travel in cells, shared with the pixel UI
+        const val SIXTEEN_BIT_CELL_DP = 2f
+        const val SIXTEEN_BIT_LIP = 4
+        const val SIXTEEN_BIT_TRAVEL = 3
     }
 }
 
@@ -91,7 +100,8 @@ sealed class ControllerAppearance {
         // The Classic pixel palette: outline, lip, shadow, base, highlight, glint, ink and ink shadow
         private val PIXEL_COLORS = pixel16(0xFF2C2C2A, 0xFF5F5E5A, 0xFF888780, 0xFFB4B2A9, 0xFFD3D1C7, 0xFFF1EFE8, 0xFF2C2C2A, 0xFFF1EFE8)
         private val PIXEL_DPAD_COLORS = pixel16(0xFF121218, 0xFF2C2C2A, 0xFF444441, 0xFF5F5E5A, 0xFF888780, 0xFFB4B2A9, 0xFFD3D1C7, 0xFF121218)
-        private val PIXEL_INPUT_COLORS = mapOf(
+        /** The fixed 16-bit A, B, X and Y colors, which the pixel UI also uses for its own buttons. */
+        val PIXEL_INPUT_COLORS = mapOf(
             Input.A to pixel16(0xFF501313, 0xFF791F1F, 0xFFA32D2D, 0xFFE24B4A, 0xFFF09595, 0xFFFCEBEB, 0xFFFCEBEB, 0xFF501313),
             Input.B to pixel16(0xFF412402, 0xFF633806, 0xFFBA7517, 0xFFEF9F27, 0xFFFAC775, 0xFFFAEEDA, 0xFFFAEEDA, 0xFF412402),
             Input.X to pixel16(0xFF042C53, 0xFF0C447C, 0xFF185FA5, 0xFF378ADD, 0xFF85B7EB, 0xFFE6F1FB, 0xFFE6F1FB, 0xFF042C53),

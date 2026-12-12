@@ -1,0 +1,81 @@
+package me.magnum.melonds.ui.common.pixel
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import me.magnum.melonds.ui.common.view.PixelColors
+
+/** A raised 16-bit button in [colors]; its bounds take in a one-cell margin for the [focused] ring, the outline and the lip. */
+@Composable
+fun PixelButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    colors: PixelColors = PixelTheme.palette.tiles,
+    focused: Boolean = false,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    PixelTileButton(onClick, modifier, colors, focused, 1f, contentAlignment, content)
+}
+
+/** [PixelButton] with the tile and its content drawn at [alpha], the focus ring staying solid. */
+@Composable
+internal fun PixelTileButton(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    colors: PixelColors,
+    focused: Boolean,
+    alpha: Float,
+    contentAlignment: Alignment,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState()
+    val focusColor = PixelTheme.palette.focus
+    val ring = remember(focused, focusColor) { Modifier.pixelFocusOutline(focused, focusColor) }
+    val fade = if (alpha < 1f) Modifier.alpha(alpha) else Modifier
+    val tile = remember(colors, pressed) { Modifier.pixelTile(colors) { pressed.value }.pixelTileInset { pressed.value } }
+    Box(
+        modifier
+            .then(ring)
+            .then(fade)
+            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
+            .then(tile),
+        contentAlignment = rememberCellAlignment(contentAlignment),
+    ) {
+        CompositionLocalProvider(LocalPixelInk provides colors.toInk()) {
+            content()
+        }
+    }
+}
+
+/** A tab label: an accent tile when [selected], plain muted text otherwise, in the same place either way. */
+@Composable
+fun PixelTab(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = PixelTheme.palette
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed = interactionSource.collectIsPressedAsState()
+    val tile = remember(selected, palette.accent, pressed) {
+        val inset = Modifier.pixelTileInset { selected && pressed.value }
+        if (selected) Modifier.pixelTile(palette.accent) { pressed.value }.then(inset) else inset
+    }
+    Box(
+        modifier
+            .selectable(selected, interactionSource, indication = null, role = Role.Tab, onClick = onClick)
+            .then(tile),
+        contentAlignment = rememberCellAlignment(Alignment.Center),
+    ) {
+        val ink = if (selected) palette.accent.toInk() else PixelInk(palette.muted, null)
+        PixelText(text, ink = ink, maxLines = 1)
+    }
+}

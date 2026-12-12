@@ -236,6 +236,7 @@
     <string name="load_state">Load state</string>
     <string name="rewind">Rewind</string>
     <string name="empty_slot">%1$s. &lt;Empty&gt;</string>
+    <string name="pixel_slot_empty">Empty</string>
     <string name="quick_slot">Quick Slot</string>
     <string name="saved">Saved</string>
     <string name="loaded">Loaded</string>

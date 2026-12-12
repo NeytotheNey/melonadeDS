@@ -1,0 +1,236 @@
+package me.magnum.melonds.ui.common.pixel
+
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import me.magnum.melonds.ui.common.view.PixelArt
+import me.magnum.melonds.ui.common.view.PixelColors
+import me.magnum.melonds.ui.common.view.PixelIcon
+import me.magnum.melonds.ui.common.view.PixelMask
+import me.magnum.melonds.ui.common.view.PixelShading
+import kotlin.math.floor
+
+internal const val LIP = PixelArt.SIXTEEN_BIT_LIP
+internal const val TRAVEL = PixelArt.SIXTEEN_BIT_TRAVEL
+
+/** One cell in whole device pixels, rounded down as PixelButtonPainter does, so cells never blur. */
+internal fun Density.pixelCellPx(): Int = floor(PixelArt.SIXTEEN_BIT_CELL_DP.dp.toPx()).toInt().coerceAtLeast(1)
+
+@Composable
+@ReadOnlyComposable
+internal fun currentPixelCellPx(): Int = LocalDensity.current.pixelCellPx()
+
+// Every tile keeps a one-cell margin inside its bounds for the focus ring, so focus never moves anything or gets clipped
+internal const val FOCUS_MARGIN = 1
+
+/** [cells] whole cells in dp, for sizes and spacing that should land on the cell grid. */
+@Composable
+@ReadOnlyComposable
+internal fun cellsDp(cells: Int): Dp = with(LocalDensity.current) { (cells * pixelCellPx()).toDp() }
+
+/** The whole cells that fit a box, centered in it, with their [cell] size and top-left corner in device pixels. */
+internal class PixelGrid(val cell: Int, val columns: Int, val rows: Int, val left: Int, val top: Int) {
+    val tileColumns get() = columns - 2 * FOCUS_MARGIN
+    val tileRows get() = rows - 2 * FOCUS_MARGIN
+    val fitsTile get() = tileColumns >= MIN_TILE_COLUMNS && tileRows >= MIN_TILE_ROWS
+}
+
+internal fun Density.pixelGrid(size: Size): PixelGrid {
+    val cell = pixelCellPx()
+    val width = size.width.toInt()
+    val height = size.height.toInt()
+    val columns = width / cell
+    val rows = height / cell
+    return PixelGrid(cell, columns, rows, (width - columns * cell) / 2, (height - rows * cell) / 2)
+}
+
+/** A bitmap with one pixel per cell, to be drawn scaled up by [drawCells]. */
+internal inline fun cellBitmap(columns: Int, rows: Int, color: (x: Int, y: Int) -> Int): ImageBitmap {
+    val pixels = IntArray(columns * rows) { color(it % columns, it / columns) }
+    return Bitmap.createBitmap(pixels, columns, rows, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/** Draws a [cellBitmap] on [grid] with its top-left at ([column], [row]), unfiltered so cells stay sharp. */
+internal fun DrawScope.drawCells(bitmap: ImageBitmap, grid: PixelGrid, column: Int = 0, row: Int = 0) {
+    drawImage(
+        image = bitmap,
+        dstOffset = IntOffset(grid.left + column * grid.cell, grid.top + row * grid.cell),
+        dstSize = IntSize(bitmap.width * grid.cell, bitmap.height * grid.cell),
+        filterQuality = FilterQuality.None,
+    )
+}
+
+/** Adds a [columns] by [rows] rectangle with its corner cells cut, the shape of every pixel tile. */
+internal fun PixelMask.addNotchedRect(left: Int, top: Int, columns: Int, rows: Int) {
+    for (y in 0 until rows) {
+        for (x in 0 until columns) {
+            val isCorner = (x == 0 || x == columns - 1) && (y == 0 || y == rows - 1)
+            if (!isCorner) this[left + x, top + y] = true
+        }
+    }
+}
+
+/** A 16-bit tile's face and lip, at rest and pressed, one pixel per cell. */
+private class TileBitmaps(val normal: ImageBitmap, val pressed: ImageBitmap)
+
+private fun tileBitmaps(columns: Int, rows: Int, colors: PixelColors): TileBitmaps {
+    val mask = PixelMask(columns, rows)
+    mask.addNotchedRect(0, 0, columns, rows - LIP)
+    val shading = PixelShading(true, LIP, mask, mask.interior())
+    fun bitmap(pressed: Boolean): ImageBitmap {
+        val drop = if (pressed) TRAVEL else 0
+        return cellBitmap(columns, rows) { x, y ->
+            val face = shading.shapeColor(colors, x, y - drop, pressed)
+            if (face != AndroidColor.TRANSPARENT) face else shading.lipColor(colors, x, y)
+        }
+    }
+    return TileBitmaps(bitmap(false), bitmap(true))
+}
+
+/** Draws a raised 16-bit tile in [colors] inside this box's focus margin, lip included, with its face lowered while [pressed]. */
+internal fun Modifier.pixelTile(colors: PixelColors, pressed: () -> Boolean): Modifier = drawWithCache {
+    val grid = pixelGrid(size)
+    val bitmaps = if (grid.fitsTile) tileBitmaps(grid.tileColumns, grid.tileRows, colors) else null
+    onDrawBehind {
+        if (bitmaps != null) drawCells(if (pressed()) bitmaps.pressed else bitmaps.normal, grid, FOCUS_MARGIN, FOCUS_MARGIN)
+    }
+}
+
+/** Insets content to a tile's face, inside the margin and outline and above the lip, and lowers it with the face while [pressed]. */
+internal fun Modifier.pixelTileInset(pressed: () -> Boolean): Modifier = layout { measurable, constraints ->
+    val cell = pixelCellPx()
+    val inset = (FOCUS_MARGIN + 1) * cell
+    val horizontal = 2 * inset
+    val vertical = 2 * inset + LIP * cell
+    val placeable = measurable.measure(constraints.shrunkToCells(cell, horizontal, vertical))
+    fun wholeCells(size: Int) = (size + cell - 1) / cell * cell
+    val width = constraints.constrainWidth(wholeCells(placeable.width + horizontal))
+    val height = constraints.constrainHeight(wholeCells(placeable.height + vertical))
+    layout(width, height) {
+        // Centered on the face as pixelTile places it, with the centering rounded down to whole cells to stay on the grid
+        val columns = width / cell
+        val rows = height / cell
+        val faceWidth = columns * cell - horizontal
+        val faceHeight = rows * cell - vertical
+        val x = (width - columns * cell) / 2 + inset + floorToCell((faceWidth - placeable.width) / 2, cell)
+        val y = (height - rows * cell) / 2 + inset + floorToCell((faceHeight - placeable.height) / 2, cell)
+        placeable.place(x, y + if (pressed()) TRAVEL * cell else 0)
+    }
+}
+
+private fun floorToCell(offset: Int, cell: Int) = Math.floorDiv(offset, cell) * cell
+
+/** [alignment] with its offset rounded down to whole cells, so aligned tile content stays on the cell grid. */
+internal class CellAlignment(private val alignment: Alignment, private val cell: Int) : Alignment {
+    override fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection): IntOffset {
+        val offset = alignment.align(size, space, layoutDirection)
+        return IntOffset(floorToCell(offset.x, cell), floorToCell(offset.y, cell))
+    }
+}
+
+/** [alignment] snapped to the current cell size. */
+@Composable
+internal fun rememberCellAlignment(alignment: Alignment): Alignment {
+    val cell = currentPixelCellPx()
+    return remember(alignment, cell) { CellAlignment(alignment, cell) }
+}
+
+// The space left for content once a tile's insets are taken off sizes rounded down to whole cells
+private fun Constraints.shrunkToCells(cell: Int, horizontal: Int, vertical: Int): Constraints {
+    fun inner(size: Int, inset: Int) = (size / cell * cell - inset).coerceAtLeast(0)
+    val maxWidth = if (hasBoundedWidth) inner(maxWidth, horizontal) else Constraints.Infinity
+    val maxHeight = if (hasBoundedHeight) inner(maxHeight, vertical) else Constraints.Infinity
+    return Constraints(inner(minWidth, horizontal).coerceAtMost(maxWidth), maxWidth, inner(minHeight, vertical).coerceAtMost(maxHeight), maxHeight)
+}
+
+/** Asks for [columns] by [rows] cells, within what the parent allows. */
+internal fun Modifier.cellSize(columns: Int, rows: Int): Modifier = layout { measurable, constraints ->
+    val cell = pixelCellPx()
+    val width = constraints.constrainWidth(columns * cell)
+    val height = constraints.constrainHeight(rows * cell)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
+}
+
+/** Draws a [cellBitmap] centered in this box on whole cells, or nothing when the box is too small for it. */
+internal fun Modifier.drawCellsCentered(bitmap: ImageBitmap): Modifier = drawWithCache {
+    val cell = pixelCellPx()
+    val width = size.width.toInt()
+    val height = size.height.toInt()
+    val fits = bitmap.width * cell <= width && bitmap.height * cell <= height
+    val left = floorToCell((width - bitmap.width * cell) / 2, cell)
+    val top = floorToCell((height - bitmap.height * cell) / 2, cell)
+    val grid = PixelGrid(cell, bitmap.width, bitmap.height, left, top)
+    onDrawBehind {
+        if (fits) drawCells(bitmap, grid)
+    }
+}
+
+/** Draws the stepped controller-focus ring in [color] in a tile's focus margin while [focused]; put it before any alpha. */
+internal fun Modifier.pixelFocusOutline(focused: Boolean, color: Color): Modifier {
+    if (!focused) return this
+    return drawWithCache {
+        val grid = pixelGrid(size)
+        if (!grid.fitsTile) return@drawWithCache onDrawBehind {}
+        val shape = PixelMask(grid.columns, grid.rows)
+        shape.addNotchedRect(FOCUS_MARGIN, FOCUS_MARGIN, grid.tileColumns, grid.tileRows)
+        val argb = color.toArgb()
+        val ring = cellBitmap(grid.columns, grid.rows) { x, y ->
+            val touchesShape = shape[x - 1, y] || shape[x + 1, y] || shape[x, y - 1] || shape[x, y + 1]
+            if (!shape[x, y] && touchesShape) argb else AndroidColor.TRANSPARENT
+        }
+        onDrawBehind { drawCells(ring, grid) }
+    }
+}
+
+/** Draws [icon] in [ink] with its one-cell drop shadow, [scale] cells per icon pixel. */
+@Composable
+fun PixelIconImage(icon: PixelIcon, modifier: Modifier = Modifier, ink: PixelInk = LocalPixelInk.current, scale: Int = 1) {
+    val cellsPerPixel = scale.coerceAtLeast(1)
+    val shadowCells = if (ink.shadow != null) 1 else 0
+    val columns = icon.width * cellsPerPixel + shadowCells
+    val rows = icon.height * cellsPerPixel + shadowCells
+    val drawing = remember(icon, ink, cellsPerPixel) { Modifier.drawCellsCentered(iconBitmap(icon, ink, cellsPerPixel, columns, rows)) }
+    Spacer(modifier.cellSize(columns, rows).then(drawing))
+}
+
+private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int, columns: Int, rows: Int): ImageBitmap {
+    val inkColor = ink.color.toArgb()
+    val shadowColor = ink.shadow?.toArgb()
+    fun isInk(x: Int, y: Int) = x >= 0 && y >= 0 && x / scale < icon.width && y / scale < icon.height && icon[x / scale, y / scale]
+    return cellBitmap(columns, rows) { x, y ->
+        when {
+            isInk(x, y) -> inkColor
+            shadowColor != null && isInk(x - 1, y - 1) -> shadowColor
+            else -> AndroidColor.TRANSPARENT
+        }
+    }
+}
+
+// The smallest tile that still has a face inside its outline
+private const val MIN_TILE_COLUMNS = 3
+private const val MIN_TILE_ROWS = LIP + 3
