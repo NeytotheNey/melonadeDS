@@ -848,6 +848,12 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
+    override fun setPerformanceOverlayEnabled(enabled: Boolean) {
+        preferences.edit {
+            putBoolean(PreferenceKeys.PERF_OVERLAY_ENABLED, enabled)
+        }
+    }
+
     override fun observeTheme(): Flow<Theme> {
         return getOrCreatePreferenceSharedFlow("theme") {
             getTheme()

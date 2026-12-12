@@ -30,7 +30,7 @@ import me.magnum.melonds.ui.common.view.PixelMask
 private const val FADED_ALPHA = 0.4f
 private const val DASH = 2
 
-/** A save slot: its [screenshot], [name] and [date] on a tile, or a dashed outline when [date] is null because the slot is empty. */
+/** A save slot: its [screenshot], [name] and [date] on a tile, or a dashed outline when [date] is null because the slot is empty; [compact] shrinks the screenshot for narrow cards. */
 @Composable
 fun PixelSlotCard(
     name: String,
@@ -40,6 +40,7 @@ fun PixelSlotCard(
     modifier: Modifier = Modifier,
     focused: Boolean = false,
     faded: Boolean = false,
+    compact: Boolean = false,
 ) {
     val alpha = if (faded) FADED_ALPHA else 1f
     if (date == null) {
@@ -48,11 +49,11 @@ fun PixelSlotCard(
     }
     PixelTileButton(onClick, modifier, PixelTheme.palette.tiles, focused, alpha, Alignment.CenterStart) {
         Row(
-            Modifier.padding(horizontal = cellsDp(3)),
-            horizontalArrangement = Arrangement.spacedBy(cellsDp(5)),
+            Modifier.padding(horizontal = cellsDp(if (compact) 2 else 3)),
+            horizontalArrangement = Arrangement.spacedBy(cellsDp(if (compact) 3 else 5)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SlotScreenshot(screenshot)
+            SlotScreenshot(screenshot, compact)
             Column {
                 PixelText(name, maxLines = 1)
                 PixelText(date, style = PixelTheme.typography.small, maxLines = 1)
@@ -63,12 +64,12 @@ fun PixelSlotCard(
 
 // The screenshot sunk into the face, with the ink shadow along its top and left edges
 @Composable
-private fun SlotScreenshot(screenshot: ImageBitmap?) {
+private fun SlotScreenshot(screenshot: ImageBitmap?, compact: Boolean) {
     val empty = Color(PixelTheme.palette.tiles.lip)
     val edge = LocalPixelInk.current.shadow ?: empty
     Box(
         Modifier
-            .size(cellsDp(32), cellsDp(24))
+            .size(cellsDp(if (compact) 16 else 32), cellsDp(if (compact) 12 else 24))
             .drawBehind {
                 if (screenshot != null) {
                     drawImage(screenshot, dstSize = IntSize(size.width.toInt(), size.height.toInt()))

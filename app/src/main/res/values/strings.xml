@@ -181,7 +181,6 @@
 
     <string name="info_loading">LOADING…</string>
     <string name="info_building_shaders">Building shaders (first launch only) %1$d/%2$d</string>
-    <string name="save_state_slot">%1$s.</string>
     <string name="failed_save_state">Failed to save state</string>
     <string name="failed_load_state">Failed to load state</string>
     <string name="cant_load_empty_slot">Can\'t load an empty save state slot</string>
@@ -225,7 +224,6 @@
 
     <string name="choose_component">Choose component</string>
 
-    <string name="pause">Pause</string>
     <string name="achievements">Achievements</string>
     <string name="swap_screens">Swap screens</string>
     <string name="reset">Reset</string>
@@ -235,9 +233,36 @@
     <string name="save_state">Save state</string>
     <string name="load_state">Load state</string>
     <string name="rewind">Rewind</string>
-    <string name="empty_slot">%1$s. &lt;Empty&gt;</string>
     <string name="pixel_slot_empty">Empty</string>
-    <string name="quick_slot">Quick Slot</string>
+    <string name="pause_menu_paused">PAUSED</string>
+    <string name="pause_menu_firmware">Firmware</string>
+    <string name="pause_menu_resume">Resume</string>
+    <string name="pause_menu_tab_game">Game</string>
+    <string name="pause_menu_tab_states">States</string>
+    <string name="pause_menu_tab_tools">Tools</string>
+    <string name="pause_menu_tab_system">System</string>
+    <string name="pause_menu_previous_tab">Previous tab</string>
+    <string name="pause_menu_next_tab">Next tab</string>
+    <string name="pause_menu_quick_slots">QUICK SLOTS</string>
+    <string name="pause_menu_quick_slot">Quick</string>
+    <string name="pause_menu_slot">Slot %1$d</string>
+    <string name="pause_menu_load">Load</string>
+    <string name="pause_menu_pick_save_slot">Pick a slot to save to</string>
+    <string name="pause_menu_pick_load_slot">Pick a slot to load</string>
+    <string name="pause_menu_cheats_summary">Codes for this game</string>
+    <string name="pause_menu_mods_summary">Scripts running with this game</string>
+    <string name="pause_menu_achievements_summary">RetroAchievements progress</string>
+    <string name="pause_menu_performance_overlay_summary">FPS, CPU, GPU, RAM and temperature</string>
+    <string name="pause_menu_on">ON</string>
+    <string name="pause_menu_off">OFF</string>
+    <string name="pause_menu_settings_summary">Video, audio and controls</string>
+    <string name="pause_menu_game_settings">Game settings</string>
+    <string name="pause_menu_game_settings_summary">Coming later</string>
+    <string name="pause_menu_reset_summary">Restart the game from the top</string>
+    <string name="pause_menu_exit_summary">Back to the game list</string>
+    <string name="pause_menu_hint_select">Select</string>
+    <string name="pause_menu_hint_back">Back</string>
+    <string name="pause_menu_hint_tabs">Tabs</string>
     <string name="saved">Saved</string>
     <string name="loaded">Loaded</string>
     <string name="title_activity_settings">Settings</string>

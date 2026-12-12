@@ -1,0 +1,213 @@
+package me.magnum.melonds.ui.emulator.pause
+
+import android.view.KeyEvent
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import me.magnum.melonds.R
+import me.magnum.melonds.ui.emulator.model.PauseMenu
+import kotlin.math.abs
+import kotlin.math.max
+
+enum class PauseMenuTab(@StringRes val label: Int, val tag: String) {
+    GAME(R.string.pause_menu_tab_game, "pause_tab_game"),
+    STATES(R.string.pause_menu_tab_states, "pause_tab_states"),
+    TOOLS(R.string.pause_menu_tab_tools, "pause_tab_tools"),
+    SYSTEM(R.string.pause_menu_tab_system, "pause_tab_system"),
+}
+
+enum class SaveStateMode {
+    SAVE,
+    LOAD,
+}
+
+/** The pause menu's open tab, save or load mode and controller focus; a host without key focus forwards keys to [handleKey]. */
+@Stable
+class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent) {
+    val tabs: List<PauseMenuTab> get() = content.tabs
+
+    var tab by mutableStateOf(PauseMenuTab.GAME)
+        private set
+    var mode by mutableStateOf(if (content.canSave) SaveStateMode.SAVE else SaveStateMode.LOAD)
+        internal set
+
+    internal val focus = PauseMenuFocus(TAG_RESUME)
+
+    // Only the release of a press the menu saw acts, so the press that opened the menu can't also close it
+    private val pressedKeys = mutableSetOf<Int>()
+
+    /** Opens [tab] with the focus on [focusTag], or on the tab's first item. */
+    fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
+        // Reopening the open tab keeps its focus, as its items stay registered and none would claim it
+        if (tab !in tabs || (tab == this.tab && focusTag == null)) return
+        this.tab = tab
+        focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
+    }
+
+    /** Goes back to the Game tab, or returns false when already there so the caller closes the menu. */
+    fun back(): Boolean {
+        if (tab == PauseMenuTab.GAME) return false
+        openTab(PauseMenuTab.GAME)
+        return true
+    }
+
+    /** Handles the menu's controller keys: D-pad moves, A selects, B goes back, L and R switch tabs, START resumes. */
+    fun handleKey(event: KeyEvent, onResume: () -> Unit): Boolean {
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> onKeyDown(event)
+            KeyEvent.ACTION_UP -> onKeyUp(event.keyCode, onResume)
+            else -> false
+        }
+    }
+
+    private fun onKeyDown(event: KeyEvent): Boolean {
+        val isFirstPress = event.repeatCount == 0
+        if (isFirstPress && event.keyCode in RELEASE_KEYS) {
+            pressedKeys.add(event.keyCode)
+        }
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> focus.move(0, -1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> focus.move(0, 1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> focus.move(-1, 0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> focus.move(1, 0)
+            KeyEvent.KEYCODE_BUTTON_L1 -> if (isFirstPress) switchTab(-1)
+            KeyEvent.KEYCODE_BUTTON_R1 -> if (isFirstPress) switchTab(1)
+            !in RELEASE_KEYS -> return false
+        }
+        return true
+    }
+
+    private fun onKeyUp(keyCode: Int, onResume: () -> Unit): Boolean {
+        val wasPressed = pressedKeys.remove(keyCode)
+        when (keyCode) {
+            in SELECT_KEYS -> if (wasPressed) focus.select()
+            KeyEvent.KEYCODE_BUTTON_B -> if (wasPressed && !back()) onResume()
+            KeyEvent.KEYCODE_BUTTON_START -> if (wasPressed) onResume()
+            !in NAVIGATION_KEYS -> return false
+        }
+        return true
+    }
+
+    /** Opens the States tab in [mode] with the focus on [focusTag]. */
+    fun openStates(mode: SaveStateMode, focusTag: String?) {
+        val allowed = if (mode == SaveStateMode.SAVE) content.canSave else content.canLoad
+        if (!allowed) return
+        this.mode = mode
+        openTab(PauseMenuTab.STATES, focusTag)
+    }
+
+    /** Opens the tab [step] tabs away, wrapping around. */
+    fun switchTab(step: Int) {
+        val index = tabs.indexOf(tab)
+        openTab(tabs[Math.floorMod(index + step, tabs.size)])
+    }
+
+    companion object {
+        const val TAG_RESUME = "pause_resume"
+
+        private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+        private val RELEASE_KEYS = SELECT_KEYS + setOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START)
+        private val NAVIGATION_KEYS = RELEASE_KEYS + setOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_BUTTON_L1,
+            KeyEvent.KEYCODE_BUTTON_R1,
+        )
+    }
+}
+
+@Composable
+fun rememberPixelPauseMenuState(menu: PauseMenu): PixelPauseMenuState {
+    return remember(menu) { PixelPauseMenuState(PauseMenuContent(menu)) }
+}
+
+/** The items the controller can focus, by tag, and the D-pad moves between them by where they are on screen, like Android's focus search. */
+internal class PauseMenuFocus(initialFocus: String?) {
+    var focused by mutableStateOf(initialFocus)
+
+    private class Item(val select: () -> Unit) {
+        var bounds = Rect.Zero
+    }
+
+    private val items = LinkedHashMap<String, Item>()
+
+    /** Adds an item, focused if nothing is, and returns the handle [unregister] takes so an older item can't remove a newer one's tag. */
+    fun register(tag: String, select: () -> Unit): Any {
+        val item = Item(select)
+        items[tag] = item
+        if (focused == null) {
+            focused = tag
+        }
+        return item
+    }
+
+    fun unregister(tag: String, handle: Any) {
+        if (items[tag] === handle) {
+            items.remove(tag)
+        }
+    }
+
+    fun setBounds(tag: String, bounds: Rect) {
+        items[tag]?.bounds = bounds
+    }
+
+    /** Puts the focus on the first item when the focused one is gone, as when a tab was opened on an item it doesn't have. */
+    fun ensureFocus() {
+        if (focused !in items && items.isNotEmpty()) {
+            focused = items.keys.first()
+        }
+    }
+
+    fun select() {
+        ensureFocus()
+        focused?.let { items[it] }?.select?.invoke()
+    }
+
+    fun move(dx: Int, dy: Int) {
+        val current = focused?.let { items[it] }
+        if (current == null) {
+            ensureFocus()
+            return
+        }
+        nearest(current, dx, dy)?.let { focused = it }
+    }
+
+    // Items in line with the focused one win, then the closest; others score by Android's major and minor axis weighting
+    private fun nearest(from: Item, dx: Int, dy: Int): String? {
+        var best: String? = null
+        var bestScore = Float.MAX_VALUE
+        val source = from.bounds
+        for ((tag, item) in items) {
+            if (item === from) continue
+            val target = item.bounds
+            val gap = when {
+                dx > 0 -> target.left - source.right
+                dx < 0 -> source.left - target.right
+                dy > 0 -> target.top - source.bottom
+                else -> source.top - target.bottom
+            }
+            if (gap < -OVERLAP_SLACK) continue
+            val inLine = if (dx != 0) target.top < source.bottom && target.bottom > source.top else target.left < source.right && target.right > source.left
+            val offset = if (dx != 0) abs(target.center.y - source.center.y) else abs(target.center.x - source.center.x)
+            val distance = max(gap, 0f)
+            val score = if (inLine) distance + offset / 4 else OUT_OF_LINE + 13 * distance * distance + offset * offset
+            if (score < bestScore) {
+                bestScore = score
+                best = tag
+            }
+        }
+        return best
+    }
+
+    private companion object {
+        const val OVERLAP_SLACK = 1f
+        const val OUT_OF_LINE = 1e9f
+    }
+}

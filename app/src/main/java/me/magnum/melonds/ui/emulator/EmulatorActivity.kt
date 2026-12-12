@@ -15,7 +15,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.View
-import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.Toast
@@ -23,7 +22,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
-import androidx.core.os.ConfigurationCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
@@ -43,13 +40,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.recyclerview.widget.DividerItemDecoration
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.squareup.picasso.Picasso
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -64,7 +57,6 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.InputConfig
 import me.magnum.melonds.domain.model.Rect
-import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
 import me.magnum.melonds.domain.model.layout.Insets
 import me.magnum.melonds.domain.model.layout.LayoutComponent
@@ -116,10 +108,11 @@ import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRenderer
 import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRendererFactory
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
+import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
+import me.magnum.melonds.ui.emulator.pause.PixelPauseMenuDialog
 import me.magnum.melonds.ui.emulator.render.ExternalPresentation
 import me.magnum.melonds.ui.emulator.render.FrameRenderCoordinator
 import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
-import me.magnum.melonds.ui.emulator.rom.SaveStateAdapter
 import me.magnum.melonds.ui.emulator.ui.AchievementListDialog
 import me.magnum.melonds.ui.emulator.ui.AchievementUpdatesUi
 import me.magnum.melonds.ui.emulator.ui.PendingSubmissionsDialog
@@ -127,7 +120,6 @@ import me.magnum.melonds.ui.emulator.ui.RewindWindowUi
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import me.magnum.melonds.ui.settings.SettingsActivity
 import me.magnum.melonds.ui.theme.MelonTheme
-import java.text.SimpleDateFormat
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -178,9 +170,6 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
 
     @Inject
-    lateinit var picasso: Picasso
-
-    @Inject
     lateinit var permissionHandler: PermissionHandler
 
     @Inject
@@ -196,7 +185,6 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var settingsRepository: SettingsRepository
 
     private var presentation: ExternalPresentation? = null
-    private var pauseMenuDialog: AlertDialog? = null
     private var displayLock60HzEnabled = false
 
     private lateinit var handler: Handler
@@ -386,6 +374,17 @@ class EmulatorActivity : AppCompatActivity() {
     private val luaScriptsDialogState = mutableStateOf<List<LuaScriptStatus>?>(null)
     private val luaScriptOptionsDialogState = mutableStateOf<LuaScriptOptionsDialogState?>(null)
     private val showPendingSubmissionsDialog = mutableStateOf(false)
+    private val pauseMenuState = mutableStateOf<PauseMenu?>(null)
+    private val pauseMenuActions = PauseMenuActions(
+        onResume = { runFromPauseMenu { viewModel.resumeEmulator() } },
+        onOptionSelected = { option -> runFromPauseMenu { viewModel.onPauseMenuOptionSelected(option) } },
+        onSaveToSlot = { slot -> runFromPauseMenu { viewModel.saveStateToSlot(slot) } },
+        onLoadFromSlot = { slot -> runFromPauseMenu { viewModel.loadStateFromSlot(slot) } },
+        onPerformanceOverlayChanged = { enabled ->
+            viewModel.setPerformanceOverlayEnabled(enabled)
+            performanceOverlay.applySettings(viewModel.getScreenSettings().performanceOverlay)
+        },
+    )
 
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
@@ -564,6 +563,10 @@ class EmulatorActivity : AppCompatActivity() {
                         },
                         onDismiss = ::closeLuaScriptOptionsDialog,
                     )
+                }
+
+                pauseMenuState.value?.let { menu ->
+                    PixelPauseMenuDialog(menu, pauseMenuActions)
                 }
 
                 if (showPendingSubmissionsDialog.value) {
@@ -777,16 +780,6 @@ class EmulatorActivity : AppCompatActivity() {
                         }
                         is EmulatorUiEvent.ShowPauseMenu -> showPauseMenu(it.pauseMenu)
                         is EmulatorUiEvent.ShowRewindWindow -> showRewindWindow(it.rewindWindow, it.windowPosition)
-                        is EmulatorUiEvent.ShowRomSaveStates -> {
-                            val title = if (it.reason == EmulatorUiEvent.ShowRomSaveStates.Reason.SAVING) R.string.save_state else R.string.load_state
-                            showSaveStateSlotsDialog(it.saveStates, title) { slot ->
-                                if (it.reason == EmulatorUiEvent.ShowRomSaveStates.Reason.SAVING) {
-                                    viewModel.saveStateToSlot(slot)
-                                } else {
-                                    viewModel.loadStateFromSlot(slot)
-                                }
-                            }
-                        }
                         EmulatorUiEvent.ShowAchievementList -> {
                             activeOverlays.addActiveOverlay(EmulatorOverlay.ACHIEVEMENTS_DIALOG)
                             showAchievementList.value = true
@@ -1178,28 +1171,23 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun showPauseMenu(pauseMenu: PauseMenu) {
         // Ignore repeated requests (e.g. a quick double tap on the menu button) while the menu is already open
-        if (pauseMenuDialog?.isShowing == true) {
+        if (pauseMenuState.value != null) {
             return
         }
 
-        val options = Array(pauseMenu.options.size) {
-            getString(pauseMenu.options[it].textResource)
+        activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
+        pauseMenuState.value = pauseMenu
+    }
+
+    /** Closes the pause menu after [action], once: a second tap that lands before the menu is gone does nothing. */
+    private fun runFromPauseMenu(action: () -> Unit) {
+        if (pauseMenuState.value == null) {
+            return
         }
 
-        activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-        pauseMenuDialog = MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.pause)
-                .setItems(options) { _, which ->
-                    val selectedOption = pauseMenu.options[which]
-                    viewModel.onPauseMenuOptionSelected(selectedOption)
-                }
-                .setOnDismissListener {
-                    activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-                }
-                .setOnCancelListener {
-                    viewModel.resumeEmulator()
-                }
-                .show()
+        action()
+        pauseMenuState.value = null
+        activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
     }
 
     private fun disableScreenTimeOut() {
@@ -1243,53 +1231,6 @@ class EmulatorActivity : AppCompatActivity() {
             return true
 
         return super.dispatchGenericMotionEvent(event)
-    }
-
-    private fun showSaveStateSlotsDialog(slots: List<SaveStateSlot>, @StringRes title: Int, onSlotPicked: (SaveStateSlot) -> Unit) {
-        val dateFormatter = SimpleDateFormat("EEE, dd MMM yyyy", ConfigurationCompat.getLocales(resources.configuration)[0])
-        val timeFormatter = SimpleDateFormat("kk:mm:ss", ConfigurationCompat.getLocales(resources.configuration)[0])
-        var dialog: AlertDialog? = null
-        var adapter: SaveStateAdapter? = null
-
-        adapter = SaveStateAdapter(
-            slots = slots,
-            picasso = picasso,
-            dateFormat = dateFormatter,
-            timeFormat = timeFormatter,
-            onSlotSelected = {
-                dialog?.dismiss()
-                onSlotPicked(it)
-            },
-            onDeletedSlot = {
-                viewModel.deleteSaveStateSlot(it)?.let { newSlots ->
-                    adapter?.updateSaveStateSlots(newSlots)
-                }
-            },
-        )
-
-        val recyclerView = RecyclerView(this).apply {
-            val layoutManager = LinearLayoutManager(this@EmulatorActivity)
-            this.layoutManager = layoutManager
-            addItemDecoration(DividerItemDecoration(context, layoutManager.orientation))
-            this.adapter = adapter
-            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        }
-
-        activeOverlays.addActiveOverlay(EmulatorOverlay.SAVE_STATES_DIALOG)
-
-        dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(recyclerView)
-            .setNegativeButton(R.string.cancel) { _dialog, _ ->
-                _dialog.cancel()
-            }
-            .setOnDismissListener {
-                activeOverlays.removeActiveOverlay(EmulatorOverlay.SAVE_STATES_DIALOG)
-            }
-            .setOnCancelListener {
-                viewModel.resumeEmulator()
-            }
-            .show()
     }
 
     private fun showLuaScriptsDialog(scripts: List<LuaScriptStatus>) {
