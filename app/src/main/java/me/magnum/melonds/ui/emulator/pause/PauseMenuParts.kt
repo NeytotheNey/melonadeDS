@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -172,9 +174,9 @@ internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
     ) {
         Hint(stringResource(R.string.pause_menu_hint_select)) { HintBadge("A", PixelIcons.LETTERS, PixelButtonColors.A) }
         Hint(stringResource(R.string.pause_menu_hint_back)) { HintBadge("B", PixelIcons.LETTERS, PixelButtonColors.B) }
-        if (showDelete) {
-            Hint(stringResource(R.string.delete)) { HintBadge("Y", PixelIcons.LETTERS, PixelButtonColors.Y) }
-        }
+        // Always laid out, only shown on the States tab, so the hints never rewrap and move the panel
+        val deleteHint = if (showDelete) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
+        Hint(stringResource(R.string.delete), deleteHint) { HintBadge("Y", PixelIcons.LETTERS, PixelButtonColors.Y) }
         if (showTabs) {
             Hint(stringResource(R.string.pause_menu_hint_tabs)) {
                 HintBadge("L", PixelIcons.LETTERS, tiles)
@@ -186,8 +188,8 @@ internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
 }
 
 @Composable
-private fun Hint(label: String, badges: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(2))) {
+private fun Hint(label: String, modifier: Modifier = Modifier, badges: @Composable () -> Unit) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(2))) {
         badges()
         PixelText(label, style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
     }

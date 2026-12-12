@@ -48,6 +48,15 @@ private const val SLOT_HEIGHT = 34
 private const val LIST_ROW_HEIGHT = 32
 private const val MODE_TAB_WIDTH = 48
 private const val MODE_ROW_HEIGHT = 20
+private const val MAX_LIST_ROWS = 4
+
+/** The tallest tab body in cells: the States grid or a full four-row list, whichever is taller at this width. */
+internal fun tallestTabCells(wide: Boolean): Int {
+    val slotRows = if (wide) 3 else 5
+    val states = MODE_ROW_HEIGHT + slotRows * (SECTION_GAP + SLOT_HEIGHT)
+    val list = MAX_LIST_ROWS * LIST_ROW_HEIGHT + (MAX_LIST_ROWS - 1) * SECTION_GAP
+    return maxOf(states, list)
+}
 
 @Composable
 internal fun GameTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {

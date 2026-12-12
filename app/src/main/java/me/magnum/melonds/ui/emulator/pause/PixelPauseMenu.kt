@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -51,7 +52,7 @@ import me.magnum.melonds.ui.emulator.PauseMenuOption
 private val MAX_WIDTH = 640.dp
 private val WIDE_MIN_WIDTH = 440.dp
 private const val PANEL_PADDING = 8
-private const val SECTION_GAP = 6
+internal const val SECTION_GAP = 6
 private const val TAB_ROW_HEIGHT = 20
 private const val TAB_ARROW_WIDTH = 20
 
@@ -112,12 +113,16 @@ fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifi
     ) {
         PauseHeader(state.content.title)
         PauseTabRow(state)
-        Box(Modifier.weight(1f, fill = false)) {
-            CompositionLocalProvider(LocalPauseMenuFocus provides state.focus) {
-                val tab = state.tab
-                key(tab) {
-                    CompositionLocalProvider(LocalPauseMenuScreen provides tab) {
-                        PauseTabBody(tab, state, actions, screenshots)
+        BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+            // Every tab gets the tallest tab's height, or all there is, so the panel doesn't move or resize between tabs
+            val bodyHeight = cellsDp(tallestTabCells(maxWidth >= WIDE_MIN_WIDTH))
+            Box(Modifier.heightIn(min = bodyHeight)) {
+                CompositionLocalProvider(LocalPauseMenuFocus provides state.focus) {
+                    val tab = state.tab
+                    key(tab) {
+                        CompositionLocalProvider(LocalPauseMenuScreen provides tab) {
+                            PauseTabBody(tab, state, actions, screenshots)
+                        }
                     }
                 }
             }
