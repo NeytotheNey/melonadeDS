@@ -64,7 +64,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
 
     /** Opens [tab] with the focus on [focusTag], or on the tab's first item. */
     fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
-        // Reopening the open tab keeps its focus, as its items stay registered and none would claim it
+        // Reopening the open tab without a focus tag changes nothing, so its focus and any pending delete stay
         if (tab !in tabs || (tab == this.tab && focusTag == null)) return
         pendingDelete = null
         this.tab = tab
