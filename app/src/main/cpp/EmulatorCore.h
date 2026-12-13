@@ -1,0 +1,44 @@
+#ifndef EMULATORCORE_H
+#define EMULATORCORE_H
+
+#include <cstdint>
+#include "types.h"
+
+namespace MelonDSAndroid
+{
+
+/** What the emulation loop and the audio output use from the running core, whichever system it emulates. */
+class EmulatorCore
+{
+public:
+    virtual ~EmulatorCore() = default;
+
+    // Emulator thread
+    virtual void start() = 0;
+    virtual void reset() = 0;
+    /** Runs one frame for the vsync at [presentDueTimeNs], or ASAP if 0; returns the scanlines it ran. */
+    virtual melonDS::u32 runFrame(int64_t presentDueTimeNs) = 0;
+    virtual void stop() = 0;
+
+    // Any thread
+    virtual void pressKey(melonDS::u32 key) = 0;
+    virtual void releaseKey(melonDS::u32 key) = 0;
+
+    // Audio output: read and skew from the output callback only, trim and fill from any thread
+    virtual int readAudioOutput(melonDS::s16* buffer, int length) = 0;
+    virtual void setAudioOutputSkew(double skew) = 0;
+    virtual int trimAudioOutput(int thresholdFrames, int keepFrames) = 0;
+    virtual int getAudioOutputBufferFill() = 0;
+
+    // Constant for the core's life; any thread
+    /** Frames a second the loop runs at without fast-forward. */
+    virtual int getTargetFps() const = 0;
+    /** Scanlines in one frame, the unit of runFrame()'s result. */
+    virtual int getLinesPerFrame() const = 0;
+    /** Frames a second of the real console. */
+    virtual double getNativeFrameRate() const = 0;
+};
+
+}
+
+#endif //EMULATORCORE_H

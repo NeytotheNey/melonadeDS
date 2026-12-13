@@ -77,6 +77,10 @@ namespace MelonDSAndroid {
     // The WideMelon camera's window for melon.wide.camera() (LuaEngine::updateWideCamera)
     extern void updateWideCamera(float x, float zoom, float y);
     extern void start();
+    /** The running core's frame rate without fast-forward; call after setup(). */
+    extern int getTargetFps();
+    /** The running core's scanlines per frame, the unit of loop()'s result; call after setup(). */
+    extern int getLinesPerFrame();
     /** Runs one frame for the vsync at [presentDueTimeNs] (CLOCK_MONOTONIC ns), or ASAP if 0. */
     extern u32 loop(int64_t presentDueTimeNs);
     /** Logs CPU heartbeat and exception checks; emulator thread only, after loop(), debug log on. */

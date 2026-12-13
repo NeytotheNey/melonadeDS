@@ -9,6 +9,7 @@
 #include <string>
 #include "Args.h"
 #include "Configuration.h"
+#include "EmulatorCore.h"
 #include "NDS.h"
 #include "WideMelon.h"
 #include "MelonTypes.h"
@@ -29,7 +30,7 @@ using namespace melonDS;
 namespace MelonDSAndroid
 {
 
-class MelonInstance : public LuaSavestateHost
+class MelonInstance : public LuaSavestateHost, public EmulatorCore
 {
 
 public:
@@ -45,11 +46,11 @@ public:
     void loadMotionPakHomebrew();
     void loadMotionPakRetail();
     bool bootFirmware();
-    void start();
-    void reset();
+    void start() override;
+    void reset() override;
     // [presentDueTimeNs] is the vsync the frame is meant to be presented on, or 0 to present it as soon as possible
-    melonDS::u32 runFrame(int64_t presentDueTimeNs);
-    void stop();
+    melonDS::u32 runFrame(int64_t presentDueTimeNs) override;
+    void stop() override;
     // Moves the RTC forward to the device's time if it has fallen behind; must only be called while the emulator thread is parked
     void syncDateTimeToDevice();
 
@@ -83,14 +84,17 @@ public:
     float getMotionData(MotionQueryType type);
     void touchScreen(u16 x, u16 y);
     void releaseScreen();
-    void pressKey(u32 key);
-    void releaseKey(u32 key);
-    int readAudioOutput(s16* buffer, int length);
-    void setAudioOutputSkew(double skew);
+    void pressKey(u32 key) override;
+    void releaseKey(u32 key) override;
+    int readAudioOutput(s16* buffer, int length) override;
+    void setAudioOutputSkew(double skew) override;
     /** Drops the oldest SPU output samples above [thresholdFrames], keeping [keepFrames]; returns how many it dropped. */
-    int trimAudioOutput(int thresholdFrames, int keepFrames);
+    int trimAudioOutput(int thresholdFrames, int keepFrames) override;
     // Frames waiting in the SPU output ring, for the audio diagnostics (takes the SPU's audio lock)
-    int getAudioOutputBufferFill();
+    int getAudioOutputBufferFill() override;
+    int getTargetFps() const override { return EMULATOR_TARGET_FPS; }
+    int getLinesPerFrame() const override { return LINES_PER_FRAME; }
+    double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
     bool takeScreenshot();
     void loadCheats(std::list<Cheat> cheats);
     int sendNetPacket(u8* data, int length);
@@ -189,6 +193,11 @@ private:
     void applyAdaptive3DMode(int mode);
 
 private:
+    // 263 scanlines a frame, of which 192 are visible
+    static constexpr int LINES_PER_FRAME = 263;
+    // A float on purpose: the audio skew on Android is computed from exactly this value
+    static constexpr float NATIVE_FRAME_RATE = 59.8260982880808f;
+
     int instanceId;
     int consoleType;
     NDS* nds;

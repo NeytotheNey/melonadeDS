@@ -3,6 +3,7 @@
 #include "debug/AudioDiagnostics.h"
 #include "mic_blow.h"
 #include "OboeCallback.h"
+#include "Platform.h"
 #include <oboe/Oboe.h>
 #include <algorithm>
 #include <atomic>
@@ -17,7 +18,7 @@ static constexpr int32_t MAX_OUTPUT_BUFFER_FRAMES = 2048;
 // Where a low latency output buffer starts, in bursts: a bit over the worst callback gap measured on the Fold (4.7 ms, with 2 ms bursts)
 static constexpr int32_t INITIAL_LOW_LATENCY_BUFFER_BURSTS = 3;
 
-static std::weak_ptr<MelonDSAndroid::MelonInstance> activeInstance;
+static std::weak_ptr<MelonDSAndroid::EmulatorCore> activeInstance;
 
 // Guards the stream state shared by the JNI thread and Oboe's error thread; never taken in the data callback.
 static std::mutex audioOutputMutex;
@@ -57,7 +58,7 @@ namespace MelonDSAndroid
     void resetAudioOutputStream(oboe::AudioStream* erroredStream);
 
     // Call with audioOutputMutex held; it takes the SPU audio lock inside, so never take the mutex while holding that.
-    static int trimOutput(MelonInstance& instance)
+    static int trimOutput(EmulatorCore& instance)
     {
         if (!areAudioOutputTrimsEnabled.load(std::memory_order_relaxed))
             return 0;
@@ -66,7 +67,7 @@ namespace MelonDSAndroid
 
     static void trimActiveOutput()
     {
-        if (std::shared_ptr<MelonInstance> instance = activeInstance.lock())
+        if (std::shared_ptr<EmulatorCore> instance = activeInstance.lock())
             trimOutput(*instance);
     }
 
@@ -111,7 +112,7 @@ namespace MelonDSAndroid
 
         oboe::Result result = streamBuilder.openStream(audioStream);
         if (result != oboe::Result::OK) {
-            Log(Error, "Failed to init audio stream");
+            melonDS::Platform::Log(melonDS::Platform::LogLevel::Error, "Failed to init audio stream");
             outputCallback = nullptr;
             AudioDiagnostics::onStreamOpenFailed(result, audioLatency, reason);
         } else {
@@ -232,7 +233,7 @@ namespace MelonDSAndroid
         if (micResult != oboe::Result::OK)
         {
             actualMicSource = 1;
-            Log(Error, "Failed to init mic audio stream");
+            melonDS::Platform::Log(melonDS::Platform::LogLevel::Error, "Failed to init mic audio stream");
             micInputCallback = nullptr;
         }
     }
@@ -444,7 +445,7 @@ namespace MelonDSAndroid
     }
 
 
-    void runPendingAudioOutputTrim(MelonInstance& instance)
+    void runPendingAudioOutputTrim(EmulatorCore& instance)
     {
         if (!isAudioTrimAfterFramePending.load(std::memory_order_relaxed)) [[likely]]
             return;
@@ -474,7 +475,7 @@ namespace MelonDSAndroid
         return audioTrimBeforeFrameDone.load(std::memory_order_acquire) == request;
     }
 
-    void runAudioOutputTrimBeforeFrame(MelonInstance& instance)
+    void runAudioOutputTrimBeforeFrame(EmulatorCore& instance)
     {
         // Only this thread writes the done value
         uint32_t request = audioTrimBeforeFrameRequest.load(std::memory_order_relaxed);
@@ -518,7 +519,7 @@ namespace MelonDSAndroid
         return audioStartGeneration.load(std::memory_order_relaxed);
     }
 
-    void setAudioActiveInstance(std::shared_ptr<MelonInstance> instance)
+    void setAudioActiveInstance(std::shared_ptr<EmulatorCore> instance)
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 

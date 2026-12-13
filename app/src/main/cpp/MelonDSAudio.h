@@ -2,7 +2,8 @@
 #define MELONDSAUDIO_H
 
 #include "Configuration.h"
-#include "MelonInstance.h"
+#include <memory>
+#include "EmulatorCore.h"
 #include "types.h"
 
 namespace MelonDSAndroid
@@ -27,14 +28,14 @@ namespace MelonDSAndroid
     // Lock-free, for the output callback: changes whenever the output stream is about to (re)start, so the callback primes again
     extern uint32_t getAudioStartGeneration();
     /** Emulator thread, after each frame: runs the trim that ending fast-forward asked for. */
-    extern void runPendingAudioOutputTrim(MelonInstance& instance);
+    extern void runPendingAudioOutputTrim(EmulatorCore& instance);
     /** Lock-free, for the callback: asks the emulator thread to trim at its next frame start and returns the request id. */
     extern uint32_t requestAudioOutputTrimBeforeFrame();
     // Lock-free, for the output callback: whether the emulator thread ran the trim [request] asked for.
     extern bool isAudioOutputTrimBeforeFrameDone(uint32_t request);
     /** Emulator thread, before each frame: runs the trim the output callback asked for. */
-    extern void runAudioOutputTrimBeforeFrame(MelonInstance& instance);
-    extern void setAudioActiveInstance(std::shared_ptr<MelonInstance> instance);
+    extern void runAudioOutputTrimBeforeFrame(EmulatorCore& instance);
+    extern void setAudioActiveInstance(std::shared_ptr<EmulatorCore> instance);
     extern void cleanupAudio();
     extern void startAudio();
     extern void pauseAudio();

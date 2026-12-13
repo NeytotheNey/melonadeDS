@@ -40,6 +40,8 @@ namespace MelonDSAndroid
     std::shared_ptr<Net> net;
 
     std::shared_ptr<MelonInstance> instance;
+    // The running core, for the calls any core answers; set and cleared together with the DS instance, under presentationMutex
+    static std::shared_ptr<EmulatorCore> core;
     std::recursive_mutex presentationMutex;
 
     bool setupOpenGlContext();
@@ -91,9 +93,10 @@ namespace MelonDSAndroid
             std::make_unique<ScreenshotRenderer>(screenshotBufferPointer),
             currentConfiguration->consoleType
         );
+        core = instance;
 
         setupAudio(currentConfiguration->audioSettings);
-        setAudioActiveInstance(instance);
+        setAudioActiveInstance(core);
     }
 
     void setCodeList(std::list<Cheat> cheats)
@@ -219,14 +222,14 @@ namespace MelonDSAndroid
 
     void pressKey(u32 key)
     {
-        if (instance)
-            instance->pressKey(key);
+        if (core)
+            core->pressKey(key);
     }
 
     void releaseKey(u32 key)
     {
-        if (instance)
-            instance->releaseKey(key);
+        if (core)
+            core->releaseKey(key);
     }
 
     void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz)
@@ -294,15 +297,27 @@ namespace MelonDSAndroid
         startAudio();
         setupOpenGlContext();
 
-        instance->start();
+        core->start();
+    }
+
+    int getTargetFps()
+    {
+        std::lock_guard lock(presentationMutex);
+        return core->getTargetFps();
+    }
+
+    int getLinesPerFrame()
+    {
+        std::lock_guard lock(presentationMutex);
+        return core->getLinesPerFrame();
     }
 
     u32 loop(int64_t presentDueTimeNs)
     {
         MPInterface::Get().Process();
-        runAudioOutputTrimBeforeFrame(*instance);
-        u32 lines = instance->runFrame(presentDueTimeNs);
-        runPendingAudioOutputTrim(*instance);
+        runAudioOutputTrimBeforeFrame(*core);
+        u32 lines = core->runFrame(presentDueTimeNs);
+        runPendingAudioOutputTrim(*core);
         return lines;
     }
 
@@ -338,7 +353,7 @@ namespace MelonDSAndroid
 
     int getAudioOutputBufferFill()
     {
-        return instance ? instance->getAudioOutputBufferFill() : 0;
+        return core ? core->getAudioOutputBufferFill() : 0;
     }
 
     Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs)
@@ -388,7 +403,7 @@ namespace MelonDSAndroid
 
     void reset()
     {
-        instance->reset();
+        core->reset();
     }
 
     bool saveState(const char* path)
@@ -492,7 +507,7 @@ namespace MelonDSAndroid
 
     void stop()
     {
-        instance->stop();
+        core->stop();
         cleanupOpenGlContext();
     }
 
@@ -516,6 +531,7 @@ namespace MelonDSAndroid
         std::lock_guard lock(presentationMutex);
 
         bool isContextCurrent = setupOpenGlContext();
+        core = nullptr;
         instance = nullptr;
         if (isContextCurrent)
             cleanupOpenGlContext();

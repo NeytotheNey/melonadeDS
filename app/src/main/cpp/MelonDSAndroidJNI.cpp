@@ -72,7 +72,14 @@ std::atomic_bool isFastForwardEnabled = false;
 jobject globalCameraManager;
 MelonDSAndroidCameraHandler* androidCameraHandler;
 
-static const int64_t FRAME_DURATION_60FPS_NS = 1000000000LL / EMULATOR_TARGET_FPS;
+// The running core's frame rate without fast-forward, read from it when emulation starts
+static std::atomic_int coreTargetFps = 0;
+
+static int64_t getTargetFrameDurationNs()
+{
+    return 1000000000LL / coreTargetFps.load(std::memory_order_relaxed);
+}
+
 static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // 1ms. Used as frame time when fast-forward is enabled
 ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
@@ -314,7 +321,8 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
     stop = false;
     isThreadReallyPaused = false;
     limitFps = true;
-    targetFps = EMULATOR_TARGET_FPS;
+    coreTargetFps = MelonDSAndroid::getTargetFps();
+    targetFps = coreTargetFps.load();
     isFastForwardEnabled = false;
     MelonDSAndroid::setAudioFastForwardActive(false);
 
@@ -845,18 +853,18 @@ static void applyFastForwardPacing(bool enabled, float speedMultiplier)
 {
     if (enabled) {
         limitFps = speedMultiplier > 0;
-        targetFps = (int) (EMULATOR_TARGET_FPS * speedMultiplier);
+        targetFps = (int) (coreTargetFps.load() * speedMultiplier);
     } else {
         limitFps = true;
-        targetFps = EMULATOR_TARGET_FPS;
+        targetFps = coreTargetFps.load();
     }
     MelonDSAndroid::setAudioFastForwardActive(enabled, speedMultiplier);
 
     if (performanceHintSession != nullptr) {
         if (!enabled) {
-            performanceHintSession->updateTargetWorkDuration(FRAME_DURATION_60FPS_NS);
+            performanceHintSession->updateTargetWorkDuration(getTargetFrameDurationNs());
         } else if (speedMultiplier > 0) {
-            auto frameDurationNs = static_cast<int64_t>(FRAME_DURATION_60FPS_NS / speedMultiplier);
+            auto frameDurationNs = static_cast<int64_t>(getTargetFrameDurationNs() / speedMultiplier);
             performanceHintSession->updateTargetWorkDuration(frameDurationNs);
         } else {
             performanceHintSession->updateTargetWorkDuration(FRAME_DURATION_1000FPS_NS);
@@ -994,11 +1002,11 @@ static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, double&
     return true;
 }
 
-/** Timer limiter for unpaced frames: sleeps off the time the [nLines] should take and returns how long it slept. */
-static double runTimerLimiter(double& frameLimitError, u32 nLines, double delay, double& currentTick)
+/** Timer limiter for unpaced frames: sleeps off the time the [nLines] of a [linesPerFrame] frame should take and returns how long it slept. */
+static double runTimerLimiter(double& frameLimitError, u32 nLines, double linesPerFrame, double delay, double& currentTick)
 {
     double sleepDuration = 0;
-    double frameTimeStep = (double) nLines / ((float) targetFps.load(std::memory_order_relaxed) * 263.0) * 1000.0;
+    double frameTimeStep = (double) nLines / ((float) targetFps.load(std::memory_order_relaxed) * linesPerFrame) * 1000.0;
     if (frameTimeStep < 1)
         frameTimeStep = 1;
 
@@ -1119,10 +1127,11 @@ void* emulate(void*)
     upcomingFrameDueNs.store(0, std::memory_order_relaxed);
 
     MelonDSAndroid::start();
+    double linesPerFrame = MelonDSAndroid::getLinesPerFrame();
 
     auto manager = PerformanceHintManagerFactory::create(jniEnvHandler);
     performanceHintSession = new ThreadSafePerformanceHintSession(std::move(manager));
-    performanceHintSession->createSession(gettid(), FRAME_DURATION_60FPS_NS);
+    performanceHintSession->createSession(gettid(), getTargetFrameDurationNs());
 #ifdef MELONADE_DEBUG_TOOLS
     // The compute renderer's capture readback stats, logged as a CAPWAIT line every 300 frames that had any
     MelonDSAndroid::CaptureStats captureStatsSum;
@@ -1219,7 +1228,7 @@ void* emulate(void*)
 
         // Adaptive 3D's auto mode only follows frames paced at normal speed
         bool isSteadyFrame = limitFps.load(std::memory_order_relaxed) && !isFastForwardEnabled.load(std::memory_order_relaxed) && !isFirstFrameAfterPause;
-        MelonDSAndroid::updateAdaptive3D(workNs, FRAME_DURATION_60FPS_NS, isSteadyFrame);
+        MelonDSAndroid::updateAdaptive3D(workNs, getTargetFrameDurationNs(), isSteadyFrame);
 
         double currentTick = getCurrentMillis();
         double delay = currentTick - lastTick;
@@ -1238,7 +1247,7 @@ void* emulate(void*)
         else if (isFpsLimited)
         {
             unlockPacingFromRunning(pacing);
-            sleepDuration = runTimerLimiter(frameLimitError, nLines, delay, currentTick);
+            sleepDuration = runTimerLimiter(frameLimitError, nLines, linesPerFrame, delay, currentTick);
             lastTick = currentTick;
         }
         else
