@@ -205,6 +205,7 @@ class SharedPreferencesSettingsRepository(
                 putBoolean(PreferenceKeys.PERF_OVERLAY_RAM, false)
                 putBoolean(PreferenceKeys.PERF_OVERLAY_GPU_MEMORY, false)
                 putBoolean(PreferenceKeys.PERF_OVERLAY_TEMPERATURE, false)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_FRAME_TIME_GRAPH, false)
             }
             remove(PreferenceKeys.FPS_COUNTER_POSITION)
         }
@@ -539,6 +540,7 @@ class SharedPreferencesSettingsRepository(
             if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_RAM, true)) add(PerformanceMonitor.RAM)
             if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_GPU_MEMORY, false)) add(PerformanceMonitor.GPU_MEMORY)
             if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_TEMPERATURE, true)) add(PerformanceMonitor.TEMPERATURE)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_FRAME_TIME_GRAPH, true)) add(PerformanceMonitor.FRAME_TIME_GRAPH)
         }
         return PerformanceOverlaySettings(
             isEnabled = preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_ENABLED, false),
@@ -547,6 +549,10 @@ class SharedPreferencesSettingsRepository(
                 ?: PerformanceOverlaySettings.Screen.TOP,
             corner = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Corner>(preferences.getString(PreferenceKeys.PERF_OVERLAY_POSITION, "top_left"))
                 ?: PerformanceOverlaySettings.Corner.TOP_LEFT,
+            look = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Look>(preferences.getString(PreferenceKeys.PERF_OVERLAY_LOOK, "minimal"))
+                ?: PerformanceOverlaySettings.Look.MINIMAL,
+            layout = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Layout>(preferences.getString(PreferenceKeys.PERF_OVERLAY_LAYOUT, "single_line"))
+                ?: PerformanceOverlaySettings.Layout.SINGLE_LINE,
             textSize = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.TextSize>(preferences.getString(PreferenceKeys.PERF_OVERLAY_TEXT_SIZE, "medium"))
                 ?: PerformanceOverlaySettings.TextSize.MEDIUM,
             opacityPercent = preferences.getInt(PreferenceKeys.PERF_OVERLAY_OPACITY, 60).coerceIn(0, 100),

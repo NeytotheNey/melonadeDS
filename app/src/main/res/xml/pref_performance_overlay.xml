@@ -3,6 +3,11 @@
         xmlns:android="http://schemas.android.com/apk/res/android"
         xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!-- Shows the overlay as the settings below make it, with example values; set up in PerformanceOverlayPreferencesFragment -->
+    <me.magnum.melonds.ui.settings.preferences.PerformanceOverlayPreviewPreference
+            android:key="perf_overlay_preview"
+            android:persistent="false" />
+
     <PreferenceCategory android:title="@string/performance_overlay">
 
         <SwitchPreference
@@ -27,6 +32,24 @@
                 android:entries="@array/perf_overlay_position_options"
                 android:entryValues="@array/perf_overlay_position_values"
                 android:defaultValue="top_left" />
+
+        <!-- The summary is set up in PerformanceOverlayPreferencesFragment -->
+        <ListPreference
+                android:key="perf_overlay_look"
+                android:title="@string/perf_overlay_look"
+                android:dependency="perf_overlay_enabled"
+                android:entries="@array/perf_overlay_look_options"
+                android:entryValues="@array/perf_overlay_look_values"
+                android:defaultValue="minimal" />
+
+        <ListPreference
+                android:key="perf_overlay_layout"
+                android:title="@string/perf_overlay_layout"
+                android:summary="%s"
+                android:dependency="perf_overlay_enabled"
+                android:entries="@array/perf_overlay_layout_options"
+                android:entryValues="@array/perf_overlay_layout_values"
+                android:defaultValue="single_line" />
 
         <ListPreference
                 android:key="perf_overlay_text_size"
@@ -92,6 +115,13 @@
         <CheckBoxPreference
                 android:key="perf_overlay_temperature"
                 android:title="@string/perf_overlay_temperature"
+                android:dependency="perf_overlay_enabled"
+                android:defaultValue="true" />
+
+        <CheckBoxPreference
+                android:key="perf_overlay_frame_time_graph"
+                android:title="@string/perf_overlay_frame_time_graph"
+                android:summary="@string/perf_overlay_frame_time_graph_summary"
                 android:dependency="perf_overlay_enabled"
                 android:defaultValue="true" />
     </PreferenceCategory>

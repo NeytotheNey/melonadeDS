@@ -21,4 +21,12 @@ class PerformanceOverlaySourcesTest {
         assertFalse(PerformanceOverlaySources.isCpuTemperatureZone("gpuss-0"))
         assertFalse(PerformanceOverlaySources.isCpuTemperatureZone("battery"))
     }
+
+    @Test
+    fun gpuZonesAreSeparateFromCpuZones() {
+        assertTrue(PerformanceOverlaySources.isGpuTemperatureZone("gpuss-0"))
+        assertTrue(PerformanceOverlaySources.isGpuTemperatureZone("GPU1"))
+        assertFalse(PerformanceOverlaySources.isGpuTemperatureZone("gpu-trip"))
+        assertFalse(PerformanceOverlaySources.isGpuTemperatureZone("cpu-0-0-usr"))
+    }
 }

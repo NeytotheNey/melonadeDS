@@ -41,6 +41,8 @@ object PreferenceKeys {
     const val PERF_OVERLAY_ENABLED = "perf_overlay_enabled"
     const val PERF_OVERLAY_SCREEN = "perf_overlay_screen"
     const val PERF_OVERLAY_POSITION = "perf_overlay_position"
+    const val PERF_OVERLAY_LOOK = "perf_overlay_look"
+    const val PERF_OVERLAY_LAYOUT = "perf_overlay_layout"
     const val PERF_OVERLAY_TEXT_SIZE = "perf_overlay_text_size"
     const val PERF_OVERLAY_OPACITY = "perf_overlay_opacity"
     const val PERF_OVERLAY_FPS = "perf_overlay_fps"
@@ -50,6 +52,7 @@ object PreferenceKeys {
     const val PERF_OVERLAY_RAM = "perf_overlay_ram"
     const val PERF_OVERLAY_GPU_MEMORY = "perf_overlay_gpu_memory"
     const val PERF_OVERLAY_TEMPERATURE = "perf_overlay_temperature"
+    const val PERF_OVERLAY_FRAME_TIME_GRAPH = "perf_overlay_frame_time_graph"
     // No screen since the performance overlay replaced the FPS counter: only read once, to carry it over (SharedPreferencesSettingsRepository)
     const val FPS_COUNTER_POSITION = "fps_counter_position"
 

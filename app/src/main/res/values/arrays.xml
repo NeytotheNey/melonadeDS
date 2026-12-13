@@ -31,6 +31,16 @@
         <item>bottom_right</item>
     </string-array>
 
+    <string-array name="perf_overlay_look_values">
+        <item>minimal</item>
+        <item>full</item>
+    </string-array>
+
+    <string-array name="perf_overlay_layout_values">
+        <item>single_line</item>
+        <item>stacked</item>
+    </string-array>
+
     <string-array name="perf_overlay_text_size_values">
         <item>small</item>
         <item>medium</item>
