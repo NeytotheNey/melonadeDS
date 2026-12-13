@@ -148,8 +148,9 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     }
 
 #ifdef MELONADE_DEBUG_TOOLS
-    debugOverrides = DebugProperties::apply(*nds);
+    // Read before apply(), which logs the switches read so far
     isOneScreenTestPatternOn = DebugProperties::readBool("onescreen") == 1;
+    debugOverrides = DebugProperties::apply(*nds);
     if (isOneScreenTestPatternOn)
         oneScreenTestPattern.resize(ONE_SCREEN_TEST_WIDTH * ONE_SCREEN_TEST_HEIGHT);
 #endif

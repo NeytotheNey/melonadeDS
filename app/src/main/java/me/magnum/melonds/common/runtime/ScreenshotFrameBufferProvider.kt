@@ -26,7 +26,7 @@ class ScreenshotFrameBufferProvider {
     /** Sets the size of the screenshot the buffer holds, kept within the buffer. */
     fun setScreenshotSize(width: Int, height: Int) {
         screenshotWidth = width.coerceIn(1, SCREEN_WIDTH)
-        screenshotHeight = height.coerceIn(1, SCREEN_WIDTH * SCREEN_HEIGHT / screenshotWidth)
+        screenshotHeight = height.coerceIn(1, SCREEN_HEIGHT)
     }
 
     fun getScreenshot(): Bitmap {
