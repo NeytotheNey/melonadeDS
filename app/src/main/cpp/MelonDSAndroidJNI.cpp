@@ -153,6 +153,26 @@ Java_me_magnum_melonds_MelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jo
     paused = false;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobject thiz, jobject emulatorConfiguration, jstring romPath, jstring savePath)
+{
+    DebugLog::startLogQueue();
+
+    MelonDSAndroid::EmulatorConfiguration finalEmulatorConfiguration = MelonDSAndroidConfiguration::buildEmulatorConfiguration(env, emulatorConfiguration);
+    fastForwardSpeedMultiplier = finalEmulatorConfiguration.fastForwardSpeedMultiplier;
+    isFramePacingEnabled = finalEmulatorConfiguration.framePacingVsync;
+    isFramePacingBufferEnabled = finalEmulatorConfiguration.framePacingBuffer;
+
+    const char* rom = env->GetStringUTFChars(romPath, nullptr);
+    const char* save = env->GetStringUTFChars(savePath, nullptr);
+    bool isLoaded = MelonDSAndroid::setupGba(std::move(finalEmulatorConfiguration), rom, save);
+    env->ReleaseStringUTFChars(romPath, rom);
+    env->ReleaseStringUTFChars(savePath, save);
+
+    paused = false;
+    return isLoaded;
+}
+
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_setupCheats(JNIEnv* env, jobject thiz, jobjectArray cheats)
 {
@@ -783,6 +803,8 @@ Java_me_magnum_melonds_MelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
     globalCameraManager = nullptr;
 
     delete androidCameraHandler;
+    // A GBA run makes none, so a later stop must not delete this one again
+    androidCameraHandler = nullptr;
 
     // The session's last lines go out before the activity finishes
     LogQueue::flush();

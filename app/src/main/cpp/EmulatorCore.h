@@ -1,8 +1,12 @@
 #ifndef EMULATORCORE_H
 #define EMULATORCORE_H
 
+#include <chrono>
 #include <cstdint>
+#include <optional>
 #include "types.h"
+
+struct Frame;
 
 namespace MelonDSAndroid
 {
@@ -31,6 +35,12 @@ public:
     virtual void setAudioOutputSkew(double skew) = 0;
     virtual int trimAudioOutput(int thresholdFrames, int keepFrames) = 0;
     virtual int getAudioOutputBufferFill() = 0;
+
+    // Render thread, under presentationMutex
+    /** The newest frame due at [vsyncTimeNs] or the last one again, waiting until [deadline] only if none is queued. */
+    virtual Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) = 0;
+    // Any thread, before the core is destroyed
+    virtual void abortPresentationWait() = 0;
 
     // Constant for the core's life; any thread
     /** Frames a second the loop runs at without fast-forward. */

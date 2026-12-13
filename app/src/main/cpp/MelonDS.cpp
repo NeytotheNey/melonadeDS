@@ -19,6 +19,8 @@
 #include "Platform.h"
 #include "Savestate.h"
 #include "MelonInstance.h"
+#include "GbaCore.h"
+#include "debug/AudioDiagnostics.h"
 #include "RewindManager.h"
 #include "ROMManager.h"
 #include "MPInterface.h"
@@ -39,8 +41,9 @@ namespace MelonDSAndroid
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;
     std::shared_ptr<Net> net;
 
+    // The running DS, or null while a GBA game runs
     std::shared_ptr<MelonInstance> instance;
-    // The running core, for the calls any core answers; set and cleared together with the DS instance, under presentationMutex
+    // The running core, DS or GBA, for the calls any core answers; set and cleared with the DS instance, under presentationMutex
     static std::shared_ptr<EmulatorCore> core;
     std::recursive_mutex presentationMutex;
 
@@ -72,7 +75,7 @@ namespace MelonDSAndroid
         RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
 
         // Normally cleanup() destroyed it already; if not, stop audio and destroy with the GL context current.
-        if (instance)
+        if (core)
         {
             cleanupAudio();
             destroyInstance();
@@ -97,6 +100,31 @@ namespace MelonDSAndroid
 
         setupAudio(currentConfiguration->audioSettings);
         setAudioActiveInstance(core);
+    }
+
+    // GbaCore.cpp can't have these: mGBA's configuration.h has the same include guard as our Configuration.h
+    static_assert(GbaCore::AUDIO_RING_FRAMES == AudioDiagnostics::SPU_OUTPUT_BUFFER_FRAMES, "The output callback's fill targets assume the DS ring size");
+    static_assert(GbaCore::OUTPUT_SAMPLE_RATE == AudioDiagnostics::SPU_OUTPUT_SAMPLE_RATE, "The output stream runs at the DS output rate");
+
+    bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath)
+    {
+        std::lock_guard lock(presentationMutex);
+        if (core)
+        {
+            cleanupAudio();
+            destroyInstance();
+        }
+
+        currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
+        frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
+        auto gbaCore = std::make_shared<GbaCore>();
+        if (!gbaCore->loadRom(romPath, savePath))
+            return false;
+
+        core = std::move(gbaCore);
+        setupAudio(currentConfiguration->audioSettings);
+        setAudioActiveInstance(core);
+        return true;
     }
 
     void setCodeList(std::list<Cheat> cheats)
@@ -158,11 +186,12 @@ namespace MelonDSAndroid
         // Same lock as setup(), which writes the instance and the configuration
         std::lock_guard lock(presentationMutex);
         // Settings can change after the emulator was stopped, and the next setup() replaces the configuration anyway
-        if (!instance)
+        if (!core)
             return;
 
         std::shared_ptr<EmulatorConfiguration> sharedConfig = std::move(emulatorConfiguration);
-        instance->updateConfiguration(sharedConfig);
+        if (instance)
+            instance->updateConfiguration(sharedConfig);
         updateAudioSettings(sharedConfig->audioSettings);
 
         currentConfiguration = sharedConfig;
@@ -314,7 +343,8 @@ namespace MelonDSAndroid
 
     u32 loop(int64_t presentDueTimeNs)
     {
-        MPInterface::Get().Process();
+        if (instance)
+            MPInterface::Get().Process();
         runAudioOutputTrimBeforeFrame(*core);
         u32 lines = core->runFrame(presentDueTimeNs);
         runPendingAudioOutputTrim(*core);
@@ -360,10 +390,10 @@ namespace MelonDSAndroid
     {
         // The caller must keep holding the lock while it uses the frame
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return nullptr;
 
-        return instance->getPresentationFrame(deadline, vsyncTimeNs, dueToleranceNs, upcomingFrameDueNs);
+        return core->getPresentationFrame(deadline, vsyncTimeNs, dueToleranceNs, upcomingFrameDueNs);
     }
 
     bool isSleeping()
@@ -479,6 +509,9 @@ namespace MelonDSAndroid
 
     bool loadRewindState(melonDS::RewindSaveState rewindSaveState)
     {
+        if (!instance)
+            return false;
+
         // Backed up and restored on failure by the instance, like any load
         bool result = instance->loadRewindState(rewindSaveState);
         if (!result)
@@ -523,11 +556,11 @@ namespace MelonDSAndroid
 
     void destroyInstance()
     {
-        if (!instance)
+        if (!core)
             return;
 
         // Destroy with the GL context current and the render thread woken, so GL objects are really deleted.
-        instance->abortPresentationWait();
+        core->abortPresentationWait();
         std::lock_guard lock(presentationMutex);
 
         bool isContextCurrent = setupOpenGlContext();

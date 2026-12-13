@@ -88,6 +88,7 @@ add_library(
 
         ${ANDROID-CPP}/AndroidMelonEventMessenger.cpp
         ${ANDROID-CPP}/EmulatorMessageQueueJNI.cpp
+        ${ANDROID-CPP}/GbaCore.cpp
         ${ANDROID-CPP}/JniEnvHandler.cpp
         ${ANDROID-CPP}/MelonDS.cpp
         ${ANDROID-CPP}/MelonDSAndroidCameraHandler.cpp
@@ -156,3 +157,7 @@ foreach(build GL GLES2 GLES3 LIBRETRO PERF TEST SUITE CINEMA HEADLESS EXAMPLE PY
 endforeach()
 add_subdirectory(${ANDROID-CPP}/mgba ./mgba EXCLUDE_FROM_ALL)
 target_link_libraries(melonDS-android-frontend mgba)
+# mGBA's headers need the definitions it keeps to its own directory and target (ENABLE_DIRECTORIES changes struct mCore), so the files that include them get the same
+get_directory_property(MGBA_DIRECTORY_DEFINITIONS DIRECTORY ${ANDROID-CPP}/mgba COMPILE_DEFINITIONS)
+get_target_property(MGBA_TARGET_DEFINITIONS mgba COMPILE_DEFINITIONS)
+set_source_files_properties(${ANDROID-CPP}/GbaCore.cpp PROPERTIES COMPILE_DEFINITIONS "${MGBA_DIRECTORY_DEFINITIONS};${MGBA_TARGET_DEFINITIONS}")

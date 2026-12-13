@@ -101,8 +101,8 @@ public:
     int sendNetPacket(u8* data, int length);
     int receiveNetPacket(u8* data);
 
-    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs);
-    void abortPresentationWait() { frameQueue.abortPresentWait(); }
+    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
+    void abortPresentationWait() override { frameQueue.abortPresentWait(); }
     // Whether the emulated console was asleep (lid closed) during the last frame, in which case no frames are presented
     bool isSleeping() { return sleeping.load(std::memory_order_relaxed); }
     // Logs the CPU heartbeat and exception checks for the debug log; emulator thread, between frames

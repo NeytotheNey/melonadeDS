@@ -1,0 +1,103 @@
+#ifndef GBACORE_H
+#define GBACORE_H
+
+#include <array>
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+#include "EmulatorCore.h"
+#include "SaveManager.h"
+#include "renderer/FrameQueue.h"
+
+struct mCore;
+struct VFile;
+struct mAudioBuffer;
+struct mAudioResampler;
+
+namespace MelonDSAndroid
+{
+
+/** A Game Boy Advance game run by mGBA, one 240x160 screen; Android only. */
+class GbaCore : public EmulatorCore
+{
+public:
+    GbaCore();
+    ~GbaCore() override;
+
+    /** Opens the ROM and its save through the app's file access; false if either fails. Before start(), not again. */
+    bool loadRom(const std::string& romPath, const std::string& savePath);
+
+    void start() override;
+    melonDS::u32 runFrame(int64_t presentDueTimeNs) override;
+    void stop() override;
+    void reset() override;
+    void pressKey(melonDS::u32 key) override;
+    void releaseKey(melonDS::u32 key) override;
+    int readAudioOutput(melonDS::s16* buffer, int length) override;
+    void setAudioOutputSkew(double skew) override;
+    int trimAudioOutput(int thresholdFrames, int keepFrames) override;
+    int getAudioOutputBufferFill() override;
+    int getTargetFps() const override { return TARGET_FPS; }
+    int getLinesPerFrame() const override { return LINES_PER_FRAME; }
+    double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
+    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
+    void abortPresentationWait() override { frameQueue.abortPresentWait(); }
+
+    static constexpr int OUTPUT_SAMPLE_RATE = 48000;
+    // The same size as the DS output ring, which the output callback's fill targets are made for
+    static constexpr int AUDIO_RING_FRAMES = 2048;
+
+private:
+    static constexpr int SCREEN_WIDTH = 240;
+    static constexpr int SCREEN_HEIGHT = 160;
+    static constexpr int TARGET_FPS = 60;
+    // 228 scanlines of 1232 cycles, of which 160 are visible
+    static constexpr int LINES_PER_FRAME = 228;
+    // 16777216 Hz over 280896 cycles a frame
+    static constexpr double NATIVE_FRAME_RATE = 16777216.0 / 280896.0;
+    // Resampled frames taken from mGBA in one go; a 60 fps frame at 48 kHz is 800
+    static constexpr int AUDIO_CHUNK_FRAMES = 4096;
+    // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data
+    static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
+
+    static void onSavedataUpdated(void* context);
+    // Emulator thread, after a frame: mGBA's new samples into the ring at the skew the output callback asked for
+    void resampleAudio();
+    // Emulator thread, with the GL context current
+    void pushFrame(int64_t presentDueTimeNs);
+    // Hands the save image to the save writer if it changed since the last hand-over; emulator thread or while it is stopped
+    void flushSaveIfChanged();
+    void writeAudioRing(const melonDS::s16* frames, int count);
+
+    struct mCore* core = nullptr;
+    // The in-memory save mGBA writes to, owned by the core once loaded; the save writer puts it in the .sav
+    struct VFile* saveFile = nullptr;
+    std::unique_ptr<SaveManager> saveWriter;
+    // The save image last handed to the save writer (or read from the .sav), to skip writes that change nothing
+    std::vector<melonDS::u8> lastSave;
+    // Set by onSavedataUpdated() during runFrame(); emulator thread only
+    bool isSaveUpdated = false;
+
+    std::vector<melonDS::u32> videoBuffer;
+    FrameQueue frameQueue;
+
+    // Pressed GBA keys, bit 0 A to bit 9 L as on the DS; any thread writes, the emulator thread applies them before a frame
+    std::atomic<melonDS::u32> pressedKeys = 0;
+
+    std::unique_ptr<mAudioResampler> resampler;
+    std::unique_ptr<mAudioBuffer> resampledAudio;
+    std::vector<melonDS::s16> audioChunk;
+    // Written by the output callback, read by the emulator thread before each resample
+    std::atomic<double> requestedSkew = 1.0;
+    // The 48 kHz output ring; the emulator thread writes, the output callback reads, both under audioLock
+    std::mutex audioLock;
+    std::array<melonDS::s16, AUDIO_RING_FRAMES * 2> audioRing {};
+    int audioReadFrame = 0;
+    int audioWriteFrame = 0;
+};
+
+}
+
+#endif //GBACORE_H

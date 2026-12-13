@@ -1,0 +1,374 @@
+#include "GbaCore.h"
+
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <unistd.h>
+
+#include <mgba/core/config.h>
+#include <mgba/core/core.h>
+#include <mgba/core/interface.h>
+#include <mgba/core/log.h>
+#include <mgba-util/audio-buffer.h>
+#include <mgba-util/audio-resampler.h>
+#include <mgba-util/vfs.h>
+
+#include "MelonLog.h"
+#include "Platform.h"
+#include "debug/DebugLog.h"
+#include "renderer/GpuFence.h"
+
+using namespace melonDS;
+
+namespace MelonDSAndroid
+{
+
+static_assert(sizeof(mColor) == 4, "mGBA must be built with 32-bit color, which the frame upload expects");
+
+// mGBA's log lines go through the core message budgets; debug lines are dropped
+static void logGbaMessage(struct mLogger*, int category, enum mLogLevel level, const char* format, va_list args)
+{
+    Platform::LogLevel ourLevel;
+    switch (level)
+    {
+    case mLOG_FATAL:
+    case mLOG_ERROR:
+        ourLevel = Platform::LogLevel::Error;
+        break;
+    case mLOG_WARN:
+        ourLevel = Platform::LogLevel::Warn;
+        break;
+    case mLOG_INFO:
+        ourLevel = Platform::LogLevel::Info;
+        break;
+    case mLOG_STUB:
+    case mLOG_GAME_ERROR:
+        ourLevel = Platform::LogLevel::Debug;
+        break;
+    default:
+        return;
+    }
+    DebugLog::logCoreMessage(ourLevel, format, args);
+}
+
+// A callback table without state; mGBA keeps a pointer to it, so it lives as long as the process
+static struct mLogger gbaLogger = { logGbaMessage, nullptr };
+
+// The platform layer's file access (content URIs included) as an mGBA file; the platform's FileHandle is a FILE* on Android
+static struct VFile* openFileDescriptor(const std::string& path)
+{
+    Platform::FileHandle* file = Platform::OpenFile(path, Platform::FileMode::Read);
+    if (!file)
+        return nullptr;
+
+    int fd = dup(fileno(reinterpret_cast<FILE*>(file)));
+    Platform::CloseFile(file);
+    // VFileFromFD closes the descriptor itself when it fails
+    return VFileFromFD(fd);
+}
+
+static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& data)
+{
+    Platform::FileHandle* file = Platform::OpenFile(path, Platform::FileMode::Read);
+    if (!file)
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: cannot open the save %s", path.c_str());
+        return false;
+    }
+
+    u64 length = Platform::FileLength(file);
+    if (length > (u64) maxBytes)
+    {
+        // Not a GBA save (a DS save, for example), so it is left untouched
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the save %s has %llu bytes, more than a GBA save", path.c_str(), (unsigned long long) length);
+        Platform::CloseFile(file);
+        return false;
+    }
+
+    data.resize(length);
+    bool isRead = length == 0 || Platform::FileRead(data.data(), length, 1, file) == 1;
+    Platform::CloseFile(file);
+    if (!isRead)
+        LOG_ERROR(LOG_TAG_CORE, "GBA: cannot read the save %s", path.c_str());
+    return isRead;
+}
+
+GbaCore::GbaCore()
+{
+    mLogSetDefaultLogger(&gbaLogger);
+    videoBuffer.resize(SCREEN_WIDTH * SCREEN_HEIGHT);
+    audioChunk.resize(AUDIO_CHUNK_FRAMES * 2);
+    resampler = std::make_unique<mAudioResampler>();
+    mAudioResamplerInit(resampler.get(), mINTERPOLATOR_SINC);
+    resampledAudio = std::make_unique<mAudioBuffer>();
+    mAudioBufferInit(resampledAudio.get(), AUDIO_CHUNK_FRAMES, 2);
+}
+
+GbaCore::~GbaCore()
+{
+    if (core)
+    {
+        // The game's last writes can still be in mGBA's dirty wait, and unloadROM() closes the in-memory save
+        flushSaveIfChanged();
+        core->unloadROM(core);
+        mCoreConfigDeinit(&core->config);
+        core->deinit(core);
+    }
+    // Its destructor writes what is still pending
+    saveWriter = nullptr;
+
+    mAudioResamplerDeinit(resampler.get());
+    mAudioBufferDeinit(resampledAudio.get());
+    frameQueue.clear();
+}
+
+bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
+{
+    if (core)
+        return false;
+
+    std::vector<u8> saveData;
+    if (!readSave(savePath, MAX_SAVE_BYTES, saveData))
+        return false;
+
+    struct VFile* rom = openFileDescriptor(romPath);
+    if (!rom)
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: cannot open the ROM %s", romPath.c_str());
+        return false;
+    }
+
+    struct mCore* newCore = mCoreCreate(mPLATFORM_GBA);
+    if (!newCore || !newCore->init(newCore))
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: mGBA core init failed");
+        rom->close(rom);
+        return false;
+    }
+
+    // Defaults only, no config file: mGBA has no default volume, so without one the sound is silent
+    mCoreInitConfig(newCore, nullptr);
+    struct mCoreOptions defaults = {};
+    defaults.useBios = true;
+    defaults.volume = 0x100;
+    mCoreConfigLoadDefaults(&newCore->config, &defaults);
+    mCoreLoadForeignConfig(newCore, &newCore->config);
+    newCore->setVideoBuffer(newCore, reinterpret_cast<mColor*>(videoBuffer.data()), SCREEN_WIDTH);
+
+    if (!newCore->loadROM(newCore, rom))
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: mGBA did not take the ROM %s", romPath.c_str());
+        rom->close(rom);
+        mCoreConfigDeinit(&newCore->config);
+        newCore->deinit(newCore);
+        return false;
+    }
+
+    struct VFile* save = VFileMemChunk(saveData.empty() ? nullptr : saveData.data(), saveData.size());
+    if (!save || !newCore->loadSave(newCore, save))
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: mGBA did not take the save %s", savePath.c_str());
+        if (save)
+            save->close(save);
+        newCore->unloadROM(newCore);
+        mCoreConfigDeinit(&newCore->config);
+        newCore->deinit(newCore);
+        return false;
+    }
+
+    struct mCoreCallbacks callbacks = {};
+    callbacks.context = this;
+    callbacks.savedataUpdated = onSavedataUpdated;
+    newCore->addCoreCallbacks(newCore, &callbacks);
+    newCore->reset(newCore);
+
+    core = newCore;
+    saveFile = save;
+    lastSave = std::move(saveData);
+    saveWriter = std::make_unique<SaveManager>(savePath);
+
+    struct mGameInfo info = {};
+    core->getGameInfo(core, &info);
+    LOG_INFO(LOG_TAG_CORE, "GBA: loaded '%.12s' (%.4s), save %zu bytes", info.title, info.code, lastSave.size());
+    return true;
+}
+
+void GbaCore::start()
+{
+}
+
+u32 GbaCore::runFrame(int64_t presentDueTimeNs)
+{
+    core->setKeys(core, pressedKeys.load(std::memory_order_relaxed));
+    core->runFrame(core);
+    resampleAudio();
+    pushFrame(presentDueTimeNs);
+
+    if (isSaveUpdated) [[unlikely]]
+    {
+        isSaveUpdated = false;
+        flushSaveIfChanged();
+    }
+    return LINES_PER_FRAME;
+}
+
+void GbaCore::stop()
+{
+}
+
+void GbaCore::reset()
+{
+    core->reset(core);
+}
+
+void GbaCore::pressKey(u32 key)
+{
+    // The DS lid and touch bits have no GBA key
+    if (key < 10)
+        pressedKeys.fetch_or(1u << key, std::memory_order_relaxed);
+}
+
+void GbaCore::releaseKey(u32 key)
+{
+    if (key < 10)
+        pressedKeys.fetch_and(~(1u << key), std::memory_order_relaxed);
+}
+
+void GbaCore::onSavedataUpdated(void* context)
+{
+    static_cast<GbaCore*>(context)->isSaveUpdated = true;
+}
+
+void GbaCore::resampleAudio()
+{
+    // The game sets the rate (32768 Hz at reset, up to 262144 Hz), so it is read after every frame
+    double skew = requestedSkew.load(std::memory_order_relaxed);
+    mAudioResamplerSetSource(resampler.get(), core->getAudioBuffer(core), core->audioSampleRate(core), true);
+    mAudioResamplerSetDestination(resampler.get(), resampledAudio.get(), OUTPUT_SAMPLE_RATE / skew);
+
+    size_t produced;
+    do
+    {
+        produced = mAudioResamplerProcess(resampler.get());
+        size_t read = mAudioBufferRead(resampledAudio.get(), audioChunk.data(), AUDIO_CHUNK_FRAMES);
+        writeAudioRing(audioChunk.data(), (int) read);
+    } while (produced > 0);
+}
+
+void GbaCore::writeAudioRing(const s16* frames, int count)
+{
+    std::lock_guard lock(audioLock);
+    for (int i = 0; i < count; i++)
+    {
+        audioRing[audioWriteFrame * 2] = frames[i * 2];
+        audioRing[audioWriteFrame * 2 + 1] = frames[i * 2 + 1];
+        audioWriteFrame = (audioWriteFrame + 1) % AUDIO_RING_FRAMES;
+        // A full ring drops its oldest frame, as the DS output ring does
+        if (audioWriteFrame == audioReadFrame)
+            audioReadFrame = (audioReadFrame + 1) % AUDIO_RING_FRAMES;
+    }
+}
+
+int GbaCore::readAudioOutput(s16* buffer, int length)
+{
+    std::lock_guard lock(audioLock);
+    int read = 0;
+    while (read < length && audioReadFrame != audioWriteFrame)
+    {
+        buffer[read * 2] = audioRing[audioReadFrame * 2];
+        buffer[read * 2 + 1] = audioRing[audioReadFrame * 2 + 1];
+        audioReadFrame = (audioReadFrame + 1) % AUDIO_RING_FRAMES;
+        read++;
+    }
+    return read;
+}
+
+void GbaCore::setAudioOutputSkew(double skew)
+{
+    requestedSkew.store(skew, std::memory_order_relaxed);
+}
+
+int GbaCore::trimAudioOutput(int thresholdFrames, int keepFrames)
+{
+    std::lock_guard lock(audioLock);
+    int fill = (audioWriteFrame - audioReadFrame + AUDIO_RING_FRAMES) % AUDIO_RING_FRAMES;
+    int keep = std::max(keepFrames, 0);
+    if (fill <= thresholdFrames || fill <= keep)
+        return 0;
+
+    audioReadFrame = (audioWriteFrame - keep + AUDIO_RING_FRAMES) % AUDIO_RING_FRAMES;
+    return fill - keep;
+}
+
+int GbaCore::getAudioOutputBufferFill()
+{
+    std::lock_guard lock(audioLock);
+    return (audioWriteFrame - audioReadFrame + AUDIO_RING_FRAMES) % AUDIO_RING_FRAMES;
+}
+
+void GbaCore::pushFrame(int64_t presentDueTimeNs)
+{
+    Frame* renderFrame = frameQueue.getRenderFrame();
+    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
+    if (renderFrame->renderFence)
+    {
+        destroyGpuFence(currentDisplay, renderFrame->renderFence);
+        renderFrame->renderFence = 0;
+    }
+    if (renderFrame->presentFence)
+        waitGpuFence(currentDisplay, renderFrame->presentFence);
+
+    frameQueue.validateRenderFrame(renderFrame, SCREEN_WIDTH, SCREEN_HEIGHT);
+    frameQueue.validateDepthTexture(renderFrame, 0);
+    renderFrame->topScreenWidth = SCREEN_WIDTH;
+    renderFrame->topScreenMargin = 0;
+    renderFrame->topScreenGuard = {};
+    renderFrame->oneScreenHeight = SCREEN_HEIGHT;
+    renderFrame->overlayRows[0] = {};
+    renderFrame->overlayRows[1] = {};
+    renderFrame->halvesAt1x = 0;
+    renderFrame->drawnHalves = 3;
+    renderFrame->topWingLines = 0;
+    renderFrame->hasDepth = false;
+    renderFrame->depthCameraValid = false;
+    renderFrame->depthFocus = NO_DEPTH_FOCUS;
+
+    // mGBA leaves the alpha byte 0, and the presenter blends with it
+    for (u32& pixel : videoBuffer)
+        pixel |= 0xFF000000;
+    glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, videoBuffer.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    renderFrame->renderFence = createGpuFence(currentDisplay);
+    glFlush();
+    frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+}
+
+Frame* GbaCore::getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs)
+{
+    return frameQueue.getPresentFrame(deadline, vsyncTimeNs, dueToleranceNs, upcomingFrameDueNs);
+}
+
+void GbaCore::flushSaveIfChanged()
+{
+    ssize_t size = saveFile->size(saveFile);
+    if (size <= 0 || size > MAX_SAVE_BYTES)
+        return;
+
+    const u8* data = static_cast<const u8*>(saveFile->map(saveFile, (size_t) size, MAP_READ));
+    if (!data)
+        return;
+
+    bool isChanged = lastSave.size() != (size_t) size || memcmp(lastSave.data(), data, (size_t) size) != 0;
+    if (isChanged)
+    {
+        lastSave.assign(data, data + size);
+        saveWriter->RequestFlush(lastSave.data(), (u32) size, 0, (u32) size);
+        saveWriter->CheckFlush();
+    }
+    saveFile->unmap(saveFile, const_cast<u8*>(data), (size_t) size);
+}
+
+}
