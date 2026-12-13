@@ -192,6 +192,10 @@ private:
     void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
     // From updateRenderer(): the mode from the setting or the switch, and on a change the divisor, the auto mode and the log start over
     void applyAdaptive3DMode(int mode);
+#ifdef MELONADE_DEBUG_TOOLS
+    // debug.melonade.onescreen: runFrame() without the DS, presenting a one-screen test pattern; emulator thread.
+    u32 runOneScreenTestPatternFrame(int64_t presentDueTimeNs);
+#endif
 
 private:
     // 263 scanlines a frame, of which 192 are visible
@@ -309,6 +313,11 @@ private:
 #ifdef MELONADE_DEBUG_OVERRIDES
     // The debug.melonade.* switches that override settings (see DebugProperties.h), or on the desktop its command line's
     DebugProperties::Overrides debugOverrides;
+#endif
+#ifdef MELONADE_DEBUG_TOOLS
+    // debug.melonade.onescreen, read at game start, and the test pattern's pixels, made then; emulator thread only after that
+    bool isOneScreenTestPatternOn = false;
+    std::vector<u32> oneScreenTestPattern;
 #endif
     // Adaptive 3D mode in effect (0 off, 1 auto, 2 or 3 forced divisor); emulator thread only.
     int adaptive3DMode = 0;
