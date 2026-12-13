@@ -52,6 +52,29 @@ class FrameTextureLayoutTest {
     }
 
     @Test
+    fun aOneScreenFrameFillsTheTexture() {
+        val layout = FrameTextureLayout(0, oneScreenHeight = 160)
+
+        assertEquals(true, layout.isOneScreen)
+        assertEquals(160, layout.topScreenRows)
+        assertEquals(160f, layout.frameRows, 0f)
+        assertEquals(1f, layout.topScreenBottomV, 0f)
+        assertEquals(0f, layout.topScreenV(0f), 0f)
+        assertEquals(80f / 160f, layout.topScreenV(80f), 0f)
+        assertEquals(1f, layout.topScreenV(160f), 0f)
+    }
+
+    @Test
+    fun aOneScreenFrameHasNoMargin() {
+        assertEquals(FrameTextureLayout(0, 160).topScreenRows, FrameTextureLayout(48, 160).topScreenRows)
+    }
+
+    @Test
+    fun theDsLayoutIsNotOneScreen() {
+        assertEquals(false, FrameTextureLayout(48).isOneScreen)
+    }
+
+    @Test
     fun theOverlayKeepsTheOldLayout() {
         assertEquals(FrameTextureLayout(0).topScreenBottomV, FrameTextureLayout.OVERLAY.topScreenBottomV, 0f)
         assertEquals(FrameTextureLayout(0).bottomScreenTopV, FrameTextureLayout.OVERLAY.bottomScreenTopV, 0f)

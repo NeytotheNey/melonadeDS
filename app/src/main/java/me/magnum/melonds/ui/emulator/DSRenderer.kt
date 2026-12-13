@@ -23,6 +23,7 @@ import me.magnum.melonds.domain.model.VideoFiltering
 import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.layout.BackgroundMode
 import me.magnum.melonds.domain.model.layout.OverlayDrawing
+import me.magnum.melonds.domain.model.layout.getOneScreenDrawing
 import me.magnum.melonds.domain.model.layout.getScreensDrawing
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.FrameTextureLayout
@@ -358,13 +359,20 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         val overlayLayout = FrameTextureLayout.OVERLAY
 
         // Lay out both screens for the current frame width, swap and wide-layout flags (see getScreensDrawing)
-        val drawing = getScreensDrawing(
-            topScreenRect, bottomScreenRect, frameTopScreenWidth, isWideLayout, areScreensSwapped, width, frameWideWindow, layout.topScreenMargin,
-            frameTopScreenGuard,
-        )
-        isBottomScreenWideInQuads = areScreensSwapped
+        val drawing = if (layout.isOneScreen) {
+            // The layout's top screen, which swapping hands to the bottom screen's slot
+            getOneScreenDrawing(if (areScreensSwapped) bottomScreenRect else topScreenRect, frameTopScreenWidth, layout.oneScreenHeight)
+        } else {
+            getScreensDrawing(
+                topScreenRect, bottomScreenRect, frameTopScreenWidth, isWideLayout, areScreensSwapped, width, frameWideWindow, layout.topScreenMargin,
+                frameTopScreenGuard,
+            )
+        }
+        isBottomScreenWideInQuads = areScreensSwapped && !layout.isOneScreen
         val topScreen = drawing.topScreen
         val bottomScreen = drawing.bottomScreen
+        // A one-screen frame takes the opacity of the layout's top screen
+        val drawnTopAlpha = if (layout.isOneScreen && areScreensSwapped) bottomAlpha else topAlpha
         // Each screen's middle columns show at nativeRect's size (its 1x size with the camera), so zoom and pan never change it
         val outputScaleNeed = maxOf(topScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0, bottomScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0)
         screensDrawnPixels = (topScreen?.let { visibleArea(it.drawRect) } ?: 0L) + (bottomScreen?.let { visibleArea(it.drawRect) } ?: 0L)
@@ -392,7 +400,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             if (it == OVERLAY_SCREEN_TOP) {
                 val topV = layout.topScreenV(topScreen!!.topRow)
                 val bottomV = layout.topScreenV(topScreen.bottomRow)
-                putQuad(vertexBuffer, topScreen.drawRect, topScreen.leftU, topScreen.rightU, topV, bottomV, topAlpha)
+                putQuad(vertexBuffer, topScreen.drawRect, topScreen.leftU, topScreen.rightU, topV, bottomV, drawnTopAlpha)
             } else {
                 val topV = layout.bottomScreenV(bottomScreen!!.topRow)
                 val bottomV = layout.bottomScreenV(bottomScreen.bottomRow)
@@ -401,7 +409,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
         screenQuadScreens.forEach {
             if (it == OVERLAY_SCREEN_TOP) {
-                putOverlayQuad(vertexBuffer, topScreen!!.overlay, 0f, overlayLayout.topScreenBottomV, topAlpha)
+                putOverlayQuad(vertexBuffer, topScreen!!.overlay, 0f, overlayLayout.topScreenBottomV, drawnTopAlpha)
             } else {
                 putOverlayQuad(vertexBuffer, bottomScreen!!.overlay, overlayLayout.bottomScreenTopV, 1f, bottomAlpha)
             }
@@ -424,7 +432,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         val topDrawRect = topScreen?.drawRect
         val bottomDrawRect = bottomScreen?.drawRect
         if (!isWindowOnly || topDrawRect != shadowTopRect || bottomDrawRect != shadowBottomRect) {
-            updateShadowCoordinates(topDrawRect, bottomDrawRect)
+            updateShadowCoordinates(topDrawRect, bottomDrawRect, drawnTopAlpha)
         }
     }
 
@@ -486,13 +494,13 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     }
 
     /** [drawnTopScreenRect] and [drawnBottomScreenRect]: where each screen is drawn, wider than its rect in widescreen. */
-    private fun updateShadowCoordinates(drawnTopScreenRect: Rect?, drawnBottomScreenRect: Rect?) {
+    private fun updateShadowCoordinates(drawnTopScreenRect: Rect?, drawnBottomScreenRect: Rect?, drawnTopAlpha: Float) {
         shadowTopRect = drawnTopScreenRect
         shadowBottomRect = drawnBottomScreenRect
         // Empty when the setting is off, so nothing is drawn
         val shadowVertexData = if (rendererConfiguration?.screenShadow == true) {
             listOfNotNull(
-                drawnTopScreenRect?.let { buildShadowVertexData(it, topAlpha) },
+                drawnTopScreenRect?.let { buildShadowVertexData(it, drawnTopAlpha) },
                 drawnBottomScreenRect?.let { buildShadowVertexData(it, bottomAlpha) },
             )
         } else {
@@ -609,9 +617,9 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             if (presentFrameWrapper.isValidFrame) {
                 frameShownTopScreenWidth = presentFrameWrapper.shownTopScreenWidth
             }
-            // And the rows of its layout, which the camera's margin makes taller
-            if (presentFrameWrapper.isValidFrame && presentFrameWrapper.topScreenMargin != frameLayout.topScreenMargin) {
-                frameLayout = FrameTextureLayout(presentFrameWrapper.topScreenMargin)
+            // And the rows of its layout, which the camera's margin makes taller and a one-screen frame changes
+            if (presentFrameWrapper.isValidFrame && presentFrameWrapper.layout != frameLayout) {
+                frameLayout = presentFrameWrapper.layout
                 mustUpdateConfiguration = true
             }
             // The camera's window moves every frame, so only the quads (and shadows if a drawn rect changed) are filled again
@@ -789,7 +797,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         useScreenQuadShader(shader, textureId)
         shader.setTextureSize(textureWidth, textureHeight)
         shader.setTopScreenWidth(frame.topScreenWidth)
-        shader.setTopScreenHeight(frame.topScreenHeight)
+        shader.setFrameLayout(frame.layout)
         shader.setBottomScreenWide(isBottomScreenWideInQuads)
         shader.setTopScreenGuard(frame.topScreenGuard)
         shader.setHalvesAt1x(frame.halvesAt1x, frame.scaleAt1x, frame.halfScaleAt1x)

@@ -2,10 +2,10 @@ package me.magnum.melonds.common.opengl
 
 import android.opengl.GLES30
 import me.magnum.melonds.domain.model.SCREEN_GAP
-import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
+import me.magnum.melonds.domain.model.render.FrameTextureLayout
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
@@ -136,11 +136,12 @@ class Shader(
         }
     }
 
-    /** Sets the top screen half's height in DS pixels, including the WideMelon margin; call after [use]. */
-    fun setTopScreenHeight(height: Int) {
+    /** Sets where the screens' rows are in the drawn frame; call after [use]. */
+    fun setFrameLayout(layout: FrameTextureLayout) {
         if (uniformFrameLayout != INVALID_UNIFORM) {
-            // V coordinates of the top half's end, the bottom screen's start and the gap's middle, then the rows.
-            val frameRows = (height + SCREEN_GAP + SCREEN_HEIGHT).toFloat()
+            // V coordinates of the top half's end, the bottom screen's start and the gap's middle (past 1 in a one-screen frame), then the rows.
+            val height = layout.topScreenRows
+            val frameRows = layout.frameRows
             GLES30.glUniform4f(
                 uniformFrameLayout,
                 height / frameRows,

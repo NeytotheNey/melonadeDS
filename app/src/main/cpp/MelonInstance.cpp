@@ -646,6 +646,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     renderFrame->topScreenWidth = topScreenWidth;
     renderFrame->topScreenMargin = topScreenMargin;
     renderFrame->topScreenGuard = topScreenGuard;
+    renderFrame->oneScreenHeight = 0;
     // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
     bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
     // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale

@@ -28,6 +28,8 @@ data class PresentFrameWrapper(
     var topScreenMargin: Int = 0,
     // The sun shadows' guard band in DS pixels, included in both of the above: drawn and filtered, not shown.
     var topScreenGuard: FrameGuard = FrameGuard.NONE,
+    // A one-screen frame's rows (one topScreenWidth by oneScreenHeight screen filling the texture), 0 for the DS's two screens
+    var oneScreenHeight: Int = 0,
     // Lua drawing overlay texture (2x, premultiplied) and the OVERLAY_SCREEN_* bits saying which screens use it
     var overlayTextureId: Int = 0,
     var overlayScreens: Int = 0,
@@ -49,9 +51,20 @@ data class PresentFrameWrapper(
     // The WideMelon camera's window of the top-slot screen for this presentation, or null to draw it without one
     var wideWindow: WideWindow? = null,
 ) {
+    val isOneScreen get() = oneScreenHeight > 0
     // The top screen's half of the frame in DS pixels (SCREEN_HEIGHT plus the margin on both sides), and the whole frame's
-    val topScreenHeight get() = SCREEN_HEIGHT + 2 * topScreenMargin
-    val frameHeight get() = topScreenHeight + SCREEN_GAP + SCREEN_HEIGHT
+    val topScreenHeight get() = if (isOneScreen) oneScreenHeight else SCREEN_HEIGHT + 2 * topScreenMargin
+    val frameHeight get() = if (isOneScreen) oneScreenHeight else topScreenHeight + SCREEN_GAP + SCREEN_HEIGHT
+
+    // Made again only when the frame's shape changes, as the presenter reads it every frame; GL thread only
+    private var cachedLayout = FrameTextureLayout(0)
+    /** The screens' rows in this frame's texture. */
+    val layout: FrameTextureLayout get() {
+        if (cachedLayout.topScreenMargin != topScreenMargin || cachedLayout.oneScreenHeight != oneScreenHeight) {
+            cachedLayout = FrameTextureLayout(topScreenMargin, oneScreenHeight)
+        }
+        return cachedLayout
+    }
     // The top screen's width and margin rows as shown: the guard band left out
     val shownTopScreenWidth get() = topScreenGuard.shownWidth(topScreenWidth)
     val shownTopScreenMargin get() = topScreenGuard.shownMargin(topScreenMargin)

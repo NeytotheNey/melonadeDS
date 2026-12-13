@@ -13,6 +13,7 @@ fun interface FrameRenderCallback {
         frameTextureHeight: Int,
         topScreenWidth: Int,
         topScreenMargin: Int,
+        oneScreenHeight: Int,
         topScreenGuardLeft: Int,
         topScreenGuardRight: Int,
         topScreenGuardTop: Int,

@@ -6,6 +6,7 @@ import android.util.Log
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
+import me.magnum.melonds.domain.model.render.FrameTextureLayout
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_PROJECTION
 import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_VIEWPORT
@@ -209,7 +210,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         if (isReady) {
             GLES30.glViewport(0, 0, width, height)
             pass.render(
-                frame.textureId, width, height, frame.topScreenWidth, frame.topScreenHeight, false, null, frame.halvesAt1x, frame.scaleAt1x,
+                frame.textureId, width, height, frame.topScreenWidth, frame.layout, false, null, frame.halvesAt1x, frame.scaleAt1x,
                 frame.halfScaleAt1x, topScreenGuard = frame.topScreenGuard,
             )
         }
@@ -301,8 +302,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
     private var inputTexture = 0
     private var inputWidth = 0
     private var inputHeight = 0
-    // Top half height and guard band in DS pixels, for the passes' shaders.
-    private var inputTopScreenHeight = 0
+    // The frame's rows and guard band in DS pixels, for the passes' shaders.
+    private var inputLayout = FrameTextureLayout(0)
     private var inputTopScreenGuard = FrameGuard.NONE
     private var isStateSaved = false
 
@@ -396,7 +397,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         inputTexture = frameTextureId
         inputWidth = width
         inputHeight = height
-        inputTopScreenHeight = frame.topScreenHeight
+        inputLayout = frame.layout
         inputTopScreenGuard = frame.topScreenGuard
         isStateSaved = false
         var isComplete = true
@@ -477,7 +478,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             return false
         }
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
-        pass.render(inputTexture, inputWidth, inputHeight, topScreenWidth, inputTopScreenHeight, isBottomScreenWide, tiltShift,
+        pass.render(inputTexture, inputWidth, inputHeight, topScreenWidth, inputLayout, isBottomScreenWide, tiltShift,
             topScreenGuard = inputTopScreenGuard)
         inputTexture = pass.texture
         inputWidth = outputWidth
@@ -533,7 +534,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         GLES30.glViewport(0, 0, inputWidth, inputHeight)
         // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it
         combine.render(
-            inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputTopScreenHeight, isBottomScreenWide, null, bloom = bloom,
+            inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null, bloom = bloom,
                 topScreenGuard = inputTopScreenGuard,
         )
         if (glowTexture != 0) {
@@ -561,14 +562,14 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         if (depthBright != null) {
             bindDepthTexture(GLES30.GL_TEXTURE1, frame.depthTextureId)
         }
-        bright.render(inputTexture, inputWidth, inputHeight, width, inputTopScreenHeight, isBottomScreenWide, null, bloom = bloom,
+        bright.render(inputTexture, inputWidth, inputHeight, width, inputLayout, isBottomScreenWide, null, bloom = bloom,
             topScreenGuard = inputTopScreenGuard)
         if (depthBright != null) {
             unbindTexture(GLES30.GL_TEXTURE1)
         }
-        passes.horizontal.render(bright.texture, width, height, width, inputTopScreenHeight, isBottomScreenWide, null, bloom = bloom,
+        passes.horizontal.render(bright.texture, width, height, width, inputLayout, isBottomScreenWide, null, bloom = bloom,
             topScreenGuard = inputTopScreenGuard)
-        passes.vertical.render(passes.horizontal.texture, width, height, width, inputTopScreenHeight, isBottomScreenWide, null, bloom = bloom,
+        passes.vertical.render(passes.horizontal.texture, width, height, width, inputLayout, isBottomScreenWide, null, bloom = bloom,
             topScreenGuard = inputTopScreenGuard)
         return passes.vertical.texture
     }
@@ -643,11 +644,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
 
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
         passes.horizontal.render(
-            inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputTopScreenHeight, isBottomScreenWide, null,
+            inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
             depthOfField = depthOfField, depthOfFieldPasses = passes, focusU = focusU, focusV = focusV, topScreenGuard = inputTopScreenGuard,
         )
         passes.vertical.render(
-            passes.horizontal.texture, inputWidth, inputHeight, frame.topScreenWidth, inputTopScreenHeight, isBottomScreenWide, null,
+            passes.horizontal.texture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
             depthOfField = depthOfField, depthOfFieldPasses = passes, focusU = focusU, focusV = focusV, topScreenGuard = inputTopScreenGuard,
         )
         inputTexture = passes.vertical.texture
@@ -668,7 +669,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         passes.focusFrames++
         GLES30.glViewport(0, 0, 1, 1)
         focus.render(
-            passes.lastFocus.texture, 1, 1, topScreenWidth, inputTopScreenHeight, isBottomScreenWide, null,
+            passes.lastFocus.texture, 1, 1, topScreenWidth, inputLayout, isBottomScreenWide, null,
             depthOfField = depthOfField, depthOfFieldPasses = passes, focusU = focusU, focusV = focusV, focusAgeStep = focusAgeStep,
                 topScreenGuard = inputTopScreenGuard,
         )
@@ -728,18 +729,18 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         }
 
         GLES30.glViewport(0, 0, dsWidth, dsHeight)
-        passes.downsample.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputTopScreenHeight, isBottomScreenWide, null, shade = shade,
+        passes.downsample.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputLayout, isBottomScreenWide, null, shade = shade,
             topScreenGuard = inputTopScreenGuard)
-        passes.horizontal.render(passes.downsample.texture, dsWidth, dsHeight, dsWidth, inputTopScreenHeight, isBottomScreenWide, null, shade = shade,
+        passes.horizontal.render(passes.downsample.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null, shade = shade,
             topScreenGuard = inputTopScreenGuard)
-        passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputTopScreenHeight, isBottomScreenWide, null, shade = shade,
+        passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null, shade = shade,
             topScreenGuard = inputTopScreenGuard)
 
         bindDepthTexture(GLES30.GL_TEXTURE1, frame.depthTextureId)
         // Nearest too, as its bytes are a depth that can't be mixed
         bindDepthTexture(GLES30.GL_TEXTURE2, passes.vertical.texture)
         GLES30.glViewport(0, 0, inputWidth, inputHeight)
-        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputTopScreenHeight, isBottomScreenWide, null,
+        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
             bloom = if (lightsApply != null) lights else null, shade = shade, topScreenGuard = inputTopScreenGuard)
         unbindTexture(GLES30.GL_TEXTURE1)
         unbindTexture(GLES30.GL_TEXTURE2)
@@ -809,13 +810,13 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         }
 
         GLES30.glViewport(0, 0, dsWidth, dsHeight)
-        passes.march.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputTopScreenHeight, isBottomScreenWide, null, sun = sun,
+        passes.march.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputLayout, isBottomScreenWide, null, sun = sun,
             sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
         var shadowTexture = passes.march.texture
         if (hasSoftness) {
-            passes.horizontal.render(shadowTexture, dsWidth, dsHeight, dsWidth, inputTopScreenHeight, isBottomScreenWide, null, sun = sun,
+            passes.horizontal.render(shadowTexture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null, sun = sun,
                 sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
-            passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputTopScreenHeight, isBottomScreenWide, null,
+            passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null,
                 sun = sun, sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
             shadowTexture = passes.vertical.texture
         }
@@ -824,7 +825,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
         // Nearest too, as its RGB is a depth that can't be mixed
         bindDepthTexture(GLES30.GL_TEXTURE2, shadowTexture)
         GLES30.glViewport(0, 0, inputWidth, inputHeight)
-        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputTopScreenHeight, isBottomScreenWide, null,
+        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
             bloom = if (lightsApply != null) lights else null, sun = sun, sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
         unbindTexture(GLES30.GL_TEXTURE1)
         unbindTexture(GLES30.GL_TEXTURE2)
@@ -1193,7 +1194,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             inputWidth: Int,
             inputHeight: Int,
             topScreenWidth: Int,
-            topScreenHeight: Int,
+            layout: FrameTextureLayout,
             isBottomScreenWide: Boolean,
             tiltShift: TiltShift?,
             halvesAt1x: Int = 0,
@@ -1223,7 +1224,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
             GLES30.glUniform1i(shader.uniformTex, 0)
             shader.setTextureSize(inputWidth, inputHeight)
             shader.setTopScreenWidth(topScreenWidth)
-            shader.setTopScreenHeight(topScreenHeight)
+            shader.setFrameLayout(layout)
             shader.setTopScreenGuard(topScreenGuard)
             shader.setBottomScreenWide(isBottomScreenWide)
             if (tiltShift != null) {
