@@ -138,3 +138,23 @@ set(GPU_MEMORY_WRAPPED_GL_FUNCTIONS
 foreach(function ${GPU_MEMORY_WRAPPED_GL_FUNCTIONS})
     target_link_options(melonDS-android-frontend PRIVATE "-Wl,--wrap=${function}")
 endforeach()
+
+# The GBA core (mGBA) as a static library in the frontend, last so its option variables reach no other subdirectory. EXCLUDE_FROM_ALL makes
+# mGBA's CMakeLists take its LIBMGBA_ONLY path, which skips its cached option defaults, so these are plain variables: the GBA core only, no
+# scripting, debuggers, frontends or external libraries
+set(BINARY_NAME mgba)
+set(M_CORE_GBA ON)
+set(M_CORE_GB OFF)
+set(ENABLE_SCRIPTING OFF)
+set(USE_LUA OFF)
+set(ENABLE_DEBUGGERS OFF)
+set(ENABLE_GDB_STUB OFF)
+set(USE_EDITLINE OFF)
+foreach(feature FFMPEG ZLIB MINIZIP PNG LIBZIP SQLITE3 ELF JSON_C FREETYPE LZMA DISCORD_RPC EPOXY)
+    set(USE_${feature} OFF)
+endforeach()
+foreach(build GL GLES2 GLES3 LIBRETRO PERF TEST SUITE CINEMA HEADLESS EXAMPLE PYTHON DOCGEN MAINTAINER_TOOLS)
+    set(BUILD_${build} OFF)
+endforeach()
+add_subdirectory(${ANDROID-CPP}/mgba ./mgba EXCLUDE_FROM_ALL)
+target_link_libraries(melonDS-android-frontend mgba)
