@@ -121,6 +121,7 @@ interface SettingsRepository {
     fun setRomSortingOrder(sortingOrder: SortingOrder)
     fun setRomListViewMode(viewMode: RomListViewMode)
     fun setSelectedLayoutId(layoutId: UUID)
+    fun setPerformanceOverlayEnabled(enabled: Boolean)
 
     fun observeRenderConfiguration(): Flow<RendererConfiguration>
 }

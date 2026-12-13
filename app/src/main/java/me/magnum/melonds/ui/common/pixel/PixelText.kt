@@ -10,15 +10,24 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 // The one place the pixel font is chosen
 private val PixelFontFamily = FontFamily(Font(R.font.jersey10_regular))
 
-/** The pixel UI's text styles, sized in dp rather than sp so the pixel font keeps its grid at any font scale. */
+// Jersey 10 draws on a grid of 75 font units in a 1400-unit em, so a size of n * 1400 / 75 px makes each font pixel n device pixels
+private const val UNITS_PER_EM = 1400f
+private const val UNITS_PER_FONT_PIXEL = 75f
+// Its ascent and descent, 15 and 5 font pixels, make a line 20 font pixels tall
+private const val LINE_FONT_PIXELS = 20f
+
+/** The pixel UI's text styles, sized in dp rather than sp so the pixel font keeps its grid at any font scale, then snapped to it. */
 @Immutable
 class PixelTypography internal constructor(density: Density) {
     val big = style(density, 32.dp, WIDE_SPACING)
@@ -33,9 +42,24 @@ class PixelTypography internal constructor(density: Density) {
         val WIDE_SPACING = 2.dp
 
         fun style(density: Density, size: Dp, spacing: Dp = SPACING): TextStyle {
-            return with(density) { TextStyle(fontFamily = PixelFontFamily, fontSize = size.toSp(), letterSpacing = spacing.toSp()) }
+            return with(density) {
+                val devicePixelsPerFontPixel = (size.toPx() * UNITS_PER_FONT_PIXEL / UNITS_PER_EM).roundToInt().coerceAtLeast(1)
+                val fontSize = devicePixelsPerFontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
+                val letterSpacing = spacing.toPx().roundToInt().coerceAtLeast(1).toFloat()
+                TextStyle(fontFamily = PixelFontFamily, fontSize = fontSize.toSp(), letterSpacing = letterSpacing.toSp())
+            }
         }
     }
+}
+
+/** The cells tall a tile must be: at least [minCells], and enough for [lines] stacked on its face at this density's snapped text sizes. */
+@Composable
+fun pixelTileCells(minCells: Int, vararg lines: TextStyle): Int {
+    val density = LocalDensity.current
+    val cell = density.pixelCellPx()
+    val textPx = lines.sumOf { with(density) { ceil(it.fontSize.toPx() * LINE_FONT_PIXELS * UNITS_PER_FONT_PIXEL / UNITS_PER_EM).toInt() } }
+    val tileChromeCells = 2 * (FOCUS_MARGIN + 1) + LIP
+    return maxOf(minCells, (textPx + cell - 1) / cell + tileChromeCells)
 }
 
 /** Text in [ink] with its hard one-cell drop shadow. */

@@ -1,11 +1,21 @@
 package me.magnum.melonds.extensions
 
 import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.core.view.children
 import me.magnum.melonds.domain.model.layout.BackgroundMode
+
+/** Sends this view an ACTION_CANCEL, which ends the touch it and its children are tracking and drops their touch targets. */
+fun View.cancelTouches() {
+    val now = SystemClock.uptimeMillis()
+    val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+    dispatchTouchEvent(cancel)
+    cancel.recycle()
+}
 
 fun View.setViewEnabledRecursive(enabled: Boolean) {
     this.isEnabled = enabled

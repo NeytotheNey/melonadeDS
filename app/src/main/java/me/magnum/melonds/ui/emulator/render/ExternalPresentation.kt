@@ -10,6 +10,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelStoreOwner
@@ -18,6 +21,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import me.magnum.melonds.domain.model.RuntimeBackground
+import me.magnum.melonds.extensions.cancelTouches
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.Shade
@@ -42,6 +46,9 @@ class ExternalPresentation(
     val performanceOverlayView = PerformanceOverlayView(context)
     private val container = FrameLayout(context)
     private val pauseOverlay = View(context)
+    // The pause menu when it's shown on this display, drawn over everything else, with this display's density and configuration
+    private val menuLayer = ComposeView(this.context)
+    private val menuContent = mutableStateOf<(@Composable () -> Unit)?>(null)
     private val emulatorRenderer: DSRenderer
     private val surfaceView: EmulatorSurfaceView
     private var currentBackground: RuntimeBackground? = null
@@ -73,6 +80,11 @@ class ExternalPresentation(
         val overlayGravity = Gravity.TOP or Gravity.LEFT
         container.addView(performanceOverlayView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, overlayGravity))
         container.addView(pauseOverlay)
+        container.addView(menuLayer)
+        menuLayer.isVisible = false
+        menuLayer.setContent {
+            menuContent.value?.invoke()
+        }
 
         pauseOverlay.apply {
             setBackgroundColor(Color.BLACK)
@@ -112,6 +124,17 @@ class ExternalPresentation(
 
     fun setPauseOverlayVisibility(visible: Boolean) {
         pauseOverlay.isVisible = visible
+    }
+
+    /** Shows [content] full screen over this display's screens, or nothing when null; the window stays non-focusable, so the caller forwards keys. */
+    fun setMenuContent(content: (@Composable () -> Unit)?) {
+        menuContent.value = content
+        menuLayer.isVisible = content != null
+    }
+
+    /** Ends any touch in progress on this display, so a held button or drag stops when something covers it. */
+    fun cancelTouches() {
+        container.cancelTouches()
     }
 
     private fun createSurfaceView(renderer: EmulatorRenderer): EmulatorSurfaceView {
