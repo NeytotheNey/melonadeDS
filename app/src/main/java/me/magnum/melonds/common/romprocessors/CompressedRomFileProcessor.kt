@@ -9,10 +9,12 @@ import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.RomMetadata
 import me.magnum.melonds.domain.model.SizeUnit
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.extensions.isBlank
 import me.magnum.melonds.extensions.nameWithoutExtension
 import me.magnum.melonds.impl.NdsRomCache
+import me.magnum.melonds.utils.GbaRomHeader
 import me.magnum.melonds.utils.RomProcessor
 import java.io.FileOutputStream
 import java.io.FilterInputStream
@@ -30,7 +32,7 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
     private class CouldNotFindExtractedFileException : RomExtractionException("Failed to find extracted NDS ROM file")
 
     private companion object {
-        val SUPPORTED_ROM_EXTENSIONS = listOf("nds", "dsi", "ids")
+        val ROM_EXTENSION_SYSTEMS = mapOf("nds" to RomSystem.DS, "dsi" to RomSystem.DS, "ids" to RomSystem.DS, "gba" to RomSystem.GBA)
     }
 
     override fun getRomFromUri(romUri: Uri, parentUri: Uri?): Rom? {
@@ -39,6 +41,7 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
                 getNdsEntryStreamInFileStream(stream)?.use { romFileStream ->
                     val romDocument = uriHandler.getUriDocument(romUri)
                     getRomMetadataInZipEntry(romFileStream)?.let { romMetadata ->
+                        val isDsiWareTitle = romFileStream.system == RomSystem.DS && romMetadata.isDSiWareTitle
                         val romName = romMetadata.romTitle.takeUnless { it.isBlank() } ?: romDocument?.nameWithoutExtension ?: ""
                         Rom(
                             name = romName,
@@ -46,10 +49,11 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
                             fileName = romDocument?.name ?: "",
                             uri = romUri,
                             parentTreeUri = parentUri,
-                            config = if (romMetadata.isDSiWareTitle) RomConfig.forDsiWareTitle() else RomConfig.default(),
+                            config = if (isDsiWareTitle) RomConfig.forDsiWareTitle() else RomConfig.default(),
                             lastPlayed = null,
-                            isDsiWareTitle = romMetadata.isDSiWareTitle,
-                            retroAchievementsHash = romMetadata.retroAchievementsHash
+                            isDsiWareTitle = isDsiWareTitle,
+                            retroAchievementsHash = romMetadata.retroAchievementsHash,
+                            system = romFileStream.system,
                         )
                     }
                 }
@@ -61,6 +65,9 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
     }
 
     override fun getRomIcon(rom: Rom): Bitmap? {
+        if (rom.system == RomSystem.GBA) {
+            return null
+        }
         return try {
             getBestRomInputStream(rom)?.use {
                 RomProcessor.getRomIcon(it)
@@ -74,7 +81,10 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
     override fun getRomInfo(rom: Rom): RomInfo? {
         return try {
             getBestRomInputStream(rom)?.use {
-                RomProcessor.getRomInfo(rom, it)
+                when (rom.system) {
+                    RomSystem.DS -> RomProcessor.getRomInfo(rom, it)
+                    RomSystem.GBA -> GbaRomHeader.getRomInfo(rom, it)
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -95,9 +105,9 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
         }
     }
 
-    protected fun isSupportedRomFile(fileName: String): Boolean {
-        val extension = fileName.substringAfterLast('.').lowercase()
-        return SUPPORTED_ROM_EXTENSIONS.contains(extension)
+    /** The system of the ROM file named [fileName] in an archive, or null if it isn't a ROM the app runs. */
+    protected fun getRomFileSystem(fileName: String): RomSystem? {
+        return ROM_EXTENSION_SYSTEMS[fileName.substringAfterLast('.').lowercase()]
     }
 
     private fun getBestRomInputStream(rom: Rom): InputStream? {
@@ -111,8 +121,11 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
         }
     }
 
-    private fun getRomMetadataInZipEntry(inputStream: InputStream): RomMetadata? {
-        return RomProcessor.getRomMetadata(inputStream)
+    private fun getRomMetadataInZipEntry(romFileStream: RomFileStream): RomMetadata? {
+        return when (romFileStream.system) {
+            RomSystem.DS -> RomProcessor.getRomMetadata(romFileStream)
+            RomSystem.GBA -> GbaRomHeader.getRomMetadata(romFileStream)
+        }
     }
 
     private suspend fun extractRomFile(rom: Rom): Uri? = suspendCoroutine { continuation ->
@@ -158,5 +171,5 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
     /** Returns the [RomFileStream] of the ROM in the archive, or null if no ROM entry is found. */
     abstract fun getNdsEntryStreamInFileStream(fileStream: InputStream): RomFileStream?
 
-    class RomFileStream(stream: InputStream, val romFileSize: SizeUnit) : FilterInputStream(stream)
+    class RomFileStream(stream: InputStream, val romFileSize: SizeUnit, val system: RomSystem) : FilterInputStream(stream)
 }

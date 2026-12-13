@@ -1,0 +1,55 @@
+package me.magnum.melonds.common.romprocessors
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.domain.model.RomInfo
+import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.domain.model.rom.config.RomConfig
+import me.magnum.melonds.extensions.nameWithoutExtension
+import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.utils.GbaRomHeader
+
+class GbaRomFileProcessor(private val context: Context, private val uriHandler: UriHandler) : RomFileProcessor {
+
+    override fun getRomFromUri(romUri: Uri, parentUri: Uri?): Rom? {
+        return try {
+            val metadata = context.contentResolver.openInputStream(romUri)?.use { GbaRomHeader.getRomMetadata(it) } ?: return null
+            val romDocument = uriHandler.getUriDocument(romUri)
+            Rom(
+                name = metadata.romTitle.ifBlank { romDocument?.nameWithoutExtension ?: "" },
+                developerName = metadata.developerName,
+                fileName = romDocument?.name ?: "",
+                uri = romUri,
+                parentTreeUri = parentUri,
+                config = RomConfig.default(),
+                lastPlayed = null,
+                isDsiWareTitle = false,
+                retroAchievementsHash = metadata.retroAchievementsHash,
+                system = RomSystem.GBA,
+            )
+        } catch (e: Exception) {
+            DebugLog.warn(DebugLog.TAG, "Could not read the GBA ROM $romUri", e)
+            null
+        }
+    }
+
+    override fun getRomIcon(rom: Rom): Bitmap? {
+        return null
+    }
+
+    override fun getRomInfo(rom: Rom): RomInfo? {
+        return try {
+            context.contentResolver.openInputStream(rom.uri)?.use { GbaRomHeader.getRomInfo(rom, it) }
+        } catch (e: Exception) {
+            DebugLog.warn(DebugLog.TAG, "Could not read the GBA ROM header of ${rom.uri}", e)
+            null
+        }
+    }
+
+    override suspend fun getRealRomUri(rom: Rom): Uri {
+        return rom.uri
+    }
+}

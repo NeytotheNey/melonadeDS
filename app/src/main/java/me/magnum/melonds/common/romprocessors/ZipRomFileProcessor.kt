@@ -12,16 +12,17 @@ class ZipRomFileProcessor(context: Context, uriHandler: UriHandler, ndsRomCache:
 
     override fun getNdsEntryStreamInFileStream(fileStream: InputStream): RomFileStream? {
         val zipStream = ZipInputStream(fileStream)
-        return getNdsEntryInZipStream(zipStream)?.let {
+        return getNdsEntryInZipStream(zipStream)?.let { entry ->
+            val system = getRomFileSystem(entry.name) ?: return null
             // ZIP ROMs seem to require the stream to be buffered, otherwise data is not processed properly
-            RomFileStream(zipStream.buffered(), SizeUnit.Bytes(it.size))
+            RomFileStream(zipStream.buffered(), SizeUnit.Bytes(entry.size), system)
         }
     }
 
     private fun getNdsEntryInZipStream(inputStream: ZipInputStream): ZipEntry? {
         do {
             val nextEntry = inputStream.nextEntry ?: break
-            if (!nextEntry.isDirectory && isSupportedRomFile(nextEntry.name)) {
+            if (!nextEntry.isDirectory && getRomFileSystem(nextEntry.name) != null) {
                 return nextEntry
             }
         } while (true)
