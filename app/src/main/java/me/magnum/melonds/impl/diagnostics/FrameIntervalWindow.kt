@@ -1,6 +1,6 @@
 package me.magnum.melonds.impl.diagnostics
 
-/** The frame intervals of the last [seconds] one-second drains, for the overlay's 1% low; use it from one thread. */
+/** The frame intervals of the last [seconds] one-second drains, for the overlay's 1% low and frame time graph; use it from one thread. */
 internal class FrameIntervalWindow(private val seconds: Int, framesPerSecond: Int) {
 
     companion object {
@@ -35,6 +35,20 @@ internal class FrameIntervalWindow(private val seconds: Int, framesPerSecond: In
     fun clear() {
         bucketCounts.fill(0)
         nextBucket = 0
+    }
+
+    /** Fills the end of [out] with the newest intervals in ms, oldest first; returns how many, the rest of [out] is left as it was. */
+    fun copyNewestMs(out: FloatArray): Int {
+        var write = out.size
+        for (age in 0 until seconds) {
+            val bucketIndex = (nextBucket - 1 - age + 2 * seconds) % seconds
+            val bucket = buckets[bucketIndex]
+            var read = bucketCounts[bucketIndex]
+            while (read > 0 && write > 0) {
+                out[--write] = bucket[--read] / 1e6f
+            }
+        }
+        return out.size - write
     }
 
     /** The 1% low over the window, or NaN with no frames in it. */

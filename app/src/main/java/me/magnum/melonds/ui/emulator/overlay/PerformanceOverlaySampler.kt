@@ -15,22 +15,26 @@ import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
-/** Samples the overlay's values once a second on its own thread while started, and gives each text to [onText] on the main thread. */
+/** Samples the overlay's values once a second on its own thread while started, and gives each text and the graph's frame times (ms, or null) to [onSample] on the main thread. */
 internal class PerformanceOverlaySampler(
     context: Context,
     gapPx: Int,
     private val fpsProvider: () -> Float,
-    private val onText: (CharSequence) -> Unit,
+    private val onSample: (CharSequence, FloatArray?) -> Unit,
 ) {
 
     /** What a run samples and how its text is laid out; [isFull] adds the clocks, a temperature per unit and the system's memory. */
-    data class Config(val monitors: Set<PerformanceMonitor>, val isFull: Boolean, val isStacked: Boolean)
+    data class Config(val monitors: Set<PerformanceMonitor>, val isFull: Boolean, val isStacked: Boolean) {
+        val isFrameTimeGraphShown get() = isFull && isStacked && PerformanceMonitor.FRAME_TIME_GRAPH in monitors
+    }
 
     companion object {
         private const val SAMPLE_INTERVAL_MS = 1000L
         private const val ONE_PERCENT_LOW_WINDOW_SECONDS = 10
         // Frames kept per second for the 1% low; fast-forward beyond this rate is cut short
         private const val MAX_FRAMES_PER_SECOND = 1024
+        // About 4 seconds at the DS's rate
+        const val GRAPH_FRAMES = 240
         // Each sampler owns the native frame capture while it runs, so an older one's late stop can't turn off a newer one's capture
         private val nextCaptureOwner = AtomicLong()
     }
@@ -40,7 +44,7 @@ internal class PerformanceOverlaySampler(
     private val thread = HandlerThread("PerfOverlay", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
     private val handler = Handler(thread.looper)
     private val captureOwner = nextCaptureOwner.incrementAndGet()
-    // Main thread: bumped by each start and stop, so a text from an earlier run is dropped
+    // Main thread: bumped by each start and stop, so a sample from an earlier run is dropped
     private var generation = 0
 
     // Sampler thread only from here on
@@ -49,6 +53,7 @@ internal class PerformanceOverlaySampler(
     private val text = PerformanceOverlayText(gapPx)
     private val probedMonitors = EnumSet.noneOf(PerformanceMonitor::class.java)
     private val availableMonitors = EnumSet.of(PerformanceMonitor.FPS, PerformanceMonitor.ONE_PERCENT_LOW)
+    private val graphFrameTimesMs = FloatArray(GRAPH_FRAMES)
     private var config = Config(emptySet(), isFull = false, isStacked = false)
     private var areClocksProbed = false
     private var runGeneration = 0
@@ -94,7 +99,7 @@ internal class PerformanceOverlaySampler(
         val newMonitors = newConfig.monitors
         newMonitors.filter { probedMonitors.add(it) }.forEach { monitor ->
             val isAvailable = when (monitor) {
-                PerformanceMonitor.FPS, PerformanceMonitor.ONE_PERCENT_LOW, PerformanceMonitor.GPU_MEMORY -> true
+                PerformanceMonitor.FPS, PerformanceMonitor.ONE_PERCENT_LOW, PerformanceMonitor.GPU_MEMORY, PerformanceMonitor.FRAME_TIME_GRAPH -> true
                 PerformanceMonitor.CPU -> sources.probeCpu()
                 PerformanceMonitor.GPU -> sources.probeGpu()
                 PerformanceMonitor.RAM -> sources.probeRam()
@@ -109,17 +114,18 @@ internal class PerformanceOverlaySampler(
             areClocksProbed = true
         }
 
-        val isOnePercentLowShown = PerformanceMonitor.ONE_PERCENT_LOW in newMonitors
-        if (isOnePercentLowShown) {
+        if (areFrameIntervalsUsed) {
             frameWindow.clear()
         }
-        MelonEmulator.setOverlayFrameCaptureEnabled(isOnePercentLowShown, captureOwner)
+        MelonEmulator.setOverlayFrameCaptureEnabled(areFrameIntervalsUsed, captureOwner)
         lastCpuTicks = if (isShown(PerformanceMonitor.CPU)) sources.readCpuTicks() else -1L
         lastCpuTicksNs = System.nanoTime()
         // Likewise for a restart, which would otherwise sample twice a second
         handler.removeCallbacks(sampleRunnable)
         handler.postDelayed(sampleRunnable, SAMPLE_INTERVAL_MS)
     }
+
+    private val areFrameIntervalsUsed get() = PerformanceMonitor.ONE_PERCENT_LOW in config.monitors || config.isFrameTimeGraphShown
 
     private fun isShown(monitor: PerformanceMonitor) = monitor in config.monitors && monitor in availableMonitors
 
@@ -128,59 +134,44 @@ internal class PerformanceOverlaySampler(
             return
         }
         handler.postDelayed(sampleRunnable, SAMPLE_INTERVAL_MS)
-        text.clear(config.isStacked)
-        if (isShown(PerformanceMonitor.FPS)) {
-            text.addFps(fpsProvider().roundToInt())
-        }
-        if (isShown(PerformanceMonitor.ONE_PERCENT_LOW)) {
+        if (areFrameIntervalsUsed) {
             frameWindow.addSecond { MelonEmulator.drainOverlayFrameIntervals(it) }
-            val onePercentLow = frameWindow.onePercentLowFps()
-            if (!onePercentLow.isNaN()) text.addItem("1%", onePercentLow.roundToInt().toString())
         }
-        val cpuPercent = if (isShown(PerformanceMonitor.CPU)) sampleCpu()?.let { PerformanceOverlayText.percent(it) } else null
-        val gpuPercent = if (isShown(PerformanceMonitor.GPU)) {
-            sources.readGpuBusyPct()?.let { PerformanceOverlayText.percent(it.roundToInt().coerceIn(0, 100)) }
-        } else {
-            null
-        }
-        val ram = if (isShown(PerformanceMonitor.RAM)) sources.readResidentSetKb().takeIf { it >= 0 }?.let { PerformanceOverlayText.memory(it) } else null
-        val gpuMemory = if (isShown(PerformanceMonitor.GPU_MEMORY)) {
-            PerformanceOverlayText.memory(MelonEmulator.getGpuMemoryBytes().coerceAtLeast(0) / 1024)
-        } else {
-            null
-        }
+        val monitors = config.monitors
+        val isFull = config.isFull
         val isTemperatureShown = isShown(PerformanceMonitor.TEMPERATURE)
-        if (config.isFull) {
-            // The clocks follow their unit's checkbox even where its use can't be read, and each unit carries its own temperature
-            val cpuClock = if (PerformanceMonitor.CPU in config.monitors) sources.readCpuClockMhz()?.let { PerformanceOverlayText.clock(it) } else null
-            val gpuClock = if (PerformanceMonitor.GPU in config.monitors) sources.readGpuClockMhz()?.let { PerformanceOverlayText.clock(it) } else null
-            text.addItem("CPU", cpuPercent, cpuClock, temperature(isTemperatureShown) { sources.readCpuTemperatureC() })
-            text.addItem("GPU", gpuPercent, gpuClock, temperature(isTemperatureShown) { sources.readGpuTemperatureC() })
-            text.addItem("RAM", ram)
-            if (PerformanceMonitor.RAM in config.monitors) {
-                sources.readSystemMemory()?.let { text.addItem("SYS", PerformanceOverlayText.memoryOfTotal((it.totalMem - it.availMem) / 1024, it.totalMem / 1024)) }
-            }
-            text.addItem("VRAM", gpuMemory)
-            text.addItem("BAT", temperature(isTemperatureShown) { sources.readBatteryTemperatureC() })
+        // The Full look's clocks and system memory follow their unit's checkbox even where its own value can't be read
+        val systemMemory = if (isFull && PerformanceMonitor.RAM in monitors) sources.readSystemMemory() else null
+        val values = PerformanceOverlayValues(
+            fps = if (isShown(PerformanceMonitor.FPS)) fpsProvider().roundToInt() else null,
+            onePercentLowFps = if (isShown(PerformanceMonitor.ONE_PERCENT_LOW)) frameWindow.onePercentLowFps().takeIf { !it.isNaN() }?.roundToInt() else null,
+            cpuPercent = if (isShown(PerformanceMonitor.CPU)) sampleCpu() else null,
+            cpuClockMhz = if (isFull && PerformanceMonitor.CPU in monitors) sources.readCpuClockMhz() else null,
+            cpuTemperatureC = if (isFull && isTemperatureShown) sources.readCpuTemperatureC()?.roundToInt() else null,
+            gpuPercent = if (isShown(PerformanceMonitor.GPU)) sources.readGpuBusyPct()?.roundToInt()?.coerceIn(0, 100) else null,
+            gpuClockMhz = if (isFull && PerformanceMonitor.GPU in monitors) sources.readGpuClockMhz() else null,
+            gpuTemperatureC = if (isFull && isTemperatureShown) sources.readGpuTemperatureC()?.roundToInt() else null,
+            ramKb = if (isShown(PerformanceMonitor.RAM)) sources.readResidentSetKb().takeIf { it >= 0 } else null,
+            systemUsedKb = systemMemory?.let { (it.totalMem - it.availMem) / 1024 },
+            systemTotalKb = systemMemory?.let { it.totalMem / 1024 },
+            gpuMemoryKb = if (isShown(PerformanceMonitor.GPU_MEMORY)) MelonEmulator.getGpuMemoryBytes().coerceAtLeast(0) / 1024 else null,
+            batteryTemperatureC = if (isFull && isTemperatureShown) sources.readBatteryTemperatureC()?.roundToInt() else null,
+            temperatureC = if (!isFull && isTemperatureShown) sources.readTemperatureC()?.roundToInt() else null,
+        )
+        val builtText = text.build(values, isFull, config.isStacked)
+        // A copy for the main thread, as the next sample writes the array again
+        val frameTimesMs = if (config.isFrameTimeGraphShown) {
+            val count = frameWindow.copyNewestMs(graphFrameTimesMs)
+            graphFrameTimesMs.copyOfRange(GRAPH_FRAMES - count, GRAPH_FRAMES)
         } else {
-            text.addItem("CPU", cpuPercent)
-            text.addItem("GPU", gpuPercent)
-            text.addItem("RAM", ram)
-            text.addItem("VRAM", gpuMemory)
-            temperature(isTemperatureShown) { sources.readTemperatureC() }?.let { text.addUnlabeledItem("TEMP", it) }
+            null
         }
-
-        val builtText = text.build()
-        val textGeneration = runGeneration
+        val sampleGeneration = runGeneration
         mainHandler.post {
-            if (textGeneration == generation) {
-                onText(builtText)
+            if (sampleGeneration == generation) {
+                onSample(builtText, frameTimesMs)
             }
         }
-    }
-
-    private inline fun temperature(isShown: Boolean, read: () -> Double?): String? {
-        return if (isShown) read()?.let { PerformanceOverlayText.temperature(it.roundToInt()) } else null
     }
 
     /** This process's CPU use since the last sample as a share of all cores, or null if unreadable. */

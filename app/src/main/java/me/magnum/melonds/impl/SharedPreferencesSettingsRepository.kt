@@ -205,6 +205,7 @@ class SharedPreferencesSettingsRepository(
                 putBoolean(PreferenceKeys.PERF_OVERLAY_RAM, false)
                 putBoolean(PreferenceKeys.PERF_OVERLAY_GPU_MEMORY, false)
                 putBoolean(PreferenceKeys.PERF_OVERLAY_TEMPERATURE, false)
+                putBoolean(PreferenceKeys.PERF_OVERLAY_FRAME_TIME_GRAPH, false)
             }
             remove(PreferenceKeys.FPS_COUNTER_POSITION)
         }
@@ -539,6 +540,7 @@ class SharedPreferencesSettingsRepository(
             if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_RAM, true)) add(PerformanceMonitor.RAM)
             if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_GPU_MEMORY, false)) add(PerformanceMonitor.GPU_MEMORY)
             if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_TEMPERATURE, true)) add(PerformanceMonitor.TEMPERATURE)
+            if (preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_FRAME_TIME_GRAPH, true)) add(PerformanceMonitor.FRAME_TIME_GRAPH)
         }
         return PerformanceOverlaySettings(
             isEnabled = preferences.getBoolean(PreferenceKeys.PERF_OVERLAY_ENABLED, false),

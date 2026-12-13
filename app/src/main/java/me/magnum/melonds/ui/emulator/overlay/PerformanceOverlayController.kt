@@ -26,7 +26,7 @@ internal class PerformanceOverlayController(
     private var externalHost: Host? = null
     private val placementListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePlacement() }
     private val marginPx = dp(6f)
-    private val gapPx = dp(12f)
+    private val gapPx = dp(PerformanceOverlayText.ITEM_GAP_DP)
 
     private var settings: PerformanceOverlaySettings? = null
     private var isGameRunning = false
@@ -38,6 +38,7 @@ internal class PerformanceOverlayController(
     private var sampler: PerformanceOverlaySampler? = null
     private var sampledConfig: PerformanceOverlaySampler.Config? = null
     private var overlayText: CharSequence? = null
+    private var frameTimesMs: FloatArray? = null
 
     init {
         mainLayoutView.addOnLayoutChangeListener(placementListener)
@@ -106,6 +107,7 @@ internal class PerformanceOverlayController(
         if (overlayView.text !== text) {
             overlayView.text = text
         }
+        overlayView.setFrameTimes(frameTimesMs)
         overlayView.isVisible = true
         val insets = if (host.isMainDisplay) safeInsets else Insets.NONE
         val bounds = Rect(
@@ -139,7 +141,7 @@ internal class PerformanceOverlayController(
         }
         if (config != null && config != sampledConfig) {
             // Started, or restarted with the new monitors, look or layout
-            val activeSampler = sampler ?: PerformanceOverlaySampler(context, gapPx, fpsProvider, ::onText).also { sampler = it }
+            val activeSampler = sampler ?: PerformanceOverlaySampler(context, gapPx, fpsProvider, ::onSample).also { sampler = it }
             activeSampler.start(config)
             sampledConfig = config
         } else if (config == null && sampledConfig != null) {
@@ -147,12 +149,15 @@ internal class PerformanceOverlayController(
             sampledConfig = null
             // Values from before the pause aren't shown again when it resumes
             overlayText = null
+            frameTimesMs = null
         }
         updatePlacement()
     }
 
-    private fun onText(text: CharSequence) {
-        overlayText = text.takeIf { it.isNotEmpty() }
+    private fun onSample(text: CharSequence, frameTimesMs: FloatArray?) {
+        // A graph alone, with every other monitor off, still shows
+        overlayText = text.takeIf { it.isNotEmpty() || frameTimesMs != null }
+        this.frameTimesMs = frameTimesMs
         updatePlacement()
     }
 

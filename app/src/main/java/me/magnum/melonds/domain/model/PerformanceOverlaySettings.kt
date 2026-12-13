@@ -51,4 +51,6 @@ enum class PerformanceMonitor {
     RAM,
     GPU_MEMORY,
     TEMPERATURE,
+    // Drawn under the text, with the Full look and the stacked layout only
+    FRAME_TIME_GRAPH,
 }

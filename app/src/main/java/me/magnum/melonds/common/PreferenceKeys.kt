@@ -52,6 +52,7 @@ object PreferenceKeys {
     const val PERF_OVERLAY_RAM = "perf_overlay_ram"
     const val PERF_OVERLAY_GPU_MEMORY = "perf_overlay_gpu_memory"
     const val PERF_OVERLAY_TEMPERATURE = "perf_overlay_temperature"
+    const val PERF_OVERLAY_FRAME_TIME_GRAPH = "perf_overlay_frame_time_graph"
     // No screen since the performance overlay replaced the FPS counter: only read once, to carry it over (SharedPreferencesSettingsRepository)
     const val FPS_COUNTER_POSITION = "fps_counter_position"
 

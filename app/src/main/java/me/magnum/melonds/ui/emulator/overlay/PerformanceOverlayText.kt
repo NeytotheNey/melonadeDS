@@ -14,7 +14,8 @@ import kotlin.math.roundToInt
 internal class PerformanceOverlayText(private val gapPx: Int) {
 
     companion object {
-        private const val FPS_COLOR = 0xFF6EE7A0.toInt()
+        const val FPS_COLOR = 0xFF6EE7A0.toInt()
+        const val ITEM_GAP_DP = 12f
         private const val LABEL_COLOR = 0xFFBDBDBD.toInt()
         private const val VALUE_COLOR = 0xFFFFFFFF.toInt()
         private const val MEGABYTES_SHOWN_IN_GIGABYTES = 1000L
@@ -60,13 +61,35 @@ internal class PerformanceOverlayText(private val gapPx: Int) {
     private var text = SpannableStringBuilder()
     private var isStacked = false
 
-    /** Starts a new text, leaving the one [build] returned as it is. */
-    fun clear(isStacked: Boolean) {
+    /** A new text of [values] each call, so an earlier one stays as it is; the Full look adds the clocks, a temperature per unit and the system's memory. */
+    fun build(values: PerformanceOverlayValues, isFull: Boolean, isStacked: Boolean): CharSequence {
         text = SpannableStringBuilder()
         this.isStacked = isStacked
+        values.fps?.let { addFps(it) }
+        addItem("1%", values.onePercentLowFps?.toString())
+        val cpuPercent = values.cpuPercent?.let { percent(it) }
+        val gpuPercent = values.gpuPercent?.let { percent(it) }
+        if (isFull) {
+            addItem("CPU", cpuPercent, values.cpuClockMhz?.let { clock(it) }, values.cpuTemperatureC?.let { temperature(it) })
+            addItem("GPU", gpuPercent, values.gpuClockMhz?.let { clock(it) }, values.gpuTemperatureC?.let { temperature(it) })
+        } else {
+            addItem("CPU", cpuPercent)
+            addItem("GPU", gpuPercent)
+        }
+        addItem("RAM", values.ramKb?.let { memory(it) })
+        if (isFull && values.systemUsedKb != null && values.systemTotalKb != null) {
+            addItem("SYS", memoryOfTotal(values.systemUsedKb, values.systemTotalKb))
+        }
+        addItem("VRAM", values.gpuMemoryKb?.let { memory(it) })
+        if (isFull) {
+            addItem("BAT", values.batteryTemperatureC?.let { temperature(it) })
+        } else {
+            values.temperatureC?.let { addUnlabeledItem("TEMP", temperature(it)) }
+        }
+        return text
     }
 
-    fun addFps(fps: Int) {
+    private fun addFps(fps: Int) {
         startItem()
         if (isStacked) {
             append(stackedLabel("FPS"), LABEL_COLOR)
@@ -78,7 +101,7 @@ internal class PerformanceOverlayText(private val gapPx: Int) {
     }
 
     /** Adds [label] and the [values] that aren't null with spaces between them, or nothing when all are null. */
-    fun addItem(label: String, vararg values: String?) {
+    private fun addItem(label: String, vararg values: String?) {
         if (values.all { it == null }) {
             return
         }
@@ -88,15 +111,13 @@ internal class PerformanceOverlayText(private val gapPx: Int) {
     }
 
     /** Adds a value that explains itself on a single line; it gets [stackedLabel] only when stacked, to stay in the value column. */
-    fun addUnlabeledItem(stackedLabel: String, value: String) {
+    private fun addUnlabeledItem(stackedLabel: String, value: String) {
         startItem()
         if (isStacked) {
             append(stackedLabel(stackedLabel), LABEL_COLOR)
         }
         append(value, VALUE_COLOR)
     }
-
-    fun build(): CharSequence = text
 
     private fun appendValues(values: Array<out String?>) {
         var isFirst = true

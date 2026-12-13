@@ -353,6 +353,8 @@
     <string name="perf_overlay_temperature">Temperature</string>
     <string name="perf_overlay_temperature_cpu">From the CPU temperature sensor</string>
     <string name="perf_overlay_temperature_battery">From the battery temperature sensor, as this device\'s CPU sensors can\'t be read</string>
+    <string name="perf_overlay_frame_time_graph">Frame time graph</string>
+    <string name="perf_overlay_frame_time_graph_summary">The last 4 seconds of frame times, with a line at the DS\'s frame time. Shown with the Full look and the Stacked layout</string>
     <string name="perf_overlay_not_available">Not available on this device</string>
     <string name="debug_log">Record debug log</string>
     <string name="debug_log_summary">Saves the app log and crash reports for bug hunting</string>

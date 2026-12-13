@@ -55,4 +55,22 @@ class FrameIntervalWindowTest {
         window.clear()
         assertTrue(window.onePercentLowFps().isNaN())
     }
+
+    @Test
+    fun newestIntervalsAreCopiedOldestFirstAcrossSeconds() {
+        val window = FrameIntervalWindow(seconds = 2, framesPerSecond = 4)
+        fun second(vararg ms: Long) = window.addSecond { bucket -> ms.forEachIndexed { i, value -> bucket[i] = value * 1_000_000L }; ms.size }
+        second(1, 2, 3)
+        second(4, 5)
+        // The third second replaces the first
+        second(6)
+
+        val newest = FloatArray(4) { -1f }
+        assertEquals(3, window.copyNewestMs(newest))
+        assertEquals(listOf(-1f, 4f, 5f, 6f), newest.toList())
+
+        val two = FloatArray(2)
+        assertEquals(2, window.copyNewestMs(two))
+        assertEquals(listOf(5f, 6f), two.toList())
+    }
 }
