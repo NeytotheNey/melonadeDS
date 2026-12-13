@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.retroachievements.RAUserAchievement
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -43,6 +44,11 @@ abstract class RetroAchievementsViewModel (
     protected abstract suspend fun buildAchievementBuckets(achievements: List<RAUserAchievement>): List<AchievementBucketUiModel>
 
     private fun loadAchievements() {
+        // No hash and no request for GBA until its RetroAchievements step
+        if (getRom().system == RomSystem.GBA) {
+            _uiState.value = RomRetroAchievementsUiState.Ready(emptyList())
+            return
+        }
         achievementLoadJob?.cancel()
         achievementLoadJob = viewModelScope.launch {
             val userAuth = retroAchievementsRepository.getUserAuthentication()

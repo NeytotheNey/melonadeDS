@@ -71,6 +71,7 @@ import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.retroachievements.RASimpleAchievement
 import me.magnum.melonds.domain.model.retroachievements.RASimpleLeaderboard
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.WidescreenLaunch
 import me.magnum.melonds.domain.model.ui.Orientation
@@ -331,7 +332,8 @@ class EmulatorViewModel @Inject constructor(
         startObservingRendererConfiguration()
         startObservingEmulatorEvents()
         startObservingAchievementEvents()
-        val widescreenLaunch = getWidescreenLaunch(rom)
+        // A GBA game has no wide view
+        val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else getWidescreenLaunch(rom)
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideCameraRenderZoom.value
         startObservingLayoutForRom(rom, widescreenLaunch.wideLayoutId)
@@ -627,6 +629,11 @@ class EmulatorViewModel @Inject constructor(
     }
 
     fun onOpenRewind() {
+        if (emulatorSession.isGbaSession()) {
+            _toastEvent.tryEmit(ToastEvent.NotAvailableForGbaYet)
+            return
+        }
+
         if (!settingsRepository.isRewindEnabled()) {
             _toastEvent.tryEmit(ToastEvent.RewindNotEnabled)
             return
@@ -652,6 +659,9 @@ class EmulatorViewModel @Inject constructor(
 
     // The pause menu closes without resuming when a slot is picked, so these resume the game on every outcome or it stays paused with no menu
     fun saveStateToSlot(slot: SaveStateSlot) {
+        if (!emulatorSession.areSaveStatesAvailable()) {
+            return
+        }
         sessionCoroutineScope.launch {
             (_emulatorState.value as? EmulatorState.RunningRom)?.let {
                 if (!saveRomState(it.rom, slot)) {
@@ -681,6 +691,10 @@ class EmulatorViewModel @Inject constructor(
         val currentState = _emulatorState.value
         when (currentState) {
             is EmulatorState.RunningRom -> {
+                if (!emulatorSession.areSaveStatesAvailable()) {
+                    _toastEvent.tryEmit(ToastEvent.NotAvailableForGbaYet)
+                    return
+                }
                 sessionCoroutineScope.launch {
                     emulatorManager.pauseEmulator()
                     val quickSlot = saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
@@ -705,7 +719,9 @@ class EmulatorViewModel @Inject constructor(
         val currentState = _emulatorState.value
         when (currentState) {
             is EmulatorState.RunningRom -> {
-                if (emulatorSession.areSaveStateLoadsAllowed()) {
+                if (!emulatorSession.areSaveStatesAvailable()) {
+                    _toastEvent.tryEmit(ToastEvent.NotAvailableForGbaYet)
+                } else if (emulatorSession.areSaveStateLoadsAllowed()) {
                     sessionCoroutineScope.launch {
                         emulatorManager.pauseEmulator()
                         val quickSlot = saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
@@ -1407,6 +1423,10 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private fun startRetroAchievementsSession(rom: Rom) {
+        // No hash and no session for GBA until its RetroAchievements step
+        if (rom.system == RomSystem.GBA) {
+            return
+        }
         sessionCoroutineScope.launch {
             val achievementData = getRomAchievementData(rom)
             emulatorSession.updateRetroAchievementsIntegrationStatus(achievementData.retroAchievementsIntegrationStatus)
@@ -1462,6 +1482,11 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
+    /** Whether the running game is a GBA game, which has one screen and none of the DS-only features. */
+    fun isGbaSession(): Boolean {
+        return emulatorSession.isGbaSession()
+    }
+
     /** The emulator's frame rate over its last 30 frames; safe to call from any thread. */
     fun getFps(): Float {
         return emulatorManager.getFps()
@@ -1469,12 +1494,15 @@ class EmulatorViewModel @Inject constructor(
 
     private fun filterRomPauseMenuOption(option: RomPauseMenuOption): Boolean {
         return when (option) {
+            RomPauseMenuOption.SAVE_STATE -> emulatorSession.areSaveStatesAvailable()
             RomPauseMenuOption.REWIND -> settingsRepository.isRewindEnabled() && emulatorSession.areSaveStateLoadsAllowed()
             RomPauseMenuOption.LOAD_STATE -> emulatorSession.areSaveStateLoadsAllowed()
             RomPauseMenuOption.CHEATS -> emulatorSession.areCheatsEnabled()
             // Only while this session loaded a script, even if they have all been switched off since
-            RomPauseMenuOption.MODS -> emulatorManager.getLuaScripts().isNotEmpty()
+            RomPauseMenuOption.MODS -> emulatorSession.areLuaScriptsAllowed() && emulatorManager.getLuaScripts().isNotEmpty()
             RomPauseMenuOption.VIEW_ACHIEVEMENTS -> emulatorSession.areRetroAchievementsEnabled()
+            // A GBA game has one screen
+            RomPauseMenuOption.SWAP_SCREENS -> !emulatorSession.isGbaSession()
             else -> true
         }
     }

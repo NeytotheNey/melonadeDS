@@ -14,7 +14,8 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.Theme
 
 interface SettingsRepository {
-    suspend fun getEmulatorConfiguration(): EmulatorConfiguration
+    /** Throws when a DS BIOS folder the settings need is not set, unless [isDsBiosRequired] is false (a GBA game needs none). */
+    suspend fun getEmulatorConfiguration(isDsBiosRequired: Boolean = true): EmulatorConfiguration
 
     fun getTheme(): Theme
     fun isDynamicColorsEnabled(): Boolean

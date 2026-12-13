@@ -63,6 +63,7 @@ import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.text.CaptionText
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.romdetails.model.RomDetailsTab
 import me.magnum.melonds.ui.theme.MelonTheme
 import java.util.Date
@@ -116,20 +117,22 @@ fun RomHeaderUi(
                         Text(text = stringResource(id = R.string.rom_details_configuration_tab).uppercase())
                     }
                 )
-                Tab(
-                    selected = pagerState.currentPage == RomDetailsTab.MODS.tabIndex,
-                    onClick = { onTabClicked(RomDetailsTab.MODS) },
-                    text = {
-                        Text(text = stringResource(id = R.string.label_rom_config_mods).uppercase())
-                    }
-                )
-                Tab(
-                    selected = pagerState.currentPage == RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex,
-                    onClick = { onTabClicked(RomDetailsTab.RETRO_ACHIEVEMENTS) },
-                    text = {
-                        Text(text = stringResource(id = R.string.retro_achievements_tab).uppercase())
-                    }
-                )
+                if (rom.system != RomSystem.GBA) {
+                    Tab(
+                        selected = pagerState.currentPage == RomDetailsTab.MODS.tabIndex,
+                        onClick = { onTabClicked(RomDetailsTab.MODS) },
+                        text = {
+                            Text(text = stringResource(id = R.string.label_rom_config_mods).uppercase())
+                        }
+                    )
+                    Tab(
+                        selected = pagerState.currentPage == RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex,
+                        onClick = { onTabClicked(RomDetailsTab.RETRO_ACHIEVEMENTS) },
+                        text = {
+                            Text(text = stringResource(id = R.string.retro_achievements_tab).uppercase())
+                        }
+                    )
+                }
             }
         }
     }

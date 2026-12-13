@@ -2,6 +2,7 @@ package me.magnum.melonds.impl.emulator
 
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.emulator.EmulatorSessionUpdateAction
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
 
@@ -15,10 +16,10 @@ class EmulatorSession {
     private var sessionType: SessionType? = null
 
     fun startSession(areRetroAchievementsEnabled: Boolean, isRetroAchievementsHardcoreModeEnabled: Boolean, sessionType: SessionType) {
-        this.areRetroAchievementsEnabled = areRetroAchievementsEnabled
-        // Hardcore mode can only be enabled if RetroAchievements are available when the session starts
-        this.isRetroAchievementsHardcoreModeEnabled = areRetroAchievementsEnabled && isRetroAchievementsHardcoreModeEnabled
         this.sessionType = sessionType
+        this.areRetroAchievementsEnabled = areRetroAchievementsEnabled && !isGbaSession()
+        // Hardcore mode can only be enabled if RetroAchievements are available when the session starts
+        this.isRetroAchievementsHardcoreModeEnabled = this.areRetroAchievementsEnabled && isRetroAchievementsHardcoreModeEnabled
     }
 
     fun reset() {
@@ -28,8 +29,9 @@ class EmulatorSession {
         sessionType = null
     }
 
-    fun updateRetroAchievementsSettings(areRetroAchievementsEnabled: Boolean, isHardcoreModeEnabled: Boolean): List<EmulatorSessionUpdateAction> {
+    fun updateRetroAchievementsSettings(areRetroAchievementsAvailable: Boolean, isHardcoreModeEnabled: Boolean): List<EmulatorSessionUpdateAction> {
         val updateActions = mutableListOf<EmulatorSessionUpdateAction>()
+        val areRetroAchievementsEnabled = areRetroAchievementsAvailable && !isGbaSession()
 
         if (this.areRetroAchievementsEnabled != areRetroAchievementsEnabled) {
             if (areRetroAchievementsEnabled) {
@@ -64,11 +66,16 @@ class EmulatorSession {
     // RA hardcore bans save-state loads, cheats and scripting, but not widescreen
     private val isHardcoreActive: Boolean get() = isRetroAchievementsHardcoreModeEnabled && areRetroAchievementsEnabled
 
-    fun areSaveStateLoadsAllowed(): Boolean = !isHardcoreActive
+    // GBA save states, rewind, cheats, Lua and RetroAchievements come in later steps
+    fun isGbaSession(): Boolean = (sessionType as? SessionType.RomSession)?.rom?.system == RomSystem.GBA
 
-    fun areCheatsEnabled(): Boolean = !isHardcoreActive
+    fun areSaveStatesAvailable(): Boolean = !isGbaSession()
 
-    fun areLuaScriptsAllowed(): Boolean = !isHardcoreActive
+    fun areSaveStateLoadsAllowed(): Boolean = !isHardcoreActive && !isGbaSession()
+
+    fun areCheatsEnabled(): Boolean = !isHardcoreActive && !isGbaSession()
+
+    fun areLuaScriptsAllowed(): Boolean = !isHardcoreActive && !isGbaSession()
 
     fun currentSessionType(): SessionType? {
         return sessionType

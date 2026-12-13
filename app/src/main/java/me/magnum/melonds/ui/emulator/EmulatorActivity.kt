@@ -744,6 +744,7 @@ class EmulatorActivity : AppCompatActivity() {
                         ToastEvent.CannotSwitchRetroAchievementsMode -> R.string.retro_achievements_relaunch_to_apply_settings to Toast.LENGTH_LONG
                         ToastEvent.GbaModeNotSupported -> R.string.emulator_stop_gba_mode_unsupported to Toast.LENGTH_SHORT
                         ToastEvent.InternalError -> R.string.emulator_stop_internal_error to Toast.LENGTH_LONG
+                        ToastEvent.NotAvailableForGbaYet -> R.string.not_available_for_gba_yet to Toast.LENGTH_SHORT
                     }
 
                     Toast.makeText(this@EmulatorActivity, message, duration).show()
@@ -1168,6 +1169,10 @@ class EmulatorActivity : AppCompatActivity() {
 
     /** The player swapped the screens, so no script holds the swap anymore. */
     private fun swapScreensForPlayer() {
+        // A GBA game has one screen
+        if (viewModel.isGbaSession()) {
+            return
+        }
         viewModel.luaUiOverrides.onPlayerChanged(LuaUiSetting.SWAP_SCREENS)
         swapScreen()
         viewModel.onPlayerSwappedScreens(binding.viewLayoutControls.areScreensSwapped())

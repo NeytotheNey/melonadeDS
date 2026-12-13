@@ -92,6 +92,7 @@ object DebugLog {
         if (rom != null) {
             lines.add("rom_name" to rom.name)
             lines.add("rom_file" to rom.fileName)
+            lines.add("rom_system" to rom.system.name)
             lines.add("rom_ra_hash" to rom.retroAchievementsHash)
             lines.add("rom_dsiware" to rom.isDsiWareTitle)
             lines.add("rom_console_override" to rom.config.runtimeConsoleType.name)

@@ -29,6 +29,7 @@ import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiModel
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiState
 import me.magnum.melonds.ui.romdetails.model.RomConfigUpdateEvent
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.romdetails.model.RomDetailsTab
 import me.magnum.melonds.ui.romdetails.model.RomModsUiModel
 import me.magnum.melonds.ui.romdetails.model.RomRetroAchievementsUiState
@@ -52,9 +53,11 @@ fun RomDetailsScreen(
     onRetroAchievementsRetryLoad: () -> Unit,
     onViewAchievement: (RAAchievement) -> Unit,
 ) {
+    // A GBA game has no mods or achievements yet, so only its Config tab shows
+    val tabCount = if (rom.system == RomSystem.GBA) 1 else RomDetailsTab.entries.size
     val pagerState = rememberPagerState(
         initialPage = RomDetailsTab.CONFIG.tabIndex,
-        pageCount = { RomDetailsTab.entries.size },
+        pageCount = { tabCount },
     )
     val focusRequester = remember { FocusRequester() }
     val pageFocusRequesters = remember { List(RomDetailsTab.entries.size) { FocusRequester() } }
@@ -95,7 +98,7 @@ fun RomDetailsScreen(
                         }
                     }
                     Key.ButtonR1 -> {
-                        if (pagerState.currentPage < RomDetailsTab.entries.lastIndex) {
+                        if (pagerState.currentPage < tabCount - 1) {
                             navigateToTab(RomDetailsTab.entries[pagerState.currentPage + 1])
                             return@onPreviewKeyEvent true
                         }

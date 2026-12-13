@@ -12,5 +12,7 @@ sealed class RomLaunchPreconditionCheckResult {
             object TitleNotInstalled : Reason()
         }
     }
+    /** [otherRomFileName], of the other system, already uses the .sav this ROM would use. */
+    data class SaveFileShared(val otherRomFileName: String) : RomLaunchPreconditionCheckResult()
     data class BiosConfigurationIncorrect(val configurationDirectoryResult: ConfigurationDirResult) : RomLaunchPreconditionCheckResult()
 }

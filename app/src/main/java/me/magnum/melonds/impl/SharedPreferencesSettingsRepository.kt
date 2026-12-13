@@ -222,14 +222,14 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override suspend fun getEmulatorConfiguration(): EmulatorConfiguration {
+    override suspend fun getEmulatorConfiguration(isDsBiosRequired: Boolean): EmulatorConfiguration {
         val consoleType = getDefaultConsoleType()
         val useCustomBios = useCustomBios()
         val dsBiosDirUri = getDsBiosDirectory()
         val dsiBiosDirUri = getDsiBiosDirectory()
 
         // Ensure all BIOS dirs are set. DSi requires both dirs to be set
-        if ((consoleType == ConsoleType.DS && useCustomBios && dsBiosDirUri == null) || (consoleType == ConsoleType.DSi && (dsBiosDirUri == null || dsiBiosDirUri == null)))
+        if (isDsBiosRequired && ((consoleType == ConsoleType.DS && useCustomBios && dsBiosDirUri == null) || (consoleType == ConsoleType.DSi && (dsBiosDirUri == null || dsiBiosDirUri == null))))
             throw IllegalStateException("BIOS directory not set")
 
         val dsDirDocument = dsBiosDirUri?.let {
