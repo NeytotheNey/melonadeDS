@@ -547,6 +547,10 @@ class SharedPreferencesSettingsRepository(
                 ?: PerformanceOverlaySettings.Screen.TOP,
             corner = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Corner>(preferences.getString(PreferenceKeys.PERF_OVERLAY_POSITION, "top_left"))
                 ?: PerformanceOverlaySettings.Corner.TOP_LEFT,
+            look = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Look>(preferences.getString(PreferenceKeys.PERF_OVERLAY_LOOK, "minimal"))
+                ?: PerformanceOverlaySettings.Look.MINIMAL,
+            layout = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.Layout>(preferences.getString(PreferenceKeys.PERF_OVERLAY_LAYOUT, "single_line"))
+                ?: PerformanceOverlaySettings.Layout.SINGLE_LINE,
             textSize = enumValueOfIgnoreCaseOrNull<PerformanceOverlaySettings.TextSize>(preferences.getString(PreferenceKeys.PERF_OVERLAY_TEXT_SIZE, "medium"))
                 ?: PerformanceOverlaySettings.TextSize.MEDIUM,
             opacityPercent = preferences.getInt(PreferenceKeys.PERF_OVERLAY_OPACITY, 60).coerceIn(0, 100),

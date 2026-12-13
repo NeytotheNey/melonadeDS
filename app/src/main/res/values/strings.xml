@@ -333,6 +333,10 @@
     <string name="perf_overlay_screen">Screen</string>
     <string name="perf_overlay_screen_summary">%1$s. When a layout shows only one screen, or puts the screens on different displays, the overlay follows the screen you can see</string>
     <string name="perf_overlay_position">Position</string>
+    <string name="perf_overlay_look">Look</string>
+    <string name="perf_overlay_look_minimal_summary">Minimal. One value for each monitor</string>
+    <string name="perf_overlay_look_full_summary">Full. Adds the CPU and GPU clocks, a temperature for the CPU, the GPU and the battery, and the system\'s memory in use, where this device can read them</string>
+    <string name="perf_overlay_layout">Layout</string>
     <string name="perf_overlay_text_size">Text size</string>
     <string name="perf_overlay_opacity">Background opacity</string>
     <string name="perf_overlay_opacity_value">%1$d%%</string>
@@ -846,6 +850,16 @@
         <item>Top right</item>
         <item>Bottom left</item>
         <item>Bottom right</item>
+    </string-array>
+
+    <string-array name="perf_overlay_look_options">
+        <item>Minimal</item>
+        <item>Full</item>
+    </string-array>
+
+    <string-array name="perf_overlay_layout_options">
+        <item>Single line</item>
+        <item>Stacked</item>
     </string-array>
 
     <string-array name="perf_overlay_text_size_options">

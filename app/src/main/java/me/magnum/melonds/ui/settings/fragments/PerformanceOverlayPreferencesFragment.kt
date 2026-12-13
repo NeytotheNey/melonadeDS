@@ -24,6 +24,9 @@ class PerformanceOverlayPreferencesFragment : BasePreferenceFragment(), Preferen
         findPreference<ListPreference>(PreferenceKeys.PERF_OVERLAY_SCREEN)!!.summaryProvider = Preference.SummaryProvider<ListPreference> {
             getString(R.string.perf_overlay_screen_summary, it.entry ?: "")
         }
+        findPreference<ListPreference>(PreferenceKeys.PERF_OVERLAY_LOOK)!!.summaryProvider = Preference.SummaryProvider<ListPreference> {
+            getString(if (it.value == "full") R.string.perf_overlay_look_full_summary else R.string.perf_overlay_look_minimal_summary)
+        }
         setSliderSummary(findPreference<SliderPreference>(PreferenceKeys.PERF_OVERLAY_OPACITY)!!) {
             getString(R.string.perf_overlay_opacity_value, it)
         }

@@ -197,9 +197,20 @@ class SharedPreferencesSettingsRepositoryTest {
         assertFalse(settings.isEnabled)
         assertEquals(PerformanceOverlaySettings.Screen.TOP, settings.screen)
         assertEquals(PerformanceOverlaySettings.Corner.TOP_LEFT, settings.corner)
+        assertEquals(PerformanceOverlaySettings.Look.MINIMAL, settings.look)
+        assertEquals(PerformanceOverlaySettings.Layout.SINGLE_LINE, settings.layout)
         assertEquals(PerformanceOverlaySettings.TextSize.MEDIUM, settings.textSize)
         assertEquals(60, settings.opacityPercent)
         assertEquals(PerformanceMonitor.entries.toSet() - PerformanceMonitor.GPU_MEMORY, settings.monitors)
+    }
+
+    @Test
+    fun performanceOverlayLookAndLayoutAreRead() {
+        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.PERF_OVERLAY_LOOK to "full", PreferenceKeys.PERF_OVERLAY_LAYOUT to "stacked"))
+        val settings = repository(preferences).getPerformanceOverlaySettings()
+
+        assertEquals(PerformanceOverlaySettings.Look.FULL, settings.look)
+        assertEquals(PerformanceOverlaySettings.Layout.STACKED, settings.layout)
     }
 
     // A shown FPS counter turns into the overlay with FPS only, in the nearest top-screen corner, once

@@ -6,7 +6,6 @@ import android.view.View
 import androidx.core.graphics.Insets
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
-import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.ui.emulator.RuntimeLayoutView
@@ -37,8 +36,8 @@ internal class PerformanceOverlayController(
     private var safeInsets = Insets.NONE
 
     private var sampler: PerformanceOverlaySampler? = null
-    private var sampledMonitors: Set<PerformanceMonitor>? = null
-    private var line: CharSequence? = null
+    private var sampledConfig: PerformanceOverlaySampler.Config? = null
+    private var overlayText: CharSequence? = null
 
     init {
         mainLayoutView.addOnLayoutChangeListener(placementListener)
@@ -90,7 +89,7 @@ internal class PerformanceOverlayController(
 
     /** Moves the overlay to where the current layout and swap put its screen; layout changes call it on their own. */
     fun updatePlacement() {
-        val text = line
+        val text = overlayText
         val corner = settings?.corner
         val target = if (text != null && corner != null) findTarget() else null
         listOfNotNull(mainHost, externalHost).forEach { host ->
@@ -115,6 +114,10 @@ internal class PerformanceOverlayController(
             host.layoutView.width - insets.left - insets.right,
             host.layoutView.height - insets.top - insets.bottom,
         )
+        // A wrapped text is as wide as it may be, so the limit keeps it inside the bounds; set only on a change, as setting it asks for a layout
+        if (overlayView.maxWidth != bounds.width) {
+            overlayView.maxWidth = bounds.width
+        }
         val position = PerformanceOverlayPlacement.place(screenRect, corner, overlayView.width, overlayView.height, marginPx, bounds)
         overlayView.translationX = position.x.toFloat()
         overlayView.translationY = position.y.toFloat()
@@ -126,24 +129,30 @@ internal class PerformanceOverlayController(
     }
 
     private fun update() {
-        val currentSettings = settings
-        val monitors = currentSettings?.monitors.takeIf { currentSettings?.isEnabled == true && isGameRunning && isResumed && !areMenusOpen }
-        if (!monitors.isNullOrEmpty() && monitors != sampledMonitors) {
-            // Started, or restarted with the new monitors
-            val activeSampler = sampler ?: PerformanceOverlaySampler(context, gapPx, fpsProvider, ::onLine).also { sampler = it }
-            activeSampler.start(monitors)
-            sampledMonitors = monitors
-        } else if (monitors.isNullOrEmpty() && sampledMonitors != null) {
+        val shownSettings = settings?.takeIf { it.isEnabled && it.monitors.isNotEmpty() && isGameRunning && isResumed && !areMenusOpen }
+        val config = shownSettings?.let {
+            PerformanceOverlaySampler.Config(
+                monitors = it.monitors,
+                isFull = it.look == PerformanceOverlaySettings.Look.FULL,
+                isStacked = it.layout == PerformanceOverlaySettings.Layout.STACKED,
+            )
+        }
+        if (config != null && config != sampledConfig) {
+            // Started, or restarted with the new monitors, look or layout
+            val activeSampler = sampler ?: PerformanceOverlaySampler(context, gapPx, fpsProvider, ::onText).also { sampler = it }
+            activeSampler.start(config)
+            sampledConfig = config
+        } else if (config == null && sampledConfig != null) {
             sampler?.stop()
-            sampledMonitors = null
+            sampledConfig = null
             // Values from before the pause aren't shown again when it resumes
-            line = null
+            overlayText = null
         }
         updatePlacement()
     }
 
-    private fun onLine(text: CharSequence) {
-        line = text.takeIf { it.isNotEmpty() }
+    private fun onText(text: CharSequence) {
+        overlayText = text.takeIf { it.isNotEmpty() }
         updatePlacement()
     }
 

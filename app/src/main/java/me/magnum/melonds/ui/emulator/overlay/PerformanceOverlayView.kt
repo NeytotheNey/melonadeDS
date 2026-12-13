@@ -9,9 +9,10 @@ import android.util.TypedValue
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.view.isGone
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** The performance overlay's one line of monospace text on a rounded, see-through black background. */
+/** The performance overlay's monospace text on a rounded, see-through black background; a single line too wide for the display wraps. */
 class PerformanceOverlayView(context: Context, attrs: AttributeSet? = null) : AppCompatTextView(context, attrs) {
 
     private val backgroundShape = GradientDrawable().apply {
@@ -23,7 +24,6 @@ class PerformanceOverlayView(context: Context, attrs: AttributeSet? = null) : Ap
         // Tabular digits, so the numbers don't shift as they change
         fontFeatureSettings = "tnum"
         setTextColor(Color.WHITE)
-        isSingleLine = true
         includeFontPadding = false
         setPadding(dp(9f).roundToInt(), dp(4f).roundToInt(), dp(9f).roundToInt(), dp(4f).roundToInt())
         background = backgroundShape
@@ -37,6 +37,20 @@ class PerformanceOverlayView(context: Context, attrs: AttributeSet? = null) : Ap
     fun applyStyle(textSize: PerformanceOverlaySettings.TextSize, opacityPercent: Int) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize.sp)
         backgroundShape.setColor(Color.argb((opacityPercent.coerceIn(0, 100) * 255 / 100f).roundToInt(), 0, 0, 0))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // A wrapped text measures as wide as it may be; the background should end at its widest line instead
+        val textLayout = layout?.takeIf { it.lineCount > 1 } ?: return
+        var widestLine = 0f
+        for (line in 0 until textLayout.lineCount) {
+            widestLine = maxOf(widestLine, textLayout.getLineMax(line))
+        }
+        val width = ceil(widestLine).toInt() + compoundPaddingLeft + compoundPaddingRight
+        if (width < measuredWidth) {
+            setMeasuredDimension(width, measuredHeight)
+        }
     }
 
     private fun dp(value: Float): Float {

@@ -21,6 +21,8 @@ import me.magnum.melonds.impl.diagnostics.SysfsReader.Companion.parseStatFields
 import java.io.File
 import java.util.Locale
 
+internal const val CPUFREQ_DIR = "/sys/devices/system/cpu/cpufreq"
+
 /** Samples per-thread CPU time, CPU and GPU clocks, GPU busy time and battery about once a second; unreadable sources are left out. */
 internal class SystemSampler(private val context: Context) {
 
@@ -30,13 +32,13 @@ internal class SystemSampler(private val context: Context) {
         const val TOP_THREADS_PER_SAMPLE = 10
         // Threads (grouped by name) listed in the summary
         const val SUMMARY_TOP_THREADS = 12
-        private const val CPUFREQ_DIR = "/sys/devices/system/cpu/cpufreq"
     }
 
     private val clockTicksPerSecond = Os.sysconf(OsConstants._SC_CLK_TCK).takeIf { it > 0 } ?: 100L
     private val reader = SysfsReader()
     private val readBuffer = reader.buffer
     private val gpuBusyReader = GpuBusyReader(reader)
+    private val gpuClockReader = GpuClockReader(reader)
     private val powerManager = context.getSystemService<PowerManager>()
     private val batteryManager = context.getSystemService<BatteryManager>()
     private val batteryChangedFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -46,15 +48,12 @@ internal class SystemSampler(private val context: Context) {
         private set
     private var isProcessCpuAvailable = false
     private val cpuPolicies = ArrayList<CpuPolicy>()
-    private var gpuBusyPath: String? = null
-    private var gpuClockPath: String? = null
-    // gpuClockPath's unit: Hz for kgsl and devfreq, kHz or MHz on some Mali drivers (normalized by value)
     private var gpuClockStatsFrequenciesMhz: LongArray? = null
     private var isBatteryCurrentAvailable = false
     private var isThermalHeadroomAvailable = false
     private val unavailableSources = ArrayList<String>()
     val gpuSourceDescription: String?
-        get() = listOfNotNull(gpuBusyReader.source?.description, gpuClockPath?.let { "clock $it" }, gpuClockStatsFrequenciesMhz?.let { "$KGSL_DIR/gpu_clock_stats" })
+        get() = listOfNotNull(gpuBusyReader.source?.description, gpuClockReader.path?.let { "clock $it" }, gpuClockStatsFrequenciesMhz?.let { "$KGSL_DIR/gpu_clock_stats" })
             .takeIf { it.isNotEmpty() }?.joinToString(", ")
 
     // Per-sample state
@@ -130,7 +129,7 @@ internal class SystemSampler(private val context: Context) {
         if (isProcessCpuAvailable) header.append(",process_cpu_cores")
         cpuPolicies.forEach { header.append(",cpu_").append(it.name).append("_mhz") }
         if (gpuBusyReader.source != null) header.append(",gpu_busy_pct")
-        if (gpuClockPath != null) header.append(",gpu_clock_mhz")
+        if (gpuClockReader.path != null) header.append(",gpu_clock_mhz")
         if (gpuClockStatsFrequenciesMhz != null) header.append(",gpu_clock_stats_busy_pct,gpu_busy_weighted_mhz")
         header.append(",battery_current_ma,battery_voltage_mv,battery_temp_c,battery_plugged")
         if (isThermalHeadroomAvailable) header.append(",thermal_headroom")
@@ -220,9 +219,9 @@ internal class SystemSampler(private val context: Context) {
             }
         }
 
-        gpuClockPath?.let { path ->
+        gpuClockReader.path?.let {
             row.append(',')
-            val mhz = readGpuClockMhz(path)
+            val mhz = gpuClockReader.read()
             if (mhz != null) {
                 row.append(mhz)
                 gpuClockSamples++
@@ -454,7 +453,7 @@ internal class SystemSampler(private val context: Context) {
             section.entry("gpu_busy_pct_avg", decimal(if (gpuBusySamples > 0) gpuBusySum / gpuBusySamples else null, 1), "Mean of the per-second GPU busy readings")
             section.entry("gpu_busy_pct_max", decimal(if (gpuBusySamples > 0) gpuBusyMax else null, 1))
         }
-        gpuClockPath?.let {
+        gpuClockReader.path?.let {
             section.entry("gpu_clock_mhz_avg", decimal(if (gpuClockSamples > 0) gpuClockSumMhz / gpuClockSamples else null, 0), "Mean of the per-second GPU clock readings")
         }
         gpuClockStatsFrequenciesMhz?.let {
@@ -526,14 +525,7 @@ internal class SystemSampler(private val context: Context) {
 
     private fun probeGpu() {
         gpuBusyReader.probe()
-
-        // Clock: kgsl's gpuclk, else a GPU devfreq node, else Mali's cur_freq
-        val devfreqClock = File("/sys/class/devfreq").listFiles()
-            ?.filter { dir -> dir.name.contains("gpu", ignoreCase = true) || dir.name.contains("mali", ignoreCase = true) || dir.name.contains("kgsl", ignoreCase = true) }
-            ?.map { "${it.absolutePath}/cur_freq" }
-            .orEmpty()
-        gpuClockPath = (listOf("$KGSL_DIR/gpuclk", "$KGSL_DIR/devfreq/cur_freq") + devfreqClock + listOf("$MALI_DIR/cur_freq", "$MALI_DIR/clock"))
-            .firstOrNull { readGpuClockMhz(it) != null }
+        gpuClockReader.probe()
 
         // Per power level busy time, with the level clocks it's weighted by
         val frequencies = reader.readText("$KGSL_DIR/gpu_available_frequencies")
@@ -545,19 +537,8 @@ internal class SystemSampler(private val context: Context) {
             gpuClockStatsFrequenciesMhz = frequencies.toLongArray()
         }
 
-        if (gpuBusyReader.source == null && gpuClockPath == null && gpuClockStatsFrequenciesMhz == null) {
+        if (gpuBusyReader.source == null && gpuClockReader.path == null && gpuClockStatsFrequenciesMhz == null) {
             unavailableSources.add("GPU busy and clock ($KGSL_DIR, /sys/class/devfreq, $MALI_DIR)")
-        }
-    }
-
-    /** Reads a GPU clock node, normalizing Hz, kHz or MHz values to MHz. */
-    private fun readGpuClockMhz(path: String): Long? {
-        val value = reader.readFirstNumber(path) ?: return null
-        return when {
-            value >= 10_000_000L -> value / 1_000_000
-            value >= 10_000L -> value / 1000
-            value > 0 -> value
-            else -> null
         }
     }
 

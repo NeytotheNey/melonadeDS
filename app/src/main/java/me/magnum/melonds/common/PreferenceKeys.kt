@@ -41,6 +41,8 @@ object PreferenceKeys {
     const val PERF_OVERLAY_ENABLED = "perf_overlay_enabled"
     const val PERF_OVERLAY_SCREEN = "perf_overlay_screen"
     const val PERF_OVERLAY_POSITION = "perf_overlay_position"
+    const val PERF_OVERLAY_LOOK = "perf_overlay_look"
+    const val PERF_OVERLAY_LAYOUT = "perf_overlay_layout"
     const val PERF_OVERLAY_TEXT_SIZE = "perf_overlay_text_size"
     const val PERF_OVERLAY_OPACITY = "perf_overlay_opacity"
     const val PERF_OVERLAY_FPS = "perf_overlay_fps"

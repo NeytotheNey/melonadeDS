@@ -5,6 +5,8 @@ data class PerformanceOverlaySettings(
     val isEnabled: Boolean,
     val screen: Screen,
     val corner: Corner,
+    val look: Look,
+    val layout: Layout,
     val textSize: TextSize,
     val opacityPercent: Int,
     val monitors: Set<PerformanceMonitor>,
@@ -20,6 +22,17 @@ data class PerformanceOverlaySettings(
         TOP_RIGHT(isLeft = false, isTop = true),
         BOTTOM_LEFT(isLeft = true, isTop = false),
         BOTTOM_RIGHT(isLeft = false, isTop = false),
+    }
+
+    /** How much each monitor shows: [FULL] adds the CPU and GPU clocks, a temperature per unit and the system's memory. */
+    enum class Look {
+        MINIMAL,
+        FULL,
+    }
+
+    enum class Layout {
+        SINGLE_LINE,
+        STACKED,
     }
 
     enum class TextSize(val sp: Float) {
