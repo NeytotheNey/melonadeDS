@@ -15,10 +15,12 @@ public:
 
     // Emulator thread
     virtual void start() = 0;
-    virtual void reset() = 0;
     /** Runs one frame for the vsync at [presentDueTimeNs], or ASAP if 0; returns the scanlines it ran. */
     virtual melonDS::u32 runFrame(int64_t presentDueTimeNs) = 0;
     virtual void stop() = 0;
+
+    // Any thread, while the emulator thread is parked
+    virtual void reset() = 0;
 
     // Any thread
     virtual void pressKey(melonDS::u32 key) = 0;

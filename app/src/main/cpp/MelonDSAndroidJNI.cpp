@@ -72,8 +72,8 @@ std::atomic_bool isFastForwardEnabled = false;
 jobject globalCameraManager;
 MelonDSAndroidCameraHandler* androidCameraHandler;
 
-// The running core's frame rate without fast-forward, read from it when emulation starts
-static std::atomic_int coreTargetFps = 0;
+// The running core's frame rate without fast-forward; the DS value until the first core starts, so early readers never see 0
+static std::atomic_int coreTargetFps = EMULATOR_TARGET_FPS;
 
 static int64_t getTargetFrameDurationNs()
 {
