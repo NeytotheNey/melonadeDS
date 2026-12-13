@@ -20,7 +20,9 @@ enum class LayoutComponent(val matchingInputs: List<Input>) {
     BUTTON_QUICK_SAVE(listOf(Input.QUICK_SAVE)),
     BUTTON_QUICK_LOAD(listOf(Input.QUICK_LOAD)),
     BUTTON_REWIND(listOf(Input.REWIND)),
-    BUTTON_MICROPHONE_TOGGLE(listOf(Input.MICROPHONE));
+    BUTTON_MICROPHONE_TOGGLE(listOf(Input.MICROPHONE)),
+    // The GBA's two face buttons, for GBA layouts only
+    BUTTONS_AB(listOf(Input.A, Input.B));
 
     fun isScreen(): Boolean {
         return this == TOP_SCREEN || this == BOTTOM_SCREEN

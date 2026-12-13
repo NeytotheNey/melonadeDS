@@ -241,13 +241,16 @@ class EmulatorViewModel @Inject constructor(
     // The zoom the core renders the camera window for: the remembered start zoom, then what the camera asks for
     private val wideCameraRenderZoom = MutableStateFlow(1f)
 
+    // The system the session's layouts are shown for, set before its layout flow starts; main thread only
+    private var layoutSystem = RomSystem.DS
+
     init {
         // Here and in onCleared(), not in the activity, since this outlives a recreated activity and every way into a game passes here
         romMetadataSyncScheduler.onGameStarted()
 
         viewModelScope.launch {
             _layout.filterNotNull().collect {
-                uiLayoutProvider.setCurrentLayoutConfiguration(it)
+                uiLayoutProvider.setCurrentLayoutConfiguration(it, layoutSystem)
             }
         }
 
@@ -325,6 +328,7 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private suspend fun launchRom(rom: Rom) = coroutineScope {
+        layoutSystem = rom.system
         startEmulatorSession(EmulatorSession.SessionType.RomSession(rom))
         startObservingMainScreenBackground()
         startObservingSecondaryScreenBackground()
@@ -380,6 +384,7 @@ class EmulatorViewModel @Inject constructor(
     private fun launchFirmware(consoleType: ConsoleType) {
         viewModelScope.launch {
             resetEmulatorState(EmulatorState.LoadingFirmware)
+            layoutSystem = RomSystem.DS
             startEmulatorSession(EmulatorSession.SessionType.FirmwareSession(consoleType))
             // The firmware has no saved swap, so it starts unswapped instead of keeping the last game's
             sendLuaUiEvent(LuaUiEvent.SessionStarted(screensSwapped = false))

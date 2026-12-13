@@ -489,7 +489,8 @@ class LayoutEditorManagerView(
 
     private fun openButtonsMenu() {
         val instantiatedComponents = binding.viewLayoutEditor.getInstantiatedComponents()
-        val componentsToShow = LayoutComponent.entries.filterNot { instantiatedComponents.contains(it) }
+        // The A/B pair is for the built-in GBA layout, which can't be edited yet
+        val componentsToShow = LayoutComponent.entries.filterNot { instantiatedComponents.contains(it) || it == LayoutComponent.BUTTONS_AB }
 
         val dialogBuilder = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.choose_component)

@@ -77,6 +77,24 @@ object RaisedButtons {
         )
     }
 
+    fun ab(context: Context, style: ControllerStyle): RaisedButtonView {
+        return build(context, style, 512f, PAD_DEPTH, abParts())
+    }
+
+    /** The GBA's B low left and A high right on the 512 grid; [AbButtonsInputHandler][me.magnum.melonds.ui.emulator.input.AbButtonsInputHandler] uses the same centers. */
+    fun abParts(): List<RaisedButtonView.Part> {
+        return listOf(
+            circleButton(AB_B_CENTER_X, AB_B_CENTER_Y, AB_RADIUS, Input.B, "B", 80f),
+            circleButton(AB_A_CENTER_X, AB_A_CENTER_Y, AB_RADIUS, Input.A, "A", 80f),
+        )
+    }
+
+    const val AB_RADIUS = 100f
+    const val AB_B_CENTER_X = 160f
+    const val AB_B_CENTER_Y = 320f
+    const val AB_A_CENTER_X = 352f
+    const val AB_A_CENTER_Y = 184f
+
     fun shoulderL(context: Context, style: ControllerStyle): RaisedButtonView {
         return build(context, style, 128f, SHOULDER_DEPTH, listOf(RaisedButtonView.Part(shoulderShape(false), label = "L", labelX = 40f, labelY = 59f, labelSize = 60f)))
     }

@@ -99,6 +99,17 @@ class DefaultLayoutProvider(
         return UILayout(mainScreenLayout, secondaryScreenLayout)
     }
 
+    /** The GBA layout on the main display, with the backgrounds of [playerLayout], the layout the player picked for this variant. */
+    fun buildDefaultGbaLayout(variant: UILayoutVariant, playerLayout: UILayout): UILayout {
+        // The game shows on the main display; choosing the screen on dual-screen devices comes later
+        val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets).components
+        val secondaryComponents = if (variant.displays.secondaryScreenDisplay != null) emptyList<PositionedLayoutComponent>() else null
+        return UILayout(
+            mainScreenLayout = playerLayout.mainScreenLayout.copy(components = mainComponents),
+            secondaryScreenLayout = playerLayout.secondaryScreenLayout.copy(components = secondaryComponents),
+        )
+    }
+
     private fun getDisplaySafeInsets(display: LayoutDisplay): Insets {
         if (!display.isDefaultDisplay) {
             return Insets.Zero
@@ -356,6 +367,48 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         )
     }
 
+    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) at the top in portrait or centered in landscape, with the GBA's buttons. */
+    fun buildGbaLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
+        val safeArea = Rect(insets.left, insets.top, width - insets.left - insets.right, height - insets.top - insets.bottom)
+        val largeButtonsSize = dpToPixels(140f).toInt()
+        val lrButtonsSize = dpToPixels(50f).toInt()
+        val smallButtonsSize = dpToPixels(40f).toInt()
+        val spacing4dp = dpToPixels(4f).toInt()
+
+        val isPortrait = height > width
+        val screenRect = if (isPortrait) {
+            Rect(safeArea.x, safeArea.y, safeArea.width, (safeArea.width / GBA_ASPECT_RATIO).toInt())
+        } else {
+            fitRectIn(safeArea, GBA_ASPECT_RATIO)
+        }
+        // Portrait: L, R and the utility row go under the screen; landscape: at the top, as in the DS single-screen layout
+        val rowTop = if (isPortrait) screenRect.bottom else safeArea.y
+        val bottom = height - insets.bottom
+
+        val components = listOf(
+            PositionedLayoutComponent(screenRect, LayoutComponent.TOP_SCREEN),
+            PositionedLayoutComponent(Rect(safeArea.x, bottom - largeButtonsSize, largeButtonsSize, largeButtonsSize), LayoutComponent.DPAD),
+            PositionedLayoutComponent(Rect(safeArea.right - largeButtonsSize, bottom - largeButtonsSize, largeButtonsSize, largeButtonsSize), LayoutComponent.BUTTONS_AB),
+            PositionedLayoutComponent(Rect(safeArea.x, rowTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_L),
+            PositionedLayoutComponent(Rect(safeArea.right - lrButtonsSize, rowTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_R),
+            PositionedLayoutComponent(Rect((width - spacing4dp) / 2 - smallButtonsSize, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_SELECT),
+            PositionedLayoutComponent(Rect((width + spacing4dp) / 2, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
+        )
+        val utilityRow = listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE)
+        return ScreenLayout(components + buildCenteredButtonRow(utilityRow, safeArea.x + safeArea.width / 2, rowTop, smallButtonsSize, spacing4dp))
+    }
+
+    // The largest rect of [aspectRatio] centered in [area]
+    private fun fitRectIn(area: Rect, aspectRatio: Float): Rect {
+        return if (area.width.toFloat() / area.height > aspectRatio) {
+            val fittedWidth = (area.height * aspectRatio).toInt()
+            Rect(area.x + (area.width - fittedWidth) / 2, area.y, fittedWidth, area.height)
+        } else {
+            val fittedHeight = (area.width / aspectRatio).toInt()
+            Rect(area.x, area.y + (area.height - fittedHeight) / 2, area.width, fittedHeight)
+        }
+    }
+
     fun buildSingleScreenLayout(width: Int, height: Int, screenComponent: LayoutComponent): ScreenLayout {
         val screenView = centerScreenIn(width, height)
         val positionedScreenComponent = PositionedLayoutComponent(screenView, screenComponent)
@@ -378,6 +431,9 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         }
     }
 }
+// The GBA screen, 240x160
+private const val GBA_ASPECT_RATIO = 240f / 160f
+
 /** Row of small utility buttons centered between L and R at [rowTop]; buttons that don't fit move to the nearest free spot. */
 private fun buildUtilityButtons(
     safeArea: Rect,

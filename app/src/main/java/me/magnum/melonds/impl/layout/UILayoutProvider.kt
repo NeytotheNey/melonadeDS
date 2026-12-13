@@ -14,6 +14,7 @@ import me.magnum.melonds.domain.model.layout.ScreenFold
 import me.magnum.melonds.domain.model.layout.ScreenLayout
 import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.layout.UILayoutVariant
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.ui.Orientation
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -34,13 +35,14 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         }
     }.distinctUntilChanged().debounce(50.milliseconds) // Debounce to avoid emitting multiple values when different configurations are updated at the same time
 
-    private val _currentLayoutConfiguration = MutableStateFlow<LayoutConfiguration?>(null)
+    // With the system of the game it is shown for, which for GBA swaps the components for the GBA layout's
+    private val _currentLayoutConfiguration = MutableStateFlow<Pair<LayoutConfiguration, RomSystem>?>(null)
 
     val currentLayout = combine(_currentLayoutConfiguration, currentLayoutVariant) { layoutConfiguration, variant ->
         if (layoutConfiguration == null || variant == null) {
             null
         } else {
-            variant to getOptimalLayoutForVariant(layoutConfiguration, variant)
+            variant to getLayoutForSystem(layoutConfiguration.first, layoutConfiguration.second, variant)
         }
     }
 
@@ -49,7 +51,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         if (layoutConfiguration == null || variant == null) {
             null
         } else {
-            layoutConfiguration to getOptimalLayoutForVariant(layoutConfiguration, variant)
+            layoutConfiguration.first to getLayoutForSystem(layoutConfiguration.first, layoutConfiguration.second, variant)
         }
     }
 
@@ -73,8 +75,17 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         currentDisplays.value = displays
     }
 
-    fun setCurrentLayoutConfiguration(layoutConfiguration: LayoutConfiguration) {
-        _currentLayoutConfiguration.value = layoutConfiguration
+    fun setCurrentLayoutConfiguration(layoutConfiguration: LayoutConfiguration, system: RomSystem = RomSystem.DS) {
+        _currentLayoutConfiguration.value = layoutConfiguration to system
+    }
+
+    // A GBA game has one built-in layout, which keeps the backgrounds of the layout the player picked
+    private fun getLayoutForSystem(layoutConfiguration: LayoutConfiguration, system: RomSystem, variant: UILayoutVariant): UILayout {
+        val layout = getOptimalLayoutForVariant(layoutConfiguration, variant)
+        return when (system) {
+            RomSystem.DS -> layout
+            RomSystem.GBA -> defaultLayoutProvider.buildDefaultGbaLayout(variant, layout)
+        }
     }
 
     private fun getOptimalLayoutForVariant(layoutConfiguration: LayoutConfiguration, variant: UILayoutVariant): UILayout {
