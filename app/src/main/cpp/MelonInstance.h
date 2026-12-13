@@ -95,7 +95,8 @@ public:
     int getTargetFps() const override { return EMULATOR_TARGET_FPS; }
     int getLinesPerFrame() const override { return LINES_PER_FRAME; }
     double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
-    bool takeScreenshot();
+    // Waits for the next frame's screenshot and gives its size in pixels
+    bool takeScreenshot(int& width, int& height);
     void loadCheats(std::list<Cheat> cheats);
     int sendNetPacket(u8* data, int length);
     int receiveNetPacket(u8* data);

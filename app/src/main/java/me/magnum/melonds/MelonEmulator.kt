@@ -259,7 +259,8 @@ object MelonEmulator {
 
     private external fun onKeyRelease(key: Int)
 
-    external fun takeScreenshot(): Boolean
+    /** Waits for the next frame's screenshot in the screenshot buffer and writes its width and height into [size]. */
+    external fun takeScreenshot(size: IntArray): Boolean
 
     external fun setFastForwardEnabled(enabled: Boolean)
 

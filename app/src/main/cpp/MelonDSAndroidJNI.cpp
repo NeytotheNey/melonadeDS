@@ -843,9 +843,18 @@ Java_me_magnum_melonds_MelonEmulator_setShownScreens(JNIEnv* env, jobject thiz, 
 }
 
 JNIEXPORT jboolean JNICALL
-Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz)
+Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz, jintArray size)
 {
-    return MelonDSAndroid::takeScreenshot();
+    int width = 0;
+    int height = 0;
+    if (!MelonDSAndroid::takeScreenshot(width, height))
+        return JNI_FALSE;
+
+    if (size == nullptr || env->GetArrayLength(size) < 2)
+        return JNI_FALSE;
+    jint sizeValues[2] = { width, height };
+    env->SetIntArrayRegion(size, 0, 2, sizeValues);
+    return JNI_TRUE;
 }
 
 /** Sets the frame limiter, audio and perf hint for fast-forward; pacing changes before audio, which trims after this frame. */

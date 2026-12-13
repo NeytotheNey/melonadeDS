@@ -22,10 +22,19 @@ void ScreenshotRenderer::init()
     setupVertexBuffers();
 }
 
+// A one-screen frame's size, kept inside the screenshot buffer, or the DS screens' 256x384
+static void getScreenshotSize(const Frame* frame, int maxWidth, int maxHeight, int& width, int& height)
+{
+    width = frame->isOneScreen() ? std::min((int) frame->topScreenWidth, maxWidth) : maxWidth;
+    height = frame->isOneScreen() ? std::min((int) frame->oneScreenHeight, maxHeight) : maxHeight;
+}
+
 void ScreenshotRenderer::renderScreenshot(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay)
 {
     drawScreenshot(gpu, renderer, renderFrame, overlay, false);
-    notifyScreenshotReady();
+    int width, height;
+    getScreenshotSize(renderFrame, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT, width, height);
+    notifyScreenshotReady(width, height);
 }
 
 void ScreenshotRenderer::startScreenshotReadback(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay)
@@ -71,7 +80,9 @@ bool ScreenshotRenderer::finishScreenshotReadback(u8* destination, bool wait)
 
 void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay, bool intoPixelBuffer)
 {
-    if (renderer == Renderer::Software)
+    // A one-screen frame is only in its texture, whatever the DS renderer
+    bool isOneScreen = renderFrame->isOneScreen();
+    if (renderer == Renderer::Software && !isOneScreen)
     {
         int frontBuffer = gpu->FrontBuffer;
         memcpy(screenshotBuffer, gpu->Framebuffer[frontBuffer][0].get(), 256 * 192 * 4);
@@ -86,7 +97,9 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_STENCIL_TEST);
         glDisable(GL_BLEND);
-        glViewport(0, 0, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT);
+        int width, height;
+        getScreenshotSize(renderFrame, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT, width, height);
+        glViewport(0, 0, width, height);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frameBuffer);
         glUseProgram(screenshotRenderShader);
 
@@ -96,8 +109,11 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
 
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        if (renderFrame->topScreenWidth != vertexBufferTopScreenWidth || renderFrame->topScreenMargin != vertexBufferTopScreenMargin
-            || renderFrame->nativeLeft() != vertexBufferNativeLeft || renderFrame->nativeTop() != vertexBufferNativeTop)
+        if (isOneScreen && !vertexBufferIsOneScreen)
+            fillOneScreenVertexBuffer();
+        else if (!isOneScreen && (vertexBufferIsOneScreen || (int) renderFrame->topScreenWidth != vertexBufferTopScreenWidth
+            || (int) renderFrame->topScreenMargin != vertexBufferTopScreenMargin || renderFrame->nativeLeft() != vertexBufferNativeLeft
+            || renderFrame->nativeTop() != vertexBufferNativeTop))
             fillVertexBuffer(renderFrame->topScreenWidth, renderFrame->topScreenMargin, renderFrame->nativeLeft(), renderFrame->nativeTop());
         glEnableVertexAttribArray(posAttribLocation);
         glEnableVertexAttribArray(texCoordAttribLocation);
@@ -105,12 +121,13 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
         glVertexAttribPointer(texCoordAttribLocation, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
         glUniform1i(textureUniformLocation, 0);
 
-        glDrawArrays(GL_TRIANGLES, 0, 12);
+        glDrawArrays(GL_TRIANGLES, 0, isOneScreen ? 6 : 12);
 
-        if (renderFrame->halvesAt1x != 0)
+        if (renderFrame->halvesAt1x != 0 && !isOneScreen)
             copyHalvesAt1x(renderFrame);
 
-        if (overlay && renderFrame->overlayTexture)
+        // The Lua overlay has the DS screens' layout
+        if (overlay && renderFrame->overlayTexture && !isOneScreen)
             renderOverlay(renderFrame->overlayTexture);
 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, frameBuffer);
@@ -122,7 +139,7 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
                 glDeleteSync(readbackFence);
 
             glBindBuffer(GL_PIXEL_PACK_BUFFER, pixelPackBuffer);
-            glReadPixels(0, 0, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             readbackFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             glFlush();
@@ -130,7 +147,7 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
         else
         {
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-            glReadPixels(0, 0, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, screenshotBuffer);
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, screenshotBuffer);
         }
 
         glBindVertexArray(0);
@@ -246,13 +263,15 @@ u32* ScreenshotRenderer::getScreenshot()
     return screenshotBuffer;
 }
 
-bool ScreenshotRenderer::takeScreenshot()
+bool ScreenshotRenderer::takeScreenshot(int& width, int& height)
 {
     std::unique_lock lock(screenshotMutex);
 
     screenshotRequested = true;
     screenshotCondition.wait(lock);
 
+    width = screenshotWidth;
+    height = screenshotHeight;
     return !stopped;
 }
 
@@ -508,11 +527,32 @@ void ScreenshotRenderer::fillVertexBuffer(int topScreenWidth, int topScreenMargi
     vertexBufferTopScreenMargin = topScreenMargin;
     vertexBufferNativeLeft = nativeLeft;
     vertexBufferNativeTop = nativeTop;
+    vertexBufferIsOneScreen = false;
 }
 
-void ScreenshotRenderer::notifyScreenshotReady()
+void ScreenshotRenderer::fillOneScreenVertexBuffer()
+{
+    // The whole texture over the whole viewport, flipped like the DS screens
+    const float vertices[] = {
+        //Position        // UV
+        -1.0f, -1.0f,     0.0f, 0.0f,
+        -1.0f,  1.0f,     0.0f, 1.0f,
+         1.0f,  1.0f,     1.0f, 1.0f,
+
+        -1.0f, -1.0f,     0.0f, 0.0f,
+         1.0f,  1.0f,     1.0f, 1.0f,
+         1.0f, -1.0f,     1.0f, 0.0f,
+    };
+
+    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    vertexBufferIsOneScreen = true;
+}
+
+void ScreenshotRenderer::notifyScreenshotReady(int width, int height)
 {
     std::lock_guard lock(screenshotMutex);
+    screenshotWidth = width;
+    screenshotHeight = height;
     screenshotRequested = false;
     screenshotCondition.notify_all();
 }

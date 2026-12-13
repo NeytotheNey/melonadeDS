@@ -997,9 +997,9 @@ int MelonInstance::getAudioOutputBufferFill()
     return nds->SPU.GetOutputSize();
 }
 
-bool MelonInstance::takeScreenshot()
+bool MelonInstance::takeScreenshot(int& width, int& height)
 {
-    return screenshotRenderer->takeScreenshot();
+    return screenshotRenderer->takeScreenshot(width, height);
 }
 
 void MelonInstance::loadCheats(std::list<Cheat> cheats)

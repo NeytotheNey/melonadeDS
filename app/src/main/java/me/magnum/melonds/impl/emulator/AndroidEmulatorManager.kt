@@ -516,7 +516,12 @@ class AndroidEmulatorManager(
     }
 
     override suspend fun takeScreenshot(): Boolean = withContext(Dispatchers.IO) {
-        MelonEmulator.takeScreenshot()
+        val size = IntArray(2)
+        MelonEmulator.takeScreenshot(size).also { isTaken ->
+            if (isTaken) {
+                screenshotFrameBufferProvider.setScreenshotSize(size[0], size[1])
+            }
+        }
     }
 
     override fun stopEmulator() {

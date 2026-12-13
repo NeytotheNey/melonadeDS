@@ -497,10 +497,10 @@ namespace MelonDSAndroid
         return instance->getRewindWindow();
     }
 
-    bool takeScreenshot()
+    bool takeScreenshot(int& width, int& height)
     {
         if (instance)
-            return instance->takeScreenshot();
+            return instance->takeScreenshot(width, height);
 
         return false;
     }

@@ -38,6 +38,10 @@ private:
     int vertexBufferTopScreenMargin = 0;
     int vertexBufferNativeLeft = 0;
     int vertexBufferNativeTop = 0;
+    bool vertexBufferIsOneScreen = false;
+    // Size of the last requested screenshot, which a one-screen frame makes its own; guarded by screenshotMutex
+    int screenshotWidth = SCREENSHOT_WIDTH;
+    int screenshotHeight = SCREENSHOT_HEIGHT;
     // Where startScreenshotReadback() reads the image to, and the fence that signals once it's there (null while none is pending)
     GLuint pixelPackBuffer = 0;
     GLsync readbackFence = nullptr;
@@ -50,6 +54,8 @@ private:
     void setupVertexBuffers();
     // Fills the vertex buffer with quads for a frame with this top screen width and margin, native screens at nativeLeft/nativeTop.
     void fillVertexBuffer(int topScreenWidth, int topScreenMargin, int nativeLeft, int nativeTop);
+    // Fills the vertex buffer with one quad showing all of a one-screen frame.
+    void fillOneScreenVertexBuffer();
     void setupOverlayShader();
     // Renders the screenshot into screenshotBuffer, or queues it into pixelPackBuffer if [intoPixelBuffer].
     void drawScreenshot(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay, bool intoPixelBuffer);
@@ -59,7 +65,7 @@ private:
     GLuint frameReadBuffer = 0;
     void renderOverlay(GLuint overlayTexture);
     void blendOverlay(const LuaOverlay& overlay);
-    void notifyScreenshotReady();
+    void notifyScreenshotReady(int width, int height);
 
     std::mutex screenshotMutex;
     std::condition_variable screenshotCondition;
@@ -76,7 +82,8 @@ public:
     bool isScreenshotReadbackPending() { return readbackFence != nullptr; }
     u32* getScreenshot();
 
-    bool takeScreenshot();
+    /** Waits for the next frame's screenshot and gives its size in pixels; false if the renderer stopped. */
+    bool takeScreenshot(int& width, int& height);
     bool isScreenshotPending();
 
     void cleanup();
