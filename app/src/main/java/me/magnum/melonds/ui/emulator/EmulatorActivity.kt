@@ -1120,7 +1120,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (currentState.isRunning()) {
             // If the same ROM/firmware is already running, ignore the intent; an open question is the player's older wish, so it closes as with No
             if (launchArgs.matchesRunningState(currentState)) {
-                stopQuestion?.cancel()
+                cancelStopQuestion()
                 return
             }
             // One question at a time: a start while it is open replaces the start it answers
@@ -1133,35 +1133,51 @@ class EmulatorActivity : AppCompatActivity() {
 
             activeOverlays.addActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
             pendingLaunchIntent = intent
-            var isConfirmed = false
             val dialog = MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.title_emulator_running))
                     .setMessage(getString(R.string.message_stop_emulation))
                     .setPositiveButton(R.string.ok) { _, _ ->
                         val launchIntent = pendingLaunchIntent ?: return@setPositiveButton
                         val launchIntentArgs = LaunchArgs.fromIntent(launchIntent) ?: return@setPositiveButton
-                        isConfirmed = true
+                        endStopQuestion()
                         setIntent(launchIntent)
                         viewModel.relaunchWithNewArgs(launchIntentArgs)
                     }
-                    .setNegativeButton(R.string.no) { dialog, _ ->
-                        dialog.cancel()
+                    .setNegativeButton(R.string.no) { _, _ ->
+                        cancelStopQuestion()
                     }
-                    .setOnDismissListener {
-                        activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
-                        pendingLaunchIntent = null
-                        stopQuestion = null
-                        // The old session goes on; a library the player opened meanwhile stays
-                        if (!isConfirmed) {
-                            scheduleFreeScreenReport()
+                    .setOnDismissListener { closed ->
+                        // Only Back or a touch outside gets here; a question ended already (OK, No, onDestroy) must not clear a newer one
+                        if (closed !== stopQuestion) {
+                            return@setOnDismissListener
                         }
+                        endStopQuestion()
+                        // The old session goes on; a library the player opened meanwhile stays
+                        scheduleFreeScreenReport()
                     }
-                    .setOnCancelListener {
-                        viewModel.resumeEmulator()
+                    .setOnCancelListener { cancelled ->
+                        if (cancelled === stopQuestion) {
+                            viewModel.resumeEmulator()
+                        }
                     }
                     .show()
             stopQuestion = dialog
         }
+    }
+
+    // Now, not in the dialog's posted listeners, so a start handled before them opens its own question
+    private fun cancelStopQuestion() {
+        val question = stopQuestion ?: return
+        endStopQuestion()
+        question.dismiss()
+        viewModel.resumeEmulator()
+        scheduleFreeScreenReport()
+    }
+
+    private fun endStopQuestion() {
+        activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
+        pendingLaunchIntent = null
+        stopQuestion = null
     }
 
     /** Hands this start to the emulator that is already alive and returns true, since singleTask reuses a task only on the start's display. */
@@ -1599,6 +1615,11 @@ class EmulatorActivity : AppCompatActivity() {
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()
         presentation?.dismiss()
+        // Its listeners then ignore it, so nothing resumes or reports on a destroyed activity
+        val question = stopQuestion
+        stopQuestion = null
+        pendingLaunchIntent = null
+        question?.dismiss()
         performanceOverlay.release()
     }
 }
