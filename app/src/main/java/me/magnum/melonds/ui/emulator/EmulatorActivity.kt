@@ -549,6 +549,7 @@ class EmulatorActivity : AppCompatActivity() {
             setSystemInputHandler(melonTouchHandler)
             setFrameWidthProvider { mainScreenRenderer.frameShownTopScreenWidth }
             setWideWindowProvider { mainScreenRenderer.frameWideWindow }
+            onGameButtonsHiddenChanged = { viewModel.setGameButtonsHidden(it) }
             // A recreated activity's views start unswapped, so put back the shown swap before any Lua event is handled
             if (viewModel.areScreensSwapped) {
                 swapScreens()

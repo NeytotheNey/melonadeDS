@@ -100,9 +100,9 @@ class DefaultLayoutProvider(
     }
 
     /** The GBA layout on the game's display, with the backgrounds of [playerLayout], the layout the player picked for this variant. */
-    fun buildDefaultGbaLayout(variant: UILayoutVariant, playerLayout: UILayout): UILayout {
+    fun buildDefaultGbaLayout(variant: UILayoutVariant, playerLayout: UILayout, areGameButtonsHidden: Boolean): UILayout {
         // The main layout is for the display the game runs on; a GBA game leaves the other display free
-        val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets).components
+        val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets, areGameButtonsHidden).components
         val secondaryComponents = if (variant.displays.secondaryScreenDisplay != null) emptyList<PositionedLayoutComponent>() else null
         return UILayout(
             mainScreenLayout = playerLayout.mainScreenLayout.copy(components = mainComponents),
@@ -367,8 +367,8 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         )
     }
 
-    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) with the GBA's buttons off it: buttons below or in side columns, whichever leaves the larger picture. */
-    fun buildGbaLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
+    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) with the GBA's buttons off it: buttons below or in side columns, whichever leaves the larger picture; with [areGameButtonsHidden], the largest picture. */
+    fun buildGbaLayout(width: Int, height: Int, insets: Insets, areGameButtonsHidden: Boolean): ScreenLayout {
         val safeArea = Rect(insets.left, insets.top, width - insets.left - insets.right, height - insets.top - insets.bottom)
         val largeButtonsSize = dpToPixels(140f).toInt()
         val lrButtonsSize = dpToPixels(50f).toInt()
@@ -380,6 +380,9 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val columnsScreen = fitRectIn(betweenColumns, GBA_ASPECT_RATIO)
         // Below half the width the whole area allows, a picture off the buttons is too small to play on, so the buttons go over it
         val fittedScreen = fitRectIn(safeArea, GBA_ASPECT_RATIO)
+        if (areGameButtonsHidden && stackedScreen.width < fittedScreen.width) {
+            return buildGbaHiddenControlsLayout(safeArea, fittedScreen)
+        }
 
         return when {
             stackedScreen.width >= columnsScreen.width && stackedScreen.width * 2 >= fittedScreen.width -> buildGbaRowsLayout(safeArea, stackedScreen, stackedScreen.bottom)
@@ -407,6 +410,27 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             PositionedLayoutComponent(Rect(centerX + spacing4dp / 2, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
         )
         return ScreenLayout(components + buildCenteredButtonRow(GBA_UTILITY_ROW, centerX, rowTop, smallButtonsSize, spacing4dp))
+    }
+
+    // Only the utility buttons can be shown: in the left bar beside the picture, else in a bar above it, else over its top
+    private fun buildGbaHiddenControlsLayout(safeArea: Rect, fittedScreen: Rect): ScreenLayout {
+        val smallButtonsSize = dpToPixels(40f).toInt()
+        val spacing4dp = dpToPixels(4f).toInt()
+        val sideBarWidth = fittedScreen.x - safeArea.x
+        if (sideBarWidth < smallButtonsSize) {
+            val canHoldRowAbove = safeArea.height - fittedScreen.height >= smallButtonsSize
+            val screenRect = if (canHoldRowAbove) fittedScreen.copy(y = safeArea.bottom - fittedScreen.height) else fittedScreen
+            return buildGbaRowsLayout(safeArea, screenRect, safeArea.y)
+        }
+
+        // At the bottom of the bar, clear of a shown status bar
+        val columnX = safeArea.x + (sideBarWidth - smallButtonsSize) / 2
+        val columnTop = safeArea.bottom - getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp)
+        val layout = buildGbaRowsLayout(safeArea, fittedScreen, safeArea.y)
+        return layout.copy(components = layout.components.orEmpty().map {
+            val index = GBA_UTILITY_ROW.indexOf(it.component)
+            if (index < 0) it else it.copy(rect = Rect(columnX, columnTop + index * (smallButtonsSize + spacing4dp), smallButtonsSize, smallButtonsSize))
+        })
     }
 
     // L at the top of the left column and the utility row, Select and the D-pad at its bottom; R, Start and A/B down the right one

@@ -422,6 +422,10 @@ class EmulatorViewModel @Inject constructor(
         uiLayoutProvider.updateUiInsets(insets)
     }
 
+    fun setGameButtonsHidden(areHidden: Boolean) {
+        uiLayoutProvider.setGameButtonsHidden(areHidden)
+    }
+
     fun setScreenFolds(folds: List<ScreenFold>) {
         uiLayoutProvider.updateFolds(folds)
     }

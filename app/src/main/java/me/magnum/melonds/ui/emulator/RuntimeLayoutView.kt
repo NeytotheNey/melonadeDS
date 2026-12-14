@@ -46,6 +46,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     private var frontendInputHandler: TouchCarryingInputListener? = null
     private var systemInputHandler: TouchCarryingInputListener? = null
     private var isSoftInputVisible = true
+    // Null until the first report, so a new view always tells the listener
+    private var areGameButtonsHidden: Boolean? = null
+    // Told when the game's buttons all hide or one shows again, which a GBA layout gives its room to the picture for
+    var onGameButtonsHiddenChanged: ((Boolean) -> Unit)? = null
     private var areScreensSwapped = false
     private var connectedControllersState: ConnectedControllersState = ConnectedControllersState.NoControllers
     // The shown frame width in DS pixels without the sun's guard band, for touch placement
@@ -507,6 +511,11 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }
 
         val visibleComponents = LayoutComponent.entries.filter { !hiddenComponents.contains(it) }
+        val gameButtonsHidden = hiddenComponents.containsAll(GBA_GAME_BUTTONS)
+        if (gameButtonsHidden != areGameButtonsHidden) {
+            areGameButtonsHidden = gameButtonsHidden
+            onGameButtonsHiddenChanged?.invoke(gameButtonsHidden)
+        }
 
         hiddenComponents.forEach { component ->
             if (!component.isScreen()) {
@@ -554,3 +563,12 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }
     }
 }
+
+private val GBA_GAME_BUTTONS = listOf(
+    LayoutComponent.DPAD,
+    LayoutComponent.BUTTONS_AB,
+    LayoutComponent.BUTTON_L,
+    LayoutComponent.BUTTON_R,
+    LayoutComponent.BUTTON_START,
+    LayoutComponent.BUTTON_SELECT,
+)
