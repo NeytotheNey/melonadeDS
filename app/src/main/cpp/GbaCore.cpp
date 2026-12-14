@@ -72,6 +72,12 @@ static struct VFile* openFileDescriptor(const std::string& path)
     return VFileFromFD(fd);
 }
 
+// Only a game write sets its dirty flag; mGBA growing or padding the save memory on a read does not
+static struct GBASavedata& liveSavedata(struct mCore* core)
+{
+    return static_cast<struct GBA*>(core->board)->memory.savedata;
+}
+
 static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& data)
 {
     Platform::FileHandle* file = Platform::OpenFile(path, Platform::FileMode::Read);
@@ -117,7 +123,8 @@ GbaCore::~GbaCore()
     if (core)
     {
         // The game's last writes can still be in mGBA's dirty wait, and unloadROM() closes the in-memory save
-        flushSaveIfChanged();
+        if (liveSavedata(core).dirty)
+            writeSave();
         core->unloadROM(core);
         mCoreConfigDeinit(&core->config);
         core->deinit(core);
@@ -197,7 +204,6 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
     core = newCore;
     saveFile = save;
-    lastSave = std::move(saveData);
     saveWriter = std::make_unique<SaveManager>(savePath);
 
     maxStateSize = GbaStateFile::fileSize(core->stateSize(core), MAX_SAVE_BYTES);
@@ -211,7 +217,7 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
     struct mGameInfo info = {};
     core->getGameInfo(core, &info);
-    LOG_INFO(LOG_TAG_CORE, "GBA: loaded '%.12s' (%.4s), save %zu bytes", info.title, info.code, lastSave.size());
+    LOG_INFO(LOG_TAG_CORE, "GBA: loaded '%.12s' (%.4s), save %zu bytes", info.title, info.code, saveData.size());
     return true;
 }
 
@@ -232,7 +238,7 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
     if (isSaveUpdated) [[unlikely]]
     {
         isSaveUpdated = false;
-        flushSaveIfChanged();
+        writeSave();
     }
 
     if (isScreenshotRequested.load(std::memory_order_acquire)) [[unlikely]]
@@ -390,23 +396,23 @@ Frame* GbaCore::getPresentationFrame(std::optional<std::chrono::time_point<std::
     return frameQueue.getPresentFrame(deadline, vsyncTimeNs, dueToleranceNs, upcomingFrameDueNs);
 }
 
-void GbaCore::flushSaveIfChanged()
+void GbaCore::writeSave()
 {
     ssize_t size = saveFile->size(saveFile);
     if (size <= 0 || size > MAX_SAVE_BYTES)
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the save memory has %zd bytes, not written", size);
         return;
+    }
 
     const u8* data = static_cast<const u8*>(saveFile->map(saveFile, (size_t) size, MAP_READ));
     if (!data)
-        return;
-
-    bool isChanged = lastSave.size() != (size_t) size || memcmp(lastSave.data(), data, (size_t) size) != 0;
-    if (isChanged)
     {
-        lastSave.assign(data, data + size);
-        saveWriter->RequestFlush(lastSave.data(), (u32) size, 0, (u32) size);
-        saveWriter->CheckFlush();
+        LOG_ERROR(LOG_TAG_CORE, "GBA: cannot read the save memory, not written");
+        return;
     }
+    saveWriter->RequestFlush(data, (u32) size, 0, (u32) size);
+    saveWriter->CheckFlush();
     saveFile->unmap(saveFile, const_cast<u8*>(data), (size_t) size);
 }
 
@@ -433,20 +439,6 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
     return length;
 }
 
-void GbaCore::takeSaveAsWritten()
-{
-    lastSave.clear();
-    ssize_t size = saveFile->size(saveFile);
-    if (size <= 0 || size > MAX_SAVE_BYTES)
-        return;
-
-    const u8* data = static_cast<const u8*>(saveFile->map(saveFile, (size_t) size, MAP_READ));
-    if (!data)
-        return;
-    lastSave.assign(data, data + size);
-    saveFile->unmap(saveFile, const_cast<u8*>(data), (size_t) size);
-}
-
 bool GbaCore::deserializeState(const u8* data, size_t size)
 {
     GbaStateFile::Sections sections;
@@ -464,7 +456,8 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
     memcpy(alignedState.data(), sections.core, sections.coreLength);
 
     // A pending game save reaches the .sav before the call returns, as a DS state load does, so the caller can back it up
-    flushSaveIfChanged();
+    if (liveSavedata(core).dirty)
+        writeSave();
     if (!saveWriter->FlushSecondaryBuffer())
         LOG_ERROR(LOG_TAG_CORE, "GBA: the pending save was not written before the state load, the save writer retries it");
 
@@ -478,10 +471,8 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
     // Never mGBA's mask, which frees saveFile or writes the .sav by itself (code-notes.md, "GBA core"); an empty section keeps the current save
     if (sections.saveLength > 0 && !core->savedataRestore(core, sections.save, sections.saveLength, true))
         LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
-    // A game write from before the load is already handed over; left set, its dirty wait would write the state's save by itself
-    static_cast<struct GBA*>(core->board)->memory.savedata.dirty = mSAVEDATA_DIRT_NONE;
-    // The .sav keeps its contents until the game itself changes the save memory
-    takeSaveAsWritten();
+    // The game's write from before the load is written; left set, its dirty wait would write the state's save
+    liveSavedata(core).dirty = mSAVEDATA_DIRT_NONE;
     return true;
 }
 

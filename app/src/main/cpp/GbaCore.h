@@ -85,10 +85,8 @@ private:
     void resampleAudio();
     // Emulator thread, with the GL context current
     void pushFrame(int64_t presentDueTimeNs);
-    // Hands the save image to the save writer if it changed since the last hand-over; emulator thread or while it is stopped
-    void flushSaveIfChanged();
-    // Makes the live save image the one the .sav holds, without writing it, so only a change by the game is written
-    void takeSaveAsWritten();
+    // Hands the whole live save image to the save writer, only after the game wrote to it; emulator thread or while it is stopped
+    void writeSave();
     void writeAudioRing(const melonDS::s16* frames, int count);
     // Emulator thread, after a frame
     void captureRewindState();
@@ -99,9 +97,7 @@ private:
     // The in-memory save mGBA writes to, owned by the core once loaded; the save writer puts it in the .sav
     struct VFile* saveFile = nullptr;
     std::unique_ptr<SaveManager> saveWriter;
-    // The image the .sav holds: last handed to the save writer, read from the .sav or taken after a state load; skips writes that change nothing
-    std::vector<melonDS::u8> lastSave;
-    // Set by onSavedataUpdated() during runFrame(); emulator thread only
+    // Set by onSavedataUpdated() during runFrame() after the game wrote to save memory; emulator thread only
     bool isSaveUpdated = false;
 
     std::vector<melonDS::u32> videoBuffer;
