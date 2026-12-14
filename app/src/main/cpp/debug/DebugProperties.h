@@ -63,7 +63,7 @@ void setOverrides(const std::string& text);
 /** The switches read since the last setOverrides, marked by source ("(prop)", "(app, over prop X)", "unread:"). */
 std::string describeActive();
 
-/** Reads logaserror into MelonLog::isLogAsError before MelonInstance builds the console. */
+/** Reads logaserror into MelonLog::isLogAsError before a DS console (MelonInstance) or the GBA core (setupGba) is built. */
 void readLogAsError();
 
 /** Applies every core switch to [nds] before the JIT compiles, logs a summary, returns the frontend switches. */

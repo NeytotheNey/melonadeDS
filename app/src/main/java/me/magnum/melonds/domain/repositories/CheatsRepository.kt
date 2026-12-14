@@ -18,6 +18,8 @@ interface CheatsRepository {
     suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat>
     suspend fun updateCheatsStatus(cheats: List<Cheat>)
     suspend fun addCheatFolder(folderName: String, game: Game)
+    suspend fun deleteCheatFolder(folder: CheatFolder)
+    suspend fun restoreCheatFolder(folder: CheatFolder, game: Game)
     suspend fun deleteImportedCheatDatabases()
     suspend fun addCheatDatabase(databaseName: String): CheatDatabase
     suspend fun addGameCheats(game: Game): Game

@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import me.magnum.melonds.database.entities.CheatDatabaseEntity
 import me.magnum.melonds.database.entities.CheatFolderWithCheats
 import me.magnum.melonds.database.entities.GameEntity
 
@@ -27,6 +28,11 @@ interface GameDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertGame(game: GameEntity): Long
 
-    @Query("DELETE FROM game WHERE id NOT IN (SELECT DISTINCT game_id FROM cheat_folder)")
-    suspend fun deleteEmptyGames()
+    /** Deletes the games whose every folder is one [CheatFolderDao.deleteImportedFolders] deletes; call it before that. */
+    @Query(
+        "DELETE FROM game WHERE id IN (SELECT game_id FROM cheat_folder) AND id NOT IN (SELECT game_id FROM cheat_folder " +
+            "WHERE id NOT IN (SELECT cheat_folder_id FROM cheat WHERE cheat_database_id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}) " +
+            "OR id IN (SELECT cheat_folder_id FROM cheat WHERE cheat_database_id = ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}))"
+    )
+    suspend fun deleteImportedGames()
 }

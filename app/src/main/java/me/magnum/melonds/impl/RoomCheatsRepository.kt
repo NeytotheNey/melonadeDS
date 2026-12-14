@@ -134,10 +134,37 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         database.cheatFolderDao().insertCheatFolder(cheatFolderEntity)
     }
 
-    override suspend fun deleteImportedCheatDatabases() {
+    override suspend fun deleteCheatFolder(folder: CheatFolder) {
+        val folderId = folder.id ?: return
+        // The folder's cheats go with it through the foreign key's cascade
+        database.cheatFolderDao().deleteCheatFolder(folderId)
+    }
+
+    // One transaction, so an undone folder delete brings back the folder with all its cheats or nothing
+    override suspend fun restoreCheatFolder(folder: CheatFolder, game: Game) {
+        val gameId = game.id ?: return
+        database.withTransaction {
+            val folderId = database.cheatFolderDao().insertCheatFolder(CheatFolderEntity(null, gameId, folder.name))
+            val cheatEntities = folder.cheats.map {
+                CheatEntity(
+                    id = null,
+                    cheatFolderId = folderId,
+                    cheatDatabaseId = it.cheatDatabaseId,
+                    name = it.name,
+                    description = it.description,
+                    code = it.code,
+                    enabled = it.enabled,
+                )
+            }
+            database.cheatDao().insertCheats(cheatEntities)
+        }
+    }
+
+    // Games and folders go first, while their imported cheats still mark them; a user's own folder and its game stay
+    override suspend fun deleteImportedCheatDatabases() = database.withTransaction {
+        database.gameDao().deleteImportedGames()
+        database.cheatFolderDao().deleteImportedFolders()
         database.cheatDatabaseDao().deleteImportedCheatDatabases()
-        database.cheatFolderDao().deleteEmptyFolders()
-        database.gameDao().deleteEmptyGames()
     }
 
     override suspend fun addCheatDatabase(databaseName: String): CheatDatabase {

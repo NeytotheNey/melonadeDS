@@ -201,6 +201,19 @@ fun CheatsScreen(
                     folders = folders,
                     onFolderClick = { viewModel.setSelectedFolder(it) },
                     onAddFolder = { viewModel.addFolder(it) },
+                    onDeleteFolderClick = {
+                        coroutineScope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = resources.getString(R.string.cheat_folder_deleted, it.name),
+                                actionLabel = resources.getString(R.string.undo),
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.undoFolderDeletion(it)
+                            }
+                        }
+                        viewModel.deleteFolder(it)
+                    },
                 )
             }
             composable<CheatsNavigation.FolderCheats> {

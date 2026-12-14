@@ -21,6 +21,9 @@
 #include "MelonInstance.h"
 #include "GbaCore.h"
 #include "debug/AudioDiagnostics.h"
+#ifdef MELONADE_DEBUG_TOOLS
+#include "debug/DebugProperties.h"
+#endif
 #include "RewindManager.h"
 #include "ROMManager.h"
 #include "MPInterface.h"
@@ -115,6 +118,11 @@ namespace MelonDSAndroid
             cleanupAudio();
             destroyInstance();
         }
+
+#ifdef MELONADE_DEBUG_TOOLS
+        // Before the core is built, so its lines already follow logaserror, as MelonInstance does for a DS game
+        DebugProperties::readLogAsError();
+#endif
 
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
         frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
