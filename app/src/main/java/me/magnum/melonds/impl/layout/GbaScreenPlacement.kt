@@ -36,13 +36,13 @@ object GbaScreenPlacement {
         return chosenDisplayId?.takeIf { it != currentDisplayId }
     }
 
-    /** Our tasks to move to the back while a GBA game keeps the other screen free: those visible on a display other than the game's. */
-    fun tasksToPark(gameTaskId: Int, gameDisplayId: Int, visibleTasks: List<VisibleTask>): Set<Int> {
+    /** Our menu tasks to close while a GBA game keeps the other screen free: those visible on a display other than the game's. */
+    fun tasksToClose(gameTaskId: Int, gameDisplayId: Int, visibleTasks: List<VisibleTask>): Set<Int> {
         return visibleTasks.filter { it.taskId != gameTaskId && it.displayId != gameDisplayId }.map { it.taskId }.toSet()
     }
 
-    /** The parked tasks to bring back: only those still among [ownTaskIds], so a stale id never reorders another app's task. */
-    fun tasksToReturn(parkedTaskIds: Set<Int>, ownTaskIds: Set<Int>): Set<Int> {
-        return parkedTaskIds intersect ownTaskIds
+    /** Whether the library opens again when the game exits: a GBA game started from it, with no activity of ours under the game and no library alive. */
+    fun opensLibraryAtExit(keepsOtherScreenFree: Boolean, startedFromLibrary: Boolean, isGameTaskRoot: Boolean, isLibraryAlive: Boolean): Boolean {
+        return keepsOtherScreenFree && startedFromLibrary && isGameTaskRoot && !isLibraryAlive
     }
 }

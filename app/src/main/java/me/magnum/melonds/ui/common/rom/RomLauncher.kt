@@ -33,7 +33,7 @@ class RomLauncher @Inject constructor(
         return GbaScreenPlacement.gameDisplayId(settingsRepository.getGbaGameScreen(), secondaryDisplaySelector.getSecondScreen(context)?.displayId)
     }
 
-    /** Starts [rom] from the library [activity]; a GBA game goes to the screen the player chose. */
+    /** Starts [rom] from the library [activity]; a GBA game goes to the screen the player chose, and the library opens again when it exits. */
     fun startRom(activity: Activity, rom: Rom) {
         val intent = EmulatorActivity.getRomEmulatorActivityIntent(activity, rom)
         val gbaDisplayId = getGbaGameDisplayId(activity, rom)
@@ -43,6 +43,7 @@ class RomLauncher @Inject constructor(
         }
 
         DebugLog.event { "GBA game starts on display $gbaDisplayId" }
+        intent.putExtra(EmulatorActivity.KEY_FROM_LIBRARY, true)
         try {
             activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(gbaDisplayId).toBundle())
         } catch (e: SecurityException) {

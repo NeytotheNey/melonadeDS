@@ -58,7 +58,7 @@ class GbaScreenPlacementTest {
     }
 
     @Test
-    fun ourTasksOnTheOtherDisplayAreParkedWhoeverStartedTheGame() {
+    fun ourMenusOnTheOtherDisplayCloseWhoeverStartedTheGame() {
         val visible = listOf(
             // The library on the lower panel, with ROM details in the same task
             GbaScreenPlacement.VisibleTask(taskId = 12, displayId = 2),
@@ -67,23 +67,33 @@ class GbaScreenPlacementTest {
             GbaScreenPlacement.VisibleTask(taskId = 15, displayId = 0),
         )
 
-        assertEquals(setOf(12), GbaScreenPlacement.tasksToPark(gameTaskId = 15, gameDisplayId = 0, visibleTasks = visible))
+        assertEquals(setOf(12), GbaScreenPlacement.tasksToClose(gameTaskId = 15, gameDisplayId = 0, visibleTasks = visible))
     }
 
     @Test
-    fun aTaskOnTheGamesDisplayOrInTheGamesTaskIsNotParked() {
+    fun aTaskOnTheGamesDisplayOrInTheGamesTaskStaysOpen() {
         val visible = listOf(GbaScreenPlacement.VisibleTask(taskId = 12, displayId = 2), GbaScreenPlacement.VisibleTask(taskId = 20, displayId = 0))
 
         // The game in the library's task on the lower panel
-        assertEquals(setOf(20), GbaScreenPlacement.tasksToPark(gameTaskId = 12, gameDisplayId = 2, visibleTasks = visible))
+        assertEquals(setOf(20), GbaScreenPlacement.tasksToClose(gameTaskId = 12, gameDisplayId = 2, visibleTasks = visible))
         // The game shares the library's task, so nothing of ours is left on the other display
-        assertEquals(emptySet<Int>(), GbaScreenPlacement.tasksToPark(gameTaskId = 12, gameDisplayId = 0, visibleTasks = visible.take(1)))
+        assertEquals(emptySet<Int>(), GbaScreenPlacement.tasksToClose(gameTaskId = 12, gameDisplayId = 0, visibleTasks = visible.take(1)))
     }
 
     @Test
-    fun onlyTasksStillOursComeBack() {
-        // Task 13 closed from the recents; its id could belong to another app later
-        assertEquals(setOf(12), GbaScreenPlacement.tasksToReturn(parkedTaskIds = setOf(12, 13), ownTaskIds = setOf(12, 15)))
-        assertEquals(emptySet<Int>(), GbaScreenPlacement.tasksToReturn(parkedTaskIds = setOf(13), ownTaskIds = emptySet()))
+    fun theLibraryOpensAgainOnlyAfterAGbaGameStartedFromIt() {
+        assertTrue(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, isGameTaskRoot = true, isLibraryAlive = false))
+        // A shortcut or a frontend: exit to whatever was there before
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = false, isGameTaskRoot = true, isLibraryAlive = false))
+        // A DS game, also after a switch from GBA in the same activity
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = false, startedFromLibrary = true, isGameTaskRoot = true, isLibraryAlive = false))
+    }
+
+    @Test
+    fun theLibraryIsNotOpenedTwice() {
+        // The game ran in the library's task, which shows the library when the game finishes
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, isGameTaskRoot = false, isLibraryAlive = false))
+        // The player opened the library again with the app icon while the game ran
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, isGameTaskRoot = true, isLibraryAlive = true))
     }
 }
