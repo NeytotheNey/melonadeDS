@@ -60,8 +60,8 @@ public:
     bool takeScreenshot(int& width, int& height) override;
     /** Any thread: the emulator thread takes the settings before its next frame, since a change can free the states in use. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
-    /** Replaces the cheats with [codes], one cheat each, lines split by '\n'; returns how many mGBA did not read. Emulator thread or while it is parked. */
-    int setCheats(const std::vector<std::string>& codes);
+    /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */
+    void setCheats(std::vector<std::string> codes);
     /** The CRC32 of the whole ROM, which keys the game's cheats. */
     melonDS::u32 getRomCrc32() const { return romCrc32; }
 
@@ -106,6 +106,8 @@ private:
     // Puts the file's clock data back after a state's save memory of [length] bytes, where mGBA reads it
     void putClockData(const ClockData& clock, size_t length);
     void writeAudioRing(const melonDS::s16* frames, int count);
+    // Emulator thread, before a frame: rebuilds the cheats from the latest list setCheats() left
+    void applyPendingCheats();
     // Takes every cheat off: ROM patches undone, hook breakpoints cleared, sets freed
     void removeCheats();
     // Emulator thread, after a frame
@@ -142,10 +144,14 @@ private:
         int lengthSeconds;
         int captureSpacingSeconds;
     };
-    // Made by mGBA on the first setCheats() with cheats and freed by unloadROM(); emulator thread, or any thread while it is parked
+    // Made by mGBA on the first list with cheats and freed by unloadROM(); emulator thread only
     struct mCheatDevice* cheatDevice = nullptr;
     // Set by loadRom() before the core is shared, then read only
     melonDS::u32 romCrc32 = 0;
+    // The latest list from setCheats() for the emulator thread's next frame, under pendingCheatsLock
+    std::mutex pendingCheatsLock;
+    std::vector<std::string> pendingCheats;
+    std::atomic_bool hasPendingCheats = false;
 
     // Settings for loadRom(), then from setRewindSettings() for the emulator thread's next frame, under rewindSettingsLock
     std::mutex rewindSettingsLock;

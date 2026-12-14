@@ -136,14 +136,20 @@ namespace MelonDSAndroid
             instance->loadCheats(std::move(cheats));
     }
 
-    int setGbaCheats(const std::vector<std::string>& codes)
+    void setGbaCheats(std::vector<std::string> codes, u32 romCrc32)
     {
+        // Held for the whole call, so destroyInstance() cannot free the core under it
         std::lock_guard lock(presentationMutex);
         // Without the DS instance the core is the GBA one (setupGba())
         if (!core || instance)
-            return 0;
+            return;
 
-        return static_cast<GbaCore*>(core.get())->setCheats(codes);
+        auto gbaCore = static_cast<GbaCore*>(core.get());
+        // A list from a call that outlived its session belongs to another game, so it is dropped
+        if (gbaCore->getRomCrc32() != romCrc32)
+            return;
+
+        gbaCore->setCheats(std::move(codes));
     }
 
     std::optional<u32> getGbaRomCrc32()

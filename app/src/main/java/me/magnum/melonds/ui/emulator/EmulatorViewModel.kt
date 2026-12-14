@@ -480,7 +480,7 @@ class EmulatorViewModel @Inject constructor(
         sessionCoroutineScope.launch {
             getRomInfo(rom)?.let {
                 val cheats = getRomEnabledCheats(it)
-                emulatorManager.updateCheats(cheats)
+                emulatorManager.updateCheats(cheats, it)
             }
         }
     }

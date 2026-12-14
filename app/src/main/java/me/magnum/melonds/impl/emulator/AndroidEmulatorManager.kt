@@ -22,6 +22,7 @@ import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.EmulatorConfiguration
 import me.magnum.melonds.domain.model.MicSource
+import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaScriptHeader
@@ -483,17 +484,17 @@ class AndroidEmulatorManager(
         MelonEmulator.resetEmulation()
     }
 
-    override suspend fun updateCheats(cheats: List<Cheat>) {
+    override suspend fun updateCheats(cheats: List<Cheat>, romInfo: RomInfo) {
         DebugLog.event { "Cheats updated: ${cheats.size} active" }
-        if (MelonEmulator.getGbaRomCrc32() == null) {
+        if (romInfo.system != RomSystem.GBA) {
             MelonEmulator.setupCheats(cheats.toTypedArray())
             return
         }
 
         // A code that is not read becomes an empty one, which the core counts in its "not read" log line
         val codes = cheats.map { GbaCheatCode.lines(it.code)?.joinToString("\n").orEmpty() }
-        val notRead = withContext(Dispatchers.IO) { MelonEmulator.setupGbaCheats(codes.toTypedArray()) }
-        DebugLog.event { "GBA cheats not read: $notRead" }
+        // Off the main thread: the call takes the lock that a frame presentation holds while it waits
+        withContext(Dispatchers.IO) { MelonEmulator.setupGbaCheats(codes.toTypedArray(), romInfo.headerChecksum.toInt()) }
     }
 
     override fun getGbaRomCrc32(): UInt? {

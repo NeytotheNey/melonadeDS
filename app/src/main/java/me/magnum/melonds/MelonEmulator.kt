@@ -115,8 +115,8 @@ object MelonEmulator {
 
     external fun setupCheats(cheats: Array<Cheat>)
 
-    /** The GBA core's cheats, one code each with its lines split by '\n'; returns how many mGBA did not read. Blocks until the emulator thread parks. */
-    external fun setupGbaCheats(codes: Array<String>): Int
+    /** The GBA core's cheats, one code each with its lines split by '\n', applied before its next frame; dropped when [romCrc32] is not the loaded game's. */
+    external fun setupGbaCheats(codes: Array<String>, romCrc32: Int)
 
     /** The whole-ROM CRC32 of the loaded GBA game, or null when no GBA game is loaded. */
     fun getGbaRomCrc32(): UInt? {

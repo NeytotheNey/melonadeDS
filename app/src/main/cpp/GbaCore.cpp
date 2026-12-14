@@ -232,6 +232,8 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 {
     if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
         applyRewindSettings();
+    if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
+        applyPendingCheats();
 
     core->setKeys(core, pressedKeys.load(std::memory_order_relaxed));
     core->runFrame(core);
@@ -335,11 +337,25 @@ static void shareCheatHook(struct mCheatDevice* device, struct mCheatSet* set)
     }
 }
 
-int GbaCore::setCheats(const std::vector<std::string>& codes)
+void GbaCore::setCheats(std::vector<std::string> codes)
 {
+    std::lock_guard lock(pendingCheatsLock);
+    pendingCheats = std::move(codes);
+    hasPendingCheats.store(true, std::memory_order_release);
+}
+
+void GbaCore::applyPendingCheats()
+{
+    std::vector<std::string> codes;
+    {
+        std::lock_guard lock(pendingCheatsLock);
+        codes.swap(pendingCheats);
+        hasPendingCheats.store(false, std::memory_order_relaxed);
+    }
+
     // mGBA makes and attaches the device on the first call, so a game without cheats never gets one
     if (codes.empty() && !cheatDevice)
-        return 0;
+        return;
     if (!cheatDevice)
         cheatDevice = core->cheatDevice(core);
 
@@ -359,12 +375,11 @@ int GbaCore::setCheats(const std::vector<std::string>& codes)
         mCheatAddSet(cheatDevice, set);
     }
     LOG_INFO(LOG_TAG_CORE, "GBA: %zu cheats on, %d not read", mCheatSetsSize(&cheatDevice->cheats), notRead);
-    return notRead;
 }
 
 void GbaCore::removeCheats()
 {
-    // Last first: a shared hook keeps the game's opcode from the first set that patched it
+    // Last first: overlapping ROM patches or hooks that are not shared each keep the value they replaced, and the list shrinks from its end
     for (size_t i = mCheatSetsSize(&cheatDevice->cheats); i > 0; i--)
     {
         struct mCheatSet* set = *mCheatSetsGetPointer(&cheatDevice->cheats, i - 1);
