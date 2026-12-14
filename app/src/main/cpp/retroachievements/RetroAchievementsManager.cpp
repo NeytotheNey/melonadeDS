@@ -78,6 +78,8 @@ void RetroAchievementsManager::UnloadEverything()
 
     loadedAchievements.clear();
     loadedLeaderboards.clear();
+    // rcheevos keeps the old script, which a later set without one would otherwise still show
+    isRichPresenceEnabled = false;
     FlushPeekWarnings();
 }
 

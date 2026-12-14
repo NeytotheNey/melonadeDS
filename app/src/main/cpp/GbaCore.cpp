@@ -322,6 +322,7 @@ void GbaCore::setupAchievements(
     std::optional<std::string> richPresenceScript
 )
 {
+    clearRichPresence();
     size_t achievementCount = achievements.size();
     size_t leaderboardCount = leaderboards.size();
     bool isRead = retroAchievementsManager.LoadAchievements(std::move(achievements));
@@ -335,6 +336,14 @@ void GbaCore::setupAchievements(
 void GbaCore::unloadRetroAchievementsData()
 {
     retroAchievementsManager.UnloadEverything();
+    clearRichPresence();
+}
+
+void GbaCore::clearRichPresence()
+{
+    // Else the old text stays until the next RICH_PRESENCE_FRAMES, or the whole pause when the game is paused
+    std::lock_guard lock(richPresenceLock);
+    richPresence.fill('\0');
 }
 
 std::string GbaCore::getRichPresenceStatus()

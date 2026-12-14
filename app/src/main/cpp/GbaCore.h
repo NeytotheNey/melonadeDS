@@ -128,6 +128,8 @@ private:
     void removeCheats();
     // Emulator thread, after a frame: the save pointer fetched again, then the achievements and every RICH_PRESENCE_FRAMES the rich presence
     void updateAchievements();
+    // The old set's text is not handed out while a new set or none is loaded; any thread
+    void clearRichPresence();
     // Writes the RetroAchievements progress after the save memory, or none when it is too big or fails; returns the file length
     size_t writeAchievementsProgress(melonDS::u8* buffer, size_t size, size_t coreLength, size_t saveLength);
     // Emulator thread, after a frame
