@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.view.PixelMask
@@ -86,7 +87,11 @@ private fun SlotScreenshot(screenshot: ImageBitmap?, compact: Boolean) {
             .size(screenshotSize(compact))
             .drawBehind {
                 if (screenshot != null) {
-                    drawImage(screenshot, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+                    // Fits the picture at its own shape, since a GBA screenshot is 3:2 and the box is the DS screen's 4:3
+                    val scale = minOf(size.width / screenshot.width, size.height / screenshot.height)
+                    val fitted = IntSize((screenshot.width * scale).toInt(), (screenshot.height * scale).toInt())
+                    drawRect(empty)
+                    drawImage(screenshot, dstOffset = IntOffset((size.width.toInt() - fitted.width) / 2, (size.height.toInt() - fitted.height) / 2), dstSize = fitted)
                 } else {
                     drawRect(empty)
                 }
