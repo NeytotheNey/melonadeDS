@@ -37,8 +37,8 @@ namespace MelonDSAndroid
     extern void runAudioOutputTrimBeforeFrame(EmulatorCore& instance);
     extern void setAudioActiveInstance(std::shared_ptr<EmulatorCore> instance);
     extern void cleanupAudio();
-    extern void startAudio();
-    extern void pauseAudio();
+    /** Starts or pauses audio on the audio control thread without waiting; the latest request wins. */
+    extern void requestAudioRunning(bool shouldRun);
     /** Passes the output stream to AudioDiagnostics::onXRunCount() without blocking; false if another thread holds it. */
     extern bool pollAudioOutputXRuns();
 }

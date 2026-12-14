@@ -333,7 +333,7 @@ namespace MelonDSAndroid
 
     void start()
     {
-        startAudio();
+        requestAudioRunning(true);
         setupOpenGlContext();
 
         core->start();
@@ -427,7 +427,7 @@ namespace MelonDSAndroid
 
     void pause()
     {
-        pauseAudio();
+        requestAudioRunning(false);
     }
 
     void syncDateTimeToDevice()
@@ -438,7 +438,7 @@ namespace MelonDSAndroid
 
     void resume()
     {
-        startAudio();
+        requestAudioRunning(true);
     }
 
     void reset()

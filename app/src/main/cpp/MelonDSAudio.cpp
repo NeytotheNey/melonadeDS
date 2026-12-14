@@ -8,8 +8,10 @@
 #include <algorithm>
 #include <atomic>
 #include <climits>
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <thread>
 
 #define MIC_BUFFER_SIZE 2048
 
@@ -26,6 +28,13 @@ static std::shared_ptr<oboe::AudioStream> audioStream;
 static std::shared_ptr<OboeCallback> outputCallback;
 // Whether the app wants audio playing, so a stream reset after a device disconnect doesn't start playback while the emulator is paused
 static bool isAudioRunning = false;
+
+// A start can block for seconds in a stuck audio server, so callers only post the wanted state to the audio control thread.
+static std::mutex audioControlMutex;
+static std::condition_variable audioControlCondition;
+// Written by callers and read by the audio control thread, both under audioControlMutex
+static bool isAudioRunRequested = false;
+static bool isAudioControlPending = false;
 
 static std::shared_ptr<oboe::AudioStream> micInputStream;
 static std::shared_ptr<MicInputOboeCallback> micInputCallback;
@@ -545,7 +554,7 @@ namespace MelonDSAndroid
         activeInstance.reset();
     }
 
-    void startAudio()
+    static void startAudio()
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
@@ -561,7 +570,7 @@ namespace MelonDSAndroid
         startMicStreamIfAllowed();
     }
 
-    void pauseAudio()
+    static void pauseAudio()
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
@@ -574,5 +583,33 @@ namespace MelonDSAndroid
 
         if (micInputStream)
             micInputStream->requestStop();
+    }
+
+    // Applies the latest run request; never returns, so the thread is detached.
+    [[noreturn]] static void runAudioControlThread()
+    {
+        std::unique_lock<std::mutex> lock(audioControlMutex);
+        while (true) {
+            audioControlCondition.wait(lock, [] { return isAudioControlPending; });
+            isAudioControlPending = false;
+            bool shouldRun = isAudioRunRequested;
+            lock.unlock();
+            if (shouldRun)
+                startAudio();
+            else
+                pauseAudio();
+            lock.lock();
+        }
+    }
+
+    void requestAudioRunning(bool shouldRun)
+    {
+        static std::once_flag audioControlThreadStarted;
+        std::call_once(audioControlThreadStarted, [] { std::thread(runAudioControlThread).detach(); });
+
+        std::lock_guard<std::mutex> lock(audioControlMutex);
+        isAudioRunRequested = shouldRun;
+        isAudioControlPending = true;
+        audioControlCondition.notify_one();
     }
 }
