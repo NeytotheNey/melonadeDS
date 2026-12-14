@@ -147,6 +147,30 @@ class GbaLayoutTest {
     }
 
     @Test
+    fun aShortLandscapeWindowKeepsAPlayablePictureUnderTheButtons() {
+        // Pixel 8 split screen: the left column needs 278 dp, more than these heights
+        listOf(540 to Rect(861, 0, 810, 540), 720 to Rect(726, 0, 1080, 720)).forEach { (height, screenRect) ->
+            val insets = Insets(132, 0, 0, 0)
+            val layout = pixel8Builder.buildGbaLayout(2400, height, insets, false)
+
+            assertEquals(screenRect, layout.rectOf(LayoutComponent.TOP_SCREEN))
+            val safeArea = Rect(132, 0, 2268, height)
+            layout.components.orEmpty().forEach { assertTrue("$height: ${it.component} is outside the safe area", safeArea.contains(it.rect)) }
+            assertFalse(layout.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT).overlaps(layout.rectOf(LayoutComponent.BUTTON_L)))
+        }
+    }
+
+    @Test
+    fun withTheButtonsHiddenAWindowTooLowForTheUtilityColumnKeepsTheUtilityButtonsInIt() {
+        val layout = builder.buildGbaLayout(400, 100, Insets.Zero, true)
+
+        val window = Rect(0, 0, 400, 100)
+        listOf(LayoutComponent.TOP_SCREEN, LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE).forEach {
+            assertTrue("$it is outside the window", window.contains(layout.rectOf(it)))
+        }
+    }
+
+    @Test
     fun noButtonIsOnThePictureAndAllAreInTheSafeArea() {
         val cases = listOf(
             Triple(1080, 2400, Insets(0, 132, 0, 0)),

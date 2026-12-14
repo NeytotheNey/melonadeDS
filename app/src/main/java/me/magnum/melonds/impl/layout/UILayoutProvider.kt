@@ -39,21 +39,25 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
     private val _currentLayoutConfiguration = MutableStateFlow<Pair<LayoutConfiguration, RomSystem>?>(null)
     // Whether the game's on-screen buttons are hidden, which gives a GBA picture the room they took
     private val areGameButtonsHidden = MutableStateFlow(false)
+    // The configuration with the hidden flag for a GBA game only, so a change of the flag rebuilds no DS layout
+    private val configurationWithGbaButtonsHidden = combine(_currentLayoutConfiguration, areGameButtonsHidden) { layoutConfiguration, gameButtonsHidden ->
+        layoutConfiguration?.let { Triple(it.first, it.second, gameButtonsHidden && it.second == RomSystem.GBA) }
+    }.distinctUntilChanged()
 
-    val currentLayout = combine(_currentLayoutConfiguration, currentLayoutVariant, areGameButtonsHidden) { layoutConfiguration, variant, gameButtonsHidden ->
+    val currentLayout = combine(configurationWithGbaButtonsHidden, currentLayoutVariant) { layoutConfiguration, variant ->
         if (layoutConfiguration == null || variant == null) {
             null
         } else {
-            variant to getLayoutForSystem(layoutConfiguration.first, layoutConfiguration.second, variant, gameButtonsHidden)
+            variant to getLayoutForSystem(layoutConfiguration.first, layoutConfiguration.second, variant, layoutConfiguration.third)
         }
-    }.distinctUntilChanged() // A DS layout is the same with the game's buttons hidden, so it isn't sent again
+    }
 
     /** The layout picked for the current variant with the configuration it was picked from, so the two match. */
-    val currentLayoutWithConfiguration = combine(_currentLayoutConfiguration, currentLayoutVariant, areGameButtonsHidden) { layoutConfiguration, variant, gameButtonsHidden ->
+    val currentLayoutWithConfiguration = combine(configurationWithGbaButtonsHidden, currentLayoutVariant) { layoutConfiguration, variant ->
         if (layoutConfiguration == null || variant == null) {
             null
         } else {
-            layoutConfiguration.first to getLayoutForSystem(layoutConfiguration.first, layoutConfiguration.second, variant, gameButtonsHidden)
+            layoutConfiguration.first to getLayoutForSystem(layoutConfiguration.first, layoutConfiguration.second, variant, layoutConfiguration.third)
         }
     }
 

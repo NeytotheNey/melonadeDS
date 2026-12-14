@@ -378,15 +378,22 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val stackedScreen = Rect(safeArea.x + (safeArea.width - stackedWidth) / 2, safeArea.y, stackedWidth, (stackedWidth / GBA_ASPECT_RATIO).toInt())
         val betweenColumns = Rect(safeArea.x + largeButtonsSize, safeArea.y, (safeArea.width - largeButtonsSize * 2).coerceAtLeast(0), safeArea.height)
         val columnsScreen = fitRectIn(betweenColumns, GBA_ASPECT_RATIO)
-        // Below half the width the whole area allows, a picture off the buttons is too small to play on, so the buttons go over it
         val fittedScreen = fitRectIn(safeArea, GBA_ASPECT_RATIO)
         if (areGameButtonsHidden && stackedScreen.width < fittedScreen.width) {
             return buildGbaHiddenControlsLayout(safeArea, fittedScreen)
         }
 
+        val smallButtonsSize = dpToPixels(40f).toInt()
+        val spacing4dp = dpToPixels(4f).toInt()
+        // The left column holds L, the utility row, Select and the D-pad one above the other
+        val doColumnsFit = safeArea.height >= lrButtonsSize + (smallButtonsSize + spacing4dp) * 2 + largeButtonsSize
+        // Below half the width the whole area allows, a picture off the buttons is too small to play on, so the buttons go over it
+        val canUseColumns = doColumnsFit && columnsScreen.width * 2 >= fittedScreen.width
+        val canUseRows = stackedScreen.width * 2 >= fittedScreen.width
+
         return when {
-            stackedScreen.width >= columnsScreen.width && stackedScreen.width * 2 >= fittedScreen.width -> buildGbaRowsLayout(safeArea, stackedScreen, stackedScreen.bottom)
-            columnsScreen.width * 2 >= fittedScreen.width -> buildGbaColumnsLayout(safeArea, columnsScreen)
+            canUseRows && (!canUseColumns || stackedScreen.width >= columnsScreen.width) -> buildGbaRowsLayout(safeArea, stackedScreen, stackedScreen.bottom)
+            canUseColumns -> buildGbaColumnsLayout(safeArea, columnsScreen)
             else -> buildGbaRowsLayout(safeArea, fittedScreen, safeArea.y)
         }
     }
@@ -417,7 +424,8 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val smallButtonsSize = dpToPixels(40f).toInt()
         val spacing4dp = dpToPixels(4f).toInt()
         val sideBarWidth = fittedScreen.x - safeArea.x
-        if (sideBarWidth < smallButtonsSize) {
+        val columnHeight = getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp)
+        if (sideBarWidth < smallButtonsSize || safeArea.height < columnHeight) {
             val canHoldRowAbove = safeArea.height - fittedScreen.height >= smallButtonsSize
             val screenRect = if (canHoldRowAbove) fittedScreen.copy(y = safeArea.bottom - fittedScreen.height) else fittedScreen
             return buildGbaRowsLayout(safeArea, screenRect, safeArea.y)
@@ -425,7 +433,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
 
         // At the bottom of the bar, clear of a shown status bar
         val columnX = safeArea.x + (sideBarWidth - smallButtonsSize) / 2
-        val columnTop = safeArea.bottom - getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp)
+        val columnTop = safeArea.bottom - columnHeight
         val layout = buildGbaRowsLayout(safeArea, fittedScreen, safeArea.y)
         return layout.copy(components = layout.components.orEmpty().map {
             val index = GBA_UTILITY_ROW.indexOf(it.component)
