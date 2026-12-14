@@ -194,7 +194,6 @@
     <string name="failed_to_load_image">Failed to load image</string>
     <string name="emulator_stop_gba_mode_unsupported">GBA mode is not supported</string>
     <string name="rom_launch_save_file_shared">%1$s, a game for the other system, has the same name and would use the same save file (the same name with .sav). Rename one of the two files, then try again.</string>
-    <string name="not_available_for_gba_yet">Not available for GBA games yet</string>
     <string name="emulator_stop_internal_error">An error was encountered during the ROM\'s execution</string>
 
     <string name="action_sort_alphabetically">Alphabetically</string>

@@ -634,11 +634,6 @@ class EmulatorViewModel @Inject constructor(
     }
 
     fun onOpenRewind() {
-        if (emulatorSession.isGbaSession()) {
-            _toastEvent.tryEmit(ToastEvent.NotAvailableForGbaYet)
-            return
-        }
-
         if (!settingsRepository.isRewindEnabled()) {
             _toastEvent.tryEmit(ToastEvent.RewindNotEnabled)
             return
@@ -664,9 +659,6 @@ class EmulatorViewModel @Inject constructor(
 
     // The pause menu closes without resuming when a slot is picked, so these resume the game on every outcome or it stays paused with no menu
     fun saveStateToSlot(slot: SaveStateSlot) {
-        if (!emulatorSession.areSaveStatesAvailable()) {
-            return
-        }
         sessionCoroutineScope.launch {
             (_emulatorState.value as? EmulatorState.RunningRom)?.let {
                 if (!saveRomState(it.rom, slot)) {
@@ -696,10 +688,6 @@ class EmulatorViewModel @Inject constructor(
         val currentState = _emulatorState.value
         when (currentState) {
             is EmulatorState.RunningRom -> {
-                if (!emulatorSession.areSaveStatesAvailable()) {
-                    _toastEvent.tryEmit(ToastEvent.NotAvailableForGbaYet)
-                    return
-                }
                 sessionCoroutineScope.launch {
                     emulatorManager.pauseEmulator()
                     val quickSlot = saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
@@ -724,9 +712,7 @@ class EmulatorViewModel @Inject constructor(
         val currentState = _emulatorState.value
         when (currentState) {
             is EmulatorState.RunningRom -> {
-                if (!emulatorSession.areSaveStatesAvailable()) {
-                    _toastEvent.tryEmit(ToastEvent.NotAvailableForGbaYet)
-                } else if (emulatorSession.areSaveStateLoadsAllowed()) {
+                if (emulatorSession.areSaveStateLoadsAllowed()) {
                     sessionCoroutineScope.launch {
                         emulatorManager.pauseEmulator()
                         val quickSlot = saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
@@ -1500,7 +1486,6 @@ class EmulatorViewModel @Inject constructor(
 
     private fun filterRomPauseMenuOption(option: RomPauseMenuOption): Boolean {
         return when (option) {
-            RomPauseMenuOption.SAVE_STATE -> emulatorSession.areSaveStatesAvailable()
             RomPauseMenuOption.REWIND -> settingsRepository.isRewindEnabled() && emulatorSession.areSaveStateLoadsAllowed()
             RomPauseMenuOption.LOAD_STATE -> emulatorSession.areSaveStateLoadsAllowed()
             RomPauseMenuOption.CHEATS -> emulatorSession.areCheatsEnabled()
