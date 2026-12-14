@@ -32,6 +32,8 @@ public:
     bool LoadAchievements(std::list<RAAchievement> achievements);
     bool LoadLeaderboards(std::list<RALeaderboard> leaderboards);
     void UnloadEverything();
+    /** Whether achievements, leaderboards or a rich presence script are loaded. */
+    bool IsSetLoaded();
     void SetupRichPresence(std::string richPresenceScript);
     std::string GetRichPresenceStatus();
     /** Writes the rich presence text into [buffer]; false, with the text empty, when no script is set. */

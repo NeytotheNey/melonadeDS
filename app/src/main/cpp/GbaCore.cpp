@@ -755,8 +755,15 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
 
     // mGBA has changed the game by now, so a missing, too big or refused progress resets the achievements and the load goes on
     const u8* progress = sections.progressLength <= MAX_PROGRESS_BYTES ? sections.progress : nullptr;
-    if (!retroAchievementsManager.LoadProgress(progress, progress ? sections.progressLength : 0))
-        LOG_INFO(LOG_TAG_CORE, "GBA: the state's achievement progress (%zu bytes) does not fit the set loaded, so it is reset", sections.progressLength);
+    bool isLoaded = retroAchievementsManager.LoadProgress(progress, progress ? sections.progressLength : 0);
+    // Without a set there is no progress to lose, as in every session without a login
+    if (!isLoaded && retroAchievementsManager.IsSetLoaded())
+    {
+        if (sections.progressLength == 0)
+            LOG_INFO(LOG_TAG_CORE, "GBA: the state has no achievement progress, so it is reset");
+        else
+            LOG_INFO(LOG_TAG_CORE, "GBA: the state's achievement progress (%zu bytes) does not fit the set loaded, so it is reset", sections.progressLength);
+    }
     return true;
 }
 

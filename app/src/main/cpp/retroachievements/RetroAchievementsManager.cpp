@@ -83,6 +83,12 @@ void RetroAchievementsManager::UnloadEverything()
     FlushPeekWarnings();
 }
 
+bool RetroAchievementsManager::IsSetLoaded()
+{
+    std::unique_lock lock(runtimeLock);
+    return !loadedAchievements.empty() || !loadedLeaderboards.empty() || isRichPresenceEnabled;
+}
+
 void RetroAchievementsManager::SetupRichPresence(std::string richPresenceScript)
 {
     std::unique_lock lock(runtimeLock);
