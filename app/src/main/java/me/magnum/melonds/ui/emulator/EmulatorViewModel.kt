@@ -262,17 +262,6 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    // Set when the session ended for a restart in a new activity; that activity's session then owns the shared emulator state
-    private var isSessionEndedForRestart = false
-
-    /** Ends the session now, before the activity finishes, so a new emulator activity can start the next one right away. */
-    fun endSessionForRestart() {
-        if (_emulatorState.value.isRunning()) {
-            stopEmulator()
-        }
-        isSessionEndedForRestart = true
-    }
-
     fun relaunchWithNewArgs(args: LaunchArgs) {
         if (_emulatorState.value.isRunning()) {
             stopEmulator()
@@ -1546,12 +1535,9 @@ class EmulatorViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        performanceLogger.stopSession()
         sessionCoroutineScope.cancel()
-        // After a restart these would stop the new activity's performance log and message queue, which are shared
-        if (!isSessionEndedForRestart) {
-            performanceLogger.stopSession()
-            emulatorManager.cleanEmulator()
-        }
+        emulatorManager.cleanEmulator()
         romMetadataSyncScheduler.onGameEnded()
     }
 

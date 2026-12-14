@@ -130,8 +130,7 @@ class DualScreenLayoutController @Inject constructor(
     override fun onActivityPaused(activity: Activity) {
         resumedActivities.remove(activity)
         // The earliest step of a game exit: the name activity covers display 0 before the launcher shows there
-        // A restart into a new emulator activity is not a game exit
-        if (activity.ownsSecondDisplay() && activity.isFinishing && (activity as? EmulatorActivity)?.isRestartingForSwitch != true) {
+        if (activity.ownsSecondDisplay() && activity.isFinishing) {
             if (activity is EmulatorActivity) {
                 startLibraryAfterGbaGame(activity)
             }
@@ -427,7 +426,7 @@ class DualScreenLayoutController @Inject constructor(
     /** Whether an emulator or a layout editor is created, not finishing, and in the task [taskId]. */
     private fun ownerAliveInTask(taskId: Int) = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing && it.taskId == taskId }
 
-    /** Whether an emulator or a layout editor is started, so it's visible (on display 0, or on its chosen screen for a GBA game). */
+    /** Whether an emulator or a layout editor is started, so it's visible (on display 0, or on its own display for a GBA game). */
     private fun ownerStarted() = startedActivities.any { it.ownsSecondDisplay() && !it.isFinishing }
 
     private fun Activity.ownsSecondDisplay() = this is EmulatorActivity || this is LayoutEditorActivity

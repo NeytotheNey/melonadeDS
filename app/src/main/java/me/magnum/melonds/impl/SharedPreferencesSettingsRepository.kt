@@ -39,7 +39,6 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.EmulatorConfiguration
 import me.magnum.melonds.domain.model.FirmwareConfiguration
-import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.MacAddress
 import me.magnum.melonds.domain.model.MicSource
 import me.magnum.melonds.domain.model.PerformanceMonitor
@@ -290,10 +289,6 @@ class SharedPreferencesSettingsRepository(
 
     override fun isDualScreenLayoutEnabled(): Boolean {
         return preferences.getBoolean(PreferenceKeys.DUAL_SCREEN_LAYOUT, false)
-    }
-
-    override fun getGbaGameScreen(): GbaGameScreen {
-        return enumValueOfIgnoreCaseOrNull<GbaGameScreen>(preferences.getString(PreferenceKeys.GBA_GAME_SCREEN, "main")) ?: GbaGameScreen.MAIN
     }
 
     override fun getFastForwardSpeedMultiplier(): Float {

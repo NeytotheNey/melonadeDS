@@ -125,11 +125,6 @@
         <item>system</item>
     </string-array>
 
-    <string-array name="gba_game_screen_values">
-        <item>main</item>
-        <item>second</item>
-    </string-array>
-
     <string-array name="fast_forward_speed_multiplier_values">
         <item>-1</item>
         <item>1.5</item>

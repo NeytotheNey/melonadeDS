@@ -101,7 +101,7 @@ class DefaultLayoutProvider(
 
     /** The GBA layout on the game's display, with the backgrounds of [playerLayout], the layout the player picked for this variant. */
     fun buildDefaultGbaLayout(variant: UILayoutVariant, playerLayout: UILayout): UILayout {
-        // The main layout is for the display the game runs on, the screen the player chose in Settings
+        // The main layout is for the display the game runs on; a GBA game leaves the other display free
         val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets).components
         val secondaryComponents = if (variant.displays.secondaryScreenDisplay != null) emptyList<PositionedLayoutComponent>() else null
         return UILayout(
