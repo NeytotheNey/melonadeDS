@@ -13,6 +13,7 @@
 #include <mgba/core/log.h>
 #include <mgba/internal/defines.h>
 #include <mgba/internal/gba/gba.h>
+#include <mgba/internal/gba/serialize.h>
 #include <mgba-util/audio-buffer.h>
 #include <mgba-util/audio-resampler.h>
 #include <mgba-util/vfs.h>
@@ -429,15 +430,17 @@ void GbaCore::writePendingGameSave()
     writeSave();
 }
 
-std::optional<GbaCore::ClockData> GbaCore::readClockData(struct VFile* file)
+std::optional<GbaCore::ClockData> GbaCore::readClockData()
 {
     static_assert(sizeof(struct GBASavedataRTCBuffer) == sizeof(ClockData), "GbaCore copies mGBA's clock data as 16 bytes");
-    // GBASavedataRTCWrite puts it after the save, so a file holding it ends 16 bytes past a 256-byte boundary
-    ssize_t size = file->size(file);
-    ClockData clock;
-    if (size < (ssize_t) clock.size() || (size & 0xFF) != (ssize_t) clock.size())
+    // Where mGBA reads and writes it (GBASavedataRTCRead), for a cartridge mGBA gave a clock; a file with no save before it has none
+    if (!(static_cast<struct GBA*>(core->board)->memory.hw.devices & HW_RTC))
         return std::nullopt;
-    if (file->seek(file, size - clock.size(), SEEK_SET) < 0 || file->read(file, clock.data(), clock.size()) != (ssize_t) clock.size())
+    size_t offset = GBASavedataSize(&liveSavedata(core)) & ~(size_t) 0xFF;
+    ClockData clock;
+    if (offset == 0 || saveFile->size(saveFile) < (ssize_t) (offset + clock.size()))
+        return std::nullopt;
+    if (saveFile->seek(saveFile, offset, SEEK_SET) < 0 || saveFile->read(saveFile, clock.data(), clock.size()) != (ssize_t) clock.size())
         return std::nullopt;
     return clock;
 }
@@ -446,24 +449,39 @@ void GbaCore::restoreStateSave(const u8* save, size_t length, const std::optiona
 {
     // Never mGBA's mask, which frees saveFile or writes the .sav by itself (code-notes.md, "GBA core")
     struct GBASavedata& savedata = liveSavedata(core);
-    // Grown since the capture, saveFile would keep the later bytes past the state's and mGBA's next growth would skip its 0xFF fill
-    size_t keep = savedata.data ? std::max(length, GBASavedataSize(&savedata)) : length;
+    // A typed save is the type's size (deserializeState checked the length); left longer, mGBA's next growth would skip its 0xFF fill
+    size_t keep = savedata.data ? GBASavedataSize(&savedata) : length;
     // A memory file keeps its buffer when it shrinks, so mGBA's mapped pointer stays valid
     if ((ssize_t) keep < saveFile->size(saveFile))
         saveFile->truncate(saveFile, keep);
     if (!core->savedataRestore(core, save, length, true))
         LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
+    // After a load the clock data stays the file's, typed or not: a load restores the clock registers but not lastLatch
+    if (clock)
+        putClockData(*clock, length);
+}
 
-    // A state without a save type carries the file's own clock data; a typed one gets the file's back through mGBA's own write
-    if (!clock || !savedata.data)
+void GbaCore::putClockData(const ClockData& clock, size_t length)
+{
+    struct GBASavedata& savedata = liveSavedata(core);
+    if (!savedata.data)
+    {
+        // No save type: mGBA reads it at the file's last 256-byte boundary, and nothing is mapped, so a plain write is safe
+        size_t tail = length & 0xFF;
+        size_t offset = length - tail;
+        if (offset > 0 && (tail == 0 || tail == clock.size()) && saveFile->seek(saveFile, offset, SEEK_SET) >= 0)
+            (void) saveFile->write(saveFile, clock.data(), clock.size());
         return;
+    }
+
+    // Typed: mGBA's own write, which re-maps the save if the file grows
     struct GBARTC& rtc = static_cast<struct GBA*>(core->board)->memory.hw.rtc;
     struct GBARTC stateRtc = rtc;
-    memcpy(rtc.time, clock->data(), sizeof(rtc.time));
-    rtc.control = (*clock)[sizeof(rtc.time)];
+    memcpy(rtc.time, clock.data(), sizeof(rtc.time));
+    rtc.control = clock[sizeof(rtc.time)];
     u64 lastLatch = 0;
     for (size_t i = 0; i < sizeof(u64); i++)
-        lastLatch |= (u64) (*clock)[sizeof(rtc.time) + 1 + i] << (8 * i);
+        lastLatch |= (u64) clock[sizeof(rtc.time) + 1 + i] << (8 * i);
     rtc.lastLatch = (time_t) lastLatch;
     GBASavedataRTCWrite(&savedata);
     rtc = stateRtc;
@@ -513,7 +531,17 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
     if (!saveWriter->FlushSecondaryBuffer())
         LOG_ERROR(LOG_TAG_CORE, "GBA: the pending save was not written before the state load, the save writer retries it");
 
-    std::optional<ClockData> clock = readClockData(saveFile);
+    // A typed state's save memory is its type's size, as serializeState writes it; checked before mGBA changes anything
+    struct GBASavedata stateSavedata = {};
+    // The state stores the type as a byte, so "not known yet" (-1) reads back as 255
+    stateSavedata.type = static_cast<enum GBASavedataType>(static_cast<int8_t>(reinterpret_cast<const struct GBASerializedState*>(alignedState.data())->savedata.type));
+    if (stateSavedata.type != GBA_SAVEDATA_AUTODETECT && sections.saveLength != GBASavedataSize(&stateSavedata))
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory has %zu bytes, not its type's %zu", sections.saveLength, GBASavedataSize(&stateSavedata));
+        return false;
+    }
+
+    std::optional<ClockData> clock = readClockData();
     // mGBA checks the state (version, game, BIOS) before it changes anything
     if (!core->loadState(core, alignedState.data()))
     {
