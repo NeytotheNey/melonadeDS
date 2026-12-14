@@ -130,11 +130,12 @@ class DualScreenLayoutController @Inject constructor(
     override fun onActivityPaused(activity: Activity) {
         resumedActivities.remove(activity)
         // The earliest step of a game exit: the name activity covers display 0 before the launcher shows there
-        if (activity.ownsSecondDisplay() && activity.isFinishing) {
+        // A restart into a new emulator activity is not a game exit
+        if (activity.ownsSecondDisplay() && activity.isFinishing && (activity as? EmulatorActivity)?.isRestartingForSwitch != true) {
             if (activity is EmulatorActivity) {
                 startLibraryAfterGbaGame(activity)
             }
-            onOwnerFinishing()
+            onOwnerFinishing(isGbaGame = (activity as? EmulatorActivity)?.keepsOtherScreenFree == true)
         }
         // Pause comes ~1 s before stop after Home, so the other panel follows sooner
         if (!activity.isFinishing && !activity.isChangingConfigurations) {
@@ -325,11 +326,14 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     /** Brings the name activity back and refocuses the menus when the last emulator or editor finishes. */
-    private fun onOwnerFinishing() {
+    private fun onOwnerFinishing(isGbaGame: Boolean) {
         if (ownerAlive()) {
             return
         }
-        val menu = createdActivities.lastOrNull { it.isMenu() && it.taskId == menuTaskId && !it.isFinishing } ?: return
+        // A library the player opened beside a GBA game never took the focus step that records its task
+        val menu = createdActivities.lastOrNull { it.isMenu() && it.taskId == menuTaskId && !it.isFinishing }
+            ?: createdActivities.lastOrNull { isGbaGame && it.isMenu() && !it.isFinishing && it.currentDisplayId != Display.DEFAULT_DISPLAY }?.also { menuTaskId = it.taskId }
+            ?: return
         if (menu.currentDisplayId == Display.DEFAULT_DISPLAY || getLowerPanel(menu) == null) {
             return
         }
@@ -346,20 +350,33 @@ class DualScreenLayoutController @Inject constructor(
         val visibleTasks = startedActivities.filter { it.isMenu() && !it.isFinishing }.map {
             GbaScreenPlacement.VisibleTask(it.taskId, it.currentDisplayId, canClose = isOwnTask(it.taskId) && !ownerAliveInTask(it.taskId))
         }
+        // The library under the game in its own task: else the app icon only brings that task, and so the game, to the front
+        createdActivities.filter { it.isMenu() && !it.isFinishing && it.taskId == emulator.taskId && it !in resumedActivities }.forEach {
+            DebugLog.event { "$it under the GBA game closes" }
+            it.finish()
+        }
         GbaScreenPlacement.tasksToClose(emulator.taskId, emulator.currentDisplayId, visibleTasks).forEach { taskId ->
             DebugLog.event { "Task $taskId closes for the GBA game on display ${emulator.currentDisplayId}" }
             startedActivities.first { it.taskId == taskId }.finishAndRemoveTask()
         }
     }
 
+    /** The display of the GBA game in task [taskId] that keeps the other screen free, or null when there is none. */
+    fun getGbaGameDisplayIdInTask(taskId: Int) = createdActivities.lastOrNull { it is EmulatorActivity && !it.isFinishing && it.taskId == taskId && it.keepsOtherScreenFree }?.currentDisplayId
+
     /** The display of the emulator that is created and not finishing, which a new start reaches through onNewIntent(), or null when there is none. */
-    fun getLiveEmulatorDisplayId() = createdActivities.lastOrNull { it is EmulatorActivity && !it.isFinishing }?.currentDisplayId
+    fun getLiveEmulatorDisplayId() = getLiveEmulator()?.currentDisplayId
+
+    /** The emulator that is created and not finishing, other than [except]. */
+    fun getLiveEmulator(except: Activity? = null) = createdActivities.lastOrNull { it is EmulatorActivity && !it.isFinishing && it !== except } as EmulatorActivity?
 
     /** Opens the library again, as the app icon does, when a GBA game started from it exits with nothing of ours under it. */
     private fun startLibraryAfterGbaGame(emulator: EmulatorActivity) {
         val isLibraryAlive = createdActivities.any { it is RomListActivity && !it.isFinishing }
         val startedFromLibrary = emulator.intent?.getBooleanExtra(EmulatorActivity.KEY_FROM_LIBRARY, false) == true
-        if (!GbaScreenPlacement.opensLibraryAtExit(emulator.keepsOtherScreenFree, startedFromLibrary, emulator.isTaskRoot, isLibraryAlive)) {
+        // Not isTaskRoot: a finishing activity is never its task's root
+        val hasOursUnderGame = createdActivities.any { it !== emulator && it.taskId == emulator.taskId && !it.isFinishing }
+        if (!GbaScreenPlacement.opensLibraryAtExit(emulator.keepsOtherScreenFree, startedFromLibrary, hasOursUnderGame, isLibraryAlive)) {
             return
         }
         DebugLog.event { "Library opens after the GBA game" }

@@ -1,5 +1,7 @@
 package me.magnum.melonds.ui.romlist
 
+import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -31,6 +33,9 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.impl.PendingSettingsRestore
+import me.magnum.melonds.impl.layout.GbaScreenPlacement
+import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
+import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.common.rom.RomLauncher
@@ -56,6 +61,12 @@ class RomListActivity : AppCompatActivity() {
     @Inject
     lateinit var romLauncher: RomLauncher
 
+    @Inject
+    lateinit var dualScreenLayoutController: DualScreenLayoutController
+
+    @Inject
+    lateinit var secondaryDisplaySelector: SecondaryDisplaySelector
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         // installSplashScreen() switches to the post-splash theme, which overrides the dynamic colors applied when the activity was created
@@ -69,8 +80,10 @@ class RomListActivity : AppCompatActivity() {
             return
         }
 
-        // After a VIEW launch the launcher icon adds this activity over the running game; finishing restores that task
+        // After a VIEW launch, or with a GBA game that runs without the library under it, the launcher icon adds this activity over the game
         if (savedInstanceState == null && !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            openLibraryBesideGbaGame()
+            // Finishing restores the game's task
             finish()
             return
         }
@@ -300,6 +313,24 @@ class RomListActivity : AppCompatActivity() {
             // The sender gave no read grant for the URI, so it can't be passed on
             Log.w(TAG, "Could not forward the ROM URI to the emulator", e)
             false
+        }
+    }
+
+    /** A GBA game keeps the other screen free, so the library the player asked for opens there in its own task. */
+    private fun openLibraryBesideGbaGame() {
+        val gameDisplayId = dualScreenLayoutController.getGbaGameDisplayIdInTask(taskId) ?: return
+        val displayId = GbaScreenPlacement.otherDisplayId(gameDisplayId, secondaryDisplaySelector.getSecondScreen(this)?.displayId) ?: return
+        // The launcher's intent, so a later tap on the icon brings this task back
+        val libraryIntent = Intent.makeMainActivity(ComponentName(this, RomListActivity::class.java))
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        try {
+            startActivity(libraryIntent, ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Could not open the library beside the GBA game", e)
+        } catch (e: IllegalArgumentException) {
+            // The display went away in the meantime
+            Log.w(TAG, "Could not open the library beside the GBA game", e)
         }
     }
 

@@ -74,19 +74,19 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theLibraryOpensAgainOnlyAfterAGbaGameStartedFromIt() {
-        assertTrue(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, isGameTaskRoot = true, isLibraryAlive = false))
+        assertTrue(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = false, isLibraryAlive = false))
         // A shortcut or a frontend: exit to whatever was there before
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = false, isGameTaskRoot = true, isLibraryAlive = false))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = false, hasOursUnderGame = false, isLibraryAlive = false))
         // A DS game, also after a switch from GBA in the same activity
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = false, startedFromLibrary = true, isGameTaskRoot = true, isLibraryAlive = false))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = false, startedFromLibrary = true, hasOursUnderGame = false, isLibraryAlive = false))
     }
 
     @Test
     fun theLibraryIsNotOpenedTwice() {
         // The game ran in the library's task, which shows the library when the game finishes
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, isGameTaskRoot = false, isLibraryAlive = false))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = true, isLibraryAlive = false))
         // The player opened the library again with the app icon while the game ran
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, isGameTaskRoot = true, isLibraryAlive = true))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = false, isLibraryAlive = true))
     }
 
     @Test
@@ -104,13 +104,25 @@ class GbaScreenPlacementTest {
 
     @Test
     fun eachSessionKindHasItsDisplay() {
-        assertEquals(2, GbaScreenPlacement.sessionDisplayId(isGba = true, gbaChosenDisplayId = 2, dsMovesToDefault = true))
+        assertEquals(2, GbaScreenPlacement.sessionDisplayId(isGba = true, gbaChosenDisplayId = 2))
         // A GBA game on a device with one screen, or with the second display unplugged
-        assertNull(GbaScreenPlacement.sessionDisplayId(isGba = true, gbaChosenDisplayId = null, dsMovesToDefault = false))
-        // DS or firmware after a GBA game on the second built-in panel
-        assertEquals(0, GbaScreenPlacement.sessionDisplayId(isGba = false, gbaChosenDisplayId = null, dsMovesToDefault = true))
-        // DS on display 0, on an external monitor, or in an activity that never ran a GBA game
-        assertNull(GbaScreenPlacement.sessionDisplayId(isGba = false, gbaChosenDisplayId = null, dsMovesToDefault = false))
+        assertNull(GbaScreenPlacement.sessionDisplayId(isGba = true, gbaChosenDisplayId = null))
+        // DS and firmware stay where they started, as before step 5
+        assertNull(GbaScreenPlacement.sessionDisplayId(isGba = false, gbaChosenDisplayId = 2))
+    }
+
+    @Test
+    fun onlyAMoveOntoDisplayZeroRestarts() {
+        assertTrue(GbaScreenPlacement.movesByRestart(targetDisplayId = 0))
+        assertFalse(GbaScreenPlacement.movesByRestart(targetDisplayId = 2))
+    }
+
+    @Test
+    fun aSwitchRestartsOnlyFromAGbaGameOffDisplayZero() {
+        assertTrue(GbaScreenPlacement.switchRestarts(keepsOtherScreenFree = true, currentDisplayId = 2))
+        assertFalse(GbaScreenPlacement.switchRestarts(keepsOtherScreenFree = true, currentDisplayId = 0))
+        // A DS game started on the lower panel switches in place, as before step 5
+        assertFalse(GbaScreenPlacement.switchRestarts(keepsOtherScreenFree = false, currentDisplayId = 2))
     }
 
     @Test
@@ -152,5 +164,13 @@ class GbaScreenPlacementTest {
         assertFalse(GbaScreenPlacement.reportsFreeScreen(isChanged = true, isStarted = false, isStopQuestionPending = false))
         // A stopped GBA game brought forward only to ask about a DS start does not close the library
         assertFalse(GbaScreenPlacement.reportsFreeScreen(isChanged = true, isStarted = true, isStopQuestionPending = true))
+    }
+
+    @Test
+    fun aLibraryOpenedDuringAGbaGameGoesBesideIt() {
+        assertEquals(2, GbaScreenPlacement.otherDisplayId(gameDisplayId = 0, secondScreenId = 2))
+        assertEquals(0, GbaScreenPlacement.otherDisplayId(gameDisplayId = 2, secondScreenId = 2))
+        // The second screen went away
+        assertNull(GbaScreenPlacement.otherDisplayId(gameDisplayId = 0, secondScreenId = null))
     }
 }

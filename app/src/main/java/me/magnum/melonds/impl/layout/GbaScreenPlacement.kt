@@ -36,13 +36,22 @@ object GbaScreenPlacement {
         return liveEmulatorDisplayId ?: gbaChosenDisplayId
     }
 
-    /** The display the running session belongs on: the chosen one for a GBA game, display 0 for DS or firmware when [dsMovesToDefault], else null (stay). */
-    fun sessionDisplayId(isGba: Boolean, gbaChosenDisplayId: Int?, dsMovesToDefault: Boolean): Int? {
-        return when {
-            isGba -> gbaChosenDisplayId
-            dsMovesToDefault -> Display.DEFAULT_DISPLAY
-            else -> null
-        }
+    /** The display the running session belongs on: the chosen one for a GBA game, else null (it stays where it started, as before step 5). */
+    fun sessionDisplayId(isGba: Boolean, gbaChosenDisplayId: Int?): Int? {
+        return gbaChosenDisplayId?.takeIf { isGba }
+    }
+
+    /**
+     * Whether the emulator restarts in a new activity instead of moving its task: Android (the Duo at least) finds no task on another
+     * display for a start onto display 0, so a move there only makes a second instance.
+     */
+    fun movesByRestart(targetDisplayId: Int): Boolean {
+        return targetDisplayId == Display.DEFAULT_DISPLAY
+    }
+
+    /** Whether a confirmed switch restarts the emulator: a GBA game off display 0 hands over to a session that may belong on display 0. */
+    fun switchRestarts(keepsOtherScreenFree: Boolean, currentDisplayId: Int): Boolean {
+        return keepsOtherScreenFree && currentDisplayId != Display.DEFAULT_DISPLAY
     }
 
     /** The display to move the session to now, or null: only while resumed, running and not asking to stop, to another display, asked once. */
@@ -65,7 +74,12 @@ object GbaScreenPlacement {
     }
 
     /** Whether the library opens again when the game exits: a GBA game started from it, with no activity of ours under the game and no library alive. */
-    fun opensLibraryAtExit(keepsOtherScreenFree: Boolean, startedFromLibrary: Boolean, isGameTaskRoot: Boolean, isLibraryAlive: Boolean): Boolean {
-        return keepsOtherScreenFree && startedFromLibrary && isGameTaskRoot && !isLibraryAlive
+    fun opensLibraryAtExit(keepsOtherScreenFree: Boolean, startedFromLibrary: Boolean, hasOursUnderGame: Boolean, isLibraryAlive: Boolean): Boolean {
+        return keepsOtherScreenFree && startedFromLibrary && !hasOursUnderGame && !isLibraryAlive
+    }
+
+    /** The display beside a GBA game on [gameDisplayId], where a library the player opens goes; null when there is none. */
+    fun otherDisplayId(gameDisplayId: Int, secondScreenId: Int?): Int? {
+        return if (gameDisplayId == Display.DEFAULT_DISPLAY) secondScreenId else Display.DEFAULT_DISPLAY
     }
 }

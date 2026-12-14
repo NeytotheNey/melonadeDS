@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator
 
+import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
@@ -79,7 +80,6 @@ import me.magnum.melonds.impl.emulator.LifecycleOwnerProvider
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
-import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
 import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomInfoParcelable
@@ -143,7 +143,6 @@ class EmulatorActivity : AppCompatActivity() {
         const val KEY_FROM_LIBRARY = "from_library"
         private const val STATE_KEEPS_OTHER_SCREEN_FREE = "keeps_other_screen_free"
         private const val STATE_ASKED_MOVE = "asked_move"
-        private const val STATE_HAS_KEPT_OTHER_SCREEN_FREE = "has_kept_other_screen_free"
         // How far the left stick has to be pushed to count as the player moving, for the WideMelon camera's return to center
         private const val LEFT_STICK_MOVE_THRESHOLD = 0.3f
         // How often the shader build message reads the native progress while the screen is shown
@@ -205,16 +204,23 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var dualScreenLayoutController: DualScreenLayoutController
 
     private var presentation: ExternalPresentation? = null
+    /** True once this activity ended its session for a new emulator activity, so its finish is not a game exit. */
+    var isRestartingForSwitch = false
+        private set
+    // Set when onCreate() handed the start to the emulator that is already alive and finished at once, before the views exist
+    private var isForwardedAway = false
     /** True while a GBA game runs: no presentation, and DualScreenLayoutController keeps our other screens off the other display. */
     var keepsOtherScreenFree = false
         private set
     // The state last reported to DualScreenLayoutController, so it acts on a change only, not on every display event
-    private var reportedFreeScreen: Pair<Boolean, Int>? = null
+    // Per session and display: our menus close when a GBA session starts or moves, never at a plain return to the game
+    private var reportedFreeScreen: String? = null
     // True while "Stop emulation?" waits for an answer: the answer may end the session, so nothing is moved or closed until then
     private var isStopQuestionPending = false
     // One frame later, after a display move the activity reports the new display, and a start's onNewIntent() has shown its stop question
     private val reportFreeScreen = Runnable {
-        val freeScreen = keepsOtherScreenFree to ContextCompat.getDisplayOrDefault(this).displayId
+        // The intent changes only with a confirmed switch, so it names the session from its first frame on
+        val freeScreen = "$keepsOtherScreenFree ${ContextCompat.getDisplayOrDefault(this).displayId} ${LaunchArgs.fromIntent(intent)}"
         if (GbaScreenPlacement.reportsFreeScreen(freeScreen != reportedFreeScreen, isActivityStarted, isStopQuestionPending)) {
             reportedFreeScreen = freeScreen
             dualScreenLayoutController.onFreeScreenChanged(this)
@@ -229,8 +235,6 @@ class EmulatorActivity : AppCompatActivity() {
     }
     // The session and display of the last move asked for, so a move Android refused is not asked again; kept over a recreation
     private var askedMove: String? = null
-    // Whether a GBA game ran in this activity, after which a DS game or firmware goes back to display 0; a DS-only activity stays as before
-    private var hasKeptOtherScreenFree = false
     // Set first thing in onStart()/onResume(): the lifecycle registry moves only after those return
     private var isActivityStarted = false
     private var isActivityResumed = false
@@ -469,10 +473,15 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Before the view model exists, so this instance loads nothing
+        if (savedInstanceState == null && handOverToLiveEmulator()) {
+            isForwardedAway = true
+            finish()
+            return
+        }
         // A recreated activity whose ROM (by URI) is still loading again keeps the screen as it was, with no presentation flash
         keepsOtherScreenFree = savedInstanceState?.getBoolean(STATE_KEEPS_OTHER_SCREEN_FREE) ?: false
         askedMove = savedInstanceState?.getString(STATE_ASKED_MOVE)
-        hasKeptOtherScreenFree = savedInstanceState?.getBoolean(STATE_HAS_KEPT_OTHER_SCREEN_FREE) ?: false
         handler = Handler(mainLooper)
         // Make the volume keys control the game's volume, even when no sound is playing at that moment
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -993,7 +1002,6 @@ class EmulatorActivity : AppCompatActivity() {
     private fun updateDisplays() {
         val currentDisplay = ContextCompat.getDisplayOrDefault(this)
         keepsOtherScreenFree = getSessionKeepsOtherScreenFree()
-        hasKeptOtherScreenFree = hasKeptOtherScreenFree || keepsOtherScreenFree
         val secondaryDisplay = if (keepsOtherScreenFree) null else secondaryDisplaySelector.getSecondaryDisplay(this)
         // Mode IDs are per display (e.g. a foldable's inner and cover screens), so the 60 Hz mode must be picked again when displays change
         updateDisplayModeLock(currentDisplay)
@@ -1041,11 +1049,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun getSessionDisplayId(): Int? {
         val rom = (viewModel.emulatorState.value as? EmulatorState.RunningRom)?.rom
         val isGba = rom?.system == RomSystem.GBA
-        return GbaScreenPlacement.sessionDisplayId(
-            isGba = isGba,
-            gbaChosenDisplayId = if (isGba && rom != null) romLauncher.getGbaGameDisplayId(this, rom) else null,
-            dsMovesToDefault = hasKeptOtherScreenFree && defaultDisplayLaunchOptions(this, deviceLayoutDisplayMapper) != null,
-        )
+        return GbaScreenPlacement.sessionDisplayId(isGba, if (isGba && rom != null) romLauncher.getGbaGameDisplayId(this, rom) else null)
     }
 
     /** Moves the running session to the display it belongs on: a GBA game started outside the library to the chosen screen, a DS game after it back to display 0. */
@@ -1067,16 +1071,40 @@ class EmulatorActivity : AppCompatActivity() {
             isAlreadyAsked = askedMove == move,
         ) ?: return
         askedMove = move
+        if (GbaScreenPlacement.movesByRestart(displayId)) {
+            DebugLog.event { "Game restarts on display $displayId" }
+            restartWithIntent(intent)
+            return
+        }
         DebugLog.event { "Game moves to display $displayId" }
         // Without launch arguments onNewIntent() ignores the start, which only moves this singleTask activity's task to the display
-        val intent = Intent(this, EmulatorActivity::class.java)
+        val moveIntent = Intent(this, EmulatorActivity::class.java)
         try {
-            startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
+            startActivity(moveIntent, ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
         } catch (e: SecurityException) {
             DebugLog.warn("EmulatorActivity", "Could not move the game to display $displayId", e)
         } catch (e: IllegalArgumentException) {
             // The display went away in the meantime
             DebugLog.warn("EmulatorActivity", "Could not move the game to display $displayId", e)
+        }
+    }
+
+    /** Ends this session and starts [launchIntent] in a new emulator activity, on the display a fresh start from our UI uses. */
+    private fun restartWithIntent(launchIntent: Intent) {
+        isRestartingForSwitch = true
+        viewModel.endSessionForRestart()
+        // First, so the new activity finds no live emulator to hand the start to and gets no launch display from this one
+        finish()
+        val rom = (LaunchArgs.fromIntent(launchIntent) as? LaunchArgs.RomObject)?.rom
+        val options = romLauncher.getLaunchOptions(this, rom?.let { romLauncher.getGbaGameDisplayId(this, it) })
+        // The read grant from the sender belongs to this activity, so it is passed on
+        val restartIntent = Intent(launchIntent).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(restartIntent, options)
+        } catch (e: SecurityException) {
+            DebugLog.warn("EmulatorActivity", "Could not restart the emulator", e)
+        } catch (e: IllegalArgumentException) {
+            DebugLog.warn("EmulatorActivity", "Could not restart the emulator", e)
         }
     }
 
@@ -1148,7 +1176,11 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleLaunchRequest(intent)
+    }
 
+    /** A new start while this emulator is alive: asks to stop the running game, as for any second start. */
+    fun handleLaunchRequest(intent: Intent) {
         val launchArgs = LaunchArgs.fromIntent(intent)
         // Invalid arguments. Ignore completely
         if (launchArgs == null)
@@ -1171,8 +1203,12 @@ class EmulatorActivity : AppCompatActivity() {
                     .setMessage(getString(R.string.message_stop_emulation))
                     .setPositiveButton(R.string.ok) { _, _ ->
                         isConfirmed = true
-                        setIntent(intent)
-                        viewModel.relaunchWithNewArgs(launchArgs)
+                        if (GbaScreenPlacement.switchRestarts(keepsOtherScreenFree, ContextCompat.getDisplayOrDefault(this).displayId)) {
+                            restartWithIntent(intent)
+                        } else {
+                            setIntent(intent)
+                            viewModel.relaunchWithNewArgs(launchArgs)
+                        }
                     }
                     .setNegativeButton(R.string.no) { dialog, _ ->
                         dialog.cancel()
@@ -1180,9 +1216,8 @@ class EmulatorActivity : AppCompatActivity() {
                     .setOnDismissListener {
                         activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
                         isStopQuestionPending = false
-                        // The old session goes on: it frees its screen and takes its display again, as at any return to it
+                        // The old session goes on and takes its display again; a library the player opened meanwhile stays
                         if (!isConfirmed) {
-                            reportedFreeScreen = null
                             scheduleFreeScreenReport()
                             moveSessionToItsDisplay()
                         }
@@ -1194,11 +1229,22 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Hands this start to the emulator that is already alive and returns true; singleTask reuses a task only on the start's display,
+     * so a launcher or frontend on the other screen would otherwise start a second session.
+     */
+    private fun handOverToLiveEmulator(): Boolean {
+        val liveEmulator = dualScreenLayoutController.getLiveEmulator(except = this) ?: return false
+        DebugLog.event { "Start handed to the emulator in task ${liveEmulator.taskId}" }
+        liveEmulator.handleLaunchRequest(intent)
+        runCatching { getSystemService<ActivityManager>()?.moveTaskToFront(liveEmulator.taskId, 0) }
+        return true
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_KEEPS_OTHER_SCREEN_FREE, keepsOtherScreenFree)
         outState.putString(STATE_ASKED_MOVE, askedMove)
-        outState.putBoolean(STATE_HAS_KEPT_OTHER_SCREEN_FREE, hasKeptOtherScreenFree)
     }
 
     override fun onResume() {
@@ -1562,6 +1608,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (isForwardedAway) {
+            return
+        }
         updateOrientation(newConfig)
         // After a display move the app still reports the old display; one frame of delay fixes it
         handler.post {
@@ -1572,8 +1621,6 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         isActivityStarted = false
-        // onStart() reports the state again, so a change made while stopped is not lost
-        reportedFreeScreen = null
         // A game left with Home on the upper panel would cover the menus on the lower one; onStart() recreates the presentation
         if (settingsRepository.isDualScreenLayoutEnabled()) {
             presentation?.dismiss()
@@ -1590,6 +1637,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isForwardedAway) {
+            return
+        }
         handler.removeCallbacks(cancelTouchesUnderPauseMenu)
         handler.removeCallbacks(reportFreeScreen)
         handler.removeCallbacks(refreshAfterResume)
