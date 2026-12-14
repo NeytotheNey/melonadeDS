@@ -333,6 +333,7 @@
     <string name="dynamic_colors_summary">Use colors based on your wallpaper (Material You)</string>
     <string name="dual_screen_layout">Dual-screen layout</string>
     <string name="dual_screen_layout_summary">On a device with two built-in screens, keep the menus on the lower screen and show the app name on the upper screen</string>
+    <string name="gba_game_screen">GBA game screen</string>
     <string name="fast_forward_max_speed">Fast-forward max speed</string>
     <string name="adaptive_3d">Adaptive 3D (Experimental)</string>
     <string name="adaptive_3d_summary">%s. Draws the 3D scene less often (Auto: only when the device can\'t hold full speed). OpenGL, Compute and SporkGL only</string>
@@ -961,6 +962,11 @@
         <item>None</item>
         <item>Blow</item>
         <item>Device microphone</item>
+    </string-array>
+
+    <string-array name="gba_game_screen_options">
+        <item>Main screen</item>
+        <item>Second screen</item>
     </string-array>
 
     <string-array name="soft_input_behaviour_options">

@@ -24,6 +24,15 @@
                 android:title="@string/dual_screen_layout"
                 android:summary="@string/dual_screen_layout_summary"
                 android:defaultValue="false" />
+
+        <!-- Shown only on a device with a second screen -->
+        <ListPreference
+                android:key="gba_game_screen"
+                android:title="@string/gba_game_screen"
+                android:summary="%s"
+                android:entries="@array/gba_game_screen_options"
+                android:entryValues="@array/gba_game_screen_values"
+                android:defaultValue="main" />
     </PreferenceCategory>
 
     <!-- Shown or hidden by settings_backup_restore_enabled in feature_switches.xml -->

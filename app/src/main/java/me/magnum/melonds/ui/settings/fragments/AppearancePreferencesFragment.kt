@@ -8,6 +8,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.impl.SettingsBackupManager
+import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.SettingsBackupLauncher
 import javax.inject.Inject
@@ -16,6 +17,7 @@ import javax.inject.Inject
 class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitleProvider {
 
     @Inject lateinit var settingsBackupManager: SettingsBackupManager
+    @Inject lateinit var secondaryDisplaySelector: SecondaryDisplaySelector
 
     private val settingsBackupLauncher = SettingsBackupLauncher(this) { settingsBackupManager }
 
@@ -27,6 +29,8 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
         val dynamicColorsPreference = findPreference<SwitchPreference>(PreferenceKeys.DYNAMIC_COLORS)!!
         // Dynamic colors are not supported by every Android 12 device, so this can't be decided from the API level alone
         dynamicColorsPreference.isVisible = DynamicColors.isDynamicColorAvailable()
+
+        findPreference<Preference>(PreferenceKeys.GBA_GAME_SCREEN)?.isVisible = secondaryDisplaySelector.getSecondScreen(requireContext()) != null
 
         findPreference<Preference>("backup_settings")?.setOnPreferenceClickListener {
             settingsBackupLauncher.launchBackup()

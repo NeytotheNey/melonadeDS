@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.ControllerConfiguration
+import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
@@ -46,6 +47,13 @@ class SharedPreferencesSettingsRepositoryTest {
             override fun buildDefaultControllerConfiguration(): ControllerConfiguration = throw AssertionError("Not used")
         }
         return SharedPreferencesSettingsRepository(ContextWrapper(null), preferences, controllerConfigurationFactory, Json, uriHandler, scope)
+    }
+
+    @Test
+    fun gbaGameScreenReadsTheStoredValueAndDefaultsToTheMainScreen() {
+        assertEquals(GbaGameScreen.MAIN, repository(FakeSharedPreferences(emptyMap())).getGbaGameScreen())
+        assertEquals(GbaGameScreen.SECOND, repository(FakeSharedPreferences(mapOf(PreferenceKeys.GBA_GAME_SCREEN to "second"))).getGbaGameScreen())
+        assertEquals(GbaGameScreen.MAIN, repository(FakeSharedPreferences(mapOf(PreferenceKeys.GBA_GAME_SCREEN to "top"))).getGbaGameScreen())
     }
 
     // "Smooth gradients" (compute's dithering) was merged into deband: an old "on" with Compute turns deband on, once, and the old key goes
