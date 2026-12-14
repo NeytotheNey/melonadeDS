@@ -280,8 +280,13 @@ private fun CheatFormBody(
                     }
                 },
                 minLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onDoneClick() }),
+                // The GBA form takes one code per line, and a multi-line field gets an Enter key only with the default action
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                    imeAction = if (cheatFormState.isGbaCode) ImeAction.Default else ImeAction.Done,
+                ),
+                keyboardActions = if (cheatFormState.isGbaCode) KeyboardActions.Default else KeyboardActions(onDone = { onDoneClick() }),
             )
         }
     }
