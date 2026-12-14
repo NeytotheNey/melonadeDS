@@ -158,4 +158,25 @@ class PendingSettingsRestoreTest {
         assertEquals(dsLayouts, File(filesDir, SettingsBackupFormat.LAYOUTS_FILE).readText())
         assertFalse(File(filesDir, SettingsBackupFormat.GBA_LAYOUTS_FILE).exists())
     }
+
+    @Test
+    fun rollbackFromASnapshotWithoutGbaLayoutsFinishes() {
+        // A rollback left pending by a build from before gba_layouts.json, whose snapshot has no entry for it
+        val rollbackDir = File(filesDir, "settings_restore_rollback").apply { mkdirs() }
+        File(rollbackDir, SettingsBackupFormat.CONTROLLER_FILE + ".absent").createNewFile()
+        File(rollbackDir, SettingsBackupFormat.LAYOUTS_FILE).writeText("[\"old\"]")
+        File(rollbackDir, SettingsBackupFormat.ROM_DATA_FILE + ".absent").createNewFile()
+        File(rollbackDir, "preferences.json").writeText(SettingsBackupFormat.preferencesToJson(mapOf("string" to "old")).toString())
+        File(rollbackDir, "rollback_needed").createNewFile()
+        File(filesDir, SettingsBackupFormat.LAYOUTS_FILE).writeText("[\"restored\"]")
+        val gbaLayouts = File(filesDir, SettingsBackupFormat.GBA_LAYOUTS_FILE).apply { writeText("[\"current\"]") }
+        val preferences = FakeSharedPreferences(mapOf("string" to "restored"))
+
+        PendingSettingsRestore(context, preferences).applyIfPending()
+
+        assertEquals("[\"old\"]", File(filesDir, SettingsBackupFormat.LAYOUTS_FILE).readText())
+        assertEquals("[\"current\"]", gbaLayouts.readText())
+        assertEquals(mapOf("string" to "old"), preferences.all)
+        assertFalse(rollbackDir.exists())
+    }
 }

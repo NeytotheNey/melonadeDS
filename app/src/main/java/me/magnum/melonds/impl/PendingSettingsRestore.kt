@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import me.magnum.melonds.impl.SettingsBackupFormat.DATA_FILES
+import me.magnum.melonds.impl.SettingsBackupFormat.GBA_LAYOUTS_FILE
 import me.magnum.melonds.impl.SettingsBackupFormat.KEPT_PREF_KEYS
 import me.magnum.melonds.impl.SettingsBackupFormat.LAST_VERSION_KEY
 import me.magnum.melonds.impl.SettingsBackupFormat.LONG_PREF_KEYS
@@ -227,6 +228,8 @@ class PendingSettingsRestore(
                     if (destination.exists() && !destination.delete()) {
                         throw IOException("Could not remove $fileName")
                     }
+                } else if (fileName == GBA_LAYOUTS_FILE) {
+                    // A snapshot made before this file existed has no entry for it, so the file is left as it is
                 } else {
                     throw IOException("The rollback folder has nothing for $fileName")
                 }
