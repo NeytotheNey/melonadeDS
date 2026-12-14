@@ -154,10 +154,13 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     // Defaults only, no config file: mGBA has no default volume, so without one the sound is silent
     mCoreInitConfig(newCore, nullptr);
     struct mCoreOptions defaults = {};
-    defaults.useBios = true;
+    // The built-in BIOS runs either way; true only makes every reset look for gba_bios.bin in mGBA's config folder
+    defaults.useBios = false;
     defaults.volume = 0x100;
     mCoreConfigLoadDefaults(&newCore->config, &defaults);
-    mCoreLoadForeignConfig(newCore, &newCore->config);
+    // Not mCoreLoadForeignConfig(): its folder mapping looks up and creates mGBA's config folder on disk
+    mCoreConfigMap(&newCore->config, &newCore->opts);
+    newCore->loadConfig(newCore, &newCore->config);
     newCore->setVideoBuffer(newCore, reinterpret_cast<mColor*>(videoBuffer.data()), SCREEN_WIDTH);
 
     if (!newCore->loadROM(newCore, rom))
