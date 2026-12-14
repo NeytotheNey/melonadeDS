@@ -72,7 +72,14 @@ std::atomic_bool isFastForwardEnabled = false;
 jobject globalCameraManager;
 MelonDSAndroidCameraHandler* androidCameraHandler;
 
-static const int64_t FRAME_DURATION_60FPS_NS = 1000000000LL / EMULATOR_TARGET_FPS;
+// The running core's frame rate without fast-forward; the DS value until the first core starts, so early readers never see 0
+static std::atomic_int coreTargetFps = EMULATOR_TARGET_FPS;
+
+static int64_t getTargetFrameDurationNs()
+{
+    return 1000000000LL / coreTargetFps.load(std::memory_order_relaxed);
+}
+
 static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // 1ms. Used as frame time when fast-forward is enabled
 ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
@@ -116,7 +123,7 @@ static jmethodID getRenderFrameMethodId(JNIEnv* env)
         jclass localCallbackClass = env->FindClass("me/magnum/melonds/ui/emulator/render/FrameRenderCallback");
         jclass callbackClass = (jclass) env->NewGlobalRef(localCallbackClass);
         env->DeleteLocalRef(localCallbackClass);
-        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIZFJ)Z");
+        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIIZFJ)Z");
     }();
     return renderFrameMethodId;
 }
@@ -144,6 +151,27 @@ Java_me_magnum_melonds_MelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jo
     // After setup(), which sets the internal files dir it reads; called in every build so this function matches the profile (perf/PgoDump.h)
     PgoDump::onSetup(env, emulatorConfiguration);
     paused = false;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobject thiz, jobject emulatorConfiguration, jstring romPath, jstring savePath, jobject screenshotBuffer)
+{
+    DebugLog::startLogQueue();
+
+    MelonDSAndroid::EmulatorConfiguration finalEmulatorConfiguration = MelonDSAndroidConfiguration::buildEmulatorConfiguration(env, emulatorConfiguration);
+    fastForwardSpeedMultiplier = finalEmulatorConfiguration.fastForwardSpeedMultiplier;
+    isFramePacingEnabled = finalEmulatorConfiguration.framePacingVsync;
+    isFramePacingBufferEnabled = finalEmulatorConfiguration.framePacingBuffer;
+
+    const char* rom = env->GetStringUTFChars(romPath, nullptr);
+    const char* save = env->GetStringUTFChars(savePath, nullptr);
+    u32* screenshotBufferPointer = (u32*) env->GetDirectBufferAddress(screenshotBuffer);
+    bool isLoaded = MelonDSAndroid::setupGba(std::move(finalEmulatorConfiguration), rom, save, screenshotBufferPointer);
+    env->ReleaseStringUTFChars(romPath, rom);
+    env->ReleaseStringUTFChars(savePath, save);
+
+    paused = false;
+    return isLoaded;
 }
 
 JNIEXPORT void JNICALL
@@ -314,7 +342,8 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
     stop = false;
     isThreadReallyPaused = false;
     limitFps = true;
-    targetFps = EMULATOR_TARGET_FPS;
+    coreTargetFps = MelonDSAndroid::getTargetFps();
+    targetFps = coreTargetFps.load();
     isFastForwardEnabled = false;
     MelonDSAndroid::setAudioFastForwardActive(false);
 
@@ -378,14 +407,14 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
             env->SetFloatArrayRegion(depthCamera, DEPTH_CAMERA_VIEWPORT, 4, presentationFrame->depthViewport.data());
         }
         // GPU::Comp1x: the screens at 1x in the texture (Frame::halvesAt1x); the callback says whether every surface can draw such a frame
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->topScreenGuard.left, (jint) presentationFrame->topScreenGuard.right, (jint) presentationFrame->topScreenGuard.top, (jint) presentationFrame->topScreenGuard.bottom, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->drawnHalves, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, depthTexture, depthCameraValid, depthFocus, (jlong) presentationFrame->sequence);
+        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->oneScreenHeight, (jint) presentationFrame->topScreenGuard.left, (jint) presentationFrame->topScreenGuard.right, (jint) presentationFrame->topScreenGuard.top, (jint) presentationFrame->topScreenGuard.bottom, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->drawnHalves, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, depthTexture, depthCameraValid, depthFocus, (jlong) presentationFrame->sequence);
         MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
         EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
         presentationFrame->presentFence = presentFence;
     }
     else
     {
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, JNI_FALSE, (jfloat) NO_DEPTH_FOCUS, (jlong) 0);
+        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, JNI_FALSE, (jfloat) NO_DEPTH_FOCUS, (jlong) 0);
         MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
     }
 }
@@ -728,7 +757,7 @@ Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) 
     auto currentRewindWindow = MelonDSAndroid::getRewindWindow();
 
     jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/ui/emulator/rewind/model/RewindSaveState");
-    jmethodID rewindSaveStateConstructor = env->GetMethodID(rewindSaveStateClass, "<init>", "(Ljava/nio/ByteBuffer;JLjava/nio/ByteBuffer;I)V");
+    jmethodID rewindSaveStateConstructor = env->GetMethodID(rewindSaveStateClass, "<init>", "(Ljava/nio/ByteBuffer;JLjava/nio/ByteBuffer;III)V");
 
     jclass listClass = env->FindClass("java/util/ArrayList");
     jmethodID listConstructor = env->GetMethodID(listClass, "<init>", "()V");
@@ -739,7 +768,8 @@ Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) 
     for (auto state : currentRewindWindow.rewindStates) {
         jobject stateBuffer = env->NewDirectByteBuffer(state.buffer, state.bufferSize);
         jobject stateScreenshot = env->NewDirectByteBuffer(state.screenshot, state.screenshotSize);
-        jobject rewindSaveState = env->NewObject(rewindSaveStateClass, rewindSaveStateConstructor, stateBuffer, (jlong) state.bufferContentSize, stateScreenshot, state.frame);
+        jobject rewindSaveState = env->NewObject(rewindSaveStateClass, rewindSaveStateConstructor, stateBuffer, (jlong) state.bufferContentSize, stateScreenshot, state.frame,
+            currentRewindWindow.screenshotWidth, currentRewindWindow.screenshotHeight);
         env->CallVoidMethod(rewindStateList, listAddMethod, index++, rewindSaveState);
     }
 
@@ -775,6 +805,8 @@ Java_me_magnum_melonds_MelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
     globalCameraManager = nullptr;
 
     delete androidCameraHandler;
+    // A GBA run makes none, so a later stop must not delete this one again
+    androidCameraHandler = nullptr;
 
     // The session's last lines go out before the activity finishes
     LogQueue::flush();
@@ -835,9 +867,18 @@ Java_me_magnum_melonds_MelonEmulator_setShownScreens(JNIEnv* env, jobject thiz, 
 }
 
 JNIEXPORT jboolean JNICALL
-Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz)
+Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz, jintArray size)
 {
-    return MelonDSAndroid::takeScreenshot();
+    int width = 0;
+    int height = 0;
+    if (!MelonDSAndroid::takeScreenshot(width, height))
+        return JNI_FALSE;
+
+    if (size == nullptr || env->GetArrayLength(size) < 2)
+        return JNI_FALSE;
+    jint sizeValues[2] = { width, height };
+    env->SetIntArrayRegion(size, 0, 2, sizeValues);
+    return JNI_TRUE;
 }
 
 /** Sets the frame limiter, audio and perf hint for fast-forward; pacing changes before audio, which trims after this frame. */
@@ -845,18 +886,18 @@ static void applyFastForwardPacing(bool enabled, float speedMultiplier)
 {
     if (enabled) {
         limitFps = speedMultiplier > 0;
-        targetFps = (int) (EMULATOR_TARGET_FPS * speedMultiplier);
+        targetFps = (int) (coreTargetFps.load() * speedMultiplier);
     } else {
         limitFps = true;
-        targetFps = EMULATOR_TARGET_FPS;
+        targetFps = coreTargetFps.load();
     }
     MelonDSAndroid::setAudioFastForwardActive(enabled, speedMultiplier);
 
     if (performanceHintSession != nullptr) {
         if (!enabled) {
-            performanceHintSession->updateTargetWorkDuration(FRAME_DURATION_60FPS_NS);
+            performanceHintSession->updateTargetWorkDuration(getTargetFrameDurationNs());
         } else if (speedMultiplier > 0) {
-            auto frameDurationNs = static_cast<int64_t>(FRAME_DURATION_60FPS_NS / speedMultiplier);
+            auto frameDurationNs = static_cast<int64_t>(getTargetFrameDurationNs() / speedMultiplier);
             performanceHintSession->updateTargetWorkDuration(frameDurationNs);
         } else {
             performanceHintSession->updateTargetWorkDuration(FRAME_DURATION_1000FPS_NS);
@@ -994,11 +1035,11 @@ static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, double&
     return true;
 }
 
-/** Timer limiter for unpaced frames: sleeps off the time the [nLines] should take and returns how long it slept. */
-static double runTimerLimiter(double& frameLimitError, u32 nLines, double delay, double& currentTick)
+/** Timer limiter for unpaced frames: sleeps off the time the [nLines] of a [linesPerFrame] frame should take and returns how long it slept. */
+static double runTimerLimiter(double& frameLimitError, u32 nLines, double linesPerFrame, double delay, double& currentTick)
 {
     double sleepDuration = 0;
-    double frameTimeStep = (double) nLines / ((float) targetFps.load(std::memory_order_relaxed) * 263.0) * 1000.0;
+    double frameTimeStep = (double) nLines / ((float) targetFps.load(std::memory_order_relaxed) * linesPerFrame) * 1000.0;
     if (frameTimeStep < 1)
         frameTimeStep = 1;
 
@@ -1119,10 +1160,11 @@ void* emulate(void*)
     upcomingFrameDueNs.store(0, std::memory_order_relaxed);
 
     MelonDSAndroid::start();
+    double linesPerFrame = MelonDSAndroid::getLinesPerFrame();
 
     auto manager = PerformanceHintManagerFactory::create(jniEnvHandler);
     performanceHintSession = new ThreadSafePerformanceHintSession(std::move(manager));
-    performanceHintSession->createSession(gettid(), FRAME_DURATION_60FPS_NS);
+    performanceHintSession->createSession(gettid(), getTargetFrameDurationNs());
 #ifdef MELONADE_DEBUG_TOOLS
     // The compute renderer's capture readback stats, logged as a CAPWAIT line every 300 frames that had any
     MelonDSAndroid::CaptureStats captureStatsSum;
@@ -1219,7 +1261,7 @@ void* emulate(void*)
 
         // Adaptive 3D's auto mode only follows frames paced at normal speed
         bool isSteadyFrame = limitFps.load(std::memory_order_relaxed) && !isFastForwardEnabled.load(std::memory_order_relaxed) && !isFirstFrameAfterPause;
-        MelonDSAndroid::updateAdaptive3D(workNs, FRAME_DURATION_60FPS_NS, isSteadyFrame);
+        MelonDSAndroid::updateAdaptive3D(workNs, getTargetFrameDurationNs(), isSteadyFrame);
 
         double currentTick = getCurrentMillis();
         double delay = currentTick - lastTick;
@@ -1238,7 +1280,7 @@ void* emulate(void*)
         else if (isFpsLimited)
         {
             unlockPacingFromRunning(pacing);
-            sleepDuration = runTimerLimiter(frameLimitError, nLines, delay, currentTick);
+            sleepDuration = runTimerLimiter(frameLimitError, nLines, linesPerFrame, delay, currentTick);
             lastTick = currentTick;
         }
         else

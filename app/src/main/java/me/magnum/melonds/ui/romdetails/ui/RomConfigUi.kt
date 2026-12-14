@@ -27,6 +27,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.contracts.FilePickerContract
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.model.rom.config.RuntimeMicSource
@@ -110,28 +111,31 @@ private fun Content(
             },
         )
 
-        val consoleOptions = stringArrayResource(id = R.array.game_runtime_console_type_options)
-        SingleChoiceItem(
-            name = stringResource(id = R.string.label_rom_config_console),
-            value = consoleOptions[romConfig.runtimeConsoleType.ordinal],
-            items = consoleOptions.toList(),
-            selectedItemIndex = romConfig.runtimeConsoleType.ordinal,
-            onItemSelected = {
-                onConfigUpdate(RomConfigUpdateEvent.RuntimeConsoleUpdate(RuntimeConsoleType.entries[it]))
-            },
-            enabled = !rom.isDsiWareTitle,
-        )
+        // The console, microphone and GBA slot are DS settings
+        if (rom.system == RomSystem.DS) {
+            val consoleOptions = stringArrayResource(id = R.array.game_runtime_console_type_options)
+            SingleChoiceItem(
+                name = stringResource(id = R.string.label_rom_config_console),
+                value = consoleOptions[romConfig.runtimeConsoleType.ordinal],
+                items = consoleOptions.toList(),
+                selectedItemIndex = romConfig.runtimeConsoleType.ordinal,
+                onItemSelected = {
+                    onConfigUpdate(RomConfigUpdateEvent.RuntimeConsoleUpdate(RuntimeConsoleType.entries[it]))
+                },
+                enabled = !rom.isDsiWareTitle,
+            )
 
-        val micSourceOptions = stringArrayResource(id = R.array.game_runtime_mic_source_options)
-        SingleChoiceItem(
-            name = stringResource(id = R.string.microphone_source),
-            value = micSourceOptions[romConfig.runtimeMicSource.ordinal],
-            items = micSourceOptions.toList(),
-            selectedItemIndex = romConfig.runtimeMicSource.ordinal,
-            onItemSelected = {
-                onConfigUpdate(RomConfigUpdateEvent.RuntimeMicSourceUpdate(RuntimeMicSource.entries[it]))
-            }
-        )
+            val micSourceOptions = stringArrayResource(id = R.array.game_runtime_mic_source_options)
+            SingleChoiceItem(
+                name = stringResource(id = R.string.microphone_source),
+                value = micSourceOptions[romConfig.runtimeMicSource.ordinal],
+                items = micSourceOptions.toList(),
+                selectedItemIndex = romConfig.runtimeMicSource.ordinal,
+                onItemSelected = {
+                    onConfigUpdate(RomConfigUpdateEvent.RuntimeMicSourceUpdate(RuntimeMicSource.entries[it]))
+                }
+            )
+        }
 
         val context = LocalContext.current
         val layoutSelectorLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -146,52 +150,55 @@ private fun Content(
             onLaunchAction = {
                 val intent = Intent(context, LayoutSelectorActivity::class.java).apply {
                     putExtra(LayoutSelectorActivity.KEY_SELECTED_LAYOUT_ID, romConfig.layoutId?.toString())
+                    putExtra(LayoutSelectorActivity.KEY_SYSTEM, rom.system)
                 }
                 layoutSelectorLauncher.launch(intent)
             }
         )
 
-        val gbaSlotOptions = stringArrayResource(id = R.array.gba_slot_options)
-        SingleChoiceItem(
-            name = stringResource(id = R.string.label_rom_config_gba_slot),
-            value = gbaSlotOptions[romConfig.gbaSlotConfig.type.ordinal],
-            items = gbaSlotOptions.toList(),
-            selectedItemIndex = romConfig.gbaSlotConfig.type.ordinal,
-            onItemSelected = {
-                onConfigUpdate(RomConfigUpdateEvent.GbaSlotTypeUpdated(RomGbaSlotConfigUiModel.Type.entries[it]))
-            }
-        )
+        if (rom.system == RomSystem.DS) {
+            val gbaSlotOptions = stringArrayResource(id = R.array.gba_slot_options)
+            SingleChoiceItem(
+                name = stringResource(id = R.string.label_rom_config_gba_slot),
+                value = gbaSlotOptions[romConfig.gbaSlotConfig.type.ordinal],
+                items = gbaSlotOptions.toList(),
+                selectedItemIndex = romConfig.gbaSlotConfig.type.ordinal,
+                onItemSelected = {
+                    onConfigUpdate(RomConfigUpdateEvent.GbaSlotTypeUpdated(RomGbaSlotConfigUiModel.Type.entries[it]))
+                }
+            )
 
-        val gbaRomSelectorLauncher = rememberLauncherForActivityResult(FilePickerContract(Permission.READ)) { result ->
-            if (result != null) {
-                onConfigUpdate(RomConfigUpdateEvent.GbaRomPathUpdate(result))
+            val gbaRomSelectorLauncher = rememberLauncherForActivityResult(FilePickerContract(Permission.READ)) { result ->
+                if (result != null) {
+                    onConfigUpdate(RomConfigUpdateEvent.GbaRomPathUpdate(result))
+                }
             }
-        }
-        val gbaSaveSelectorLauncher = rememberLauncherForActivityResult(FilePickerContract(Permission.READ_WRITE)) { result ->
-            if (result != null) {
-                onConfigUpdate(RomConfigUpdateEvent.GbaSavePathUpdate(result))
+            val gbaSaveSelectorLauncher = rememberLauncherForActivityResult(FilePickerContract(Permission.READ_WRITE)) { result ->
+                if (result != null) {
+                    onConfigUpdate(RomConfigUpdateEvent.GbaSavePathUpdate(result))
+                }
             }
-        }
 
-        AnimatedVisibility(visible = romConfig.gbaSlotConfig.type == RomGbaSlotConfigUiModel.Type.GbaRom) {
-            Column {
-                ActionLauncherItem(
-                    name = stringResource(id = R.string.label_rom_config_gba_rom_path),
-                    value = romConfig.gbaSlotConfig.gbaRomPath ?: stringResource(id = R.string.not_set),
-                    enabled = true,
-                    onLaunchAction = {
-                        gbaRomSelectorLauncher.launch(Pair(null, null))
-                    }
-                )
+            AnimatedVisibility(visible = romConfig.gbaSlotConfig.type == RomGbaSlotConfigUiModel.Type.GbaRom) {
+                Column {
+                    ActionLauncherItem(
+                        name = stringResource(id = R.string.label_rom_config_gba_rom_path),
+                        value = romConfig.gbaSlotConfig.gbaRomPath ?: stringResource(id = R.string.not_set),
+                        enabled = true,
+                        onLaunchAction = {
+                            gbaRomSelectorLauncher.launch(Pair(null, null))
+                        }
+                    )
 
-                ActionLauncherItem(
-                    name = stringResource(id = R.string.label_rom_config_gba_save_path),
-                    value = romConfig.gbaSlotConfig.gbaSavePath ?: stringResource(id = R.string.not_set),
-                    enabled = true,
-                    onLaunchAction = {
-                        gbaSaveSelectorLauncher.launch(Pair(null, null))
-                    }
-                )
+                    ActionLauncherItem(
+                        name = stringResource(id = R.string.label_rom_config_gba_save_path),
+                        value = romConfig.gbaSlotConfig.gbaSavePath ?: stringResource(id = R.string.not_set),
+                        enabled = true,
+                        onLaunchAction = {
+                            gbaSaveSelectorLauncher.launch(Pair(null, null))
+                        }
+                    )
+                }
             }
         }
 

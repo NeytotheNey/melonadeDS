@@ -3,6 +3,7 @@ package me.magnum.melonds.impl.dtos.rom
 import androidx.core.net.toUri
 import com.google.gson.annotations.SerializedName
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import java.util.Date
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -27,6 +28,9 @@ data class RomDto(
     val retroAchievementsHash: String,
     @SerializedName("totalPlayTime")
     val totalPlayTime: Long = 0,
+    // Null in entries saved before GBA support, which are all DS ROMs
+    @SerializedName("system")
+    val system: RomSystem? = null,
 ) {
 
     companion object {
@@ -42,6 +46,7 @@ data class RomDto(
                 rom.isDsiWareTitle,
                 rom.retroAchievementsHash,
                 rom.totalPlayTime.inWholeMilliseconds,
+                rom.system,
             )
         }
     }
@@ -58,6 +63,11 @@ data class RomDto(
             isDsiWareTitle,
             retroAchievementsHash,
             totalPlayTime.milliseconds,
+            romSystem(),
         )
+    }
+
+    fun romSystem(): RomSystem {
+        return system ?: RomSystem.DS
     }
 }

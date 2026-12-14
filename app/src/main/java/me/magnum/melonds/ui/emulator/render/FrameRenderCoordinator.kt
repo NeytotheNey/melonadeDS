@@ -136,6 +136,7 @@ class FrameRenderCoordinator {
                 frameTextureHeight: Int,
                 topScreenWidth: Int,
                 topScreenMargin: Int,
+                oneScreenHeight: Int,
                 topScreenGuardLeft: Int,
                 topScreenGuardRight: Int,
                 topScreenGuardTop: Int,
@@ -161,6 +162,7 @@ class FrameRenderCoordinator {
                     this.textureHeight = frameTextureHeight
                     this.topScreenWidth = topScreenWidth
                     this.topScreenMargin = topScreenMargin
+                    this.oneScreenHeight = oneScreenHeight
                     // A new one only when it changed, as this runs every frame
                     val guard = this.topScreenGuard
                     if (guard.left != topScreenGuardLeft || guard.right != topScreenGuardRight || guard.top != topScreenGuardTop ||
@@ -178,8 +180,8 @@ class FrameRenderCoordinator {
                     this.isDepthCameraValid = isDepthCameraValid
                     this.depthFocus = depthFocus
                     this.frameSequence = frameSequence
-                    // Moved once per presented frame, here, so every surface shows the same window
-                    this.wideWindow = if (isValidFrame) {
+                    // Moved once per presented frame, here, so every surface shows the same window; a one-screen frame has no WideMelon camera
+                    this.wideWindow = if (isValidFrame && !isOneScreen) {
                         wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, this.topScreenGuard)
                     } else {
                         null

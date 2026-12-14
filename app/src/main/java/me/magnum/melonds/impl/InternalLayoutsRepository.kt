@@ -18,7 +18,9 @@ import me.magnum.melonds.R
 import me.magnum.melonds.common.Deletable
 import me.magnum.melonds.common.filterNotDeleted
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.LayoutsRepository
+import me.magnum.melonds.impl.SettingsBackupFormat.GBA_LAYOUTS_FILE
 import me.magnum.melonds.impl.SettingsBackupFormat.LAYOUTS_FILE
 import me.magnum.melonds.impl.dtos.layout.LayoutConfigurationDto
 import java.io.File
@@ -27,7 +29,14 @@ import java.io.OutputStreamWriter
 import java.lang.reflect.Type
 import java.util.UUID
 
-class InternalLayoutsRepository(private val context: Context, private val gson: Gson) : LayoutsRepository {
+class InternalLayoutsRepository internal constructor(
+    private val context: Context,
+    private val gson: Gson,
+    // Passed in by the unit test, which has no string resources
+    private val defaultLayoutName: () -> String,
+) : LayoutsRepository {
+    constructor(context: Context, gson: Gson) : this(context, gson, { context.getString(R.string.default_layout_name) })
+
     companion object {
         private val layoutListType: Type = object : TypeToken<List<LayoutConfigurationDto>>(){}.type
     }
@@ -48,10 +57,10 @@ class InternalLayoutsRepository(private val context: Context, private val gson: 
         )
     }
 
-    override fun getLayouts(): Flow<List<LayoutConfiguration>> {
+    override fun getLayouts(system: RomSystem): Flow<List<LayoutConfiguration>> {
         return layouts
             .onStart { ensureLayoutsAreLoaded() }
-            .map { it.filterNotDeleted() }
+            .map { all -> all.filterNotDeleted().filter { it.system == system } }
     }
 
     override suspend fun getLayout(id: UUID): LayoutConfiguration? {
@@ -69,7 +78,7 @@ class InternalLayoutsRepository(private val context: Context, private val gson: 
                     set(layoutIndex, layoutToDelete.copy(isDeleted = true))
                 }
             }
-            saveLayouts()
+            saveLayouts(layoutToDelete.data.system)
         }
     }
 
@@ -110,7 +119,7 @@ class InternalLayoutsRepository(private val context: Context, private val gson: 
                 }
             }
         }
-        saveLayouts()
+        saveLayouts(layout.system)
     }
 
     private suspend fun ensureLayoutsAreLoaded() = withContext(Dispatchers.IO) {
@@ -118,25 +127,32 @@ class InternalLayoutsRepository(private val context: Context, private val gson: 
             if (areLayoutsLoaded) {
                 return@withLock
             } else {
-                val deletableLayouts = loadLayouts().map { Deletable(it, false) }
-                layouts.value = buildList {
-                    add(Deletable(buildDefaultLayout(), false))
-                    addAll(deletableLayouts)
-                }
+                layouts.value = RomSystem.entries.flatMap { system ->
+                    listOf(buildDefaultLayout(system)) + loadLayouts(system)
+                }.map { Deletable(it, false) }
                 areLayoutsLoaded = true
             }
         }
     }
 
-    private fun loadLayouts(): List<LayoutConfiguration> {
-        val dataFile = File(context.filesDir, LAYOUTS_FILE)
+    // GBA layouts have their own file, so a build that can't read GBA buttons never rewrites the DS layouts without them
+    private fun layoutsFile(system: RomSystem): File {
+        val fileName = when (system) {
+            RomSystem.DS -> LAYOUTS_FILE
+            RomSystem.GBA -> GBA_LAYOUTS_FILE
+        }
+        return File(context.filesDir, fileName)
+    }
+
+    private fun loadLayouts(system: RomSystem): List<LayoutConfiguration> {
+        val dataFile = layoutsFile(system)
         if (!dataFile.isFile) {
             return emptyList()
         }
 
         return try {
             val layouts = gson.fromJson<List<LayoutConfigurationDto>>(FileReader(dataFile), layoutListType)?.map {
-                it.toModel()
+                it.toModel().copy(system = system)
             }
             layouts ?: emptyList()
         } catch (_: Exception) {
@@ -144,13 +160,13 @@ class InternalLayoutsRepository(private val context: Context, private val gson: 
         }
     }
 
-    private suspend fun saveLayouts() = withContext(Dispatchers.IO) {
-        val dataFile = File(context.filesDir, LAYOUTS_FILE)
+    private suspend fun saveLayouts(system: RomSystem) = withContext(Dispatchers.IO) {
+        val dataFile = layoutsFile(system)
 
         try {
             val customLayoutsDtos = layouts.value.mapNotNull {
                 // Exclude deleted and default layouts. They shouldn't be saved
-                if (it.isDeleted || it.data.type == LayoutConfiguration.LayoutType.DEFAULT) {
+                if (it.isDeleted || it.data.type == LayoutConfiguration.LayoutType.DEFAULT || it.data.system != system) {
                     null
                 } else {
                     LayoutConfigurationDto.fromModel(it.data)
@@ -166,15 +182,16 @@ class InternalLayoutsRepository(private val context: Context, private val gson: 
         }
     }
 
-    private fun buildDefaultLayout(): LayoutConfiguration {
+    private fun buildDefaultLayout(system: RomSystem): LayoutConfiguration {
         return LayoutConfiguration(
-            id = LayoutConfiguration.DEFAULT_ID,
-            name = context.getString(R.string.default_layout_name),
+            id = LayoutConfiguration.defaultId(system),
+            name = defaultLayoutName(),
             type = LayoutConfiguration.LayoutType.DEFAULT,
             orientation = LayoutConfiguration.LayoutOrientation.FOLLOW_SYSTEM,
             useCustomOpacity = false,
             opacity = 50,
             layoutVariants = emptyMap(),
+            system = system,
         )
     }
 }

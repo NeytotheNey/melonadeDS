@@ -1,0 +1,78 @@
+#ifndef EMULATORCORE_H
+#define EMULATORCORE_H
+
+#include <chrono>
+#include <cstdint>
+#include <cstddef>
+#include <optional>
+#include "types.h"
+#include "RewindManager.h"
+
+struct Frame;
+
+namespace MelonDSAndroid
+{
+
+/** What the emulation loop and the audio output use from the running core, whichever system it emulates. */
+class EmulatorCore
+{
+public:
+    virtual ~EmulatorCore() = default;
+
+    // Emulator thread
+    virtual void start() = 0;
+    /** Runs one frame for the vsync at [presentDueTimeNs], or ASAP if 0; returns the scanlines it ran. */
+    virtual melonDS::u32 runFrame(int64_t presentDueTimeNs) = 0;
+    virtual void stop() = 0;
+
+    // Any thread, while the emulator thread is parked
+    virtual void reset() = 0;
+
+    // Any thread
+    virtual void pressKey(melonDS::u32 key) = 0;
+    virtual void releaseKey(melonDS::u32 key) = 0;
+
+    // Audio output: read and skew from the output callback only, trim and fill from any thread
+    virtual int readAudioOutput(melonDS::s16* buffer, int length) = 0;
+    virtual void setAudioOutputSkew(double skew) = 0;
+    virtual int trimAudioOutput(int thresholdFrames, int keepFrames) = 0;
+    virtual int getAudioOutputBufferFill() = 0;
+
+    // While the emulator thread is parked, under presentationMutex
+    /** The most bytes serializeState() writes, so the buffer for it. */
+    virtual size_t getMaxStateSize() const = 0;
+    /** The limit on a state file read, which leaves room for sections this version skips. */
+    virtual size_t getMaxStateFileSize() const { return getMaxStateSize(); }
+    /** Writes the state as a slot file holds it into [buffer]; returns its length, or 0 if it failed or did not fit. */
+    virtual size_t serializeState(melonDS::u8* buffer, size_t size) = 0;
+    /** Loads a state a slot file holds; false leaves the game as it was. */
+    virtual bool deserializeState(const melonDS::u8* data, size_t size) = 0;
+    virtual melonDS::RewindWindow getRewindWindow() = 0;
+    // While the emulator thread is parked, without presentationMutex
+    virtual bool loadRewindState(melonDS::RewindSaveState rewindSaveState) = 0;
+
+    // Emulator thread, between frames
+    /** Copies the last rewind capture's screenshot into its state, waiting for the GPU if [wait]. */
+    virtual void finishRewindScreenshot(bool wait) = 0;
+    // Any thread but the emulator thread
+    /** Waits for the next frame's screenshot in the screenshot buffer and gives its size in pixels; false if the core stopped. */
+    virtual bool takeScreenshot(int& width, int& height) = 0;
+
+    // Render thread, under presentationMutex
+    /** The newest frame due at [vsyncTimeNs] or the last one again, waiting until [deadline] only if none is queued. */
+    virtual Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) = 0;
+    // Any thread, before the core is destroyed
+    virtual void abortPresentationWait() = 0;
+
+    // Constant for the core's life; any thread
+    /** Frames a second the loop runs at without fast-forward. */
+    virtual int getTargetFps() const = 0;
+    /** Scanlines in one frame, the unit of runFrame()'s result. */
+    virtual int getLinesPerFrame() const = 0;
+    /** Frames a second of the real console. */
+    virtual double getNativeFrameRate() const = 0;
+};
+
+}
+
+#endif //EMULATORCORE_H

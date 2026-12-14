@@ -155,8 +155,7 @@ bool read(const char* name, char* value)
     return isPropertySet;
 }
 
-// -1 when the property isn't 0 or 1
-static int readBool(const char* name)
+int readBool(const char* name)
 {
     char value[PROP_VALUE_MAX];
     if (!read(name, value))

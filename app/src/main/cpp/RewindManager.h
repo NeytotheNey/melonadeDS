@@ -37,6 +37,9 @@ struct RewindSaveState {
 typedef struct {
     int currentFrame;
     std::list<melonDS::RewindSaveState> rewindStates;
+    // The size in pixels of every state's screenshot
+    int screenshotWidth;
+    int screenshotHeight;
 } RewindWindow;
 
 class RewindManager

@@ -49,6 +49,7 @@ import me.magnum.melonds.databinding.ViewLayoutEditorManagerBinding
 import me.magnum.melonds.domain.model.RuntimeBackground
 import me.magnum.melonds.domain.model.layout.BackgroundMode
 import me.magnum.melonds.domain.model.layout.LayoutComponent
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.extensions.setBackgroundMode
 import me.magnum.melonds.impl.diagnostics.SvgTimingLog
 import me.magnum.melonds.ui.common.component.dialog.TextInputDialog
@@ -71,6 +72,8 @@ private const val FLOATING_MENU_BUTTON_IDLE_ALPHA = 0.6f
 
 class LayoutEditorManagerView(
     private val layoutTarget: LayoutTarget,
+    // The system of the edited layout, which decides the items and the screen's ratios
+    private val system: RomSystem,
     private val picasso: Picasso,
     initialEditorState: ScreenEditorState? = null,
     context: Context,
@@ -264,6 +267,7 @@ class LayoutEditorManagerView(
 
         itemControls = LayoutEditorItemControls(
             binding = binding,
+            system = system,
             onEditPropertyValue = {
                 editablePropertyTarget = itemControls.selectedComponent?.let { component ->
                     EditablePropertyTarget(component, itemControls.selectedScreenAspectRatio)
@@ -295,7 +299,7 @@ class LayoutEditorManagerView(
         }
 
         setupFloatingMenuButton()
-        binding.viewLayoutEditor.setLayoutComponentViewBuilderFactory(EditorLayoutComponentViewBuilderFactory())
+        binding.viewLayoutEditor.setLayoutComponentViewBuilderFactory(EditorLayoutComponentViewBuilderFactory(system))
         binding.viewLayoutEditor.setOnViewSelectedListener { view ->
             itemControls.show(view)
         }
@@ -489,7 +493,7 @@ class LayoutEditorManagerView(
 
     private fun openButtonsMenu() {
         val instantiatedComponents = binding.viewLayoutEditor.getInstantiatedComponents()
-        val componentsToShow = LayoutComponent.entries.filterNot { instantiatedComponents.contains(it) }
+        val componentsToShow = LayoutComponent.entries.filter { it.isUsedBy(system) && !instantiatedComponents.contains(it) }
 
         val dialogBuilder = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.choose_component)
@@ -498,7 +502,7 @@ class LayoutEditorManagerView(
             }
 
         if (componentsToShow.isNotEmpty()) {
-            dialogBuilder.setItems(componentsToShow.map { resources.getString(getLayoutComponentName(it)) }.toTypedArray()) { _, which ->
+            dialogBuilder.setItems(componentsToShow.map { resources.getString(getLayoutComponentName(it, system)) }.toTypedArray()) { _, which ->
                 val component = componentsToShow[which]
                 binding.viewLayoutEditor.addLayoutComponent(component)
             }

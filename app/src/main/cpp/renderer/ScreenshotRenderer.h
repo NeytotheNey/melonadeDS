@@ -38,9 +38,16 @@ private:
     int vertexBufferTopScreenMargin = 0;
     int vertexBufferNativeLeft = 0;
     int vertexBufferNativeTop = 0;
+    bool vertexBufferIsOneScreen = false;
+    // Size of the last requested screenshot, which a one-screen frame makes its own; guarded by screenshotMutex
+    int screenshotWidth = SCREENSHOT_WIDTH;
+    int screenshotHeight = SCREENSHOT_HEIGHT;
     // Where startScreenshotReadback() reads the image to, and the fence that signals once it's there (null while none is pending)
     GLuint pixelPackBuffer = 0;
     GLsync readbackFence = nullptr;
+    // The pending readback's size in pixels, which a one-screen frame makes its own
+    int readbackWidth = SCREENSHOT_WIDTH;
+    int readbackHeight = SCREENSHOT_HEIGHT;
     bool screenshotRequested;
     bool stopped;
 
@@ -50,6 +57,8 @@ private:
     void setupVertexBuffers();
     // Fills the vertex buffer with quads for a frame with this top screen width and margin, native screens at nativeLeft/nativeTop.
     void fillVertexBuffer(int topScreenWidth, int topScreenMargin, int nativeLeft, int nativeTop);
+    // Fills the vertex buffer with one quad showing all of a one-screen frame.
+    void fillOneScreenVertexBuffer();
     void setupOverlayShader();
     // Renders the screenshot into screenshotBuffer, or queues it into pixelPackBuffer if [intoPixelBuffer].
     void drawScreenshot(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay, bool intoPixelBuffer);
@@ -59,7 +68,7 @@ private:
     GLuint frameReadBuffer = 0;
     void renderOverlay(GLuint overlayTexture);
     void blendOverlay(const LuaOverlay& overlay);
-    void notifyScreenshotReady();
+    void notifyScreenshotReady(int width, int height);
 
     std::mutex screenshotMutex;
     std::condition_variable screenshotCondition;
@@ -71,12 +80,13 @@ public:
     void renderScreenshot(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay);
     /** Like renderScreenshot() without waiting for the GPU; the GL image is collected later by finishScreenshotReadback(). */
     void startScreenshotReadback(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay);
-    /** Copies the pending readback into [destination] (null drops it); false only if, without [wait], the GPU is not done. */
+    /** Copies the pending readback into [destination] of 256x384 pixels (null drops it); false only if, without [wait], the GPU is not done. */
     bool finishScreenshotReadback(u8* destination, bool wait);
     bool isScreenshotReadbackPending() { return readbackFence != nullptr; }
     u32* getScreenshot();
 
-    bool takeScreenshot();
+    /** Waits for the next frame's screenshot and gives its size in pixels; false if the renderer stopped. */
+    bool takeScreenshot(int& width, int& height);
     bool isScreenshotPending();
 
     void cleanup();

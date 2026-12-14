@@ -59,6 +59,8 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
 
     /** How the selected screen's size is locked when resized. */
     enum class ScreenAspectRatio(val ratio: Float?) {
+        // The GBA screen's, offered only in a GBA layout
+        RATIO_3_2(GBA_ASPECT_RATIO),
         RATIO_4_3(consoleAspectRatio),
         RATIO_16_9(16 / 9f),
         // The wide variant's own ratio, offered only by its top screen
@@ -639,7 +641,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /** Sets the D-pad/ABXY spacing, growing the view around its center and clamping it to the editor. */
+    /** Sets the D-pad, ABXY or A/B spacing, growing the view around its center and clamping it to the editor. */
     fun setSelectedViewSpacing(spacing: Float) {
         val view = selectedView ?: return
         // The layout params are up to date even before the next layout pass, which the slider doesn't wait for

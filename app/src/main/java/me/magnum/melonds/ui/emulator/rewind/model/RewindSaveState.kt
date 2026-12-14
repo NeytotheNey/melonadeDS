@@ -9,6 +9,9 @@ class RewindSaveState(
     val bufferContentSize: Long,
     val screenshotBuffer: ByteBuffer,
     val frame: Int,
+    // The screenshot's size in pixels: 256x384 for the DS screens, 240x160 for a GBA game
+    val screenshotWidth: Int,
+    val screenshotHeight: Int,
 ) {
-    val screenshot: Bitmap get() = DsScreenshotConverter.fromByteBufferToBitmap(screenshotBuffer)
+    val screenshot: Bitmap get() = DsScreenshotConverter.fromByteBufferToBitmap(screenshotBuffer, screenshotWidth, screenshotHeight)
 }

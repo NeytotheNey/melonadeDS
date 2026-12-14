@@ -48,6 +48,7 @@ Rules:
 | `vertexid` | 0 | `1`: a `VERTEXID sec` line each second on vertex identity between scenes. `2` adds `VERTEXID scene`. Fields in `GPU3D_VertexId.h`. |
 | `widedrops` | 0 | `1`: a `WIDEDROPS` line each second, polygons dropped because polygon or vertex RAM was full. [more](debug-switches-details.md#widedrops) |
 | `shadowlog` | 0 | `1` (or a frame count): `SHADOWSTATS` and `SHADOWLOG` lines for the first 300 frames, listing masks and shadows. |
+| `onescreen` | 0 | `1`: the DS does not run (no sound) and each frame is a 240x160 one-screen test pattern, drawn in the layout's top screen at 3:2. Read at game start. A correct image has color bars on top, a gray band with a moving white square below, a black square top left and an orange 1-pixel border on all four sides. |
 | `logaserror` | 0 | `1`: all `melonade*` log lines go out at ERROR priority. For the Retroid Pocket Duo, whose logd keeps only errors. [more](debug-switches-details.md#logaserror) |
 | `ldmstats` | 0 | JIT. `1`: `LDMSTATS run` and `LDMSTATS jit` lines about every 5 s on multi-register loads and stores. Counting only. Fields in `ARMJIT_LdmStats.h`. |
 

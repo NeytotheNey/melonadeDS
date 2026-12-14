@@ -36,6 +36,8 @@ namespace MelonDSAndroid {
 
     /** Sets the configuration for the next run and makes its instance; to change it during a run, use updateEmulatorConfiguration(). */
     extern void setup(EmulatorConfiguration emulatorConfiguration, AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId);
+    /** Makes a GBA core for the run, with the game and its save loaded; false if either fails to load. */
+    extern bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer);
     extern void setCodeList(std::list<Cheat> cheats);
     extern void setupAchievements(std::list<RetroAchievements::RAAchievement> achievements, std::list<RetroAchievements::RALeaderboard> leaderboards, std::optional<std::string> richPresenceScript);
     extern void unloadRetroAchievementsData();
@@ -77,6 +79,10 @@ namespace MelonDSAndroid {
     // The WideMelon camera's window for melon.wide.camera() (LuaEngine::updateWideCamera)
     extern void updateWideCamera(float x, float zoom, float y);
     extern void start();
+    /** The running core's frame rate without fast-forward; call after setup(). */
+    extern int getTargetFps();
+    /** The running core's scanlines per frame, the unit of loop()'s result; call after setup(). */
+    extern int getLinesPerFrame();
     /** Runs one frame for the vsync at [presentDueTimeNs] (CLOCK_MONOTONIC ns), or ASAP if 0. */
     extern u32 loop(int64_t presentDueTimeNs);
     /** Logs CPU heartbeat and exception checks; emulator thread only, after loop(), debug log on. */
@@ -103,7 +109,7 @@ namespace MelonDSAndroid {
     extern bool loadState(const char* path);
     extern bool loadRewindState(melonDS::RewindSaveState rewindSaveState);
     extern RewindWindow getRewindWindow();
-    extern bool takeScreenshot();
+    extern bool takeScreenshot(int& width, int& height);
     extern void stop();
     extern void cleanup();
 }

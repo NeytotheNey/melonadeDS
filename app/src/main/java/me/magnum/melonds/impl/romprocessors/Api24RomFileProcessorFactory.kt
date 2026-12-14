@@ -1,6 +1,7 @@
 package me.magnum.melonds.impl.romprocessors
 
 import android.content.Context
+import me.magnum.melonds.common.romprocessors.GbaRomFileProcessor
 import me.magnum.melonds.common.romprocessors.NdsRomFileProcessor
 import me.magnum.melonds.common.romprocessors.RomFileProcessor
 import me.magnum.melonds.common.romprocessors.SevenZRomFileProcessor
@@ -18,6 +19,7 @@ class Api24RomFileProcessorFactory(context: Context, uriHandler: UriHandler, nds
             "nds" to ndsRomFileProcessor,
             "dsi" to ndsRomFileProcessor,
             "ids" to ndsRomFileProcessor,
+            "gba" to GbaRomFileProcessor(context, uriHandler),
             "zip" to ZipRomFileProcessor(context, uriHandler, ndsRomCache),
             "7z" to SevenZRomFileProcessor(context, uriHandler, ndsRomCache)
         )

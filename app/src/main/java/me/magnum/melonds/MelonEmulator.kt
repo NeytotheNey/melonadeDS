@@ -106,6 +106,13 @@ object MelonEmulator {
         screenshotBuffer: ByteBuffer,
     )
 
+    /** Sets up a GBA run with the game at [romUri] and its save at [sramUri] loaded; false if either fails to load. Instead of [setupEmulator] and [loadRom]. */
+    fun setupGbaEmulator(emulatorConfiguration: EmulatorConfiguration, romUri: Uri, sramUri: Uri, screenshotBuffer: ByteBuffer): Boolean {
+        return setupGbaEmulatorInternal(emulatorConfiguration, romUri.toString(), sramUri.toString(), screenshotBuffer)
+    }
+
+    private external fun setupGbaEmulatorInternal(emulatorConfiguration: EmulatorConfiguration, romPath: String, savePath: String, screenshotBuffer: ByteBuffer): Boolean
+
     external fun setupCheats(cheats: Array<Cheat>)
 
     external fun setupAchievements(achievements: Array<RASimpleAchievement>, leaderboards: Array<RASimpleLeaderboard>, richPresenceScript: String?)
@@ -259,7 +266,8 @@ object MelonEmulator {
 
     private external fun onKeyRelease(key: Int)
 
-    external fun takeScreenshot(): Boolean
+    /** Waits for the next frame's screenshot in the screenshot buffer and writes its width and height into [size]. */
+    external fun takeScreenshot(size: IntArray): Boolean
 
     external fun setFastForwardEnabled(enabled: Boolean)
 

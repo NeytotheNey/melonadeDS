@@ -7,6 +7,10 @@ const val SCREEN_GAP = 2
 // Frame texture height in DS pixels before upscaling
 const val FRAME_TEXTURE_HEIGHT = SCREEN_HEIGHT * 2 + SCREEN_GAP
 
+const val GBA_SCREEN_WIDTH = 240
+const val GBA_SCREEN_HEIGHT = 160
+const val GBA_ASPECT_RATIO = GBA_SCREEN_WIDTH.toFloat() / GBA_SCREEN_HEIGHT
+
 // Base emulator frame rate; must match EMULATOR_TARGET_FPS in Configuration.h
 const val EMULATOR_TARGET_FPS = 60
 

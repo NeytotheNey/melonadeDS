@@ -14,7 +14,9 @@ import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
+import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 
 class SharedPreferencesSettingsRepositoryTest {
 
@@ -244,5 +247,27 @@ class SharedPreferencesSettingsRepositoryTest {
         assertFalse(settings.isEnabled)
         assertFalse(preferences.contains(PreferenceKeys.FPS_COUNTER_POSITION))
         assertFalse(preferences.contains(PreferenceKeys.PERF_OVERLAY_FPS))
+    }
+
+    @Test
+    fun gbaLayoutIdDefaultsToTheGbaDefault() {
+        val repository = repository(FakeSharedPreferences())
+
+        assertEquals(LayoutConfiguration.DEFAULT_GBA_ID, repository.getSelectedLayoutId(RomSystem.GBA))
+        assertEquals(LayoutConfiguration.DEFAULT_ID, repository.getSelectedLayoutId(RomSystem.DS))
+    }
+
+    @Test
+    fun settingTheGbaLayoutIdLeavesTheDsOneAlone() {
+        val dsId = UUID.randomUUID()
+        val gbaId = UUID.randomUUID()
+        val preferences = FakeSharedPreferences(mapOf("input_layout_id" to dsId.toString()))
+        val repository = repository(preferences)
+
+        repository.setSelectedLayoutId(RomSystem.GBA, gbaId)
+
+        assertEquals(gbaId.toString(), preferences.getString("gba_layout_id", null))
+        assertEquals(dsId.toString(), preferences.getString("input_layout_id", null))
+        assertEquals(dsId, repository.getSelectedLayoutId(RomSystem.DS))
     }
 }

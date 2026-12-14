@@ -8,8 +8,6 @@
 
 using namespace melonDS;
 
-#define INTERNAL_FRAME_RATE 59.8260982880808f
-
 void AudioDriftController::reset()
 {
     hasFill = false;
@@ -133,10 +131,10 @@ void OboeCallback::enableBufferTuning(int32_t burstFrames, int32_t maxBufferFram
     bufferTuner.enable(burstFrames, maxBufferFrames, xruns, sampleRate);
 }
 
-void OboeCallback::updateOutputSkew(MelonDSAndroid::MelonInstance& instance, int32_t numFrames, int32_t sampleRate, bool canSteer, bool isDiagnosticsEnabled)
+void OboeCallback::updateOutputSkew(MelonDSAndroid::EmulatorCore& instance, int32_t numFrames, int32_t sampleRate, bool canSteer, bool isDiagnosticsEnabled)
 {
-    // The emulator runs 60 DS frames a second, slightly more than the DS's own rate
-    double baseSkew = std::clamp(60.0 / INTERNAL_FRAME_RATE, 0.995, 1.005);
+    // The emulator runs at its target rate, slightly faster than the console's own rate
+    double baseSkew = std::clamp(instance.getTargetFps() / instance.getNativeFrameRate(), 0.995, 1.005);
     // Acquire read: the state is stored before the generation bump, so a new generation sees the new state.
     uint32_t rateGeneration = MelonDSAndroid::getAudioRateGeneration();
     bool isSteering = canSteer;

@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.core.content.ContextCompat
 import me.magnum.melonds.R
 
-class TopScreenLayoutComponentViewBuilder : ScreenLayoutComponentViewBuilder() {
+// The ratio a newly added screen gets: the DS screen's or the GBA screen's
+class TopScreenLayoutComponentViewBuilder(private val aspectRatio: Float) : ScreenLayoutComponentViewBuilder() {
+    override fun getAspectRatio() = aspectRatio
+
     override fun getBackgroundDrawable(context: Context) = ContextCompat.getDrawable(context, R.drawable.background_top_screen)
 }

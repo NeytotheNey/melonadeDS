@@ -24,6 +24,7 @@ import me.magnum.melonds.domain.model.layout.getScreensDrawing
 import me.magnum.melonds.ui.common.LayoutComponentView
 import me.magnum.melonds.ui.common.LayoutView
 import me.magnum.melonds.ui.common.view.RaisedButtonView
+import me.magnum.melonds.ui.emulator.input.AbButtonsInputHandler
 import me.magnum.melonds.ui.emulator.input.ButtonsInputHandler
 import me.magnum.melonds.ui.emulator.input.DpadInputHandler
 import me.magnum.melonds.ui.emulator.input.FrontendInputHandler
@@ -45,6 +46,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     private var frontendInputHandler: TouchCarryingInputListener? = null
     private var systemInputHandler: TouchCarryingInputListener? = null
     private var isSoftInputVisible = true
+    // Null until the first report, so a new view always tells the listener
+    private var areGameButtonsHidden: Boolean? = null
+    // Told when the game's buttons all hide or one shows again, which a GBA layout gives its room to the picture for
+    var onGameButtonsHiddenChanged: ((Boolean) -> Unit)? = null
     private var areScreensSwapped = false
     private var connectedControllersState: ConnectedControllersState = ConnectedControllersState.NoControllers
     // The shown frame width in DS pixels without the sun's guard band, for touch placement
@@ -330,6 +335,9 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
             getLayoutComponentView(LayoutComponent.BUTTONS)?.let { buttons ->
                 buttons.view.setOnTouchListener(ButtonsInputHandler(it, enableHapticFeedback, touchVibrator, buttons.spacing))
             }
+            getLayoutComponentView(LayoutComponent.BUTTONS_AB)?.let { buttons ->
+                buttons.view.setOnTouchListener(AbButtonsInputHandler(it, enableHapticFeedback, touchVibrator, buttons.spacing))
+            }
             getLayoutComponentView(LayoutComponent.BUTTON_L)?.view?.setOnTouchListener(SingleButtonInputHandler(it, Input.L, enableHapticFeedback, touchVibrator))
             getLayoutComponentView(LayoutComponent.BUTTON_R)?.view?.setOnTouchListener(SingleButtonInputHandler(it, Input.R, enableHapticFeedback, touchVibrator))
             getLayoutComponentView(LayoutComponent.BUTTON_SELECT)?.view?.setOnTouchListener(SingleButtonInputHandler(it, Input.SELECT, enableHapticFeedback, touchVibrator))
@@ -472,6 +480,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
                     ConnectedControllersState.NoControllers -> emptyList()
                     is ConnectedControllersState.ControllersConnected -> listOf(
                         LayoutComponent.BUTTONS,
+                        LayoutComponent.BUTTONS_AB,
                         LayoutComponent.DPAD,
                         LayoutComponent.BUTTON_L,
                         LayoutComponent.BUTTON_R,
@@ -504,6 +513,11 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }
 
         val visibleComponents = LayoutComponent.entries.filter { !hiddenComponents.contains(it) }
+        val gameButtonsHidden = hiddenComponents.containsAll(GBA_GAME_BUTTONS)
+        if (gameButtonsHidden != areGameButtonsHidden) {
+            areGameButtonsHidden = gameButtonsHidden
+            onGameButtonsHiddenChanged?.invoke(gameButtonsHidden)
+        }
 
         hiddenComponents.forEach { component ->
             if (!component.isScreen()) {
@@ -551,3 +565,12 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }
     }
 }
+
+private val GBA_GAME_BUTTONS = listOf(
+    LayoutComponent.DPAD,
+    LayoutComponent.BUTTONS_AB,
+    LayoutComponent.BUTTON_L,
+    LayoutComponent.BUTTON_R,
+    LayoutComponent.BUTTON_START,
+    LayoutComponent.BUTTON_SELECT,
+)

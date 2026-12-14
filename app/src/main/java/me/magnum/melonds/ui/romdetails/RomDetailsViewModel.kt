@@ -31,6 +31,7 @@ import me.magnum.melonds.domain.model.emulator.toLuaLayoutChoices
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
@@ -114,7 +115,7 @@ class RomDetailsViewModel @Inject constructor(
         val uiStateFlow = MutableStateFlow<RomConfigUiState>(RomConfigUiState.Loading)
         viewModelScope.launch {
             // For the scripts' layout options and the wide layout, null until read so the rest doesn't wait for them
-            val allLayouts = layoutsRepository.getLayouts()
+            val allLayouts = layoutsRepository.getLayouts(RomSystem.DS)
                 .map<List<LayoutConfiguration>, List<LayoutConfiguration>?> { it }
                 .onStart { emit(null) }
             // For the widescreen section, grouped with the config since combine() takes up to 5 flows

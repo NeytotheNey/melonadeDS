@@ -40,6 +40,7 @@ import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
 import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
@@ -263,6 +264,9 @@ class AndroidEmulatorManager(
             val fileRomDocument = DocumentFile.fromSingleUri(context, rom.uri) ?: return@withContext RomLaunchResult.LaunchFailedRomNotFound
             val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(fileRomDocument)
             val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
+            if (rom.system == RomSystem.GBA) {
+                return@withContext loadGbaRom(rom, romUri)
+            }
 
             val configuration = getRomEmulatorConfiguration(rom)
             applyDebugSwitches()
@@ -319,6 +323,38 @@ class AndroidEmulatorManager(
                 RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)
             }
         }
+    }
+
+    /** The GBA core takes the game and its save in one setup call; no cheats, scripts or GBA slot. */
+    private suspend fun CoroutineScope.loadGbaRom(rom: Rom, romUri: Uri): RomLaunchResult {
+        val configuration = getRomEmulatorConfiguration(rom)
+        applyDebugSwitches()
+        DebugLog.logConfiguration("rom launch", rom, configuration, 0, settingsRepository)
+
+        endSramSession()
+        val sram = try {
+            sramProvider.getSramForRom(rom)
+        } catch (exception: RomFolderUnreadableException) {
+            DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
+            return RomLaunchResult.LaunchFailedRomFolderUnreadable
+        } catch (exception: SramLoadException) {
+            return RomLaunchResult.LaunchFailedSramProblem(exception)
+        }
+        currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
+        backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
+
+        val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri, screenshotFrameBufferProvider.frameBuffer())
+        DebugLog.event { "GBA ROM load result: $isLoaded" }
+        if (!isLoaded || !isActive) {
+            MelonEmulator.stopEmulation()
+            endSramSession()
+            return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.NDS_FAILED)
+        }
+
+        messageQueue.start()
+        clearLuaScripts()
+        MelonEmulator.startEmulation()
+        return RomLaunchResult.LaunchSuccessful(true)
     }
 
     override suspend fun loadFirmware(consoleType: ConsoleType): FirmwareLaunchResult {
@@ -516,7 +552,12 @@ class AndroidEmulatorManager(
     }
 
     override suspend fun takeScreenshot(): Boolean = withContext(Dispatchers.IO) {
-        MelonEmulator.takeScreenshot()
+        val size = IntArray(2)
+        MelonEmulator.takeScreenshot(size).also { isTaken ->
+            if (isTaken) {
+                screenshotFrameBufferProvider.setScreenshotSize(size[0], size[1])
+            }
+        }
     }
 
     override fun stopEmulator() {
@@ -673,6 +714,10 @@ class AndroidEmulatorManager(
     }
 
     private suspend fun getRomEmulatorConfiguration(rom: Rom): EmulatorConfiguration {
+        if (rom.system == RomSystem.GBA) {
+            // The GBA core uses the sound, pacing and fast-forward settings; no microphone, so the mic stream never opens
+            return settingsRepository.getEmulatorConfiguration(isDsBiosRequired = false).copy(micSource = MicSource.NONE)
+        }
         val baseConfiguration = settingsRepository.getEmulatorConfiguration()
         val mustUseCustomBios = baseConfiguration.useCustomBios || rom.config.runtimeConsoleType != RuntimeConsoleType.DEFAULT
         return baseConfiguration.copy(

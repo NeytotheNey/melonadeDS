@@ -3,7 +3,7 @@
 
 #include <oboe/Oboe.h>
 #include <fstream>
-#include "MelonInstance.h"
+#include "EmulatorCore.h"
 #include "debug/AudioDiagnostics.h"
 
 /** Steers the SPU ring fill toward a target by nudging the output skew, from the output callback only. */
@@ -66,7 +66,7 @@ private:
     AudioDriftController driftController;
     AudioBufferTuner bufferTuner;
     // What the drift control state belongs to; it restarts when any of them changes
-    const MelonDSAndroid::MelonInstance* driftInstance = nullptr;
+    const MelonDSAndroid::EmulatorCore* driftInstance = nullptr;
     uint32_t driftRateGeneration = 0;
     // The last frame read from the ring, which a gap fades out from, and the output gain from 0 (silent) to FADE_FRAMES (full), one step per frame
     int16_t lastReadFrame[2] = {0, 0};
@@ -75,7 +75,7 @@ private:
     // While unprimed the callback plays silence until the fill reaches the prime target.
     bool isPrimed = false;
     bool isRepriming = false;
-    const MelonDSAndroid::MelonInstance* primeInstance = nullptr;
+    const MelonDSAndroid::EmulatorCore* primeInstance = nullptr;
     uint32_t primeStartGeneration = 0;
     // A restarted stream keeps priming until the emulator thread trimmed the ring at a frame start.
     bool isWaitingForTrimBeforeFrame = false;
@@ -106,7 +106,7 @@ public:
 
     static bool isPrimingModeBurst(int32_t burstFrames) { return burstFrames > 0 && burstFrames <= MAX_PRIMING_BURST_FRAMES; }
 
-    std::weak_ptr<MelonDSAndroid::MelonInstance> activeInstance;
+    std::weak_ptr<MelonDSAndroid::EmulatorCore> activeInstance;
 
     OboeCallback(int volume, void (*onErrorCallback)(oboe::AudioStream* stream)) : OboeCallback(volume, onErrorCallback, nullptr) { };
     OboeCallback(int volume, void (*onErrorCallback)(oboe::AudioStream* stream), std::ostream* recordingStream);
@@ -122,7 +122,7 @@ private:
     // Fades the [numRead] frames read in after silence, and fills the rest up to [numFrames] with a fade from the last frame read to silence
     void applyFades(int16_t* samples, int numRead, int numFrames);
     // [canSteer] is false while the callback is priming: the skew then stays at its base and the drift control restarts once it's primed
-    void updateOutputSkew(MelonDSAndroid::MelonInstance& instance, int32_t numFrames, int32_t sampleRate, bool canSteer, bool isDiagnosticsEnabled);
+    void updateOutputSkew(MelonDSAndroid::EmulatorCore& instance, int32_t numFrames, int32_t sampleRate, bool canSteer, bool isDiagnosticsEnabled);
 };
 
 

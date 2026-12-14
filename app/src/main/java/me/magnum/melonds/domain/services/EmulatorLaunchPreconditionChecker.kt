@@ -5,7 +5,11 @@ import me.magnum.melonds.domain.model.ConfigurationDirResult
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.dsinand.OpenDSiNandResult
 import me.magnum.melonds.domain.model.emulator.validation.FirmwareLaunchPreconditionCheckResult
+import kotlinx.coroutines.flow.first
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.domain.repositories.RomsRepository
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.domain.model.emulator.validation.RomLaunchPreconditionCheckResult
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -17,9 +21,19 @@ class EmulatorLaunchPreconditionChecker(
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val dsiNandManager: DSiNandManager,
     private val settingsRepository: SettingsRepository,
+    private val romsRepository: RomsRepository,
 ) {
 
     suspend fun checkRomLaunchPreconditions(rom: Rom): RomLaunchPreconditionCheckResult {
+        findSaveFileClash(rom)?.let {
+            return RomLaunchPreconditionCheckResult.SaveFileShared(it.fileName)
+        }
+
+        // A GBA game needs no DS BIOS, firmware or NAND
+        if (rom.system == RomSystem.GBA) {
+            return RomLaunchPreconditionCheckResult.Success(rom)
+        }
+
         if (rom.isDsiWareTitle) {
             val dsiWareCheckResult = checkDsiWarePreconditions(rom)
             if (dsiWareCheckResult !is RomLaunchPreconditionCheckResult.Success) {
@@ -67,6 +81,31 @@ class EmulatorLaunchPreconditionChecker(
         }
 
         return RomLaunchPreconditionCheckResult.Success(rom)
+    }
+
+    /** The library ROM of the other system that would use the same .sav as [rom] (SaveFileClash), if any. */
+    private suspend fun findSaveFileClash(rom: Rom): Rom? {
+        val candidates = romsRepository.getRoms().first().filter {
+            it.system != rom.system && !it.hasSameFileAsRom(rom) && SaveFileClash.hasSameSaveName(it.fileName, rom.fileName)
+        }
+        if (candidates.isEmpty()) {
+            return null
+        }
+
+        val game = toSaveFileUser(rom)
+        val clash = SaveFileClash.findClash(game, candidates.map { toSaveFileUser(it) }) ?: return null
+        return candidates.firstOrNull { it.fileName == clash.fileName && it.system == clash.system }
+    }
+
+    private fun toSaveFileUser(rom: Rom): SaveFileClash.SaveFileUser {
+        // A folder that can't be worked out leaves the ROM out of the rule; SramProvider reports the real problem at launch
+        val saveDirectory = try {
+            settingsRepository.getSaveFileDirectory(rom).toString()
+        } catch (e: Exception) {
+            DebugLog.warn(DebugLog.TAG, "No save folder for ${rom.fileName}", e)
+            null
+        }
+        return SaveFileClash.SaveFileUser(rom.fileName, rom.system, saveDirectory)
     }
 
     private fun getRomConfigurationDirectoryResult(rom: Rom): ConfigurationDirResult {

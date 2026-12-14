@@ -14,6 +14,7 @@ import me.magnum.melonds.domain.model.layout.ScreenFold
 import me.magnum.melonds.domain.model.layout.ScreenLayout
 import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.layout.UILayoutVariant
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.ui.Orientation
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -35,22 +36,32 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
     }.distinctUntilChanged().debounce(50.milliseconds) // Debounce to avoid emitting multiple values when different configurations are updated at the same time
 
     private val _currentLayoutConfiguration = MutableStateFlow<LayoutConfiguration?>(null)
+    // Whether the game's on-screen buttons are hidden, which gives a GBA picture the room they took
+    private val areGameButtonsHidden = MutableStateFlow(false)
+    // The configuration with the hidden flag for a GBA layout only, so a change of the flag rebuilds no DS layout
+    private val configurationWithGbaButtonsHidden = combine(_currentLayoutConfiguration, areGameButtonsHidden) { layoutConfiguration, gameButtonsHidden ->
+        layoutConfiguration?.let { it to (gameButtonsHidden && it.system == RomSystem.GBA) }
+    }.distinctUntilChanged()
 
-    val currentLayout = combine(_currentLayoutConfiguration, currentLayoutVariant) { layoutConfiguration, variant ->
+    val currentLayout = combine(configurationWithGbaButtonsHidden, currentLayoutVariant) { layoutConfiguration, variant ->
         if (layoutConfiguration == null || variant == null) {
             null
         } else {
-            variant to getOptimalLayoutForVariant(layoutConfiguration, variant)
+            variant to getOptimalLayoutForVariant(layoutConfiguration.first, variant, layoutConfiguration.second)
         }
     }
 
     /** The layout picked for the current variant with the configuration it was picked from, so the two match. */
-    val currentLayoutWithConfiguration = combine(_currentLayoutConfiguration, currentLayoutVariant) { layoutConfiguration, variant ->
+    val currentLayoutWithConfiguration = combine(configurationWithGbaButtonsHidden, currentLayoutVariant) { layoutConfiguration, variant ->
         if (layoutConfiguration == null || variant == null) {
             null
         } else {
-            layoutConfiguration to getOptimalLayoutForVariant(layoutConfiguration, variant)
+            layoutConfiguration.first to getOptimalLayoutForVariant(layoutConfiguration.first, variant, layoutConfiguration.second)
         }
+    }
+
+    fun setGameButtonsHidden(areHidden: Boolean) {
+        areGameButtonsHidden.value = areHidden
     }
 
     fun updateCurrentOrientation(orientation: Orientation) {
@@ -77,28 +88,36 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         _currentLayoutConfiguration.value = layoutConfiguration
     }
 
-    private fun getOptimalLayoutForVariant(layoutConfiguration: LayoutConfiguration, variant: UILayoutVariant): UILayout {
+    private fun getOptimalLayoutForVariant(layoutConfiguration: LayoutConfiguration, variant: UILayoutVariant, areGameButtonsHidden: Boolean): UILayout {
         val exactLayoutMatch = layoutConfiguration.layoutVariants[variant]
         if (exactLayoutMatch != null) {
-            return populateLayoutIfRequired(exactLayoutMatch, variant)
+            return populateLayoutIfRequired(layoutConfiguration, exactLayoutMatch, variant, areGameButtonsHidden)
         }
 
-        val bestLayoutVariant = findSimilarLayoutVariant(layoutConfiguration, variant)
+        val bestLayoutVariant = findSimilarLayoutVariant(layoutConfiguration, variant, areGameButtonsHidden)
         if (bestLayoutVariant != null) {
-            return populateLayoutIfRequired(bestLayoutVariant, variant)
+            return populateLayoutIfRequired(layoutConfiguration, bestLayoutVariant, variant, areGameButtonsHidden)
         }
 
-        return defaultLayoutProvider.buildDefaultLayout(variant)
+        return buildDefaultLayout(layoutConfiguration, variant, areGameButtonsHidden)
+    }
+
+    // A GBA configuration's default is the built-in GBA layout, which alone reacts to the hidden buttons
+    private fun buildDefaultLayout(layoutConfiguration: LayoutConfiguration, variant: UILayoutVariant, areGameButtonsHidden: Boolean): UILayout {
+        return when (layoutConfiguration.system) {
+            RomSystem.DS -> defaultLayoutProvider.buildDefaultLayout(variant)
+            RomSystem.GBA -> defaultLayoutProvider.buildDefaultGbaLayout(variant, areGameButtonsHidden)
+        }
     }
 
     /** Populates [layout] with default components if the user placed none. */
-    private fun populateLayoutIfRequired(layout: UILayout, variant: UILayoutVariant): UILayout {
+    private fun populateLayoutIfRequired(layoutConfiguration: LayoutConfiguration, layout: UILayout, variant: UILayoutVariant, areGameButtonsHidden: Boolean): UILayout {
         val mainScreenRequiresDefaultLayout = layout.mainScreenLayout.components == null
         val secondaryScreenRequiresDefaultLayout = layout.secondaryScreenLayout.components == null && variant.displays.secondaryScreenDisplay != null
         val requiresDefaultLayout = mainScreenRequiresDefaultLayout || secondaryScreenRequiresDefaultLayout
 
         return if (requiresDefaultLayout) {
-            val defaultLayout = defaultLayoutProvider.buildDefaultLayout(variant)
+            val defaultLayout = buildDefaultLayout(layoutConfiguration, variant, areGameButtonsHidden)
             val mainScreenLayout = if (mainScreenRequiresDefaultLayout) {
                 layout.mainScreenLayout.copy(components = defaultLayout.mainScreenLayout.components)
             } else {
@@ -119,6 +138,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
     private fun findSimilarLayoutVariant(
         layoutConfiguration: LayoutConfiguration,
         variant: UILayoutVariant,
+        areGameButtonsHidden: Boolean,
     ): UILayout? {
         if (variant.displays.secondaryScreenDisplay != null) {
             // The device has 2 displays. Try to find an equal layout with the screens swapped. Strip remaining variant information since it only refers to the main screen
@@ -163,9 +183,10 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
             // Find a layout without a secondary display but with a comparable main screen; reuse its main screen config.
             val noSecondaryDisplayVariant = variant.copy(displays = variant.displays.copy(secondaryScreenDisplay = null))
             val noSecondaryDisplayMatch = layoutConfiguration.layoutVariants[noSecondaryDisplayVariant]
-            if (noSecondaryDisplayMatch != null) {
+            // Moving a DS screen to the other display; a GBA layout's screen stays where the player saved it
+            if (noSecondaryDisplayMatch != null && layoutConfiguration.system == RomSystem.DS) {
                 // Copy screen layouts from the default layout
-                val defaultLayout = defaultLayoutProvider.buildDefaultLayout(variant)
+                val defaultLayout = buildDefaultLayout(layoutConfiguration, variant, areGameButtonsHidden)
                 val mainScreenLayoutComponents = noSecondaryDisplayMatch.mainScreenLayout.components.orEmpty().toMutableList().apply {
                     removeAll { it.isScreen() }
                     defaultLayout.mainScreenLayout.components?.filter { it.isScreen() }?.let {

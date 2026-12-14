@@ -4,6 +4,7 @@ import android.os.Parcel
 import android.os.Parcelable
 import androidx.core.net.toUri
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.extensions.parcelable
 import java.util.*
 import kotlin.time.Duration.Companion.milliseconds
@@ -27,7 +28,8 @@ class RomParcelable : Parcelable {
         val isDsiWareTitle = parcel.readInt() == 1
         val retroAchievementsHash = parcel.readString()!!
         val totalPlayTime = parcel.readLong().milliseconds
-        rom = Rom(name!!, developerName, fileName!!, uri, parentTreeUri, romConfig!!.romConfig, lastPlayed, isDsiWareTitle, retroAchievementsHash, totalPlayTime)
+        val system = RomSystem.entries[parcel.readInt()]
+        rom = Rom(name!!, developerName, fileName!!, uri, parentTreeUri, romConfig!!.romConfig, lastPlayed, isDsiWareTitle, retroAchievementsHash, totalPlayTime, system)
     }
 
     override fun writeToParcel(dest: Parcel, flags: Int) {
@@ -41,6 +43,7 @@ class RomParcelable : Parcelable {
         dest.writeInt(if (rom.isDsiWareTitle) 1 else 0)
         dest.writeString(rom.retroAchievementsHash)
         dest.writeLong(rom.totalPlayTime.inWholeMilliseconds)
+        dest.writeInt(rom.system.ordinal)
     }
 
     override fun describeContents(): Int {

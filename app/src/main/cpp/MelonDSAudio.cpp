@@ -3,12 +3,15 @@
 #include "debug/AudioDiagnostics.h"
 #include "mic_blow.h"
 #include "OboeCallback.h"
+#include "Platform.h"
 #include <oboe/Oboe.h>
 #include <algorithm>
 #include <atomic>
 #include <climits>
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <thread>
 
 #define MIC_BUFFER_SIZE 2048
 
@@ -17,7 +20,7 @@ static constexpr int32_t MAX_OUTPUT_BUFFER_FRAMES = 2048;
 // Where a low latency output buffer starts, in bursts: a bit over the worst callback gap measured on the Fold (4.7 ms, with 2 ms bursts)
 static constexpr int32_t INITIAL_LOW_LATENCY_BUFFER_BURSTS = 3;
 
-static std::weak_ptr<MelonDSAndroid::MelonInstance> activeInstance;
+static std::weak_ptr<MelonDSAndroid::EmulatorCore> activeInstance;
 
 // Guards the stream state shared by the JNI thread and Oboe's error thread; never taken in the data callback.
 static std::mutex audioOutputMutex;
@@ -26,6 +29,18 @@ static std::shared_ptr<OboeCallback> outputCallback;
 // Whether the app wants audio playing, so a stream reset after a device disconnect doesn't start playback while the emulator is paused
 static bool isAudioRunning = false;
 
+// A start can block for seconds in a stuck audio server, so callers only post the wanted state to the audio control thread.
+static std::mutex audioControlMutex;
+static std::condition_variable audioControlCondition;
+// Written by callers and read by the audio control thread, both under audioControlMutex
+static bool isAudioRunRequested = false;
+static bool isAudioRunPending = false;
+static uint32_t requestedAudioSessionGeneration = 0;
+static bool isMicUpdatePending = false;
+// Changed by setupAudio() and cleanupAudio() under audioOutputMutex, read lock-free by callers: a request from an ended session is never applied
+static std::atomic<uint32_t> audioSessionGeneration = 0;
+
+// Only used with audioOutputMutex held, so the audio control thread, setup and cleanup never race on it
 static std::shared_ptr<oboe::AudioStream> micInputStream;
 static std::shared_ptr<MicInputOboeCallback> micInputCallback;
 
@@ -46,8 +61,9 @@ static std::atomic<uint32_t> audioTrimBeforeFrameRequest = 0;
 static std::atomic<uint32_t> audioTrimBeforeFrameDone = 0;
 static std::mutex micBufferMutex;
 static int actualMicSource = 0;
-static bool isMicInputEnabled = true;
-static bool isMicOn = false;
+// Set by the UI thread (the player) and the emulator thread (the game), read by the emulator and audio control threads
+static std::atomic_bool isMicInputEnabled = true;
+static std::atomic_bool isMicOn = false;
 static int micBufferReadPos = 0;
 
 namespace MelonDSAndroid
@@ -57,7 +73,7 @@ namespace MelonDSAndroid
     void resetAudioOutputStream(oboe::AudioStream* erroredStream);
 
     // Call with audioOutputMutex held; it takes the SPU audio lock inside, so never take the mutex while holding that.
-    static int trimOutput(MelonInstance& instance)
+    static int trimOutput(EmulatorCore& instance)
     {
         if (!areAudioOutputTrimsEnabled.load(std::memory_order_relaxed))
             return 0;
@@ -66,7 +82,7 @@ namespace MelonDSAndroid
 
     static void trimActiveOutput()
     {
-        if (std::shared_ptr<MelonInstance> instance = activeInstance.lock())
+        if (std::shared_ptr<EmulatorCore> instance = activeInstance.lock())
             trimOutput(*instance);
     }
 
@@ -111,7 +127,7 @@ namespace MelonDSAndroid
 
         oboe::Result result = streamBuilder.openStream(audioStream);
         if (result != oboe::Result::OK) {
-            Log(Error, "Failed to init audio stream");
+            melonDS::Platform::Log(melonDS::Platform::LogLevel::Error, "Failed to init audio stream");
             outputCallback = nullptr;
             AudioDiagnostics::onStreamOpenFailed(result, audioLatency, reason);
         } else {
@@ -232,7 +248,7 @@ namespace MelonDSAndroid
         if (micResult != oboe::Result::OK)
         {
             actualMicSource = 1;
-            Log(Error, "Failed to init mic audio stream");
+            melonDS::Platform::Log(melonDS::Platform::LogLevel::Error, "Failed to init mic audio stream");
             micInputCallback = nullptr;
         }
     }
@@ -251,36 +267,41 @@ namespace MelonDSAndroid
         }
     }
 
-    void startMicStreamIfAllowed()
+    // Call with audioOutputMutex held: the mic records only while audio runs and both the player and the game want it.
+    static void applyMicState()
     {
-        if (actualMicSource == 2 && micInputStream && isMicInputEnabled && isMicOn)
+        if (!micInputStream)
+            return;
+        if (isAudioRunning && actualMicSource == 2 && isMicInputEnabled && isMicOn)
             micInputStream->requestStart();
+        else
+            micInputStream->requestStop();
     }
+
+    static void requestMicUpdate();
 
     void userEnableMic()
     {
         isMicInputEnabled = true;
-        startMicStreamIfAllowed();
+        requestMicUpdate();
     }
 
     void userDisableMic()
     {
         isMicInputEnabled = false;
-        if (micInputStream)
-            micInputStream->requestStop();
+        requestMicUpdate();
     }
 
     void enableMic()
     {
         isMicOn = true;
-        startMicStreamIfAllowed();
+        requestMicUpdate();
     }
 
     void disableMic()
     {
         isMicOn = false;
-        if (micInputStream)
-            micInputStream->requestStop();
+        requestMicUpdate();
     }
 
     int readMic(s16* data, int maxlength)
@@ -361,6 +382,7 @@ namespace MelonDSAndroid
         cleanupAudioOutputStream();
         cleanupMicInputStream();
 
+        audioSessionGeneration++;
         isAudioRunning = false;
         isMicOn = false;
         isAudioFastForwardActive = false;
@@ -444,7 +466,7 @@ namespace MelonDSAndroid
     }
 
 
-    void runPendingAudioOutputTrim(MelonInstance& instance)
+    void runPendingAudioOutputTrim(EmulatorCore& instance)
     {
         if (!isAudioTrimAfterFramePending.load(std::memory_order_relaxed)) [[likely]]
             return;
@@ -474,7 +496,7 @@ namespace MelonDSAndroid
         return audioTrimBeforeFrameDone.load(std::memory_order_acquire) == request;
     }
 
-    void runAudioOutputTrimBeforeFrame(MelonInstance& instance)
+    void runAudioOutputTrimBeforeFrame(EmulatorCore& instance)
     {
         // Only this thread writes the done value
         uint32_t request = audioTrimBeforeFrameRequest.load(std::memory_order_relaxed);
@@ -518,7 +540,7 @@ namespace MelonDSAndroid
         return audioStartGeneration.load(std::memory_order_relaxed);
     }
 
-    void setAudioActiveInstance(std::shared_ptr<MelonInstance> instance)
+    void setAudioActiveInstance(std::shared_ptr<EmulatorCore> instance)
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
@@ -531,6 +553,7 @@ namespace MelonDSAndroid
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
+        audioSessionGeneration++;
         isAudioRunning = false;
         isAudioFastForwardActive = false;
         audioFastForwardSpeed = 0;
@@ -544,9 +567,13 @@ namespace MelonDSAndroid
         activeInstance.reset();
     }
 
-    void startAudio()
+    static void startAudio(uint32_t sessionGeneration)
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
+
+        // A start asked for before cleanupAudio() must not start the next session's stream
+        if (sessionGeneration != audioSessionGeneration)
+            return;
 
         // A resumed stream primes again, and its callback trims the ring when priming ends
         isAudioRunning = true;
@@ -557,12 +584,15 @@ namespace MelonDSAndroid
 
         startAudioOutputStream(currentAudioSettings.audioLatency, currentAudioSettings.volume);
 
-        startMicStreamIfAllowed();
+        applyMicState();
     }
 
-    void pauseAudio()
+    static void pauseAudio(uint32_t sessionGeneration)
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
+
+        if (sessionGeneration != audioSessionGeneration)
+            return;
 
         isAudioRunning = false;
 
@@ -571,7 +601,60 @@ namespace MelonDSAndroid
             AudioDiagnostics::onStreamPaused();
         }
 
-        if (micInputStream)
-            micInputStream->requestStop();
+        applyMicState();
+    }
+
+    static void updateMicStream()
+    {
+        std::lock_guard<std::mutex> lock(audioOutputMutex);
+        applyMicState();
+    }
+
+    // Applies the latest run request; never returns, so the thread is detached.
+    [[noreturn]] static void runAudioControlThread()
+    {
+        std::unique_lock<std::mutex> lock(audioControlMutex);
+        while (true) {
+            audioControlCondition.wait(lock, [] { return isAudioRunPending || isMicUpdatePending; });
+            bool isRunChanged = isAudioRunPending;
+            bool isMicChanged = isMicUpdatePending;
+            isAudioRunPending = false;
+            isMicUpdatePending = false;
+            bool shouldRun = isAudioRunRequested;
+            uint32_t sessionGeneration = requestedAudioSessionGeneration;
+            lock.unlock();
+            if (isRunChanged && shouldRun)
+                startAudio(sessionGeneration);
+            else if (isRunChanged)
+                pauseAudio(sessionGeneration);
+            if (isMicChanged)
+                updateMicStream();
+            lock.lock();
+        }
+    }
+
+    static void startAudioControlThreadOnce()
+    {
+        static std::once_flag audioControlThreadStarted;
+        std::call_once(audioControlThreadStarted, [] { std::thread(runAudioControlThread).detach(); });
+    }
+
+    void requestAudioRunning(bool shouldRun)
+    {
+        startAudioControlThreadOnce();
+        std::lock_guard<std::mutex> lock(audioControlMutex);
+        isAudioRunRequested = shouldRun;
+        requestedAudioSessionGeneration = audioSessionGeneration;
+        isAudioRunPending = true;
+        audioControlCondition.notify_one();
+    }
+
+    // The mic stream can block like the output stream, so the UI and emulator threads leave its start and stop to the audio control thread.
+    static void requestMicUpdate()
+    {
+        startAudioControlThreadOnce();
+        std::lock_guard<std::mutex> lock(audioControlMutex);
+        isMicUpdatePending = true;
+        audioControlCondition.notify_one();
     }
 }

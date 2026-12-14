@@ -396,6 +396,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DReplayTraces.h
     "${APP_CPP}/renderer/Adaptive3DController.cpp"
     "${APP_CPP}/renderer/Adaptive3DController.h")
+# the app's GBA save state file layout (GbaStateFile), plain byte handling with no mGBA
+target_sources(melonade-desktop-tests PRIVATE
+    tests/GbaStateFileTests.cpp
+    "${APP_CPP}/GbaStateFile.cpp"
+    "${APP_CPP}/GbaStateFile.h")
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link

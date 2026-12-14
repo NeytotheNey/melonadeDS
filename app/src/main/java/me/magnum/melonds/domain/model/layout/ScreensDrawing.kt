@@ -72,6 +72,15 @@ fun getScreensDrawing(
     return ScreensDrawing(inFrame(shown.topScreen, guard.top.toFloat()), inFrame(shown.bottomScreen, 0f))
 }
 
+/** How a one-screen frame of [frameWidth] x [frameHeight] is drawn: all of it at its own shape in the layout's top screen [rect]. */
+fun getOneScreenDrawing(rect: Rect?, frameWidth: Int, frameHeight: Int): ScreensDrawing {
+    val screen = rect?.let {
+        val drawRect = getLetterboxedRect(it, frameWidth / frameHeight.coerceAtLeast(1).toFloat())
+        ScreenDrawing(drawRect, drawRect, 0f, 1f, topRow = 0f, bottomRow = frameHeight.toFloat())
+    }
+    return ScreensDrawing(screen, null)
+}
+
 // getScreensDrawing for a frame without a guard band: the shown one
 private fun getShownScreensDrawing(
     topScreenRect: Rect?,

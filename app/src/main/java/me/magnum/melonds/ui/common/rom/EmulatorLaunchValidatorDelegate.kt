@@ -50,6 +50,7 @@ class EmulatorLaunchValidatorDelegate(
                             when (it.result) {
                                 is RomLaunchPreconditionCheckResult.Success -> callback.onRomValidated(it.result.rom)
                                 is RomLaunchPreconditionCheckResult.DSiWareTitleValidationFailed -> showDsiWareTitleLoadIssueDialog(it.result.reason)
+                                is RomLaunchPreconditionCheckResult.SaveFileShared -> showSaveFileSharedDialog(it.result.otherRomFileName)
                                 is RomLaunchPreconditionCheckResult.BiosConfigurationIncorrect -> {
                                     showIncorrectConfigurationDirectoryDialogForRom(it.result.configurationDirectoryResult)
                                 }
@@ -117,6 +118,15 @@ class EmulatorLaunchValidatorDelegate(
             .setOnCancelListener {
                 callback.onValidationAborted()
             }
+            .show()
+    }
+
+    private fun showSaveFileSharedDialog(otherRomFileName: String) {
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.rom_launch_failed)
+            .setMessage(context.getString(R.string.rom_launch_save_file_shared, otherRomFileName))
+            .setPositiveButton(R.string.ok, null)
+            .setOnDismissListener { callback.onValidationAborted() }
             .show()
     }
 

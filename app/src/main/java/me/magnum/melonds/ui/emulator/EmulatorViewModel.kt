@@ -71,6 +71,7 @@ import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.retroachievements.RASimpleAchievement
 import me.magnum.melonds.domain.model.retroachievements.RASimpleLeaderboard
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.WidescreenLaunch
 import me.magnum.melonds.domain.model.ui.Orientation
@@ -331,7 +332,8 @@ class EmulatorViewModel @Inject constructor(
         startObservingRendererConfiguration()
         startObservingEmulatorEvents()
         startObservingAchievementEvents()
-        val widescreenLaunch = getWidescreenLaunch(rom)
+        // A GBA game has no wide view
+        val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else getWidescreenLaunch(rom)
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideCameraRenderZoom.value
         startObservingLayoutForRom(rom, widescreenLaunch.wideLayoutId)
@@ -413,6 +415,10 @@ class EmulatorViewModel @Inject constructor(
 
     fun setUiInsets(insets: Insets) {
         uiLayoutProvider.updateUiInsets(insets)
+    }
+
+    fun setGameButtonsHidden(areHidden: Boolean) {
+        uiLayoutProvider.setGameButtonsHidden(areHidden)
     }
 
     fun setScreenFolds(folds: List<ScreenFold>) {
@@ -915,16 +921,16 @@ class EmulatorViewModel @Inject constructor(
     private fun startObservingLayoutForRom(rom: Rom, wideLayoutId: UUID?) {
         val romLayoutId = rom.config.layoutId
         val normalLayoutFlow = if (romLayoutId == null) {
-            getGlobalLayoutFlow()
+            getGlobalLayoutFlow(rom.system)
         } else {
             // Load and observe ROM layout but switch to global layout if the ROM layout stops existing
-            layoutsRepository.observeLayout(romLayoutId)
+            observeLayout(romLayoutId, rom.system)
                 .onCompletion {
-                    emitAll(getGlobalLayoutFlow())
+                    emitAll(getGlobalLayoutFlow(rom.system))
                 }
         }
         val playerLayoutFlow = wideLayoutId?.let {
-            layoutsRepository.observeLayout(it)
+            observeLayout(it, rom.system)
                 .onCompletion { cause ->
                     if (cause == null) {
                         emitAll(normalLayoutFlow)
@@ -934,16 +940,16 @@ class EmulatorViewModel @Inject constructor(
 
         // The player picking another layout by hand wins over the scripts, like a screen swap does
         val romLayoutFlow = if (wideLayoutId == null) {
-            romLayoutId?.let { layoutsRepository.observeLayout(it) }
+            romLayoutId?.let { observeLayout(it, rom.system) }
         } else {
-            layoutsRepository.observeLayout(wideLayoutId).onCompletion { cause ->
+            observeLayout(wideLayoutId, rom.system).onCompletion { cause ->
                 if (cause == null && romLayoutId != null) {
-                    emitAll(layoutsRepository.observeLayout(romLayoutId))
+                    emitAll(observeLayout(romLayoutId, rom.system))
                 }
             }
         }
         sessionCoroutineScope.launch {
-            getPlayerLayoutPicks(romLayoutFlow, settingsRepository.observeSelectedLayoutId()).collect {
+            getPlayerLayoutPicks(romLayoutFlow, settingsRepository.observeSelectedLayoutId(rom.system)).collect {
                 _luaLayoutId.value = luaLayoutRequests.onPlayerChanged()
             }
         }
@@ -951,7 +957,7 @@ class EmulatorViewModel @Inject constructor(
         // The layouts that exist, so a script asking for a deleted one changes nothing
         luaExistingLayoutIds = null
         sessionCoroutineScope.launch {
-            layoutsRepository.getLayouts().collect { layouts ->
+            layoutsRepository.getLayouts(RomSystem.DS).collect { layouts ->
                 luaExistingLayoutIds = layouts.mapNotNull { it.id }.toSet()
             }
         }
@@ -961,7 +967,7 @@ class EmulatorViewModel @Inject constructor(
             if (scriptLayoutId == null) {
                 playerLayoutFlow
             } else {
-                layoutsRepository.observeLayout(scriptLayoutId)
+                observeLayout(scriptLayoutId, rom.system)
                     .onCompletion { cause ->
                         if (cause == null) {
                             emitAll(playerLayoutFlow)
@@ -982,7 +988,8 @@ class EmulatorViewModel @Inject constructor(
             settingsRepository.observeRenderConfiguration().collectLatest {
                 _runtimeRendererConfiguration.value = RuntimeRendererConfiguration(
                     it.videoFiltering,
-                    it.deband,
+                    // Deband smooths the DS's 6-bit 3D colour steps; on GBA pixel art it erases close-coloured tile detail
+                    it.deband && !emulatorSession.isGbaSession(),
                     it.dsScreenColors,
                     it.screenShadow,
                     it.resolutionScaling,
@@ -995,7 +1002,7 @@ class EmulatorViewModel @Inject constructor(
         _layout.value = null
 
         sessionCoroutineScope.launch {
-            combine(getGlobalLayoutFlow(), ensureEmulatorIsRunning()) { layout, _ ->
+            combine(getGlobalLayoutFlow(RomSystem.DS), ensureEmulatorIsRunning()) { layout, _ ->
                 layout
             }.collect(_layout)
         }
@@ -1096,14 +1103,19 @@ class EmulatorViewModel @Inject constructor(
         return WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer, defaultAspect)
     }
 
-    private fun getGlobalLayoutFlow(): Flow<LayoutConfiguration> {
-        return settingsRepository.observeSelectedLayoutId()
+    private fun getGlobalLayoutFlow(system: RomSystem): Flow<LayoutConfiguration> {
+        return settingsRepository.observeSelectedLayoutId(system)
             .flatMapLatest {
-                layoutsRepository.observeLayout(it)
+                observeLayout(it, system)
                     .onCompletion {
-                        emitAll(layoutsRepository.observeLayout(LayoutConfiguration.DEFAULT_ID))
+                        emitAll(layoutsRepository.observeLayout(LayoutConfiguration.defaultId(system)))
                     }
             }
+    }
+
+    // A stored id can name a layout of the other system, which counts as missing so the fallback applies
+    private fun observeLayout(id: UUID, system: RomSystem): Flow<LayoutConfiguration> {
+        return layoutsRepository.observeLayout(id).whileOfSystem(system)
     }
 
     /** The ROM's script list synced with its linked folder, saved to the ROM config if it changed. */
@@ -1248,7 +1260,7 @@ class EmulatorViewModel @Inject constructor(
 
     /** The player's layouts, for the layout options in the script options dialog. */
     fun getLuaLayoutChoices(): Flow<List<LuaLayoutChoice>> {
-        return layoutsRepository.getLayouts().map { it.toLuaLayoutChoices() }
+        return layoutsRepository.getLayouts(RomSystem.DS).map { it.toLuaLayoutChoices() }
     }
 
     fun getScreenSettings(): EmulatorScreenSettings {
@@ -1407,6 +1419,10 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private fun startRetroAchievementsSession(rom: Rom) {
+        // No hash and no session for GBA until its RetroAchievements step
+        if (rom.system == RomSystem.GBA) {
+            return
+        }
         sessionCoroutineScope.launch {
             val achievementData = getRomAchievementData(rom)
             emulatorSession.updateRetroAchievementsIntegrationStatus(achievementData.retroAchievementsIntegrationStatus)
@@ -1462,6 +1478,11 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
+    /** Whether the running game is a GBA game, which has one screen and none of the DS-only features. */
+    fun isGbaSession(): Boolean {
+        return emulatorSession.isGbaSession()
+    }
+
     /** The emulator's frame rate over its last 30 frames; safe to call from any thread. */
     fun getFps(): Float {
         return emulatorManager.getFps()
@@ -1473,8 +1494,10 @@ class EmulatorViewModel @Inject constructor(
             RomPauseMenuOption.LOAD_STATE -> emulatorSession.areSaveStateLoadsAllowed()
             RomPauseMenuOption.CHEATS -> emulatorSession.areCheatsEnabled()
             // Only while this session loaded a script, even if they have all been switched off since
-            RomPauseMenuOption.MODS -> emulatorManager.getLuaScripts().isNotEmpty()
+            RomPauseMenuOption.MODS -> emulatorSession.areLuaScriptsAllowed() && emulatorManager.getLuaScripts().isNotEmpty()
             RomPauseMenuOption.VIEW_ACHIEVEMENTS -> emulatorSession.areRetroAchievementsEnabled()
+            // A GBA game has one screen
+            RomPauseMenuOption.SWAP_SCREENS -> !emulatorSession.isGbaSession()
             else -> true
         }
     }

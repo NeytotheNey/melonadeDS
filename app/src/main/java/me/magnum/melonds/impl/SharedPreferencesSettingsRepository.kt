@@ -59,6 +59,7 @@ import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
@@ -222,14 +223,14 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override suspend fun getEmulatorConfiguration(): EmulatorConfiguration {
+    override suspend fun getEmulatorConfiguration(isDsBiosRequired: Boolean): EmulatorConfiguration {
         val consoleType = getDefaultConsoleType()
         val useCustomBios = useCustomBios()
         val dsBiosDirUri = getDsBiosDirectory()
         val dsiBiosDirUri = getDsiBiosDirectory()
 
         // Ensure all BIOS dirs are set. DSi requires both dirs to be set
-        if ((consoleType == ConsoleType.DS && useCustomBios && dsBiosDirUri == null) || (consoleType == ConsoleType.DSi && (dsBiosDirUri == null || dsiBiosDirUri == null)))
+        if (isDsBiosRequired && ((consoleType == ConsoleType.DS && useCustomBios && dsBiosDirUri == null) || (consoleType == ConsoleType.DSi && (dsBiosDirUri == null || dsiBiosDirUri == null))))
             throw IllegalStateException("BIOS directory not set")
 
         val dsDirDocument = dsBiosDirUri?.let {
@@ -707,9 +708,16 @@ class SharedPreferencesSettingsRepository(
         return controllerConfiguration
     }
 
-    override fun getSelectedLayoutId(): UUID {
-        val id = preferences.getString("input_layout_id", null)
-        return id?.let { UUID.fromString(it) } ?: LayoutConfiguration.DEFAULT_ID
+    override fun getSelectedLayoutId(system: RomSystem): UUID {
+        val id = preferences.getString(selectedLayoutIdKey(system), null)
+        return id?.let { UUID.fromString(it) } ?: LayoutConfiguration.defaultId(system)
+    }
+
+    private fun selectedLayoutIdKey(system: RomSystem): String {
+        return when (system) {
+            RomSystem.DS -> "input_layout_id"
+            RomSystem.GBA -> "gba_layout_id"
+        }
     }
 
     override fun getSoftInputBehaviour(): Flow<SoftInputBehaviour> {
@@ -779,9 +787,9 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override fun observeSelectedLayoutId(): Flow<UUID> {
-        return getOrCreatePreferenceSharedFlow("input_layout_id") {
-            getSelectedLayoutId()
+    override fun observeSelectedLayoutId(system: RomSystem): Flow<UUID> {
+        return getOrCreatePreferenceSharedFlow(selectedLayoutIdKey(system)) {
+            getSelectedLayoutId(system)
         }
     }
 
@@ -848,9 +856,9 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override fun setSelectedLayoutId(layoutId: UUID) {
+    override fun setSelectedLayoutId(system: RomSystem, layoutId: UUID) {
         preferences.edit {
-            putString("input_layout_id", layoutId.toString())
+            putString(selectedLayoutIdKey(system), layoutId.toString())
         }
     }
 

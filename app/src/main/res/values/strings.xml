@@ -193,6 +193,7 @@
     <string name="no_image_selected">No image selected</string>
     <string name="failed_to_load_image">Failed to load image</string>
     <string name="emulator_stop_gba_mode_unsupported">GBA mode is not supported</string>
+    <string name="rom_launch_save_file_shared">%1$s, a game for the other system, has the same name and would use the same save file (the same name with .sav). Rename one of the two files, then try again.</string>
     <string name="emulator_stop_internal_error">An error was encountered during the ROM\'s execution</string>
 
     <string name="action_sort_alphabetically">Alphabetically</string>
@@ -618,6 +619,7 @@
 
     <string name="top_screen">Top Screen</string>
     <string name="bottom_screen">Bottom Screen</string>
+    <string name="layout_screen">Screen</string>
     <string name="input_a">A</string>
     <string name="input_b">B</string>
     <string name="input_x">X</string>
@@ -640,6 +642,7 @@
     <string name="input_reset">@string/reset</string>
     <string name="input_dpad">DPAD</string>
     <string name="input_abxy_buttons">ABXY Buttons</string>
+    <string name="input_ab_buttons">A/B Buttons</string>
     <string name="input_swap_screens">Swap Screens</string>
     <string name="input_quick_save">Quick Save</string>
     <string name="input_quick_load">Quick Load</string>
@@ -647,6 +650,8 @@
 
     <string name="layouts">Layouts</string>
     <string name="layouts_summary">Manage custom layout configurations</string>
+    <string name="ds_layouts">DS layouts</string>
+    <string name="gba_layouts">GBA layouts</string>
     <string name="action_layouts_new">New layout</string>
     <string name="default_layout_name">Default</string>
     <string name="custom_layout_default_name">My Layout</string>
@@ -681,6 +686,7 @@
     <string name="layout_editor_move_up">Move up</string>
     <string name="layout_editor_move_down">Move down</string>
     <string name="layout_editor_move_right">Move right</string>
+    <string name="layout_editor_aspect_ratio_3_2">3:2</string>
     <string name="layout_editor_aspect_ratio_4_3">4:3</string>
     <string name="layout_editor_aspect_ratio_16_9">16:9</string>
     <string name="layout_editor_aspect_ratio_free">Free</string>

@@ -1,0 +1,162 @@
+#ifndef GBACORE_H
+#define GBACORE_H
+
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+#include "EmulatorCore.h"
+#include "RewindManager.h"
+#include "SaveManager.h"
+#include "renderer/FrameQueue.h"
+
+struct mCore;
+struct VFile;
+struct mAudioBuffer;
+struct mAudioResampler;
+
+namespace MelonDSAndroid
+{
+
+/** A Game Boy Advance game run by mGBA, one 240x160 screen; Android only. */
+class GbaCore : public EmulatorCore
+{
+public:
+    /** [screenshotBuffer] holds at least 240x160 pixels and outlives the core. */
+    GbaCore(melonDS::u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds);
+    ~GbaCore() override;
+
+    /** Opens the ROM and its save through the app's file access; false if either fails. Before start(), not again. */
+    bool loadRom(const std::string& romPath, const std::string& savePath);
+
+    void start() override;
+    melonDS::u32 runFrame(int64_t presentDueTimeNs) override;
+    void stop() override;
+    void reset() override;
+    void pressKey(melonDS::u32 key) override;
+    void releaseKey(melonDS::u32 key) override;
+    int readAudioOutput(melonDS::s16* buffer, int length) override;
+    void setAudioOutputSkew(double skew) override;
+    int trimAudioOutput(int thresholdFrames, int keepFrames) override;
+    int getAudioOutputBufferFill() override;
+    int getTargetFps() const override { return TARGET_FPS; }
+    int getLinesPerFrame() const override { return LINES_PER_FRAME; }
+    double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
+    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
+    void abortPresentationWait() override { frameQueue.abortPresentWait(); }
+    size_t getMaxStateSize() const override { return maxStateSize; }
+    size_t getMaxStateFileSize() const override { return maxStateSize + OTHER_SECTIONS_BYTES; }
+    size_t serializeState(melonDS::u8* buffer, size_t size) override;
+    bool deserializeState(const melonDS::u8* data, size_t size) override;
+    melonDS::RewindWindow getRewindWindow() override;
+    bool loadRewindState(melonDS::RewindSaveState rewindSaveState) override;
+    // A rewind capture copies its screenshot at once, so none is ever pending
+    void finishRewindScreenshot(bool wait) override {}
+    bool takeScreenshot(int& width, int& height) override;
+    /** Any thread: the emulator thread takes the settings before its next frame, since a change can free the states in use. */
+    void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
+
+    static constexpr int OUTPUT_SAMPLE_RATE = 48000;
+    // The same size as the DS output ring, which the output callback's fill targets are made for
+    static constexpr int AUDIO_RING_FRAMES = 2048;
+
+private:
+    static constexpr int SCREEN_WIDTH = 240;
+    static constexpr int SCREEN_HEIGHT = 160;
+    static constexpr size_t SCREENSHOT_BYTES = SCREEN_WIDTH * SCREEN_HEIGHT * 4;
+    static constexpr int TARGET_FPS = 60;
+    // 228 scanlines of 1232 cycles, of which 160 are visible
+    static constexpr int LINES_PER_FRAME = 228;
+    // 16777216 Hz over 280896 cycles a frame
+    static constexpr double NATIVE_FRAME_RATE = 16777216.0 / 280896.0;
+    // Resampled frames taken from mGBA in one go; a 60 fps frame at 48 kHz is 800
+    static constexpr int AUDIO_CHUNK_FRAMES = 4096;
+    // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data
+    static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
+    // Room in a state file for sections a later version adds, which this one skips
+    static constexpr size_t OTHER_SECTIONS_BYTES = 1024 * 1024;
+
+    static void onSavedataUpdated(void* context);
+    // Emulator thread, after a frame: mGBA's new samples into the ring at the skew the output callback asked for
+    void resampleAudio();
+    // Emulator thread, with the GL context current
+    void pushFrame(int64_t presentDueTimeNs);
+    // Hands the whole live save image to the save writer, only after the game wrote to it; emulator thread or while it is stopped
+    void writeSave();
+    // Settles a game save still in mGBA's dirty wait as mGBA's cleanup does (clock data, then the write); emulator thread or while it is stopped
+    void writePendingGameSave();
+    // The 16 bytes of clock data mGBA appends to the save of a game with a real-time clock
+    using ClockData = std::array<melonDS::u8, 16>;
+    std::optional<ClockData> readClockData();
+    // Makes the live save memory the state's bytes and nothing else, keeping the file's clock data
+    void restoreStateSave(const melonDS::u8* save, size_t length, const std::optional<ClockData>& clock);
+    // Puts the file's clock data back after a state's save memory of [length] bytes, where mGBA reads it
+    void putClockData(const ClockData& clock, size_t length);
+    void writeAudioRing(const melonDS::s16* frames, int count);
+    // Emulator thread, after a frame
+    void captureRewindState();
+    void applyRewindSettings();
+    void writeScreenshot();
+
+    struct mCore* core = nullptr;
+    // The in-memory save mGBA writes to, owned by the core once loaded; the save writer puts it in the .sav
+    struct VFile* saveFile = nullptr;
+    std::unique_ptr<SaveManager> saveWriter;
+    // Set by onSavedataUpdated() during runFrame() after the game wrote to save memory; emulator thread only
+    bool isSaveUpdated = false;
+
+    std::vector<melonDS::u32> videoBuffer;
+    // The frame in the presenter's BGRA order; mGBA keeps unchanged rows in videoBuffer, so that one stays untouched
+    std::vector<melonDS::u32> uploadBuffer;
+    FrameQueue frameQueue;
+
+    // Pressed GBA keys, bit 0 A to bit 9 L as on the DS; any thread writes, the emulator thread applies them before a frame
+    std::atomic<melonDS::u32> pressedKeys = 0;
+
+    // A state file's size with the largest save; set by loadRom()
+    size_t maxStateSize = 0;
+    // A state's mGBA section copied to an 8-byte boundary before mGBA reads it; sized by loadRom()
+    std::vector<melonDS::u64> alignedState;
+    // Made by loadRom(), which knows the state size; emulator thread, or any thread while it is parked
+    std::unique_ptr<melonDS::RewindManager> rewindManager;
+    // Frames run since the start, the rewind window's clock; emulator thread, read while it is parked
+    int frame = 0;
+    struct RewindSettings
+    {
+        bool enabled;
+        int lengthSeconds;
+        int captureSpacingSeconds;
+    };
+    // Settings for loadRom(), then from setRewindSettings() for the emulator thread's next frame, under rewindSettingsLock
+    std::mutex rewindSettingsLock;
+    std::optional<RewindSettings> pendingRewindSettings;
+    std::atomic_bool hasPendingRewindSettings = false;
+
+    // The app's screenshot buffer, which the emulator thread fills when takeScreenshot() asks
+    melonDS::u32* screenshotBuffer;
+    std::mutex screenshotLock;
+    std::condition_variable screenshotDone;
+    // Set by takeScreenshot() and cleared by the emulator thread once the screenshot is in the buffer, both under screenshotLock
+    std::atomic_bool isScreenshotRequested = false;
+    // Set by stop() under screenshotLock, so no wait outlives the emulator thread
+    bool isStopped = false;
+
+    std::unique_ptr<mAudioResampler> resampler;
+    std::unique_ptr<mAudioBuffer> resampledAudio;
+    std::vector<melonDS::s16> audioChunk;
+    // Written by the output callback, read by the emulator thread before each resample
+    std::atomic<double> requestedSkew = 1.0;
+    // The 48 kHz output ring; the emulator thread writes, the output callback reads, both under audioLock
+    std::mutex audioLock;
+    std::array<melonDS::s16, AUDIO_RING_FRAMES * 2> audioRing {};
+    int audioReadFrame = 0;
+    int audioWriteFrame = 0;
+};
+
+}
+
+#endif //GBACORE_H

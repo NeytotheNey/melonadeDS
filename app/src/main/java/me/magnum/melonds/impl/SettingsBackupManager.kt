@@ -12,6 +12,7 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.impl.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.SettingsBackupFormat.DATA_FILES
+import me.magnum.melonds.impl.SettingsBackupFormat.GBA_LAYOUTS_FILE
 import me.magnum.melonds.impl.SettingsBackupFormat.KEPT_PREF_KEYS
 import me.magnum.melonds.impl.SettingsBackupFormat.LAST_VERSION_KEY
 import me.magnum.melonds.impl.SettingsBackupFormat.LAYOUTS_FILE
@@ -116,7 +117,7 @@ class SettingsBackupManager(
 
         // Use the loaders' parser on the text, because Gson's tree path truncates numbers the text path rejects
         when (fileName) {
-            LAYOUTS_FILE -> {
+            LAYOUTS_FILE, GBA_LAYOUTS_FILE -> {
                 val layoutListType = object : TypeToken<List<LayoutConfigurationDto>>() {}.type
                 val layouts = gson.fromJson<List<LayoutConfigurationDto>>(text, layoutListType) ?: throw IOException("$fileName is empty")
                 layouts.forEach { it.toModel() }

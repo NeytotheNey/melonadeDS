@@ -28,15 +28,16 @@ class SevenZRomFileProcessor(private val context: Context, uriHandler: UriHandle
             .setMaxMemoryLimitKb((deviceMemory * 0.1f).toKB().toInt())
             .setSeekableByteChannel(fileStream.channel)
             .get()
-        return getNdsEntryInFile(sevenZFile)?.let {
-            RomFileStream(sevenZFile.getInputStream(it), SizeUnit.Bytes(it.size))
+        return getNdsEntryInFile(sevenZFile)?.let { entry ->
+            val system = getRomFileSystem(entry.name) ?: return null
+            RomFileStream(sevenZFile.getInputStream(entry), SizeUnit.Bytes(entry.size), system)
         }
     }
 
     private fun getNdsEntryInFile(sevenZFile: SevenZFile): SevenZArchiveEntry? {
         do {
             val nextEntry = sevenZFile.nextEntry ?: break
-            if (!nextEntry.isDirectory && isSupportedRomFile(nextEntry.name)) {
+            if (!nextEntry.isDirectory && getRomFileSystem(nextEntry.name) != null) {
                 return nextEntry
             }
         } while (true)

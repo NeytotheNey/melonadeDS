@@ -229,6 +229,7 @@ class FileSystemRomsRepository(
                 developerName = rom.developerName,
                 isDsiWareTitle = rom.isDsiWareTitle,
                 retroAchievementsHash = rom.retroAchievementsHash,
+                system = rom.system,
             )
             roms.remove(existingRom)
             roms.add(updatedRom)

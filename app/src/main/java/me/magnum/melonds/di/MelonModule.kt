@@ -281,12 +281,14 @@ object MelonModule {
         romFileProcessorFactory: RomFileProcessorFactory,
         dsiNandManager: DSiNandManager,
         settingsRepository: SettingsRepository,
+        romsRepository: RomsRepository,
     ): EmulatorLaunchPreconditionChecker {
         return EmulatorLaunchPreconditionChecker(
             configurationDirectoryVerifier = configurationDirectoryVerifier,
             romFileProcessorFactory = romFileProcessorFactory,
             dsiNandManager = dsiNandManager,
             settingsRepository = settingsRepository,
+            romsRepository = romsRepository,
         )
     }
 }

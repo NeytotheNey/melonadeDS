@@ -404,6 +404,34 @@ class ScreensDrawingTest {
         assertRows(drawing.topScreen, 20f, 212f)
     }
 
+    @Test
+    fun aOneScreenFrameFillsA3By2TopScreenWithAllOfItsTexture() {
+        val slot = Rect(0, 0, 480, 320)
+        val drawing = getOneScreenDrawing(slot, 240, 160)
+
+        assertScreen(drawing.topScreen, slot, slot, 0f, 1f)
+        assertRows(drawing.topScreen, 0f, 160f)
+        assertNull(drawing.bottomScreen)
+        assertNull(drawing.touchScreenRect)
+    }
+
+    @Test
+    fun aOneScreenFrameKeeps3By2InA4By3TopScreen() {
+        // 640 wide makes 426.7 rows, centered in the 480
+        val drawing = getOneScreenDrawing(Rect(0, 0, 640, 480), 240, 160)
+
+        assertScreen(drawing.topScreen, Rect(0, 27, 640, 426), Rect(0, 27, 640, 426), 0f, 1f)
+        assertRows(drawing.topScreen, 0f, 160f)
+    }
+
+    @Test
+    fun aOneScreenFrameIsNotShownWithoutATopScreen() {
+        val drawing = getOneScreenDrawing(null, 240, 160)
+
+        assertNull(drawing.topScreen)
+        assertNull(drawing.bottomScreen)
+    }
+
     // The same places on the surface: rects and Lua drawings
     private fun assertSamePlaces(expected: ScreensDrawing, actual: ScreensDrawing) {
         listOf(expected.topScreen to actual.topScreen, expected.bottomScreen to actual.bottomScreen).forEach { (want, got) ->

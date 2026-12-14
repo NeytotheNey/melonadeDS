@@ -17,10 +17,18 @@ class SecondaryDisplaySelector @Inject constructor() {
     }
 
     fun getSecondaryDisplay(context: Context): Display? {
-        val currentDisplay = ContextCompat.getDisplayOrDefault(context)
+        return findPresentationDisplay(context, ContextCompat.getDisplayOrDefault(context).displayId)
+    }
+
+    /** The presentation display other than display 0, which a GBA game from our UI leaves free; null on a device with one screen. */
+    fun getSecondScreen(context: Context): Display? {
+        return findPresentationDisplay(context, Display.DEFAULT_DISPLAY)
+    }
+
+    private fun findPresentationDisplay(context: Context, excludedDisplayId: Int): Display? {
         return context.getSystemService<DisplayManager>()?.let { displayManager ->
             displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull {
-                it.displayId != currentDisplay.displayId && it.name !in ExcludedDisplays
+                it.displayId != excludedDisplayId && it.name !in ExcludedDisplays
             }
         }
     }

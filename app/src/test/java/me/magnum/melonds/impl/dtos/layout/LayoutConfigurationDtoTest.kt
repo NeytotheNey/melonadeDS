@@ -81,4 +81,13 @@ class LayoutConfigurationDtoTest {
 
         assertEquals(config, load(LayoutConfigurationDto.fromModel(config)))
     }
+
+    @Test
+    fun abButtonsSpacingIsKeptThroughASave() {
+        val component = PositionedLayoutComponentDto(RectDto(0, 0, 100, 100), "BUTTONS_AB", spacing = 0.4f)
+        val config = load(configuration(listOf(LayoutConfigurationDto.LayoutEntryDto(variant(1000), layout(listOf(component)))), wideAspect = null))
+
+        assertEquals(0.4f, config.layoutVariants.values.single().mainScreenLayout.components!!.single().spacing)
+        assertEquals(config, load(LayoutConfigurationDto.fromModel(config)))
+    }
 }

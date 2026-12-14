@@ -7,23 +7,37 @@ import java.nio.ByteOrder
 class ScreenshotFrameBufferProvider {
 
     companion object {
+        // The buffer holds the DS screens' 256x384; a one-screen frame's screenshot fills the start of it
         private const val SCREEN_WIDTH = 256
         private const val SCREEN_HEIGHT = 384
     }
 
     private var screenshotBuffer: ByteBuffer? = null
+    // The last screenshot's size, set by the thread that took it before it reads the screenshot
+    @Volatile
+    private var screenshotWidth = SCREEN_WIDTH
+    @Volatile
+    private var screenshotHeight = SCREEN_HEIGHT
 
     fun frameBuffer(): ByteBuffer {
         return ensureBufferIsReady()
     }
 
+    /** Sets the size of the screenshot the buffer holds, kept within the buffer. */
+    fun setScreenshotSize(width: Int, height: Int) {
+        screenshotWidth = width.coerceIn(1, SCREEN_WIDTH)
+        screenshotHeight = height.coerceIn(1, SCREEN_HEIGHT)
+    }
+
     fun getScreenshot(): Bitmap {
         val frameBuffer = ensureBufferIsReady()
+        val width = screenshotWidth
+        val height = screenshotHeight
 
-        return Bitmap.createBitmap(SCREEN_WIDTH, SCREEN_HEIGHT, Bitmap.Config.ARGB_8888).apply {
-            for (x in 0 until SCREEN_WIDTH) {
-                for (y in 0 until SCREEN_HEIGHT) {
-                    val pixelPosition = (y * SCREEN_WIDTH + x) * 4
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            for (x in 0 until width) {
+                for (y in 0 until height) {
+                    val pixelPosition = (y * width + x) * 4
                     // getInt() uses the buffer's little endian order, so BGRA becomes ARGB without a manual conversion.
                     val argbPixel = frameBuffer.getInt(pixelPosition)
                     setPixel(x, y, argbPixel)

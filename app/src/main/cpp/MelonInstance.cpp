@@ -47,7 +47,9 @@ namespace MelonDSAndroid
 {
 
 const int REWIND_BUFFER_SIZE = 1024 * 1024 * 20; // Use 20MB per savestate
-const int REWIND_SCREENSHOT_SIZE = 256 * 384 * 4;
+const int REWIND_SCREENSHOT_WIDTH = 256;
+const int REWIND_SCREENSHOT_HEIGHT = 384;
+const int REWIND_SCREENSHOT_SIZE = REWIND_SCREENSHOT_WIDTH * REWIND_SCREENSHOT_HEIGHT * 4;
 // GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::runFrame)
 const int OUTPUT_NEED_STABLE_FRAMES = 30;
 // Frames a lower sun guard band must hold before the render view shrinks (3 s of game time).
@@ -55,6 +57,11 @@ const int SUN_GUARD_HOLD_FRAMES = 180;
 // Depth focus easing: how far it moves per scene and how many frames it holds once none is drawn.
 const float DEPTH_FOCUS_EASE = 0.35f;
 const int DEPTH_FOCUS_HOLD_FRAMES = 8;
+#ifdef MELONADE_DEBUG_TOOLS
+// debug.melonade.onescreen's frame, a GBA screen's size
+const int ONE_SCREEN_TEST_WIDTH = 240;
+const int ONE_SCREEN_TEST_HEIGHT = 160;
+#endif
 // View distance of a depth value (W-buffered or via the projection's depth rows); negative without a camera.
 static double depthDistance(double value, bool wbuffer, const std::array<float, 16>& proj)
 {
@@ -143,7 +150,11 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     }
 
 #ifdef MELONADE_DEBUG_TOOLS
+    // Read before apply(), which logs the switches read so far
+    isOneScreenTestPatternOn = DebugProperties::readBool("onescreen") == 1;
     debugOverrides = DebugProperties::apply(*nds);
+    if (isOneScreenTestPatternOn)
+        oneScreenTestPattern.resize(ONE_SCREEN_TEST_WIDTH * ONE_SCREEN_TEST_HEIGHT);
 #endif
 
     if (configuration->userInternalFirmwareAndBios)
@@ -544,6 +555,11 @@ FrameGuard MelonInstance::getFrameGuard(int width, int margin, int shiftX, int s
 
 u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 {
+#ifdef MELONADE_DEBUG_TOOLS
+    if (isOneScreenTestPatternOn) [[unlikely]]
+        return runOneScreenTestPatternFrame(presentDueTimeNs);
+#endif
+
     u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);
@@ -646,6 +662,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     renderFrame->topScreenWidth = topScreenWidth;
     renderFrame->topScreenMargin = topScreenMargin;
     renderFrame->topScreenGuard = topScreenGuard;
+    renderFrame->oneScreenHeight = 0;
     // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
     bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
     // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
@@ -846,6 +863,76 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     return nLines;
 }
 
+#ifdef MELONADE_DEBUG_TOOLS
+// Color bars over a gray band with a marker that moves one pixel a frame, a black notch top left and an orange 1-pixel border
+static void fillOneScreenTestPattern(u32* pixels, int width, int height, int frame)
+{
+    static const u32 BARS[] = { 0xFFFFFFFF, 0xFFFFFF00, 0xFF00FFFF, 0xFF00FF00, 0xFFFF00FF, 0xFFFF0000, 0xFF0000FF, 0xFF000000 };
+    const int barRows = height * 5 / 8;
+    const int barWidth = width / 8;
+    const int markerSize = 8;
+    const int markerX = 1 + frame % (width - 2 - markerSize);
+    const int markerY = barRows + (height - barRows - markerSize) / 2;
+    for (int y = 0; y < height; y++)
+    {
+        for (int x = 0; x < width; x++)
+        {
+            u32 color = y < barRows ? BARS[std::min(x / barWidth, 7)] : 0xFF404040;
+            if (x >= 4 && x < 14 && y >= 4 && y < 14)
+                color = 0xFF000000;
+            if (x >= markerX && x < markerX + markerSize && y >= markerY && y < markerY + markerSize)
+                color = 0xFFFFFFFF;
+            if (x == 0 || y == 0 || x == width - 1 || y == height - 1)
+                color = 0xFFFF8000;
+            pixels[y * width + x] = color;
+        }
+    }
+}
+
+u32 MelonInstance::runOneScreenTestPatternFrame(int64_t presentDueTimeNs)
+{
+    Frame* renderFrame = frameQueue.getRenderFrame();
+    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
+    if (renderFrame->renderFence)
+    {
+        destroyGpuFence(currentDisplay, renderFrame->renderFence);
+        renderFrame->renderFence = 0;
+    }
+    if (renderFrame->presentFence)
+        waitGpuFence(currentDisplay, renderFrame->presentFence);
+
+    frameQueue.validateRenderFrame(renderFrame, ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT);
+    frameQueue.validateDepthTexture(renderFrame, 0);
+    renderFrame->topScreenWidth = ONE_SCREEN_TEST_WIDTH;
+    renderFrame->topScreenMargin = 0;
+    renderFrame->topScreenGuard = {};
+    renderFrame->oneScreenHeight = ONE_SCREEN_TEST_HEIGHT;
+    renderFrame->overlayRows[0] = {};
+    renderFrame->overlayRows[1] = {};
+    renderFrame->halvesAt1x = 0;
+    renderFrame->drawnHalves = 3;
+    renderFrame->topWingLines = 0;
+    renderFrame->hasDepth = false;
+    renderFrame->depthCameraValid = false;
+    renderFrame->depthFocus = NO_DEPTH_FOCUS;
+
+    fillOneScreenTestPattern(oneScreenTestPattern.data(), ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, frame);
+    glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, oneScreenTestPattern.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    renderFrame->renderFence = createGpuFence(currentDisplay);
+    glFlush();
+    frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+    frame++;
+
+    // A save state's screenshot; rewind captures don't run, as the DS doesn't
+    if (screenshotRenderer->isScreenshotPending())
+        screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame, nullptr);
+    return LINES_PER_FRAME;
+}
+#endif
+
 float MelonInstance::updateDepthFocus(const melonDS::DepthCamera& camera)
 {
     const melonDS::DepthFocus& focus = camera.Focus;
@@ -996,9 +1083,9 @@ int MelonInstance::getAudioOutputBufferFill()
     return nds->SPU.GetOutputSize();
 }
 
-bool MelonInstance::takeScreenshot()
+bool MelonInstance::takeScreenshot(int& width, int& height)
 {
-    return screenshotRenderer->takeScreenshot();
+    return screenshotRenderer->takeScreenshot(width, height);
 }
 
 void MelonInstance::loadCheats(std::list<Cheat> cheats)
@@ -1099,6 +1186,26 @@ bool MelonInstance::loadState(Savestate* state)
     return true;
 }
 
+size_t MelonInstance::serializeState(u8* buffer, size_t size)
+{
+    // The same bytes as a growing buffer gives, as long as the state fits
+    Savestate state(buffer, (u32) std::min<size_t>(size, UINT32_MAX), true);
+    if (state.Error || !saveState(&state) || state.Error)
+        return 0;
+
+    return state.Length();
+}
+
+bool MelonInstance::deserializeState(const u8* data, size_t size)
+{
+    if (size > UINT32_MAX)
+        return false;
+
+    // Reading never writes, so the const_cast is safe
+    Savestate state(const_cast<u8*>(data), (u32) size, false);
+    return loadState(&state);
+}
+
 bool MelonInstance::restoreState(Savestate* state)
 {
     if (!retroAchievementsManager->DoSavestate(state))
@@ -1185,6 +1292,8 @@ RewindWindow MelonInstance::getRewindWindow()
     return RewindWindow {
         .currentFrame = frame,
         .rewindStates = rewindManager.GetRewindWindow(),
+        .screenshotWidth = REWIND_SCREENSHOT_WIDTH,
+        .screenshotHeight = REWIND_SCREENSHOT_HEIGHT,
     };
 }
 

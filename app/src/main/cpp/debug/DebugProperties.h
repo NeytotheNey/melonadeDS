@@ -54,6 +54,9 @@ namespace DebugProperties
 /** Reads debug.melonade.[name] into [value] (PROP_VALUE_MAX bytes); false if unset; an app override wins. */
 bool read(const char* name, char* value);
 
+/** Reads the on/off switch debug.melonade.[name]: 1 or 0, or -1 when it is unset or neither. */
+int readBool(const char* name);
+
 /** Sets the app's switches for the next game as name=value lines; replaces the last ones. */
 void setOverrides(const std::string& text);
 

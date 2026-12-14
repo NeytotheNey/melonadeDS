@@ -2,13 +2,16 @@ package me.magnum.melonds.utils
 
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.layout.LayoutComponent
+import me.magnum.melonds.domain.model.rom.RomSystem
 
-fun getLayoutComponentName(layoutComponent: LayoutComponent): Int {
+fun getLayoutComponentName(layoutComponent: LayoutComponent, system: RomSystem): Int {
     return when (layoutComponent) {
-        LayoutComponent.TOP_SCREEN -> R.string.top_screen
+        // A GBA layout's one screen
+        LayoutComponent.TOP_SCREEN -> if (system == RomSystem.GBA) R.string.layout_screen else R.string.top_screen
         LayoutComponent.BOTTOM_SCREEN -> R.string.bottom_screen
         LayoutComponent.DPAD -> R.string.input_dpad
         LayoutComponent.BUTTONS -> R.string.input_abxy_buttons
+        LayoutComponent.BUTTONS_AB -> R.string.input_ab_buttons
         LayoutComponent.BUTTON_L -> R.string.input_l
         LayoutComponent.BUTTON_R -> R.string.input_r
         LayoutComponent.BUTTON_START -> R.string.input_start

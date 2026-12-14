@@ -9,6 +9,7 @@
 #include <string>
 #include "Args.h"
 #include "Configuration.h"
+#include "EmulatorCore.h"
 #include "NDS.h"
 #include "WideMelon.h"
 #include "MelonTypes.h"
@@ -29,7 +30,7 @@ using namespace melonDS;
 namespace MelonDSAndroid
 {
 
-class MelonInstance : public LuaSavestateHost
+class MelonInstance : public LuaSavestateHost, public EmulatorCore
 {
 
 public:
@@ -45,11 +46,11 @@ public:
     void loadMotionPakHomebrew();
     void loadMotionPakRetail();
     bool bootFirmware();
-    void start();
-    void reset();
+    void start() override;
+    void reset() override;
     // [presentDueTimeNs] is the vsync the frame is meant to be presented on, or 0 to present it as soon as possible
-    melonDS::u32 runFrame(int64_t presentDueTimeNs);
-    void stop();
+    melonDS::u32 runFrame(int64_t presentDueTimeNs) override;
+    void stop() override;
     // Moves the RTC forward to the device's time if it has fallen behind; must only be called while the emulator thread is parked
     void syncDateTimeToDevice();
 
@@ -83,21 +84,24 @@ public:
     float getMotionData(MotionQueryType type);
     void touchScreen(u16 x, u16 y);
     void releaseScreen();
-    void pressKey(u32 key);
-    void releaseKey(u32 key);
-    int readAudioOutput(s16* buffer, int length);
-    void setAudioOutputSkew(double skew);
+    void pressKey(u32 key) override;
+    void releaseKey(u32 key) override;
+    int readAudioOutput(s16* buffer, int length) override;
+    void setAudioOutputSkew(double skew) override;
     /** Drops the oldest SPU output samples above [thresholdFrames], keeping [keepFrames]; returns how many it dropped. */
-    int trimAudioOutput(int thresholdFrames, int keepFrames);
+    int trimAudioOutput(int thresholdFrames, int keepFrames) override;
     // Frames waiting in the SPU output ring, for the audio diagnostics (takes the SPU's audio lock)
-    int getAudioOutputBufferFill();
-    bool takeScreenshot();
+    int getAudioOutputBufferFill() override;
+    int getTargetFps() const override { return EMULATOR_TARGET_FPS; }
+    int getLinesPerFrame() const override { return LINES_PER_FRAME; }
+    double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
+    bool takeScreenshot(int& width, int& height) override;
     void loadCheats(std::list<Cheat> cheats);
     int sendNetPacket(u8* data, int length);
     int receiveNetPacket(u8* data);
 
-    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs);
-    void abortPresentationWait() { frameQueue.abortPresentWait(); }
+    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
+    void abortPresentationWait() override { frameQueue.abortPresentWait(); }
     // Whether the emulated console was asleep (lid closed) during the last frame, in which case no frames are presented
     bool isSleeping() { return sleeping.load(std::memory_order_relaxed); }
     // Logs the CPU heartbeat and exception checks for the debug log; emulator thread, between frames
@@ -123,8 +127,12 @@ public:
     void requestFirmwareSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength);
     bool saveState(Savestate* state);
     bool loadState(Savestate* state);
-    RewindWindow getRewindWindow();
-    bool loadRewindState(RewindSaveState rewindSaveState);
+    // A player's slot file, as large as melonDS's default savestate buffer
+    size_t getMaxStateSize() const override { return Savestate::DEFAULT_SIZE; }
+    size_t serializeState(u8* buffer, size_t size) override;
+    bool deserializeState(const u8* data, size_t size) override;
+    RewindWindow getRewindWindow() override;
+    bool loadRewindState(RewindSaveState rewindSaveState) override;
     void setupAchievements(
         std::list<RetroAchievements::RAAchievement> achievements,
         std::list<RetroAchievements::RALeaderboard> leaderboards,
@@ -142,8 +150,7 @@ public:
     void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options) { luaEngine.restartScript(scriptId, std::move(options)); }
     // Emulator thread, between frames
     void flushLuaStorage() { luaEngine.flushStorage(); }
-    /** Emulator thread, between frames: copies the last rewind screenshot into its state, waiting for the GPU if [wait]. */
-    void finishRewindScreenshot(bool wait);
+    void finishRewindScreenshot(bool wait) override;
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }
     void updateWideCamera(float x, float zoom, float y) { luaEngine.updateWideCamera(x, zoom, y); }
     // The known Pokemon game's scene for the WideMelon camera (GameState::pollScene), GameState::Unknown for other games; any thread
@@ -187,8 +194,17 @@ private:
     void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
     // From updateRenderer(): the mode from the setting or the switch, and on a change the divisor, the auto mode and the log start over
     void applyAdaptive3DMode(int mode);
+#ifdef MELONADE_DEBUG_TOOLS
+    // debug.melonade.onescreen: runFrame() without the DS, presenting a one-screen test pattern; emulator thread.
+    u32 runOneScreenTestPatternFrame(int64_t presentDueTimeNs);
+#endif
 
 private:
+    // 263 scanlines a frame, of which 192 are visible
+    static constexpr int LINES_PER_FRAME = 263;
+    // A float on purpose: the audio skew on Android is computed from exactly this value
+    static constexpr float NATIVE_FRAME_RATE = 59.8260982880808f;
+
     int instanceId;
     int consoleType;
     NDS* nds;
@@ -299,6 +315,11 @@ private:
 #ifdef MELONADE_DEBUG_OVERRIDES
     // The debug.melonade.* switches that override settings (see DebugProperties.h), or on the desktop its command line's
     DebugProperties::Overrides debugOverrides;
+#endif
+#ifdef MELONADE_DEBUG_TOOLS
+    // debug.melonade.onescreen, read at game start, and the test pattern's pixels, made then; emulator thread only after that
+    bool isOneScreenTestPatternOn = false;
+    std::vector<u32> oneScreenTestPattern;
 #endif
     // Adaptive 3D mode in effect (0 off, 1 auto, 2 or 3 forced divisor); emulator thread only.
     int adaptive3DMode = 0;

@@ -23,10 +23,10 @@ object RaisedButtons {
     // Start, Select and the icon buttons, on the 64 grid
     private val SMALL_DEPTH = Depth(7f, 5.6f)
 
-    /** How far the D-pad and ABXY buttons move out at spacing 1, in design units; the box grows by twice this. */
+    /** How far the D-pad, ABXY and A/B buttons move out at spacing 1, in design units; the box grows by twice this. */
     const val SPACING_EXTRA = 128f
 
-    /** Design box size of the D-pad and ABXY at [spacing], 512 at 0 to 768 at 1; the view must grow by the same ratio. */
+    /** Design box size of the D-pad, ABXY and A/B at [spacing], 512 at 0 to 768 at 1; the view must grow by the same ratio. */
     fun spacedDesignSize(spacing: Float): Float {
         return 512f + 2f * SPACING_EXTRA * spacing
     }
@@ -76,6 +76,32 @@ object RaisedButtons {
             circleButton(cx, cy + offset, 78f, Input.B, "B", 64f),
         )
     }
+
+    fun ab(context: Context, style: ControllerStyle, spacing: Float = 0f): RaisedButtonView {
+        return build(context, style, spacedDesignSize(spacing), PAD_DEPTH, abParts(spacing))
+    }
+
+    /** The GBA's B low left and A high right in a [spacedDesignSize] box; [AbButtonsInputHandler][me.magnum.melonds.ui.emulator.input.AbButtonsInputHandler] uses the same centers. */
+    fun abParts(spacing: Float): List<RaisedButtonView.Part> {
+        return listOf(
+            circleButton(AB_B_CENTER_X, abBCenterY(spacing), AB_RADIUS, Input.B, "B", 80f),
+            circleButton(abACenterX(spacing), AB_A_CENTER_Y, AB_RADIUS, Input.A, "A", 80f),
+        )
+    }
+
+    /** A keeps its distance to the top right corner as [spacing] grows the box. */
+    fun abACenterX(spacing: Float): Float {
+        return 352f + spacedDesignSize(spacing) - 512f
+    }
+
+    /** B keeps its distance to the bottom left corner as [spacing] grows the box. */
+    fun abBCenterY(spacing: Float): Float {
+        return 320f + spacedDesignSize(spacing) - 512f
+    }
+
+    const val AB_RADIUS = 100f
+    const val AB_B_CENTER_X = 160f
+    const val AB_A_CENTER_Y = 184f
 
     fun shoulderL(context: Context, style: ControllerStyle): RaisedButtonView {
         return build(context, style, 128f, SHOULDER_DEPTH, listOf(RaisedButtonView.Part(shoulderShape(false), label = "L", labelX = 40f, labelY = 59f, labelSize = 60f)))

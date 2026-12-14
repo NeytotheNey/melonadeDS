@@ -38,6 +38,7 @@ import me.magnum.melonds.extensions.setLayoutOrientation
 import me.magnum.melonds.extensions.setupGameSystemBars
 import me.magnum.melonds.impl.ScreenUnitsConverter
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
+import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.ui.backgrounds.BackgroundsActivity
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
@@ -53,6 +54,8 @@ class LayoutEditorActivity : AppCompatActivity() {
         const val KEY_LAYOUT_ID = "layout_id"
         // For a new layout: makes it a wide layout at this ratio (WidescreenAspect.key), with its top screen widened
         const val KEY_NEW_LAYOUT_WIDE_ASPECT = "new_layout_wide_aspect"
+        // The RomSystem of the new or edited layout; missing means DS
+        const val KEY_LAYOUT_SYSTEM = "layout_system"
     }
 
     enum class MenuOption(@field:StringRes val stringRes: Int) {
@@ -174,7 +177,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         val container = RelativeLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
-        layoutEditorManager = LayoutEditorManagerView(LayoutTarget.MAIN_SCREEN, picasso, null, this).apply {
+        layoutEditorManager = LayoutEditorManagerView(LayoutTarget.MAIN_SCREEN, viewModel.layoutSystem, picasso, null, this).apply {
             listener = layoutEditorManagerListener
         }
         container.addView(layoutEditorManager, RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT)
@@ -345,7 +348,8 @@ class LayoutEditorActivity : AppCompatActivity() {
 
     private fun updateDisplays() {
         val currentDisplay = ContextCompat.getDisplayOrDefault(this)
-        val secondaryDisplay = secondaryDisplaySelector.getSecondaryDisplay(this)
+        // As in game, a GBA layout has no second display, so the variant edited is the one a GBA game shows
+        val secondaryDisplay = if (GbaScreenPlacement.showsPresentation(viewModel.layoutSystem)) secondaryDisplaySelector.getSecondaryDisplay(this) else null
 
         latestInputs = latestInputs.copy(displays = deviceLayoutDisplayMapper.mapDisplaysToLayoutDisplays(currentDisplay, secondaryDisplay))
         updateLayoutVariantInputs()
