@@ -111,7 +111,7 @@ private fun Content(
             },
         )
 
-        // The console, microphone, layout and GBA slot are DS settings
+        // The console, microphone and GBA slot are DS settings
         if (rom.system == RomSystem.DS) {
             val consoleOptions = stringArrayResource(id = R.array.game_runtime_console_type_options)
             SingleChoiceItem(
@@ -135,25 +135,28 @@ private fun Content(
                     onConfigUpdate(RomConfigUpdateEvent.RuntimeMicSourceUpdate(RuntimeMicSource.entries[it]))
                 }
             )
+        }
 
-            val context = LocalContext.current
-            val layoutSelectorLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    val layoutId = result.data?.getStringExtra(LayoutSelectorActivity.KEY_SELECTED_LAYOUT_ID)?.let { UUID.fromString(it) }
-                    onConfigUpdate(RomConfigUpdateEvent.LayoutUpdate(layoutId))
-                }
+        val context = LocalContext.current
+        val layoutSelectorLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val layoutId = result.data?.getStringExtra(LayoutSelectorActivity.KEY_SELECTED_LAYOUT_ID)?.let { UUID.fromString(it) }
+                onConfigUpdate(RomConfigUpdateEvent.LayoutUpdate(layoutId))
             }
-            ActionLauncherItem(
-                name = stringResource(id = R.string.controller_layout),
-                value = romConfig.layoutName ?: stringResource(id = R.string.use_global_layout),
-                onLaunchAction = {
-                    val intent = Intent(context, LayoutSelectorActivity::class.java).apply {
-                        putExtra(LayoutSelectorActivity.KEY_SELECTED_LAYOUT_ID, romConfig.layoutId?.toString())
-                    }
-                    layoutSelectorLauncher.launch(intent)
+        }
+        ActionLauncherItem(
+            name = stringResource(id = R.string.controller_layout),
+            value = romConfig.layoutName ?: stringResource(id = R.string.use_global_layout),
+            onLaunchAction = {
+                val intent = Intent(context, LayoutSelectorActivity::class.java).apply {
+                    putExtra(LayoutSelectorActivity.KEY_SELECTED_LAYOUT_ID, romConfig.layoutId?.toString())
+                    putExtra(LayoutSelectorActivity.KEY_SYSTEM, rom.system)
                 }
-            )
+                layoutSelectorLauncher.launch(intent)
+            }
+        )
 
+        if (rom.system == RomSystem.DS) {
             val gbaSlotOptions = stringArrayResource(id = R.array.gba_slot_options)
             SingleChoiceItem(
                 name = stringResource(id = R.string.label_rom_config_gba_slot),

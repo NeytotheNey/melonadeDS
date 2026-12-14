@@ -29,6 +29,8 @@ class LayoutSelectorActivity : AppCompatActivity() {
         const val KEY_WIDE_LAYOUTS_ONLY = "wide_layouts_only"
         // With KEY_WIDE_LAYOUTS_ONLY: the ratio (WidescreenAspect.key, 16:9 if missing) a layout made from the picker starts with
         const val KEY_NEW_LAYOUT_WIDE_ASPECT = "new_layout_wide_aspect"
+        // The RomSystem whose layouts are listed; missing means DS
+        const val KEY_SYSTEM = "system"
     }
 
     private val viewModel by viewModels<LayoutSelectorViewModel>()
@@ -43,8 +45,8 @@ class LayoutSelectorActivity : AppCompatActivity() {
             MelonTheme {
                 LayoutsScreen(
                     viewModel = viewModel,
-                    system = RomSystem.DS,
-                    title = stringResource(R.string.layouts),
+                    system = viewModel.system,
+                    title = stringResource(if (viewModel.system == RomSystem.GBA) R.string.gba_layouts else R.string.layouts),
                     deviceLayoutDisplayMapper = deviceLayoutDisplayMapper,
                     onNavigateBack = ::finish,
                     noLayoutName = if (viewModel.isWideLayoutsOnly) stringResource(R.string.wide_layout_automatic) else null,

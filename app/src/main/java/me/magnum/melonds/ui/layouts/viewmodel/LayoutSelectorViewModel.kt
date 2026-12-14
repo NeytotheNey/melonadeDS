@@ -22,6 +22,7 @@ class LayoutSelectorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
 ) : BaseLayoutsViewModel(layoutsRepository) {
 
+    val system = savedStateHandle.get<RomSystem>(LayoutSelectorActivity.KEY_SYSTEM) ?: RomSystem.DS
     val isWideLayoutsOnly = savedStateHandle.get<Boolean>(LayoutSelectorActivity.KEY_WIDE_LAYOUTS_ONLY) == true
     // Layouts made from a wide-only picker start as wide ones, or they wouldn't show up in it
     val newLayoutWideAspect = if (isWideLayoutsOnly) {
@@ -39,7 +40,7 @@ class LayoutSelectorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            layoutsRepository.getLayouts(RomSystem.DS)
+            layoutsRepository.getLayouts(system)
                 .map { layouts -> if (isWideLayoutsOnly) layouts.filter { it.isWide } else layouts }
                 .onEach { layouts ->
                     val currentSelectedLayoutId = _currentSelectedLayoutId.value.layoutId
