@@ -1,9 +1,14 @@
 package me.magnum.melonds.ui.cheats
 
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -21,27 +27,36 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.magnum.melonds.R
 import me.magnum.melonds.common.suspendRunCatching
+import me.magnum.melonds.database.entities.CheatDatabaseEntity
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.CheatFolder
 import me.magnum.melonds.domain.model.CheatInFolder
 import me.magnum.melonds.domain.model.Game
+import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.CheatsRepository
+import me.magnum.melonds.extensions.nameWithoutExtension
 import me.magnum.melonds.extensions.removeFirst
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.parcelables.RomInfoParcelable
 import me.magnum.melonds.parcelables.cheat.CheatFolderParcelable
 import me.magnum.melonds.parcelables.cheat.CheatParcelable
 import me.magnum.melonds.parcelables.cheat.GameParcelable
+import me.magnum.melonds.ui.cheats.model.CheatFileImportResult
 import me.magnum.melonds.ui.cheats.model.CheatSubmissionForm
 import me.magnum.melonds.ui.cheats.model.CheatsScreenUiState
 import me.magnum.melonds.ui.cheats.model.DeletedCheat
 import me.magnum.melonds.ui.cheats.model.OpenScreenEvent
+import me.magnum.melonds.utils.GbaCheatFileParser
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CheatsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val cheatsRepository: CheatsRepository,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -176,6 +191,9 @@ class CheatsViewModel @Inject constructor(
     private val _cheatChangesCommittedEvent = Channel<Boolean>(Channel.CONFLATED)
     val cheatChangesCommittedEvent = _cheatChangesCommittedEvent.receiveAsFlow()
 
+    private val _cheatFileImportEvent = Channel<CheatFileImportResult>(Channel.CONFLATED)
+    val cheatFileImportEvent = _cheatFileImportEvent.receiveAsFlow()
+
     fun setSelectedGame(game: Game) {
         savedStateHandle[KEY_SELECTED_GAME] = GameParcelable.fromGame(game)
         _openFoldersEvent.trySend(OpenScreenEvent(game.name))
@@ -217,6 +235,63 @@ class CheatsViewModel @Inject constructor(
                 savedStateHandle[KEY_SELECTED_GAME] = GameParcelable.fromGame(folderGame)
             }
         }
+    }
+
+    /** Adds the cheats of a GBA cheat file, all off, in a new custom folder named after the file. */
+    fun importGbaCheatFile(uri: Uri) {
+        val romInfo = romInfo?.takeIf { isGbaGame } ?: return
+
+        viewModelScope.launch {
+            val result = suspendRunCatching { importGbaCheatFile(romInfo, uri) }.getOrElse {
+                DebugLog.warn(DebugLog.TAG, "Could not import the GBA cheat file", it)
+                CheatFileImportResult.ReadFailed
+            }
+            _cheatFileImportEvent.trySend(result)
+        }
+    }
+
+    private suspend fun importGbaCheatFile(romInfo: RomInfo, uri: Uri): CheatFileImportResult {
+        val fileRead = withContext(Dispatchers.IO) {
+            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            val bytes = input.use { GbaCheatFileParser.readBounded(it) }
+            val parseResult = if (bytes == null) GbaCheatFileParser.Result.TooLarge else GbaCheatFileParser.parse(bytes)
+            DocumentFile.fromSingleUri(context, uri)?.nameWithoutExtension to parseResult
+        } ?: return CheatFileImportResult.ReadFailed
+        val (fileName, parseResult) = fileRead
+        val fileCheats = when (parseResult) {
+            GbaCheatFileParser.Result.Empty -> return CheatFileImportResult.Empty
+            GbaCheatFileParser.Result.Unsupported -> return CheatFileImportResult.Unsupported
+            GbaCheatFileParser.Result.TooLarge -> return CheatFileImportResult.TooLarge
+            is GbaCheatFileParser.Result.Cheats -> parseResult
+        }
+        if (fileCheats.cheats.isEmpty()) {
+            return CheatFileImportResult.Imported(0, fileCheats.skipped)
+        }
+
+        val folderName = fileName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.gba_cheat_file_folder)
+        val existingGame = cheatsRepository.findGameForRom(romInfo)
+        // A second import of the same file would double every cheat, and the screen cannot delete a folder
+        if (existingGame != null && cheatsRepository.getAllGameCheats(existingGame).first().any { it.name == folderName }) {
+            return CheatFileImportResult.FolderExists(folderName)
+        }
+
+        val unnamedCheat = context.getString(R.string.gba_cheat_unnamed)
+        val cheats = fileCheats.cheats.map {
+            Cheat(null, CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID, it.name ?: unnamedCheat, null, it.code, enabled = false)
+        }
+        val gameWithFolder = Game(
+            id = null,
+            name = romInfo.gameName,
+            gameCode = romInfo.gameCode,
+            gameChecksum = romInfo.headerChecksumString(),
+            cheats = listOf(CheatFolder(null, folderName, cheats)),
+        )
+        // Adds the game row only when it is missing, and the folder next to the existing ones
+        val game = cheatsRepository.addGameCheats(gameWithFolder)
+        if (savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME) == null) {
+            savedStateHandle[KEY_SELECTED_GAME] = GameParcelable.fromGame(game)
+        }
+        return CheatFileImportResult.Imported(cheats.size, fileCheats.skipped)
     }
 
     fun toggleCheat(cheat: Cheat) {

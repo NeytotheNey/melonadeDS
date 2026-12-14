@@ -526,6 +526,18 @@
     <string name="gba_cheat_code_one_per_line">One code per line</string>
     <string name="cheat_deleted">Cheat \"%1$s\" deleted</string>
     <string name="cheat_folder_default_name">My cheats</string>
+    <string name="import_gba_cheat_file">Import cheat file</string>
+    <string name="gba_cheat_file_folder">Cheat file</string>
+    <string name="gba_cheat_unnamed">Unnamed cheat</string>
+    <plurals name="gba_cheat_import_done">
+        <item quantity="one">Imported %1$d cheat, %2$d skipped</item>
+        <item quantity="other">Imported %1$d cheats, %2$d skipped</item>
+    </plurals>
+    <string name="gba_cheat_import_folder_exists">A folder named \"%1$s\" exists already. Nothing was imported</string>
+    <string name="gba_cheat_import_empty">The file has no cheats</string>
+    <string name="gba_cheat_import_unsupported">This cheat file is not supported. Use an mGBA .cheats or a libretro .cht file</string>
+    <string name="gba_cheat_import_too_large">The file is too large. The limits are 1 MiB, 1000 cheats and 8192 characters per line</string>
+    <string name="gba_cheat_import_failed">Could not read the file</string>
 
     <string name="day">Day</string>
     <string name="month">Month</string>
