@@ -110,7 +110,7 @@ uint32_t ReadNdsMemory(const NdsMemoryView& view, uint32_t address, uint8_t* buf
     }
     if (!region || !buffer)
         return 0;
-    // byte by byte with the mask on each, so a read past the region's end wraps into it, as PeekMemory reads
+    // byte by byte with the mask on each, so a read past the region's end wraps into it, as the app's peekDsMemory reads
     for (uint32_t i = 0; i < numBytes; i++)
         buffer[i] = region[(address + i) & mask];
     return numBytes;

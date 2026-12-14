@@ -551,7 +551,7 @@ pings leave out the rich presence (the `m=` field); hardcore always sends it.
 **The emulator thread** runs `rc_client_do_frame` after each frame and `rc_client_idle` every 200 ms while the game is paused
 (`EmulatorThread`'s `OnIdle`, a timed wait in its pause that changes nothing once it resumes); those are the only places `rc_client`
 reads the console (background reads are off): main RAM at `0x00xxxxxx` and the ARM9's DTCM at `0x01xxxxxx`, wrapped byte by byte as
-the app's `PeekMemory` reads them, nothing else.
+the app's `peekDsMemory` reads them, nothing else.
 
 ### Savestates
 

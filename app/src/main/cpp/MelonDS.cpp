@@ -179,37 +179,37 @@ namespace MelonDSAndroid
     {
         // Also keeps it from changing the achievement list while getRuntimeAchievements() reads it on another thread
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return;
 
-        instance->setupAchievements(std::move(achievements), std::move(leaderboards), std::move(richPresenceScript));
+        core->setupAchievements(std::move(achievements), std::move(leaderboards), std::move(richPresenceScript));
     }
 
     void unloadRetroAchievementsData()
     {
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return;
 
-        instance->unloadRetroAchievementsData();
+        core->unloadRetroAchievementsData();
     }
 
     std::string getRichPresenceStatus()
     {
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return "";
 
-        return instance->getRichPresenceStatus();
+        return core->getRichPresenceStatus();
     }
 
     std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements()
     {
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return { };
 
-        return instance->getRuntimeAchievements();
+        return core->getRuntimeAchievements();
     }
 
     /**

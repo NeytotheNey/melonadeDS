@@ -10,9 +10,11 @@
 #include <string>
 #include <vector>
 #include "EmulatorCore.h"
+#include "GbaMemoryPeek.h"
 #include "RewindManager.h"
 #include "SaveManager.h"
 #include "renderer/FrameQueue.h"
+#include "retroachievements/RetroAchievementsManager.h"
 
 struct mCore;
 struct VFile;
@@ -64,6 +66,15 @@ public:
     void setCheats(std::vector<std::string> codes);
     /** The CRC32 of the whole ROM, which keys the game's cheats. */
     melonDS::u32 getRomCrc32() const { return romCrc32; }
+    void setupAchievements(
+        std::list<RetroAchievements::RAAchievement> achievements,
+        std::list<RetroAchievements::RALeaderboard> leaderboards,
+        std::optional<std::string> richPresenceScript
+    ) override;
+    void unloadRetroAchievementsData() override;
+    /** The text the emulator thread formatted last, as reading game memory here could follow a save pointer mGBA has re-mapped. */
+    std::string getRichPresenceStatus() override;
+    std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements() override;
 
     static constexpr int OUTPUT_SAMPLE_RATE = 48000;
     // The same size as the DS output ring, which the output callback's fill targets are made for
@@ -88,6 +99,11 @@ private:
     static constexpr size_t MAX_CHEATS = 1000;
     static constexpr size_t MAX_CHEAT_LINES = 256;
     static constexpr size_t MAX_CHEAT_LINE_CHARS = 32;
+    // A state's RetroAchievements progress over this is not written, and one in a file is not loaded
+    static constexpr size_t MAX_PROGRESS_BYTES = 64 * 1024;
+    // Rich presence is formatted once a second of game time, into a buffer of the size the DS uses
+    static constexpr int RICH_PRESENCE_FRAMES = 60;
+    static constexpr size_t RICH_PRESENCE_CHARS = 512;
 
     static void onSavedataUpdated(void* context);
     // Emulator thread, after a frame: mGBA's new samples into the ring at the skew the output callback asked for
@@ -110,6 +126,10 @@ private:
     void applyPendingCheats();
     // Takes every cheat off: ROM patches undone, hook breakpoints cleared, sets freed
     void removeCheats();
+    // Emulator thread, after a frame: the save pointer fetched again, then the achievements and every RICH_PRESENCE_FRAMES the rich presence
+    void updateAchievements();
+    // Writes the RetroAchievements progress after the save memory, or none when it is too big or fails; returns the file length
+    size_t writeAchievementsProgress(melonDS::u8* buffer, size_t size, size_t coreLength, size_t saveLength);
     // Emulator thread, after a frame
     void captureRewindState();
     void applyRewindSettings();
@@ -172,6 +192,16 @@ private:
     std::vector<melonDS::s16> audioChunk;
     // Written by the output callback, read by the emulator thread before each resample
     std::atomic<double> requestedSkew = 1.0;
+    // IWRAM and EWRAM set by loadRom(); the save pointer fetched again before each use, as mGBA re-maps it; emulator thread only
+    GbaMemoryView memoryView;
+    // Its peek reads memoryView; FrameUpdate() and the rich presence run on the emulator thread, the other calls from any thread
+    RetroAchievements::RetroAchievementsManager retroAchievementsManager;
+    // Set once a progress that could not go in a state was logged; emulator thread, or any thread while it is parked
+    bool isProgressFailureLogged = false;
+    // The emulator thread writes the latest rich presence text, getRichPresenceStatus() copies it, both under richPresenceLock
+    std::mutex richPresenceLock;
+    std::array<char, RICH_PRESENCE_CHARS> richPresence {};
+
     // The 48 kHz output ring; the emulator thread writes, the output callback reads, both under audioLock
     std::mutex audioLock;
     std::array<melonDS::s16, AUDIO_RING_FRAMES * 2> audioRing {};

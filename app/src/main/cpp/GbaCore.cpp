@@ -75,6 +75,12 @@ static struct VFile* openFileDescriptor(const std::string& path)
     return VFileFromFD(fd);
 }
 
+// The achievements manager's peek (RetroAchievementsManager::MemoryPeek); [context] is the core's memory view
+static bool peekMemoryView(void* context, unsigned address, unsigned numBytes, unsigned& value)
+{
+    return peekGbaMemory(*static_cast<const GbaMemoryView*>(context), address, numBytes, value);
+}
+
 // Only a game write sets its dirty flag; mGBA growing or padding the save memory on a read does not
 static struct GBASavedata& liveSavedata(struct mCore* core)
 {
@@ -109,7 +115,8 @@ static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& da
 
 GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds) :
     pendingRewindSettings(RewindSettings { rewindEnabled, rewindLengthSeconds, rewindCaptureSpacingSeconds }),
-    screenshotBuffer(screenshotBuffer)
+    screenshotBuffer(screenshotBuffer),
+    retroAchievementsManager(peekMemoryView, &memoryView)
 {
     mLogSetDefaultLogger(&gbaLogger);
     videoBuffer.resize(SCREEN_WIDTH * SCREEN_HEIGHT);
@@ -209,7 +216,13 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     saveFile = save;
     saveWriter = std::make_unique<SaveManager>(savePath);
 
-    maxStateSize = GbaStateFile::fileSize(core->stateSize(core), MAX_SAVE_BYTES);
+    // mGBA maps both at init and frees them only at deinit, so they stay valid for the core's life
+    static_assert(GBA_SIZE_IWRAM == 0x8000 && GBA_SIZE_EWRAM == 0x40000, "GbaMemoryPeek reads 32 KiB of IWRAM and 256 KiB of EWRAM");
+    size_t regionSize = 0;
+    memoryView.iwram = static_cast<const u8*>(core->getMemoryBlock(core, GBA_REGION_IWRAM, &regionSize));
+    memoryView.ewram = static_cast<const u8*>(core->getMemoryBlock(core, GBA_REGION_EWRAM, &regionSize));
+
+    maxStateSize = GbaStateFile::fileSize(core->stateSize(core), MAX_SAVE_BYTES, MAX_PROGRESS_BYTES);
     alignedState.resize((core->stateSize(core) + sizeof(u64) - 1) / sizeof(u64));
     {
         std::lock_guard lock(rewindSettingsLock);
@@ -237,6 +250,7 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 
     core->setKeys(core, pressedKeys.load(std::memory_order_relaxed));
     core->runFrame(core);
+    updateAchievements();
     resampleAudio();
     pushFrame(presentDueTimeNs);
 
@@ -269,6 +283,7 @@ void GbaCore::reset()
     writePendingGameSave();
     core->reset(core);
     rewindManager->Reset();
+    retroAchievementsManager.Reset();
 }
 
 void GbaCore::pressKey(u32 key)
@@ -282,6 +297,55 @@ void GbaCore::releaseKey(u32 key)
 {
     if (key < 10)
         pressedKeys.fetch_and(~(1u << key), std::memory_order_relaxed);
+}
+
+void GbaCore::updateAchievements()
+{
+    // At offset 0, as mGBA's libretro core maps it for the sets; mGBA re-maps it on type detection, growth and state load
+    size_t saveSize = 0;
+    memoryView.save = static_cast<const u8*>(core->getMemoryBlock(core, GBA_REGION_SRAM_MIRROR, &saveSize));
+    memoryView.saveSize = memoryView.save ? saveSize : 0;
+    retroAchievementsManager.FrameUpdate();
+
+    if (frame % RICH_PRESENCE_FRAMES == 0) [[unlikely]]
+    {
+        std::array<char, RICH_PRESENCE_CHARS> text {};
+        retroAchievementsManager.FormatRichPresence(text.data(), text.size());
+        std::lock_guard lock(richPresenceLock);
+        richPresence = text;
+    }
+}
+
+void GbaCore::setupAchievements(
+    std::list<RetroAchievements::RAAchievement> achievements,
+    std::list<RetroAchievements::RALeaderboard> leaderboards,
+    std::optional<std::string> richPresenceScript
+)
+{
+    size_t achievementCount = achievements.size();
+    size_t leaderboardCount = leaderboards.size();
+    bool isRead = retroAchievementsManager.LoadAchievements(std::move(achievements));
+    isRead = retroAchievementsManager.LoadLeaderboards(std::move(leaderboards)) && isRead;
+    if (richPresenceScript)
+        retroAchievementsManager.SetupRichPresence(*richPresenceScript);
+    LOG_INFO(LOG_TAG_CORE, "GBA: RetroAchievements set of %zu achievements and %zu leaderboards%s, progress %zu bytes", achievementCount, leaderboardCount,
+        isRead ? "" : ", not all read", retroAchievementsManager.GetProgressSize());
+}
+
+void GbaCore::unloadRetroAchievementsData()
+{
+    retroAchievementsManager.UnloadEverything();
+}
+
+std::string GbaCore::getRichPresenceStatus()
+{
+    std::lock_guard lock(richPresenceLock);
+    return std::string(richPresence.data(), strnlen(richPresence.data(), richPresence.size()));
+}
+
+std::vector<RetroAchievements::RARuntimeAchievement> GbaCore::getRuntimeAchievements()
+{
+    return retroAchievementsManager.GetRuntimeAchievements();
 }
 
 void GbaCore::onSavedataUpdated(void* context)
@@ -602,12 +666,12 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
     size_t saveLength = core->savedataClone(core, &save);
 
     size_t length = 0;
-    if (saveLength <= MAX_SAVE_BYTES && GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength)
+    if (saveLength <= MAX_SAVE_BYTES && GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength, 0)
         && core->saveState(core, buffer + GbaStateFile::HEADER_SIZE))
     {
         if (saveLength > 0)
             memcpy(buffer + GbaStateFile::HEADER_SIZE + coreLength, save, saveLength);
-        length = GbaStateFile::fileSize(coreLength, saveLength);
+        length = writeAchievementsProgress(buffer, size, coreLength, saveLength);
     }
     else
     {
@@ -615,6 +679,33 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
     }
     free(save);
     return length;
+}
+
+size_t GbaCore::writeAchievementsProgress(u8* buffer, size_t size, size_t coreLength, size_t saveLength)
+{
+    size_t withoutProgress = GbaStateFile::fileSize(coreLength, saveLength, 0);
+    size_t progressLength = retroAchievementsManager.GetProgressSize();
+    if (progressLength > MAX_PROGRESS_BYTES)
+    {
+        if (!isProgressFailureLogged)
+            LOG_ERROR(LOG_TAG_CORE, "GBA: the achievement progress has %zu bytes, more than %zu, so states have none", progressLength, MAX_PROGRESS_BYTES);
+        isProgressFailureLogged = true;
+        return withoutProgress;
+    }
+    // 0 when rcheevos cannot size it
+    if (progressLength == 0 || !GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength, (u32) progressLength))
+        return withoutProgress;
+
+    if (!retroAchievementsManager.SerializeProgress(buffer + withoutProgress, progressLength))
+    {
+        // The set changed since the size was taken, or rcheevos failed; the state then goes without progress, which a load resets
+        if (!isProgressFailureLogged)
+            LOG_ERROR(LOG_TAG_CORE, "GBA: the achievement progress of %zu bytes was not written, so this state has none", progressLength);
+        isProgressFailureLogged = true;
+        (void) GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength, 0);
+        return withoutProgress;
+    }
+    return withoutProgress + progressLength;
 }
 
 bool GbaCore::deserializeState(const u8* data, size_t size)
@@ -659,6 +750,11 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
     // An empty section keeps the current save memory
     if (sections.saveLength > 0)
         restoreStateSave(sections.save, sections.saveLength, clock);
+
+    // mGBA has changed the game by now, so a missing, too big or refused progress resets the achievements and the load goes on
+    const u8* progress = sections.progressLength <= MAX_PROGRESS_BYTES ? sections.progress : nullptr;
+    if (!retroAchievementsManager.LoadProgress(progress, progress ? sections.progressLength : 0))
+        LOG_INFO(LOG_TAG_CORE, "GBA: the state's achievement progress (%zu bytes) does not fit the set loaded, so it is reset", sections.progressLength);
     return true;
 }
 

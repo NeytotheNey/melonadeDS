@@ -15,14 +15,14 @@ constexpr size_t PREFIX_SIZE = 8;
 constexpr size_t TABLE_ENTRY_SIZE = 12;
 // A file with more is refused, which bounds the table walk
 constexpr size_t MAX_SECTIONS = 16;
-// The two sections this version writes: the mGBA state and the save memory
-constexpr size_t HEADER_SIZE = PREFIX_SIZE + 2 * TABLE_ENTRY_SIZE;
+// The three sections this version writes: the mGBA state, the save memory and the RetroAchievements progress
+constexpr size_t HEADER_SIZE = PREFIX_SIZE + 3 * TABLE_ENTRY_SIZE;
 
-/** Bytes a file takes with an mGBA state and a save memory of these lengths. */
-constexpr size_t fileSize(size_t coreLength, size_t saveLength) { return HEADER_SIZE + coreLength + saveLength; }
+/** Bytes a file takes with an mGBA state, a save memory and achievement progress of these lengths. */
+constexpr size_t fileSize(size_t coreLength, size_t saveLength, size_t progressLength) { return HEADER_SIZE + coreLength + saveLength + progressLength; }
 
-/** Writes the header for a state of [coreLength] bytes at HEADER_SIZE and a save of [saveLength] bytes after it; false if it does not fit [size]. */
-bool writeHeader(uint8_t* buffer, size_t size, uint32_t coreLength, uint32_t saveLength);
+/** Writes the header for a state of [coreLength] bytes at HEADER_SIZE, then a save and progress of these lengths; false if it does not fit [size]. */
+bool writeHeader(uint8_t* buffer, size_t size, uint32_t coreLength, uint32_t saveLength, uint32_t progressLength);
 
 struct Sections
 {
@@ -31,6 +31,9 @@ struct Sections
     // Null with length 0 when the file has no save memory
     const uint8_t* save = nullptr;
     size_t saveLength = 0;
+    // Null with length 0 when the file has no achievement progress, as a file from before RetroAchievements
+    const uint8_t* progress = nullptr;
+    size_t progressLength = 0;
 };
 
 /** Finds the sections of a file; false for a wrong magic or version, a missing state, or a table that points outside the file. */
