@@ -41,7 +41,8 @@ class RomLauncher @Inject constructor(
         startEmulator(activity, intent, gbaDisplayId)
     }
 
-    private fun startEmulator(activity: Activity, intent: Intent, gbaDisplayId: Int?) {
+    /** Starts the emulator with [intent] from [activity]; [gbaDisplayId] is a GBA game's display, else null; throws what a start with no launch display throws. */
+    fun startEmulator(activity: Activity, intent: Intent, gbaDisplayId: Int?) {
         try {
             activity.startActivity(intent, getLaunchOptions(activity, gbaDisplayId))
         } catch (e: SecurityException) {
@@ -55,8 +56,7 @@ class RomLauncher @Inject constructor(
         }
     }
 
-    /** Launch options for a game or firmware started from our UI; [gbaDisplayId] is a GBA game's display, else null. */
-    fun getLaunchOptions(activity: Activity, gbaDisplayId: Int?): Bundle? {
+    private fun getLaunchOptions(activity: Activity, gbaDisplayId: Int?): Bundle? {
         // A live emulator gets the start through onNewIntent() and must stay where it is while it asks to stop
         val displayId = GbaScreenPlacement.launchDisplayId(gbaDisplayId, dualScreenLayoutController.getLiveEmulatorDisplayId())
             ?: return defaultDisplayLaunchOptions(activity, deviceLayoutDisplayMapper)

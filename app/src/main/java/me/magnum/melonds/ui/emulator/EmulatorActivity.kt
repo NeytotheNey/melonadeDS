@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -139,6 +140,7 @@ class EmulatorActivity : AppCompatActivity() {
         const val KEY_BOOT_FIRMWARE_CONSOLE = "boot_firmware_console"
         const val KEY_BOOT_FIRMWARE_ONLY = "boot_firmware_only"
         const val KEY_FROM_LIBRARY = "from_library"
+        private const val KEY_HANDED_OVER = "handed_over"
         private const val STATE_KEEPS_OTHER_SCREEN_FREE = "keeps_other_screen_free"
         // How far the left stick has to be pushed to count as the player moving, for the WideMelon camera's return to center
         private const val LEFT_STICK_MOVE_THRESHOLD = 0.3f
@@ -205,13 +207,13 @@ class EmulatorActivity : AppCompatActivity() {
         private set
     // The session and display last reported to DualScreenLayoutController, so our menus close when a GBA session starts or moves, not at a return to it
     private var reportedFreeScreen: String? = null
-    // True while "Stop emulation?" waits for an answer: the answer may end the session, so nothing is closed until then
-    private var isStopQuestionPending = false
+    // The start "Stop emulation?" waits to answer, null when it is not open; the answer may end the session, so nothing is closed until then
+    private var pendingLaunchIntent: Intent? = null
     // One frame later, after a display move the activity reports the new display, and a start's onNewIntent() has shown its stop question
     private val reportFreeScreen = Runnable {
         // The intent changes only with a confirmed switch, so it names the session from its first frame on
         val freeScreen = "$keepsOtherScreenFree ${ContextCompat.getDisplayOrDefault(this).displayId} ${LaunchArgs.fromIntent(intent)}"
-        if (GbaScreenPlacement.reportsFreeScreen(freeScreen != reportedFreeScreen, isActivityStarted, isStopQuestionPending)) {
+        if (GbaScreenPlacement.reportsFreeScreen(freeScreen != reportedFreeScreen, isActivityStarted, pendingLaunchIntent != null)) {
             reportedFreeScreen = freeScreen
             dualScreenLayoutController.onFreeScreenChanged(this)
         }
@@ -1113,26 +1115,33 @@ class EmulatorActivity : AppCompatActivity() {
             if (launchArgs.matchesRunningState(currentState)) {
                 return
             }
+            // One question at a time: a start while it is open replaces the start it answers
+            if (pendingLaunchIntent != null) {
+                pendingLaunchIntent = intent
+                return
+            }
 
             viewModel.pauseEmulator(false)
 
             activeOverlays.addActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
-            isStopQuestionPending = true
+            pendingLaunchIntent = intent
             var isConfirmed = false
             MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.title_emulator_running))
                     .setMessage(getString(R.string.message_stop_emulation))
                     .setPositiveButton(R.string.ok) { _, _ ->
+                        val launchIntent = pendingLaunchIntent ?: return@setPositiveButton
+                        val launchIntentArgs = LaunchArgs.fromIntent(launchIntent) ?: return@setPositiveButton
                         isConfirmed = true
-                        setIntent(intent)
-                        viewModel.relaunchWithNewArgs(launchArgs)
+                        setIntent(launchIntent)
+                        viewModel.relaunchWithNewArgs(launchIntentArgs)
                     }
                     .setNegativeButton(R.string.no) { dialog, _ ->
                         dialog.cancel()
                     }
                     .setOnDismissListener {
                         activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
-                        isStopQuestionPending = false
+                        pendingLaunchIntent = null
                         // The old session goes on; a library the player opened meanwhile stays
                         if (!isConfirmed) {
                             scheduleFreeScreenReport()
@@ -1145,16 +1154,35 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Hands this start to the emulator that is already alive and returns true; singleTask reuses a task only on the start's display,
-     * so a launcher or frontend on the other screen would otherwise start a second session.
-     */
+    /** Hands this start to the emulator that is already alive and returns true, since singleTask reuses a task only on the start's display. */
     private fun handOverToLiveEmulator(): Boolean {
         val liveEmulator = dualScreenLayoutController.getLiveEmulator(except = this) ?: return false
         DebugLog.event { "Start handed to the emulator in task ${liveEmulator.taskId}" }
+        // A start that was handed over once and still made an instance is not started again, so this can't loop
+        if (!intent.getBooleanExtra(KEY_HANDED_OVER, false) && startOnLiveEmulatorDisplay(liveEmulator)) {
+            return true
+        }
         liveEmulator.handleLaunchRequest(intent)
         runCatching { getSystemService<ActivityManager>()?.moveTaskToFront(liveEmulator.taskId, 0) }
         return true
+    }
+
+    /** Starts this activity's intent again on [liveEmulator]'s display, which reaches its onNewIntent() and passes on the sender's read grant. */
+    private fun startOnLiveEmulatorDisplay(liveEmulator: EmulatorActivity): Boolean {
+        // Only the grant flag: a sender's CLEAR_TASK would clear the live game's task
+        val handOverIntent = Intent(intent).setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra(KEY_HANDED_OVER, true)
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(ContextCompat.getDisplayOrDefault(liveEmulator).displayId).toBundle()
+        return try {
+            startActivity(handOverIntent, options)
+            true
+        } catch (e: SecurityException) {
+            // No read grant to pass on, or the display refuses us; the live emulator then gets the start directly
+            DebugLog.warn("EmulatorActivity", "Could not hand the start over by a start", e)
+            false
+        } catch (e: IllegalArgumentException) {
+            DebugLog.warn("EmulatorActivity", "Could not hand the start over by a start", e)
+            false
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

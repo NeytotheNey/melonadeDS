@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.romlist
 
+import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Intent
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.getSystemService
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.material.color.DynamicColors
@@ -96,7 +98,7 @@ class RomListActivity : AppCompatActivity() {
 
             override fun onFirmwareValidated(consoleType: ConsoleType) {
                 val intent = EmulatorActivity.getFirmwareEmulatorActivityIntent(this@RomListActivity, consoleType)
-                startActivity(intent, romLauncher.getLaunchOptions(this@RomListActivity, gbaDisplayId = null))
+                romLauncher.startEmulator(this@RomListActivity, intent, gbaDisplayId = null)
             }
 
             override fun onValidationAborted() {
@@ -307,7 +309,7 @@ class RomListActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            startActivity(emulatorIntent, romLauncher.getLaunchOptions(this, gbaDisplayId = null))
+            romLauncher.startEmulator(this, emulatorIntent, gbaDisplayId = null)
             true
         } catch (e: SecurityException) {
             // The sender gave no read grant for the URI, so it can't be passed on
@@ -320,6 +322,12 @@ class RomListActivity : AppCompatActivity() {
     private fun openLibraryBesideGbaGame() {
         val gameDisplayId = dualScreenLayoutController.getGbaGameDisplayIdInTask(taskId) ?: return
         val displayId = GbaScreenPlacement.otherDisplayId(gameDisplayId, secondaryDisplaySelector.getSecondScreen(this)?.displayId) ?: return
+        // A library already beside the game comes forward instead of a second one
+        val libraryTaskId = dualScreenLayoutController.getLibraryTaskIdOnDisplay(displayId)
+        if (libraryTaskId != null) {
+            runCatching { getSystemService<ActivityManager>()?.moveTaskToFront(libraryTaskId, 0) }.onFailure { Log.w(TAG, "Could not bring the library forward", it) }
+            return
+        }
         // The launcher's intent, so a later tap on the icon brings this task back
         val libraryIntent = Intent.makeMainActivity(ComponentName(this, RomListActivity::class.java))
             .addCategory(Intent.CATEGORY_LAUNCHER)
