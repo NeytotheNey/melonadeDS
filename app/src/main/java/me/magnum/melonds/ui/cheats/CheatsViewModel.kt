@@ -363,7 +363,10 @@ class CheatsViewModel @Inject constructor(
         val deletedCheat = deletedCheats.removeFirst { it.cheat.id == cheat.id } ?: return
         viewModelScope.launch {
             deletedCheat.deleteJob.join()
-            cheatsRepository.addCheat(deletedCheat.folder, deletedCheat.cheat)
+            // The cheat's folder can be deleted in between, by the folder delete or a DS cheat database import
+            suspendRunCatching { cheatsRepository.addCheat(deletedCheat.folder, deletedCheat.cheat) }.onFailure {
+                DebugLog.warn(DebugLog.TAG, "Could not restore the deleted cheat", it)
+            }
         }
     }
 
