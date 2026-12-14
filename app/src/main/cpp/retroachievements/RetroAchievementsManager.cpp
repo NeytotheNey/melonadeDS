@@ -175,8 +175,8 @@ bool RetroAchievementsManager::DoSavestate(Savestate* savestate)
     {
         u32 rcheevosStateSize = 0;
         savestate->Var32(&rcheevosStateSize);
-        // The size comes from the file, so it is bounded by the rest of the state, as in LoadHandlerProgress()
-        if (savestate->Error || rcheevosStateSize > savestate->BufferLength() - savestate->Length())
+        // The size comes from the file, so it is bounded by the rest of the state, as in LoadHandlerProgress(); an empty one is never valid
+        if (savestate->Error || rcheevosStateSize == 0 || rcheevosStateSize > savestate->BufferLength() - savestate->Length())
             return false;
 
         progressBuffer.resize(rcheevosStateSize);

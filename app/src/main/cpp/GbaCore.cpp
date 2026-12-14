@@ -328,7 +328,7 @@ void GbaCore::setupAchievements(
     isRead = retroAchievementsManager.LoadLeaderboards(std::move(leaderboards)) && isRead;
     if (richPresenceScript)
         retroAchievementsManager.SetupRichPresence(*richPresenceScript);
-    // After the new set is in, so a refresh running before it cannot put the old script's text back
+    // After the new set is in, so the old set's text goes at the next refresh at the latest
     clearRichPresence();
     LOG_INFO(LOG_TAG_CORE, "GBA: RetroAchievements set of %zu achievements and %zu leaderboards%s, progress %zu bytes", achievementCount, leaderboardCount,
         isRead ? "" : ", not all read", retroAchievementsManager.GetProgressSize());
