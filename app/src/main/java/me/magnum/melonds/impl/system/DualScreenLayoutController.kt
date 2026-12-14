@@ -134,7 +134,7 @@ class DualScreenLayoutController @Inject constructor(
             if (activity is EmulatorActivity) {
                 startLibraryAfterGbaGame(activity)
             }
-            onOwnerFinishing(isGbaGame = (activity as? EmulatorActivity)?.keepsOtherScreenFree == true)
+            onOwnerFinishing()
         }
         // Pause comes ~1 s before stop after Home, so the other panel follows sooner
         if (!activity.isFinishing && !activity.isChangingConfigurations) {
@@ -325,13 +325,13 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     /** Brings the name activity back and refocuses the menus when the last emulator or editor finishes. */
-    private fun onOwnerFinishing(isGbaGame: Boolean) {
+    private fun onOwnerFinishing() {
         if (ownerAlive()) {
             return
         }
-        // A library the player opened beside a GBA game never took the focus step that records its task
+        // A library the player opened beside a GBA game (which may have switched to DS since) never took the focus step that records its task
         val menu = createdActivities.lastOrNull { it.isMenu() && it.taskId == menuTaskId && !it.isFinishing }
-            ?: createdActivities.lastOrNull { isGbaGame && it.isMenu() && !it.isFinishing && it.currentDisplayId != Display.DEFAULT_DISPLAY }?.also { menuTaskId = it.taskId }
+            ?: createdActivities.lastOrNull { it.isMenu() && !it.isFinishing && it.currentDisplayId != Display.DEFAULT_DISPLAY }?.also { menuTaskId = it.taskId }
             ?: return
         if (menu.currentDisplayId == Display.DEFAULT_DISPLAY || getLowerPanel(menu) == null) {
             return
