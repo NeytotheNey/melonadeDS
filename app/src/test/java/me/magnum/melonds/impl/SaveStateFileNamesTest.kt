@@ -43,6 +43,13 @@ class SaveStateFileNamesTest {
     }
 
     @Test
+    fun nonAsciiDigitsAreNotSlots() {
+        // Arabic-Indic two and fullwidth two
+        assertNull(SaveStateFileNames.slotOf("Game.ml\u0662", "Game", RomSystem.DS))
+        assertNull(SaveStateFileNames.slotOf("Game.gba.ml\uFF12", "Game", RomSystem.GBA))
+    }
+
+    @Test
     fun romNameWithRegexCharactersIsTakenLiterally() {
         assertEquals(1, SaveStateFileNames.slotOf("Game (USA) [!].ml1", "Game (USA) [!]", RomSystem.DS))
         assertNull(SaveStateFileNames.slotOf("GameX(USA).ml1", "Game.(USA)", RomSystem.DS))

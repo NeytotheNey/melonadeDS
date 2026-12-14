@@ -15,7 +15,8 @@ object SaveStateFileNames {
         if (fileName.length != prefix.length + 1 || !fileName.startsWith(prefix)) {
             return null
         }
-        return fileName.last().digitToIntOrNull()?.takeIf { it in 0..8 }
+        // Only ASCII '0' to '8': digitToIntOrNull() also takes other scripts' digits, which slotFileName() never writes
+        return fileName.last().takeIf { it in '0'..'8' }?.let { it - '0' }
     }
 
     private fun slotPrefix(romFileName: String, system: RomSystem): String {
