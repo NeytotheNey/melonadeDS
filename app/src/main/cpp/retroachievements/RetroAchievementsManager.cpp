@@ -218,7 +218,8 @@ bool RetroAchievementsManager::LoadHandlerProgress(Savestate* savestate)
     if (savestate->Error)
         return false;
 
-    if (stateSize == 0 || !progressHandler->DeserializeProgress(progressBuffer.data(), stateSize))
+    // rc_client hands the bytes to the same rcheevos reader, so they go through the same check first
+    if (stateSize == 0 || !isProgressWellFormed(progressBuffer.data(), stateSize) || !progressHandler->DeserializeProgress(progressBuffer.data(), stateSize))
     {
         Platform::Log(Platform::LogLevel::Info, "The state's achievement progress doesn't fit the game loaded; it's reset\n");
         progressHandler->ResetProgress();
