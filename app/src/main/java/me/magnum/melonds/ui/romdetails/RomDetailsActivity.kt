@@ -16,10 +16,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.rom.Rom
-import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
-import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
-import me.magnum.melonds.ui.emulator.EmulatorActivity
+import me.magnum.melonds.ui.common.rom.RomLauncher
 import me.magnum.melonds.ui.romdetails.model.LuaScriptEvent
 import me.magnum.melonds.ui.romdetails.model.SaveBackupEvent
 import me.magnum.melonds.ui.romdetails.ui.RomDetailsScreen
@@ -37,15 +35,14 @@ class RomDetailsActivity : AppCompatActivity() {
     private val romRetroAchievementsViewModel by viewModels<RomDetailsRetroAchievementsViewModel>()
 
     @Inject
-    lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
+    lateinit var romLauncher: RomLauncher
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val emulatorLauncherValidatorDelegate = EmulatorLaunchValidatorDelegate(this, object : EmulatorLaunchValidatorDelegate.Callback {
             override fun onRomValidated(rom: Rom) {
-                val intent = EmulatorActivity.getRomEmulatorActivityIntent(this@RomDetailsActivity, rom)
-                startActivity(intent, defaultDisplayLaunchOptions(this@RomDetailsActivity, deviceLayoutDisplayMapper))
+                romLauncher.startRom(this@RomDetailsActivity, rom)
             }
 
             override fun onFirmwareValidated(consoleType: ConsoleType) {

@@ -21,7 +21,9 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
+import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.ui.common.DualScreenNameActivity
 import me.magnum.melonds.ui.common.SecondScreenSplashPresentation
@@ -30,7 +32,7 @@ import me.magnum.melonds.ui.layouteditor.LayoutEditorActivity
 import me.magnum.melonds.ui.romlist.RomListActivity
 import javax.inject.Inject
 
-/** Applies the dual-screen layout setting on a device with two built-in panels. */
+/** Applies the dual-screen layout setting on a device with two built-in panels, and moves the library away while a GBA game runs on another task. */
 class DualScreenLayoutController @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val secondaryDisplaySelector: SecondaryDisplaySelector,
@@ -111,6 +113,9 @@ class DualScreenLayoutController @Inject constructor(
     override fun onActivityResumed(activity: Activity) {
         resumedActivities.add(activity)
         otherAppOpened = false
+        if (activity is EmulatorActivity) {
+            parkLibrary(activity)
+        }
         if (activity !is DualScreenNameActivity) {
             return
         }
@@ -127,6 +132,7 @@ class DualScreenLayoutController @Inject constructor(
         resumedActivities.remove(activity)
         // The earliest step of a game exit: the name activity covers display 0 before the launcher shows there
         if (activity.ownsSecondDisplay() && activity.isFinishing) {
+            returnParkedLibrary(activity)
             onOwnerFinishing()
         }
         // Pause comes ~1 s before stop after Home, so the other panel follows sooner
@@ -281,6 +287,10 @@ class DualScreenLayoutController @Inject constructor(
 
     /** Moves the app away from [otherPanelId] when none is resumed on [panelId] but one is started there. */
     private fun leaveIfUserLeftFromPanel(paused: Activity, taskId: Int, panelId: Int, otherPanelId: Int) {
+        // The library left for a GBA game on purpose (parkLibrary); a leave would move the game's task to the back
+        if (createdActivities.any { it is EmulatorActivity && !it.isFinishing && GbaScreenPlacement.parkedLibraryTaskId(it.libraryTaskId, it.taskId) == taskId }) {
+            return
+        }
         // Our own transitions resume the same activity again (a task move between the panels) or the next one on the panel
         if (paused in resumedActivities || resumedActivities.any { !it.isFinishing && it.currentDisplayId == panelId }) {
             return
@@ -320,6 +330,22 @@ class DualScreenLayoutController @Inject constructor(
         }
         startNameActivity(menu)
         moveMenuTaskToFront(menu)
+    }
+
+    /** Moves the visible library that started the GBA game [emulator] in another task to the back, so its display is free for another app. */
+    private fun parkLibrary(emulator: Activity) {
+        val libraryTaskId = GbaScreenPlacement.parkedLibraryTaskId(emulator.libraryTaskId, emulator.taskId) ?: return
+        val library = startedActivities.firstOrNull { it.taskId == libraryTaskId && !it.isFinishing } ?: return
+        DebugLog.event { "Library task $libraryTaskId leaves display ${library.currentDisplayId} for the GBA game on display ${emulator.currentDisplayId}" }
+        library.moveTaskToBack(true)
+    }
+
+    /** Brings back the library that [emulator] moved away, also after a process death, as the task id comes from the emulator's intent. */
+    private fun returnParkedLibrary(emulator: Activity) {
+        val libraryTaskId = GbaScreenPlacement.parkedLibraryTaskId(emulator.libraryTaskId, emulator.taskId) ?: return
+        DebugLog.event { "Library task $libraryTaskId returns after the GBA game" }
+        // The task may be gone (the user closed it from the recents)
+        runCatching { emulator.getSystemService<ActivityManager>()?.moveTaskToFront(libraryTaskId, 0) }
     }
 
     /** Moves the menu task to the front so the lower panel is the focused display again. */
@@ -367,6 +393,8 @@ class DualScreenLayoutController @Inject constructor(
     private fun Activity.isMenu() = !ownsSecondDisplay() && this !is DualScreenNameActivity
 
     private val Activity.currentDisplayId get() = ContextCompat.getDisplayOrDefault(this).displayId
+
+    private val Activity.libraryTaskId get() = intent?.getIntExtra(EmulatorActivity.KEY_LIBRARY_TASK_ID, GbaScreenPlacement.NO_TASK) ?: GbaScreenPlacement.NO_TASK
 
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
 }

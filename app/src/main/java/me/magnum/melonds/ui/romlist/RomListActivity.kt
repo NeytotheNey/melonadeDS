@@ -35,6 +35,7 @@ import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
+import me.magnum.melonds.ui.common.rom.RomLauncher
 import me.magnum.melonds.ui.dsiwaremanager.DSiWareManagerActivity
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.romdetails.RomDetailsActivity
@@ -56,6 +57,9 @@ class RomListActivity : AppCompatActivity() {
 
     @Inject
     lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
+
+    @Inject
+    lateinit var romLauncher: RomLauncher
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -79,8 +83,7 @@ class RomListActivity : AppCompatActivity() {
         val emulatorLauncherValidatorDelegate = EmulatorLaunchValidatorDelegate(this, object : EmulatorLaunchValidatorDelegate.Callback {
             override fun onRomValidated(rom: Rom) {
                 viewModel.setRomLastPlayedNow(rom)
-                val intent = EmulatorActivity.getRomEmulatorActivityIntent(this@RomListActivity, rom)
-                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity, deviceLayoutDisplayMapper))
+                romLauncher.startRom(this@RomListActivity, rom)
             }
 
             override fun onFirmwareValidated(consoleType: ConsoleType) {
