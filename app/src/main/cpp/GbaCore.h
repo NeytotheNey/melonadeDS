@@ -81,6 +81,8 @@ private:
     bool isSaveUpdated = false;
 
     std::vector<melonDS::u32> videoBuffer;
+    // The frame in the presenter's BGRA order; mGBA keeps unchanged rows in videoBuffer, so that one stays untouched
+    std::vector<melonDS::u32> uploadBuffer;
     FrameQueue frameQueue;
 
     // Pressed GBA keys, bit 0 A to bit 9 L as on the DS; any thread writes, the emulator thread applies them before a frame
