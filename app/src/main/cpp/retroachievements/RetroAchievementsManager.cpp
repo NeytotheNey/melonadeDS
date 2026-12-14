@@ -229,11 +229,16 @@ size_t RetroAchievementsManager::GetProgressSize()
     return rc_runtime_progress_size(&rcheevosRuntime, nullptr);
 }
 
-bool RetroAchievementsManager::SerializeProgress(u8* buffer, size_t size)
+size_t RetroAchievementsManager::SerializeProgress(u8* buffer, size_t size)
 {
     std::unique_lock lock(runtimeLock);
-    uint32_t bufferSize = (uint32_t) std::min<size_t>(size, UINT32_MAX);
-    return rc_runtime_serialize_progress_sized(buffer, bufferSize, &rcheevosRuntime, nullptr) == RC_OK;
+    // Sized under the same lock: rcheevos' writers trust the sizes this call caches and can write past a smaller buffer
+    uint32_t progressSize = rc_runtime_progress_size(&rcheevosRuntime, nullptr);
+    if (progressSize == 0 || progressSize > size)
+        return 0;
+    if (rc_runtime_serialize_progress_sized(buffer, progressSize, &rcheevosRuntime, nullptr) != RC_OK)
+        return 0;
+    return progressSize;
 }
 
 bool RetroAchievementsManager::LoadProgress(const u8* data, size_t size)

@@ -684,27 +684,19 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
 size_t GbaCore::writeAchievementsProgress(u8* buffer, size_t size, size_t coreLength, size_t saveLength)
 {
     size_t withoutProgress = GbaStateFile::fileSize(coreLength, saveLength, 0);
-    size_t progressLength = retroAchievementsManager.GetProgressSize();
-    if (progressLength > MAX_PROGRESS_BYTES)
+    size_t room = std::min(size - withoutProgress, MAX_PROGRESS_BYTES);
+    size_t progressLength = retroAchievementsManager.SerializeProgress(buffer + withoutProgress, room);
+    if (progressLength == 0)
     {
+        // Over MAX_PROGRESS_BYTES or not serialized; the state then goes without progress, which a load resets
         if (!isProgressFailureLogged)
-            LOG_ERROR(LOG_TAG_CORE, "GBA: the achievement progress has %zu bytes, more than %zu, so states have none", progressLength, MAX_PROGRESS_BYTES);
+            LOG_ERROR(LOG_TAG_CORE, "GBA: the achievement progress did not fit %zu bytes or failed, so states have none", room);
         isProgressFailureLogged = true;
         return withoutProgress;
     }
-    // 0 when rcheevos cannot size it
-    if (progressLength == 0 || !GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength, (u32) progressLength))
+    // Fits, as the serialize checked the same room; a refusal writes nothing, so the header stays the one without progress
+    if (!GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength, (u32) progressLength))
         return withoutProgress;
-
-    if (!retroAchievementsManager.SerializeProgress(buffer + withoutProgress, progressLength))
-    {
-        // The set changed since the size was taken, or rcheevos failed; the state then goes without progress, which a load resets
-        if (!isProgressFailureLogged)
-            LOG_ERROR(LOG_TAG_CORE, "GBA: the achievement progress of %zu bytes was not written, so this state has none", progressLength);
-        isProgressFailureLogged = true;
-        (void) GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength, 0);
-        return withoutProgress;
-    }
     return withoutProgress + progressLength;
 }
 

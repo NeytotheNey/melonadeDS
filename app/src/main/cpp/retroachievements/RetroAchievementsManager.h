@@ -38,10 +38,10 @@ public:
     bool FormatRichPresence(char* buffer, size_t size);
     std::vector<RARuntimeAchievement> GetRuntimeAchievements();
     bool DoSavestate(melonDS::Savestate* savestate);
-    /** The bytes SerializeProgress() writes for the loaded set, 0 if the runtime cannot be serialized. */
+    /** The bytes SerializeProgress() writes for the loaded set now, 0 if the runtime cannot be serialized. */
     size_t GetProgressSize();
-    /** false if the progress does not fit [size]. */
-    bool SerializeProgress(melonDS::u8* buffer, size_t size);
+    /** Writes the progress into [buffer]; returns its length, or 0 if it does not fit [size] or cannot be serialized. */
+    size_t SerializeProgress(melonDS::u8* buffer, size_t size);
     /** Loads progress SerializeProgress() wrote; empty or refused bytes reset the runtime and give false. */
     bool LoadProgress(const melonDS::u8* data, size_t size);
     void Reset();
