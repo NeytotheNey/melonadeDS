@@ -167,14 +167,18 @@ bool RetroAchievementsManager::DoSavestate(Savestate* savestate)
     }
     else
     {
-        u32 rcheevosStateSize;
+        u32 rcheevosStateSize = 0;
         savestate->Var32(&rcheevosStateSize);
-        u8* rcheevosStateBuffer = new u8[rcheevosStateSize];
-        savestate->VarArray(rcheevosStateBuffer, rcheevosStateSize);
+        // The size comes from the file, so it is bounded by the rest of the state, as in LoadHandlerProgress()
+        if (savestate->Error || rcheevosStateSize > savestate->BufferLength() - savestate->Length())
+            return false;
 
-        int result = isProgressWellFormed(rcheevosStateBuffer, rcheevosStateSize) ? rc_runtime_deserialize_progress_sized(&rcheevosRuntime, rcheevosStateBuffer, rcheevosStateSize, nullptr) : RC_INVALID_STATE;
-        delete[] rcheevosStateBuffer;
+        progressBuffer.resize(rcheevosStateSize);
+        savestate->VarArray(progressBuffer.data(), rcheevosStateSize);
+        if (savestate->Error)
+            return false;
 
+        int result = isProgressWellFormed(progressBuffer.data(), rcheevosStateSize) ? rc_runtime_deserialize_progress_sized(&rcheevosRuntime, progressBuffer.data(), rcheevosStateSize, nullptr) : RC_INVALID_STATE;
         if (result != RC_OK)
             return false;
     }

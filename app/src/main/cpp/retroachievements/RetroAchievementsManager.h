@@ -75,7 +75,7 @@ private:
     unsigned unmappedPeekCount = 0;
     unsigned unsupportedPeekSizeCount = 0;
 
-    // guarded by runtimeLock; the buffer is kept between states, as the rewind saves one every few frames
+    // guarded by runtimeLock; the buffer is kept between states (the handler's and the DS read), as the rewind saves one every few frames
     ProgressHandler* progressHandler = nullptr;
     std::vector<melonDS::u8> progressBuffer;
 
