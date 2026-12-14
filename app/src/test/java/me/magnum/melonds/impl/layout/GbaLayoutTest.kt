@@ -8,11 +8,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /** The default GBA layout, built at a density of 1 so sizes are in dp. */
 class GbaLayoutTest {
 
     private val builder = DefaultLayoutBuilder { it }
+    // The Pixel 8's 420 dpi
+    private val pixel8Builder = DefaultLayoutBuilder { it * 2.625f }
 
     private val gbaComponents = setOf(
         LayoutComponent.TOP_SCREEN,
@@ -50,29 +53,90 @@ class GbaLayoutTest {
         val layout = builder.buildGbaLayout(900, 411, Insets.Zero)
 
         assertEquals(Rect(142, 0, 616, 411), layout.rectOf(LayoutComponent.TOP_SCREEN))
-        // The D-pad and A/B stay beside the screen
+        // The D-pad and A/B stay in the columns beside the screen
         assertFalse(layout.rectOf(LayoutComponent.DPAD).overlaps(layout.rectOf(LayoutComponent.TOP_SCREEN)))
         assertFalse(layout.rectOf(LayoutComponent.BUTTONS_AB).overlaps(layout.rectOf(LayoutComponent.TOP_SCREEN)))
     }
 
     @Test
-    fun fourByThreeScreenIsAsLargeAsFitsWithTheUtilityRowAboveIt() {
+    fun fourByThreeScreenHasTheButtonsBelowThePicture() {
         // The Duo's lower panel
         val layout = builder.buildGbaLayout(1280, 960, Insets.Zero)
 
-        val screenRect = layout.rectOf(LayoutComponent.TOP_SCREEN)
-        assertEquals(Rect(0, 107, 1280, 853), screenRect)
-        listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE).forEach {
-            assertFalse("$it is on the picture", layout.rectOf(it).overlaps(screenRect))
-        }
+        assertEquals(Rect(62, 0, 1155, 770), layout.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(layout)
     }
 
     @Test
-    fun fourByThreeScreenStaysCenteredWhenTheRowDoesNotFitAbove() {
-        // At 3 px per dp the 40 dp row is 120 px, more than the 107 px of both bars together
+    fun anAreaTooSmallForBothKeepsAPlayablePictureUnderTheButtons() {
+        // At 3 px per dp a picture off the buttons would be under half the width
         val layout = DefaultLayoutBuilder { it * 3 }.buildGbaLayout(1280, 960, Insets.Zero)
 
         assertEquals(Rect(0, 53, 1280, 853), layout.rectOf(LayoutComponent.TOP_SCREEN))
+    }
+
+    @Test
+    fun pixel8PortraitHasTheFullWidthPictureAtTheTop() {
+        val layout = pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0))
+
+        assertEquals(Rect(0, 132, 1080, 720), layout.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(layout)
+    }
+
+    @Test
+    fun pixel8LandscapeHasTheButtonsInColumnsBesideThePicture() {
+        val layout = pixel8Builder.buildGbaLayout(2400, 1080, Insets(132, 0, 0, 0))
+
+        assertEquals(Rect(499, 29, 1534, 1022), layout.rectOf(LayoutComponent.TOP_SCREEN))
+        val leftColumn = Rect(132, 0, 367, 1080)
+        listOf(LayoutComponent.BUTTON_L, LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_PAUSE, LayoutComponent.BUTTON_SELECT, LayoutComponent.DPAD).forEach {
+            assertTrue("$it is not in the left column", leftColumn.contains(layout.rectOf(it)))
+        }
+        val rightColumn = Rect(2033, 0, 367, 1080)
+        listOf(LayoutComponent.BUTTON_R, LayoutComponent.BUTTON_START, LayoutComponent.BUTTONS_AB).forEach {
+            assertTrue("$it is not in the right column", rightColumn.contains(layout.rectOf(it)))
+        }
+        assertNoOverlaps(layout)
+    }
+
+    @Test
+    fun nearSquareFoldableHasTheButtonsBelowThePicture() {
+        val layout = pixel8Builder.buildGbaLayout(2184, 1968, Insets.Zero)
+
+        assertEquals(Rect(0, 0, 2184, 1456), layout.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(layout)
+    }
+
+    @Test
+    fun duoMainDisplayHasTheButtonsInColumns() {
+        val layout = DefaultLayoutBuilder { it * 2.30625f }.buildGbaLayout(1920, 1080, Insets.Zero)
+
+        assertEquals(Rect(322, 115, 1276, 850), layout.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(layout)
+    }
+
+    @Test
+    fun noButtonIsOnThePictureAndAllAreInTheSafeArea() {
+        val cases = listOf(
+            Triple(1080, 2400, Insets(0, 132, 0, 0)),
+            Triple(2400, 1080, Insets(132, 0, 0, 0)),
+            Triple(2400, 1080, Insets(0, 0, 132, 0)),
+            Triple(2184, 1968, Insets(0, 110, 0, 0)),
+            Triple(1968, 2184, Insets(0, 110, 0, 0)),
+            Triple(1920, 1080, Insets.Zero),
+        )
+        cases.forEach { (width, height, insets) ->
+            val layout = pixel8Builder.buildGbaLayout(width, height, insets)
+            val screenRect = layout.rectOf(LayoutComponent.TOP_SCREEN)
+            val safeArea = Rect(insets.left, insets.top, width - insets.left - insets.right, height - insets.top - insets.bottom)
+            assertTrue("${width}x$height: $screenRect is not 3:2", abs(screenRect.width - screenRect.height * 1.5f) <= 1.5f)
+            layout.components.orEmpty().forEach {
+                assertTrue("${width}x$height: ${it.component} is outside the safe area", safeArea.contains(it.rect))
+                if (it.component != LayoutComponent.TOP_SCREEN) {
+                    assertFalse("${width}x$height: ${it.component} is on the picture", it.rect.overlaps(screenRect))
+                }
+            }
+        }
     }
 
     private fun ScreenLayout.rectOf(component: LayoutComponent): Rect {

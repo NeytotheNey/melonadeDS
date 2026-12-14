@@ -367,23 +367,35 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         )
     }
 
-    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) at the top in portrait, centered or low in landscape, with the GBA's buttons. */
+    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) with the GBA's buttons off it: buttons below or in side columns, whichever leaves the larger picture. */
     fun buildGbaLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
         val safeArea = Rect(insets.left, insets.top, width - insets.left - insets.right, height - insets.top - insets.bottom)
         val largeButtonsSize = dpToPixels(140f).toInt()
         val lrButtonsSize = dpToPixels(50f).toInt()
+
+        val heightAboveButtons = (safeArea.height - lrButtonsSize - largeButtonsSize).coerceAtLeast(0)
+        val stackedWidth = min(safeArea.width, (heightAboveButtons * GBA_ASPECT_RATIO).toInt())
+        val stackedScreen = Rect(safeArea.x + (safeArea.width - stackedWidth) / 2, safeArea.y, stackedWidth, (stackedWidth / GBA_ASPECT_RATIO).toInt())
+        val betweenColumns = Rect(safeArea.x + largeButtonsSize, safeArea.y, (safeArea.width - largeButtonsSize * 2).coerceAtLeast(0), safeArea.height)
+        val columnsScreen = fitRectIn(betweenColumns, GBA_ASPECT_RATIO)
+        // Below half the width the whole area allows, a picture off the buttons is too small to play on, so the buttons go over it
+        val fittedScreen = fitRectIn(safeArea, GBA_ASPECT_RATIO)
+
+        return when {
+            stackedScreen.width >= columnsScreen.width && stackedScreen.width * 2 >= fittedScreen.width -> buildGbaRowsLayout(safeArea, stackedScreen, stackedScreen.bottom)
+            columnsScreen.width * 2 >= fittedScreen.width -> buildGbaColumnsLayout(safeArea, columnsScreen)
+            else -> buildGbaRowsLayout(safeArea, fittedScreen, safeArea.y)
+        }
+    }
+
+    // D-pad, A/B, Select and Start along the bottom; L, R and the utility row at [rowTop]
+    private fun buildGbaRowsLayout(safeArea: Rect, screenRect: Rect, rowTop: Int): ScreenLayout {
+        val largeButtonsSize = dpToPixels(140f).toInt()
+        val lrButtonsSize = dpToPixels(50f).toInt()
         val smallButtonsSize = dpToPixels(40f).toInt()
         val spacing4dp = dpToPixels(4f).toInt()
-
-        val isPortrait = height > width
-        val screenRect = if (isPortrait) {
-            Rect(safeArea.x, safeArea.y, safeArea.width, (safeArea.width / GBA_ASPECT_RATIO).toInt())
-        } else {
-            moveDownForTopRow(fitRectIn(safeArea, GBA_ASPECT_RATIO), safeArea, smallButtonsSize)
-        }
-        // Portrait: L, R and the utility row go under the screen; landscape: at the top, as in the DS single-screen layout
-        val rowTop = if (isPortrait) screenRect.bottom else safeArea.y
-        val bottom = height - insets.bottom
+        val centerX = safeArea.x + safeArea.width / 2
+        val bottom = safeArea.bottom
 
         val components = listOf(
             PositionedLayoutComponent(screenRect, LayoutComponent.TOP_SCREEN),
@@ -391,20 +403,34 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             PositionedLayoutComponent(Rect(safeArea.right - largeButtonsSize, bottom - largeButtonsSize, largeButtonsSize, largeButtonsSize), LayoutComponent.BUTTONS_AB),
             PositionedLayoutComponent(Rect(safeArea.x, rowTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_L),
             PositionedLayoutComponent(Rect(safeArea.right - lrButtonsSize, rowTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_R),
-            PositionedLayoutComponent(Rect((width - spacing4dp) / 2 - smallButtonsSize, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_SELECT),
-            PositionedLayoutComponent(Rect((width + spacing4dp) / 2, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
+            PositionedLayoutComponent(Rect(centerX - spacing4dp / 2 - smallButtonsSize, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_SELECT),
+            PositionedLayoutComponent(Rect(centerX + spacing4dp / 2, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
         )
-        val utilityRow = listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE)
-        return ScreenLayout(components + buildCenteredButtonRow(utilityRow, safeArea.x + safeArea.width / 2, rowTop, smallButtonsSize, spacing4dp))
+        return ScreenLayout(components + buildCenteredButtonRow(GBA_UTILITY_ROW, centerX, rowTop, smallButtonsSize, spacing4dp))
     }
 
-    // A landscape area taller than 3:2 (such as a 4:3 second screen) has bars above and below; one bar can hold the utility row off the picture
-    private fun moveDownForTopRow(screenRect: Rect, safeArea: Rect, rowHeight: Int): Rect {
-        val freeHeight = safeArea.height - screenRect.height
-        if (freeHeight < rowHeight) {
-            return screenRect
-        }
-        return screenRect.copy(y = safeArea.bottom - screenRect.height)
+    // L at the top of the left column and the utility row, Select and the D-pad at its bottom; R, Start and A/B down the right one
+    private fun buildGbaColumnsLayout(safeArea: Rect, screenRect: Rect): ScreenLayout {
+        val largeButtonsSize = dpToPixels(140f).toInt()
+        val lrButtonsSize = dpToPixels(50f).toInt()
+        val smallButtonsSize = dpToPixels(40f).toInt()
+        val spacing4dp = dpToPixels(4f).toInt()
+        val bottom = safeArea.bottom
+        val rightColumnX = safeArea.right - largeButtonsSize
+        val selectStartTop = bottom - largeButtonsSize - spacing4dp - smallButtonsSize
+
+        val components = listOf(
+            PositionedLayoutComponent(screenRect, LayoutComponent.TOP_SCREEN),
+            PositionedLayoutComponent(Rect(safeArea.x, bottom - largeButtonsSize, largeButtonsSize, largeButtonsSize), LayoutComponent.DPAD),
+            PositionedLayoutComponent(Rect(rightColumnX, bottom - largeButtonsSize, largeButtonsSize, largeButtonsSize), LayoutComponent.BUTTONS_AB),
+            PositionedLayoutComponent(Rect(safeArea.x, safeArea.y, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_L),
+            PositionedLayoutComponent(Rect(safeArea.right - lrButtonsSize, safeArea.y, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_R),
+            PositionedLayoutComponent(Rect(safeArea.x + largeButtonsSize - smallButtonsSize, selectStartTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_SELECT),
+            PositionedLayoutComponent(Rect(rightColumnX, selectStartTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
+        )
+        // Low in the column, as a shown status bar pushes L down
+        val utilityRow = buildCenteredButtonRow(GBA_UTILITY_ROW, safeArea.x + largeButtonsSize / 2, selectStartTop - spacing4dp - smallButtonsSize, smallButtonsSize, spacing4dp)
+        return ScreenLayout(components + utilityRow)
     }
 
     // The largest rect of [aspectRatio] centered in [area]
@@ -442,6 +468,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
 }
 // The GBA screen, 240x160
 private const val GBA_ASPECT_RATIO = 240f / 160f
+private val GBA_UTILITY_ROW = listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE)
 
 /** Row of small utility buttons centered between L and R at [rowTop]; buttons that don't fit move to the nearest free spot. */
 private fun buildUtilityButtons(
