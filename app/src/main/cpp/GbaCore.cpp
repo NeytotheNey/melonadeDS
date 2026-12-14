@@ -337,9 +337,9 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     renderFrame->depthCameraValid = false;
     renderFrame->depthFocus = NO_DEPTH_FOCUS;
 
-    // mGBA leaves the alpha byte 0, and the presenter blends with it
+    // The presenter reads frames as BGRA and blends with alpha; mGBA gives RGB with the alpha byte 0
     for (u32& pixel : videoBuffer)
-        pixel |= 0xFF000000;
+        pixel = 0xFF000000 | (pixel & 0x0000FF00) | ((pixel & 0x00FF0000) >> 16) | ((pixel & 0x000000FF) << 16);
     glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, videoBuffer.data());
     glBindTexture(GL_TEXTURE_2D, 0);
