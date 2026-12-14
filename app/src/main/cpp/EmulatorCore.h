@@ -3,8 +3,10 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstddef>
 #include <optional>
 #include "types.h"
+#include "RewindManager.h"
 
 struct Frame;
 
@@ -35,6 +37,23 @@ public:
     virtual void setAudioOutputSkew(double skew) = 0;
     virtual int trimAudioOutput(int thresholdFrames, int keepFrames) = 0;
     virtual int getAudioOutputBufferFill() = 0;
+
+    // While the emulator thread is parked, under presentationMutex
+    /** The most bytes serializeState() writes, so the buffer for it and the limit on a state file read. */
+    virtual size_t getMaxStateSize() const = 0;
+    /** Writes the state as a slot file holds it into [buffer]; returns its length, or 0 if it failed or did not fit. */
+    virtual size_t serializeState(melonDS::u8* buffer, size_t size) = 0;
+    /** Loads a state a slot file holds; false leaves the game as it was. */
+    virtual bool deserializeState(const melonDS::u8* data, size_t size) = 0;
+    virtual melonDS::RewindWindow getRewindWindow() = 0;
+    virtual bool loadRewindState(melonDS::RewindSaveState rewindSaveState) = 0;
+
+    // Emulator thread, between frames
+    /** Copies the last rewind capture's screenshot into its state, waiting for the GPU if [wait]. */
+    virtual void finishRewindScreenshot(bool wait) = 0;
+    // Any thread but the emulator thread
+    /** Waits for the next frame's screenshot in the screenshot buffer and gives its size in pixels; false if the core stopped. */
+    virtual bool takeScreenshot(int& width, int& height) = 0;
 
     // Render thread, under presentationMutex
     /** The newest frame due at [vsyncTimeNs] or the last one again, waiting until [deadline] only if none is queued. */

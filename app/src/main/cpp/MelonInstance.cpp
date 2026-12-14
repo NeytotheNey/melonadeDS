@@ -47,7 +47,9 @@ namespace MelonDSAndroid
 {
 
 const int REWIND_BUFFER_SIZE = 1024 * 1024 * 20; // Use 20MB per savestate
-const int REWIND_SCREENSHOT_SIZE = 256 * 384 * 4;
+const int REWIND_SCREENSHOT_WIDTH = 256;
+const int REWIND_SCREENSHOT_HEIGHT = 384;
+const int REWIND_SCREENSHOT_SIZE = REWIND_SCREENSHOT_WIDTH * REWIND_SCREENSHOT_HEIGHT * 4;
 // GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::runFrame)
 const int OUTPUT_NEED_STABLE_FRAMES = 30;
 // Frames a lower sun guard band must hold before the render view shrinks (3 s of game time).
@@ -1184,6 +1186,26 @@ bool MelonInstance::loadState(Savestate* state)
     return true;
 }
 
+size_t MelonInstance::serializeState(u8* buffer, size_t size)
+{
+    // The same bytes as a growing buffer gives, as long as the state fits
+    Savestate state(buffer, (u32) std::min<size_t>(size, UINT32_MAX), true);
+    if (state.Error || !saveState(&state) || state.Error)
+        return 0;
+
+    return state.Length();
+}
+
+bool MelonInstance::deserializeState(const u8* data, size_t size)
+{
+    if (size > UINT32_MAX)
+        return false;
+
+    // Reading never writes, so the const_cast is safe
+    Savestate state(const_cast<u8*>(data), (u32) size, false);
+    return loadState(&state);
+}
+
 bool MelonInstance::restoreState(Savestate* state)
 {
     if (!retroAchievementsManager->DoSavestate(state))
@@ -1270,6 +1292,8 @@ RewindWindow MelonInstance::getRewindWindow()
     return RewindWindow {
         .currentFrame = frame,
         .rewindStates = rewindManager.GetRewindWindow(),
+        .screenshotWidth = REWIND_SCREENSHOT_WIDTH,
+        .screenshotHeight = REWIND_SCREENSHOT_HEIGHT,
     };
 }
 

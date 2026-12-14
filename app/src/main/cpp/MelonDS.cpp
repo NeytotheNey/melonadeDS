@@ -31,6 +31,7 @@
 #include "net/Net.h"
 #include "net/Net_Slirp.h"
 #include <fstream>
+#include <new>
 
 namespace MelonDSAndroid
 {
@@ -106,7 +107,7 @@ namespace MelonDSAndroid
     static_assert(GbaCore::AUDIO_RING_FRAMES == AudioDiagnostics::SPU_OUTPUT_BUFFER_FRAMES, "The output callback's fill targets assume the DS ring size");
     static_assert(GbaCore::OUTPUT_SAMPLE_RATE == AudioDiagnostics::SPU_OUTPUT_SAMPLE_RATE, "The output stream runs at the DS output rate");
 
-    bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath)
+    bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer)
     {
         std::lock_guard lock(presentationMutex);
         if (core)
@@ -117,7 +118,8 @@ namespace MelonDSAndroid
 
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
         frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
-        auto gbaCore = std::make_shared<GbaCore>();
+        auto gbaCore = std::make_shared<GbaCore>(screenshotBufferPointer, currentConfiguration->rewindEnabled != 0, currentConfiguration->rewindLengthSeconds,
+            currentConfiguration->rewindCaptureSpacingSeconds);
         if (!gbaCore->loadRom(romPath, savePath))
             return false;
 
@@ -191,7 +193,15 @@ namespace MelonDSAndroid
 
         std::shared_ptr<EmulatorConfiguration> sharedConfig = std::move(emulatorConfiguration);
         if (instance)
+        {
             instance->updateConfiguration(sharedConfig);
+        }
+        else
+        {
+            // Without the DS instance the core is the GBA one (setupGba())
+            static_cast<GbaCore*>(core.get())->setRewindSettings(sharedConfig->rewindEnabled != 0, sharedConfig->rewindLengthSeconds,
+                sharedConfig->rewindCaptureSpacingSeconds);
+        }
         updateAudioSettings(sharedConfig->audioSettings);
 
         currentConfiguration = sharedConfig;
@@ -305,8 +315,8 @@ namespace MelonDSAndroid
 
     void finishRewindScreenshot()
     {
-        if (instance)
-            instance->finishRewindScreenshot(true);
+        if (core)
+            core->finishRewindScreenshot(true);
     }
 
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY)
@@ -438,17 +448,19 @@ namespace MelonDSAndroid
 
     bool saveState(const char* path)
     {
-        Savestate state;
-        if (state.Error)
-            return false;
-
+        std::unique_ptr<u8[]> buffer;
+        size_t length;
         {
             // Runs on an IO thread, so the emulator can be stopped and the instance destroyed meanwhile
             std::lock_guard lock(presentationMutex);
-            if (!instance)
+            if (!core)
                 return false;
 
-            if (!instance->saveState(&state) || state.Error)
+            // Not zeroed, so only the pages the state writes are touched, as with the DS's own savestate buffer
+            size_t maxSize = core->getMaxStateSize();
+            buffer.reset(new (std::nothrow) u8[maxSize]);
+            length = buffer ? core->serializeState(buffer.get(), maxSize) : 0;
+            if (length == 0)
             {
                 Platform::Log(Platform::LogLevel::Error, "Failed to create savestate for \"%s\"\n", path);
                 return false;
@@ -460,9 +472,9 @@ namespace MelonDSAndroid
         if (!saveStateFile)
             return false;
 
-        if (Platform::FileWrite(state.Buffer(), state.Length(), 1, saveStateFile) == 0)
+        if (Platform::FileWrite(buffer.get(), length, 1, saveStateFile) == 0)
         {
-            Platform::Log(Platform::Error, "Failed to write %d-byte savestate to %s\n", state.Length(), path);
+            Platform::Log(Platform::Error, "Failed to write %zu-byte savestate to %s\n", length, path);
             Platform::CloseFile(saveStateFile);
             return false;
         }
@@ -481,25 +493,36 @@ namespace MelonDSAndroid
         }
 
         size_t size = Platform::FileLength(saveStateFile);
+        size_t maxSize;
+        {
+            std::lock_guard lock(presentationMutex);
+            maxSize = core ? core->getMaxStateSize() : 0;
+        }
+        // Bigger than any state the running core writes, so not one of its states
+        if (size == 0 || size > maxSize)
+        {
+            Platform::Log(Platform::LogLevel::Error, "State file \"%s\" has %zu bytes, outside 1 to %zu\n", path, size, maxSize);
+            Platform::CloseFile(saveStateFile);
+            return false;
+        }
 
         // Allocate exactly as much memory as we need for the savestate
         std::vector<u8> buffer(size);
         if (Platform::FileRead(buffer.data(), size, 1, saveStateFile) == 0)
         {
-            Platform::Log(Platform::LogLevel::Error, "Failed to read %u-byte state file \"%s\"\n", size, path);
+            Platform::Log(Platform::LogLevel::Error, "Failed to read %zu-byte state file \"%s\"\n", size, path);
             Platform::CloseFile(saveStateFile);
             return false;
         }
         Platform::CloseFile(saveStateFile);
 
-        // Runs on an IO thread, so keep the lock until the load (and the backup restore if it fails) is done, all on the same instance
+        // Runs on an IO thread, so keep the lock until the load (and the backup restore if it fails) is done, all on the same core
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return false;
 
-        Savestate state(buffer.data(), size, false);
-        // The instance backs up the current state and restores it if the load fails; scripts only hear about a load that worked.
-        if (!instance->loadState(&state))
+        // Either core leaves the game as it was when the load fails; scripts only hear about a load that worked
+        if (!core->deserializeState(buffer.data(), size))
         {
             Platform::Log(Platform::LogLevel::Error, "Failed to load state file \"%s\" into emulator\n", path);
             return false;
@@ -509,11 +532,11 @@ namespace MelonDSAndroid
 
     bool loadRewindState(melonDS::RewindSaveState rewindSaveState)
     {
-        if (!instance)
+        if (!core)
             return false;
 
-        // Backed up and restored on failure by the instance, like any load
-        bool result = instance->loadRewindState(rewindSaveState);
+        // Left as it was on failure by the core, like any load
+        bool result = core->loadRewindState(rewindSaveState);
         if (!result)
             Platform::Log(Platform::LogLevel::Error, "Failed to load rewind state");
 
@@ -524,16 +547,16 @@ namespace MelonDSAndroid
     {
         // Called from a coroutine that can outlive the emulator
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return { };
 
-        return instance->getRewindWindow();
+        return core->getRewindWindow();
     }
 
     bool takeScreenshot(int& width, int& height)
     {
-        if (instance)
-            return instance->takeScreenshot(width, height);
+        if (core)
+            return core->takeScreenshot(width, height);
 
         return false;
     }

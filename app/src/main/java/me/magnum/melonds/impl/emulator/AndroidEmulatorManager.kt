@@ -343,7 +343,7 @@ class AndroidEmulatorManager(
         currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
         backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
 
-        val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri)
+        val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri, screenshotFrameBufferProvider.frameBuffer())
         DebugLog.event { "GBA ROM load result: $isLoaded" }
         if (!isLoaded || !isActive) {
             MelonEmulator.stopEmulation()

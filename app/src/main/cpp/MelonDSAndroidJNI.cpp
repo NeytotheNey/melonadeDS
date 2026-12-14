@@ -154,7 +154,7 @@ Java_me_magnum_melonds_MelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jo
 }
 
 JNIEXPORT jboolean JNICALL
-Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobject thiz, jobject emulatorConfiguration, jstring romPath, jstring savePath)
+Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobject thiz, jobject emulatorConfiguration, jstring romPath, jstring savePath, jobject screenshotBuffer)
 {
     DebugLog::startLogQueue();
 
@@ -165,7 +165,8 @@ Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobje
 
     const char* rom = env->GetStringUTFChars(romPath, nullptr);
     const char* save = env->GetStringUTFChars(savePath, nullptr);
-    bool isLoaded = MelonDSAndroid::setupGba(std::move(finalEmulatorConfiguration), rom, save);
+    u32* screenshotBufferPointer = (u32*) env->GetDirectBufferAddress(screenshotBuffer);
+    bool isLoaded = MelonDSAndroid::setupGba(std::move(finalEmulatorConfiguration), rom, save, screenshotBufferPointer);
     env->ReleaseStringUTFChars(romPath, rom);
     env->ReleaseStringUTFChars(savePath, save);
 
@@ -756,7 +757,7 @@ Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) 
     auto currentRewindWindow = MelonDSAndroid::getRewindWindow();
 
     jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/ui/emulator/rewind/model/RewindSaveState");
-    jmethodID rewindSaveStateConstructor = env->GetMethodID(rewindSaveStateClass, "<init>", "(Ljava/nio/ByteBuffer;JLjava/nio/ByteBuffer;I)V");
+    jmethodID rewindSaveStateConstructor = env->GetMethodID(rewindSaveStateClass, "<init>", "(Ljava/nio/ByteBuffer;JLjava/nio/ByteBuffer;III)V");
 
     jclass listClass = env->FindClass("java/util/ArrayList");
     jmethodID listConstructor = env->GetMethodID(listClass, "<init>", "()V");
@@ -767,7 +768,8 @@ Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) 
     for (auto state : currentRewindWindow.rewindStates) {
         jobject stateBuffer = env->NewDirectByteBuffer(state.buffer, state.bufferSize);
         jobject stateScreenshot = env->NewDirectByteBuffer(state.screenshot, state.screenshotSize);
-        jobject rewindSaveState = env->NewObject(rewindSaveStateClass, rewindSaveStateConstructor, stateBuffer, (jlong) state.bufferContentSize, stateScreenshot, state.frame);
+        jobject rewindSaveState = env->NewObject(rewindSaveStateClass, rewindSaveStateConstructor, stateBuffer, (jlong) state.bufferContentSize, stateScreenshot, state.frame,
+            currentRewindWindow.screenshotWidth, currentRewindWindow.screenshotHeight);
         env->CallVoidMethod(rewindStateList, listAddMethod, index++, rewindSaveState);
     }
 

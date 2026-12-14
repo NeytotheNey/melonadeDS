@@ -107,11 +107,11 @@ object MelonEmulator {
     )
 
     /** Sets up a GBA run with the game at [romUri] and its save at [sramUri] loaded; false if either fails to load. Instead of [setupEmulator] and [loadRom]. */
-    fun setupGbaEmulator(emulatorConfiguration: EmulatorConfiguration, romUri: Uri, sramUri: Uri): Boolean {
-        return setupGbaEmulatorInternal(emulatorConfiguration, romUri.toString(), sramUri.toString())
+    fun setupGbaEmulator(emulatorConfiguration: EmulatorConfiguration, romUri: Uri, sramUri: Uri, screenshotBuffer: ByteBuffer): Boolean {
+        return setupGbaEmulatorInternal(emulatorConfiguration, romUri.toString(), sramUri.toString(), screenshotBuffer)
     }
 
-    private external fun setupGbaEmulatorInternal(emulatorConfiguration: EmulatorConfiguration, romPath: String, savePath: String): Boolean
+    private external fun setupGbaEmulatorInternal(emulatorConfiguration: EmulatorConfiguration, romPath: String, savePath: String, screenshotBuffer: ByteBuffer): Boolean
 
     external fun setupCheats(cheats: Array<Cheat>)
 

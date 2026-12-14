@@ -15,6 +15,7 @@
 #include <mgba-util/audio-resampler.h>
 #include <mgba-util/vfs.h>
 
+#include "GbaStateFile.h"
 #include "MelonLog.h"
 #include "Platform.h"
 #include "debug/DebugLog.h"
@@ -95,7 +96,9 @@ static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& da
     return isRead;
 }
 
-GbaCore::GbaCore()
+GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds) :
+    pendingRewindSettings(RewindSettings { rewindEnabled, rewindLengthSeconds, rewindCaptureSpacingSeconds }),
+    screenshotBuffer(screenshotBuffer)
 {
     mLogSetDefaultLogger(&gbaLogger);
     videoBuffer.resize(SCREEN_WIDTH * SCREEN_HEIGHT);
@@ -195,6 +198,14 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     lastSave = std::move(saveData);
     saveWriter = std::make_unique<SaveManager>(savePath);
 
+    maxStateSize = GbaStateFile::fileSize(core->stateSize(core), MAX_SAVE_BYTES);
+    {
+        std::lock_guard lock(rewindSettingsLock);
+        RewindSettings settings = *pendingRewindSettings;
+        pendingRewindSettings.reset();
+        rewindManager = std::make_unique<RewindManager>(settings.enabled, settings.lengthSeconds, settings.captureSpacingSeconds, maxStateSize, SCREENSHOT_BYTES);
+    }
+
     struct mGameInfo info = {};
     core->getGameInfo(core, &info);
     LOG_INFO(LOG_TAG_CORE, "GBA: loaded '%.12s' (%.4s), save %zu bytes", info.title, info.code, lastSave.size());
@@ -207,6 +218,9 @@ void GbaCore::start()
 
 u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 {
+    if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
+        applyRewindSettings();
+
     core->setKeys(core, pressedKeys.load(std::memory_order_relaxed));
     core->runFrame(core);
     resampleAudio();
@@ -217,16 +231,28 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
         isSaveUpdated = false;
         flushSaveIfChanged();
     }
+
+    if (isScreenshotRequested.load(std::memory_order_acquire)) [[unlikely]]
+        writeScreenshot();
+
+    frame++;
+    rewindManager->PrepareNextRewindSaveState();
+    if (rewindManager->ShouldCaptureState(frame)) [[unlikely]]
+        captureRewindState();
     return LINES_PER_FRAME;
 }
 
 void GbaCore::stop()
 {
+    std::lock_guard lock(screenshotLock);
+    isStopped = true;
+    screenshotDone.notify_all();
 }
 
 void GbaCore::reset()
 {
     core->reset(core);
+    rewindManager->Reset();
 }
 
 void GbaCore::pressKey(u32 key)
@@ -379,6 +405,130 @@ void GbaCore::flushSaveIfChanged()
         saveWriter->CheckFlush();
     }
     saveFile->unmap(saveFile, const_cast<u8*>(data), (size_t) size);
+}
+
+size_t GbaCore::serializeState(u8* buffer, size_t size)
+{
+    size_t coreLength = core->stateSize(core);
+    // mGBA's own state leaves out the save memory, so a copy goes after it; mGBA mallocs the copy
+    void* save = nullptr;
+    size_t saveLength = core->savedataClone(core, &save);
+
+    size_t length = 0;
+    if (saveLength <= MAX_SAVE_BYTES && GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength)
+        && core->saveState(core, buffer + GbaStateFile::HEADER_SIZE))
+    {
+        if (saveLength > 0)
+            memcpy(buffer + GbaStateFile::HEADER_SIZE + coreLength, save, saveLength);
+        length = GbaStateFile::fileSize(coreLength, saveLength);
+    }
+    else
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: cannot save a state of %zu + %zu bytes into %zu", coreLength, saveLength, size);
+    }
+    free(save);
+    return length;
+}
+
+bool GbaCore::deserializeState(const u8* data, size_t size)
+{
+    GbaStateFile::Sections sections;
+    if (!GbaStateFile::read(data, size, sections))
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: not a GBA state of this version (%zu bytes)", size);
+        return false;
+    }
+    // mGBA reads the state with word loads, which an odd address can fault on 32-bit ARM; the files written here are aligned
+    if (sections.coreLength != core->stateSize(core) || sections.saveLength > MAX_SAVE_BYTES || (uintptr_t) sections.core % 8 != 0)
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's parts do not fit this core (%zu, %zu bytes)", sections.coreLength, sections.saveLength);
+        return false;
+    }
+
+    // A game save still pending goes to the .sav first, as a DS state load does
+    flushSaveIfChanged();
+    // mGBA checks the state (version, game, BIOS) before it changes anything
+    if (!core->loadState(core, sections.core))
+    {
+        LOG_ERROR(LOG_TAG_CORE, "GBA: mGBA refused the state");
+        return false;
+    }
+
+    // Masked as on the DS: the game sees the state's save, the .sav changes only at the game's next save; saveFile keeps the old image
+    if (sections.save && !core->savedataRestore(core, sections.save, sections.saveLength, false))
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken, the game keeps its current one");
+    return true;
+}
+
+RewindWindow GbaCore::getRewindWindow()
+{
+    return RewindWindow {
+        .currentFrame = frame,
+        .rewindStates = rewindManager->GetRewindWindow(),
+        .screenshotWidth = SCREEN_WIDTH,
+        .screenshotHeight = SCREEN_HEIGHT,
+    };
+}
+
+bool GbaCore::loadRewindState(RewindSaveState rewindSaveState)
+{
+    if (!deserializeState(rewindSaveState.buffer, rewindSaveState.bufferContentSize))
+        return false;
+
+    frame = rewindSaveState.frame;
+    rewindManager->OnRewindFromState(rewindSaveState);
+    return true;
+}
+
+void GbaCore::captureRewindState()
+{
+    RewindSaveState* state = rewindManager->GetNextRewindSaveState(frame);
+    // 0 on failure, so the state cannot be loaded
+    state->bufferContentSize = (u32) serializeState(state->buffer, state->bufferSize);
+    // The frame just presented, as a slot screenshot has it
+    memcpy(state->screenshot, uploadBuffer.data(), std::min<size_t>(state->screenshotSize, SCREENSHOT_BYTES));
+}
+
+void GbaCore::setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds)
+{
+    std::lock_guard lock(rewindSettingsLock);
+    pendingRewindSettings = RewindSettings { enabled, lengthSeconds, captureSpacingSeconds };
+    hasPendingRewindSettings.store(true, std::memory_order_release);
+}
+
+void GbaCore::applyRewindSettings()
+{
+    std::optional<RewindSettings> settings;
+    {
+        std::lock_guard lock(rewindSettingsLock);
+        settings = pendingRewindSettings;
+        pendingRewindSettings.reset();
+        hasPendingRewindSettings.store(false, std::memory_order_relaxed);
+    }
+    if (settings)
+        rewindManager->UpdateRewindSettings(settings->enabled, settings->lengthSeconds, settings->captureSpacingSeconds);
+}
+
+bool GbaCore::takeScreenshot(int& width, int& height)
+{
+    std::unique_lock lock(screenshotLock);
+    isScreenshotRequested.store(true, std::memory_order_release);
+    screenshotDone.wait(lock, [this] { return !isScreenshotRequested.load(std::memory_order_relaxed) || isStopped; });
+
+    width = SCREEN_WIDTH;
+    height = SCREEN_HEIGHT;
+    return !isStopped;
+}
+
+void GbaCore::writeScreenshot()
+{
+    // uploadBuffer holds the frame just presented, top row first, in the BGRA order the app's screenshot reader expects
+    if (screenshotBuffer)
+        memcpy(screenshotBuffer, uploadBuffer.data(), SCREENSHOT_BYTES);
+
+    std::lock_guard lock(screenshotLock);
+    isScreenshotRequested.store(false, std::memory_order_relaxed);
+    screenshotDone.notify_all();
 }
 
 }

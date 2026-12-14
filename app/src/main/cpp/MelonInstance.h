@@ -95,8 +95,7 @@ public:
     int getTargetFps() const override { return EMULATOR_TARGET_FPS; }
     int getLinesPerFrame() const override { return LINES_PER_FRAME; }
     double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
-    // Waits for the next frame's screenshot and gives its size in pixels
-    bool takeScreenshot(int& width, int& height);
+    bool takeScreenshot(int& width, int& height) override;
     void loadCheats(std::list<Cheat> cheats);
     int sendNetPacket(u8* data, int length);
     int receiveNetPacket(u8* data);
@@ -128,8 +127,12 @@ public:
     void requestFirmwareSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength);
     bool saveState(Savestate* state);
     bool loadState(Savestate* state);
-    RewindWindow getRewindWindow();
-    bool loadRewindState(RewindSaveState rewindSaveState);
+    // A player's slot file, as large as melonDS's default savestate buffer
+    size_t getMaxStateSize() const override { return Savestate::DEFAULT_SIZE; }
+    size_t serializeState(u8* buffer, size_t size) override;
+    bool deserializeState(const u8* data, size_t size) override;
+    RewindWindow getRewindWindow() override;
+    bool loadRewindState(RewindSaveState rewindSaveState) override;
     void setupAchievements(
         std::list<RetroAchievements::RAAchievement> achievements,
         std::list<RetroAchievements::RALeaderboard> leaderboards,
@@ -147,8 +150,7 @@ public:
     void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options) { luaEngine.restartScript(scriptId, std::move(options)); }
     // Emulator thread, between frames
     void flushLuaStorage() { luaEngine.flushStorage(); }
-    /** Emulator thread, between frames: copies the last rewind screenshot into its state, waiting for the GPU if [wait]. */
-    void finishRewindScreenshot(bool wait);
+    void finishRewindScreenshot(bool wait) override;
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }
     void updateWideCamera(float x, float zoom, float y) { luaEngine.updateWideCamera(x, zoom, y); }
     // The known Pokemon game's scene for the WideMelon camera (GameState::pollScene), GameState::Unknown for other games; any thread
