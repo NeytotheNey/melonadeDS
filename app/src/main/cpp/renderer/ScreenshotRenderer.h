@@ -45,6 +45,9 @@ private:
     // Where startScreenshotReadback() reads the image to, and the fence that signals once it's there (null while none is pending)
     GLuint pixelPackBuffer = 0;
     GLsync readbackFence = nullptr;
+    // The pending readback's size in pixels, which a one-screen frame makes its own
+    int readbackWidth = SCREENSHOT_WIDTH;
+    int readbackHeight = SCREENSHOT_HEIGHT;
     bool screenshotRequested;
     bool stopped;
 
@@ -77,7 +80,7 @@ public:
     void renderScreenshot(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay);
     /** Like renderScreenshot() without waiting for the GPU; the GL image is collected later by finishScreenshotReadback(). */
     void startScreenshotReadback(GPU* gpu, Renderer renderer, Frame* renderFrame, const LuaOverlay* overlay);
-    /** Copies the pending readback into [destination] (null drops it); false only if, without [wait], the GPU is not done. */
+    /** Copies the pending readback into [destination] of 256x384 pixels (null drops it); false only if, without [wait], the GPU is not done. */
     bool finishScreenshotReadback(u8* destination, bool wait);
     bool isScreenshotReadbackPending() { return readbackFence != nullptr; }
     u32* getScreenshot();

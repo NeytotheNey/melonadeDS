@@ -61,11 +61,14 @@ bool ScreenshotRenderer::finishScreenshotReadback(u8* destination, bool wait)
         return true;
 
     // Once the fence has signaled the map doesn't wait, otherwise it waits for the copy
+    size_t readSize = (size_t) readbackWidth * readbackHeight * 4;
     glBindBuffer(GL_PIXEL_PACK_BUFFER, pixelPackBuffer);
-    const void* pixels = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, SCREENSHOT_WIDTH * SCREENSHOT_HEIGHT * 4, GL_MAP_READ_BIT);
+    const void* pixels = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr) readSize, GL_MAP_READ_BIT);
     if (pixels)
     {
-        memcpy(destination, pixels, SCREENSHOT_WIDTH * SCREENSHOT_HEIGHT * 4);
+        // A one-screen image fills the start; the rest is cleared, since the buffer holds an older, larger image there
+        memcpy(destination, pixels, readSize);
+        memset(destination + readSize, 0, SCREENSHOT_WIDTH * SCREENSHOT_HEIGHT * 4 - readSize);
         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     }
     else
@@ -140,6 +143,8 @@ void ScreenshotRenderer::drawScreenshot(GPU* gpu, Renderer renderer, Frame* rend
 
             glBindBuffer(GL_PIXEL_PACK_BUFFER, pixelPackBuffer);
             glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            readbackWidth = width;
+            readbackHeight = height;
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             readbackFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             glFlush();
