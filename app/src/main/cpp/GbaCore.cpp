@@ -11,6 +11,8 @@
 #include <mgba/core/core.h>
 #include <mgba/core/interface.h>
 #include <mgba/core/log.h>
+#include <mgba/internal/defines.h>
+#include <mgba/internal/gba/gba.h>
 #include <mgba-util/audio-buffer.h>
 #include <mgba-util/audio-resampler.h>
 #include <mgba-util/vfs.h>
@@ -430,6 +432,20 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
     return length;
 }
 
+void GbaCore::takeSaveAsWritten()
+{
+    lastSave.clear();
+    ssize_t size = saveFile->size(saveFile);
+    if (size <= 0 || size > MAX_SAVE_BYTES)
+        return;
+
+    const u8* data = static_cast<const u8*>(saveFile->map(saveFile, (size_t) size, MAP_READ));
+    if (!data)
+        return;
+    lastSave.assign(data, data + size);
+    saveFile->unmap(saveFile, const_cast<u8*>(data), (size_t) size);
+}
+
 bool GbaCore::deserializeState(const u8* data, size_t size)
 {
     GbaStateFile::Sections sections;
@@ -445,8 +461,11 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
         return false;
     }
 
-    // A game save still pending goes to the .sav first, as a DS state load does
+    // A pending game save reaches the .sav before the call returns, as a DS state load does, so the caller can back it up
     flushSaveIfChanged();
+    if (!saveWriter->FlushSecondaryBuffer())
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the pending save was not written before the state load, the save writer retries it");
+
     // mGBA checks the state (version, game, BIOS) before it changes anything
     if (!core->loadState(core, sections.core))
     {
@@ -454,9 +473,13 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
         return false;
     }
 
-    // Masked as on the DS: the game sees the state's save, the .sav changes only at the game's next save; saveFile keeps the old image
-    if (sections.save && !core->savedataRestore(core, sections.save, sections.saveLength, false))
-        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken, the game keeps its current one");
+    // Never mGBA's mask, which frees saveFile or writes the .sav by itself (code-notes.md, "GBA core"); an empty section keeps the current save
+    if (sections.saveLength > 0 && !core->savedataRestore(core, sections.save, sections.saveLength, true))
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
+    // A game write from before the load is already handed over; left set, its dirty wait would write the state's save by itself
+    static_cast<struct GBA*>(core->board)->memory.savedata.dirty = mSAVEDATA_DIRT_NONE;
+    // The .sav keeps its contents until the game itself changes the save memory
+    takeSaveAsWritten();
     return true;
 }
 
