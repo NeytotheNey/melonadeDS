@@ -25,7 +25,7 @@ class EmulatorLaunchPreconditionChecker(
 ) {
 
     suspend fun checkRomLaunchPreconditions(rom: Rom): RomLaunchPreconditionCheckResult {
-        findSaveFileOwner(rom)?.let {
+        findSaveFileClash(rom)?.let {
             return RomLaunchPreconditionCheckResult.SaveFileShared(it.fileName)
         }
 
@@ -83,8 +83,8 @@ class EmulatorLaunchPreconditionChecker(
         return RomLaunchPreconditionCheckResult.Success(rom)
     }
 
-    /** The library ROM of the other system that keeps the .sav [rom] would use (SaveFileClash), if any. */
-    private suspend fun findSaveFileOwner(rom: Rom): Rom? {
+    /** The library ROM of the other system that would use the same .sav as [rom] (SaveFileClash), if any. */
+    private suspend fun findSaveFileClash(rom: Rom): Rom? {
         val candidates = romsRepository.getRoms().first().filter {
             it.system != rom.system && !it.hasSameFileAsRom(rom) && SaveFileClash.hasSameSaveName(it.fileName, rom.fileName)
         }
@@ -93,8 +93,8 @@ class EmulatorLaunchPreconditionChecker(
         }
 
         val game = toSaveFileUser(rom)
-        val owner = SaveFileClash.findOwner(game, candidates.map { toSaveFileUser(it) }) ?: return null
-        return candidates.firstOrNull { it.fileName == owner.fileName && it.system == owner.system }
+        val clash = SaveFileClash.findClash(game, candidates.map { toSaveFileUser(it) }) ?: return null
+        return candidates.firstOrNull { it.fileName == clash.fileName && it.system == clash.system }
     }
 
     private fun toSaveFileUser(rom: Rom): SaveFileClash.SaveFileUser {
@@ -105,7 +105,7 @@ class EmulatorLaunchPreconditionChecker(
             DebugLog.warn(DebugLog.TAG, "No save folder for ${rom.fileName}", e)
             null
         }
-        return SaveFileClash.SaveFileUser(rom.fileName, rom.system, rom.lastPlayed, saveDirectory)
+        return SaveFileClash.SaveFileUser(rom.fileName, rom.system, saveDirectory)
     }
 
     private fun getRomConfigurationDirectoryResult(rom: Rom): ConfigurationDirResult {
