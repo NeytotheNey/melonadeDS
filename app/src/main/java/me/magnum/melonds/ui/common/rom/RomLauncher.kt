@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.common.rom
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Context
+import android.os.Bundle
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -41,20 +42,25 @@ class RomLauncher @Inject constructor(
         if (rom.system == RomSystem.GBA) {
             intent.putExtra(EmulatorActivity.KEY_FROM_LIBRARY, true)
         }
-        // A running game keeps its display while it asks to stop; once the GBA game runs, it moves itself to the chosen screen
-        val gbaDisplayId = GbaScreenPlacement.launchDisplayId(getGbaGameDisplayId(activity, rom), dualScreenLayoutController.isEmulatorAlive())
-        if (gbaDisplayId == null) {
-            activity.startActivity(intent, defaultDisplayLaunchOptions(activity, deviceLayoutDisplayMapper))
-            return
-        }
-
-        DebugLog.event { "GBA game starts on display $gbaDisplayId" }
         try {
-            activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(gbaDisplayId).toBundle())
+            activity.startActivity(intent, getLaunchOptions(activity, getGbaGameDisplayId(activity, rom)))
         } catch (e: SecurityException) {
-            // Android can refuse an app's activity on some displays; the game then starts where a DS game would
-            DebugLog.warn(TAG, "Could not start the GBA game on display $gbaDisplayId", e)
+            // Android can refuse an app's activity on some displays; the game then starts as before step 5
+            DebugLog.warn(TAG, "Could not start the game on its display", e)
+            activity.startActivity(intent, defaultDisplayLaunchOptions(activity, deviceLayoutDisplayMapper))
+        } catch (e: IllegalArgumentException) {
+            // The display went away in the meantime
+            DebugLog.warn(TAG, "Could not start the game on its display", e)
             activity.startActivity(intent, defaultDisplayLaunchOptions(activity, deviceLayoutDisplayMapper))
         }
+    }
+
+    /** Launch options for a game or firmware started from our UI; [gbaDisplayId] is a GBA game's chosen display, else null. */
+    fun getLaunchOptions(activity: Activity, gbaDisplayId: Int?): Bundle? {
+        // A live emulator gets the start through onNewIntent() and must stay where it is while it asks to stop
+        val displayId = GbaScreenPlacement.launchDisplayId(gbaDisplayId, dualScreenLayoutController.getLiveEmulatorDisplayId())
+            ?: return defaultDisplayLaunchOptions(activity, deviceLayoutDisplayMapper)
+        DebugLog.event { "Game starts on display $displayId" }
+        return ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
     }
 }

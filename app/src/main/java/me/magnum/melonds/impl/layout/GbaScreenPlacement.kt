@@ -31,9 +31,9 @@ object GbaScreenPlacement {
         return if (isSessionKnown) !showsPresentation(system) else current
     }
 
-    /** The display a GBA game from the library starts on, or null to start as a DS game does: a live emulator keeps its display while it asks to stop. */
-    fun launchDisplayId(gbaChosenDisplayId: Int?, isEmulatorAlive: Boolean): Int? {
-        return gbaChosenDisplayId?.takeIf { !isEmulatorAlive }
+    /** The launch display for a start from our UI, or null to start as before step 5: a live emulator's own, so it is not moved while it asks to stop, else a GBA game's chosen one. */
+    fun launchDisplayId(gbaChosenDisplayId: Int?, liveEmulatorDisplayId: Int?): Int? {
+        return liveEmulatorDisplayId ?: gbaChosenDisplayId
     }
 
     /** The display the running session belongs on: the chosen one for a GBA game, display 0 for DS or firmware when [dsMovesToDefault], else null (stay). */
@@ -45,12 +45,17 @@ object GbaScreenPlacement {
         }
     }
 
-    /** The display to move the session to now, or null: only while resumed and running, to a target other than the current display, asked once. */
-    fun moveDisplayId(isResumed: Boolean, isRunning: Boolean, targetDisplayId: Int?, currentDisplayId: Int, isAlreadyAsked: Boolean): Int? {
-        if (!isResumed || !isRunning || isAlreadyAsked) {
+    /** The display to move the session to now, or null: only while resumed, running and not asking to stop, to another display, asked once. */
+    fun moveDisplayId(isResumed: Boolean, isRunning: Boolean, isStopQuestionPending: Boolean, targetDisplayId: Int?, currentDisplayId: Int, isAlreadyAsked: Boolean): Int? {
+        if (!isResumed || !isRunning || isStopQuestionPending || isAlreadyAsked) {
             return null
         }
         return targetDisplayId?.takeIf { it != currentDisplayId }
+    }
+
+    /** Whether to report a free-screen state to DualScreenLayoutController now: a change, while started and not asking to stop (the answer may end the GBA game). */
+    fun reportsFreeScreen(isChanged: Boolean, isStarted: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return isChanged && isStarted && !isStopQuestionPending
     }
 
     /** Our menu tasks to close while a GBA game keeps the other screen free: those visible on a display other than the game's. */

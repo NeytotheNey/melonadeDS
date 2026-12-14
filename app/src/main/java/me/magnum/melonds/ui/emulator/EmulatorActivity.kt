@@ -210,6 +210,23 @@ class EmulatorActivity : AppCompatActivity() {
         private set
     // The state last reported to DualScreenLayoutController, so it acts on a change only, not on every display event
     private var reportedFreeScreen: Pair<Boolean, Int>? = null
+    // True while "Stop emulation?" waits for an answer: the answer may end the session, so nothing is moved or closed until then
+    private var isStopQuestionPending = false
+    // One frame later, after a display move the activity reports the new display, and a start's onNewIntent() has shown its stop question
+    private val reportFreeScreen = Runnable {
+        val freeScreen = keepsOtherScreenFree to ContextCompat.getDisplayOrDefault(this).displayId
+        if (GbaScreenPlacement.reportsFreeScreen(freeScreen != reportedFreeScreen, isActivityStarted, isStopQuestionPending)) {
+            reportedFreeScreen = freeScreen
+            dualScreenLayoutController.onFreeScreenChanged(this)
+        }
+    }
+    // After a display move with no configuration change, a pause and a resume are all the activity gets
+    private val refreshAfterResume = Runnable {
+        if (isActivityStarted) {
+            updateDisplays()
+        }
+        moveSessionToItsDisplay()
+    }
     // The session and display of the last move asked for, so a move Android refused is not asked again; kept over a recreation
     private var askedMove: String? = null
     // Whether a GBA game ran in this activity, after which a DS game or firmware goes back to display 0; a DS-only activity stays as before
@@ -894,6 +911,8 @@ class EmulatorActivity : AppCompatActivity() {
                             if (it is EmulatorState.RunningRom) {
                                 startMotionManagerIfNeeded(it.rom)
                             }
+                            // Also the answer "OK" to a stop question: the new session is the one that moves and frees the screen
+                            scheduleFreeScreenReport()
                             moveSessionToItsDisplay()
                             // Focus losses while loading are ignored, so start paused if focus is already gone
                             if (audioFocusManager.isFocusLost && !activeOverlays.hasActiveOverlays()) {
@@ -987,12 +1006,12 @@ class EmulatorActivity : AppCompatActivity() {
 
         showExternalDisplay(secondaryDisplay)
 
-        val freeScreen = keepsOtherScreenFree to currentDisplay.displayId
-        // Task changes from the background would pull the app over another one; onStart() reports it
-        if (freeScreen != reportedFreeScreen && isActivityStarted) {
-            reportedFreeScreen = freeScreen
-            dualScreenLayoutController.onFreeScreenChanged(this)
-        }
+        scheduleFreeScreenReport()
+    }
+
+    private fun scheduleFreeScreenReport() {
+        handler.removeCallbacks(reportFreeScreen)
+        handler.post(reportFreeScreen)
     }
 
     /** Updates the displays when the session's system changes whether the other screen stays free. */
@@ -1044,6 +1063,7 @@ class EmulatorActivity : AppCompatActivity() {
             isRunning = sessionKey != null,
             targetDisplayId = targetDisplayId,
             currentDisplayId = ContextCompat.getDisplayOrDefault(this).displayId,
+            isStopQuestionPending = isStopQuestionPending,
             isAlreadyAsked = askedMove == move,
         ) ?: return
         askedMove = move
@@ -1144,10 +1164,13 @@ class EmulatorActivity : AppCompatActivity() {
             viewModel.pauseEmulator(false)
 
             activeOverlays.addActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
+            isStopQuestionPending = true
+            var isConfirmed = false
             MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.title_emulator_running))
                     .setMessage(getString(R.string.message_stop_emulation))
                     .setPositiveButton(R.string.ok) { _, _ ->
+                        isConfirmed = true
                         setIntent(intent)
                         viewModel.relaunchWithNewArgs(launchArgs)
                     }
@@ -1156,6 +1179,13 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     .setOnDismissListener {
                         activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
+                        isStopQuestionPending = false
+                        // The old session goes on: it frees its screen and takes its display again, as at any return to it
+                        if (!isConfirmed) {
+                            reportedFreeScreen = null
+                            scheduleFreeScreenReport()
+                            moveSessionToItsDisplay()
+                        }
                     }
                     .setOnCancelListener {
                         viewModel.resumeEmulator()
@@ -1184,9 +1214,8 @@ class EmulatorActivity : AppCompatActivity() {
             audioFocusManager.requestFocus()
             viewModel.resumeEmulator()
         }
-        // A move between displays with the same configuration brings no onConfigurationChanged(), only a pause and a resume
-        updateDisplays()
-        moveSessionToItsDisplay()
+        handler.removeCallbacks(refreshAfterResume)
+        handler.post(refreshAfterResume)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1562,6 +1591,8 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(cancelTouchesUnderPauseMenu)
+        handler.removeCallbacks(reportFreeScreen)
+        handler.removeCallbacks(refreshAfterResume)
         audioFocusManager.abandonFocus()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()

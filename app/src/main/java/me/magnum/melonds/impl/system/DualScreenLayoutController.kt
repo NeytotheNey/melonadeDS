@@ -352,8 +352,8 @@ class DualScreenLayoutController @Inject constructor(
         }
     }
 
-    /** Whether an emulator is created and not finishing, so a new game start goes to it through onNewIntent(). */
-    fun isEmulatorAlive() = createdActivities.any { it is EmulatorActivity && !it.isFinishing }
+    /** The display of the emulator that is created and not finishing, which a new start reaches through onNewIntent(), or null when there is none. */
+    fun getLiveEmulatorDisplayId() = createdActivities.lastOrNull { it is EmulatorActivity && !it.isFinishing }?.currentDisplayId
 
     /** Opens the library again, as the app icon does, when a GBA game started from it exits with nothing of ours under it. */
     private fun startLibraryAfterGbaGame(emulator: EmulatorActivity) {

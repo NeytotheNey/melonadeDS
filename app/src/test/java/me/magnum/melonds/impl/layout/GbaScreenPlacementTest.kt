@@ -115,20 +115,42 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theSessionMovesOnlyWhileResumedAndRunningToAnotherDisplayOnce() {
-        assertEquals(2, GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
-        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = false, isRunning = true, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
-        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = false, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
-        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = 2, currentDisplayId = 2, isAlreadyAsked = false))
-        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = null, currentDisplayId = 0, isAlreadyAsked = false))
+        assertEquals(2, GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, isStopQuestionPending = false, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = false, isRunning = true, isStopQuestionPending = false, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = false, isStopQuestionPending = false, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, isStopQuestionPending = false, targetDisplayId = 2, currentDisplayId = 2, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, isStopQuestionPending = false, targetDisplayId = null, currentDisplayId = 0, isAlreadyAsked = false))
         // Android refused the move, or still reports the old display right after it
-        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = true))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, isStopQuestionPending = false, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = true))
     }
 
     @Test
-    fun aLaunchDisplayOnlyWithoutALiveEmulator() {
-        assertEquals(2, GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = 2, isEmulatorAlive = false))
-        // The running game keeps its display while the stop dialog shows; a cancel leaves it there
-        assertNull(GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = 2, isEmulatorAlive = true))
-        assertNull(GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = null, isEmulatorAlive = false))
+    fun nothingMovesWhileTheStopQuestionWaits() {
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, isStopQuestionPending = true, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
+    }
+
+    @Test
+    fun aLiveEmulatorKeepsItsDisplayForAnyStartFromOurUi() {
+        // GBA on the second screen alive, a GBA, DS or firmware start from the library on either display
+        assertEquals(2, GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = 0, liveEmulatorDisplayId = 2))
+        assertEquals(2, GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = null, liveEmulatorDisplayId = 2))
+        // DS alive on display 0: display 0, as defaultDisplayLaunchOptions gave before step 5
+        assertEquals(0, GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = 2, liveEmulatorDisplayId = 0))
+    }
+
+    @Test
+    fun withoutALiveEmulatorAGbaGameStartsOnItsScreenAndDsAsBefore() {
+        assertEquals(2, GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = 2, liveEmulatorDisplayId = null))
+        // Null: defaultDisplayLaunchOptions, as before step 5
+        assertNull(GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = null, liveEmulatorDisplayId = null))
+    }
+
+    @Test
+    fun theFreeScreenIsReportedOnAChangeWhileStartedAndNotAsking() {
+        assertTrue(GbaScreenPlacement.reportsFreeScreen(isChanged = true, isStarted = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.reportsFreeScreen(isChanged = false, isStarted = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.reportsFreeScreen(isChanged = true, isStarted = false, isStopQuestionPending = false))
+        // A stopped GBA game brought forward only to ask about a DS start does not close the library
+        assertFalse(GbaScreenPlacement.reportsFreeScreen(isChanged = true, isStarted = true, isStopQuestionPending = true))
     }
 }

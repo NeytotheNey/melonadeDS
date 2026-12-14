@@ -31,8 +31,6 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.impl.PendingSettingsRestore
-import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
-import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.common.rom.RomLauncher
@@ -54,9 +52,6 @@ class RomListActivity : AppCompatActivity() {
     private val viewModel: RomListViewModel by viewModels()
     private val updatesViewModel: UpdatesViewModel by viewModels()
     private val matchViewModel: RomMatchViewModel by viewModels()
-
-    @Inject
-    lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
 
     @Inject
     lateinit var romLauncher: RomLauncher
@@ -88,7 +83,7 @@ class RomListActivity : AppCompatActivity() {
 
             override fun onFirmwareValidated(consoleType: ConsoleType) {
                 val intent = EmulatorActivity.getFirmwareEmulatorActivityIntent(this@RomListActivity, consoleType)
-                startActivity(intent, defaultDisplayLaunchOptions(this@RomListActivity, deviceLayoutDisplayMapper))
+                startActivity(intent, romLauncher.getLaunchOptions(this@RomListActivity, gbaDisplayId = null))
             }
 
             override fun onValidationAborted() {
@@ -299,7 +294,7 @@ class RomListActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            startActivity(emulatorIntent, defaultDisplayLaunchOptions(this, deviceLayoutDisplayMapper))
+            startActivity(emulatorIntent, romLauncher.getLaunchOptions(this, gbaDisplayId = null))
             true
         } catch (e: SecurityException) {
             // The sender gave no read grant for the URI, so it can't be passed on
