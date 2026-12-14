@@ -373,11 +373,22 @@ class CheatsViewModel @Inject constructor(
     fun deleteFolder(folder: CheatFolder) {
         val selectedGame = savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME)?.toGame() ?: return
 
+        // The stored copy takes this session's toggles, so an Undo writes the on or off state the screen showed
+        val folderCheatIds = folder.cheats.map { it.id }.toSet()
+        var folderToggles = emptyList<Cheat>()
+        modifiedCheatSet.update { modifiedCheats ->
+            folderToggles = modifiedCheats.filter { it.id in folderCheatIds }
+            (modifiedCheats - folderToggles.toSet()).also {
+                savedStateHandle[KEY_MODIFIED_CHEATS] = it.map { CheatParcelable.fromCheat(it) }
+            }
+        }
+        val storedFolder = folder.copy(cheats = folder.cheats.map { cheat -> folderToggles.firstOrNull { it.id == cheat.id } ?: cheat })
+
         // Recorded before the delete finishes, as in deleteCheat
         val deleteJob = viewModelScope.launch {
             cheatsRepository.deleteCheatFolder(folder)
         }
-        deletedFolders.add(DeletedFolder(folder, selectedGame, deleteJob))
+        deletedFolders.add(DeletedFolder(storedFolder, selectedGame, deleteJob))
     }
 
     fun undoFolderDeletion(folder: CheatFolder) {
