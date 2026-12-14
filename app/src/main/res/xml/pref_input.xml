@@ -16,7 +16,13 @@
 
         <Preference
             android:key="input_layouts"
-            android:title="@string/layouts"
+            android:title="@string/ds_layouts"
+            android:summary="@string/layouts_summary"
+            android:widgetLayout="@layout/preference_widget_chevron" />
+
+        <Preference
+            android:key="input_gba_layouts"
+            android:title="@string/gba_layouts"
             android:summary="@string/layouts_summary"
             android:widgetLayout="@layout/preference_widget_chevron" />
 

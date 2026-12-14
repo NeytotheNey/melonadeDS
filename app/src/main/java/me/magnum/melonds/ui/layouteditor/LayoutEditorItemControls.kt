@@ -20,11 +20,14 @@ import com.google.android.material.color.MaterialColors
 import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.databinding.ViewLayoutEditorManagerBinding
+import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
+import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.common.LayoutComponentView
 import me.magnum.melonds.ui.layouteditor.LayoutEditorView.ScreenAspectRatio
 import me.magnum.melonds.ui.layouteditor.model.LayoutComponentEditableProperty
@@ -43,6 +46,8 @@ private const val WIDE_ASPECT_MENU_OFF = -1
 /** Controls for the selected item: a pill beside it or an expandable panel, remembering the last mode. */
 class LayoutEditorItemControls(
     private val binding: ViewLayoutEditorManagerBinding,
+    // A GBA layout's screen offers 3:2 and Free only, with GBA scale steps
+    private val system: RomSystem,
     private val onEditPropertyValue: (LayoutComponentEditableProperty) -> Unit,
     // The widescreen ratio of the variant shown (UILayout.wideAspect), or null for a normal one
     private val getWideAspect: () -> WidescreenAspect?,
@@ -56,8 +61,9 @@ class LayoutEditorItemControls(
     private val marginPx = context.resources.getDimensionPixelSize(R.dimen.layout_editor_margin)
     private var isExpanded = preferences.getBoolean(PreferenceKeys.LAYOUT_EDITOR_ITEM_PANEL_EXPANDED, false)
     private var selectedView: LayoutComponentView? = null
-    // Whether the top screen, the only item with a Wide chip, is selected
+    // Whether the top screen of a DS layout, the only item with a Wide chip, is selected
     private var isTopScreen = false
+    private val isGba = system == RomSystem.GBA
     private var lastSelectedViewRect: Rect? = null
     private var controlInsets = Insets.NONE
     private var fillingControls = false
@@ -75,7 +81,7 @@ class LayoutEditorItemControls(
     fun show(view: LayoutComponentView) {
         selectedView = view
         lastSelectedViewRect = null
-        isTopScreen = view.component == LayoutComponent.TOP_SCREEN
+        isTopScreen = view.component == LayoutComponent.TOP_SCREEN && !isGba
         editor.selectedScreenWideAspect = if (isTopScreen) getWideAspect() else null
         if (view.component.isScreen()) {
             editor.selectedScreenAspect = guessAspectRatio(view)
@@ -266,6 +272,7 @@ class LayoutEditorItemControls(
                 return@addOnButtonCheckedListener
             }
             editor.selectedScreenAspect = when (checkedId) {
+                R.id.button_aspect_ratio_3_2 -> ScreenAspectRatio.RATIO_3_2
                 R.id.button_aspect_ratio_16_9 -> ScreenAspectRatio.RATIO_16_9
                 R.id.button_aspect_ratio_free -> ScreenAspectRatio.UNRESTRICTED
                 else -> ScreenAspectRatio.RATIO_4_3
@@ -306,7 +313,7 @@ class LayoutEditorItemControls(
         val isFree = isScreen && editor.selectedScreenAspect == ScreenAspectRatio.UNRESTRICTED
 
         fillingControls = true
-        binding.textItemName.setText(getLayoutComponentName(view.component))
+        binding.textItemName.setText(getLayoutComponentName(view.component, system))
 
         binding.layoutSizeRow.root.isVisible = !isFree
         binding.layoutWidthRow.root.isVisible = isFree
@@ -326,13 +333,16 @@ class LayoutEditorItemControls(
         // In a wide variant the top screen has the variant's ratio instead of plain 16:9, which would only stretch it
         val currentWideAspect = editor.selectedScreenWideAspect
         binding.buttonAspectRatioWide.isVisible = isTopScreen
-        binding.buttonAspectRatio169.isVisible = currentWideAspect == null
+        binding.buttonAspectRatio32.isVisible = isGba
+        binding.buttonAspectRatio43.isVisible = !isGba
+        binding.buttonAspectRatio169.isVisible = !isGba && currentWideAspect == null
         binding.buttonAspectRatioWide.text = if (currentWideAspect != null) {
             context.getString(R.string.layout_editor_aspect_ratio_wide, getWideAspectName(currentWideAspect))
         } else {
             context.getString(R.string.layout_editor_aspect_ratio_wide_off)
         }
         binding.toggleGroupAspectRatio.check(when (editor.selectedScreenAspect) {
+            ScreenAspectRatio.RATIO_3_2 -> R.id.button_aspect_ratio_3_2
             ScreenAspectRatio.RATIO_4_3 -> R.id.button_aspect_ratio_4_3
             ScreenAspectRatio.RATIO_16_9 -> R.id.button_aspect_ratio_16_9
             ScreenAspectRatio.WIDE -> R.id.button_aspect_ratio_wide
@@ -353,7 +363,8 @@ class LayoutEditorItemControls(
         binding.layoutSpacingRow.seekBar.progress = spacing
         binding.layoutSpacingRow.textValue.text = context.getString(R.string.percent_value, spacing)
 
-        binding.switchAboveScreen.isVisible = isScreen
+        // A GBA layout has one screen, so nothing to be above
+        binding.switchAboveScreen.isVisible = isScreen && !isGba
         binding.switchAboveScreen.isChecked = view.onTop
         fillingControls = false
     }
@@ -379,17 +390,8 @@ class LayoutEditorItemControls(
     /** The ratio the selected screen's size is locked to, or null if free. */
     private val lockedRatio: Float? get() = editor.selectedScreenAspectRatio
 
-    /** Returns the screen size at an integer DS scale; a wide top screen keeps the DS height. */
     private fun getScaleSize(scale: Int): Size {
-        val ratio = lockedRatio
-        if (editor.selectedScreenAspect == ScreenAspectRatio.WIDE && ratio != null) {
-            val height = SCREEN_HEIGHT * scale
-            return Size((height * ratio).roundToInt(), height)
-        }
-
-        val width = SCREEN_WIDTH * scale
-        val height = ratio?.let { (width / it).roundToInt() } ?: (SCREEN_HEIGHT * scale)
-        return Size(width, height)
+        return getScreenScaleSize(system, scale, lockedRatio, editor.selectedScreenAspect == ScreenAspectRatio.WIDE)
     }
 
     /** Returns the biggest size that fits the editor at the locked ratio, or at the current proportions. */
@@ -440,6 +442,7 @@ class LayoutEditorItemControls(
         val currentWideAspect = editor.selectedScreenWideAspect
         return when {
             ratio == null -> ScreenAspectRatio.UNRESTRICTED
+            isGba -> ScreenAspectRatio.RATIO_3_2
             currentWideAspect != null && ratio == currentWideAspect.aspectRatio -> ScreenAspectRatio.WIDE
             currentWideAspect == null && ratio == ScreenAspectRatio.RATIO_16_9.ratio -> ScreenAspectRatio.RATIO_16_9
             else -> ScreenAspectRatio.RATIO_4_3
@@ -450,7 +453,9 @@ class LayoutEditorItemControls(
     private fun guessAspectRatio(view: LayoutComponentView): ScreenAspectRatio {
         // A wide variant's top screen has no plain 16:9, so a 16:9 shape that isn't the variant's ratio counts as Free
         val currentWideAspect = editor.selectedScreenWideAspect
-        val candidates = if (currentWideAspect != null) {
+        val candidates = if (isGba) {
+            listOf(ScreenAspectRatio.RATIO_3_2 to ScreenAspectRatio.RATIO_3_2.ratio)
+        } else if (currentWideAspect != null) {
             listOf(ScreenAspectRatio.WIDE to currentWideAspect.aspectRatio, ScreenAspectRatio.RATIO_4_3 to ScreenAspectRatio.RATIO_4_3.ratio)
         } else {
             listOf(ScreenAspectRatio.RATIO_4_3 to ScreenAspectRatio.RATIO_4_3.ratio, ScreenAspectRatio.RATIO_16_9 to ScreenAspectRatio.RATIO_16_9.ratio)
@@ -591,4 +596,20 @@ class LayoutEditorItemControls(
             true
         }
     }
+}
+
+/** Returns the screen size at an integer console scale ([system]'s screen); a wide top screen keeps the DS height. */
+internal fun getScreenScaleSize(system: RomSystem, scale: Int, lockedRatio: Float?, isWide: Boolean): Size {
+    if (isWide && lockedRatio != null) {
+        val height = SCREEN_HEIGHT * scale
+        return Size((height * lockedRatio).roundToInt(), height)
+    }
+
+    val (baseWidth, baseHeight) = when (system) {
+        RomSystem.DS -> SCREEN_WIDTH to SCREEN_HEIGHT
+        RomSystem.GBA -> GBA_SCREEN_WIDTH to GBA_SCREEN_HEIGHT
+    }
+    val width = baseWidth * scale
+    val height = lockedRatio?.let { (width / it).roundToInt() } ?: (baseHeight * scale)
+    return Size(width, height)
 }

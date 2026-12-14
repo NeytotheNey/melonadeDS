@@ -619,6 +619,7 @@
 
     <string name="top_screen">Top Screen</string>
     <string name="bottom_screen">Bottom Screen</string>
+    <string name="layout_screen">Screen</string>
     <string name="input_a">A</string>
     <string name="input_b">B</string>
     <string name="input_x">X</string>
@@ -649,6 +650,8 @@
 
     <string name="layouts">Layouts</string>
     <string name="layouts_summary">Manage custom layout configurations</string>
+    <string name="ds_layouts">DS layouts</string>
+    <string name="gba_layouts">GBA layouts</string>
     <string name="action_layouts_new">New layout</string>
     <string name="default_layout_name">Default</string>
     <string name="custom_layout_default_name">My Layout</string>
@@ -683,6 +686,7 @@
     <string name="layout_editor_move_up">Move up</string>
     <string name="layout_editor_move_down">Move down</string>
     <string name="layout_editor_move_right">Move right</string>
+    <string name="layout_editor_aspect_ratio_3_2">3:2</string>
     <string name="layout_editor_aspect_ratio_4_3">4:3</string>
     <string name="layout_editor_aspect_ratio_16_9">16:9</string>
     <string name="layout_editor_aspect_ratio_free">Free</string>

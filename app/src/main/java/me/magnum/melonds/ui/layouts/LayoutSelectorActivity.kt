@@ -13,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.ui.layouts.model.SelectedLayout
 import me.magnum.melonds.ui.layouts.ui.LayoutsScreen
@@ -42,6 +43,8 @@ class LayoutSelectorActivity : AppCompatActivity() {
             MelonTheme {
                 LayoutsScreen(
                     viewModel = viewModel,
+                    system = RomSystem.DS,
+                    title = stringResource(R.string.layouts),
                     deviceLayoutDisplayMapper = deviceLayoutDisplayMapper,
                     onNavigateBack = ::finish,
                     noLayoutName = if (viewModel.isWideLayoutsOnly) stringResource(R.string.wide_layout_automatic) else null,

@@ -5,6 +5,7 @@ import android.os.Build
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.core.content.getSystemService
+import me.magnum.melonds.domain.model.GBA_ASPECT_RATIO
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
@@ -497,8 +498,6 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         }
     }
 }
-// The GBA screen, 240x160
-private const val GBA_ASPECT_RATIO = 240f / 160f
 private val GBA_UTILITY_ROW = listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE)
 
 /** Row of small utility buttons centered between L and R at [rowTop]; buttons that don't fit move to the nearest free spot. */

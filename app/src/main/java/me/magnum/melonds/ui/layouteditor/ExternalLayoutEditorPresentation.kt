@@ -21,6 +21,7 @@ import com.squareup.picasso.Picasso
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.layout.UILayout
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import me.magnum.melonds.ui.layouteditor.model.ScreenEditorState
 
@@ -51,6 +52,8 @@ class ExternalLayoutEditorPresentation(
 
     val layoutEditorManager = LayoutEditorManagerView(
         layoutTarget = LayoutTarget.SECONDARY_SCREEN,
+        // A GBA layout has no second display
+        system = RomSystem.DS,
         picasso = picasso,
         initialEditorState = savedState,
         context = PresentationContextWrapper(context, this.context),
@@ -73,7 +76,7 @@ class ExternalLayoutEditorPresentation(
         layoutEditorManager.apply {
             listener = layoutEditorManagerListener
             setBackgroundColor(Color.BLACK)
-            layoutEditorView.setLayoutComponentViewBuilderFactory(EditorLayoutComponentViewBuilderFactory())
+            layoutEditorView.setLayoutComponentViewBuilderFactory(EditorLayoutComponentViewBuilderFactory(RomSystem.DS))
         }
         setContentView(layoutEditorManager)
 

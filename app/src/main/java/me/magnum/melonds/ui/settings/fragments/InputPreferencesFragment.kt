@@ -11,6 +11,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.vibration.TouchVibrator
 import me.magnum.melonds.domain.model.input.ControllerStyle
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.inputsetup.InputSetupActivity
 import me.magnum.melonds.ui.layouts.LayoutListActivity
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
@@ -38,6 +39,7 @@ class InputPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
         val vibrationStrengthPreference = findPreference<SeekBarPreference>("input_touch_haptic_feedback_strength")!!
         val keyMappingPreference = findPreference<Preference>("input_key_mapping")!!
         val layoutsPreference = findPreference<Preference>("input_layouts")!!
+        val gbaLayoutsPreference = findPreference<Preference>("input_gba_layouts")!!
 
         if (!vibrator.supportsVibration()) {
             touchVibratePreference.isVisible = false
@@ -56,10 +58,19 @@ class InputPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
             true
         }
         layoutsPreference.setOnPreferenceClickListener {
-            val intent = Intent(requireContext(), LayoutListActivity::class.java)
-            startActivity(intent)
+            openLayoutList(RomSystem.DS)
             true
         }
+        gbaLayoutsPreference.setOnPreferenceClickListener {
+            openLayoutList(RomSystem.GBA)
+            true
+        }
+    }
+
+    private fun openLayoutList(system: RomSystem) {
+        val intent = Intent(requireContext(), LayoutListActivity::class.java)
+        intent.putExtra(LayoutListActivity.KEY_SYSTEM, system)
+        startActivity(intent)
     }
 
     override fun onResume() {

@@ -59,6 +59,8 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
 
     /** How the selected screen's size is locked when resized. */
     enum class ScreenAspectRatio(val ratio: Float?) {
+        // The GBA screen's, offered only in a GBA layout
+        RATIO_3_2(GBA_ASPECT_RATIO),
         RATIO_4_3(consoleAspectRatio),
         RATIO_16_9(16 / 9f),
         // The wide variant's own ratio, offered only by its top screen

@@ -43,6 +43,8 @@ class LayoutEditorViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
+    val layoutSystem = savedStateHandle.get<RomSystem>(LayoutEditorActivity.KEY_LAYOUT_SYSTEM) ?: RomSystem.DS
+
     /** The configuration as opened or last saved, for revert and unsaved-change detection. */
     private var initialLayoutConfiguration: LayoutConfiguration? = null
     private var currentLayoutVariant: UILayoutVariant? = null
@@ -91,7 +93,7 @@ class LayoutEditorViewModel @Inject constructor(
             }
         } else {
             val newLayoutWideAspect = WidescreenAspect.fromKey(savedStateHandle.get<String>(LayoutEditorActivity.KEY_NEW_LAYOUT_WIDE_ASPECT))
-            val newLayout = LayoutConfiguration.newCustom(RomSystem.DS)
+            val newLayout = LayoutConfiguration.newCustom(layoutSystem)
             this.newLayoutWideAspect = newLayoutWideAspect
             initialLayoutConfiguration = newLayout
             _currentLayoutConfiguration.value = newLayout

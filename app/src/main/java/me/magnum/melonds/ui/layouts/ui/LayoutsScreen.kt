@@ -78,6 +78,7 @@ import me.magnum.melonds.domain.model.layout.ScreenLayout
 import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.layout.UILayoutVariant
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
@@ -94,6 +95,9 @@ import java.util.UUID
 @Composable
 fun LayoutsScreen(
     viewModel: BaseLayoutsViewModel,
+    // The system of the listed layouts, which the editor gets for a new or edited one
+    system: RomSystem,
+    title: String,
     deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper,
     onNavigateBack: () -> Unit,
     noLayoutName: String? = null,
@@ -107,12 +111,14 @@ fun LayoutsScreen(
     val showCopyLayoutDialogState = rememberTextInputDialogState()
 
     LayoutsScreenContent(
+        title = title,
         layouts = layouts ?: emptyList(),
         noLayoutName = noLayoutName,
         selectedLayoutId = selectedLayout.layoutId,
         onLayoutSelected = viewModel::setSelectedLayoutId,
         onCreateLayout = {
             val intent = Intent(context, LayoutEditorActivity::class.java)
+            intent.putExtra(LayoutEditorActivity.KEY_LAYOUT_SYSTEM, system)
             newLayoutWideAspect?.let { intent.putExtra(LayoutEditorActivity.KEY_NEW_LAYOUT_WIDE_ASPECT, it.key) }
             defaultDisplayLaunchOptions(context, deviceLayoutDisplayMapper)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
             layoutEditorLauncher.launch(intent)
@@ -120,6 +126,7 @@ fun LayoutsScreen(
         onEditLayout = { layoutId ->
             val intent = Intent(context, LayoutEditorActivity::class.java)
             intent.putExtra(LayoutEditorActivity.KEY_LAYOUT_ID, layoutId.toString())
+            intent.putExtra(LayoutEditorActivity.KEY_LAYOUT_SYSTEM, system)
             defaultDisplayLaunchOptions(context, deviceLayoutDisplayMapper)?.let { intent.putExtra(ActivityResultContracts.StartActivityForResult.EXTRA_ACTIVITY_OPTIONS_BUNDLE, it) }
             layoutEditorLauncher.launch(intent)
         },
@@ -145,6 +152,7 @@ fun LayoutsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LayoutsScreenContent(
+    title: String,
     layouts: List<LayoutConfiguration>,
     noLayoutName: String?,
     selectedLayoutId: UUID?,
@@ -178,7 +186,7 @@ private fun LayoutsScreenContent(
                         )
                     }
                 },
-                title = { Text(stringResource(R.string.layouts)) },
+                title = { Text(title) },
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
                 actions = {
                     IconButton(onClick = onCreateLayout) {
@@ -357,6 +365,7 @@ private fun LayoutItem(
 private fun PreviewLayoutsScreen() {
     MelonTheme {
         LayoutsScreenContent(
+            title = "DS layouts",
             noLayoutName = null,
             layouts = listOf(
                 LayoutConfiguration(
