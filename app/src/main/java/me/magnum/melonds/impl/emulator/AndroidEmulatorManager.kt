@@ -350,7 +350,7 @@ class AndroidEmulatorManager(
         if (!isLoaded || !isActive) {
             MelonEmulator.stopEmulation()
             endSramSession()
-            return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.NDS_FAILED)
+            return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.GBA_FAILED)
         }
 
         messageQueue.start()

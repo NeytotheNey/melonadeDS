@@ -71,7 +71,9 @@ object MelonEmulator {
         SUCCESS(false),
         SUCCESS_GBA_FAILED(false),
         NDS_FAILED(true),
-        BIOS_FAILED(true)
+        BIOS_FAILED(true),
+        // Set in Kotlin only: the GBA core's setup returns a Boolean, not a code
+        GBA_FAILED(true),
     }
 
     enum class FirmwareLoadResult {
