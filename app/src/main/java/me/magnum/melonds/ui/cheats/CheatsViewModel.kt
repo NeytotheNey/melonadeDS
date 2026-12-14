@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.common.suspendRunCatching
@@ -72,6 +74,7 @@ class CheatsViewModel @Inject constructor(
     val isGbaGame = romInfo?.system == RomSystem.GBA
     private val modifiedCheatSet = MutableStateFlow(savedStateHandle.get<List<CheatParcelable>>(KEY_MODIFIED_CHEATS).orEmpty().map { it.toCheat() })
     private val deletedCheats = mutableListOf<DeletedCheat>()
+    private val gbaImportMutex = Mutex()
 
     private val selectedGame = savedStateHandle.getStateFlow<GameParcelable?>(KEY_SELECTED_GAME, null).map { it?.toGame() }
     private val selectedCheatFolder = savedStateHandle.getStateFlow<CheatFolderParcelable?>(KEY_SELECTED_FOLDER, null).map { it?.toCheatFolder() }
@@ -269,12 +272,6 @@ class CheatsViewModel @Inject constructor(
         }
 
         val folderName = fileName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.gba_cheat_file_folder)
-        val existingGame = cheatsRepository.findGameForRom(romInfo)
-        // A second import of the same file would double every cheat, and the screen cannot delete a folder
-        if (existingGame != null && cheatsRepository.getAllGameCheats(existingGame).first().any { it.name == folderName }) {
-            return CheatFileImportResult.FolderExists(folderName)
-        }
-
         val unnamedCheat = context.getString(R.string.gba_cheat_unnamed)
         val cheats = fileCheats.cheats.map {
             Cheat(null, CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID, it.name ?: unnamedCheat, null, it.code, enabled = false)
@@ -286,8 +283,16 @@ class CheatsViewModel @Inject constructor(
             gameChecksum = romInfo.headerChecksumString(),
             cheats = listOf(CheatFolder(null, folderName, cheats)),
         )
-        // Adds the game row only when it is missing, and the folder next to the existing ones
-        val game = cheatsRepository.addGameCheats(gameWithFolder)
+        // The lock keeps a second import from passing the folder check before the first one writes its folder
+        val game = gbaImportMutex.withLock {
+            val existingGame = cheatsRepository.findGameForRom(romInfo)
+            // A second import of the same file would double every cheat, and the screen cannot delete a folder
+            if (existingGame != null && cheatsRepository.getAllGameCheats(existingGame).first().any { it.name == folderName }) {
+                return CheatFileImportResult.FolderExists(folderName)
+            }
+            // Adds the game row only when it is missing, and the folder next to the existing ones
+            cheatsRepository.addGameCheats(gameWithFolder)
+        }
         if (savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME) == null) {
             savedStateHandle[KEY_SELECTED_GAME] = GameParcelable.fromGame(game)
         }

@@ -2,6 +2,7 @@ package me.magnum.melonds.impl
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -149,7 +150,8 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         return CheatDatabase(databaseId, databaseName)
     }
 
-    override suspend fun addGameCheats(game: Game): Game {
+    // One transaction per game, so a failed or cancelled write leaves no folder without its cheats
+    override suspend fun addGameCheats(game: Game): Game = database.withTransaction {
         val gameEntity = GameEntity(
             null,
             game.name,
@@ -186,7 +188,7 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         }
         database.cheatDao().insertCheats(cheatEntities)
 
-        return Game(
+        Game(
             id = insertedGame.id,
             name = insertedGame.name,
             gameCode = insertedGame.gameCode,
