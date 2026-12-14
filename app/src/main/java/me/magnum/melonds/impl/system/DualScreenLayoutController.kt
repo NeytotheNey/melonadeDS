@@ -350,11 +350,6 @@ class DualScreenLayoutController @Inject constructor(
         val visibleTasks = startedActivities.filter { it.isMenu() && !it.isFinishing }.map {
             GbaScreenPlacement.VisibleTask(it.taskId, it.currentDisplayId, canClose = isOwnTask(it.taskId) && !ownerAliveInTask(it.taskId))
         }
-        // The library under the game in its own task: else the app icon only brings that task, and so the game, to the front
-        createdActivities.filter { it.isMenu() && !it.isFinishing && it.taskId == emulator.taskId && it !in resumedActivities }.forEach {
-            DebugLog.event { "$it under the GBA game closes" }
-            it.finish()
-        }
         GbaScreenPlacement.tasksToClose(emulator.taskId, emulator.currentDisplayId, visibleTasks).forEach { taskId ->
             DebugLog.event { "Task $taskId closes for the GBA game on display ${emulator.currentDisplayId}" }
             startedActivities.first { it.taskId == taskId }.finishAndRemoveTask()

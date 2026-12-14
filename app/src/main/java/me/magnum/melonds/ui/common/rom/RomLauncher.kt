@@ -42,8 +42,13 @@ class RomLauncher @Inject constructor(
         if (rom.system == RomSystem.GBA) {
             intent.putExtra(EmulatorActivity.KEY_FROM_LIBRARY, true)
         }
+        val gbaDisplayId = getGbaGameDisplayId(activity, rom)
+        // The library leaves first, so the game gets a task of its own: the app icon can then open a library beside it, and the library opens again at exit
+        if (gbaDisplayId != null && dualScreenLayoutController.getLiveEmulatorDisplayId() == null) {
+            activity.finishAndRemoveTask()
+        }
         try {
-            activity.startActivity(intent, getLaunchOptions(activity, getGbaGameDisplayId(activity, rom)))
+            activity.startActivity(intent, getLaunchOptions(activity, gbaDisplayId))
         } catch (e: SecurityException) {
             // Android can refuse an app's activity on some displays; the game then starts as before step 5
             DebugLog.warn(TAG, "Could not start the game on its display", e)
