@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <unistd.h>
 
@@ -143,6 +144,8 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     if (!newCore || !newCore->init(newCore))
     {
         LOG_ERROR(LOG_TAG_CORE, "GBA: mGBA core init failed");
+        // mCoreCreate() mallocs the core, and only deinit() of an initialized core frees it
+        free(newCore);
         rom->close(rom);
         return false;
     }
