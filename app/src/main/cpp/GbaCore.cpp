@@ -123,8 +123,7 @@ GbaCore::~GbaCore()
     if (core)
     {
         // The game's last writes can still be in mGBA's dirty wait, and unloadROM() closes the in-memory save
-        if (liveSavedata(core).dirty)
-            writeSave();
+        writePendingGameSave();
         core->unloadROM(core);
         mCoreConfigDeinit(&core->config);
         core->deinit(core);
@@ -260,6 +259,8 @@ void GbaCore::stop()
 
 void GbaCore::reset()
 {
+    // Settled first: the reset re-inits the clock and the frame counter, and mGBA's cleanup would then write a zeroed clock
+    writePendingGameSave();
     core->reset(core);
     rewindManager->Reset();
 }
@@ -416,6 +417,58 @@ void GbaCore::writeSave()
     saveFile->unmap(saveFile, const_cast<u8*>(data), (size_t) size);
 }
 
+void GbaCore::writePendingGameSave()
+{
+    struct GBASavedata& savedata = liveSavedata(core);
+    if (!savedata.dirty)
+        return;
+
+    // What mGBA's cleanup (GBASavedataClean) does once a save settles; it checks the clock hardware itself
+    GBASavedataRTCWrite(&savedata);
+    savedata.dirty = mSAVEDATA_DIRT_NONE;
+    writeSave();
+}
+
+std::optional<GbaCore::ClockData> GbaCore::readClockData(struct VFile* file)
+{
+    static_assert(sizeof(struct GBASavedataRTCBuffer) == sizeof(ClockData), "GbaCore copies mGBA's clock data as 16 bytes");
+    // GBASavedataRTCWrite puts it after the save, so a file holding it ends 16 bytes past a 256-byte boundary
+    ssize_t size = file->size(file);
+    ClockData clock;
+    if (size < (ssize_t) clock.size() || (size & 0xFF) != (ssize_t) clock.size())
+        return std::nullopt;
+    if (file->seek(file, size - clock.size(), SEEK_SET) < 0 || file->read(file, clock.data(), clock.size()) != (ssize_t) clock.size())
+        return std::nullopt;
+    return clock;
+}
+
+void GbaCore::restoreStateSave(const u8* save, size_t length, const std::optional<ClockData>& clock)
+{
+    // Never mGBA's mask, which frees saveFile or writes the .sav by itself (code-notes.md, "GBA core")
+    struct GBASavedata& savedata = liveSavedata(core);
+    // Grown since the capture, saveFile would keep the later bytes past the state's and mGBA's next growth would skip its 0xFF fill
+    size_t keep = savedata.data ? std::max(length, GBASavedataSize(&savedata)) : length;
+    // A memory file keeps its buffer when it shrinks, so mGBA's mapped pointer stays valid
+    if ((ssize_t) keep < saveFile->size(saveFile))
+        saveFile->truncate(saveFile, keep);
+    if (!core->savedataRestore(core, save, length, true))
+        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
+
+    // A state without a save type carries the file's own clock data; a typed one gets the file's back through mGBA's own write
+    if (!clock || !savedata.data)
+        return;
+    struct GBARTC& rtc = static_cast<struct GBA*>(core->board)->memory.hw.rtc;
+    struct GBARTC stateRtc = rtc;
+    memcpy(rtc.time, clock->data(), sizeof(rtc.time));
+    rtc.control = (*clock)[sizeof(rtc.time)];
+    u64 lastLatch = 0;
+    for (size_t i = 0; i < sizeof(u64); i++)
+        lastLatch |= (u64) (*clock)[sizeof(rtc.time) + 1 + i] << (8 * i);
+    rtc.lastLatch = (time_t) lastLatch;
+    GBASavedataRTCWrite(&savedata);
+    rtc = stateRtc;
+}
+
 size_t GbaCore::serializeState(u8* buffer, size_t size)
 {
     size_t coreLength = core->stateSize(core);
@@ -455,12 +508,12 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
     // A section can start at any offset, and mGBA's word loads can fault on an unaligned address on 32-bit ARM
     memcpy(alignedState.data(), sections.core, sections.coreLength);
 
-    // A pending game save reaches the .sav before the call returns, as a DS state load does, so the caller can back it up
-    if (liveSavedata(core).dirty)
-        writeSave();
+    // A pending save reaches the .sav before the call returns, as on the DS, and its dirty wait cannot write the state's save later
+    writePendingGameSave();
     if (!saveWriter->FlushSecondaryBuffer())
         LOG_ERROR(LOG_TAG_CORE, "GBA: the pending save was not written before the state load, the save writer retries it");
 
+    std::optional<ClockData> clock = readClockData(saveFile);
     // mGBA checks the state (version, game, BIOS) before it changes anything
     if (!core->loadState(core, alignedState.data()))
     {
@@ -468,11 +521,9 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
         return false;
     }
 
-    // Never mGBA's mask, which frees saveFile or writes the .sav by itself (code-notes.md, "GBA core"); an empty section keeps the current save
-    if (sections.saveLength > 0 && !core->savedataRestore(core, sections.save, sections.saveLength, true))
-        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
-    // The game's write from before the load is written; left set, its dirty wait would write the state's save
-    liveSavedata(core).dirty = mSAVEDATA_DIRT_NONE;
+    // An empty section keeps the current save memory
+    if (sections.saveLength > 0)
+        restoreStateSave(sections.save, sections.saveLength, clock);
     return true;
 }
 

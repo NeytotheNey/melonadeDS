@@ -87,6 +87,13 @@ private:
     void pushFrame(int64_t presentDueTimeNs);
     // Hands the whole live save image to the save writer, only after the game wrote to it; emulator thread or while it is stopped
     void writeSave();
+    // Settles a game save still in mGBA's dirty wait as mGBA's cleanup does (clock data, then the write); emulator thread or while it is stopped
+    void writePendingGameSave();
+    // The 16 bytes of clock data mGBA appends to the save of a game with a real-time clock
+    using ClockData = std::array<melonDS::u8, 16>;
+    static std::optional<ClockData> readClockData(struct VFile* file);
+    // Makes the live save memory the state's bytes and nothing else, keeping the file's clock data
+    void restoreStateSave(const melonDS::u8* save, size_t length, const std::optional<ClockData>& clock);
     void writeAudioRing(const melonDS::s16* frames, int count);
     // Emulator thread, after a frame
     void captureRewindState();
