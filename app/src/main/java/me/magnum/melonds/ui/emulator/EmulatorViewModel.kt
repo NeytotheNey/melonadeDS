@@ -241,16 +241,13 @@ class EmulatorViewModel @Inject constructor(
     // The zoom the core renders the camera window for: the remembered start zoom, then what the camera asks for
     private val wideCameraRenderZoom = MutableStateFlow(1f)
 
-    // The system the session's layouts are shown for, set before its layout flow starts; main thread only
-    private var layoutSystem = RomSystem.DS
-
     init {
         // Here and in onCleared(), not in the activity, since this outlives a recreated activity and every way into a game passes here
         romMetadataSyncScheduler.onGameStarted()
 
         viewModelScope.launch {
             _layout.filterNotNull().collect {
-                uiLayoutProvider.setCurrentLayoutConfiguration(it, layoutSystem)
+                uiLayoutProvider.setCurrentLayoutConfiguration(it)
             }
         }
 
@@ -328,7 +325,6 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private suspend fun launchRom(rom: Rom) = coroutineScope {
-        layoutSystem = rom.system
         startEmulatorSession(EmulatorSession.SessionType.RomSession(rom))
         startObservingMainScreenBackground()
         startObservingSecondaryScreenBackground()
@@ -384,7 +380,6 @@ class EmulatorViewModel @Inject constructor(
     private fun launchFirmware(consoleType: ConsoleType) {
         viewModelScope.launch {
             resetEmulatorState(EmulatorState.LoadingFirmware)
-            layoutSystem = RomSystem.DS
             startEmulatorSession(EmulatorSession.SessionType.FirmwareSession(consoleType))
             // The firmware has no saved swap, so it starts unswapped instead of keeping the last game's
             sendLuaUiEvent(LuaUiEvent.SessionStarted(screensSwapped = false))
@@ -926,12 +921,12 @@ class EmulatorViewModel @Inject constructor(
     private fun startObservingLayoutForRom(rom: Rom, wideLayoutId: UUID?) {
         val romLayoutId = rom.config.layoutId
         val normalLayoutFlow = if (romLayoutId == null) {
-            getGlobalLayoutFlow()
+            getGlobalLayoutFlow(rom.system)
         } else {
             // Load and observe ROM layout but switch to global layout if the ROM layout stops existing
             layoutsRepository.observeLayout(romLayoutId)
                 .onCompletion {
-                    emitAll(getGlobalLayoutFlow())
+                    emitAll(getGlobalLayoutFlow(rom.system))
                 }
         }
         val playerLayoutFlow = wideLayoutId?.let {
@@ -954,7 +949,7 @@ class EmulatorViewModel @Inject constructor(
             }
         }
         sessionCoroutineScope.launch {
-            getPlayerLayoutPicks(romLayoutFlow, settingsRepository.observeSelectedLayoutId(RomSystem.DS)).collect {
+            getPlayerLayoutPicks(romLayoutFlow, settingsRepository.observeSelectedLayoutId(rom.system)).collect {
                 _luaLayoutId.value = luaLayoutRequests.onPlayerChanged()
             }
         }
@@ -1007,7 +1002,7 @@ class EmulatorViewModel @Inject constructor(
         _layout.value = null
 
         sessionCoroutineScope.launch {
-            combine(getGlobalLayoutFlow(), ensureEmulatorIsRunning()) { layout, _ ->
+            combine(getGlobalLayoutFlow(RomSystem.DS), ensureEmulatorIsRunning()) { layout, _ ->
                 layout
             }.collect(_layout)
         }
@@ -1108,12 +1103,12 @@ class EmulatorViewModel @Inject constructor(
         return WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer, defaultAspect)
     }
 
-    private fun getGlobalLayoutFlow(): Flow<LayoutConfiguration> {
-        return settingsRepository.observeSelectedLayoutId(RomSystem.DS)
+    private fun getGlobalLayoutFlow(system: RomSystem): Flow<LayoutConfiguration> {
+        return settingsRepository.observeSelectedLayoutId(system)
             .flatMapLatest {
                 layoutsRepository.observeLayout(it)
                     .onCompletion {
-                        emitAll(layoutsRepository.observeLayout(LayoutConfiguration.DEFAULT_ID))
+                        emitAll(layoutsRepository.observeLayout(LayoutConfiguration.defaultId(system)))
                     }
             }
     }

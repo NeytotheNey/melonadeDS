@@ -23,12 +23,14 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class DefaultLayoutProvider(
+class DefaultLayoutProvider internal constructor(
     private val context: Context,
-    private val screenUnitsConverter: ScreenUnitsConverter,
+    // Passed in by the unit test, which has no display metrics
+    dpToPixels: (Float) -> Float,
 ) {
+    constructor(context: Context, screenUnitsConverter: ScreenUnitsConverter) : this(context, { screenUnitsConverter.dpToPixels(it) })
 
-    private val builder = DefaultLayoutBuilder { screenUnitsConverter.dpToPixels(it) }
+    private val builder = DefaultLayoutBuilder(dpToPixels)
 
     fun buildDefaultLayout(variant: UILayoutVariant): UILayout {
         val width = variant.uiSize.x
@@ -99,15 +101,12 @@ class DefaultLayoutProvider(
         return UILayout(mainScreenLayout, secondaryScreenLayout)
     }
 
-    /** The GBA layout on the game's display, with the backgrounds of [playerLayout], the layout the player picked for this variant. */
-    fun buildDefaultGbaLayout(variant: UILayoutVariant, playerLayout: UILayout, areGameButtonsHidden: Boolean): UILayout {
+    /** The built-in GBA layout on the game's display, with no background. */
+    fun buildDefaultGbaLayout(variant: UILayoutVariant, areGameButtonsHidden: Boolean): UILayout {
         // The main layout is for the display the game runs on; a GBA game leaves the other display free
         val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets, areGameButtonsHidden).components
         val secondaryComponents = if (variant.displays.secondaryScreenDisplay != null) emptyList<PositionedLayoutComponent>() else null
-        return UILayout(
-            mainScreenLayout = playerLayout.mainScreenLayout.copy(components = mainComponents),
-            secondaryScreenLayout = playerLayout.secondaryScreenLayout.copy(components = secondaryComponents),
-        )
+        return UILayout(ScreenLayout(mainComponents), ScreenLayout(secondaryComponents))
     }
 
     private fun getDisplaySafeInsets(display: LayoutDisplay): Insets {
