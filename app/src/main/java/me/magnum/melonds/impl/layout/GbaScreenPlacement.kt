@@ -31,14 +31,26 @@ object GbaScreenPlacement {
         return if (isSessionKnown) !showsPresentation(system) else current
     }
 
-    /** The display the game must move to, or null when it needs no move ([chosenDisplayId] null: not GBA, or one screen). */
-    fun moveTargetDisplayId(chosenDisplayId: Int?, currentDisplayId: Int): Int? {
-        return chosenDisplayId?.takeIf { it != currentDisplayId }
+    /** The display a GBA game from the library starts on, or null to start as a DS game does: a live emulator keeps its display while it asks to stop. */
+    fun launchDisplayId(gbaChosenDisplayId: Int?, isEmulatorAlive: Boolean): Int? {
+        return gbaChosenDisplayId?.takeIf { !isEmulatorAlive }
     }
 
-    /** Display 0 when a GBA game hands over to DS or firmware while on a display a DS game would leave ([dsWouldMoveToDefault]), else null. */
-    fun returnDisplayId(wasKeepingOtherScreenFree: Boolean, keepsOtherScreenFree: Boolean, dsWouldMoveToDefault: Boolean): Int? {
-        return Display.DEFAULT_DISPLAY.takeIf { wasKeepingOtherScreenFree && !keepsOtherScreenFree && dsWouldMoveToDefault }
+    /** The display the running session belongs on: the chosen one for a GBA game, display 0 for DS or firmware when [dsMovesToDefault], else null (stay). */
+    fun sessionDisplayId(isGba: Boolean, gbaChosenDisplayId: Int?, dsMovesToDefault: Boolean): Int? {
+        return when {
+            isGba -> gbaChosenDisplayId
+            dsMovesToDefault -> Display.DEFAULT_DISPLAY
+            else -> null
+        }
+    }
+
+    /** The display to move the session to now, or null: only while resumed and running, to a target other than the current display, asked once. */
+    fun moveDisplayId(isResumed: Boolean, isRunning: Boolean, targetDisplayId: Int?, currentDisplayId: Int, isAlreadyAsked: Boolean): Int? {
+        if (!isResumed || !isRunning || isAlreadyAsked) {
+            return null
+        }
+        return targetDisplayId?.takeIf { it != currentDisplayId }
     }
 
     /** Our menu tasks to close while a GBA game keeps the other screen free: those visible on a display other than the game's. */

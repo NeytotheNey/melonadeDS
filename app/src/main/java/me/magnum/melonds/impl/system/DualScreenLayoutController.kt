@@ -352,6 +352,9 @@ class DualScreenLayoutController @Inject constructor(
         }
     }
 
+    /** Whether an emulator is created and not finishing, so a new game start goes to it through onNewIntent(). */
+    fun isEmulatorAlive() = createdActivities.any { it is EmulatorActivity && !it.isFinishing }
+
     /** Opens the library again, as the app icon does, when a GBA game started from it exits with nothing of ours under it. */
     private fun startLibraryAfterGbaGame(emulator: EmulatorActivity) {
         val isLibraryAlive = createdActivities.any { it is RomListActivity && !it.isFinishing }

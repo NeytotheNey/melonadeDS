@@ -50,14 +50,6 @@ class GbaScreenPlacementTest {
     }
 
     @Test
-    fun theGameMovesOnlyWhenItIsNotOnTheChosenDisplay() {
-        assertEquals(2, GbaScreenPlacement.moveTargetDisplayId(chosenDisplayId = 2, currentDisplayId = 0))
-        assertNull(GbaScreenPlacement.moveTargetDisplayId(chosenDisplayId = 2, currentDisplayId = 2))
-        // A DS game, or a device with one screen
-        assertNull(GbaScreenPlacement.moveTargetDisplayId(chosenDisplayId = null, currentDisplayId = 0))
-    }
-
-    @Test
     fun ourMenusOnTheOtherDisplayCloseWhoeverStartedTheGame() {
         val visible = listOf(
             // The library on the lower panel, with ROM details in the same task
@@ -111,12 +103,32 @@ class GbaScreenPlacementTest {
     }
 
     @Test
-    fun aDsGameAfterAGbaGameOnTheSecondScreenGoesBackToDisplayZero() {
-        assertEquals(0, GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = true, keepsOtherScreenFree = false, dsWouldMoveToDefault = true))
-        // Already on display 0, or on a display a DS game stays on (an external monitor)
-        assertNull(GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = true, keepsOtherScreenFree = false, dsWouldMoveToDefault = false))
-        // A DS game that never followed a GBA game is left where it started, as before
-        assertNull(GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = false, keepsOtherScreenFree = false, dsWouldMoveToDefault = true))
-        assertNull(GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = true, keepsOtherScreenFree = true, dsWouldMoveToDefault = true))
+    fun eachSessionKindHasItsDisplay() {
+        assertEquals(2, GbaScreenPlacement.sessionDisplayId(isGba = true, gbaChosenDisplayId = 2, dsMovesToDefault = true))
+        // A GBA game on a device with one screen, or with the second display unplugged
+        assertNull(GbaScreenPlacement.sessionDisplayId(isGba = true, gbaChosenDisplayId = null, dsMovesToDefault = false))
+        // DS or firmware after a GBA game on the second built-in panel
+        assertEquals(0, GbaScreenPlacement.sessionDisplayId(isGba = false, gbaChosenDisplayId = null, dsMovesToDefault = true))
+        // DS on display 0, on an external monitor, or in an activity that never ran a GBA game
+        assertNull(GbaScreenPlacement.sessionDisplayId(isGba = false, gbaChosenDisplayId = null, dsMovesToDefault = false))
+    }
+
+    @Test
+    fun theSessionMovesOnlyWhileResumedAndRunningToAnotherDisplayOnce() {
+        assertEquals(2, GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = false, isRunning = true, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = false, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = 2, currentDisplayId = 2, isAlreadyAsked = false))
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = null, currentDisplayId = 0, isAlreadyAsked = false))
+        // Android refused the move, or still reports the old display right after it
+        assertNull(GbaScreenPlacement.moveDisplayId(isResumed = true, isRunning = true, targetDisplayId = 2, currentDisplayId = 0, isAlreadyAsked = true))
+    }
+
+    @Test
+    fun aLaunchDisplayOnlyWithoutALiveEmulator() {
+        assertEquals(2, GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = 2, isEmulatorAlive = false))
+        // The running game keeps its display while the stop dialog shows; a cancel leaves it there
+        assertNull(GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = 2, isEmulatorAlive = true))
+        assertNull(GbaScreenPlacement.launchDisplayId(gbaChosenDisplayId = null, isEmulatorAlive = false))
     }
 }

@@ -11,6 +11,7 @@ import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
+import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import javax.inject.Inject
 
@@ -19,6 +20,7 @@ class RomLauncher @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val secondaryDisplaySelector: SecondaryDisplaySelector,
     private val deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper,
+    private val dualScreenLayoutController: DualScreenLayoutController,
 ) {
 
     private companion object {
@@ -36,14 +38,17 @@ class RomLauncher @Inject constructor(
     /** Starts [rom] from the library [activity]; a GBA game goes to the screen the player chose, and the library opens again when it exits. */
     fun startRom(activity: Activity, rom: Rom) {
         val intent = EmulatorActivity.getRomEmulatorActivityIntent(activity, rom)
-        val gbaDisplayId = getGbaGameDisplayId(activity, rom)
+        if (rom.system == RomSystem.GBA) {
+            intent.putExtra(EmulatorActivity.KEY_FROM_LIBRARY, true)
+        }
+        // A running game keeps its display while it asks to stop; once the GBA game runs, it moves itself to the chosen screen
+        val gbaDisplayId = GbaScreenPlacement.launchDisplayId(getGbaGameDisplayId(activity, rom), dualScreenLayoutController.isEmulatorAlive())
         if (gbaDisplayId == null) {
             activity.startActivity(intent, defaultDisplayLaunchOptions(activity, deviceLayoutDisplayMapper))
             return
         }
 
         DebugLog.event { "GBA game starts on display $gbaDisplayId" }
-        intent.putExtra(EmulatorActivity.KEY_FROM_LIBRARY, true)
         try {
             activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(gbaDisplayId).toBundle())
         } catch (e: SecurityException) {
