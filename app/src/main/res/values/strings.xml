@@ -339,7 +339,7 @@
     <string name="rewind_description">Saves a state every few seconds so you can jump back a little. Uses extra memory and may stutter on slower devices.</string>
     <string name="rewind_save_period">Save period</string>
     <string name="rewind_length">Rewind length</string>
-    <string name="rewind_max_memory_usage">Max. memory usage: %1$s</string>
+    <string name="rewind_max_memory_usage">Max. memory usage in DS games: %1$s (GBA games use less)</string>
     <string name="rewind_memory_usage_above_recommended_limit">Memory usage above recommended limit</string>
     <string name="rewind_window_position">Rewind window position</string>
     <string name="frame_pacing_vsync">VSync</string>
