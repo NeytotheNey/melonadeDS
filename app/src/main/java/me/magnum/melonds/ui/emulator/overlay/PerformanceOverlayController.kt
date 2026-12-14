@@ -27,11 +27,15 @@ internal class PerformanceOverlayController(
     private val placementListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePlacement() }
     private val marginPx = dp(6f)
     private val gapPx = dp(PerformanceOverlayText.ITEM_GAP_DP)
+    private val barRoomMinWidthPx = dp(96f)
+    private val barRoomMinHeightPx = dp(32f)
 
     private var settings: PerformanceOverlaySettings? = null
     private var isGameRunning = false
     private var isResumed = false
     private var areMenusOpen = false
+    // A GBA game's layout can leave a bar above the picture, which holds the overlay off the picture
+    private var usesBarAboveScreen = false
     // The cutout and status bar on the main display, which the overlay keeps clear of
     private var safeInsets = Insets.NONE
 
@@ -66,6 +70,11 @@ internal class PerformanceOverlayController(
     fun setMenusOpen(areOpen: Boolean) {
         areMenusOpen = areOpen
         update()
+    }
+
+    fun setUsesBarAboveScreen(usesBar: Boolean) {
+        usesBarAboveScreen = usesBar
+        updatePlacement()
     }
 
     fun setSafeInsets(insets: Insets) {
@@ -116,11 +125,23 @@ internal class PerformanceOverlayController(
             host.layoutView.width - insets.left - insets.right,
             host.layoutView.height - insets.top - insets.bottom,
         )
-        // A wrapped text is as wide as it may be, so the limit keeps it inside the bounds; set only on a change, as setting it asks for a layout
-        if (overlayView.maxWidth != bounds.width) {
-            overlayView.maxWidth = bounds.width
+        // The room depends on the layout only, not on the overlay's size, so the wrap it sets can't change the choice
+        val barRoom = if (usesBarAboveScreen) {
+            val obstacles = host.layoutView.getLayoutComponentViews().filter { !it.component.isScreen() && it.view.isVisible }.map { it.getRect() }
+            PerformanceOverlayPlacement.findBarRoom(screenRect, corner, bounds, obstacles, barRoomMinWidthPx, barRoomMinHeightPx)
+        } else {
+            null
         }
-        val position = PerformanceOverlayPlacement.place(screenRect, corner, overlayView.width, overlayView.height, marginPx, bounds)
+        // A wrapped text is as wide as it may be, so the limit keeps it inside the bounds; set only on a change, as setting it asks for a layout
+        val maxWidth = barRoom?.let { it.width - marginPx * 2 } ?: bounds.width
+        if (overlayView.maxWidth != maxWidth) {
+            overlayView.maxWidth = maxWidth
+        }
+        val position = if (barRoom != null) {
+            PerformanceOverlayPlacement.placeInRoom(barRoom, corner, overlayView.width, marginPx)
+        } else {
+            PerformanceOverlayPlacement.place(screenRect, corner, overlayView.width, overlayView.height, marginPx, bounds)
+        }
         overlayView.translationX = position.x.toFloat()
         overlayView.translationY = position.y.toFloat()
     }
