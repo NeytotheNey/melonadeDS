@@ -1,0 +1,14 @@
+{
+  "uniqueId": "native:mgba",
+  "name": "mGBA",
+  "description": "The Game Boy Advance core that runs GBA games.",
+  "website": "https://mgba.io",
+  "developers": [
+    {
+      "name": "Jeffrey Pfau and the mGBA contributors"
+    }
+  ],
+  "licenses": [
+    "MPL-2.0"
+  ]
+}

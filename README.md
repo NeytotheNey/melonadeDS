@@ -23,6 +23,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Frame pacing to the display's vsync, with an optional 60 Hz lock
 *  Settings backup and restore, and automatic save backups you can restore from the game's details screen
 *  A performance log and a debug log
+*  Game Boy Advance games (`.gba`, also in zip and 7z) with the [mGBA](https://mgba.io) core by Jeffrey Pfau, under the [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/). Save states, rewind, cheats, Lua scripts and RetroAchievements are DS-only for now. A GBA save is `<rom name>.sav`, so a DS and a GBA ROM with the same name in one folder can't both start: the first one played keeps the save.
 
 Not supported: local multiplayer and DSi SD cards. Full speed needs a 64 bit device with JIT and thread rendering on; 32 bit devices have no JIT and run poorly.
 

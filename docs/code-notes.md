@@ -10,6 +10,7 @@ Facts about the code that you can't easily see from reading it.
 | [Video filters](#video-filters) | Frame texture layout, filter pre-passes and color correction. |
 | [Frame pacing](#frame-pacing) | Vsync pacing, GPU fences and the repeat skip. |
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
+| [GBA core (mGBA)](#gba-core-mgba) | How `GbaCore` reads, paces, plays and saves a GBA game, and what a GBA session leaves out. |
 | [Native events](#native-events) | The payload of each event from native code to Kotlin. |
 | [Lua storage](#lua-storage) | The byte layout of the Lua storage blob. |
 | [Frame samples and diagnostics](#frame-samples-and-diagnostics) | Perf frame sample fields, log threads, PGO dumps and save file lookup. |
@@ -71,6 +72,18 @@ Facts about the code that you can't easily see from reading it.
 - SporkGL's session fallback (`FailSpork`): no `GL_EXT_shader_framebuffer_fetch`, no fragment storage block, a program that doesn't build (`sporkgl=4` forces it), an incomplete framebuffer or targets that can't be made. One Warn line `SporkGL unavailable: <why>. Drawing with Compute`, release builds too, then Compute's passes (the same image) until `GPU::SporkGL` goes to 0. Per-render fallbacks to Compute's passes are in `SporkFallback`.
 - SporkGL's vertex shader reads the polygons through a buffer texture (`SporkPolygonTex`) over `RenderPolygonMemory`. On Adreno 722 and 840 a plain `glBufferSubData` of that buffer overwrote the polygons while the last render's draws still read them: broken and missing polygons in big scenes (EXPAND, zoomed-out cameras). So in SporkGL mode `RenderFrame` gives the buffer new storage (`glBufferData` with no data) before the upload and attaches the buffer texture again. A barrier doesn't help; only new storage or a wait does.
 - SporkGL's row bins (`GPU::SporkRowBin`, the `SporkRowBin` pass in `GPU3D_Compute_SporkShaders.h`) copy the y part of `BinPolygonFunction` (`GPU3D_Compute_shaders.h`) into `RowBinRange` instead of sharing it, so Compute's preprocessed programs stay the same. A change to `BinPolygon` must go into `RowBinRange` and `tools/rowbincheck` too, or SporkGL stops matching Compute where the path is on (every GPU by default).
+
+## GBA core (mGBA)
+
+- `GbaCore.cpp` (Android only, in the frontend library) is the only file that includes mGBA headers, and it gets mGBA's own compile definitions (`app/CMakeLists.txt`). It can't include our `Configuration.h` or anything that does (`debug/AudioDiagnostics.h`): mGBA's `mgba-util/configuration.h` has the same include guard, `CONFIGURATION_H`. Its checks against the DS audio constants sit in `MelonDS.cpp`.
+- mGBA gets a defaults table only (`useBios`, `volume = 0x100`), never `mCoreLoadConfig`, which reads and can write `config.ini`. Its log lines go through `DebugLog::logCoreMessage`'s budgets; debug-level lines are dropped.
+- The save: the `.sav` is read whole (more than 128 KiB + 16 is refused, so a DS save is never taken) into a `VFileMemChunk` given to `loadSave`. mGBA's `savedataUpdated` callback, and the destructor before `unloadROM`, hand a changed image to a `SaveManager`, which writes it through the platform file access. So no SAF descriptor is memory-mapped for writing. The file holds what mGBA keeps: the save, plus 16 bytes of clock data for games with a real-time clock.
+- The ROM is opened with `Platform::OpenFile` and handed to mGBA as `VFileFromFD` on a `dup` of the descriptor; mGBA maps it read-only.
+- Audio: after each frame `mAudioResampler` takes mGBA's buffer at the rate the game set and writes to a 2048-frame 48 kHz ring at `48000 / skew`; the ring has the DS ring's size, so the output callback's fill targets hold. The frame is 228 lines at 59.7275 Hz, so 60 fps pacing runs it 0.46% fast and the skew absorbs it.
+- Video: mGBA writes 32-bit pixels with red in the low byte and alpha 0. `GbaCore` sets alpha to 255 before the upload, because the presenter blends with it.
+- Keys 0-9 are the same bits on the DS and the GBA; `GbaCore` latches them and applies them before `runFrame`, on the emulator thread. Higher keys (the lid) are dropped.
+- Kotlin: `Rom.system`; `rom_data.json` entries without `system` are DS. A GBA session (`EmulatorSession.isGbaSession()`) has no save states, rewind, cheats, Lua, RetroAchievements, wide view or screen swap. `SaveFileClash` refuses to start a ROM whose `.sav` a ROM of the other system with the same base name in the same save folder already uses: the first one played keeps it.
+- Layout: `UILayoutProvider` builds the GBA layout (`DefaultLayoutBuilder.buildGbaLayout`) for each variant and keeps the backgrounds of the layout the player picked. The game is always on the main display.
 
 ## Native events
 
