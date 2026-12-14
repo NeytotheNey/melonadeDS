@@ -116,6 +116,7 @@
     <string name="rom_match_no_results">No games match your search</string>
     <string name="rom_match_console_ds">Nintendo DS</string>
     <string name="rom_match_console_dsi">Nintendo DSi</string>
+    <string name="rom_match_console_gba">Game Boy Advance</string>
     <string name="relative_just_now">Just now</string>
     <string name="relative_today">today</string>
     <string name="relative_hours_ago">%1$d h ago</string>

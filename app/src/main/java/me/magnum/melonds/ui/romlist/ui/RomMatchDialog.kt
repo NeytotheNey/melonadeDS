@@ -40,7 +40,7 @@ import me.magnum.melonds.ui.romlist.RomMatchViewModel.GameListState
 import me.magnum.rcheevosapi.RAWebApi
 import me.magnum.rcheevosapi.model.RAGameListEntry
 
-/** Full-screen search of RetroAchievements' DS and DSi games, to pick the one a ROM should show. */
+/** Full-screen search of RetroAchievements' games of the ROM's system, to pick the one a ROM should show. */
 @Composable
 fun RomMatchDialog(
     isChange: Boolean,
@@ -114,7 +114,7 @@ private fun GameResults(results: List<RAGameListEntry>, onPick: (RAGameListEntry
                 Column(Modifier.weight(1f)) {
                     Text(text = game.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = stringResource(if (game.consoleId == RAGameListCache.CONSOLE_ID_DSI) R.string.rom_match_console_dsi else R.string.rom_match_console_ds),
+                        text = stringResource(consoleName(game.consoleId)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -122,6 +122,14 @@ private fun GameResults(results: List<RAGameListEntry>, onPick: (RAGameListEntry
             }
             HorizontalDivider()
         }
+    }
+}
+
+private fun consoleName(consoleId: Int): Int {
+    return when (consoleId) {
+        RAGameListCache.CONSOLE_ID_DSI -> R.string.rom_match_console_dsi
+        RAGameListCache.CONSOLE_ID_GBA -> R.string.rom_match_console_gba
+        else -> R.string.rom_match_console_ds
     }
 }
 

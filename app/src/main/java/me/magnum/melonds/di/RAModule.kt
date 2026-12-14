@@ -86,7 +86,7 @@ object RAModule {
     @Provides
     @Singleton
     fun provideRAGameListCache(@ApplicationContext context: Context, webApi: RAWebApi, json: Json): RAGameListCache {
-        return RAGameListCache(webApi, json, File(context.cacheDir, "ra_game_list.json"))
+        return RAGameListCache(webApi, json, File(context.cacheDir, "ra_game_list_v2.json"), oldFile = File(context.cacheDir, "ra_game_list.json"))
     }
 
     @Provides

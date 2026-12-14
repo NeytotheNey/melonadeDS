@@ -1,5 +1,6 @@
 package me.magnum.melonds.impl.retroachievements
 
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.rcheevosapi.model.RAGameListEntry
 import java.text.Normalizer
 
@@ -23,6 +24,12 @@ fun searchGameList(games: List<RAGameListEntry>, query: String, limit: Int): Lis
         .take(limit)
         .map { it.first }
         .toList()
+}
+
+/** The games in [games] that a ROM of [system] can be. */
+fun gamesOfSystem(games: List<RAGameListEntry>, system: RomSystem): List<RAGameListEntry> {
+    val consoleIds = RAGameListCache.consoleIds(system)
+    return games.filter { it.consoleId in consoleIds }
 }
 
 /** Lowercase, no accents, and words split by single spaces, so "Pokémon: Black" matches "pokemon black". */
