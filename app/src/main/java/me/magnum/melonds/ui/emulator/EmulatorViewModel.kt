@@ -1429,10 +1429,6 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private fun startRetroAchievementsSession(rom: Rom) {
-        // No hash and no session for GBA until its RetroAchievements step
-        if (rom.system == RomSystem.GBA) {
-            return
-        }
         sessionCoroutineScope.launch {
             val achievementData = getRomAchievementData(rom)
             emulatorSession.updateRetroAchievementsIntegrationStatus(achievementData.retroAchievementsIntegrationStatus)
