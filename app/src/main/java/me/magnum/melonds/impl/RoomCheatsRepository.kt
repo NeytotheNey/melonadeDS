@@ -134,10 +134,11 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         database.cheatFolderDao().insertCheatFolder(cheatFolderEntity)
     }
 
-    override suspend fun deleteImportedCheatDatabases() {
+    // Games and folders go first, while their imported cheats still mark them; a user's own folder and its game stay
+    override suspend fun deleteImportedCheatDatabases() = database.withTransaction {
+        database.gameDao().deleteImportedGames()
+        database.cheatFolderDao().deleteImportedFolders()
         database.cheatDatabaseDao().deleteImportedCheatDatabases()
-        database.cheatFolderDao().deleteEmptyFolders()
-        database.gameDao().deleteEmptyGames()
     }
 
     override suspend fun addCheatDatabase(databaseName: String): CheatDatabase {
