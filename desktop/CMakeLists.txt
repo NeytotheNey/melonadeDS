@@ -401,6 +401,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/GbaStateFileTests.cpp
     "${APP_CPP}/GbaStateFile.cpp"
     "${APP_CPP}/GbaStateFile.h")
+# the app's GBA RetroAchievements memory peek (GbaMemoryPeek), plain byte reads with no mGBA
+target_sources(melonade-desktop-tests PRIVATE
+    tests/GbaMemoryPeekTests.cpp
+    "${APP_CPP}/GbaMemoryPeek.cpp"
+    "${APP_CPP}/GbaMemoryPeek.h")
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link

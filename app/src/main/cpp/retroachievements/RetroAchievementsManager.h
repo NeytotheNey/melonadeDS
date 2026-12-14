@@ -1,15 +1,19 @@
 #ifndef RETROACHIEVEMENTSMANAGER_H
 #define RETROACHIEVEMENTSMANAGER_H
 
+#include <cstddef>
 #include <list>
+#include <memory>
+#include <mutex>
+#include <string>
 #include <vector>
 #include "MelonEventMessenger.h"
-#include "NDS.h"
 #include "ProgressHandler.h"
 #include "RAAchievement.h"
 #include "RALeaderboard.h"
 #include "rcheevos.h"
 #include "Savestate.h"
+#include "types.h"
 
 namespace MelonDSAndroid
 {
@@ -19,15 +23,27 @@ namespace RetroAchievements
 class RetroAchievementsManager
 {
 public:
-    RetroAchievementsManager(melonDS::NDS* nds);
+    /** Reads [numBytes] (0, 1, 2 or 4) at an rcheevos [address] into [value], little endian; false for an address outside the console's map. */
+    using MemoryPeek = bool (*)(void* context, unsigned address, unsigned numBytes, unsigned& value);
+
+    /** [context] goes to every [peek] call and must outlive the manager. */
+    RetroAchievementsManager(MemoryPeek peek, void* context);
     ~RetroAchievementsManager();
     bool LoadAchievements(std::list<RAAchievement> achievements);
     bool LoadLeaderboards(std::list<RALeaderboard> leaderboards);
     void UnloadEverything();
     void SetupRichPresence(std::string richPresenceScript);
     std::string GetRichPresenceStatus();
+    /** Writes the rich presence text into [buffer]; false, with the text empty, when no script is set. */
+    bool FormatRichPresence(char* buffer, size_t size);
     std::vector<RARuntimeAchievement> GetRuntimeAchievements();
     bool DoSavestate(melonDS::Savestate* savestate);
+    /** The bytes SerializeProgress() writes for the loaded set, 0 if the runtime cannot be serialized. */
+    size_t GetProgressSize();
+    /** false if the progress does not fit [size]. */
+    bool SerializeProgress(melonDS::u8* buffer, size_t size);
+    /** Loads progress SerializeProgress() wrote; empty or refused bytes reset the runtime and give false. */
+    bool LoadProgress(const melonDS::u8* data, size_t size);
     void Reset();
     void FrameUpdate();
     /** [handler] (null for none) owns the RCHV section; it must outlive the manager or be cleared first; emulator thread. */
@@ -46,7 +62,8 @@ private:
     bool SaveHandlerProgress(melonDS::Savestate* savestate);
     bool LoadHandlerProgress(melonDS::Savestate* savestate);
 
-    melonDS::NDS* nds;
+    MemoryPeek peek;
+    void* peekContext;
     rc_runtime_t rcheevosRuntime;
     std::mutex runtimeLock;
 

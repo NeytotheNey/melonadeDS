@@ -1,4 +1,5 @@
-#include "NDS.h"
+#include <algorithm>
+#include <cstdint>
 #include "rcheevos.h"
 #include "RetroAchievementsManager.h"
 #include "types.h"
@@ -15,7 +16,7 @@ std::weak_ptr<MelonEventMessenger> RetroAchievementsManager::EventMessenger;
 RetroAchievementsManager* RetroAchievementsManager::activeInstance = nullptr;
 std::mutex RetroAchievementsManager::activeInstanceLock;
 
-RetroAchievementsManager::RetroAchievementsManager(melonDS::NDS* nds) : nds(nds)
+RetroAchievementsManager::RetroAchievementsManager(MemoryPeek peek, void* context) : peek(peek), peekContext(context)
 {
     rc_runtime_init(&rcheevosRuntime);
     isRichPresenceEnabled = false;
@@ -89,15 +90,24 @@ void RetroAchievementsManager::SetupRichPresence(std::string richPresenceScript)
 
 std::string RetroAchievementsManager::GetRichPresenceStatus()
 {
+    char buffer[512];
+    FormatRichPresence(buffer, sizeof(buffer));
+    return buffer;
+}
+
+bool RetroAchievementsManager::FormatRichPresence(char* buffer, size_t size)
+{
+    if (size == 0)
+        return false;
+
     std::unique_lock lock(runtimeLock);
 
+    buffer[0] = '\0';
     if (!isRichPresenceEnabled)
-        return "";
+        return false;
 
-    char buffer[512];
-    rc_runtime_get_richpresence(&rcheevosRuntime, buffer, 512, PeekMemory, this, nullptr);
-
-    return buffer;
+    rc_runtime_get_richpresence(&rcheevosRuntime, buffer, size, PeekMemory, this, nullptr);
+    return true;
 }
 
 std::vector<RARuntimeAchievement> RetroAchievementsManager::GetRuntimeAchievements()
@@ -213,6 +223,27 @@ bool RetroAchievementsManager::LoadHandlerProgress(Savestate* savestate)
     return true;
 }
 
+size_t RetroAchievementsManager::GetProgressSize()
+{
+    std::unique_lock lock(runtimeLock);
+    return rc_runtime_progress_size(&rcheevosRuntime, nullptr);
+}
+
+bool RetroAchievementsManager::SerializeProgress(u8* buffer, size_t size)
+{
+    std::unique_lock lock(runtimeLock);
+    uint32_t bufferSize = (uint32_t) std::min<size_t>(size, UINT32_MAX);
+    return rc_runtime_serialize_progress_sized(buffer, bufferSize, &rcheevosRuntime, nullptr) == RC_OK;
+}
+
+bool RetroAchievementsManager::LoadProgress(const u8* data, size_t size)
+{
+    std::unique_lock lock(runtimeLock);
+    // rcheevos resets the runtime itself for bytes it refuses, null and too short ones included
+    uint32_t dataSize = (uint32_t) std::min<size_t>(size, UINT32_MAX);
+    return rc_runtime_deserialize_progress_sized(&rcheevosRuntime, data, dataSize, nullptr) == RC_OK;
+}
+
 void RetroAchievementsManager::SetProgressHandler(ProgressHandler* handler)
 {
     std::unique_lock lock(runtimeLock);
@@ -322,47 +353,26 @@ void RetroAchievementsManager::FlushPeekWarnings()
 unsigned RetroAchievementsManager::PeekMemory(unsigned address, unsigned numBytes, void* ud)
 {
     auto manager = (RetroAchievementsManager*) ud;
-    NDS* nds = manager->nds;
-    u8* memoryRegion;
-    u32 memoryMask;
+    bool isSizeSupported = numBytes == 1 || numBytes == 2 || numBytes == 4;
+    unsigned value = 0;
 
-    // Obtain target region as defined in consoleinfo.c
-    unsigned region = address & 0xFF000000;
-    switch (region)
+    // An unsupported size still asks for the region, with no bytes, so an unknown region is counted first
+    if (!manager->peek(manager->peekContext, address, isSizeSupported ? numBytes : 0, value))
     {
-        case 0x00000000U: // Main RAM
-            memoryRegion = nds->MainRAM;
-            memoryMask = nds->MainRAMMask;
-            break;
-        case 0x01000000U: // Data TCM
-            memoryRegion = nds->ARM9.DTCM;
-            memoryMask = DTCMPhysicalSize - 1;
-            break;
-        default:
-            // Expected when a pointer chain follows a null or stale pointer (loading, cutscenes), so only log the first one
-            if (manager->unmappedPeekCount++ == 0)
-                Platform::Log(Platform::LogLevel::Warn, "Unknown memory peek region. Address: 0x%08X (further ones are suppressed this session)", address);
-            return 0;
+        // Expected when a pointer chain follows a null or stale pointer (loading, cutscenes), so only log the first one
+        if (manager->unmappedPeekCount++ == 0)
+            Platform::Log(Platform::LogLevel::Warn, "Unknown memory peek region. Address: 0x%08X (further ones are suppressed this session)", address);
+        return 0;
     }
 
-    switch (numBytes)
+    if (!isSizeSupported)
     {
-        case 1:
-        case 2:
-        case 4:
-        {
-            // Read byte by byte (little-endian) with the mask applied to each byte, so reads never leave the region
-            unsigned value = 0;
-            for (unsigned i = 0; i < numBytes; i++)
-                value |= (unsigned) memoryRegion[(address + i) & memoryMask] << (i * 8);
-
-            return value;
-        }
-        default:
-            if (manager->unsupportedPeekSizeCount++ == 0)
-                Platform::Log(Platform::LogLevel::Warn, "Unsupported memory peek size: %u (further ones are suppressed this session)", numBytes);
-            return 0;
+        if (manager->unsupportedPeekSizeCount++ == 0)
+            Platform::Log(Platform::LogLevel::Warn, "Unsupported memory peek size: %u (further ones are suppressed this session)", numBytes);
+        return 0;
     }
+
+    return value;
 }
 
 }

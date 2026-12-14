@@ -89,6 +89,7 @@ add_library(
         ${ANDROID-CPP}/AndroidMelonEventMessenger.cpp
         ${ANDROID-CPP}/EmulatorMessageQueueJNI.cpp
         ${ANDROID-CPP}/GbaCore.cpp
+        ${ANDROID-CPP}/GbaMemoryPeek.cpp
         ${ANDROID-CPP}/GbaStateFile.cpp
         ${ANDROID-CPP}/JniEnvHandler.cpp
         ${ANDROID-CPP}/MelonDS.cpp
