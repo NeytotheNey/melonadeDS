@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.input
 
+import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.View
 import me.magnum.melonds.common.vibration.TouchVibrator
@@ -22,6 +23,8 @@ class AbButtonsInputHandler(inputListener: IInputListener, enableHapticFeedback:
     private var isBPressed = false
     private val pressedInputs = mutableListOf<Input>()
 
+    // Game buttons, pressed and held, not clicked
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
