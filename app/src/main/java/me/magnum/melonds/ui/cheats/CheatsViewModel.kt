@@ -10,6 +10,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -74,7 +75,7 @@ class CheatsViewModel @Inject constructor(
     val isGbaGame = romInfo?.system == RomSystem.GBA
     private val modifiedCheatSet = MutableStateFlow(savedStateHandle.get<List<CheatParcelable>>(KEY_MODIFIED_CHEATS).orEmpty().map { it.toCheat() })
     private val deletedCheats = mutableListOf<DeletedCheat>()
-    private val deletedFolders = mutableListOf<Pair<CheatFolder, Game>>()
+    private val deletedFolders = mutableListOf<DeletedFolder>()
     private val gbaImportMutex = Mutex()
 
     private val selectedGame = savedStateHandle.getStateFlow<GameParcelable?>(KEY_SELECTED_GAME, null).map { it?.toGame() }
@@ -348,18 +349,20 @@ class CheatsViewModel @Inject constructor(
         }
     }
 
+    // Recorded before the delete finishes, so an Undo tapped at once still finds it and waits for the delete
     fun deleteCheat(cheat: Cheat) {
         val selectedFolder = savedStateHandle.get<CheatFolderParcelable>(KEY_SELECTED_FOLDER) ?: return
 
-        viewModelScope.launch {
+        val deleteJob = viewModelScope.launch {
             cheatsRepository.deleteCheat(cheat)
-            deletedCheats.add(DeletedCheat(cheat, selectedFolder.toCheatFolder()))
         }
+        deletedCheats.add(DeletedCheat(cheat, selectedFolder.toCheatFolder(), deleteJob))
     }
 
     fun undoCheatDeletion(cheat: Cheat) {
         val deletedCheat = deletedCheats.removeFirst { it.cheat.id == cheat.id } ?: return
         viewModelScope.launch {
+            deletedCheat.deleteJob.join()
             cheatsRepository.addCheat(deletedCheat.folder, deletedCheat.cheat)
         }
     }
@@ -367,18 +370,25 @@ class CheatsViewModel @Inject constructor(
     fun deleteFolder(folder: CheatFolder) {
         val selectedGame = savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME)?.toGame() ?: return
 
-        viewModelScope.launch {
+        // Recorded before the delete finishes, as in deleteCheat
+        val deleteJob = viewModelScope.launch {
             cheatsRepository.deleteCheatFolder(folder)
-            deletedFolders.add(folder to selectedGame)
         }
+        deletedFolders.add(DeletedFolder(folder, selectedGame, deleteJob))
     }
 
     fun undoFolderDeletion(folder: CheatFolder) {
-        val (deletedFolder, game) = deletedFolders.removeFirst { it.first.id == folder.id } ?: return
+        val deletedFolder = deletedFolders.removeFirst { it.folder.id == folder.id } ?: return
         viewModelScope.launch {
-            cheatsRepository.restoreCheatFolder(deletedFolder, game)
+            deletedFolder.deleteJob.join()
+            // A DS cheat database import in between can delete the folder's game or database row
+            suspendRunCatching { cheatsRepository.restoreCheatFolder(deletedFolder.folder, deletedFolder.game) }.onFailure {
+                DebugLog.warn(DebugLog.TAG, "Could not restore the deleted cheat folder", it)
+            }
         }
     }
+
+    private class DeletedFolder(val folder: CheatFolder, val game: Game, val deleteJob: Job)
 
     fun openEnabledCheats() {
         _openEnabledCheatsEvent.trySend(Unit)
