@@ -1003,7 +1003,8 @@ class EmulatorViewModel @Inject constructor(
             settingsRepository.observeRenderConfiguration().collectLatest {
                 _runtimeRendererConfiguration.value = RuntimeRendererConfiguration(
                     it.videoFiltering,
-                    it.deband,
+                    // Deband smooths the DS's 6-bit 3D colour steps; on GBA pixel art it erases close-coloured tile detail
+                    it.deband && !emulatorSession.isGbaSession(),
                     it.dsScreenColors,
                     it.screenShadow,
                     it.resolutionScaling,
