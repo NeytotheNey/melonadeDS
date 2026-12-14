@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdint>
 #include "rcheevos.h"
+#include "ProgressCheck.h"
 #include "RetroAchievementsManager.h"
 #include "types.h"
 
@@ -169,7 +170,7 @@ bool RetroAchievementsManager::DoSavestate(Savestate* savestate)
         u8* rcheevosStateBuffer = new u8[rcheevosStateSize];
         savestate->VarArray(rcheevosStateBuffer, rcheevosStateSize);
 
-        int result = rc_runtime_deserialize_progress(&rcheevosRuntime, rcheevosStateBuffer, nullptr);
+        int result = isProgressWellFormed(rcheevosStateBuffer, rcheevosStateSize) ? rc_runtime_deserialize_progress_sized(&rcheevosRuntime, rcheevosStateBuffer, rcheevosStateSize, nullptr) : RC_INVALID_STATE;
         delete[] rcheevosStateBuffer;
 
         if (result != RC_OK)
@@ -244,9 +245,13 @@ size_t RetroAchievementsManager::SerializeProgress(u8* buffer, size_t size)
 bool RetroAchievementsManager::LoadProgress(const u8* data, size_t size)
 {
     std::unique_lock lock(runtimeLock);
-    // rcheevos resets the runtime itself for bytes it refuses, null and too short ones included
-    uint32_t dataSize = (uint32_t) std::min<size_t>(size, UINT32_MAX);
-    return rc_runtime_deserialize_progress_sized(&rcheevosRuntime, data, dataSize, nullptr) == RC_OK;
+    // rcheevos' reader trusts the chunk lengths, so a crafted file could make it loop or read far past the bytes
+    if (!isProgressWellFormed(data, size))
+    {
+        rc_runtime_reset(&rcheevosRuntime);
+        return false;
+    }
+    return rc_runtime_deserialize_progress_sized(&rcheevosRuntime, data, (uint32_t) size, nullptr) == RC_OK;
 }
 
 void RetroAchievementsManager::SetProgressHandler(ProgressHandler* handler)

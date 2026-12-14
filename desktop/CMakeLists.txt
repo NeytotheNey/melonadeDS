@@ -406,6 +406,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/GbaMemoryPeekTests.cpp
     "${APP_CPP}/GbaMemoryPeek.cpp"
     "${APP_CPP}/GbaMemoryPeek.h")
+# the RetroAchievements progress framing check (retroachievements/ProgressCheck), against progress rcheevos itself writes
+target_sources(melonade-desktop-tests PRIVATE
+    tests/ProgressCheckTests.cpp
+    "${APP_CPP}/retroachievements/ProgressCheck.cpp"
+    "${APP_CPP}/retroachievements/ProgressCheck.h")
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
@@ -424,6 +429,8 @@ if (NOT WIN32)
         "${APP_CPP}/RomIconBuilder.cpp")
     target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
 endif()
+# after rhash-rom, whose hash.c must win over the one in rcheevos; the progress check tests need rcheevos' runtime and md5
+target_link_libraries(melonade-desktop-tests PRIVATE rcheevos)
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)
     target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)
