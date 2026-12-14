@@ -4,6 +4,7 @@ import android.net.Uri
 import kotlinx.coroutines.flow.Flow
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
+import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
@@ -67,7 +68,11 @@ interface EmulatorManager {
 
     suspend fun resetEmulator()
 
-    suspend fun updateCheats(cheats: List<Cheat>)
+    /** [romInfo] is the game the cheats were read for; for a GBA game its key is the whole-ROM CRC32, so the core drops a list for another game. */
+    suspend fun updateCheats(cheats: List<Cheat>, romInfo: RomInfo)
+
+    /** The whole-ROM CRC32 of the running GBA game, which keys its cheats; null without one. */
+    fun getGbaRomCrc32(): UInt?
     suspend fun setupRetroAchievements(achievementData: GameAchievementData)
     fun unloadRetroAchievementsData()
 

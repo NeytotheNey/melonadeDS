@@ -711,6 +711,33 @@ Java_me_magnum_melonds_MelonEmulator_loadStateInternal(JNIEnv* env, jobject thiz
     return result;
 }
 
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setupGbaCheats(JNIEnv* env, jobject thiz, jobjectArray codes, jint romCrc32)
+{
+    jsize codeCount = env->GetArrayLength(codes);
+    std::vector<std::string> internalCodes;
+    internalCodes.reserve(codeCount);
+    for (jsize i = 0; i < codeCount; i++) {
+        auto code = (jstring) env->GetObjectArrayElement(codes, i);
+        const char* codeChars = code ? env->GetStringUTFChars(code, nullptr) : nullptr;
+        // An empty code is one the core counts as not read
+        internalCodes.emplace_back(codeChars ? codeChars : "");
+        if (codeChars)
+            env->ReleaseStringUTFChars(code, codeChars);
+        env->DeleteLocalRef(code);
+    }
+
+    // The emulator thread applies the list before its next frame, so this call neither pauses it nor waits for it
+    MelonDSAndroid::setGbaCheats(std::move(internalCodes), (u32) romCrc32);
+}
+
+JNIEXPORT jlong JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGbaRomCrc32Internal(JNIEnv* env, jobject thiz)
+{
+    std::optional<u32> crc = MelonDSAndroid::getGbaRomCrc32();
+    return crc ? (jlong) *crc : -1;
+}
+
 JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, jobject rewindSaveState) {
     bool result = true;

@@ -71,7 +71,9 @@ object MelonEmulator {
         SUCCESS(false),
         SUCCESS_GBA_FAILED(false),
         NDS_FAILED(true),
-        BIOS_FAILED(true)
+        BIOS_FAILED(true),
+        // Set in Kotlin only: the GBA core's setup returns a Boolean, not a code
+        GBA_FAILED(true),
     }
 
     enum class FirmwareLoadResult {
@@ -114,6 +116,16 @@ object MelonEmulator {
     private external fun setupGbaEmulatorInternal(emulatorConfiguration: EmulatorConfiguration, romPath: String, savePath: String, screenshotBuffer: ByteBuffer): Boolean
 
     external fun setupCheats(cheats: Array<Cheat>)
+
+    /** The GBA core's cheats, one code each with its lines split by '\n', applied before its next frame; dropped when [romCrc32] is not the loaded game's. */
+    external fun setupGbaCheats(codes: Array<String>, romCrc32: Int)
+
+    /** The whole-ROM CRC32 of the loaded GBA game, or null when no GBA game is loaded. */
+    fun getGbaRomCrc32(): UInt? {
+        return getGbaRomCrc32Internal().takeIf { it >= 0 }?.toUInt()
+    }
+
+    private external fun getGbaRomCrc32Internal(): Long
 
     external fun setupAchievements(achievements: Array<RASimpleAchievement>, leaderboards: Array<RASimpleLeaderboard>, richPresenceScript: String?)
 

@@ -18,6 +18,7 @@ struct mCore;
 struct VFile;
 struct mAudioBuffer;
 struct mAudioResampler;
+struct mCheatDevice;
 
 namespace MelonDSAndroid
 {
@@ -59,6 +60,10 @@ public:
     bool takeScreenshot(int& width, int& height) override;
     /** Any thread: the emulator thread takes the settings before its next frame, since a change can free the states in use. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
+    /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */
+    void setCheats(std::vector<std::string> codes);
+    /** The CRC32 of the whole ROM, which keys the game's cheats. */
+    melonDS::u32 getRomCrc32() const { return romCrc32; }
 
     static constexpr int OUTPUT_SAMPLE_RATE = 48000;
     // The same size as the DS output ring, which the output callback's fill targets are made for
@@ -79,6 +84,10 @@ private:
     static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
     // Room in a state file for sections a later version adds, which this one skips
     static constexpr size_t OTHER_SECTIONS_BYTES = 1024 * 1024;
+    // Limits on the cheat codes the app hands over
+    static constexpr size_t MAX_CHEATS = 1000;
+    static constexpr size_t MAX_CHEAT_LINES = 256;
+    static constexpr size_t MAX_CHEAT_LINE_CHARS = 32;
 
     static void onSavedataUpdated(void* context);
     // Emulator thread, after a frame: mGBA's new samples into the ring at the skew the output callback asked for
@@ -97,6 +106,10 @@ private:
     // Puts the file's clock data back after a state's save memory of [length] bytes, where mGBA reads it
     void putClockData(const ClockData& clock, size_t length);
     void writeAudioRing(const melonDS::s16* frames, int count);
+    // Emulator thread, before a frame: rebuilds the cheats from the latest list setCheats() left
+    void applyPendingCheats();
+    // Takes every cheat off: ROM patches undone, hook breakpoints cleared, sets freed
+    void removeCheats();
     // Emulator thread, after a frame
     void captureRewindState();
     void applyRewindSettings();
@@ -131,6 +144,15 @@ private:
         int lengthSeconds;
         int captureSpacingSeconds;
     };
+    // Made by mGBA on the first list with cheats and freed by unloadROM(); emulator thread only
+    struct mCheatDevice* cheatDevice = nullptr;
+    // Set by loadRom() before the core is shared, then read only
+    melonDS::u32 romCrc32 = 0;
+    // The latest list from setCheats() for the emulator thread's next frame, under pendingCheatsLock
+    std::mutex pendingCheatsLock;
+    std::vector<std::string> pendingCheats;
+    std::atomic_bool hasPendingCheats = false;
+
     // Settings for loadRom(), then from setRewindSettings() for the emulator thread's next frame, under rewindSettingsLock
     std::mutex rewindSettingsLock;
     std::optional<RewindSettings> pendingRewindSettings;

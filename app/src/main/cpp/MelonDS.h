@@ -3,6 +3,8 @@
 
 #include <list>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <vector>
 #include "AndroidFileHandler.h"
 #include "AndroidCameraHandler.h"
@@ -39,6 +41,10 @@ namespace MelonDSAndroid {
     /** Makes a GBA core for the run, with the game and its save loaded; false if either fails to load. */
     extern bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer);
     extern void setCodeList(std::list<Cheat> cheats);
+    /** Any thread: the GBA core's cheats, one code each, applied before its next frame; dropped without a GBA core or when [romCrc32] is not the loaded game's. */
+    extern void setGbaCheats(std::vector<std::string> codes, u32 romCrc32);
+    /** The whole-ROM CRC32 of the loaded GBA game; none without a GBA core. */
+    extern std::optional<u32> getGbaRomCrc32();
     extern void setupAchievements(std::list<RetroAchievements::RAAchievement> achievements, std::list<RetroAchievements::RALeaderboard> leaderboards, std::optional<std::string> richPresenceScript);
     extern void unloadRetroAchievementsData();
     extern std::string getRichPresenceStatus();

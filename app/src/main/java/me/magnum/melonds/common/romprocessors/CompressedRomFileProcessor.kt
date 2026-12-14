@@ -42,7 +42,12 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
                     val romDocument = uriHandler.getUriDocument(romUri)
                     getRomMetadataInZipEntry(romFileStream)?.let { romMetadata ->
                         val isDsiWareTitle = romFileStream.system == RomSystem.DS && romMetadata.isDSiWareTitle
-                        val romName = romMetadata.romTitle.takeUnless { it.isBlank() } ?: romDocument?.nameWithoutExtension ?: ""
+                        val fileTitle = romDocument?.nameWithoutExtension
+                        val romName = when (romFileStream.system) {
+                            RomSystem.DS -> romMetadata.romTitle.takeUnless { it.isBlank() } ?: fileTitle ?: ""
+                            // Same as GbaRomFileProcessor: the file name says more than the 12-character header title
+                            RomSystem.GBA -> fileTitle?.takeUnless { it.isBlank() } ?: romMetadata.romTitle
+                        }
                         Rom(
                             name = romName,
                             developerName = romMetadata.developerName,

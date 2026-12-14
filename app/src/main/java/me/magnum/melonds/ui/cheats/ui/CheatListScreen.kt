@@ -40,6 +40,7 @@ fun CheatListScreen(
     modifier: Modifier,
     contentPadding: PaddingValues,
     cheats: CheatsScreenUiState<List<Cheat>>,
+    isGbaGame: Boolean,
     onCheatClick: (Cheat) -> Unit,
     onAddNewCheat: (CheatSubmissionForm) -> Unit,
     onUpdateCheat: (Cheat, CheatSubmissionForm) -> Unit,
@@ -51,6 +52,7 @@ fun CheatListScreen(
             modifier = modifier,
             contentPadding = contentPadding,
             cheats = cheats.data,
+            isGbaGame = isGbaGame,
             onCheatClick = onCheatClick,
             onAddNewCheat = onAddNewCheat,
             onUpdateCheat = onUpdateCheat,
@@ -64,6 +66,7 @@ private fun List(
     modifier: Modifier,
     contentPadding: PaddingValues,
     cheats: List<Cheat>,
+    isGbaGame: Boolean,
     onCheatClick: (Cheat) -> Unit,
     onAddNewCheat: (CheatSubmissionForm) -> Unit,
     onUpdateCheat: (Cheat, CheatSubmissionForm) -> Unit,
@@ -124,6 +127,7 @@ private fun List(
 
     CheatFormDialog(
         state = cheatFormDialogState,
+        isGbaCode = isGbaGame,
         onDismiss = { cheatFormDialogState = CheatFormDialogState.Hidden },
         onSaveCheat = {
             val dialogState = cheatFormDialogState

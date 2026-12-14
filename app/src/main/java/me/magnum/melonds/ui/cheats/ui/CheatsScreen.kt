@@ -1,6 +1,8 @@
 package me.magnum.melonds.ui.cheats.ui
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,8 +44,11 @@ import androidx.navigation.toRoute
 import kotlinx.coroutines.launch
 import kotlinx.serialization.ExperimentalSerializationApi
 import me.magnum.melonds.R
+import me.magnum.melonds.common.Permission
+import me.magnum.melonds.common.contracts.FilePickerContract
 import me.magnum.melonds.ui.cheats.CheatsNavigation
 import me.magnum.melonds.ui.cheats.CheatsViewModel
+import me.magnum.melonds.ui.cheats.model.CheatFileImportResult
 import me.magnum.melonds.ui.cheats.model.CheatsScreenUiState
 
 @OptIn(ExperimentalSerializationApi::class, ExperimentalMaterial3Api::class)
@@ -58,6 +64,12 @@ fun CheatsScreen(
         derivedStateOf {
             val currentRoute = currentBackStackEntry?.destination?.route?.substringBefore("/")
             currentRoute == CheatsNavigation.GameFolders.serializer().descriptor.serialName || currentRoute == CheatsNavigation.FolderCheats.serializer().descriptor.serialName
+        }
+    }
+    // Only a GBA game reads cheat files; the import makes a folder, so it sits on the folder list
+    val showImportCheatFileButton by remember(currentBackStackEntry) {
+        derivedStateOf {
+            viewModel.isGbaGame && currentBackStackEntry?.destination?.route?.substringBefore("/") == CheatsNavigation.GameFolders.serializer().descriptor.serialName
         }
     }
     val appBarTitle by remember(currentBackStackEntry) {
@@ -98,6 +110,16 @@ fun CheatsScreen(
             navController.navigate(CheatsNavigation.FolderCheats(it.newTitle))
         }
     }
+    val cheatFilePicker = rememberLauncherForActivityResult(FilePickerContract(Permission.READ)) { uri ->
+        if (uri != null) {
+            viewModel.importGbaCheatFile(uri)
+        }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.cheatFileImportEvent.collect {
+            snackbarHostState.showSnackbar(cheatFileImportMessage(resources, it))
+        }
+    }
     LaunchedEffect(Unit) {
         viewModel.openEnabledCheatsEvent.collect {
             navController.navigate(CheatsNavigation.EnabledCheats)
@@ -129,6 +151,14 @@ fun CheatsScreen(
                     }
                 },
                 actions = {
+                    if (showImportCheatFileButton) {
+                        IconButton(onClick = { cheatFilePicker.launch(null to null) }) {
+                            Icon(
+                                painter = rememberVectorPainter(Icons.Outlined.FileOpen),
+                                contentDescription = stringResource(R.string.import_gba_cheat_file),
+                            )
+                        }
+                    }
                     if (showEnabledCheatsButton) {
                         IconButton(onClick = { viewModel.openEnabledCheats() }) {
                             Icon(
@@ -180,6 +210,7 @@ fun CheatsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = padding,
                     cheats = cheats,
+                    isGbaGame = viewModel.isGbaGame,
                     onCheatClick = { viewModel.toggleCheat(it) },
                     onAddNewCheat = viewModel::addNewCheat,
                     onUpdateCheat = viewModel::updateCheat,
@@ -209,5 +240,16 @@ fun CheatsScreen(
                 )
             }
         }
+    }
+}
+
+private fun cheatFileImportMessage(resources: Resources, result: CheatFileImportResult): String {
+    return when (result) {
+        is CheatFileImportResult.Imported -> resources.getQuantityString(R.plurals.gba_cheat_import_done, result.count, result.count, result.skipped)
+        is CheatFileImportResult.FolderExists -> resources.getString(R.string.gba_cheat_import_folder_exists, result.folderName)
+        CheatFileImportResult.Empty -> resources.getString(R.string.gba_cheat_import_empty)
+        CheatFileImportResult.Unsupported -> resources.getString(R.string.gba_cheat_import_unsupported)
+        CheatFileImportResult.TooLarge -> resources.getString(R.string.gba_cheat_import_too_large)
+        CheatFileImportResult.ReadFailed -> resources.getString(R.string.gba_cheat_import_failed)
     }
 }

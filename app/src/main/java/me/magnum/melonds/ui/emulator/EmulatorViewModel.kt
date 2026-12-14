@@ -373,6 +373,10 @@ class EmulatorViewModel @Inject constructor(
                 }
                 _emulatorState.value = EmulatorState.RunningRom(rom)
                 updatePerformanceLoggingSession(_emulatorState.value)
+                // A GBA game's cheat key needs the loaded core, so its cheats go on after the launch
+                if (rom.system == RomSystem.GBA) {
+                    onCheatsChanged()
+                }
             }
         }
     }
@@ -476,7 +480,7 @@ class EmulatorViewModel @Inject constructor(
         sessionCoroutineScope.launch {
             getRomInfo(rom)?.let {
                 val cheats = getRomEnabledCheats(it)
-                emulatorManager.updateCheats(cheats)
+                emulatorManager.updateCheats(cheats, it)
             }
         }
     }
@@ -1140,9 +1144,15 @@ class EmulatorViewModel @Inject constructor(
         return romsRepository.getRoms().first().find { it.hasSameFileAsRom(rom) }
     }
 
+    /** For a GBA game, null until its core is loaded: its cheats are keyed by the whole ROM's CRC32, since a ROM hack keeps its base game's header. */
     private suspend fun getRomInfo(rom: Rom): RomInfo? = withContext(Dispatchers.IO) {
         val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(rom.uri)
-        fileRomProcessor?.getRomInfo(rom)
+        val romInfo = fileRomProcessor?.getRomInfo(rom)
+        if (rom.system == RomSystem.GBA) {
+            emulatorManager.getGbaRomCrc32()?.let { romInfo?.copy(headerChecksum = it) }
+        } else {
+            romInfo
+        }
     }
 
     /** The game's save state slots, or none when its save state folder can't be read, so the menu keeps its empty slots instead of crashing. */
