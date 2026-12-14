@@ -31,8 +31,10 @@ import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.layouteditor.LayoutEditorActivity
 import me.magnum.melonds.ui.romlist.RomListActivity
 import javax.inject.Inject
+import javax.inject.Singleton
 
-/** Applies the dual-screen layout setting on a device with two built-in panels, and moves the library away while a GBA game runs on another task. */
+/** Applies the dual-screen layout setting on a device with two built-in panels, and keeps the other screen free of our tasks during a GBA game. */
+@Singleton
 class DualScreenLayoutController @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val secondaryDisplaySelector: SecondaryDisplaySelector,
@@ -56,6 +58,8 @@ class DualScreenLayoutController @Inject constructor(
 
         /** // A pause or stop right after a menu move is not a leave: Android can bring the menu task over the name activity */
         private const val NO_LEAVE_AFTER_MOVE_MS = 1500L
+
+        private const val KEY_PARKED_TASK_IDS = "dual_screen_parked_task_ids"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -70,6 +74,9 @@ class DualScreenLayoutController @Inject constructor(
 
     /** The task of the last menu activity that gained focus on the lower panel, which the upper panel hands the focus back to. */
     private var menuTaskId = -1
+
+    /** Our tasks moved to the back while a GBA game keeps the other screen free; saved with the emulator's state for a process death. */
+    private val parkedTaskIds = mutableSetOf<Int>()
 
     @OptIn(DelicateCoroutinesApi::class)
     fun register(application: Application) {
@@ -88,6 +95,9 @@ class DualScreenLayoutController @Inject constructor(
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         createdActivities.add(activity)
+        if (activity is EmulatorActivity) {
+            savedInstanceState?.getIntArray(KEY_PARKED_TASK_IDS)?.let { parkedTaskIds.addAll(it.toList()) }
+        }
         if (activity.ownsSecondDisplay()) {
             finishNameActivity()
         }
@@ -113,8 +123,9 @@ class DualScreenLayoutController @Inject constructor(
     override fun onActivityResumed(activity: Activity) {
         resumedActivities.add(activity)
         otherAppOpened = false
-        if (activity is EmulatorActivity) {
-            parkLibrary(activity)
+        // Also after the player brought the library back with the app icon and then returned to the game
+        if (activity is EmulatorActivity && activity.keepsOtherScreenFree) {
+            parkOtherTasks(activity)
         }
         if (activity !is DualScreenNameActivity) {
             return
@@ -132,7 +143,7 @@ class DualScreenLayoutController @Inject constructor(
         resumedActivities.remove(activity)
         // The earliest step of a game exit: the name activity covers display 0 before the launcher shows there
         if (activity.ownsSecondDisplay() && activity.isFinishing) {
-            returnParkedLibrary(activity)
+            returnParkedTasks(activity)
             onOwnerFinishing()
         }
         // Pause comes ~1 s before stop after Home, so the other panel follows sooner
@@ -157,6 +168,10 @@ class DualScreenLayoutController @Inject constructor(
 
     override fun onActivityDestroyed(activity: Activity) {
         createdActivities.remove(activity)
+        // A game removed from the recents finishes without the pause step; its parked tasks stay in the recents
+        if (activity is EmulatorActivity && activity.isFinishing) {
+            parkedTaskIds.clear()
+        }
     }
 
     /** Places the menu [activity] whose window gained focus, and its splash. */
@@ -165,7 +180,7 @@ class DualScreenLayoutController @Inject constructor(
         val splashDisplay = when {
             lowerPanel == null -> null
             // A menu opened from the emulator or layout editor (settings, cheats) shares its task, so moving the task would move the game
-            ownerAliveInTask(activity.taskId) -> lowerPanel.takeIf { activity.currentDisplayId == Display.DEFAULT_DISPLAY }
+            ownerAliveInTask(activity.taskId) -> lowerPanel.takeIf { activity.currentDisplayId == Display.DEFAULT_DISPLAY && !gbaGameKeepsScreenFree() }
             activity.currentDisplayId != Display.DEFAULT_DISPLAY -> {
                 // A game in the background (Home during a game) doesn't own display 0, so only a visible one keeps the name activity away
                 if (!ownerStarted()) {
@@ -287,8 +302,8 @@ class DualScreenLayoutController @Inject constructor(
 
     /** Moves the app away from [otherPanelId] when none is resumed on [panelId] but one is started there. */
     private fun leaveIfUserLeftFromPanel(paused: Activity, taskId: Int, panelId: Int, otherPanelId: Int) {
-        // The library left for a GBA game on purpose (parkLibrary); a leave would move the game's task to the back
-        if (createdActivities.any { it is EmulatorActivity && !it.isFinishing && GbaScreenPlacement.parkedLibraryTaskId(it.libraryTaskId, it.taskId) == taskId }) {
+        // A GBA game leaves the other screen to other apps, so leaving that screen is not leaving the game
+        if (gbaGameKeepsScreenFree()) {
             return
         }
         // Our own transitions resume the same activity again (a task move between the panels) or the next one on the panel
@@ -332,20 +347,42 @@ class DualScreenLayoutController @Inject constructor(
         moveMenuTaskToFront(menu)
     }
 
-    /** Moves the visible library that started the GBA game [emulator] in another task to the back, so its display is free for another app. */
-    private fun parkLibrary(emulator: Activity) {
-        val libraryTaskId = GbaScreenPlacement.parkedLibraryTaskId(emulator.libraryTaskId, emulator.taskId) ?: return
-        val library = startedActivities.firstOrNull { it.taskId == libraryTaskId && !it.isFinishing } ?: return
-        DebugLog.event { "Library task $libraryTaskId leaves display ${library.currentDisplayId} for the GBA game on display ${emulator.currentDisplayId}" }
-        library.moveTaskToBack(true)
+    /** Called by [emulator] when its game starts or stops keeping the other screen free, or moves to another display. */
+    fun onFreeScreenChanged(emulator: EmulatorActivity) {
+        if (emulator.keepsOtherScreenFree) {
+            parkOtherTasks(emulator)
+        } else if (returnParkedTasks(emulator)) {
+            // The game goes on as DS or firmware, so the focus goes back to its display
+            runCatching { emulator.getSystemService<ActivityManager>()?.moveTaskToFront(emulator.taskId, 0) }
+        }
     }
 
-    /** Brings back the library that [emulator] moved away, also after a process death, as the task id comes from the emulator's intent. */
-    private fun returnParkedLibrary(emulator: Activity) {
-        val libraryTaskId = GbaScreenPlacement.parkedLibraryTaskId(emulator.libraryTaskId, emulator.taskId) ?: return
-        DebugLog.event { "Library task $libraryTaskId returns after the GBA game" }
-        // The task may be gone (the user closed it from the recents)
-        runCatching { emulator.getSystemService<ActivityManager>()?.moveTaskToFront(libraryTaskId, 0) }
+    /** Moves our tasks visible on a display other than the GBA game's to the back, so that display is free for another app. */
+    private fun parkOtherTasks(emulator: EmulatorActivity) {
+        val visibleTasks = startedActivities.filter { it.isMenu() && !it.isFinishing }.map { GbaScreenPlacement.VisibleTask(it.taskId, it.currentDisplayId) }
+        val taskIds = GbaScreenPlacement.tasksToPark(emulator.taskId, emulator.currentDisplayId, visibleTasks)
+        taskIds.forEach { taskId ->
+            DebugLog.event { "Task $taskId leaves for the GBA game on display ${emulator.currentDisplayId}" }
+            startedActivities.first { it.taskId == taskId }.moveTaskToBack(true)
+        }
+        parkedTaskIds.addAll(taskIds)
+    }
+
+    /** Brings back the tasks [parkOtherTasks] moved, only those still ours; false when there were none. */
+    private fun returnParkedTasks(activity: Activity): Boolean {
+        if (parkedTaskIds.isEmpty()) {
+            return false
+        }
+        val activityManager = activity.getSystemService<ActivityManager>()
+        // getAppTasks() lists only this app's tasks, but can miss one the emulator's task replaced in the recents, which a live activity still shows
+        val appTaskIds = activityManager?.appTasks.orEmpty().mapNotNull { runCatching { it.taskInfo?.taskId }.getOrNull() }
+        val ownTaskIds = appTaskIds.toSet() + createdActivities.filter { !it.isFinishing }.map { it.taskId }
+        GbaScreenPlacement.tasksToReturn(parkedTaskIds, ownTaskIds).forEach { taskId ->
+            DebugLog.event { "Task $taskId returns after the GBA game" }
+            runCatching { activityManager?.moveTaskToFront(taskId, 0) }
+        }
+        parkedTaskIds.clear()
+        return true
     }
 
     /** Moves the menu task to the front so the lower panel is the focused display again. */
@@ -383,6 +420,8 @@ class DualScreenLayoutController @Inject constructor(
     private fun ownerAlive() = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing }
 
     /** Whether an emulator or a layout editor is created, not finishing, and in the task [taskId]. */
+    private fun gbaGameKeepsScreenFree() = createdActivities.any { it is EmulatorActivity && !it.isFinishing && it.keepsOtherScreenFree }
+
     private fun ownerAliveInTask(taskId: Int) = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing && it.taskId == taskId }
 
     /** Whether an emulator or a layout editor is started, so it's visible on display 0. */
@@ -394,7 +433,9 @@ class DualScreenLayoutController @Inject constructor(
 
     private val Activity.currentDisplayId get() = ContextCompat.getDisplayOrDefault(this).displayId
 
-    private val Activity.libraryTaskId get() = intent?.getIntExtra(EmulatorActivity.KEY_LIBRARY_TASK_ID, GbaScreenPlacement.NO_TASK) ?: GbaScreenPlacement.NO_TASK
-
-    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {
+        if (activity is EmulatorActivity && parkedTaskIds.isNotEmpty()) {
+            outState.putIntArray(KEY_PARKED_TASK_IDS, parkedTaskIds.toIntArray())
+        }
+    }
 }

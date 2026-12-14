@@ -33,7 +33,7 @@ class RomLauncher @Inject constructor(
         return GbaScreenPlacement.gameDisplayId(settingsRepository.getGbaGameScreen(), secondaryDisplaySelector.getSecondScreen(context)?.displayId)
     }
 
-    /** Starts [rom] from the library [activity]; a GBA game names the library's task, which DualScreenLayoutController moves away while the game runs. */
+    /** Starts [rom] from the library [activity]; a GBA game goes to the screen the player chose. */
     fun startRom(activity: Activity, rom: Rom) {
         val intent = EmulatorActivity.getRomEmulatorActivityIntent(activity, rom)
         val gbaDisplayId = getGbaGameDisplayId(activity, rom)
@@ -42,8 +42,7 @@ class RomLauncher @Inject constructor(
             return
         }
 
-        DebugLog.event { "GBA game starts on display $gbaDisplayId, library task ${activity.taskId}" }
-        intent.putExtra(EmulatorActivity.KEY_LIBRARY_TASK_ID, activity.taskId)
+        DebugLog.event { "GBA game starts on display $gbaDisplayId" }
         try {
             activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(gbaDisplayId).toBundle())
         } catch (e: SecurityException) {
