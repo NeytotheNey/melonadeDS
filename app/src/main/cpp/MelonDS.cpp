@@ -492,19 +492,20 @@ namespace MelonDSAndroid
             return false;
         }
 
-        size_t size = Platform::FileLength(saveStateFile);
+        u64 fileLength = Platform::FileLength(saveStateFile);
         size_t maxSize;
         {
             std::lock_guard lock(presentationMutex);
-            maxSize = core ? core->getMaxStateSize() : 0;
+            maxSize = core ? core->getMaxStateFileSize() : 0;
         }
-        // Bigger than any state the running core writes, so not one of its states
-        if (size == 0 || size > maxSize)
+        // Bigger than any state file the running core reads, so not one of its states; compared before a 32-bit size_t could wrap it
+        if (fileLength == 0 || fileLength > (u64) maxSize)
         {
-            Platform::Log(Platform::LogLevel::Error, "State file \"%s\" has %zu bytes, outside 1 to %zu\n", path, size, maxSize);
+            Platform::Log(Platform::LogLevel::Error, "State file \"%s\" has %llu bytes, outside 1 to %zu\n", path, (unsigned long long) fileLength, maxSize);
             Platform::CloseFile(saveStateFile);
             return false;
         }
+        size_t size = (size_t) fileLength;
 
         // Allocate exactly as much memory as we need for the savestate
         std::vector<u8> buffer(size);

@@ -49,6 +49,7 @@ public:
     Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
     void abortPresentationWait() override { frameQueue.abortPresentWait(); }
     size_t getMaxStateSize() const override { return maxStateSize; }
+    size_t getMaxStateFileSize() const override { return maxStateSize + OTHER_SECTIONS_BYTES; }
     size_t serializeState(melonDS::u8* buffer, size_t size) override;
     bool deserializeState(const melonDS::u8* data, size_t size) override;
     melonDS::RewindWindow getRewindWindow() override;
@@ -76,6 +77,8 @@ private:
     static constexpr int AUDIO_CHUNK_FRAMES = 4096;
     // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data
     static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
+    // Room in a state file for sections a later version adds, which this one skips
+    static constexpr size_t OTHER_SECTIONS_BYTES = 1024 * 1024;
 
     static void onSavedataUpdated(void* context);
     // Emulator thread, after a frame: mGBA's new samples into the ring at the skew the output callback asked for
@@ -111,6 +114,8 @@ private:
 
     // A state file's size with the largest save; set by loadRom()
     size_t maxStateSize = 0;
+    // A state's mGBA section copied to an 8-byte boundary before mGBA reads it; sized by loadRom()
+    std::vector<melonDS::u64> alignedState;
     // Made by loadRom(), which knows the state size; emulator thread, or any thread while it is parked
     std::unique_ptr<melonDS::RewindManager> rewindManager;
     // Frames run since the start, the rewind window's clock; emulator thread, read while it is parked

@@ -201,6 +201,7 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     saveWriter = std::make_unique<SaveManager>(savePath);
 
     maxStateSize = GbaStateFile::fileSize(core->stateSize(core), MAX_SAVE_BYTES);
+    alignedState.resize((core->stateSize(core) + sizeof(u64) - 1) / sizeof(u64));
     {
         std::lock_guard lock(rewindSettingsLock);
         RewindSettings settings = *pendingRewindSettings;
@@ -454,12 +455,13 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
         LOG_ERROR(LOG_TAG_CORE, "GBA: not a GBA state of this version (%zu bytes)", size);
         return false;
     }
-    // mGBA reads the state with word loads, which an odd address can fault on 32-bit ARM; the files written here are aligned
-    if (sections.coreLength != core->stateSize(core) || sections.saveLength > MAX_SAVE_BYTES || (uintptr_t) sections.core % 8 != 0)
+    if (sections.coreLength != core->stateSize(core) || sections.saveLength > MAX_SAVE_BYTES)
     {
         LOG_ERROR(LOG_TAG_CORE, "GBA: the state's parts do not fit this core (%zu, %zu bytes)", sections.coreLength, sections.saveLength);
         return false;
     }
+    // A section can start at any offset, and mGBA's word loads can fault on an unaligned address on 32-bit ARM
+    memcpy(alignedState.data(), sections.core, sections.coreLength);
 
     // A pending game save reaches the .sav before the call returns, as a DS state load does, so the caller can back it up
     flushSaveIfChanged();
@@ -467,7 +469,7 @@ bool GbaCore::deserializeState(const u8* data, size_t size)
         LOG_ERROR(LOG_TAG_CORE, "GBA: the pending save was not written before the state load, the save writer retries it");
 
     // mGBA checks the state (version, game, BIOS) before it changes anything
-    if (!core->loadState(core, sections.core))
+    if (!core->loadState(core, alignedState.data()))
     {
         LOG_ERROR(LOG_TAG_CORE, "GBA: mGBA refused the state");
         return false;

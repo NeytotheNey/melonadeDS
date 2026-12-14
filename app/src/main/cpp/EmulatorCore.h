@@ -39,13 +39,16 @@ public:
     virtual int getAudioOutputBufferFill() = 0;
 
     // While the emulator thread is parked, under presentationMutex
-    /** The most bytes serializeState() writes, so the buffer for it and the limit on a state file read. */
+    /** The most bytes serializeState() writes, so the buffer for it. */
     virtual size_t getMaxStateSize() const = 0;
+    /** The limit on a state file read, which leaves room for sections this version skips. */
+    virtual size_t getMaxStateFileSize() const { return getMaxStateSize(); }
     /** Writes the state as a slot file holds it into [buffer]; returns its length, or 0 if it failed or did not fit. */
     virtual size_t serializeState(melonDS::u8* buffer, size_t size) = 0;
     /** Loads a state a slot file holds; false leaves the game as it was. */
     virtual bool deserializeState(const melonDS::u8* data, size_t size) = 0;
     virtual melonDS::RewindWindow getRewindWindow() = 0;
+    // While the emulator thread is parked, without presentationMutex
     virtual bool loadRewindState(melonDS::RewindSaveState rewindSaveState) = 0;
 
     // Emulator thread, between frames
