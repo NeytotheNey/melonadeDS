@@ -170,8 +170,8 @@ private fun RewindStateList(
     val inputMode = LocalInputModeManager.current.inputMode
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Horizontal content padding so that edge items can be centered
-        val horizontalPadding = (maxWidth - ITEM_TOTAL_WIDTH) / 2
+        // Centers a list that fits and adds no edge space to one that doesn't, so no entry starts or ends off screen
+        val horizontalPadding = ((maxWidth - ITEM_TOTAL_WIDTH * reversedStates.size) / 2).coerceAtLeast(0.dp)
 
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
             LazyRow(
