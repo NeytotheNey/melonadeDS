@@ -5,7 +5,9 @@ import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.RomMetadata
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
+import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.SequenceInputStream
 
 /** The parts of a GBA ROM header the library uses; a GBA ROM has no icon. */
 object GbaRomHeader {
@@ -36,6 +38,23 @@ object GbaRomHeader {
     }
 
     fun read(inputStream: InputStream): Header? {
+        return readBytes(inputStream)?.let(::parse)
+    }
+
+    /** The library metadata of the GBA ROM in [inputStream]; [hash] gets the whole ROM, header included, and gives its RetroAchievements hash. */
+    fun getRomMetadata(inputStream: InputStream, hash: (InputStream) -> String): RomMetadata? {
+        val bytes = readBytes(inputStream) ?: return null
+        val header = parse(bytes) ?: return null
+        val retroAchievementsHash = hash(SequenceInputStream(ByteArrayInputStream(bytes), inputStream))
+        return RomMetadata(romTitle = header.title, developerName = "", isDSiWareTitle = false, retroAchievementsHash = retroAchievementsHash)
+    }
+
+    fun getRomInfo(rom: Rom, inputStream: InputStream): RomInfo? {
+        val header = read(inputStream) ?: return null
+        return RomInfo(header.gameCode, header.checksum, header.title, rom.name, RomSystem.GBA)
+    }
+
+    private fun readBytes(inputStream: InputStream): ByteArray? {
         val bytes = ByteArray(SIZE)
         var filled = 0
         while (filled < SIZE) {
@@ -45,17 +64,7 @@ object GbaRomHeader {
             }
             filled += read
         }
-        return parse(bytes)
-    }
-
-    fun getRomMetadata(inputStream: InputStream): RomMetadata? {
-        val header = read(inputStream) ?: return null
-        return RomMetadata(romTitle = header.title, developerName = "", isDSiWareTitle = false, retroAchievementsHash = "")
-    }
-
-    fun getRomInfo(rom: Rom, inputStream: InputStream): RomInfo? {
-        val header = read(inputStream) ?: return null
-        return RomInfo(header.gameCode, header.checksum, header.title, rom.name, RomSystem.GBA)
+        return bytes
     }
 
     // Header text is ASCII padded with zeros; anything else is left out

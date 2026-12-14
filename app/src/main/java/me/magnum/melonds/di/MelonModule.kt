@@ -48,6 +48,7 @@ import me.magnum.melonds.impl.romprocessors.Api24RomFileProcessorFactory
 import me.magnum.melonds.ui.romdetails.RomDetailsUiMapper
 import me.magnum.rcheevosapi.RAApi
 import me.magnum.rcheevosapi.RAUserAuthStore
+import java.io.File
 import javax.inject.Singleton
 
 @Module
@@ -173,8 +174,9 @@ object MelonModule {
 
     @Provides
     @Singleton
-    fun provideFileRomProcessorFactory(@ApplicationContext context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache): RomFileProcessorFactory {
-        return Api24RomFileProcessorFactory(context, uriHandler, ndsRomCache)
+    fun provideFileRomProcessorFactory(@ApplicationContext context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache, json: Json): RomFileProcessorFactory {
+        val gbaHashCache = GbaRomHashCache(json, File(context.filesDir, "gba_rom_hashes.json"))
+        return Api24RomFileProcessorFactory(context, uriHandler, ndsRomCache, gbaHashCache)
     }
 
     @Provides

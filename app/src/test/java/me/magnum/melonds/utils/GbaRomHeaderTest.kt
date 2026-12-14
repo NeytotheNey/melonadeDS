@@ -1,5 +1,6 @@
 package me.magnum.melonds.utils
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -72,10 +73,21 @@ class GbaRomHeaderTest {
     }
 
     @Test
-    fun metadataHasNoAchievementsHash() {
-        val metadata = GbaRomHeader.getRomMetadata(ByteArrayInputStream(header("GAME", "ABCD")))
+    fun metadataHashIsTakenOverTheWholeRom() {
+        val rom = header("GAME", "ABCD")
+        var hashedBytes: ByteArray? = null
 
-        assertEquals("", metadata?.retroAchievementsHash)
+        val metadata = GbaRomHeader.getRomMetadata(ByteArrayInputStream(rom)) { stream -> hashedBytes = stream.readBytes(); "hash" }
+
+        assertEquals("hash", metadata?.retroAchievementsHash)
         assertEquals("GAME", metadata?.romTitle)
+        assertArrayEquals(rom, hashedBytes)
+    }
+
+    @Test
+    fun aFileThatIsNotARomIsNotHashed() {
+        val metadata = GbaRomHeader.getRomMetadata(ByteArrayInputStream(ByteArray(0x200))) { throw AssertionError("hashed") }
+
+        assertNull(metadata)
     }
 }

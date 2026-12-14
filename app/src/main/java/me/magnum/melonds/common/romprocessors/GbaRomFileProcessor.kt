@@ -9,15 +9,19 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.extensions.nameWithoutExtension
+import me.magnum.melonds.impl.GbaRomHashCache
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.utils.GbaRomHash
 import me.magnum.melonds.utils.GbaRomHeader
 
-class GbaRomFileProcessor(private val context: Context, private val uriHandler: UriHandler) : RomFileProcessor {
+class GbaRomFileProcessor(private val context: Context, private val uriHandler: UriHandler, private val hashCache: GbaRomHashCache) : RomFileProcessor {
 
     override fun getRomFromUri(romUri: Uri, parentUri: Uri?): Rom? {
         return try {
-            val metadata = context.contentResolver.openInputStream(romUri)?.use { GbaRomHeader.getRomMetadata(it) } ?: return null
             val romDocument = uriHandler.getUriDocument(romUri)
+            val metadata = context.contentResolver.openInputStream(romUri)?.use { stream ->
+                GbaRomHeader.getRomMetadata(stream) { rom -> hashCache.getOrCompute(romUri, romDocument) { GbaRomHash.compute(rom) } }
+            } ?: return null
             Rom(
                 // The header title is 12 upper-case characters, and a ROM hack keeps its base game's, so the file name says more
                 name = romDocument?.nameWithoutExtension?.ifBlank { null } ?: metadata.romTitle,

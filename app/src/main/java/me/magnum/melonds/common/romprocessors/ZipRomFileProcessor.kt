@@ -3,12 +3,14 @@ package me.magnum.melonds.common.romprocessors
 import android.content.Context
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.SizeUnit
+import me.magnum.melonds.impl.GbaRomHashCache
 import me.magnum.melonds.impl.NdsRomCache
 import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
-class ZipRomFileProcessor(context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache) : CompressedRomFileProcessor(context, uriHandler, ndsRomCache) {
+class ZipRomFileProcessor(context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache, gbaHashCache: GbaRomHashCache) :
+    CompressedRomFileProcessor(context, uriHandler, ndsRomCache, gbaHashCache) {
 
     override fun getNdsEntryStreamInFileStream(fileStream: InputStream): RomFileStream? {
         val zipStream = ZipInputStream(fileStream)

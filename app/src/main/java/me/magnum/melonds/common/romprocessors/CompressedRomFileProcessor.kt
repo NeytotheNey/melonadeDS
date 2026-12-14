@@ -3,6 +3,7 @@ package me.magnum.melonds.common.romprocessors
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.isActive
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.RomInfo
@@ -13,7 +14,9 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.extensions.isBlank
 import me.magnum.melonds.extensions.nameWithoutExtension
+import me.magnum.melonds.impl.GbaRomHashCache
 import me.magnum.melonds.impl.NdsRomCache
+import me.magnum.melonds.utils.GbaRomHash
 import me.magnum.melonds.utils.GbaRomHeader
 import me.magnum.melonds.utils.RomProcessor
 import java.io.FileOutputStream
@@ -24,7 +27,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 
-abstract class CompressedRomFileProcessor(private val context: Context, private val uriHandler: UriHandler, private val ndsRomCache: NdsRomCache) : RomFileProcessor {
+abstract class CompressedRomFileProcessor(
+    private val context: Context,
+    private val uriHandler: UriHandler,
+    private val ndsRomCache: NdsRomCache,
+    private val gbaHashCache: GbaRomHashCache,
+) : RomFileProcessor {
 
     private sealed class RomExtractionException(message: String) : Exception(message)
     private class CouldNotOpenCompressedFileException : RomExtractionException("Failed to open compressed file for extraction")
@@ -40,7 +48,7 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
             context.contentResolver.openInputStream(romUri)?.use { stream ->
                 getNdsEntryStreamInFileStream(stream)?.use { romFileStream ->
                     val romDocument = uriHandler.getUriDocument(romUri)
-                    getRomMetadataInZipEntry(romFileStream)?.let { romMetadata ->
+                    getRomMetadataInZipEntry(romFileStream, romUri, romDocument)?.let { romMetadata ->
                         val isDsiWareTitle = romFileStream.system == RomSystem.DS && romMetadata.isDSiWareTitle
                         val fileTitle = romDocument?.nameWithoutExtension
                         val romName = when (romFileStream.system) {
@@ -126,10 +134,11 @@ abstract class CompressedRomFileProcessor(private val context: Context, private 
         }
     }
 
-    private fun getRomMetadataInZipEntry(romFileStream: RomFileStream): RomMetadata? {
+    private fun getRomMetadataInZipEntry(romFileStream: RomFileStream, archiveUri: Uri, archiveDocument: DocumentFile?): RomMetadata? {
         return when (romFileStream.system) {
             RomSystem.DS -> RomProcessor.getRomMetadata(romFileStream)
-            RomSystem.GBA -> GbaRomHeader.getRomMetadata(romFileStream)
+            // Keyed by the archive, whose size and last change cover the entry
+            RomSystem.GBA -> GbaRomHeader.getRomMetadata(romFileStream) { rom -> gbaHashCache.getOrCompute(archiveUri, archiveDocument) { GbaRomHash.compute(rom) } }
         }
     }
 
