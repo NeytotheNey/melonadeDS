@@ -7,11 +7,13 @@
 #include <cstring>
 #include <unistd.h>
 
+#include <mgba/core/cheats.h>
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/interface.h>
 #include <mgba/core/log.h>
 #include <mgba/internal/defines.h>
+#include <mgba/internal/gba/cheats.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/serialize.h>
 #include <mgba-util/audio-buffer.h>
@@ -203,6 +205,7 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     newCore->reset(newCore);
 
     core = newCore;
+    core->checksum(core, &romCrc32, mCHECKSUM_CRC32);
     saveFile = save;
     saveWriter = std::make_unique<SaveManager>(savePath);
 
@@ -282,6 +285,95 @@ void GbaCore::releaseKey(u32 key)
 void GbaCore::onSavedataUpdated(void* context)
 {
     static_cast<GbaCore*>(context)->isSaveUpdated = true;
+}
+
+// One set per cheat, so autodetect fixes the code type for that cheat only; null when mGBA refuses a line
+static struct mCheatSet* readCheat(struct mCheatDevice* device, const std::string& code, size_t maxLines, size_t maxLineChars)
+{
+    size_t lineCount = std::count(code.begin(), code.end(), '\n') + 1;
+    if (code.empty() || lineCount > maxLines)
+        return nullptr;
+
+    // createSet() copies the name, and none is allowed
+    struct mCheatSet* set = device->createSet(device, nullptr);
+    size_t start = 0;
+    while (start <= code.size())
+    {
+        size_t end = code.find('\n', start);
+        if (end == std::string::npos)
+            end = code.size();
+        std::string line = code.substr(start, end - start);
+        if (line.size() > maxLineChars || !mCheatAddLine(set, line.c_str(), GBA_CHEAT_AUTODETECT))
+        {
+            mCheatSetDeinit(set);
+            return nullptr;
+        }
+        start = end + 1;
+    }
+    return set;
+}
+
+// Two cheats with the same master code would each set a breakpoint at one address, and the second would keep the first's breakpoint as the game's opcode
+static void shareCheatHook(struct mCheatDevice* device, struct mCheatSet* set)
+{
+    struct GBACheatSet* newSet = reinterpret_cast<struct GBACheatSet*>(set);
+    if (!newSet->hook)
+        return;
+
+    for (size_t i = 0; i < mCheatSetsSize(&device->cheats); i++)
+    {
+        struct GBACheatSet* other = reinterpret_cast<struct GBACheatSet*>(*mCheatSetsGetPointer(&device->cheats, i));
+        if (other->hook && other->hook->address == newSet->hook->address && other->hook->mode == newSet->hook->mode)
+        {
+            // The same reference counting as mGBA's copyProperties(), so the breakpoint goes on once and comes off with the last set
+            if (--newSet->hook->refs == 0)
+                free(newSet->hook);
+            newSet->hook = other->hook;
+            ++newSet->hook->refs;
+            return;
+        }
+    }
+}
+
+int GbaCore::setCheats(const std::vector<std::string>& codes)
+{
+    // mGBA makes and attaches the device on the first call, so a game without cheats never gets one
+    if (codes.empty() && !cheatDevice)
+        return 0;
+    if (!cheatDevice)
+        cheatDevice = core->cheatDevice(core);
+
+    removeCheats();
+    size_t count = std::min(codes.size(), MAX_CHEATS);
+    int notRead = (int) (codes.size() - count);
+    for (size_t i = 0; i < count; i++)
+    {
+        struct mCheatSet* set = readCheat(cheatDevice, codes[i], MAX_CHEAT_LINES, MAX_CHEAT_LINE_CHARS);
+        if (!set)
+        {
+            notRead++;
+            continue;
+        }
+        shareCheatHook(cheatDevice, set);
+        // A set's ROM patches and RAM writes start at the next frame end, or at its hook
+        mCheatAddSet(cheatDevice, set);
+    }
+    LOG_INFO(LOG_TAG_CORE, "GBA: %zu cheats on, %d not read", mCheatSetsSize(&cheatDevice->cheats), notRead);
+    return notRead;
+}
+
+void GbaCore::removeCheats()
+{
+    // Last first: a shared hook keeps the game's opcode from the first set that patched it
+    for (size_t i = mCheatSetsSize(&cheatDevice->cheats); i > 0; i--)
+    {
+        struct mCheatSet* set = *mCheatSetsGetPointer(&cheatDevice->cheats, i - 1);
+        // Disabled, the refresh puts the ROM back; mCheatDeviceClear() would leave the patches and breakpoints in place
+        set->enabled = false;
+        mCheatRefresh(cheatDevice, set);
+        mCheatRemoveSet(cheatDevice, set);
+        mCheatSetDeinit(set);
+    }
 }
 
 void GbaCore::resampleAudio()

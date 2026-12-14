@@ -68,6 +68,9 @@ interface EmulatorManager {
     suspend fun resetEmulator()
 
     suspend fun updateCheats(cheats: List<Cheat>)
+
+    /** The whole-ROM CRC32 of the running GBA game, which keys its cheats; null without one. */
+    fun getGbaRomCrc32(): UInt?
     suspend fun setupRetroAchievements(achievementData: GameAchievementData)
     fun unloadRetroAchievementsData()
 

@@ -66,12 +66,12 @@ class EmulatorSession {
     // RA hardcore bans save-state loads, cheats and scripting, but not widescreen
     private val isHardcoreActive: Boolean get() = isRetroAchievementsHardcoreModeEnabled && areRetroAchievementsEnabled
 
-    // GBA cheats, Lua and RetroAchievements come in later steps
+    // GBA Lua and RetroAchievements come in later steps
     fun isGbaSession(): Boolean = (sessionType as? SessionType.RomSession)?.rom?.system == RomSystem.GBA
 
     fun areSaveStateLoadsAllowed(): Boolean = !isHardcoreActive
 
-    fun areCheatsEnabled(): Boolean = !isHardcoreActive && !isGbaSession()
+    fun areCheatsEnabled(): Boolean = !isHardcoreActive
 
     fun areLuaScriptsAllowed(): Boolean = !isHardcoreActive && !isGbaSession()
 

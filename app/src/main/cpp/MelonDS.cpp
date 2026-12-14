@@ -136,6 +136,25 @@ namespace MelonDSAndroid
             instance->loadCheats(std::move(cheats));
     }
 
+    int setGbaCheats(const std::vector<std::string>& codes)
+    {
+        std::lock_guard lock(presentationMutex);
+        // Without the DS instance the core is the GBA one (setupGba())
+        if (!core || instance)
+            return 0;
+
+        return static_cast<GbaCore*>(core.get())->setCheats(codes);
+    }
+
+    std::optional<u32> getGbaRomCrc32()
+    {
+        std::lock_guard lock(presentationMutex);
+        if (!core || instance)
+            return std::nullopt;
+
+        return static_cast<GbaCore*>(core.get())->getRomCrc32();
+    }
+
     // Hold the lock for the whole call so this thread cannot become the last owner; destroy only in destroyInstance().
 
     void setupAchievements(

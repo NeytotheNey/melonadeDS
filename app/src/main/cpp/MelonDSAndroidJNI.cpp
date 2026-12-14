@@ -711,6 +711,41 @@ Java_me_magnum_melonds_MelonEmulator_loadStateInternal(JNIEnv* env, jobject thiz
     return result;
 }
 
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_MelonEmulator_setupGbaCheats(JNIEnv* env, jobject thiz, jobjectArray codes)
+{
+    jsize codeCount = env->GetArrayLength(codes);
+    std::vector<std::string> internalCodes;
+    internalCodes.reserve(codeCount);
+    for (jsize i = 0; i < codeCount; i++) {
+        auto code = (jstring) env->GetObjectArrayElement(codes, i);
+        const char* codeChars = code ? env->GetStringUTFChars(code, nullptr) : nullptr;
+        // An empty code is one the core counts as not read
+        internalCodes.emplace_back(codeChars ? codeChars : "");
+        if (codeChars)
+            env->ReleaseStringUTFChars(code, codeChars);
+        env->DeleteLocalRef(code);
+    }
+
+    // mGBA has no locks, so its cheats change only while the emulator thread is parked; a stopping or stopped thread gets none
+    bool wasPaused = false;
+    if (!pauseAndWaitForEmulatorThread(env, thiz, wasPaused))
+        return 0;
+
+    int notRead = MelonDSAndroid::setGbaCheats(internalCodes);
+    if (!wasPaused)
+        Java_me_magnum_melonds_MelonEmulator_resumeEmulation(env, thiz);
+
+    return notRead;
+}
+
+JNIEXPORT jlong JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGbaRomCrc32Internal(JNIEnv* env, jobject thiz)
+{
+    std::optional<u32> crc = MelonDSAndroid::getGbaRomCrc32();
+    return crc ? (jlong) *crc : -1;
+}
+
 JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, jobject rewindSaveState) {
     bool result = true;
