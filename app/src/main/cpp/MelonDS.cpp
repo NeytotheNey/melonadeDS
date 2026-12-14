@@ -110,9 +110,12 @@ namespace MelonDSAndroid
     static_assert(GbaCore::AUDIO_RING_FRAMES == AudioDiagnostics::SPU_OUTPUT_BUFFER_FRAMES, "The output callback's fill targets assume the DS ring size");
     static_assert(GbaCore::OUTPUT_SAMPLE_RATE == AudioDiagnostics::SPU_OUTPUT_SAMPLE_RATE, "The output stream runs at the DS output rate");
 
-    bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer)
+    bool setupGba(EmulatorConfiguration emulatorConfiguration, std::shared_ptr<MelonEventMessenger> androidEventMessenger, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer)
     {
         std::lock_guard lock(presentationMutex);
+        // As setup() does for a DS game: the achievement events reach the app only through the manager's weak pointer
+        frontendContext.eventMessenger = androidEventMessenger;
+        RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
         if (core)
         {
             cleanupAudio();
