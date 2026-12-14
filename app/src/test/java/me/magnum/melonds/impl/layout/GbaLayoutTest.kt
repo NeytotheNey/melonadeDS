@@ -55,6 +55,26 @@ class GbaLayoutTest {
         assertFalse(layout.rectOf(LayoutComponent.BUTTONS_AB).overlaps(layout.rectOf(LayoutComponent.TOP_SCREEN)))
     }
 
+    @Test
+    fun fourByThreeScreenIsAsLargeAsFitsWithTheUtilityRowAboveIt() {
+        // The Duo's lower panel
+        val layout = builder.buildGbaLayout(1280, 960, Insets.Zero)
+
+        val screenRect = layout.rectOf(LayoutComponent.TOP_SCREEN)
+        assertEquals(Rect(0, 107, 1280, 853), screenRect)
+        listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE).forEach {
+            assertFalse("$it is on the picture", layout.rectOf(it).overlaps(screenRect))
+        }
+    }
+
+    @Test
+    fun fourByThreeScreenStaysCenteredWhenTheRowDoesNotFitAbove() {
+        // At 3 px per dp the 40 dp row is 120 px, more than the 107 px of both bars together
+        val layout = DefaultLayoutBuilder { it * 3 }.buildGbaLayout(1280, 960, Insets.Zero)
+
+        assertEquals(Rect(0, 53, 1280, 853), layout.rectOf(LayoutComponent.TOP_SCREEN))
+    }
+
     private fun ScreenLayout.rectOf(component: LayoutComponent): Rect {
         return components.orEmpty().first { it.component == component }.rect
     }

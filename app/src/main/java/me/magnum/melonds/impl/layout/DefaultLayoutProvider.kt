@@ -99,9 +99,9 @@ class DefaultLayoutProvider(
         return UILayout(mainScreenLayout, secondaryScreenLayout)
     }
 
-    /** The GBA layout on the main display, with the backgrounds of [playerLayout], the layout the player picked for this variant. */
+    /** The GBA layout on the game's display, with the backgrounds of [playerLayout], the layout the player picked for this variant. */
     fun buildDefaultGbaLayout(variant: UILayoutVariant, playerLayout: UILayout): UILayout {
-        // The game shows on the main display; choosing the screen on dual-screen devices comes later
+        // The main layout is for the display the game runs on, the screen the player chose in Settings
         val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets).components
         val secondaryComponents = if (variant.displays.secondaryScreenDisplay != null) emptyList<PositionedLayoutComponent>() else null
         return UILayout(
@@ -367,7 +367,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         )
     }
 
-    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) at the top in portrait or centered in landscape, with the GBA's buttons. */
+    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) at the top in portrait, centered or low in landscape, with the GBA's buttons. */
     fun buildGbaLayout(width: Int, height: Int, insets: Insets): ScreenLayout {
         val safeArea = Rect(insets.left, insets.top, width - insets.left - insets.right, height - insets.top - insets.bottom)
         val largeButtonsSize = dpToPixels(140f).toInt()
@@ -379,7 +379,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val screenRect = if (isPortrait) {
             Rect(safeArea.x, safeArea.y, safeArea.width, (safeArea.width / GBA_ASPECT_RATIO).toInt())
         } else {
-            fitRectIn(safeArea, GBA_ASPECT_RATIO)
+            moveDownForTopRow(fitRectIn(safeArea, GBA_ASPECT_RATIO), safeArea, smallButtonsSize)
         }
         // Portrait: L, R and the utility row go under the screen; landscape: at the top, as in the DS single-screen layout
         val rowTop = if (isPortrait) screenRect.bottom else safeArea.y
@@ -396,6 +396,15 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         )
         val utilityRow = listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE)
         return ScreenLayout(components + buildCenteredButtonRow(utilityRow, safeArea.x + safeArea.width / 2, rowTop, smallButtonsSize, spacing4dp))
+    }
+
+    // A landscape area taller than 3:2 (such as a 4:3 second screen) has bars above and below; one bar can hold the utility row off the picture
+    private fun moveDownForTopRow(screenRect: Rect, safeArea: Rect, rowHeight: Int): Rect {
+        val freeHeight = safeArea.height - screenRect.height
+        if (freeHeight < rowHeight) {
+            return screenRect
+        }
+        return screenRect.copy(y = safeArea.bottom - screenRect.height)
     }
 
     // The largest rect of [aspectRatio] centered in [area]
