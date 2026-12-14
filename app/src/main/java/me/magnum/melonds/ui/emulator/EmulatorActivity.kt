@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.emulator
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
@@ -209,6 +210,7 @@ class EmulatorActivity : AppCompatActivity() {
     private var reportedFreeScreen: String? = null
     // The start "Stop emulation?" waits to answer, null when it is not open; the answer may end the session, so nothing is closed until then
     private var pendingLaunchIntent: Intent? = null
+    private var stopQuestion: DialogInterface? = null
     // One frame later, after a display move the activity reports the new display, and a start's onNewIntent() has shown its stop question
     private val reportFreeScreen = Runnable {
         // The intent changes only with a confirmed switch, so it names the session from its first frame on
@@ -1099,6 +1101,10 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // This instance handed its start over and is finishing; it must not create a view model now
+        if (isForwardedAway) {
+            return
+        }
         handleLaunchRequest(intent)
     }
 
@@ -1111,8 +1117,9 @@ class EmulatorActivity : AppCompatActivity() {
 
         val currentState = viewModel.emulatorState.value
         if (currentState.isRunning()) {
-            // If the same ROM/firmware is already running, ignore the intent
+            // If the same ROM/firmware is already running, ignore the intent; an open question is the player's older wish, so it closes as with No
             if (launchArgs.matchesRunningState(currentState)) {
+                stopQuestion?.cancel()
                 return
             }
             // One question at a time: a start while it is open replaces the start it answers
@@ -1126,7 +1133,7 @@ class EmulatorActivity : AppCompatActivity() {
             activeOverlays.addActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
             pendingLaunchIntent = intent
             var isConfirmed = false
-            MaterialAlertDialogBuilder(this)
+            val dialog = MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.title_emulator_running))
                     .setMessage(getString(R.string.message_stop_emulation))
                     .setPositiveButton(R.string.ok) { _, _ ->
@@ -1142,6 +1149,7 @@ class EmulatorActivity : AppCompatActivity() {
                     .setOnDismissListener {
                         activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
                         pendingLaunchIntent = null
+                        stopQuestion = null
                         // The old session goes on; a library the player opened meanwhile stays
                         if (!isConfirmed) {
                             scheduleFreeScreenReport()
@@ -1151,6 +1159,7 @@ class EmulatorActivity : AppCompatActivity() {
                         viewModel.resumeEmulator()
                     }
                     .show()
+            stopQuestion = dialog
         }
     }
 
@@ -1158,8 +1167,9 @@ class EmulatorActivity : AppCompatActivity() {
     private fun handOverToLiveEmulator(): Boolean {
         val liveEmulator = dualScreenLayoutController.getLiveEmulator(except = this) ?: return false
         DebugLog.event { "Start handed to the emulator in task ${liveEmulator.taskId}" }
-        // A start that was handed over once and still made an instance is not started again, so this can't loop
-        if (!intent.getBooleanExtra(KEY_HANDED_OVER, false) && startOnLiveEmulatorDisplay(liveEmulator)) {
+        // Not on our own display, where the start could reach this instance; not twice, so this can't loop
+        val isOtherDisplay = ContextCompat.getDisplayOrDefault(liveEmulator).displayId != ContextCompat.getDisplayOrDefault(this).displayId
+        if (isOtherDisplay && !intent.getBooleanExtra(KEY_HANDED_OVER, false) && startOnLiveEmulatorDisplay(liveEmulator)) {
             return true
         }
         liveEmulator.handleLaunchRequest(intent)

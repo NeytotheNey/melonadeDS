@@ -20,7 +20,7 @@ class SecondaryDisplaySelector @Inject constructor() {
         return findPresentationDisplay(context, ContextCompat.getDisplayOrDefault(context).displayId)
     }
 
-    /** The presentation display other than display 0, which a GBA game can run on; null on a device with one screen. */
+    /** The presentation display other than display 0, which a GBA game from our UI leaves free; null on a device with one screen. */
     fun getSecondScreen(context: Context): Display? {
         return findPresentationDisplay(context, Display.DEFAULT_DISPLAY)
     }
