@@ -19,7 +19,8 @@ class GbaRomFileProcessor(private val context: Context, private val uriHandler: 
             val metadata = context.contentResolver.openInputStream(romUri)?.use { GbaRomHeader.getRomMetadata(it) } ?: return null
             val romDocument = uriHandler.getUriDocument(romUri)
             Rom(
-                name = metadata.romTitle.ifBlank { romDocument?.nameWithoutExtension ?: "" },
+                // The header title is 12 upper-case characters, and a ROM hack keeps its base game's, so the file name says more
+                name = romDocument?.nameWithoutExtension?.ifBlank { null } ?: metadata.romTitle,
                 developerName = metadata.developerName,
                 fileName = romDocument?.name ?: "",
                 uri = romUri,
