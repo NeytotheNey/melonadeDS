@@ -359,7 +359,7 @@ class LayoutEditorItemControls(
         binding.layoutOpacityRow.textValue.text = context.getString(R.string.percent_value, opacity)
 
         val spacing = (view.spacing * 100).roundToInt()
-        binding.layoutSpacingRow.root.isVisible = view.component == LayoutComponent.DPAD || view.component == LayoutComponent.BUTTONS
+        binding.layoutSpacingRow.root.isVisible = view.component == LayoutComponent.DPAD || view.component == LayoutComponent.BUTTONS || view.component == LayoutComponent.BUTTONS_AB
         binding.layoutSpacingRow.seekBar.progress = spacing
         binding.layoutSpacingRow.textValue.text = context.getString(R.string.percent_value, spacing)
 

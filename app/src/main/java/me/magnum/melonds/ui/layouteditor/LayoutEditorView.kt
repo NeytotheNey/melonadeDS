@@ -641,7 +641,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         }
     }
 
-    /** Sets the D-pad/ABXY spacing, growing the view around its center and clamping it to the editor. */
+    /** Sets the D-pad, ABXY or A/B spacing, growing the view around its center and clamping it to the editor. */
     fun setSelectedViewSpacing(spacing: Float) {
         val view = selectedView ?: return
         // The layout params are up to date even before the next layout pass, which the slider doesn't wait for

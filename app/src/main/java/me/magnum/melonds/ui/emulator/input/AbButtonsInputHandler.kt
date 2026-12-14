@@ -10,13 +10,16 @@ import me.magnum.melonds.ui.common.view.RaisedButtons
 import kotlin.math.hypot
 
 /** The GBA's A and B: a touch presses the nearer button, or both on the band between them, so A+B works with one finger. */
-class AbButtonsInputHandler(inputListener: IInputListener, enableHapticFeedback: Boolean, touchVibrator: TouchVibrator) : FeedbackInputHandler(inputListener, enableHapticFeedback, touchVibrator) {
+class AbButtonsInputHandler(inputListener: IInputListener, enableHapticFeedback: Boolean, touchVibrator: TouchVibrator, spacing: Float) : FeedbackInputHandler(inputListener, enableHapticFeedback, touchVibrator) {
 
     private companion object {
-        const val DESIGN_SIZE = 512f
         // Half the width of the band, in design units, where a touch is about as near to both buttons
         const val BOTH_BAND = 40f
     }
+
+    private val designSize = RaisedButtons.spacedDesignSize(spacing)
+    private val aCenterX = RaisedButtons.abACenterX(spacing)
+    private val bCenterY = RaisedButtons.abBCenterY(spacing)
 
     private val trackedPointerIds = mutableSetOf<Int>()
     private var isAPressed = false
@@ -44,10 +47,10 @@ class AbButtonsInputHandler(inputListener: IInputListener, enableHapticFeedback:
             if (index == liftedIndex || event.getPointerId(index) !in trackedPointerIds) {
                 continue
             }
-            val x = event.getX(index) * DESIGN_SIZE / v.width
-            val y = event.getY(index) * DESIGN_SIZE / v.height
-            val toA = hypot(x - RaisedButtons.AB_A_CENTER_X, y - RaisedButtons.AB_A_CENTER_Y)
-            val toB = hypot(x - RaisedButtons.AB_B_CENTER_X, y - RaisedButtons.AB_B_CENTER_Y)
+            val x = event.getX(index) * designSize / v.width
+            val y = event.getY(index) * designSize / v.height
+            val toA = hypot(x - aCenterX, y - RaisedButtons.AB_A_CENTER_Y)
+            val toB = hypot(x - RaisedButtons.AB_B_CENTER_X, y - bCenterY)
             aPressed = aPressed || toA <= toB + BOTH_BAND
             bPressed = bPressed || toB <= toA + BOTH_BAND
         }
