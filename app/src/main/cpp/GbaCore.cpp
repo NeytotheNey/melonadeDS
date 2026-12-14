@@ -81,7 +81,7 @@ static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& da
     u64 length = Platform::FileLength(file);
     if (length > (u64) maxBytes)
     {
-        // Not a GBA save (a DS save, for example), so it is left untouched
+        // Bigger than any GBA save, so left untouched; a smaller DS save gets through, and SaveFileClash keeps it out
         LOG_ERROR(LOG_TAG_CORE, "GBA: the save %s has %llu bytes, more than a GBA save", path.c_str(), (unsigned long long) length);
         Platform::CloseFile(file);
         return false;
