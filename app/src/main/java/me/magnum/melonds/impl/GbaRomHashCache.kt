@@ -28,9 +28,13 @@ class GbaRomHashCache(private val json: Json, private val file: File) {
     // Guarded by this; insertion order, so the oldest entry goes first when full
     private var entries: LinkedHashMap<String, Entry>? = null
 
-    /** The hash kept for [uri] at this [size] and [lastModified], else the one [compute] gives, which is then kept. */
+    /** The hash kept for [uri] at this [size] and [lastModified], else the one [compute] gives, which is then kept; an unknown size or time keeps nothing. */
     @Synchronized
     fun getOrCompute(uri: String, size: Long, lastModified: Long, compute: () -> String): String {
+        // A provider may give no size or time (a FileProvider has no last change), and then another ROM of the same size would match
+        if (size <= 0L || lastModified <= 0L) {
+            return compute()
+        }
         val loaded = entries ?: readFile().also { entries = it }
         loaded[uri]?.takeIf { it.size == size && it.lastModified == lastModified }?.let { return it.hash }
 

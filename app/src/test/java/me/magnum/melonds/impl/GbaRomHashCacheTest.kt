@@ -50,6 +50,18 @@ class GbaRomHashCacheTest {
     }
 
     @Test
+    fun anUnknownSizeOrTimeKeepsNothing() {
+        val cache = cache()
+        cache.hash(lastModified = 0)
+        cache.hash(size = 0)
+
+        assertEquals(hashB, cache.hash(lastModified = 0, value = hashB))
+        assertEquals(hashB, cache().hash(size = 0, value = hashB))
+        assertEquals(4, computeCount)
+        assertEquals(false, file.exists())
+    }
+
+    @Test
     fun aBlankHashIsKeptToo() {
         cache().hash(value = "")
 
