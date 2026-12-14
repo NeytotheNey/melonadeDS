@@ -522,6 +522,8 @@
     <string name="error_name_cannot_be_empty">Cheat name cannot be empty</string>
     <string name="error_code_cannot_be_empty">Code cannot be empty</string>
     <string name="error_code_invalid_format">Code format is invalid</string>
+    <string name="error_gba_code_invalid_format">Use one code per line: XXXXXXXX YYYYYYYY (GameShark, Action Replay), XXXXXXXX YYYY (CodeBreaker) or XXXXXXXX:YY (address:value)</string>
+    <string name="gba_cheat_code_one_per_line">One code per line</string>
     <string name="cheat_deleted">Cheat \"%1$s\" deleted</string>
     <string name="cheat_folder_default_name">My cheats</string>
 

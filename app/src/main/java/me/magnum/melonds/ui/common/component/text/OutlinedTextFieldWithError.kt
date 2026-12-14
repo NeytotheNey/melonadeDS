@@ -34,6 +34,8 @@ fun OutlinedTextFieldWithError(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     error: @Composable (() -> Unit)? = null,
+    // Shown below the field while there is no error
+    supportingText: @Composable (() -> Unit)? = null,
     isError: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -78,6 +80,13 @@ fun OutlinedTextFieldWithError(
                 LocalContentColor provides MaterialTheme.colorScheme.error,
             ) {
                 error()
+            }
+        } else if (supportingText != null) {
+            CompositionLocalProvider(
+                LocalTextStyle provides MaterialTheme.typography.bodySmall,
+                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                supportingText()
             }
         }
     }

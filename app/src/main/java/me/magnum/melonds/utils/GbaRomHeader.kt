@@ -4,6 +4,7 @@ import me.magnum.melonds.common.Crc32
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.RomMetadata
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import java.io.InputStream
 
 /** The parts of a GBA ROM header the library uses; a GBA ROM has no icon. */
@@ -54,7 +55,7 @@ object GbaRomHeader {
 
     fun getRomInfo(rom: Rom, inputStream: InputStream): RomInfo? {
         val header = read(inputStream) ?: return null
-        return RomInfo(header.gameCode, header.checksum, header.title, rom.name)
+        return RomInfo(header.gameCode, header.checksum, header.title, rom.name, RomSystem.GBA)
     }
 
     // Header text is ASCII padded with zeros; anything else is left out

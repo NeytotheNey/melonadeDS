@@ -66,11 +66,12 @@ import me.magnum.melonds.ui.theme.MelonTheme
 @Composable
 fun CheatFormDialog(
     state: CheatFormDialogState,
+    isGbaCode: Boolean,
     onDismiss: () -> Unit,
     onSaveCheat: (CheatSubmissionForm) -> Unit,
 ) {
     if (state != CheatFormDialogState.Hidden) {
-        val cheatFormState = rememberCheatFormState(state)
+        val cheatFormState = rememberCheatFormState(state, isGbaCode)
 
         val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
         val isLargeScreen = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
@@ -257,16 +258,24 @@ private fun CheatFormBody(
                 textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
                 isError = cheatFormState.cheatCodeFieldError != null,
                 onValueChange = {
-                    cheatFormState.cheatCode = formatCheatCode(it)
+                    cheatFormState.cheatCode = cheatFormState.formatCode(it)
                     if (cheatFormState.cheatCodeFieldError != null) {
                         cheatFormState.validateCheatCodeField()
                     }
                 },
                 label = { Text(stringResource(R.string.cheat_code)) },
+                supportingText = if (cheatFormState.isGbaCode) {
+                    { Text(stringResource(R.string.gba_cheat_code_one_per_line)) }
+                } else {
+                    null
+                },
                 error = {
                     when (cheatFormState.cheatCodeFieldError) {
                         CheatFormState.Companion.FieldError.CANNOT_BE_EMPTY -> Text(stringResource(R.string.error_code_cannot_be_empty))
-                        CheatFormState.Companion.FieldError.INVALID_FORMAT -> Text(stringResource(R.string.error_code_invalid_format))
+                        CheatFormState.Companion.FieldError.INVALID_FORMAT -> {
+                            val error = if (cheatFormState.isGbaCode) R.string.error_gba_code_invalid_format else R.string.error_code_invalid_format
+                            Text(stringResource(error))
+                        }
                         else -> Unit
                     }
                 },
@@ -289,7 +298,7 @@ private fun PreviewCheatForm() {
         CheatFormBody(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            cheatFormState = CheatFormState(isNewCheat = true),
+            cheatFormState = CheatFormState(isNewCheat = true, isGbaCode = false),
             onDoneClick = { },
         )
     }

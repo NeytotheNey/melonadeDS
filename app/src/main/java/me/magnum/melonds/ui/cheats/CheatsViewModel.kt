@@ -26,6 +26,7 @@ import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.CheatFolder
 import me.magnum.melonds.domain.model.CheatInFolder
 import me.magnum.melonds.domain.model.Game
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.CheatsRepository
 import me.magnum.melonds.extensions.removeFirst
 import me.magnum.melonds.parcelables.RomInfoParcelable
@@ -52,6 +53,8 @@ class CheatsViewModel @Inject constructor(
     }
 
     private val romInfo = savedStateHandle.get<RomInfoParcelable>(CheatsActivity.KEY_ROM_INFO)?.toRomInfo()
+    // The cheat form takes GBA codes for a GBA game
+    val isGbaGame = romInfo?.system == RomSystem.GBA
     private val modifiedCheatSet = MutableStateFlow(savedStateHandle.get<List<CheatParcelable>>(KEY_MODIFIED_CHEATS).orEmpty().map { it.toCheat() })
     private val deletedCheats = mutableListOf<DeletedCheat>()
 
