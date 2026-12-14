@@ -105,6 +105,20 @@ class UILayoutProviderTest {
     }
 
     @Test
+    fun savedGbaVariantIsKeptForTheSameWindowWithASecondDisplay() = runBlocking {
+        val components = listOf(
+            PositionedLayoutComponent(Rect(10, 20, 300, 200), LayoutComponent.TOP_SCREEN),
+            PositionedLayoutComponent(Rect(400, 250, 100, 100), LayoutComponent.DPAD),
+        )
+        val saved = UILayout(ScreenLayout(backgroundId, BackgroundMode.STRETCH, components), ScreenLayout(components = emptyList()))
+        val provider = provider(configuration(RomSystem.GBA, saved))
+
+        provider.updateDisplays(variant.displays.copy(secondaryScreenDisplay = LayoutDisplay(2, LayoutDisplay.Type.EXTERNAL, 1920, 1080)))
+
+        assertEquals(saved, provider.layout())
+    }
+
+    @Test
     fun dsConfigurationIgnoresTheHiddenButtons() = runBlocking {
         val provider = provider(configuration(RomSystem.DS))
         val emissions = mutableListOf<UILayout>()

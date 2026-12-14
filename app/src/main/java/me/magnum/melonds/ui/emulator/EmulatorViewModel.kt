@@ -924,13 +924,13 @@ class EmulatorViewModel @Inject constructor(
             getGlobalLayoutFlow(rom.system)
         } else {
             // Load and observe ROM layout but switch to global layout if the ROM layout stops existing
-            layoutsRepository.observeLayout(romLayoutId)
+            observeLayout(romLayoutId, rom.system)
                 .onCompletion {
                     emitAll(getGlobalLayoutFlow(rom.system))
                 }
         }
         val playerLayoutFlow = wideLayoutId?.let {
-            layoutsRepository.observeLayout(it)
+            observeLayout(it, rom.system)
                 .onCompletion { cause ->
                     if (cause == null) {
                         emitAll(normalLayoutFlow)
@@ -940,11 +940,11 @@ class EmulatorViewModel @Inject constructor(
 
         // The player picking another layout by hand wins over the scripts, like a screen swap does
         val romLayoutFlow = if (wideLayoutId == null) {
-            romLayoutId?.let { layoutsRepository.observeLayout(it) }
+            romLayoutId?.let { observeLayout(it, rom.system) }
         } else {
-            layoutsRepository.observeLayout(wideLayoutId).onCompletion { cause ->
+            observeLayout(wideLayoutId, rom.system).onCompletion { cause ->
                 if (cause == null && romLayoutId != null) {
-                    emitAll(layoutsRepository.observeLayout(romLayoutId))
+                    emitAll(observeLayout(romLayoutId, rom.system))
                 }
             }
         }
@@ -967,7 +967,7 @@ class EmulatorViewModel @Inject constructor(
             if (scriptLayoutId == null) {
                 playerLayoutFlow
             } else {
-                layoutsRepository.observeLayout(scriptLayoutId)
+                observeLayout(scriptLayoutId, rom.system)
                     .onCompletion { cause ->
                         if (cause == null) {
                             emitAll(playerLayoutFlow)
@@ -1106,11 +1106,16 @@ class EmulatorViewModel @Inject constructor(
     private fun getGlobalLayoutFlow(system: RomSystem): Flow<LayoutConfiguration> {
         return settingsRepository.observeSelectedLayoutId(system)
             .flatMapLatest {
-                layoutsRepository.observeLayout(it)
+                observeLayout(it, system)
                     .onCompletion {
                         emitAll(layoutsRepository.observeLayout(LayoutConfiguration.defaultId(system)))
                     }
             }
+    }
+
+    // A stored id can name a layout of the other system, which counts as missing so the fallback applies
+    private fun observeLayout(id: UUID, system: RomSystem): Flow<LayoutConfiguration> {
+        return layoutsRepository.observeLayout(id).whileOfSystem(system)
     }
 
     /** The ROM's script list synced with its linked folder, saved to the ROM config if it changed. */

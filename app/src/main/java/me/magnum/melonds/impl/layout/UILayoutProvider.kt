@@ -183,7 +183,8 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
             // Find a layout without a secondary display but with a comparable main screen; reuse its main screen config.
             val noSecondaryDisplayVariant = variant.copy(displays = variant.displays.copy(secondaryScreenDisplay = null))
             val noSecondaryDisplayMatch = layoutConfiguration.layoutVariants[noSecondaryDisplayVariant]
-            if (noSecondaryDisplayMatch != null) {
+            // Moving a DS screen to the other display; a GBA layout's screen stays where the player saved it
+            if (noSecondaryDisplayMatch != null && layoutConfiguration.system == RomSystem.DS) {
                 // Copy screen layouts from the default layout
                 val defaultLayout = buildDefaultLayout(layoutConfiguration, variant, areGameButtonsHidden)
                 val mainScreenLayoutComponents = noSecondaryDisplayMatch.mainScreenLayout.components.orEmpty().toMutableList().apply {
