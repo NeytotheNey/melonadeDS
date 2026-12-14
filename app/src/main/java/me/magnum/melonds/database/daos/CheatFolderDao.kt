@@ -14,6 +14,9 @@ interface CheatFolderDao {
     @Insert
     suspend fun insertCheatFolders(cheatFolders: List<CheatFolderEntity>): List<Long>
 
+    @Query("DELETE FROM cheat_folder WHERE id = :folderId")
+    suspend fun deleteCheatFolder(folderId: Long)
+
     /** Deletes the folders that hold imported cheats and no custom cheat, with their cheats; a user's empty folder stays. */
     @Query(
         "DELETE FROM cheat_folder WHERE id IN (SELECT cheat_folder_id FROM cheat WHERE cheat_database_id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}) " +

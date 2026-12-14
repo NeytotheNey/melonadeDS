@@ -38,6 +38,7 @@ fun FolderListScreen(
     folders: CheatsScreenUiState<List<CheatFolder>>,
     onFolderClick: (CheatFolder) -> Unit,
     onAddFolder: (String) -> Unit,
+    onDeleteFolderClick: (CheatFolder) -> Unit,
 ) {
     when (folders) {
         is CheatsScreenUiState.Loading -> LoadingScreen(modifier.padding(contentPadding))
@@ -47,6 +48,7 @@ fun FolderListScreen(
             folders = folders.data,
             onFolderClick = onFolderClick,
             onAddFolder = onAddFolder,
+            onDeleteFolderClick = onDeleteFolderClick,
         )
     }
 }
@@ -58,6 +60,7 @@ private fun List(
     folders: List<CheatFolder>,
     onFolderClick: (CheatFolder) -> Unit,
     onAddFolder: (String) -> Unit,
+    onDeleteFolderClick: (CheatFolder) -> Unit,
 ) {
     val newFolderDialogState = rememberTextInputDialogState()
     val resources = LocalResources.current
@@ -84,6 +87,7 @@ private fun List(
                         modifier = Modifier.fillMaxWidth(),
                         folder = it,
                         onClick = { onFolderClick(it) },
+                        onDeleteClick = { onDeleteFolderClick(it) },
                     )
                 }
             }
@@ -98,6 +102,8 @@ private fun List(
             onClick = {
                 newFolderDialogState.show(
                     initialText = resources.getString(R.string.cheat_folder_default_name),
+                    // Typing replaces the suggested name instead of adding to it
+                    highlightInitialText = true,
                     onConfirm = {
                         onAddFolder(it)
                     }

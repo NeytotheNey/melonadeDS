@@ -74,6 +74,7 @@ class CheatsViewModel @Inject constructor(
     val isGbaGame = romInfo?.system == RomSystem.GBA
     private val modifiedCheatSet = MutableStateFlow(savedStateHandle.get<List<CheatParcelable>>(KEY_MODIFIED_CHEATS).orEmpty().map { it.toCheat() })
     private val deletedCheats = mutableListOf<DeletedCheat>()
+    private val deletedFolders = mutableListOf<Pair<CheatFolder, Game>>()
     private val gbaImportMutex = Mutex()
 
     private val selectedGame = savedStateHandle.getStateFlow<GameParcelable?>(KEY_SELECTED_GAME, null).map { it?.toGame() }
@@ -286,7 +287,7 @@ class CheatsViewModel @Inject constructor(
         // The lock keeps a second import from passing the folder check before the first one writes its folder
         val game = gbaImportMutex.withLock {
             val existingGame = cheatsRepository.findGameForRom(romInfo)
-            // A second import of the same file would double every cheat, and the screen cannot delete a folder
+            // A second import of the same file would double every cheat
             if (existingGame != null && cheatsRepository.getAllGameCheats(existingGame).first().any { it.name == folderName }) {
                 return CheatFileImportResult.FolderExists(folderName)
             }
@@ -360,6 +361,22 @@ class CheatsViewModel @Inject constructor(
         val deletedCheat = deletedCheats.removeFirst { it.cheat.id == cheat.id } ?: return
         viewModelScope.launch {
             cheatsRepository.addCheat(deletedCheat.folder, deletedCheat.cheat)
+        }
+    }
+
+    fun deleteFolder(folder: CheatFolder) {
+        val selectedGame = savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME)?.toGame() ?: return
+
+        viewModelScope.launch {
+            cheatsRepository.deleteCheatFolder(folder)
+            deletedFolders.add(folder to selectedGame)
+        }
+    }
+
+    fun undoFolderDeletion(folder: CheatFolder) {
+        val (deletedFolder, game) = deletedFolders.removeFirst { it.first.id == folder.id } ?: return
+        viewModelScope.launch {
+            cheatsRepository.restoreCheatFolder(deletedFolder, game)
         }
     }
 
