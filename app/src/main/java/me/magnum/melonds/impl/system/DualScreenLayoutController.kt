@@ -342,8 +342,10 @@ class DualScreenLayoutController @Inject constructor(
         if (!emulator.keepsOtherScreenFree) {
             return
         }
-        // Menus only: a layout editor holds unsaved edits
-        val visibleTasks = startedActivities.filter { it.isMenu() && !it.isFinishing }.map { GbaScreenPlacement.VisibleTask(it.taskId, it.currentDisplayId) }
+        // A layout editor holds unsaved edits, and shortcut setup runs in the launcher's task, which is not ours to close
+        val visibleTasks = startedActivities.filter { it.isMenu() && !it.isFinishing }.map {
+            GbaScreenPlacement.VisibleTask(it.taskId, it.currentDisplayId, canClose = isOwnTask(it.taskId) && !ownerAliveInTask(it.taskId))
+        }
         GbaScreenPlacement.tasksToClose(emulator.taskId, emulator.currentDisplayId, visibleTasks).forEach { taskId ->
             DebugLog.event { "Task $taskId closes for the GBA game on display ${emulator.currentDisplayId}" }
             startedActivities.first { it.taskId == taskId }.finishAndRemoveTask()
@@ -403,6 +405,9 @@ class DualScreenLayoutController @Inject constructor(
 
     /** Whether a GBA game is created and not finishing, and so keeps the other screen free for other apps. */
     private fun gbaGameKeepsScreenFree() = createdActivities.any { it is EmulatorActivity && !it.isFinishing && it.keepsOtherScreenFree }
+
+    /** Whether the root of task [taskId] is one of our activities. */
+    private fun isOwnTask(taskId: Int) = createdActivities.any { it.taskId == taskId && it.isTaskRoot }
 
     /** Whether an emulator or a layout editor is created, not finishing, and in the task [taskId]. */
     private fun ownerAliveInTask(taskId: Int) = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing && it.taskId == taskId }

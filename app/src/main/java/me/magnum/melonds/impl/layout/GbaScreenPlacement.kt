@@ -7,8 +7,8 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 /** Where a GBA game runs on a device with a second screen, and how the app keeps the other screen free; free of Android for unit tests. */
 object GbaScreenPlacement {
 
-    /** A task with an activity of ours visible on a display. */
-    data class VisibleTask(val taskId: Int, val displayId: Int)
+    /** A task with an activity of ours visible on a display; [canClose] false when its root is not ours or it holds a layout editor. */
+    data class VisibleTask(val taskId: Int, val displayId: Int, val canClose: Boolean = true)
 
     /** The display a GBA game runs on, or null when the device has no second screen and the game starts as a DS game does. */
     fun gameDisplayId(choice: GbaGameScreen, secondScreenId: Int?): Int? {
@@ -36,9 +36,15 @@ object GbaScreenPlacement {
         return chosenDisplayId?.takeIf { it != currentDisplayId }
     }
 
+    /** Display 0 when a GBA game hands over to DS or firmware while on a display a DS game would leave ([dsWouldMoveToDefault]), else null. */
+    fun returnDisplayId(wasKeepingOtherScreenFree: Boolean, keepsOtherScreenFree: Boolean, dsWouldMoveToDefault: Boolean): Int? {
+        return Display.DEFAULT_DISPLAY.takeIf { wasKeepingOtherScreenFree && !keepsOtherScreenFree && dsWouldMoveToDefault }
+    }
+
     /** Our menu tasks to close while a GBA game keeps the other screen free: those visible on a display other than the game's. */
     fun tasksToClose(gameTaskId: Int, gameDisplayId: Int, visibleTasks: List<VisibleTask>): Set<Int> {
-        return visibleTasks.filter { it.taskId != gameTaskId && it.displayId != gameDisplayId }.map { it.taskId }.toSet()
+        val closable = visibleTasks.filter { it.taskId != gameTaskId && it.displayId != gameDisplayId }.groupBy { it.taskId }
+        return closable.filterValues { tasks -> tasks.all { it.canClose } }.keys
     }
 
     /** Whether the library opens again when the game exits: a GBA game started from it, with no activity of ours under the game and no library alive. */

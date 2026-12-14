@@ -96,4 +96,27 @@ class GbaScreenPlacementTest {
         // The player opened the library again with the app icon while the game ran
         assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, isGameTaskRoot = true, isLibraryAlive = true))
     }
+
+    @Test
+    fun aTaskWithALayoutEditorOrAnotherAppsRootStaysOpen() {
+        val visible = listOf(
+            // Backgrounds opened from a layout editor, which sits under it in the same task
+            GbaScreenPlacement.VisibleTask(taskId = 30, displayId = 2, canClose = false),
+            // Shortcut setup in the launcher's task
+            GbaScreenPlacement.VisibleTask(taskId = 31, displayId = 2, canClose = false),
+            GbaScreenPlacement.VisibleTask(taskId = 12, displayId = 2),
+        )
+
+        assertEquals(setOf(12), GbaScreenPlacement.tasksToClose(gameTaskId = 15, gameDisplayId = 0, visibleTasks = visible))
+    }
+
+    @Test
+    fun aDsGameAfterAGbaGameOnTheSecondScreenGoesBackToDisplayZero() {
+        assertEquals(0, GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = true, keepsOtherScreenFree = false, dsWouldMoveToDefault = true))
+        // Already on display 0, or on a display a DS game stays on (an external monitor)
+        assertNull(GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = true, keepsOtherScreenFree = false, dsWouldMoveToDefault = false))
+        // A DS game that never followed a GBA game is left where it started, as before
+        assertNull(GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = false, keepsOtherScreenFree = false, dsWouldMoveToDefault = true))
+        assertNull(GbaScreenPlacement.returnDisplayId(wasKeepingOtherScreenFree = true, keepsOtherScreenFree = true, dsWouldMoveToDefault = true))
+    }
 }
