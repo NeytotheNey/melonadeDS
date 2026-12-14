@@ -24,6 +24,7 @@ import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.layout.UILayoutVariant
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.layout.widenTopScreens
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.repositories.BackgroundRepository
 import me.magnum.melonds.domain.repositories.LayoutsRepository
@@ -90,7 +91,7 @@ class LayoutEditorViewModel @Inject constructor(
             }
         } else {
             val newLayoutWideAspect = WidescreenAspect.fromKey(savedStateHandle.get<String>(LayoutEditorActivity.KEY_NEW_LAYOUT_WIDE_ASPECT))
-            val newLayout = LayoutConfiguration.newCustom()
+            val newLayout = LayoutConfiguration.newCustom(RomSystem.DS)
             this.newLayoutWideAspect = newLayoutWideAspect
             initialLayoutConfiguration = newLayout
             _currentLayoutConfiguration.value = newLayout

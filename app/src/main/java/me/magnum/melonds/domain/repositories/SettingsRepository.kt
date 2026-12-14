@@ -11,6 +11,7 @@ import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.Theme
 
 interface SettingsRepository {
@@ -88,7 +89,7 @@ interface SettingsRepository {
 
     fun getControllerConfiguration(): ControllerConfiguration
     fun observeControllerConfiguration(): StateFlow<ControllerConfiguration>
-    fun getSelectedLayoutId(): UUID
+    fun getSelectedLayoutId(system: RomSystem): UUID
     fun getSoftInputBehaviour(): Flow<SoftInputBehaviour>
     fun getControllerStyle(): Flow<ControllerStyle>
     fun isTouchHapticFeedbackEnabled(): Flow<Boolean>
@@ -110,7 +111,7 @@ interface SettingsRepository {
     fun observeRomIconFiltering(): Flow<RomIconFiltering>
     fun observeRomListViewMode(): Flow<RomListViewMode>
     fun observeRomSearchDirectories(): Flow<Array<Uri>>
-    fun observeSelectedLayoutId(): Flow<UUID>
+    fun observeSelectedLayoutId(system: RomSystem): Flow<UUID>
     fun observeDSiCameraSource(): Flow<DSiCameraSourceType>
     fun observeDSiCameraStaticImage(): Flow<Uri?>
 
@@ -121,7 +122,7 @@ interface SettingsRepository {
     fun setRomSortingMode(sortingMode: SortingMode)
     fun setRomSortingOrder(sortingOrder: SortingOrder)
     fun setRomListViewMode(viewMode: RomListViewMode)
-    fun setSelectedLayoutId(layoutId: UUID)
+    fun setSelectedLayoutId(system: RomSystem, layoutId: UUID)
     fun setPerformanceOverlayEnabled(enabled: Boolean)
 
     fun observeRenderConfiguration(): Flow<RendererConfiguration>

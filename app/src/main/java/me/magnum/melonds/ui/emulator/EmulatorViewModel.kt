@@ -954,7 +954,7 @@ class EmulatorViewModel @Inject constructor(
             }
         }
         sessionCoroutineScope.launch {
-            getPlayerLayoutPicks(romLayoutFlow, settingsRepository.observeSelectedLayoutId()).collect {
+            getPlayerLayoutPicks(romLayoutFlow, settingsRepository.observeSelectedLayoutId(RomSystem.DS)).collect {
                 _luaLayoutId.value = luaLayoutRequests.onPlayerChanged()
             }
         }
@@ -962,7 +962,7 @@ class EmulatorViewModel @Inject constructor(
         // The layouts that exist, so a script asking for a deleted one changes nothing
         luaExistingLayoutIds = null
         sessionCoroutineScope.launch {
-            layoutsRepository.getLayouts().collect { layouts ->
+            layoutsRepository.getLayouts(RomSystem.DS).collect { layouts ->
                 luaExistingLayoutIds = layouts.mapNotNull { it.id }.toSet()
             }
         }
@@ -1109,7 +1109,7 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private fun getGlobalLayoutFlow(): Flow<LayoutConfiguration> {
-        return settingsRepository.observeSelectedLayoutId()
+        return settingsRepository.observeSelectedLayoutId(RomSystem.DS)
             .flatMapLatest {
                 layoutsRepository.observeLayout(it)
                     .onCompletion {
@@ -1260,7 +1260,7 @@ class EmulatorViewModel @Inject constructor(
 
     /** The player's layouts, for the layout options in the script options dialog. */
     fun getLuaLayoutChoices(): Flow<List<LuaLayoutChoice>> {
-        return layoutsRepository.getLayouts().map { it.toLuaLayoutChoices() }
+        return layoutsRepository.getLayouts(RomSystem.DS).map { it.toLuaLayoutChoices() }
     }
 
     fun getScreenSettings(): EmulatorScreenSettings {

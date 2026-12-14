@@ -51,4 +51,10 @@ class SettingsBackupFormatTest {
         assertEquals(setOf("int"), json.keys().asSequence().toSet())
         assertTrue(putTyped(JSONObject().put("type", "double").put("value", 0.5)).isEmpty())
     }
+
+    @Test
+    fun gbaLayoutsAreADataFileOfTheirOwn() {
+        assertTrue(SettingsBackupFormat.GBA_LAYOUTS_FILE in SettingsBackupFormat.DATA_FILES)
+        assertTrue(SettingsBackupFormat.LAYOUTS_FILE in SettingsBackupFormat.DATA_FILES)
+    }
 }

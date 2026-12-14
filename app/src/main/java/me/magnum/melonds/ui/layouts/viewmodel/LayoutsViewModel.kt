@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.ui.layouts.model.SelectedLayout
@@ -19,12 +20,12 @@ class LayoutsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : BaseLayoutsViewModel(layoutsRepository) {
 
-    private val _selectedLayoutId = MutableStateFlow(SelectedLayout(settingsRepository.getSelectedLayoutId(), SelectedLayout.SelectionReason.INITIAL_SELECTION))
+    private val _selectedLayoutId = MutableStateFlow(SelectedLayout(settingsRepository.getSelectedLayoutId(RomSystem.DS), SelectedLayout.SelectionReason.INITIAL_SELECTION))
     override val selectedLayoutId = _selectedLayoutId.asStateFlow()
 
     init {
         viewModelScope.launch {
-            layoutsRepository.getLayouts()
+            layoutsRepository.getLayouts(RomSystem.DS)
                 .onEach { layouts ->
                     val currentSelectedLayoutId = selectedLayoutId.value.layoutId
                     // If the currently selected layout cannot be found in the layouts list, it was deleted. Fallback to the default layout
@@ -47,7 +48,7 @@ class LayoutsViewModel @Inject constructor(
     }
 
     private fun setSelectedLayout(id: UUID, reason: SelectedLayout.SelectionReason) {
-        settingsRepository.setSelectedLayoutId(id)
+        settingsRepository.setSelectedLayoutId(RomSystem.DS, id)
         _selectedLayoutId.value = SelectedLayout(id, reason)
     }
 }

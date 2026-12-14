@@ -1,5 +1,6 @@
 package me.magnum.melonds.domain.model.layout
 
+import me.magnum.melonds.domain.model.rom.RomSystem
 import java.util.UUID
 
 data class LayoutConfiguration(
@@ -10,6 +11,7 @@ data class LayoutConfiguration(
     val useCustomOpacity: Boolean,
     val opacity: Int,
     val layoutVariants: Map<UILayoutVariant, UILayout>,
+    val system: RomSystem = RomSystem.DS,
 ) {
 
     // True when any saved variant has a widescreen ratio
@@ -20,8 +22,16 @@ data class LayoutConfiguration(
 
     companion object {
         val DEFAULT_ID = UUID(0, 0)
+        val DEFAULT_GBA_ID = UUID(0, 1)
 
-        fun newCustom(): LayoutConfiguration {
+        fun defaultId(system: RomSystem): UUID {
+            return when (system) {
+                RomSystem.DS -> DEFAULT_ID
+                RomSystem.GBA -> DEFAULT_GBA_ID
+            }
+        }
+
+        fun newCustom(system: RomSystem): LayoutConfiguration {
             return LayoutConfiguration(
                 id = null,
                 name = null,
@@ -30,6 +40,7 @@ data class LayoutConfiguration(
                 useCustomOpacity = false,
                 opacity = 50,
                 layoutVariants = emptyMap(),
+                system = system,
             )
         }
     }

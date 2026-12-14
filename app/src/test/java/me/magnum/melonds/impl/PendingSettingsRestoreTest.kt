@@ -26,9 +26,10 @@ class PendingSettingsRestoreTest {
     }
 
     /** Stages a backup the way SettingsBackupManager does, then applies it like the app does on start. */
-    private fun restore(settingsJson: String, preferences: FakeSharedPreferences) {
+    private fun restore(settingsJson: String, preferences: FakeSharedPreferences, dataFiles: Map<String, String> = emptyMap()) {
         val stagingDir = File(filesDir, SettingsBackupFormat.STAGING_DIR).apply { mkdirs() }
         File(stagingDir, SettingsBackupFormat.SETTINGS_FILE).writeText(settingsJson)
+        dataFiles.forEach { (fileName, text) -> File(stagingDir, fileName).writeText(text) }
         File(stagingDir, SettingsBackupFormat.READY_MARKER).createNewFile()
 
         PendingSettingsRestore(context, preferences).applyIfPending()
@@ -135,5 +136,26 @@ class PendingSettingsRestoreTest {
         }
 
         assertEquals(mapOf("float_fraction" to 0.5f), preferences.all)
+    }
+
+    @Test
+    fun gbaLayoutsFileIsRestored() {
+        val gbaLayouts = """[{"id":"00000000-0000-0000-0000-000000000002"}]"""
+
+        restore("{}", FakeSharedPreferences(), mapOf(SettingsBackupFormat.GBA_LAYOUTS_FILE to gbaLayouts))
+
+        assertEquals(gbaLayouts, File(filesDir, SettingsBackupFormat.GBA_LAYOUTS_FILE).readText())
+    }
+
+    @Test
+    fun backupWithoutGbaLayoutsStillRestores() {
+        val dsLayouts = "[]"
+        // A backup made before GBA layouts existed, restored over an install that has some
+        File(filesDir, SettingsBackupFormat.GBA_LAYOUTS_FILE).writeText("[]")
+
+        restore("{}", FakeSharedPreferences(), mapOf(SettingsBackupFormat.LAYOUTS_FILE to dsLayouts))
+
+        assertEquals(dsLayouts, File(filesDir, SettingsBackupFormat.LAYOUTS_FILE).readText())
+        assertFalse(File(filesDir, SettingsBackupFormat.GBA_LAYOUTS_FILE).exists())
     }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.ui.layouts.LayoutSelectorActivity
 import me.magnum.melonds.ui.layouts.model.SelectedLayout
@@ -38,7 +39,7 @@ class LayoutSelectorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            layoutsRepository.getLayouts()
+            layoutsRepository.getLayouts(RomSystem.DS)
                 .map { layouts -> if (isWideLayoutsOnly) layouts.filter { it.isWide } else layouts }
                 .onEach { layouts ->
                     val currentSelectedLayoutId = _currentSelectedLayoutId.value.layoutId
