@@ -498,8 +498,6 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     renderFrame->topScreenMargin = 0;
     renderFrame->topScreenGuard = {};
     renderFrame->oneScreenHeight = SCREEN_HEIGHT;
-    renderFrame->overlayRows[0] = {};
-    renderFrame->overlayRows[1] = {};
     renderFrame->halvesAt1x = 0;
     renderFrame->drawnHalves = 3;
     renderFrame->topWingLines = 0;
@@ -516,6 +514,14 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, uploadBuffer.data());
     glBindTexture(GL_TEXTURE_2D, 0);
+
+    // Lua drawings in the DS overlay's top screen, before the fence so they're presented with this frame; the presenter shows its first 240x160
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
+    if (luaOverlay.hasDrawings() || renderFrame->overlayTexture) [[unlikely]]
+    {
+        TextureRows overlayRows[2] = { { luaOverlay.getRowStart(LuaOverlay::Top), luaOverlay.getRowEnd(LuaOverlay::Top) }, {} };
+        frameQueue.updateOverlay(renderFrame, luaOverlay.getPixels(), LuaOverlay::kWidth, LuaOverlay::kHeight, overlayRows);
+    }
 
     renderFrame->renderFence = createGpuFence(currentDisplay);
     glFlush();
@@ -719,7 +725,10 @@ void GbaCore::captureRewindState()
     // 0 on failure, so the state cannot be loaded
     state->bufferContentSize = (u32) serializeState(state->buffer, state->bufferSize);
     // The frame just presented, as a slot screenshot has it
-    memcpy(state->screenshot, uploadBuffer.data(), std::min<size_t>(state->screenshotSize, SCREENSHOT_BYTES));
+    if (state->screenshotSize >= SCREENSHOT_BYTES)
+        copyScreenshot(reinterpret_cast<u32*>(state->screenshot));
+    else
+        memcpy(state->screenshot, uploadBuffer.data(), state->screenshotSize);
 }
 
 void GbaCore::setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds)
@@ -755,13 +764,21 @@ bool GbaCore::takeScreenshot(int& width, int& height)
 
 void GbaCore::writeScreenshot()
 {
-    // uploadBuffer holds the frame just presented, top row first, in the BGRA order the app's screenshot reader expects
     if (screenshotBuffer)
-        memcpy(screenshotBuffer, uploadBuffer.data(), SCREENSHOT_BYTES);
+        copyScreenshot(screenshotBuffer);
 
     std::lock_guard lock(screenshotLock);
     isScreenshotRequested.store(false, std::memory_order_relaxed);
     screenshotDone.notify_all();
+}
+
+void GbaCore::copyScreenshot(u32* pixels)
+{
+    // uploadBuffer holds the frame just presented, top row first, in the BGRA order the app's screenshot reader expects
+    memcpy(pixels, uploadBuffer.data(), SCREENSHOT_BYTES);
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
+    if (luaDrawingsInScreenshots.load(std::memory_order_relaxed) && luaOverlay.hasDrawings())
+        blendOverlayScreen(luaOverlay, LuaOverlay::Top, pixels, SCREEN_WIDTH, SCREEN_HEIGHT);
 }
 
 void GbaCore::getLuaGameInfo(std::string& code, std::string& title)

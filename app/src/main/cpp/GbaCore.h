@@ -64,6 +64,8 @@ public:
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
     /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */
     void setCheats(std::vector<std::string> codes);
+    /** Any thread: whether slot and rewind pictures get the scripts' drawings. */
+    void setLuaDrawingsInScreenshots(bool enabled) { luaDrawingsInScreenshots.store(enabled, std::memory_order_relaxed); }
     /** The CRC32 of the whole ROM, which keys the game's cheats. */
     melonDS::u32 getRomCrc32() const { return romCrc32; }
 
@@ -130,6 +132,8 @@ private:
     bool loadStateFile(const melonDS::u8* data, size_t size);
     void applyRewindSettings();
     void writeScreenshot();
+    // The frame just presented into [pixels] (240x160), with the drawings when luaDrawingsInScreenshots is on; emulator thread
+    void copyScreenshot(melonDS::u32* pixels);
 
     struct mCore* core = nullptr;
     // The in-memory save mGBA writes to, owned by the core once loaded; the save writer puts it in the .sav
@@ -182,6 +186,8 @@ private:
     std::atomic_bool isScreenshotRequested = false;
     // Set by stop() under screenshotLock, so no wait outlives the emulator thread
     bool isStopped = false;
+    // EmulatorConfiguration::luaDrawingsInScreenshots; any thread writes, the emulator thread reads
+    std::atomic_bool luaDrawingsInScreenshots = false;
 
     std::unique_ptr<mAudioResampler> resampler;
     std::unique_ptr<mAudioBuffer> resampledAudio;

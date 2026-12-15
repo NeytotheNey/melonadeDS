@@ -130,6 +130,7 @@ namespace MelonDSAndroid
         frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
         auto gbaCore = std::make_shared<GbaCore>(screenshotBufferPointer, currentConfiguration->rewindEnabled != 0, currentConfiguration->rewindLengthSeconds,
             currentConfiguration->rewindCaptureSpacingSeconds, frontendContext.eventMessenger);
+        gbaCore->setLuaDrawingsInScreenshots(currentConfiguration->luaDrawingsInScreenshots);
         if (!gbaCore->loadRom(romPath, savePath))
             return false;
 
@@ -234,8 +235,9 @@ namespace MelonDSAndroid
         else
         {
             // Without the DS instance the core is the GBA one (setupGba())
-            static_cast<GbaCore*>(core.get())->setRewindSettings(sharedConfig->rewindEnabled != 0, sharedConfig->rewindLengthSeconds,
-                sharedConfig->rewindCaptureSpacingSeconds);
+            auto* gbaCore = static_cast<GbaCore*>(core.get());
+            gbaCore->setRewindSettings(sharedConfig->rewindEnabled != 0, sharedConfig->rewindLengthSeconds, sharedConfig->rewindCaptureSpacingSeconds);
+            gbaCore->setLuaDrawingsInScreenshots(sharedConfig->luaDrawingsInScreenshots);
         }
         updateAudioSettings(sharedConfig->audioSettings);
 
