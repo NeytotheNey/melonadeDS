@@ -203,13 +203,18 @@ fun CheatsScreen(
                     onAddFolder = { viewModel.addFolder(it) },
                     onDeleteFolderClick = {
                         coroutineScope.launch {
-                            val result = snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.cheat_folder_deleted, it.name),
-                                actionLabel = resources.getString(R.string.undo),
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                viewModel.undoFolderDeletion(it)
+                            try {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = resources.getString(R.string.cheat_folder_deleted, it.name),
+                                    actionLabel = resources.getString(R.string.undo),
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    viewModel.undoFolderDeletion(it)
+                                }
+                            } finally {
+                                // The Undo ends with its snackbar: timed out, replaced by the next one, or gone with the screen
+                                viewModel.forgetFolderDeletion(it)
                             }
                         }
                         viewModel.deleteFolder(it)
@@ -229,13 +234,17 @@ fun CheatsScreen(
                     onUpdateCheat = viewModel::updateCheat,
                     onDeleteCheatClick = {
                         coroutineScope.launch {
-                            val result = snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.cheat_deleted, it.name),
-                                actionLabel = resources.getString(R.string.undo),
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                viewModel.undoCheatDeletion(it)
+                            try {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = resources.getString(R.string.cheat_deleted, it.name),
+                                    actionLabel = resources.getString(R.string.undo),
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    viewModel.undoCheatDeletion(it)
+                                }
+                            } finally {
+                                viewModel.forgetCheatDeletion(it)
                             }
                         }
                         viewModel.deleteCheat(it)

@@ -372,6 +372,11 @@ class CheatsViewModel @Inject constructor(
         }
     }
 
+    /** Drops the cheat's Undo when its snackbar ends, so the undo list holds only the snackbars that still show. */
+    fun forgetCheatDeletion(cheat: Cheat) {
+        deletedCheats.removeFirst { it.cheat.id == cheat.id }
+    }
+
     fun deleteFolder(folder: CheatFolder) {
         val selectedGame = savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME)?.toGame() ?: return
 
@@ -402,6 +407,11 @@ class CheatsViewModel @Inject constructor(
                 DebugLog.warn(DebugLog.TAG, "Could not restore the deleted cheat folder", it)
             }
         }
+    }
+
+    /** Drops the folder's Undo when its snackbar ends, as [forgetCheatDeletion] does. */
+    fun forgetFolderDeletion(folder: CheatFolder) {
+        deletedFolders.removeFirst { it.folder.id == folder.id }
     }
 
     private class DeletedFolder(val folder: CheatFolder, val game: Game, val deleteJob: Job)
