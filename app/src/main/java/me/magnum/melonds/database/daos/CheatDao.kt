@@ -31,6 +31,9 @@ interface CheatDao {
     @Query("SELECT * FROM cheat WHERE cheat_folder_id = :folderId")
     fun getFolderCheats(folderId: Long): Flow<List<CheatEntity>>
 
+    @Query("SELECT * FROM cheat WHERE cheat_folder_id = :folderId")
+    suspend fun getFolderCheatList(folderId: Long): List<CheatEntity>
+
     @Update(entity = CheatEntity::class)
     suspend fun updateCheatsStatus(cheats: List<CheatStatusUpdate>)
 }

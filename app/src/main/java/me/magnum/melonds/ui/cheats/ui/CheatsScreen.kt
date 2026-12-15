@@ -203,9 +203,7 @@ fun CheatsScreen(
                     onFolderClick = { viewModel.setSelectedFolder(it) },
                     onAddFolder = { viewModel.addFolder(it) },
                     onDeleteFolderClick = {
-                        if (!viewModel.deleteFolder(it)) {
-                            return@FolderListScreen
-                        }
+                        val deletedFolder = viewModel.deleteFolder(it) ?: return@FolderListScreen
                         // Started at once, so the finally block runs even when the screen goes before the next frame
                         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                             try {
@@ -215,12 +213,12 @@ fun CheatsScreen(
                                     duration = SnackbarDuration.Short,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
-                                    viewModel.undoFolderDeletion(it)
+                                    viewModel.undoFolderDeletion(deletedFolder)
                                 }
                             } finally {
                                 // The Undo ends with its snackbar: Undo tapped, timed out, or gone with the screen. Snackbars queue, so
                                 // one shows only after the ones before it end
-                                viewModel.forgetFolderDeletion(it)
+                                viewModel.forgetFolderDeletion(deletedFolder)
                             }
                         }
                     },
@@ -238,22 +236,16 @@ fun CheatsScreen(
                     onAddNewCheat = viewModel::addNewCheat,
                     onUpdateCheat = viewModel::updateCheat,
                     onDeleteCheatClick = {
-                        if (!viewModel.deleteCheat(it)) {
-                            return@CheatListScreen
-                        }
-                        // Started at once, so the finally block runs even when the screen goes before the next frame
-                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            try {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = resources.getString(R.string.cheat_deleted, it.name),
-                                    actionLabel = resources.getString(R.string.undo),
-                                    duration = SnackbarDuration.Short,
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    viewModel.undoCheatDeletion(it)
-                                }
-                            } finally {
-                                viewModel.forgetCheatDeletion(it)
+                        val deletedCheat = viewModel.deleteCheat(it) ?: return@CheatListScreen
+                        // The snackbar holds the cheat's undo entry; it needs no cleanup. Snackbars queue
+                        coroutineScope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = resources.getString(R.string.cheat_deleted, it.name),
+                                actionLabel = resources.getString(R.string.undo),
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.undoCheatDeletion(deletedCheat)
                             }
                         }
                     },

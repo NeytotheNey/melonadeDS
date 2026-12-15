@@ -18,13 +18,15 @@ interface CheatsRepository {
     suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat>
     suspend fun updateCheatsStatus(cheats: List<Cheat>)
     suspend fun addCheatFolder(folderName: String, game: Game)
-    /** Returns false when the folder was already gone, so there is nothing to restore. */
-    suspend fun deleteCheatFolder(folder: CheatFolder): Boolean
-    suspend fun restoreCheatFolder(folder: CheatFolder, game: Game)
+    /** Returns the folder as it was deleted, with its cheats, or null when it was already gone, so there is nothing to restore. */
+    suspend fun deleteCheatFolder(folder: CheatFolder): CheatFolder?
+    /** Returns the restored folder's new ID, or null when [game] has none. */
+    suspend fun restoreCheatFolder(folder: CheatFolder, game: Game): Long?
     suspend fun deleteImportedCheatDatabases()
     suspend fun addCheatDatabase(databaseName: String): CheatDatabase
     suspend fun addGameCheats(game: Game): Game
-    suspend fun addCheat(folder: CheatFolder, cheat: Cheat)
+    /** Returns the new cheat's ID. */
+    suspend fun addCheat(folder: CheatFolder, cheat: Cheat): Long
     suspend fun addCustomCheat(folder: CheatFolder, cheatForm: CheatSubmissionForm)
     suspend fun updateCheat(cheat: Cheat)
     /** Returns false when the cheat was already gone, so there is nothing to restore. */
