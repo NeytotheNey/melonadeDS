@@ -76,6 +76,8 @@ class CheatsViewModel @Inject constructor(
     private val modifiedCheatSet = MutableStateFlow(savedStateHandle.get<List<CheatParcelable>>(KEY_MODIFIED_CHEATS).orEmpty().map { it.toCheat() })
     private val deletedCheats = mutableListOf<DeletedCheat>()
     private val deletedFolders = mutableListOf<DeletedFolder>()
+    // Deletes and Undo restores still running. Closing the screen cancels viewModelScope, so the close waits for them
+    private val runningCheatWrites = mutableListOf<Job>()
     private val gbaImportMutex = Mutex()
 
     private val selectedGame = savedStateHandle.getStateFlow<GameParcelable?>(KEY_SELECTED_GAME, null).map { it?.toGame() }
@@ -353,7 +355,7 @@ class CheatsViewModel @Inject constructor(
     fun deleteCheat(cheat: Cheat) {
         val selectedFolder = savedStateHandle.get<CheatFolderParcelable>(KEY_SELECTED_FOLDER) ?: return
 
-        val deleteJob = viewModelScope.launch {
+        val deleteJob = launchCheatWrite {
             cheatsRepository.deleteCheat(cheat)
         }
         deletedCheats.add(DeletedCheat(cheat, selectedFolder.toCheatFolder(), deleteJob))
@@ -361,7 +363,7 @@ class CheatsViewModel @Inject constructor(
 
     fun undoCheatDeletion(cheat: Cheat) {
         val deletedCheat = deletedCheats.removeFirst { it.cheat.id == cheat.id } ?: return
-        viewModelScope.launch {
+        launchCheatWrite {
             deletedCheat.deleteJob.join()
             // The cheat's folder can be deleted in between, by the folder delete or a DS cheat database import
             suspendRunCatching { cheatsRepository.addCheat(deletedCheat.folder, deletedCheat.cheat) }.onFailure {
@@ -385,7 +387,7 @@ class CheatsViewModel @Inject constructor(
         val storedFolder = folder.copy(cheats = folder.cheats.map { cheat -> folderToggles.firstOrNull { it.id == cheat.id } ?: cheat })
 
         // Recorded before the delete finishes, as in deleteCheat
-        val deleteJob = viewModelScope.launch {
+        val deleteJob = launchCheatWrite {
             cheatsRepository.deleteCheatFolder(folder)
         }
         deletedFolders.add(DeletedFolder(storedFolder, selectedGame, deleteJob))
@@ -393,7 +395,7 @@ class CheatsViewModel @Inject constructor(
 
     fun undoFolderDeletion(folder: CheatFolder) {
         val deletedFolder = deletedFolders.removeFirst { it.folder.id == folder.id } ?: return
-        viewModelScope.launch {
+        launchCheatWrite {
             deletedFolder.deleteJob.join()
             // A DS cheat database import in between can delete the folder's game or database row
             suspendRunCatching { cheatsRepository.restoreCheatFolder(deletedFolder.folder, deletedFolder.game) }.onFailure {
@@ -403,6 +405,13 @@ class CheatsViewModel @Inject constructor(
     }
 
     private class DeletedFolder(val folder: CheatFolder, val game: Game, val deleteJob: Job)
+
+    private fun launchCheatWrite(block: suspend () -> Unit): Job {
+        val job = viewModelScope.launch { block() }
+        runningCheatWrites.add(job)
+        job.invokeOnCompletion { runningCheatWrites.remove(job) }
+        return job
+    }
 
     fun openEnabledCheats() {
         _openEnabledCheatsEvent.trySend(Unit)
@@ -414,19 +423,22 @@ class CheatsViewModel @Inject constructor(
             return
         }
 
-        if (modifiedCheatSet.value.isEmpty()) {
-            _cheatChangesCommittedEvent.trySend(true)
-            return
-        }
-
         _committingCheatsChangesState.value = true
         viewModelScope.launch {
-            suspendRunCatching {
-                cheatsRepository.updateCheatsStatus(modifiedCheatSet.value)
-            }.fold(
-                onSuccess = { _cheatChangesCommittedEvent.trySend(true) },
-                onFailure = { _cheatChangesCommittedEvent.trySend(false) },
-            )
+            // An Undo tapped just before Back still writes the folder or cheat back. A write can start while this waits
+            while (runningCheatWrites.isNotEmpty()) {
+                runningCheatWrites.first().join()
+            }
+            if (modifiedCheatSet.value.isEmpty()) {
+                _cheatChangesCommittedEvent.trySend(true)
+            } else {
+                suspendRunCatching {
+                    cheatsRepository.updateCheatsStatus(modifiedCheatSet.value)
+                }.fold(
+                    onSuccess = { _cheatChangesCommittedEvent.trySend(true) },
+                    onFailure = { _cheatChangesCommittedEvent.trySend(false) },
+                )
+            }
             _committingCheatsChangesState.value = false
         }
     }
