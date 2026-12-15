@@ -239,4 +239,58 @@ TEST(LuaEngine, stateSaveAndLoadReachTheHost)
     CHECK(host.loads[0] == std::vector<u8>({1, 2, 3}));
 }
 
+// The calls a GBA game cannot have, which are nil there and present on the DS
+static const char* const kDsOnlyCalls =
+    "local calls = { gpu = melon.gpu, wide = melon.wide, arm7 = melon.mem.arm7, swap = melon.screen.swap, "
+    "  tilt_shift = melon.screen.tilt_shift, bloom = melon.screen.bloom, vignette = melon.screen.vignette, "
+    "  haze = melon.screen.haze, depth_of_field = melon.screen.depth_of_field, shade = melon.screen.shade, "
+    "  sun = melon.screen.sun, touch = melon.input.touch, set_touch = melon.input.set_touch, "
+    "  clear_touch = melon.input.clear_touch, X = melon.KEY.X, Y = melon.KEY.Y, TOUCH = melon.KEY.TOUCH } "
+    "local names = { 'gpu', 'wide', 'arm7', 'swap', 'tilt_shift', 'bloom', 'vignette', 'haze', 'depth_of_field', "
+    "  'shade', 'sun', 'touch', 'set_touch', 'clear_touch', 'X', 'Y', 'TOUCH' } "
+    "local present = 0 "
+    "for _, name in ipairs(names) do if calls[name] ~= nil then present = present + 1 end end ";
+
+TEST(LuaEngine, aGbaHostHasNoDsOnlyCalls)
+{
+    FakeHost host;
+    host.system = LuaHost::System::Gba;
+    CHECK_EQ(std::string("0 gba"), Run(host, (std::string(kDsOnlyCalls) + "error(present .. ' ' .. melon.game.system(), 0)").c_str()));
+}
+
+TEST(LuaEngine, aDsHostHasEveryCall)
+{
+    FakeHost host;
+    CHECK_EQ(std::string("17"), Run(host, (std::string(kDsOnlyCalls) + "error(tostring(present), 0)").c_str()));
+}
+
+TEST(LuaEngine, aGbaHostKeepsTheSharedCalls)
+{
+    FakeHost host;
+    host.system = LuaHost::System::Gba;
+    CHECK_EQ(std::string("function function function function 512 10"),
+        Run(host, "local n = 0 for _ in pairs(melon.KEY) do n = n + 1 end "
+                  "error(table.concat({ type(melon.screen.set_layout), type(melon.screen.show_controls), type(melon.input.held), "
+                  "type(melon.mem.read32), melon.KEY.L, n }, ' '), 0)"));
+}
+
+TEST(LuaEngine, aGbaHostDrawsOnTheTopScreenOnly)
+{
+    FakeHost host;
+    host.system = LuaHost::System::Gba;
+    CHECK_EQ(std::string("top true bottom false"),
+        Run(host,
+            "function on_frame() "
+            "  local top = pcall(melon.draw.rect, 'top', 0, 0, 4, 4, 0xFFFFFFFF) "
+            "  local ok, e = pcall(melon.draw.rect, 'bottom', 0, 0, 4, 4, 0xFFFFFFFF) "
+            "  assert(e:find('this game has one screen', 1, true), e) "
+            "  error('top ' .. tostring(top) .. ' bottom ' .. tostring(ok), 0) "
+            "end",
+            1));
+
+    host.system = LuaHost::System::Ds;
+    CHECK_EQ(std::string("true"),
+        Run(host, "function on_frame() error(tostring(pcall(melon.draw.rect, 'bottom', 0, 0, 4, 4, 0xFFFFFFFF)), 0) end", 1));
+}
+
 }
