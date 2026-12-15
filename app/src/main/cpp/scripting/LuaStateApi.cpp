@@ -36,7 +36,7 @@ int LuaStateApi::save(lua_State* L)
 
     if (engine->isUnloading)
         return pushStateFailure(L, "can't save a state while the script unloads");
-    if (!engine->savestateHost)
+    if (!engine->host)
         return pushStateFailure(L, "savestates aren't available");
     if (script.lastStateSaveFramePass && engine->framePass - *script.lastStateSaveFramePass < kStateSaveInterval)
         return pushStateFailure(L, "saved a state too recently (a script can save once every 30 frames)");
@@ -48,7 +48,7 @@ int LuaStateApi::save(lua_State* L)
     const char* error = nullptr;
     {
         std::vector<u8> data;
-        bool isSaved = callSavestateHost([&] { return engine->savestateHost->saveLuaState(data); });
+        bool isSaved = callSavestateHost([&] { return engine->host->saveLuaState(data); });
 
         std::vector<u8>& slotData = script.stateSlots[slot];
         if (!isSaved)
@@ -85,7 +85,7 @@ int LuaStateApi::load(lua_State* L)
         return pushStateFailure(L, "can't load a state while the script unloads");
     if (!engine->areStateLoadsAllowed)
         return pushStateFailure(L, "states can't be loaded in RetroAchievements hardcore mode");
-    if (!engine->savestateHost)
+    if (!engine->host)
         return pushStateFailure(L, "savestates aren't available");
     if (script.stateSlots[slot].empty())
     {

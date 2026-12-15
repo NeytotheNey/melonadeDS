@@ -13,6 +13,7 @@
 #include "RewindManager.h"
 #include "SaveManager.h"
 #include "renderer/FrameQueue.h"
+#include "scripting/LuaEngine.h"
 
 struct mCore;
 struct VFile;
@@ -24,11 +25,11 @@ namespace MelonDSAndroid
 {
 
 /** A Game Boy Advance game run by mGBA, one 240x160 screen; Android only. */
-class GbaCore : public EmulatorCore
+class GbaCore : public EmulatorCore, public LuaHost
 {
 public:
-    /** [screenshotBuffer] holds at least 240x160 pixels and outlives the core. */
-    GbaCore(melonDS::u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds);
+    /** [screenshotBuffer] holds at least 240x160 pixels and outlives the core; [eventMessenger] takes the Lua events. */
+    GbaCore(melonDS::u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds, std::shared_ptr<MelonEventMessenger> eventMessenger);
     ~GbaCore() override;
 
     /** Opens the ROM and its save through the app's file access; false if either fails. Before start(), not again. */
@@ -58,12 +59,25 @@ public:
     // A rewind capture copies its screenshot at once, so none is ever pending
     void finishRewindScreenshot(bool wait) override {}
     bool takeScreenshot(int& width, int& height) override;
+    LuaEngine& getLuaEngine() override { return luaEngine; }
     /** Any thread: the emulator thread takes the settings before its next frame, since a change can free the states in use. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
     /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */
     void setCheats(std::vector<std::string> codes);
+    /** Any thread: whether slot and rewind pictures get the scripts' drawings. */
+    void setLuaDrawingsInScreenshots(bool enabled) { luaDrawingsInScreenshots.store(enabled, std::memory_order_relaxed); }
     /** The CRC32 of the whole ROM, which keys the game's cheats. */
     melonDS::u32 getRomCrc32() const { return romCrc32; }
+
+    // LuaHost, for the scripts; emulator thread, between frames
+    System getLuaSystem() const override { return System::Gba; }
+    void getLuaGameInfo(std::string& code, std::string& title) override;
+    // The app knows no GBA game's scenes
+    const char* getLuaScene() override { return nullptr; }
+    const char* readLuaMemory(melonDS::u32 address, int size, bool isArm7, melonDS::u32& value) override;
+    const char* writeLuaMemory(melonDS::u32 address, int size, bool isArm7, melonDS::u32 value) override;
+    bool saveLuaState(std::vector<melonDS::u8>& data) override;
+    bool loadLuaState(const std::vector<melonDS::u8>& data) override;
 
     static constexpr int OUTPUT_SAMPLE_RATE = 48000;
     // The same size as the DS output ring, which the output callback's fill targets are made for
@@ -73,6 +87,8 @@ private:
     static constexpr int SCREEN_WIDTH = 240;
     static constexpr int SCREEN_HEIGHT = 160;
     static constexpr size_t SCREENSHOT_BYTES = SCREEN_WIDTH * SCREEN_HEIGHT * 4;
+    // Bit 0 (A) to bit 9 (L); a script's other LuaKey bits are dropped
+    static constexpr melonDS::u32 GBA_KEYS = 0x3FF;
     static constexpr int TARGET_FPS = 60;
     // 228 scanlines of 1232 cycles, of which 160 are visible
     static constexpr int LINES_PER_FRAME = 228;
@@ -112,8 +128,12 @@ private:
     void removeCheats();
     // Emulator thread, after a frame
     void captureRewindState();
+    // A state file load, without telling the scripts; false leaves the game as it was
+    bool loadStateFile(const melonDS::u8* data, size_t size);
     void applyRewindSettings();
     void writeScreenshot();
+    // The frame just presented into [pixels] (240x160), with the drawings when luaDrawingsInScreenshots is on; emulator thread
+    void copyScreenshot(melonDS::u32* pixels);
 
     struct mCore* core = nullptr;
     // The in-memory save mGBA writes to, owned by the core once loaded; the save writer puts it in the .sav
@@ -166,6 +186,8 @@ private:
     std::atomic_bool isScreenshotRequested = false;
     // Set by stop() under screenshotLock, so no wait outlives the emulator thread
     bool isStopped = false;
+    // EmulatorConfiguration::luaDrawingsInScreenshots; any thread writes, the emulator thread reads
+    std::atomic_bool luaDrawingsInScreenshots = false;
 
     std::unique_ptr<mAudioResampler> resampler;
     std::unique_ptr<mAudioBuffer> resampledAudio;
@@ -177,6 +199,11 @@ private:
     std::array<melonDS::s16, AUDIO_RING_FRAMES * 2> audioRing {};
     int audioReadFrame = 0;
     int audioWriteFrame = 0;
+
+    // Set by the constructor, then read only
+    std::shared_ptr<MelonEventMessenger> eventMessenger;
+    // Emulator thread, apart from the engine's own any-thread calls; the destructor stops it while mGBA still runs
+    LuaEngine luaEngine;
 };
 
 }

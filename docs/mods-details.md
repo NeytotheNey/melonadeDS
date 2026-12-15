@@ -51,7 +51,7 @@ Header (`impl/LuaScriptHeaderParser.kt`, reads the leading comment block within 
 
 ### Engine files
 
-`cpp/scripting/LuaEngine.{h,cpp}`, owned by `MelonInstance`, emulator thread only. One Lua state per script, 32 MB each. The engine file keeps the lifecycle and `setupScript`; the sandbox is `LuaSandbox.cpp` and each part of the module has its own file (`LuaMemoryApi`, `LuaDrawApi`, `LuaFolderApi` for `require` and images, `LuaStateApi`, `LuaStorageApi`, `LuaWideApi`), sharing the per-script state through the private `LuaEngineInternal.h`.
+`cpp/scripting/LuaEngine.{h,cpp}`, owned by the running core (`MelonInstance` for a DS game, `GbaCore` for a GBA game), emulator thread only. One Lua state per script, 32 MB each. The engine file keeps the lifecycle and `setupScript`; the sandbox is `LuaSandbox.cpp` and each part of the module has its own file (`LuaMemoryApi`, `LuaDrawApi`, `LuaFolderApi` for `require` and images, `LuaStateApi`, `LuaStorageApi`, `LuaWideApi`), sharing the per-script state through the private `LuaEngineInternal.h`. The engine reaches the core only through `LuaHost`, which the core implements: the game code and title, `melon.game.state()`, memory reads and writes, and the states of `melon.state`. So `LuaMemoryApi` only aligns the address and the core reads or writes.
 
 ### Sandbox
 
@@ -69,6 +69,16 @@ Limits per call: 1M instructions (10M for the main chunk plus `on_load`), and a 
 
 ## API
 
+### GBA games
+
+- The same engine, sandbox, limits, options, storage, states and pause-menu entry as a DS game. `setupScript` leaves out the calls a GBA game can't use, so they are nil: `melon.gpu`, `melon.wide`, `melon.mem.arm7`, `melon.screen.swap` and the screen effects, `melon.input.touch`, `set_touch`, `clear_touch`, and `melon.KEY.X`, `Y`, `TOUCH`. A call that did nothing would hide the fault in a DS script; nil stops it at once with an error that names the call.
+- `melon.game.system()` is `"gba"`, `code()` and `title()` come from the cartridge header, and `state()` is nil (the app knows no GBA game's scenes).
+- `melon.KEY` has A to L, the same 10 bits as on the DS. `press` and `release` work as on the DS; bits above L are dropped.
+- Drawings: `"top"` is the GBA screen, `"bottom"` raises "this game has one screen". The overlay is the DS one, 2×, so coordinates are GBA pixels and the screen shows x 0 to 239 and y 0 to 159. A drawing at x 240 to 255 or y 160 to 191 is still charged but never shows: a script ported from the DS that draws at y 170 shows nothing there.
+- Pictures: with "Show script drawings in save state pictures" on, the slot and rewind pictures get the drawings, as on the DS.
+- States: a `melon.state` slot is a whole GBA state, save memory included. `load` puts the state's save memory back, as a player load does, and the `.sav` gets it at the game's next save.
+- Storage: the data is keyed by the game code, as on the DS. A ROM hack keeps its base game's code, so it shares `melon.storage` data with that game when the script has the same name: Pokemon Unbound and FireRed are both `BPRE`.
+
 ### melon.log
 
 `melon.game.code()`, `melon.game.title()`, `melon.frame()`, `melon.log(...)` (logcat tag `melonade-lua`, only while the debug log is on; script errors are always logged).
@@ -85,6 +95,16 @@ Limits per call: 1M instructions (10M for the main chunk plus `on_load`), and a 
 ### melon.mem
 
 Memory: `melon.mem.read8/16/32(addr)`, `read_s8/s16/s32`, `write8/16/32(addr, v)`, and `melon.mem.arm7.*` with the same names. Goes through the NDS bus (JIT-safe, like AR cheats). ARM9 checks ITCM/DTCM first (ITCM writes invalidate the JIT). Reads in 0x04xxxxxx raise an error on both CPUs (I/O reads have side effects).
+
+On a GBA game there is one bus and no `arm7`. Reads use mGBA's view of memory (no wait states, the BIOS readable) and writes the game's own store path. These raise an error:
+
+- A read in `0x04xxxxxx`: "can't read I/O register", the DS rule and text. mGBA's view has no side effect there, but some values in it are stale.
+- A read at `0x0D000000` and up: "can't read save memory ... reads can change the save". A read there can make mGBA pick the save type or step an EEPROM read.
+- A write at `0x0D000000` and up: "can't write save memory ... writes change the save file".
+- A write at `0x08000000` to `0x0CFFFFFF`: "can't write ROM ... writes reach the cartridge hardware" (the clock, rumble or a mapper).
+- A write to the DMA registers, `0x040000B0` to `0x040000DF`: "can't write DMA register ... a DMA transfer can reach the save and the cartridge". A transfer could read or write save memory and write ROM space.
+
+ROM reads from `0x08000000` work. A read past the ROM's end gives mGBA's value and logs one line to the debug log.
 
 ### melon.screen.set_layout
 
@@ -153,7 +173,7 @@ Bloom, vignette and haze: each call sets only its own effect and keeps it until 
 
 ### melon.state
 
-`melon.state.save(slot)` → true, or false plus an error; `load(slot)`; `has(slot)`. Slots 1–4 per script, in memory only (survive reset and option restarts, freed on switch-off, gone at session end, never touch the player's slots). One save per 30 frames per script; saves and loads cost 1M work steps; all script slots together are capped at 64 MB. `load` runs after every script's `on_frame`, backs up first like a player load, drops that frame's input override, resets the achievements display, and makes `on_state_loaded` run before the next `on_frame`. A queued load is dropped if the player loads or resets first. `Savestate` stays out of `LuaEngine` through a small callback interface in `MelonInstance`.
+`melon.state.save(slot)` → true, or false plus an error; `load(slot)`; `has(slot)`. Slots 1–4 per script, in memory only (survive reset and option restarts, freed on switch-off, gone at session end, never touch the player's slots). One save per 30 frames per script; saves and loads cost 1M work steps; all script slots together are capped at 64 MB. `load` runs after every script's `on_frame`, backs up first like a player load, drops that frame's input override, resets the achievements display, and makes `on_state_loaded` run before the next `on_frame`. A queued load is dropped if the player loads or resets first. The core saves and loads the states for the engine through `LuaHost`. On a GBA game a refused load leaves the game as it was, so no backup is made.
 
 ### melon.storage
 
@@ -187,7 +207,8 @@ Kotlin (`impl/LuaScriptFolderContent.kt`) walks the subfolders at launch when an
 
 - **Draw path:** draw calls only record commands into a per-script list (text in a per-script string store, outside the Lua memory cap). `LuaEngine::endFrame()` runs `on_frame_end` and then rasterizes (`scripting/LuaDraw.{h,cpp}`) every running script's lists into the shared buffer in script order (later on top). A script that errors mid-frame shows nothing that frame. `endFrame()` runs whenever `runLuaFrame` ran, so a stopped script is still cleared. A drawn image is anchored in a per-frame registry table until rasterized.
 - **Overlay texture:** one per `Frame` (`renderer/FrameQueue.{h,cpp}`), 512×772 (the frame layout at 2×, bottom screen from row 388), created lazily and zero-filled, uploaded on the emulator thread after `RunFrame` and before the frame's `renderFence`, so it can't lag the game image. Only rows with content now or last time are uploaded. `DSRenderer` draws it per screen with a passthrough premultiplied shader (filters never touch it), interleaved: under-screen, its overlay, over-screen, its overlay. With WideMelon it uses the screen's native rect, so it stays on the center 256 (with the camera, `ScreenDrawing.overlay`: that rect in the window, cut to the picture). `ExternalPresentation` draws it too.
-- **Overlay in savestate/rewind pictures:** Settings → Display "Show script drawings in save state pictures", off by default, an atomic for the emulator thread. `ScreenshotRenderer` blends it with a 2×2 average (no swizzle: the textures share byte order there); the software path blends on the CPU.
+- **Overlay in savestate/rewind pictures:** Settings → Display "Show script drawings in save state pictures", off by default, an atomic for the emulator thread. `ScreenshotRenderer` blends it with a 2×2 average (no swizzle: the textures share byte order there); the software path blends on the CPU with `blendOverlayScreen` (`scripting/LuaDraw.cpp`). A GBA game's slot and rewind pictures are copies of its 240×160 frame, and `GbaCore` blends the top screen's drawings into them with the same function.
+- **One-screen overlay:** a GBA frame uploads the same 512×772 overlay, top screen rows only. `getOneScreenDrawing` puts the overlay quad on the GBA picture with `u` 0 to 240/256 and `v` 0 to 160/192 of the top screen, so overlay columns 0 to 479 and rows 0 to 319 cover it.
 - **Images:** folder PNGs are premultiplied by native and shared, immutable, for the session outside the Lua memory cap (`LuaFolderContent`). `new` images live in Lua's allocator and count. The image metatable is hidden from `getmetatable`.
 - **Storage:** `scripting/LuaStorage.{h,cpp}`, a versioned binary codec; the key → encoded map lives in `LuaScript` (`LuaEngineInternal.h`), not the Lua state, so it survives reset and switch off/on. A corrupt blob starts empty (logged) and isn't overwritten until the script writes. Snapshots are encoded only when changed: on `flush()` (end of frame), every 600 frames, when the emulator thread parks for a pause, when a script stops, and at `stop()` after `on_unload`. They go into a global outbox (mutex, outside `MelonInstance`, since `stopEmulation` destroys the instance); an event wakes Kotlin to drain it on IO, and a final drain runs before `stopEmulator()` returns. A snapshot that can't be handed over JNI goes back into the outbox. `impl/LuaScriptDataStore.kt` writes `files/lua-data/<gameKey>/<script>.bin` (temp file + rename). Game key is the game code if it's 4 uppercase letters/digits and not `0000`, otherwise `homebrew-<first 16 hex digits of SHA-256 of the ROM URI>`; if the header can't be read, storage is session-only. An empty store deletes its file; a file over 256 KB is ignored. Not in savestates or rewind; not deleted when the script leaves the folder.
 - **Host test:** `app/src/test/cpp/LuaStorageTest.cpp` tests the codec. Built by hand, not wired into Gradle (command under "Testing").

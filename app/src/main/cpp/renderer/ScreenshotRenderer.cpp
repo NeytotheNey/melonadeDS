@@ -221,46 +221,8 @@ void ScreenshotRenderer::renderOverlay(GLuint overlayTexture)
 
 void ScreenshotRenderer::blendOverlay(const LuaOverlay& overlay)
 {
-    const u32* overlayPixels = overlay.getPixels();
-    if (!overlayPixels)
-        return;
-
-    for (int screen = LuaOverlay::Top; screen <= LuaOverlay::Bottom; screen++)
-    {
-        int rowStart = overlay.getRowStart((LuaOverlay::Screen) screen);
-        int rowEnd = overlay.getRowEnd((LuaOverlay::Screen) screen);
-        if (rowStart >= rowEnd)
-            continue;
-
-        // Each screenshot pixel is the average of the 2x2 overlay pixels it covers, like renderOverlay() does
-        int screenRow = screen == LuaOverlay::Bottom ? LuaOverlay::kBottomScreenRow : 0;
-        int firstRow = (rowStart - screenRow) / LuaOverlay::kScale;
-        int lastRow = (rowEnd - screenRow + LuaOverlay::kScale - 1) / LuaOverlay::kScale;
-        for (int y = firstRow; y < lastRow; y++)
-        {
-            const u32* overlayRow = &overlayPixels[(size_t) (screenRow + y * LuaOverlay::kScale) * LuaOverlay::kWidth];
-            const u32* nextOverlayRow = overlayRow + LuaOverlay::kWidth;
-            u32* screenshotRow = &screenshotBuffer[(screen * 192 + y) * 256];
-            for (int x = 0; x < 256; x++)
-            {
-                u32 a = overlayRow[x * 2], b = overlayRow[x * 2 + 1], c = nextOverlayRow[x * 2], d = nextOverlayRow[x * 2 + 1];
-                if ((a | b | c | d) == 0)
-                    continue;
-
-                // Both are 0xAARRGGBB with the overlay premultiplied, and the screenshot keeps its alpha
-                u32 sourceAlpha = ((a >> 24) + (b >> 24) + (c >> 24) + (d >> 24) + 2) / 4;
-                u32 destination = screenshotRow[x];
-                u32 result = destination & 0xFF000000;
-                for (int shift = 0; shift < 24; shift += 8)
-                {
-                    u32 source = (((a >> shift) & 0xFF) + ((b >> shift) & 0xFF) + ((c >> shift) & 0xFF) + ((d >> shift) & 0xFF) + 2) / 4;
-                    u32 channel = source + (((destination >> shift) & 0xFF) * (255 - sourceAlpha) + 127) / 255;
-                    result |= std::min<u32>(channel, 255) << shift;
-                }
-                screenshotRow[x] = result;
-            }
-        }
-    }
+    blendOverlayScreen(overlay, LuaOverlay::Top, screenshotBuffer, 256, 192);
+    blendOverlayScreen(overlay, LuaOverlay::Bottom, &screenshotBuffer[256 * 192], 256, 192);
 }
 
 u32* ScreenshotRenderer::getScreenshot()

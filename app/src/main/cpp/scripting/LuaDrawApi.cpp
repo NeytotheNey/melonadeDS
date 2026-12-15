@@ -92,10 +92,15 @@ static int64_t checkCoordinate(lua_State* L, int argument)
     return toOverlayCoordinate(L, luaL_checknumber(L, argument), argument);
 }
 
-static LuaOverlay::Screen checkScreen(lua_State* L, int argument)
+LuaOverlay::Screen LuaDrawApi::checkScreen(lua_State* L, int argument)
 {
     static const char* const screenNames[] = { "top", "bottom", nullptr };
-    return luaL_checkoption(L, argument, nullptr, screenNames) == 0 ? LuaOverlay::Top : LuaOverlay::Bottom;
+    if (luaL_checkoption(L, argument, nullptr, screenNames) == 0)
+        return LuaOverlay::Top;
+    // Fails loudly, as a nil DS-only call does
+    if (getScript(L).engine->host->getLuaSystem() == LuaHost::System::Gba)
+        luaL_argerror(L, argument, "this game has one screen");
+    return LuaOverlay::Bottom;
 }
 
 /** 0xAARRGGBB masked to 32 bits and premultiplied, with no default alpha (0xFF0000 is transparent). */

@@ -53,8 +53,8 @@ fun RomDetailsScreen(
     onRetroAchievementsRetryLoad: () -> Unit,
     onViewAchievement: (RAAchievement) -> Unit,
 ) {
-    // A GBA game has no mods or achievements yet, so only its Config tab shows
-    val tabCount = if (rom.system == RomSystem.GBA) 1 else RomDetailsTab.entries.size
+    // A GBA game has no achievements yet, so only its Config and Mods tabs show
+    val tabCount = if (rom.system == RomSystem.GBA) 2 else RomDetailsTab.entries.size
     val pagerState = rememberPagerState(
         initialPage = RomDetailsTab.CONFIG.tabIndex,
         pageCount = { tabCount },
@@ -144,6 +144,7 @@ fun RomDetailsScreen(
                         modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
                         contentPadding = padding,
                         romConfigUiState = romConfigUiState,
+                        isWidescreenShown = rom.system != RomSystem.GBA,
                         onConfigUpdate = onRomConfigUpdate,
                     )
                 }

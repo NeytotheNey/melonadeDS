@@ -76,7 +76,12 @@ fun getScreensDrawing(
 fun getOneScreenDrawing(rect: Rect?, frameWidth: Int, frameHeight: Int): ScreensDrawing {
     val screen = rect?.let {
         val drawRect = getLetterboxedRect(it, frameWidth / frameHeight.coerceAtLeast(1).toFloat())
-        ScreenDrawing(drawRect, drawRect, 0f, 1f, topRow = 0f, bottomRow = frameHeight.toFloat())
+        // The Lua drawings are the DS top screen's, of which the frame's own size in DS pixels shows
+        val overlay = OverlayDrawing(drawRect).copy(
+            rightU = (frameWidth / SCREEN_WIDTH.toFloat()).coerceIn(0f, 1f),
+            bottomV = (frameHeight / SCREEN_HEIGHT.toFloat()).coerceIn(0f, 1f),
+        )
+        ScreenDrawing(drawRect, drawRect, 0f, 1f, overlay = overlay, topRow = 0f, bottomRow = frameHeight.toFloat())
     }
     return ScreensDrawing(screen, null)
 }

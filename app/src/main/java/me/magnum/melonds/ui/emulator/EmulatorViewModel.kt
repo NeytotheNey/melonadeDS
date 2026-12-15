@@ -961,7 +961,7 @@ class EmulatorViewModel @Inject constructor(
         // The layouts that exist, so a script asking for a deleted one changes nothing
         luaExistingLayoutIds = null
         sessionCoroutineScope.launch {
-            layoutsRepository.getLayouts(RomSystem.DS).collect { layouts ->
+            layoutsRepository.getLayouts(rom.system).collect { layouts ->
                 luaExistingLayoutIds = layouts.mapNotNull { it.id }.toSet()
             }
         }
@@ -1268,9 +1268,10 @@ class EmulatorViewModel @Inject constructor(
         _luaLayoutId.value = luaLayoutRequests.onScriptRequest(scriptId, request)
     }
 
-    /** The player's layouts, for the layout options in the script options dialog. */
+    /** The player's layouts of the session's system, for the layout options in the script options dialog. */
     fun getLuaLayoutChoices(): Flow<List<LuaLayoutChoice>> {
-        return layoutsRepository.getLayouts(RomSystem.DS).map { it.toLuaLayoutChoices() }
+        val system = if (emulatorSession.isGbaSession()) RomSystem.GBA else RomSystem.DS
+        return layoutsRepository.getLayouts(system).map { it.toLuaLayoutChoices() }
     }
 
     fun getScreenSettings(): EmulatorScreenSettings {
