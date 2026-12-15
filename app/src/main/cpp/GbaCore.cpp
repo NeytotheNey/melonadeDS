@@ -124,7 +124,7 @@ GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeco
 
 GbaCore::~GbaCore()
 {
-    // Normally done in stop(), but the scripts' API and their __gc metamethods use mGBA
+    // Normally done in stop(); before unloadROM(), since a script's on_unload() can call the API, which uses mGBA
     luaEngine.stop();
     if (core)
     {
