@@ -153,6 +153,7 @@ public:
     void finishRewindScreenshot(bool wait) override;
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }
     void updateWideCamera(float x, float zoom, float y) { luaEngine.updateWideCamera(x, zoom, y); }
+    LuaEngine& getLuaEngine() override { return luaEngine; }
     // The known Pokemon game's scene for the WideMelon camera (GameState::pollScene), GameState::Unknown for other games; any thread
     int pollGameScene() { return gameState.pollScene(); }
 

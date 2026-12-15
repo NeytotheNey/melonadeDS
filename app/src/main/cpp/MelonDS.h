@@ -39,7 +39,7 @@ namespace MelonDSAndroid {
     /** Sets the configuration for the next run and makes its instance; to change it during a run, use updateEmulatorConfiguration(). */
     extern void setup(EmulatorConfiguration emulatorConfiguration, AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId);
     /** Makes a GBA core for the run, with the game and its save loaded; false if either fails to load. */
-    extern bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer);
+    extern bool setupGba(EmulatorConfiguration emulatorConfiguration, std::shared_ptr<MelonEventMessenger> androidEventMessenger, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer);
     extern void setCodeList(std::list<Cheat> cheats);
     /** Any thread: the GBA core's cheats, one code each, applied before its next frame; dropped without a GBA core or when [romCrc32] is not the loaded game's. */
     extern void setGbaCheats(std::vector<std::string> codes, u32 romCrc32);

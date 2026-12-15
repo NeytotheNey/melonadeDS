@@ -13,6 +13,8 @@ struct Frame;
 namespace MelonDSAndroid
 {
 
+class LuaEngine;
+
 /** What the emulation loop and the audio output use from the running core, whichever system it emulates. */
 class EmulatorCore
 {
@@ -63,6 +65,10 @@ public:
     virtual Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) = 0;
     // Any thread, before the core is destroyed
     virtual void abortPresentationWait() = 0;
+
+    // Any thread; the engine says which of its calls each thread may make
+    /** The engine that runs the game's Lua scripts, alive as long as the core. */
+    virtual LuaEngine& getLuaEngine() = 0;
 
     // Constant for the core's life; any thread
     /** Frames a second the loop runs at without fast-forward. */

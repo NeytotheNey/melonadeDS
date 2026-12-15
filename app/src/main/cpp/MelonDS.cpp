@@ -110,9 +110,11 @@ namespace MelonDSAndroid
     static_assert(GbaCore::AUDIO_RING_FRAMES == AudioDiagnostics::SPU_OUTPUT_BUFFER_FRAMES, "The output callback's fill targets assume the DS ring size");
     static_assert(GbaCore::OUTPUT_SAMPLE_RATE == AudioDiagnostics::SPU_OUTPUT_SAMPLE_RATE, "The output stream runs at the DS output rate");
 
-    bool setupGba(EmulatorConfiguration emulatorConfiguration, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer)
+    bool setupGba(EmulatorConfiguration emulatorConfiguration, std::shared_ptr<MelonEventMessenger> androidEventMessenger, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer)
     {
         std::lock_guard lock(presentationMutex);
+        // As setup() does for a DS game: the Lua events reach the app through it
+        frontendContext.eventMessenger = androidEventMessenger;
         if (core)
         {
             cleanupAudio();
@@ -127,7 +129,7 @@ namespace MelonDSAndroid
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
         frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
         auto gbaCore = std::make_shared<GbaCore>(screenshotBufferPointer, currentConfiguration->rewindEnabled != 0, currentConfiguration->rewindLengthSeconds,
-            currentConfiguration->rewindCaptureSpacingSeconds);
+            currentConfiguration->rewindCaptureSpacingSeconds, frontendContext.eventMessenger);
         if (!gbaCore->loadRom(romPath, savePath))
             return false;
 
@@ -318,32 +320,32 @@ namespace MelonDSAndroid
 
     void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed)
     {
-        if (instance)
-            instance->setLuaScripts(std::move(scripts), std::move(folderContent), areStateLoadsAllowed);
+        if (core)
+            core->getLuaEngine().setScripts(std::move(scripts), std::move(folderContent), areStateLoadsAllowed);
     }
 
     void disableLuaScript(int scriptId)
     {
-        if (instance)
-            instance->disableLuaScript(scriptId);
+        if (core)
+            core->getLuaEngine().disableScript(scriptId);
     }
 
     void enableLuaScript(int scriptId)
     {
-        if (instance)
-            instance->enableLuaScript(scriptId);
+        if (core)
+            core->getLuaEngine().enableScript(scriptId);
     }
 
     void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options)
     {
-        if (instance)
-            instance->restartLuaScript(scriptId, std::move(options));
+        if (core)
+            core->getLuaEngine().restartScript(scriptId, std::move(options));
     }
 
     void flushLuaStorage()
     {
-        if (instance)
-            instance->flushLuaStorage();
+        if (core)
+            core->getLuaEngine().flushStorage();
     }
 
     void finishRewindScreenshot()
@@ -354,8 +356,8 @@ namespace MelonDSAndroid
 
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY)
     {
-        if (instance)
-            instance->updateLuaSticks(leftX, leftY, rightX, rightY);
+        if (core)
+            core->getLuaEngine().updateSticks(leftX, leftY, rightX, rightY);
     }
 
     void updateWideCamera(float x, float zoom, float y)

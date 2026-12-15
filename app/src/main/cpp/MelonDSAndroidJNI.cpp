@@ -166,7 +166,8 @@ Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobje
     const char* rom = env->GetStringUTFChars(romPath, nullptr);
     const char* save = env->GetStringUTFChars(savePath, nullptr);
     u32* screenshotBufferPointer = (u32*) env->GetDirectBufferAddress(screenshotBuffer);
-    bool isLoaded = MelonDSAndroid::setupGba(std::move(finalEmulatorConfiguration), rom, save, screenshotBufferPointer);
+    auto androidEventMessenger = std::make_shared<AndroidMelonEventMessenger>();
+    bool isLoaded = MelonDSAndroid::setupGba(std::move(finalEmulatorConfiguration), std::move(androidEventMessenger), rom, save, screenshotBufferPointer);
     env->ReleaseStringUTFChars(romPath, rom);
     env->ReleaseStringUTFChars(savePath, save);
 
