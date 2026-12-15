@@ -380,6 +380,17 @@ class CheatsViewModel @Inject constructor(
 
     fun undoCheatDeletion(cheat: Cheat) {
         val deletedCheat = deletedCheats.removeFirst { it.cheat.id == cheat.id } ?: return
+        // Its folder was deleted after it, and the folder's Undo is still to come: the cheat can only go back with the folder
+        val folderIndex = deletedFolders.indexOfFirst { it.folder.id == deletedCheat.folder.id }
+        if (folderIndex >= 0) {
+            val deletedFolder = deletedFolders[folderIndex]
+            // The folder's copy has the cheat already when the cheat still showed at the folder delete
+            if (deletedFolder.folder.cheats.none { it.id == deletedCheat.cheat.id }) {
+                val folder = deletedFolder.folder.copy(cheats = deletedFolder.folder.cheats + deletedCheat.cheat)
+                deletedFolders[folderIndex] = DeletedFolder(folder, deletedFolder.game, deletedFolder.deleteJob)
+            }
+            return
+        }
         launchCheatWrite<Unit>(cheatWrites, deletedCheat.cheat.id) {
             // Only the delete that removed the cheat gives it back
             if (!deletedCheat.deleteJob.await()) {
