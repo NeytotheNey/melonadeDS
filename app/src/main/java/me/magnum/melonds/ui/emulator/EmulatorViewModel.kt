@@ -504,7 +504,7 @@ class EmulatorViewModel @Inject constructor(
             // One update at a time, in call order, so the last one sets the newest list
             cheatUpdateMutex.withLock {
                 getRomInfo(rom)?.let {
-                    val cheats = getRomEnabledCheats(it)
+                    val cheats = if (areCheatsAllowed()) cheatsRepository.getRomEnabledCheatsAfterChanges(it) else emptyList()
                     emulatorManager.updateCheats(cheats, it)
                 }
             }
@@ -1314,11 +1314,11 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat> {
-        if (!settingsRepository.areCheatsEnabled() || !emulatorSession.areCheatsEnabled()) {
-            return emptyList()
-        }
+        return if (areCheatsAllowed()) cheatsRepository.getRomEnabledCheats(romInfo) else emptyList()
+    }
 
-        return cheatsRepository.getRomEnabledCheats(romInfo)
+    private fun areCheatsAllowed(): Boolean {
+        return settingsRepository.areCheatsEnabled() && emulatorSession.areCheatsEnabled()
     }
 
     private suspend fun getRomAchievementData(rom: Rom): GameAchievementData {

@@ -16,6 +16,8 @@ interface CheatsRepository {
     fun getAllGameCheats(game: Game): Flow<List<CheatFolder>>
     fun getFolderCheats(folder: CheatFolder): Flow<List<Cheat>>
     suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat>
+    /** Waits for a change in progress first, such as the delete of a large database, so not for a game's start. */
+    suspend fun getRomEnabledCheatsAfterChanges(romInfo: RomInfo): List<Cheat>
     suspend fun updateCheatsStatus(cheats: List<Cheat>)
     suspend fun addCheatFolder(folderName: String, game: Game)
     /** Returns the folder as it was deleted, with its cheats, or null when it was already gone, so there is nothing to restore. */

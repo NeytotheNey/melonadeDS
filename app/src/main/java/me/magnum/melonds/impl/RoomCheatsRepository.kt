@@ -95,9 +95,8 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         }
     }
 
-    // A transaction, so it waits for a delete or restore that is still running instead of reading the cheats from before it
-    override suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat> = database.withTransaction {
-        database.cheatDao().getEnabledRomCheats(romInfo.gameCode, romInfo.headerChecksumString()).map { cheat ->
+    override suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat> {
+        return database.cheatDao().getEnabledRomCheats(romInfo.gameCode, romInfo.headerChecksumString()).map { cheat ->
             Cheat(
                 cheat.id,
                 cheat.cheatDatabaseId,
@@ -107,6 +106,11 @@ class RoomCheatsRepository(private val context: Context, private val database: M
                 cheat.enabled
             )
         }
+    }
+
+    // A read outside a transaction doesn't wait for one that is writing
+    override suspend fun getRomEnabledCheatsAfterChanges(romInfo: RomInfo): List<Cheat> = database.withTransaction {
+        getRomEnabledCheats(romInfo)
     }
 
     override suspend fun updateCheatsStatus(cheats: List<Cheat>) {
