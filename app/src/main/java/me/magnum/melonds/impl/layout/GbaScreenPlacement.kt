@@ -43,9 +43,9 @@ object GbaScreenPlacement {
         return companionApp.takeIf { isPlayerMove }
     }
 
-    /** Whether the game takes the focus back after its move; not when the player left it or answers a stop question. */
-    fun takesFocusFromCompanion(isCompanionStarted: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
-        return isCompanionStarted && isResumed && !isStopQuestionPending
+    /** Whether the game takes the focus back now from the app that started beside it; not when the player left the game or answers a stop question. */
+    fun takesFocusFromCompanion(isCompanionStarted: Boolean, isTopResumed: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return isCompanionStarted && !isTopResumed && isResumed && !isStopQuestionPending
     }
 
     /** Whether a start that replaces a GBA game needs a task of its own on display 0, since a DS game or the firmware uses both panels. */

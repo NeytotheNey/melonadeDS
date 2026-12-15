@@ -56,11 +56,13 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theGameTakesTheFocusBackOnlyWhileItIsInUse() {
-        assertTrue(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isResumed = true, isStopQuestionPending = false))
-        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = false, isResumed = true, isStopQuestionPending = false))
+        assertTrue(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = false, isResumed = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = false, isTopResumed = false, isResumed = true, isStopQuestionPending = false))
+        // The companion app did not come to the front yet
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = true, isResumed = true, isStopQuestionPending = false))
         // Home right after the move
-        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isResumed = false, isStopQuestionPending = false))
-        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isResumed = true, isStopQuestionPending = true))
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = false, isResumed = false, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = false, isResumed = true, isStopQuestionPending = true))
     }
 
     @Test

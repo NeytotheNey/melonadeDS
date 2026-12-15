@@ -162,6 +162,9 @@ class EmulatorActivity : AppCompatActivity() {
         // A move takes about 120 ms on the Retroid Pocket Duo
         private const val MOVE_SETTLE_MS = 400L
         private const val FOCUS_REPAIR_MS = 50L
+        // A companion app that comes to the front later than this after a move keeps the focus, as it may be the player's touch
+        private const val COMPANION_START_MS = 1500L
+        private const val FOCUS_RETRY_MS = 200L
 
         fun getRomEmulatorActivityIntent(context: Context, rom: Rom): Intent {
             return Intent(context, EmulatorActivity::class.java).apply {
@@ -247,14 +250,21 @@ class EmulatorActivity : AppCompatActivity() {
     }
     // The target of the move that runs, or null; a further move waits until it is over
     private var moveDisplayId: Int? = null
+    // True until the game took the focus back from the companion app, or the app had its time to start
     private var isCompanionStarted = false
+    private val stopWaitingForCompanion = Runnable { isCompanionStarted = false }
+    private val takeFocusFromCompanion = Runnable {
+        val isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted, isTopResumed, isResumed, pendingLaunchIntent != null)) {
+            runCatching { getSystemService<ActivityManager>()?.moveTaskToFront(taskId, 0) }
+                .onFailure { DebugLog.warn("EmulatorActivity", "Could not take the focus back from the companion app", it) }
+            retryTakingFocus()
+        }
+    }
     private val finishMove = Runnable {
         val isOnTargetDisplay = ContextCompat.getDisplayOrDefault(this).displayId == moveDisplayId
         moveDisplayId = null
-        val isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        if (GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted, isResumed, pendingLaunchIntent != null)) {
-            runCatching { getSystemService<ActivityManager>()?.moveTaskToFront(taskId, 0) }
-        }
+        takeFocusFromCompanion.run()
         if (isOnTargetDisplay) {
             handler.removeCallbacks(repairLostFocus)
             repairLostFocus.run()
@@ -1118,6 +1128,12 @@ class EmulatorActivity : AppCompatActivity() {
         GbaScreenPlacement.otherPanelId(ContextCompat.getDisplayOrDefault(this).displayId, builtInPanels.getBottomPanelId())?.let { moveGame(it, isPlayerMove = true) }
     }
 
+    /** Asks again until this activity is the top resumed one or the wait is over, since one request is not always enough (seen on the Duo). */
+    private fun retryTakingFocus() {
+        handler.removeCallbacks(takeFocusFromCompanion)
+        handler.postDelayed(takeFocusFromCompanion, FOCUS_RETRY_MS)
+    }
+
     private fun moveGame(displayId: Int, isPlayerMove: Boolean) {
         val leftDisplayId = ContextCompat.getDisplayOrDefault(this).displayId
         if (moveDisplayId != null || !dualScreenLayoutController.moveEmulator(this, displayId)) {
@@ -1128,6 +1144,8 @@ class EmulatorActivity : AppCompatActivity() {
         val companionApp = GbaScreenPlacement.companionAppToStart(isPlayerMove, settingsRepository.getCompanionApp())
         isCompanionStarted = companionApp != null && companionApps.start(this, companionApp, leftDisplayId)
         handler.postDelayed(finishMove, MOVE_SETTLE_MS)
+        handler.removeCallbacks(stopWaitingForCompanion)
+        handler.postDelayed(stopWaitingForCompanion, COMPANION_START_MS)
     }
 
     /** Makes Android send the window its focus again: some moves to display 0 (seen on the Duo) leave the game without keys. */
@@ -1355,6 +1373,14 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         isTopResumed = isTopResumedActivity
+        if (isCompanionStarted && moveDisplayId == null) {
+            if (isTopResumedActivity) {
+                isCompanionStarted = false
+            } else {
+                // A companion app slower than the move; not at once, as Home also starts with this call and pauses the game right after
+                retryTakingFocus()
+            }
+        }
         // The player can touch the app on the other screen before the check after a move, so a return to the game checks too
         if (isTopResumedActivity && keepsOtherScreenFree) {
             handler.removeCallbacks(repairLostFocus)
@@ -1743,6 +1769,8 @@ class EmulatorActivity : AppCompatActivity() {
         handler.removeCallbacks(refreshAfterResume)
         handler.removeCallbacks(finishMove)
         handler.removeCallbacks(repairLostFocus)
+        handler.removeCallbacks(takeFocusFromCompanion)
+        handler.removeCallbacks(stopWaitingForCompanion)
         audioFocusManager.abandonFocus()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()
