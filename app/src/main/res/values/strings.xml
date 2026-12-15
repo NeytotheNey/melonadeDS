@@ -451,7 +451,7 @@
     <string name="deband">Smooth gradients</string>
     <string name="deband_summary">Smooths banding in gradients and backgrounds</string>
     <string name="gba_screen_colors">GBA screen colors</string>
-    <string name="gba_screen_colors_summary">Makes GBA games look like the original GBA screen</string>
+    <string name="gba_screen_colors_summary">Softer colors for GBA games, like the GBA games on Switch Online</string>
     <string name="hires_capture_summary">Keeps copied screens, like the White 2 title, sharp when upscaled</string>
     <string name="renderer">Renderer</string>
     <string name="dsi_camera_source">DSi camera source</string>

@@ -19,7 +19,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  WideMelon, a widened 3D view for wide layouts, and per-game Lua scripts (also EXPAND from PokeDaisy)
 *  Upscaled display capture, so captured screens stay sharp at higher internal resolutions
 *  Smooth gradients, which blends hard color steps before any screen filter
-*  GBA screen colors (off by default), which makes GBA games look like the original GBA screen
+*  GBA screen colors (off by default), softer colors for GBA games, like the GBA games on Switch Online
 *  Precise depth (off by default), which fixes flickering ground shadows and decals
 *  Frame pacing to the display's vsync, with an optional 60 Hz lock
 *  Settings backup and restore, and automatic save backups you can restore from the game's details screen

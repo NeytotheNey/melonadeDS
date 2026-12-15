@@ -83,9 +83,9 @@ class DebandShaderSourceTest {
                 |    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 1.91));
             """.trimMargin(),
             ScreenColors.GBA to """
-                |    vec3 c = clamp(pow(clamp(rgb, 0.0, 1.0), vec3(2.5)) * 0.93, 0.0, 1.0);
-                |    c = mat3(0.80, 0.135, 0.195, 0.275, 0.64, 0.155, -0.075, 0.225, 0.65) * c;
-                |    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.0));
+                |    vec3 c = pow(clamp(rgb, 0.0, 1.0), vec3(3.0));
+                |    c = mat3(0.865, 0.0575, 0.0575, 0.1225, 0.925, 0.1225, 0.0125, 0.0125, 0.82) * c;
+                |    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
             """.trimMargin(),
         )
         for ((name, source) in screenShaders) {
