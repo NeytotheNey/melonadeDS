@@ -1136,11 +1136,12 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun moveGame(displayId: Int, isPlayerMove: Boolean) {
         val leftDisplayId = ContextCompat.getDisplayOrDefault(this).displayId
-        if (moveDisplayId != null || !dualScreenLayoutController.moveEmulator(this, displayId)) {
+        if (moveDisplayId != null || !builtInPanels.isOn(displayId) || !dualScreenLayoutController.moveEmulator(this, displayId)) {
             return
         }
         DebugLog.event { "The game moves to display $displayId" }
         moveDisplayId = displayId
+        handler.removeCallbacks(takeFocusFromCompanion)
         val companionApp = GbaScreenPlacement.companionAppToStart(isPlayerMove, settingsRepository.getCompanionApp())
         isCompanionStarted = companionApp != null && companionApps.start(this, companionApp, leftDisplayId)
         handler.postDelayed(finishMove, MOVE_SETTLE_MS)
@@ -1376,6 +1377,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (isCompanionStarted && moveDisplayId == null) {
             if (isTopResumedActivity) {
                 isCompanionStarted = false
+                handler.removeCallbacks(takeFocusFromCompanion)
             } else {
                 // A companion app slower than the move; not at once, as Home also starts with this call and pauses the game right after
                 retryTakingFocus()

@@ -20,6 +20,14 @@ class GbaScreenPlacementTest {
     }
 
     @Test
+    fun aStartAvoidsAPanelThatIsOff() {
+        assertEquals(2, GbaScreenPlacement.startDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = 2) { true })
+        assertEquals(0, GbaScreenPlacement.startDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = 2) { it != 2 })
+        assertEquals(2, GbaScreenPlacement.startDisplayId(GbaGameScreen.TOP, bottomPanelId = 2) { it != 0 })
+        assertNull(GbaScreenPlacement.startDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = null) { true })
+    }
+
+    @Test
     fun aMoveGoesToTheOtherBuiltInPanel() {
         assertEquals(2, GbaScreenPlacement.otherPanelId(gameDisplayId = 0, bottomPanelId = 2))
         assertEquals(0, GbaScreenPlacement.otherPanelId(gameDisplayId = 2, bottomPanelId = 2))

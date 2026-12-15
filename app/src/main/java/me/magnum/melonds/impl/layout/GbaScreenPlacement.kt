@@ -18,6 +18,12 @@ object GbaScreenPlacement {
         }.takeIf { bottomPanelId != null }
     }
 
+    /** The panel a GBA game from our UI starts on: the chosen one, or the other one while that is off; null without two built-in panels. */
+    fun startDisplayId(choice: GbaGameScreen, bottomPanelId: Int?, isPanelOn: (Int) -> Boolean): Int? {
+        val chosenDisplayId = chosenDisplayId(choice, bottomPanelId) ?: return null
+        return if (isPanelOn(chosenDisplayId)) chosenDisplayId else otherPanelId(chosenDisplayId, bottomPanelId)
+    }
+
     /** The built-in panel beside the one a game is on, or null when the game is not on one of two built-in panels. */
     fun otherPanelId(gameDisplayId: Int, bottomPanelId: Int?): Int? {
         return when {

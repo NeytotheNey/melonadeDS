@@ -69,7 +69,7 @@ class RomLauncher @Inject constructor(
 
     /** The display for a GBA game, or null on a device with one screen. */
     private fun getGbaDisplayId(activity: Activity): Int? {
-        return GbaScreenPlacement.chosenDisplayId(settingsRepository.getGbaGameScreen(), builtInPanels.getBottomPanelId())
+        return GbaScreenPlacement.startDisplayId(settingsRepository.getGbaGameScreen(), builtInPanels.getBottomPanelId(), builtInPanels::isOn)
             ?: Display.DEFAULT_DISPLAY.takeIf { secondaryDisplaySelector.getSecondScreen(activity) != null }
     }
 

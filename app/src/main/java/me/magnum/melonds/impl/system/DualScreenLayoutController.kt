@@ -407,8 +407,10 @@ class DualScreenLayoutController @Inject constructor(
     /** Opens the library again, as the app icon does, when a GBA game started from it exits with nothing of ours under it. */
     private fun startLibraryAfterGbaGame(emulator: EmulatorActivity) {
         // One hidden on the other screen, such as under the companion app, comes back with the start below
-        val isLibraryInReach = createdActivities.any {
-            it is RomListActivity && !it.isFinishing && (it in startedActivities || it.currentDisplayId == emulator.currentDisplayId)
+        val isLibraryInReach = createdActivities.any { library ->
+            // ROM details or Settings can cover the library in its own task
+            val isTaskVisible = startedActivities.any { it.taskId == library.taskId }
+            library is RomListActivity && !library.isFinishing && (isTaskVisible || library.currentDisplayId == emulator.currentDisplayId)
         }
         val startedFromLibrary = emulator.intent?.getBooleanExtra(EmulatorActivity.KEY_FROM_LIBRARY, false) == true
         // Not isTaskRoot: a finishing activity is never its task's root

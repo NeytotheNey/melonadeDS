@@ -21,4 +21,9 @@ class BuiltInPanels @Inject constructor(
             it.displayId != Display.DEFAULT_DISPLAY && deviceLayoutDisplayMapper.areBuiltInPanels(topPanel, it)
         }?.displayId
     }
+
+    /** Whether the panel [displayId] is on; each panel can sleep on its own. */
+    fun isOn(displayId: Int): Boolean {
+        return context.getSystemService<DisplayManager>()?.getDisplay(displayId)?.state == Display.STATE_ON
+    }
 }
