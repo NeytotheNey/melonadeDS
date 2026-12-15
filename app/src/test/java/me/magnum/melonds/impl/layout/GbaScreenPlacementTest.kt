@@ -1,5 +1,6 @@
 package me.magnum.melonds.impl.layout
 
+import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.rom.RomSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GbaScreenPlacementTest {
+
+    @Test
+    fun theChosenScreenIsOneOfTwoBuiltInPanels() {
+        assertEquals(0, GbaScreenPlacement.chosenDisplayId(GbaGameScreen.TOP, bottomPanelId = 2))
+        assertEquals(2, GbaScreenPlacement.chosenDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = 2))
+        // One screen, or an external monitor beside it
+        assertNull(GbaScreenPlacement.chosenDisplayId(GbaGameScreen.TOP, bottomPanelId = null))
+        assertNull(GbaScreenPlacement.chosenDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = null))
+    }
 
     @Test
     fun onlyAGbaGameLeavesTheOtherDisplayFree() {

@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.view.Display
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
@@ -16,8 +18,10 @@ import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import javax.inject.Inject
 
-/** Starts games and firmware from our UI; a GBA game on a device with a second screen runs on display 0. */
+/** Starts games and firmware from our UI; a GBA game goes to the built-in screen the player chose, or to display 0 beside an external monitor. */
 class RomLauncher @Inject constructor(
+    private val settingsRepository: SettingsRepository,
+    private val builtInPanels: BuiltInPanels,
     private val secondaryDisplaySelector: SecondaryDisplaySelector,
     private val deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper,
     private val dualScreenLayoutController: DualScreenLayoutController,
@@ -27,10 +31,10 @@ class RomLauncher @Inject constructor(
         const val TAG = "RomLauncher"
     }
 
-    /** Starts [rom] from the library [activity]; a GBA game goes to display 0, and the library opens again when it exits. */
+    /** Starts [rom] from the library [activity]; a GBA game goes to its screen, and the library opens again when it exits. */
     fun startRom(activity: Activity, rom: Rom) {
         val intent = EmulatorActivity.getRomEmulatorActivityIntent(activity, rom)
-        val gbaDisplayId = if (rom.system == RomSystem.GBA && secondaryDisplaySelector.getSecondScreen(activity) != null) Display.DEFAULT_DISPLAY else null
+        val gbaDisplayId = if (rom.system == RomSystem.GBA) getGbaDisplayId(activity) else null
         if (gbaDisplayId != null) {
             intent.putExtra(EmulatorActivity.KEY_FROM_LIBRARY, true)
             // The library leaves first, so the game gets a task of its own: the app icon can then open a library beside it, and the library opens again at exit
@@ -61,6 +65,12 @@ class RomLauncher @Inject constructor(
             DebugLog.warn(TAG, "Could not start the emulator on its display", e)
             activity.startActivity(intent, defaultDisplayLaunchOptions(activity, deviceLayoutDisplayMapper))
         }
+    }
+
+    /** The display for a GBA game, or null on a device with one screen. */
+    private fun getGbaDisplayId(activity: Activity): Int? {
+        return GbaScreenPlacement.chosenDisplayId(settingsRepository.getGbaGameScreen(), builtInPanels.getBottomPanelId())
+            ?: Display.DEFAULT_DISPLAY.takeIf { secondaryDisplaySelector.getSecondScreen(activity) != null }
     }
 
     private fun getLaunchOptions(activity: Activity, gbaDisplayId: Int?): Bundle? {

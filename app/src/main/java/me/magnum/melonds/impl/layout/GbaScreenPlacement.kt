@@ -1,13 +1,22 @@
 package me.magnum.melonds.impl.layout
 
 import android.view.Display
+import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.rom.RomSystem
 
-/** How the app keeps the other screen free during a GBA game on a device with a second screen; free of Android for unit tests. */
+/** Where a GBA game runs on a device with a second screen, and how the app keeps the other screen free; free of Android for unit tests. */
 object GbaScreenPlacement {
 
     /** A task with an activity of ours visible on a display; [canClose] false when its root is not ours or it holds a layout editor. */
     data class VisibleTask(val taskId: Int, val displayId: Int, val canClose: Boolean = true)
+
+    /** The display of the player's [choice] for GBA games, or null when the device does not have two built-in panels. */
+    fun chosenDisplayId(choice: GbaGameScreen, bottomPanelId: Int?): Int? {
+        return when (choice) {
+            GbaGameScreen.TOP -> Display.DEFAULT_DISPLAY
+            GbaGameScreen.BOTTOM -> bottomPanelId
+        }.takeIf { bottomPanelId != null }
+    }
 
     /** Whether the emulator shows its presentation on the other display; a GBA game leaves it free for another app. */
     fun showsPresentation(system: RomSystem?): Boolean {

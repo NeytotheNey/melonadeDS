@@ -21,6 +21,7 @@ interface SettingsRepository {
     fun getTheme(): Theme
     fun isDynamicColorsEnabled(): Boolean
     fun isDualScreenLayoutEnabled(): Boolean
+    fun getGbaGameScreen(): GbaGameScreen
     fun getFastForwardSpeedMultiplier(): Float
     fun getAdaptive3DMode(): Int
     fun isRewindEnabled(): Boolean
