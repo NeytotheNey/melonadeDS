@@ -80,6 +80,10 @@ class CheatsViewModel @Inject constructor(
     private val deletedFolders = mutableListOf<DeletedFolder>()
     // Deletes and Undo restores still running. Closing the screen cancels viewModelScope, so the close waits for them
     private val runningCheatWrites = mutableListOf<Job>()
+    // The newest delete or Undo restore of each cheat and folder ID. A restore waits for its delete, so while this job runs, the
+    // row's writes are not done: it still shows while its delete waits, and a delete tapped then could finish in either order
+    private val cheatWrites = mutableMapOf<Long, Job>()
+    private val folderWrites = mutableMapOf<Long, Job>()
     private val gbaImportMutex = Mutex()
 
     private val selectedGame = savedStateHandle.getStateFlow<GameParcelable?>(KEY_SELECTED_GAME, null).map { it?.toGame() }
@@ -355,16 +359,16 @@ class CheatsViewModel @Inject constructor(
 
     /**
      * Recorded before the delete finishes, so an Undo tapped at once still finds it and waits for the delete. Returns false, and
-     * there is no snackbar to show, when the cheat's delete is already waiting for its Undo: the cheat still shows while the
-     * database is locked, so it can be deleted twice.
+     * there is no snackbar to show, while an earlier delete or restore of this cheat still runs.
      */
     fun deleteCheat(cheat: Cheat): Boolean {
         val selectedFolder = savedStateHandle.get<CheatFolderParcelable>(KEY_SELECTED_FOLDER) ?: return false
-        if (deletedCheats.any { it.cheat.id == cheat.id }) {
+        val cheatId = cheat.id ?: return false
+        if (cheatWrites[cheatId]?.isActive == true) {
             return false
         }
 
-        val deleteJob = launchCheatWrite {
+        val deleteJob = launchCheatWrite(cheatWrites, cheatId) {
             suspendRunCatching { cheatsRepository.deleteCheat(cheat) }.getOrElse {
                 DebugLog.warn(DebugLog.TAG, "Could not delete the cheat", it)
                 false
@@ -376,8 +380,8 @@ class CheatsViewModel @Inject constructor(
 
     fun undoCheatDeletion(cheat: Cheat) {
         val deletedCheat = deletedCheats.removeFirst { it.cheat.id == cheat.id } ?: return
-        launchCheatWrite<Unit> {
-            // Only the delete that removed the cheat gives it back. A delete after an Undo, of the cheat that still showed, removed nothing
+        launchCheatWrite<Unit>(cheatWrites, deletedCheat.cheat.id) {
+            // Only the delete that removed the cheat gives it back
             if (!deletedCheat.deleteJob.await()) {
                 return@launchCheatWrite
             }
@@ -393,30 +397,34 @@ class CheatsViewModel @Inject constructor(
         deletedCheats.removeFirst { it.cheat.id == cheat.id }
     }
 
-    /** Returns false when the folder's delete is already waiting for its Undo, as [deleteCheat] does. */
+    /** Returns false while an earlier delete or restore of this folder still runs, as [deleteCheat] does. */
     fun deleteFolder(folder: CheatFolder): Boolean {
         val selectedGame = savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME)?.toGame() ?: return false
-        if (deletedFolders.any { it.folder.id == folder.id }) {
+        val folderId = folder.id ?: return false
+        if (folderWrites[folderId]?.isActive == true) {
             return false
         }
 
         // The stored copy takes this session's toggles, so an Undo writes the on or off state the screen showed
         val folderCheatIds = folder.cheats.map { it.id }.toSet()
-        var folderToggles = emptyList<Cheat>()
-        modifiedCheatSet.update { modifiedCheats ->
-            folderToggles = modifiedCheats.filter { it.id in folderCheatIds }
-            (modifiedCheats - folderToggles.toSet()).also {
-                savedStateHandle[KEY_MODIFIED_CHEATS] = it.map { CheatParcelable.fromCheat(it) }
-            }
-        }
+        val folderToggles = modifiedCheatSet.value.filter { it.id in folderCheatIds }
         val storedFolder = folder.copy(cheats = folder.cheats.map { cheat -> folderToggles.firstOrNull { it.id == cheat.id } ?: cheat })
 
         // Recorded before the delete finishes, as in deleteCheat
-        val deleteJob = launchCheatWrite {
-            suspendRunCatching { cheatsRepository.deleteCheatFolder(folder) }.getOrElse {
+        val deleteJob = launchCheatWrite(folderWrites, folderId) {
+            val isDeleted = suspendRunCatching { cheatsRepository.deleteCheatFolder(folder) }.getOrElse {
                 DebugLog.warn(DebugLog.TAG, "Could not delete the cheat folder", it)
                 false
             }
+            // The toggles go only with the folder: after a failed delete, the folder and its toggles stay
+            if (isDeleted) {
+                modifiedCheatSet.update { modifiedCheats ->
+                    modifiedCheats.filter { it.id !in folderCheatIds }.also {
+                        savedStateHandle[KEY_MODIFIED_CHEATS] = it.map { CheatParcelable.fromCheat(it) }
+                    }
+                }
+            }
+            isDeleted
         }
         deletedFolders.add(DeletedFolder(storedFolder, selectedGame, deleteJob))
         return true
@@ -424,7 +432,7 @@ class CheatsViewModel @Inject constructor(
 
     fun undoFolderDeletion(folder: CheatFolder) {
         val deletedFolder = deletedFolders.removeFirst { it.folder.id == folder.id } ?: return
-        launchCheatWrite<Unit> {
+        launchCheatWrite<Unit>(folderWrites, deletedFolder.folder.id) {
             // Only the delete that removed the folder gives it back, as in undoCheatDeletion
             if (!deletedFolder.deleteJob.await()) {
                 return@launchCheatWrite
@@ -443,10 +451,19 @@ class CheatsViewModel @Inject constructor(
 
     private class DeletedFolder(val folder: CheatFolder, val game: Game, val deleteJob: Deferred<Boolean>)
 
-    private fun <T> launchCheatWrite(block: suspend () -> T): Deferred<T> {
+    /** Runs a delete or restore of the cheat or folder [id], as the newest write of that ID in [writes]. */
+    private fun <T> launchCheatWrite(writes: MutableMap<Long, Job>, id: Long?, block: suspend () -> T): Deferred<T> {
         val job = viewModelScope.async { block() }
         runningCheatWrites.add(job)
-        job.invokeOnCompletion { runningCheatWrites.remove(job) }
+        if (id != null) {
+            writes[id] = job
+        }
+        job.invokeOnCompletion {
+            runningCheatWrites.remove(job)
+            if (id != null) {
+                writes.remove(id, job)
+            }
+        }
         return job
     }
 
