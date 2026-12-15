@@ -392,7 +392,7 @@ class CheatsViewModel @Inject constructor(
         }
     }
 
-    /** Drops the cheat's Undo when its snackbar ends, so the undo list holds only the snackbars that still show. */
+    /** Drops the cheat's Undo when its snackbar ends, so the undo list holds only the snackbars that show or wait in the queue. */
     fun forgetCheatDeletion(cheat: Cheat) {
         deletedCheats.removeFirst { it.cheat.id == cheat.id }
     }

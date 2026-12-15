@@ -41,6 +41,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.serialization.ExperimentalSerializationApi
 import me.magnum.melonds.R
@@ -205,7 +206,8 @@ fun CheatsScreen(
                         if (!viewModel.deleteFolder(it)) {
                             return@FolderListScreen
                         }
-                        coroutineScope.launch {
+                        // Started at once, so the finally block runs even when the screen goes before the next frame
+                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                             try {
                                 val result = snackbarHostState.showSnackbar(
                                     message = resources.getString(R.string.cheat_folder_deleted, it.name),
@@ -216,7 +218,8 @@ fun CheatsScreen(
                                     viewModel.undoFolderDeletion(it)
                                 }
                             } finally {
-                                // The Undo ends with its snackbar: timed out, replaced by the next one, or gone with the screen
+                                // The Undo ends with its snackbar: Undo tapped, timed out, or gone with the screen. Snackbars queue, so
+                                // one shows only after the ones before it end
                                 viewModel.forgetFolderDeletion(it)
                             }
                         }
@@ -238,7 +241,8 @@ fun CheatsScreen(
                         if (!viewModel.deleteCheat(it)) {
                             return@CheatListScreen
                         }
-                        coroutineScope.launch {
+                        // Started at once, so the finally block runs even when the screen goes before the next frame
+                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                             try {
                                 val result = snackbarHostState.showSnackbar(
                                     message = resources.getString(R.string.cheat_deleted, it.name),
