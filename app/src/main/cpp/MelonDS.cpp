@@ -113,7 +113,7 @@ namespace MelonDSAndroid
     bool setupGba(EmulatorConfiguration emulatorConfiguration, std::shared_ptr<MelonEventMessenger> androidEventMessenger, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer)
     {
         std::lock_guard lock(presentationMutex);
-        // As setup() does for a DS game: the achievement events reach the app only through the manager's weak pointer
+        // As setup() does for a DS game: the Lua events reach the app through it, the achievement events only through the manager's weak pointer
         frontendContext.eventMessenger = androidEventMessenger;
         RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
         if (core)
@@ -130,7 +130,8 @@ namespace MelonDSAndroid
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
         frontendContext.internalFilesDir = currentConfiguration->internalFilesDir;
         auto gbaCore = std::make_shared<GbaCore>(screenshotBufferPointer, currentConfiguration->rewindEnabled != 0, currentConfiguration->rewindLengthSeconds,
-            currentConfiguration->rewindCaptureSpacingSeconds);
+            currentConfiguration->rewindCaptureSpacingSeconds, frontendContext.eventMessenger);
+        gbaCore->setLuaDrawingsInScreenshots(currentConfiguration->luaDrawingsInScreenshots);
         if (!gbaCore->loadRom(romPath, savePath))
             return false;
 
@@ -235,8 +236,9 @@ namespace MelonDSAndroid
         else
         {
             // Without the DS instance the core is the GBA one (setupGba())
-            static_cast<GbaCore*>(core.get())->setRewindSettings(sharedConfig->rewindEnabled != 0, sharedConfig->rewindLengthSeconds,
-                sharedConfig->rewindCaptureSpacingSeconds);
+            auto* gbaCore = static_cast<GbaCore*>(core.get());
+            gbaCore->setRewindSettings(sharedConfig->rewindEnabled != 0, sharedConfig->rewindLengthSeconds, sharedConfig->rewindCaptureSpacingSeconds);
+            gbaCore->setLuaDrawingsInScreenshots(sharedConfig->luaDrawingsInScreenshots);
         }
         updateAudioSettings(sharedConfig->audioSettings);
 
@@ -321,32 +323,32 @@ namespace MelonDSAndroid
 
     void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed)
     {
-        if (instance)
-            instance->setLuaScripts(std::move(scripts), std::move(folderContent), areStateLoadsAllowed);
+        if (core)
+            core->getLuaEngine().setScripts(std::move(scripts), std::move(folderContent), areStateLoadsAllowed);
     }
 
     void disableLuaScript(int scriptId)
     {
-        if (instance)
-            instance->disableLuaScript(scriptId);
+        if (core)
+            core->getLuaEngine().disableScript(scriptId);
     }
 
     void enableLuaScript(int scriptId)
     {
-        if (instance)
-            instance->enableLuaScript(scriptId);
+        if (core)
+            core->getLuaEngine().enableScript(scriptId);
     }
 
     void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options)
     {
-        if (instance)
-            instance->restartLuaScript(scriptId, std::move(options));
+        if (core)
+            core->getLuaEngine().restartScript(scriptId, std::move(options));
     }
 
     void flushLuaStorage()
     {
-        if (instance)
-            instance->flushLuaStorage();
+        if (core)
+            core->getLuaEngine().flushStorage();
     }
 
     void finishRewindScreenshot()
@@ -357,8 +359,8 @@ namespace MelonDSAndroid
 
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY)
     {
-        if (instance)
-            instance->updateLuaSticks(leftX, leftY, rightX, rightY);
+        if (core)
+            core->getLuaEngine().updateSticks(leftX, leftY, rightX, rightY);
     }
 
     void updateWideCamera(float x, float zoom, float y)

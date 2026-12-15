@@ -72,6 +72,8 @@ fun RomModsUi(
     modifier: Modifier,
     contentPadding: PaddingValues,
     romConfigUiState: RomConfigUiState,
+    // False for a GBA game: WideMelon is a DS renderer feature
+    isWidescreenShown: Boolean,
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     when (romConfigUiState) {
@@ -81,6 +83,7 @@ fun RomModsUi(
             contentPadding = contentPadding,
             romConfig = romConfigUiState.romConfigUiModel,
             romMods = romConfigUiState.romModsUiModel,
+            isWidescreenShown = isWidescreenShown,
             onConfigUpdate = onConfigUpdate,
         )
     }
@@ -102,12 +105,15 @@ private fun Content(
     contentPadding: PaddingValues,
     romConfig: RomConfigUiModel,
     romMods: RomModsUiModel,
+    isWidescreenShown: Boolean,
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(contentPadding),
     ) {
-        WidescreenSection(romConfig, romMods, onConfigUpdate)
+        if (isWidescreenShown) {
+            WidescreenSection(romConfig, romMods, onConfigUpdate)
+        }
         LuaScriptsSection(romConfig, onConfigUpdate)
     }
 }
@@ -485,6 +491,7 @@ private fun PreviewRomModsUi() {
                 ),
                 RomModsUiModel(),
             ),
+            isWidescreenShown = true,
             onConfigUpdate = { },
         )
     }

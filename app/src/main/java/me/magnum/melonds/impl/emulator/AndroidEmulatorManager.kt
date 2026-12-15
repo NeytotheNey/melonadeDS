@@ -267,7 +267,9 @@ class AndroidEmulatorManager(
             val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(fileRomDocument)
             val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
             if (rom.system == RomSystem.GBA) {
-                return@withContext loadGbaRom(rom, romUri)
+                return@withContext loadGbaRom(rom, romUri, luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
+                    LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
+                }
             }
 
             val configuration = getRomEmulatorConfiguration(rom)
@@ -327,8 +329,15 @@ class AndroidEmulatorManager(
         }
     }
 
-    /** The GBA core takes the game and its save in one setup call; no scripts or GBA slot, and its cheats come after the launch, keyed by the loaded ROM's CRC32. */
-    private suspend fun CoroutineScope.loadGbaRom(rom: Rom, romUri: Uri): RomLaunchResult {
+    /** The GBA core takes the game and its save in one setup call; no GBA slot, and its cheats come after the launch, keyed by the loaded ROM's CRC32. */
+    private suspend fun CoroutineScope.loadGbaRom(
+        rom: Rom,
+        romUri: Uri,
+        luaScripts: List<RomLuaScript>,
+        luaScriptFolder: Uri?,
+        areLuaStateLoadsAllowed: Boolean,
+        getLuaDataGameKey: () -> String?,
+    ): RomLaunchResult {
         val configuration = getRomEmulatorConfiguration(rom)
         applyDebugSwitches()
         DebugLog.logConfiguration("rom launch", rom, configuration, 0, settingsRepository)
@@ -354,7 +363,8 @@ class AndroidEmulatorManager(
         }
 
         messageQueue.start()
-        clearLuaScripts()
+        // After the core exists and before start(), which loads the scripts
+        setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed, getLuaDataGameKey)
         MelonEmulator.startEmulation()
         return RomLaunchResult.LaunchSuccessful(true)
     }

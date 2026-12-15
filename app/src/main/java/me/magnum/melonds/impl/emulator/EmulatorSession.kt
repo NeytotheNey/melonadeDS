@@ -72,8 +72,7 @@ class EmulatorSession {
 
     fun areCheatsEnabled(): Boolean = !isHardcoreActive
 
-    // The GBA core runs no Lua scripts
-    fun areLuaScriptsAllowed(): Boolean = !isHardcoreActive && !isGbaSession()
+    fun areLuaScriptsAllowed(): Boolean = !isHardcoreActive
 
     fun currentSessionType(): SessionType? {
         return sessionType

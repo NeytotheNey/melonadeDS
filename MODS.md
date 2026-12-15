@@ -24,6 +24,7 @@ New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is 
 - A script in a subfolder loads its modules and images from its own folder, so a mod folder is self-contained.
 - `require("lib.util")` loads `lib/util.lua` (or `lib/util/init.lua`). Scripts can't be required. [more](docs/mods-details.md#require)
 - The pause menu's Mods entry switches scripts off and on for this session only, and opens each script's options.
+- A GBA game's Mods tab has only the scripts. WideMelon is for DS games.
 
 [more](docs/mods-details.md#which-files-are-scripts)
 
@@ -94,6 +95,20 @@ Reset reloads every running script: `on_unload`, a fresh state, the main chunk, 
 
 All functions are in the global `melon` table. A wrong argument type raises an error.
 
+### GBA games
+
+A GBA game runs scripts with the same engine, limits, options, storage and states. A call that a GBA game can't use is nil, so `if melon.gpu then` tests for it. A DS script stops at its first such call, with an error that names it.
+
+| Part | On a GBA game |
+|---|---|
+| Not there (nil) | `melon.gpu`, `melon.wide`, `melon.mem.arm7`; `melon.screen` effects and `swap`; `melon.input.touch`, `set_touch`, `clear_touch`; `melon.KEY.X`, `Y`, `TOUCH` |
+| `melon.game` | `system()` is `"gba"`. `state()` is always nil. |
+| `melon.mem` | One bus. Save memory, ROM and DMA register writes raise an error, see [melon.mem](#melonmem). |
+| `melon.draw` | One 240×160 screen, `"top"`. `"bottom"` raises an error. |
+| `melon.storage` | Keyed by the game code, so a ROM hack shares data with its base game: Pokemon Unbound and FireRed are both `BPRE`. |
+
+[more](docs/mods-details.md#gba-games)
+
 ### melon
 
 | Function | What it does |
@@ -109,6 +124,7 @@ All functions are in the global `melon` table. A wrong argument type raises an e
 |---|---|
 | `code()` | The game code |
 | `title()` | The game title |
+| `system()` | `"ds"` (a DSi game too) or `"gba"` |
 | `state()` | For a Pokemon game the app knows: `"field"`, `"text"`, `"battle"`, `"fade"`, `"menu"` or `"off"`. nil for other games. [more](docs/mods-details.md#melongamestate) |
 
 ### melon.input
@@ -130,7 +146,7 @@ All functions are in the global `melon` table. A wrong argument type raises an e
 | `write8(addr, v)`, `write16(addr, v)`, `write32(addr, v)` | Writes ARM9 memory. |
 | `arm7.*` | The same functions for the ARM7. |
 
-Reads in `0x04xxxxxx` (I/O) raise an error, because I/O reads change hardware state. [more](docs/mods-details.md#melonmem)
+Reads in `0x04xxxxxx` (I/O) raise an error, because I/O reads change hardware state. On a GBA game, reads and writes at `0x0D000000` and up (save memory), writes at `0x08000000` to `0x0CFFFFFF` (ROM) and writes to the DMA registers (`0x040000B0` to `0x040000DF`) raise an error too. [more](docs/mods-details.md#melonmem)
 
 ### melon.screen
 
@@ -223,7 +239,7 @@ An image's `img:size()` returns `w, h`. [more](docs/mods-details.md#melonimage)
 
 ### melon.draw
 
-Draw only in `on_frame` or `on_frame_end`. A frame shows only what was drawn for it, so there is no `clear()`. `screen` is `"top"` or `"bottom"`. Coordinates are DS pixels (256×192). Colors are `0xAARRGGBB`, so `0xFF0000` has alpha 0 and draws nothing.
+Draw only in `on_frame` or `on_frame_end`. A frame shows only what was drawn for it, so there is no `clear()`. `screen` is `"top"` or `"bottom"`. Coordinates are DS pixels (256×192). A GBA game has only `"top"`, in GBA pixels (240×160); drawings past x 239 or y 159 don't show. Colors are `0xAARRGGBB`, so `0xFF0000` has alpha 0 and draws nothing.
 
 | Function | What it does |
 |---|---|
@@ -291,7 +307,7 @@ g++ -std=c++17 -O1 -Isrc/main/cpp/lua -Isrc/main/cpp src/test/cpp/LuaStorageTest
 ./lua-storage-test
 ```
 
-The Android emulator has no GLES 3.2, so there it can only check the Mods tab and layout UI. WideMelon output needs the desktop build (`--wide W`, `--wide-margin M`) or a phone. Not phone-tested yet: the wings' window handling, and script drawings in savestate pictures.
+The desktop tests run the engine against a fake core (`desktop/tests/LuaEngineTests.cpp`) and test the drawings' picture blend (`LuaDrawTests.cpp`). The Android emulator has no GLES 3.2, so there it can only check the Mods tab and layout UI of a DS game. WideMelon output needs the desktop build (`--wide W`, `--wide-margin M`) or a phone. GBA scripts don't run on the desktop. Not phone-tested yet: the wings' window handling, and script drawings in savestate pictures.
 
 ## Remaining
 

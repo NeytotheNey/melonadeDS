@@ -411,6 +411,23 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/ProgressCheckTests.cpp
     "${APP_CPP}/retroachievements/ProgressCheck.cpp"
     "${APP_CPP}/retroachievements/ProgressCheck.h")
+# the app's Lua engine (scripting/) against a fake LuaHost and its drawings' picture blend, with the Lua library and the desktop's log, and no core
+target_sources(melonade-desktop-tests PRIVATE
+    tests/LuaDrawTests.cpp
+    tests/LuaEngineTests.cpp
+    src/DesktopLog.cpp
+    "${APP_CPP}/scripting/LuaDraw.cpp"
+    "${APP_CPP}/scripting/LuaDrawApi.cpp"
+    "${APP_CPP}/scripting/LuaEngine.cpp"
+    "${APP_CPP}/scripting/LuaFolderApi.cpp"
+    "${APP_CPP}/scripting/LuaGameApi.cpp"
+    "${APP_CPP}/scripting/LuaMemoryApi.cpp"
+    "${APP_CPP}/scripting/LuaSandbox.cpp"
+    "${APP_CPP}/scripting/LuaStateApi.cpp"
+    "${APP_CPP}/scripting/LuaStorage.cpp"
+    "${APP_CPP}/scripting/LuaStorageApi.cpp"
+    "${APP_CPP}/scripting/LuaWideApi.cpp")
+target_link_libraries(melonade-desktop-tests PRIVATE lua)
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link

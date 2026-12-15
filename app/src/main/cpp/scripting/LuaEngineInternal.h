@@ -267,7 +267,7 @@ inline LuaScript& getScript(lua_State* L)
 /** Charges [amount] steps of C work to the running script's budget and errors when used up; lstrlib.c calls it too. */
 extern "C" void melonade_charge_work(lua_State* L, lua_Integer amount);
 
-/** Runs a LuaSavestateHost call, counting out of memory as a failed call. */
+/** Runs a LuaHost state call, counting out of memory as a failed call. */
 template <typename Call>
 inline bool callSavestateHost(Call&& call)
 {
@@ -321,6 +321,8 @@ struct LuaDrawApi
     static void rasterize(const LuaScript& script, LuaOverlay& overlay);
 
 private:
+    // "top" or "bottom", raising an error for "bottom" on a one-screen system
+    static LuaOverlay::Screen checkScreen(lua_State* L, int argument);
     static LuaDrawCommand* addDrawCommand(lua_State* L, LuaDrawCommand::Type type, LuaOverlay::Screen screen, int64_t x0, int64_t y0, int64_t x1, int64_t y1, melonDS::u32 color, int64_t pixelCount, size_t textLength = 0);
     static int pixel(lua_State* L);
     static int line(lua_State* L);

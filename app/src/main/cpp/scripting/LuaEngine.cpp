@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <string_view>
+#include "GPU3D.h"
 #include "LuaEngineInternal.h"
 #include "debug/DebugLog.h"
 
@@ -66,15 +67,11 @@ void LuaEngine::setScripts(std::vector<LuaScriptSource> newScripts, std::shared_
     areStateLoadsAllowed = newAreStateLoadsAllowed;
 }
 
-void LuaEngine::start(NDS* newNds, std::shared_ptr<MelonEventMessenger> newEventMessenger, LuaSavestateHost* newSavestateHost, GameState* newGameState)
+void LuaEngine::start(LuaHost* newHost, std::shared_ptr<MelonEventMessenger> newEventMessenger)
 {
-    nds = newNds;
+    host = newHost;
     eventMessenger = std::move(newEventMessenger);
-    savestateHost = newSavestateHost;
-    gameState = newGameState;
-
-    if (auto cart = nds->NDSCartSlot.GetCart())
-        gameCode.assign(cart->GetHeader().GameCode, strnlen(cart->GetHeader().GameCode, 4));
+    host->getLuaGameInfo(gameCode, gameTitle);
 
     for (auto& source : pendingScripts)
     {
@@ -173,13 +170,13 @@ void LuaEngine::runPendingStateLoad()
     pendingStateLoadScript = -1;
 
     // The script may have been switched off since it asked, which also freed its slots
-    if (id < 0 || id >= (int) scripts.size() || !savestateHost || !areStateLoadsAllowed)
+    if (id < 0 || id >= (int) scripts.size() || !host || !areStateLoadsAllowed)
         return;
     LuaScript& script = *scripts[id];
     if (!script.L || script.stateSlots[slot].empty())
         return;
 
-    bool isLoaded = callSavestateHost([&] { return savestateHost->loadLuaState(script.stateSlots[slot]); });
+    bool isLoaded = callSavestateHost([&] { return host->loadLuaState(script.stateSlots[slot]); });
     if (!isLoaded)
     {
         // The host went back to the state from before the load
@@ -539,6 +536,7 @@ int LuaEngine::setupScript(lua_State* L)
     static const luaL_Reg gameFunctions[] = {
         { "code", luaGameCode },
         { "title", luaGameTitle },
+        { "system", luaGameSystem },
         { "state", LuaGameApi::state },
         { nullptr, nullptr },
     };
@@ -549,6 +547,14 @@ int LuaEngine::setupScript(lua_State* L)
         { "touch", luaInputTouch },
         { "set_touch", luaInputSetTouch },
         { "clear_touch", luaInputClearTouch },
+        { "stick", luaInputStick },
+        { nullptr, nullptr },
+    };
+    // A GBA game has no touch screen and one screen, so the DS-only calls are nil there and a DS script stops at its first one
+    static const luaL_Reg gbaInputFunctions[] = {
+        { "held", luaInputHeld },
+        { "press", luaInputPress },
+        { "release", luaInputRelease },
         { "stick", luaInputStick },
         { nullptr, nullptr },
     };
@@ -563,6 +569,11 @@ int LuaEngine::setupScript(lua_State* L)
         { "depth_of_field", luaScreenDepthOfField },
         { "shade", luaScreenShade },
         { "sun", luaScreenSun },
+        { nullptr, nullptr },
+    };
+    static const luaL_Reg gbaScreenFunctions[] = {
+        { "show_controls", luaSetBoolRequest<&LuaScript::showControls> },
+        { "set_layout", luaScreenSetLayout },
         { nullptr, nullptr },
     };
     static const luaL_Reg gpuFunctions[] = {
@@ -581,20 +592,29 @@ int LuaEngine::setupScript(lua_State* L)
         { "UP", 1 << 6 }, { "DOWN", 1 << 7 }, { "R", 1 << 8 }, { "L", 1 << 9 }, { "X", 1 << 10 }, { "Y", 1 << 11 },
         { "TOUCH", LuaKey::TOUCH },
     };
+    // The GBA has the first 10: A to L
+    static const size_t kGbaKeyCount = 10;
+    bool isGba = script.engine->host->getLuaSystem() == LuaHost::System::Gba;
 
     luaL_newlib(L, melonFunctions);
     luaL_newlib(L, gameFunctions);
     lua_setfield(L, -2, "game");
-    luaL_newlib(L, inputFunctions);
+    newLibrary(L, isGba ? gbaInputFunctions : inputFunctions);
     lua_setfield(L, -2, "input");
     newLibrary(L, LuaMemoryApi::arm9Functions);
-    newLibrary(L, LuaMemoryApi::arm7Functions);
-    lua_setfield(L, -2, "arm7");
+    if (!isGba)
+    {
+        newLibrary(L, LuaMemoryApi::arm7Functions);
+        lua_setfield(L, -2, "arm7");
+    }
     lua_setfield(L, -2, "mem");
-    luaL_newlib(L, screenFunctions);
+    newLibrary(L, isGba ? gbaScreenFunctions : screenFunctions);
     lua_setfield(L, -2, "screen");
-    luaL_newlib(L, gpuFunctions);
-    lua_setfield(L, -2, "gpu");
+    if (!isGba)
+    {
+        luaL_newlib(L, gpuFunctions);
+        lua_setfield(L, -2, "gpu");
+    }
     newLibrary(L, LuaDrawApi::functions);
     lua_setfield(L, -2, "draw");
     newLibrary(L, LuaFolderApi::imageFunctions);
@@ -605,8 +625,11 @@ int LuaEngine::setupScript(lua_State* L)
     lua_setfield(L, -2, "storage");
     newLibrary(L, LuaStateApi::functions);
     lua_setfield(L, -2, "state");
-    newLibrary(L, LuaWideApi::functions);
-    lua_setfield(L, -2, "wide");
+    if (!isGba)
+    {
+        newLibrary(L, LuaWideApi::functions);
+        lua_setfield(L, -2, "wide");
+    }
     // A plain table of the option values the app sent, built again at each load
     lua_createtable(L, 0, (int) source.options.size());
     for (const LuaOptionValue& option : source.options)
@@ -630,11 +653,12 @@ int LuaEngine::setupScript(lua_State* L)
         lua_setfield(L, -2, option.key.c_str());
     }
     lua_setfield(L, -2, "options");
-    lua_createtable(L, 0, sizeof(keys) / sizeof(keys[0]));
-    for (const auto& key : keys)
+    size_t keyCount = isGba ? kGbaKeyCount : sizeof(keys) / sizeof(keys[0]);
+    lua_createtable(L, 0, (int) keyCount);
+    for (size_t i = 0; i < keyCount; i++)
     {
-        lua_pushinteger(L, key.value);
-        lua_setfield(L, -2, key.name);
+        lua_pushinteger(L, keys[i].value);
+        lua_setfield(L, -2, keys[i].name);
     }
     lua_setfield(L, -2, "KEY");
     lua_setglobal(L, "melon");
@@ -782,11 +806,15 @@ int LuaEngine::luaGameCode(lua_State* L)
 
 int LuaEngine::luaGameTitle(lua_State* L)
 {
-    auto cart = getScript(L).engine->nds->NDSCartSlot.GetCart();
-    if (cart)
-        lua_pushlstring(L, cart->GetHeader().GameTitle, strnlen(cart->GetHeader().GameTitle, 12));
-    else
-        lua_pushliteral(L, "");
+    const std::string& title = getScript(L).engine->gameTitle;
+    lua_pushlstring(L, title.data(), title.size());
+    return 1;
+}
+
+int LuaEngine::luaGameSystem(lua_State* L)
+{
+    // A DSi game is a DS game to scripts
+    lua_pushstring(L, getScript(L).engine->host->getLuaSystem() == LuaHost::System::Gba ? "gba" : "ds");
     return 1;
 }
 

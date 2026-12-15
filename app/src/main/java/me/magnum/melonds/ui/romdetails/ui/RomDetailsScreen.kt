@@ -29,8 +29,8 @@ import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiModel
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiState
 import me.magnum.melonds.ui.romdetails.model.RomConfigUpdateEvent
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.romdetails.model.RomDetailsTab
-import me.magnum.melonds.ui.romdetails.model.romDetailsTabs
 import me.magnum.melonds.ui.romdetails.model.RomModsUiModel
 import me.magnum.melonds.ui.romdetails.model.RomRetroAchievementsUiState
 import me.magnum.melonds.ui.romdetails.model.SaveBackupsUiState
@@ -53,20 +53,18 @@ fun RomDetailsScreen(
     onRetroAchievementsRetryLoad: () -> Unit,
     onViewAchievement: (RAAchievement) -> Unit,
 ) {
-    val tabs = remember(rom.system) { romDetailsTabs(rom.system) }
     val pagerState = rememberPagerState(
-        initialPage = tabs.indexOf(RomDetailsTab.CONFIG),
-        pageCount = { tabs.size },
+        initialPage = RomDetailsTab.CONFIG.tabIndex,
+        pageCount = { RomDetailsTab.entries.size },
     )
     val focusRequester = remember { FocusRequester() }
     val pageFocusRequesters = remember { List(RomDetailsTab.entries.size) { FocusRequester() } }
     val coroutineScope = rememberCoroutineScope()
-    val navigateToTab = remember(coroutineScope, pagerState, tabs) {
+    val navigateToTab = remember(coroutineScope, pagerState) {
         { tab: RomDetailsTab ->
             coroutineScope.launch {
-                val page = tabs.indexOf(tab)
-                pagerState.animateScrollToPage(page)
-                pageFocusRequesters[page].requestFocus()
+                pagerState.animateScrollToPage(tab.tabIndex)
+                pageFocusRequesters[tab.tabIndex].requestFocus()
             }
             Unit
         }
@@ -74,7 +72,7 @@ fun RomDetailsScreen(
 
     // Settled, so swiping past the tab doesn't count
     LaunchedEffect(pagerState.settledPage) {
-        if (tabs.getOrNull(pagerState.settledPage) == RomDetailsTab.MODS) {
+        if (pagerState.settledPage == RomDetailsTab.MODS.tabIndex) {
             onModsTabShown()
         }
     }
@@ -93,13 +91,13 @@ fun RomDetailsScreen(
                 when (it.key) {
                     Key.ButtonL1 -> {
                         if (pagerState.currentPage > 0) {
-                            navigateToTab(tabs[pagerState.currentPage - 1])
+                            navigateToTab(RomDetailsTab.entries[pagerState.currentPage - 1])
                             return@onPreviewKeyEvent true
                         }
                     }
                     Key.ButtonR1 -> {
-                        if (pagerState.currentPage < tabs.size - 1) {
-                            navigateToTab(tabs[pagerState.currentPage + 1])
+                        if (pagerState.currentPage < RomDetailsTab.entries.size - 1) {
+                            navigateToTab(RomDetailsTab.entries[pagerState.currentPage + 1])
                             return@onPreviewKeyEvent true
                         }
                     }
@@ -113,7 +111,6 @@ fun RomDetailsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 rom = rom,
                 metadata = romMetadata,
-                tabs = tabs,
                 pagerState = pagerState,
                 initialFocusRequester = focusRequester,
                 onLaunchRom = { onLaunchRom(rom) },
@@ -129,8 +126,8 @@ fun RomDetailsScreen(
             state = pagerState,
         ) {
             val focusRequester = pageFocusRequesters[it]
-            when (tabs[it]) {
-                RomDetailsTab.CONFIG -> {
+            when (it) {
+                RomDetailsTab.CONFIG.tabIndex -> {
                     RomConfigUi(
                         modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
                         contentPadding = padding,
@@ -140,15 +137,16 @@ fun RomDetailsScreen(
                         onConfigUpdate = onRomConfigUpdate,
                     )
                 }
-                RomDetailsTab.MODS -> {
+                RomDetailsTab.MODS.tabIndex -> {
                     RomModsUi(
                         modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
                         contentPadding = padding,
                         romConfigUiState = romConfigUiState,
+                        isWidescreenShown = rom.system != RomSystem.GBA,
                         onConfigUpdate = onRomConfigUpdate,
                     )
                 }
-                RomDetailsTab.RETRO_ACHIEVEMENTS -> {
+                RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex -> {
                     RomRetroAchievementsUi(
                         modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
                         contentPadding = padding,

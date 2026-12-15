@@ -487,4 +487,45 @@ void LuaOverlay::drawCircle(Screen screen, int64_t middleX, int64_t middleY, int
     }
 }
 
+void blendOverlayScreen(const LuaOverlay& overlay, LuaOverlay::Screen screen, u32* pixels, int width, int height)
+{
+    const u32* overlayPixels = overlay.getPixels();
+    int rowStart = overlay.getRowStart(screen);
+    int rowEnd = overlay.getRowEnd(screen);
+    if (!overlayPixels || rowStart >= rowEnd)
+        return;
+
+    // Each picture pixel is the average of the 2x2 overlay pixels it covers, like ScreenshotRenderer::renderOverlay() does
+    // [width] stays the picture's row length; only the blended part is clamped to the overlay
+    int blendWidth = std::clamp(width, 0, LuaOverlay::kScreenWidth / LuaOverlay::kScale);
+    height = std::clamp(height, 0, LuaOverlay::kScreenHeight / LuaOverlay::kScale);
+    int screenRow = screen == LuaOverlay::Bottom ? LuaOverlay::kBottomScreenRow : 0;
+    int firstRow = (rowStart - screenRow) / LuaOverlay::kScale;
+    int lastRow = std::min((rowEnd - screenRow + LuaOverlay::kScale - 1) / LuaOverlay::kScale, height);
+    for (int y = firstRow; y < lastRow; y++)
+    {
+        const u32* overlayRow = &overlayPixels[(size_t) (screenRow + y * LuaOverlay::kScale) * LuaOverlay::kWidth];
+        const u32* nextOverlayRow = overlayRow + LuaOverlay::kWidth;
+        u32* pictureRow = &pixels[(size_t) y * width];
+        for (int x = 0; x < blendWidth; x++)
+        {
+            u32 a = overlayRow[x * 2], b = overlayRow[x * 2 + 1], c = nextOverlayRow[x * 2], d = nextOverlayRow[x * 2 + 1];
+            if ((a | b | c | d) == 0)
+                continue;
+
+            // Both are 0xAARRGGBB with the overlay premultiplied, and the picture keeps its alpha
+            u32 sourceAlpha = ((a >> 24) + (b >> 24) + (c >> 24) + (d >> 24) + 2) / 4;
+            u32 destination = pictureRow[x];
+            u32 result = destination & 0xFF000000;
+            for (int shift = 0; shift < 24; shift += 8)
+            {
+                u32 source = (((a >> shift) & 0xFF) + ((b >> shift) & 0xFF) + ((c >> shift) & 0xFF) + ((d >> shift) & 0xFF) + 2) / 4;
+                u32 channel = source + (((destination >> shift) & 0xFF) * (255 - sourceAlpha) + 127) / 255;
+                result |= std::min<u32>(channel, 255) << shift;
+            }
+            pictureRow[x] = result;
+        }
+    }
+}
+
 }

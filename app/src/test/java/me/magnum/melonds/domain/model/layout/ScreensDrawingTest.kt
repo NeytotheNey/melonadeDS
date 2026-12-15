@@ -425,6 +425,18 @@ class ScreensDrawingTest {
     }
 
     @Test
+    fun aGbaFrameShowsTheFirst240By160DsPixelsOfTheLuaDrawingsOverTheFrame() {
+        val drawing = getOneScreenDrawing(Rect(0, 0, 640, 480), 240, 160)
+
+        val overlay = drawing.topScreen!!.overlay
+        assertEquals(OverlayDrawing(drawing.topScreen!!.drawRect), overlay.copy(rightU = 1f, bottomV = 1f))
+        assertEquals(240f / 256f, overlay.rightU)
+        assertEquals(160f / 192f, overlay.bottomV)
+        assertEquals(0f, overlay.leftU)
+        assertEquals(0f, overlay.topV)
+    }
+
+    @Test
     fun aOneScreenFrameIsNotShownWithoutATopScreen() {
         val drawing = getOneScreenDrawing(null, 240, 160)
 

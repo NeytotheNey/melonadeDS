@@ -41,7 +41,8 @@ def api_members():
     text = (SCRIPTING / "LuaEngine.cpp").read_text()
     start = text.index("luaL_newlib(L, melonFunctions)")
     end = text.index('lua_setglobal(L, "melon")', start)
-    ops = re.finditer(r'(?:luaL_newlib|newLibrary)\(L, ([\w:]+)\)|(lua_createtable)\(|lua_setfield\(L, -2, "(\w+)"\)', text[start:end])
+    # A GBA game's list is a part of the DS one, so `isGba ? gbaList : dsList` counts as the DS list
+    ops = re.finditer(r'(?:luaL_newlib|newLibrary)\(L, (?:isGba \? \w+ : )?([\w:]+)\)|(lua_createtable)\(|lua_setfield\(L, -2, "(\w+)"\)', text[start:end])
 
     nodes = []  # [symbol, parent index, name]
     stack = []

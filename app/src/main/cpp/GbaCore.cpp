@@ -113,10 +113,11 @@ static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& da
     return isRead;
 }
 
-GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds) :
+GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds, std::shared_ptr<MelonEventMessenger> eventMessenger) :
     pendingRewindSettings(RewindSettings { rewindEnabled, rewindLengthSeconds, rewindCaptureSpacingSeconds }),
     screenshotBuffer(screenshotBuffer),
-    retroAchievementsManager(peekMemoryView, &memoryView)
+    retroAchievementsManager(peekMemoryView, &memoryView),
+    eventMessenger(std::move(eventMessenger))
 {
     mLogSetDefaultLogger(&gbaLogger);
     videoBuffer.resize(SCREEN_WIDTH * SCREEN_HEIGHT);
@@ -130,6 +131,8 @@ GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeco
 
 GbaCore::~GbaCore()
 {
+    // Normally done in stop(); before unloadROM(), since a script's on_unload() can call the API, which uses mGBA
+    luaEngine.stop();
     if (core)
     {
         // The game's last writes can still be in mGBA's dirty wait, and unloadROM() closes the in-memory save
@@ -239,6 +242,7 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
 void GbaCore::start()
 {
+    luaEngine.start(this, eventMessenger);
 }
 
 u32 GbaCore::runFrame(int64_t presentDueTimeNs)
@@ -248,10 +252,25 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
     if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
         applyPendingCheats();
 
-    core->setKeys(core, pressedKeys.load(std::memory_order_relaxed));
+    u32 keys = pressedKeys.load(std::memory_order_relaxed);
+    bool hasLuaFrameRun = false;
+    if (luaEngine.isActive()) [[unlikely]]
+    {
+        LuaUserInput userInput = { .held = keys & GBA_KEYS };
+        LuaInputOverride inputOverride = luaEngine.runFrame(frame, userInput);
+        hasLuaFrameRun = true;
+        // A script switched off during the call leaves the player's keys
+        if (luaEngine.isActive())
+            keys = ((userInput.held & ~inputOverride.release) | inputOverride.press) & GBA_KEYS;
+    }
+
+    core->setKeys(core, keys);
     core->runFrame(core);
-    updateAchievements();
     resampleAudio();
+    updateAchievements();
+    // on_frame_end() also draws; endFrame() must follow every Lua frame, so a stopped script's drawings go away
+    if (hasLuaFrameRun) [[unlikely]]
+        luaEngine.endFrame();
     pushFrame(presentDueTimeNs);
 
     if (isSaveUpdated) [[unlikely]]
@@ -272,6 +291,8 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 
 void GbaCore::stop()
 {
+    luaEngine.stop();
+
     std::lock_guard lock(screenshotLock);
     isStopped = true;
     screenshotDone.notify_all();
@@ -284,6 +305,7 @@ void GbaCore::reset()
     core->reset(core);
     rewindManager->Reset();
     retroAchievementsManager.Reset();
+    luaEngine.notifyReset();
 }
 
 void GbaCore::pressKey(u32 key)
@@ -550,8 +572,6 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     renderFrame->topScreenMargin = 0;
     renderFrame->topScreenGuard = {};
     renderFrame->oneScreenHeight = SCREEN_HEIGHT;
-    renderFrame->overlayRows[0] = {};
-    renderFrame->overlayRows[1] = {};
     renderFrame->halvesAt1x = 0;
     renderFrame->drawnHalves = 3;
     renderFrame->topWingLines = 0;
@@ -568,6 +588,14 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, uploadBuffer.data());
     glBindTexture(GL_TEXTURE_2D, 0);
+
+    // Lua drawings in the DS overlay's top screen, before the fence so they're presented with this frame; the presenter shows its first 240x160
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
+    if (luaOverlay.hasDrawings() || renderFrame->overlayTexture) [[unlikely]]
+    {
+        TextureRows overlayRows[2] = { { luaOverlay.getRowStart(LuaOverlay::Top), luaOverlay.getRowEnd(LuaOverlay::Top) }, {} };
+        frameQueue.updateOverlay(renderFrame, luaOverlay.getPixels(), LuaOverlay::kWidth, LuaOverlay::kHeight, overlayRows);
+    }
 
     renderFrame->renderFence = createGpuFence(currentDisplay);
     glFlush();
@@ -712,6 +740,15 @@ size_t GbaCore::writeAchievementsProgress(u8* buffer, size_t size, size_t coreLe
 
 bool GbaCore::deserializeState(const u8* data, size_t size)
 {
+    if (!loadStateFile(data, size))
+        return false;
+
+    luaEngine.notifyStateLoaded();
+    return true;
+}
+
+bool GbaCore::loadStateFile(const u8* data, size_t size)
+{
     GbaStateFile::Sections sections;
     if (!GbaStateFile::read(data, size, sections))
     {
@@ -793,7 +830,10 @@ void GbaCore::captureRewindState()
     // 0 on failure, so the state cannot be loaded
     state->bufferContentSize = (u32) serializeState(state->buffer, state->bufferSize);
     // The frame just presented, as a slot screenshot has it
-    memcpy(state->screenshot, uploadBuffer.data(), std::min<size_t>(state->screenshotSize, SCREENSHOT_BYTES));
+    if (state->screenshotSize >= SCREENSHOT_BYTES)
+        copyScreenshot(reinterpret_cast<u32*>(state->screenshot));
+    else
+        memcpy(state->screenshot, uploadBuffer.data(), state->screenshotSize);
 }
 
 void GbaCore::setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds)
@@ -829,13 +869,118 @@ bool GbaCore::takeScreenshot(int& width, int& height)
 
 void GbaCore::writeScreenshot()
 {
-    // uploadBuffer holds the frame just presented, top row first, in the BGRA order the app's screenshot reader expects
     if (screenshotBuffer)
-        memcpy(screenshotBuffer, uploadBuffer.data(), SCREENSHOT_BYTES);
+        copyScreenshot(screenshotBuffer);
 
     std::lock_guard lock(screenshotLock);
     isScreenshotRequested.store(false, std::memory_order_relaxed);
     screenshotDone.notify_all();
+}
+
+void GbaCore::copyScreenshot(u32* pixels)
+{
+    // uploadBuffer holds the frame just presented, top row first, in the BGRA order the app's screenshot reader expects
+    memcpy(pixels, uploadBuffer.data(), SCREENSHOT_BYTES);
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
+    if (luaDrawingsInScreenshots.load(std::memory_order_relaxed) && luaOverlay.hasDrawings())
+        blendOverlayScreen(luaOverlay, LuaOverlay::Top, pixels, SCREEN_WIDTH, SCREEN_HEIGHT);
+}
+
+void GbaCore::getLuaGameInfo(std::string& code, std::string& title)
+{
+    struct mGameInfo info = {};
+    core->getGameInfo(core, &info);
+    // mGBA pads both with zero bytes
+    code.assign(info.code, strnlen(info.code, 4));
+    title.assign(info.title, strnlen(info.title, 12));
+}
+
+// The scripts' rules on top of mGBA's own memory calls (code-notes.md, "Lua engine"); null when [address] may be read
+static const char* refuseLuaRead(u32 address)
+{
+    // The same rule and text as on the DS, though mGBA's view has no side effect there
+    if ((address & 0xFF000000) == 0x04000000)
+        return "can't read I/O register %s: reads can change the emulated state";
+    // A read there can make mGBA pick the save type or step an EEPROM read; nothing above it is mapped
+    if (address >= 0x0D000000)
+        return "can't read save memory %s: reads can change the save";
+    return nullptr;
+}
+
+// Null when [address] may be written
+static const char* refuseLuaWrite(u32 address)
+{
+    if (address >= 0x0D000000)
+        return "can't write save memory %s: writes change the save file";
+    // A store there reaches the cartridge hardware (clock, rumble, mapper) or is dropped
+    if (address >= 0x08000000)
+        return "can't write ROM %s: writes reach the cartridge hardware";
+    // mGBA keeps only the low 24 bits of an I/O address and has no mirrors of 0xB0-0xDF; [address] is aligned to its size,
+    // so a write that touches these registers starts inside them. A DMA transfer could reach the save and the cartridge
+    u32 ioOffset = address & 0x00FFFFFF;
+    if ((address & 0xFF000000) == 0x04000000 && ioOffset >= 0xB0 && ioOffset < 0xE0)
+        return "can't write DMA register %s: a DMA transfer can reach the save and the cartridge";
+    return nullptr;
+}
+
+const char* GbaCore::readLuaMemory(u32 address, int size, bool isArm7, u32& value)
+{
+    if (const char* error = refuseLuaRead(address))
+        return error;
+
+    // mGBA's view: no wait states, and BIOS reads are not locked
+    switch (size)
+    {
+        case 1:
+            value = core->rawRead8(core, address, -1);
+            break;
+        case 2:
+            value = core->rawRead16(core, address, -1);
+            break;
+        default:
+            value = core->rawRead32(core, address, -1);
+            break;
+    }
+    return nullptr;
+}
+
+const char* GbaCore::writeLuaMemory(u32 address, int size, bool isArm7, u32 value)
+{
+    if (const char* error = refuseLuaWrite(address))
+        return error;
+
+    // The game's own store path, as mGBA's script engine writes between frames
+    switch (size)
+    {
+        case 1:
+            core->busWrite8(core, address, (u8) value);
+            break;
+        case 2:
+            core->busWrite16(core, address, (u16) value);
+            break;
+        default:
+            core->busWrite32(core, address, value);
+            break;
+    }
+    return nullptr;
+}
+
+bool GbaCore::saveLuaState(std::vector<u8>& data)
+{
+    std::vector<u8> state(maxStateSize);
+    size_t length = serializeState(state.data(), state.size());
+    if (length == 0)
+        return false;
+
+    // A copy, so the slot holds only the state's bytes and not the largest state's capacity
+    data.assign(state.begin(), state.begin() + length);
+    return true;
+}
+
+bool GbaCore::loadLuaState(const std::vector<u8>& data)
+{
+    // A refused load leaves the game as it was, so no backup is needed; LuaEngine tells the scripts
+    return loadStateFile(data.data(), data.size());
 }
 
 }

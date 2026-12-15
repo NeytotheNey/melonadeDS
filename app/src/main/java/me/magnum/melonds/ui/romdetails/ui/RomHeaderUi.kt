@@ -72,7 +72,6 @@ fun RomHeaderUi(
     modifier: Modifier,
     rom: Rom,
     metadata: RomLibraryMetadata?,
-    tabs: List<RomDetailsTab>,
     pagerState: PagerState,
     initialFocusRequester: FocusRequester,
     onLaunchRom: () -> Unit,
@@ -110,25 +109,29 @@ fun RomHeaderUi(
                 // Keeps the tab labels onSurface instead of the row's default primary
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                tabs.forEachIndexed { page, tab ->
-                    Tab(
-                        selected = pagerState.currentPage == page,
-                        onClick = { onTabClicked(tab) },
-                        text = {
-                            Text(text = stringResource(id = tabLabel(tab)).uppercase())
-                        }
-                    )
-                }
+                Tab(
+                    selected = pagerState.currentPage == RomDetailsTab.CONFIG.tabIndex,
+                    onClick = { onTabClicked(RomDetailsTab.CONFIG) },
+                    text = {
+                        Text(text = stringResource(id = R.string.rom_details_configuration_tab).uppercase())
+                    }
+                )
+                Tab(
+                    selected = pagerState.currentPage == RomDetailsTab.MODS.tabIndex,
+                    onClick = { onTabClicked(RomDetailsTab.MODS) },
+                    text = {
+                        Text(text = stringResource(id = R.string.label_rom_config_mods).uppercase())
+                    }
+                )
+                Tab(
+                    selected = pagerState.currentPage == RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex,
+                    onClick = { onTabClicked(RomDetailsTab.RETRO_ACHIEVEMENTS) },
+                    text = {
+                        Text(text = stringResource(id = R.string.retro_achievements_tab).uppercase())
+                    }
+                )
             }
         }
-    }
-}
-
-private fun tabLabel(tab: RomDetailsTab): Int {
-    return when (tab) {
-        RomDetailsTab.CONFIG -> R.string.rom_details_configuration_tab
-        RomDetailsTab.MODS -> R.string.label_rom_config_mods
-        RomDetailsTab.RETRO_ACHIEVEMENTS -> R.string.retro_achievements_tab
     }
 }
 
@@ -279,7 +282,7 @@ private fun PlayButton(
 private fun PreviewRomHeaderUi() {
     MelonTheme {
         val pagerState = rememberPagerState(
-            initialPage = 0,
+            initialPage = RomDetailsTab.CONFIG.tabIndex,
             pageCount = { RomDetailsTab.entries.size },
         )
         val coroutineScope = rememberCoroutineScope()
@@ -298,14 +301,13 @@ private fun PreviewRomHeaderUi() {
                 retroAchievementsHash = "",
             ),
             metadata = RomLibraryMetadata(publisher = "Nontendo", developer = "Level 6", genre = "Puzzle", releaseYear = 2008),
-            tabs = RomDetailsTab.entries,
             pagerState = pagerState,
             initialFocusRequester = remember { FocusRequester() },
             onLaunchRom = { },
             onNavigateBack = { }
         ) {
             coroutineScope.launch {
-                pagerState.scrollToPage(it.ordinal)
+                pagerState.scrollToPage(it.tabIndex)
             }
         }
     }
