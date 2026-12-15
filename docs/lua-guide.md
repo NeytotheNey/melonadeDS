@@ -73,6 +73,20 @@ To see `melon.log` lines on the phone, turn on Settings → Performance → Diag
 adb logcat -s melonade-lua
 ```
 
+### GBA games
+
+A GBA game runs scripts too. Link a folder in its Mods tab in the same way. A GBA game has one screen, `"top"`, of 240×160 pixels, and no touch screen. Calls a GBA game can't use, such as `melon.gpu` or `melon.input.touch`, are nil. To write one script for both systems, test the system first:
+
+```lua
+if melon.game.system() == "gba" then
+    melon.draw.text("top", 4, 4, "GBA frame " .. melon.frame(), 0xFFFFFFFF)
+else
+    melon.draw.text("bottom", 4, 4, "DS frame " .. melon.frame(), 0xFFFFFFFF)
+end
+```
+
+The PC build runs only DS games, so test a GBA script on the phone. The list of what changes on a GBA game is in [MODS.md, GBA games](../MODS.md#gba-games).
+
 ## 5. Common mistakes
 
 | Mistake | Fix |
