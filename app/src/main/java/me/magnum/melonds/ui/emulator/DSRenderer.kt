@@ -10,6 +10,7 @@ import android.opengl.GLES30
 import android.opengl.GLUtils
 import me.magnum.melonds.common.opengl.KotlinGpuMemory
 import me.magnum.melonds.common.opengl.Shader
+import me.magnum.melonds.common.opengl.ScreenColors
 import me.magnum.melonds.common.opengl.ShaderFactory
 import me.magnum.melonds.common.opengl.ShaderProgramSource
 import me.magnum.melonds.common.opengl.VideoFilterPipeline
@@ -86,7 +87,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var screenFilter: VideoFilterPipeline? = null
     // Settings the screen filter was built with, so it's only rebuilt when they change; GL thread only
     private var screenFilterFiltering: VideoFiltering? = null
-    private var screenFilterDsScreenColors = false
+    private var screenFilterScreenColors = ScreenColors.NONE
     private var screenFilterDeband = false
     private var mustRebuildScreenFilter = true
     // The blur scripts want, or null for none; here rather than in the screen filter, which is rebuilt when the player's filter changes
@@ -566,19 +567,19 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
     private fun updateShader() {
         val filtering = rendererConfiguration?.videoFiltering ?: VideoFiltering.NONE
-        val dsScreenColors = rendererConfiguration?.dsScreenColors ?: false
+        val screenColors = rendererConfiguration?.screenColors ?: ScreenColors.NONE
         val deband = rendererConfiguration?.deband ?: false
         // Building the filter compiles its shaders, so it's only done when the filter changes
-        if (!mustRebuildScreenFilter && filtering == screenFilterFiltering && dsScreenColors == screenFilterDsScreenColors && deband == screenFilterDeband) {
+        if (!mustRebuildScreenFilter && filtering == screenFilterFiltering && screenColors == screenFilterScreenColors && deband == screenFilterDeband) {
             return
         }
 
         // Delete previous shader
         screenFilter?.delete()
 
-        screenFilter = VideoFilterPipeline(VideoFilterShaderProvider.getFilter(filtering, deband), dsScreenColors)
+        screenFilter = VideoFilterPipeline(VideoFilterShaderProvider.getFilter(filtering, deband), screenColors)
         screenFilterFiltering = filtering
-        screenFilterDsScreenColors = dsScreenColors
+        screenFilterScreenColors = screenColors
         screenFilterDeband = deband
         mustRebuildScreenFilter = false
     }

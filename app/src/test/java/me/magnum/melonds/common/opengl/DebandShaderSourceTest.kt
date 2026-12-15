@@ -14,13 +14,13 @@ class DebandShaderSourceTest {
     @Test
     fun screenShadersAssembleWithDeband() {
         for ((name, source) in screenShaders) {
-            for (colorCorrection in listOf(false, true)) {
-                val code = compiledSource(source, colorCorrection, listOf("DEBAND"))
-                val label = "$name, color correction $colorCorrection"
+            for (screenColors in ScreenColors.entries) {
+                val code = compiledSource(source, screenColors, listOf("DEBAND"))
+                val label = "$name, screen colors $screenColors"
                 assertEquals(label, 1, Regex("""\bvec3 deband\(""").findAll(code).count())
                 // The definition and the one call in main()
                 assertEquals(label, 2, Regex("""\bdeband\(""").findAll(code).count())
-                assertEquals(label, colorCorrection, code.contains("pow("))
+                assertEquals(label, screenColors != ScreenColors.NONE, code.contains("pow("))
                 assertNoDuplicateNames(label, code)
                 assertDeclaredBeforeUse(label, code)
             }
@@ -30,7 +30,7 @@ class DebandShaderSourceTest {
     @Test
     fun screenShadersWithoutDebandHaveNoneOfIt() {
         for ((name, source) in screenShaders) {
-            val code = compiledSource(source, colorCorrection = true, emptyList())
+            val code = compiledSource(source, ScreenColors.DS, emptyList())
             assertFalse(name, code.contains("deband", ignoreCase = true))
             assertNoDuplicateNames(name, code)
         }
@@ -38,7 +38,7 @@ class DebandShaderSourceTest {
 
     @Test
     fun prePassStillAssembles() {
-        val code = compiledSource(ShaderProgramSource.DebandPrePassShader, colorCorrection = false, emptyList())
+        val code = compiledSource(ShaderProgramSource.DebandPrePassShader, ScreenColors.NONE, emptyList())
         assertEquals(1, Regex("""\bvec3 deband\(""").findAll(code).count())
         assertEquals(2, Regex("""\bdeband\(""").findAll(code).count())
         assertNoDuplicateNames("pre-pass", code)
@@ -48,19 +48,19 @@ class DebandShaderSourceTest {
     @Test
     fun eachShaderUsesItsOwnTextureFunction() {
         // Sharp is GLSL ES 3.00 (texture()), Linear and the pre-pass are 1.00 (texture2D())
-        val sharp = compiledSource(ShaderProgramSource.SharpShader, colorCorrection = false, listOf("DEBAND"))
+        val sharp = compiledSource(ShaderProgramSource.SharpShader, ScreenColors.NONE, listOf("DEBAND"))
         assertFalse(sharp.contains("texture2D("))
         for (source in listOf(ShaderProgramSource.LinearShader, ShaderProgramSource.DebandPrePassShader)) {
-            val code = compiledSource(source, colorCorrection = false, listOf("DEBAND"))
+            val code = compiledSource(source, ScreenColors.NONE, listOf("DEBAND"))
             assertFalse(Regex("""\btexture\(""").containsMatchIn(code))
         }
     }
 
     @Test
     fun definesGoAfterTheVersionLineInOrder() {
-        val lines = ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, colorCorrection = true, listOf("DEBAND")).lines()
+        val lines = ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, ScreenColors.DS, listOf("DEBAND")).lines()
         assertEquals(listOf("#version 300 es", "#define COLOR_CORRECTION", "#define DEBAND"), lines.take(3))
-        val linear = ShaderFactory.fragmentShaderSource(ShaderProgramSource.LinearShader, colorCorrection = true, listOf("DEBAND")).lines()
+        val linear = ShaderFactory.fragmentShaderSource(ShaderProgramSource.LinearShader, ScreenColors.DS, listOf("DEBAND")).lines()
         assertEquals(listOf("#define COLOR_CORRECTION", "#define DEBAND"), linear.take(2))
     }
 
@@ -69,12 +69,36 @@ class DebandShaderSourceTest {
         val source = ShaderProgramSource.SharpShader.fragmentShaderSource
         val versionEnd = source.indexOf('\n') + 1
         val expected = source.substring(0, versionEnd) + "#define COLOR_CORRECTION\n" + source.substring(versionEnd)
-        assertEquals(expected, ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, colorCorrection = true))
-        assertEquals(source, ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, colorCorrection = false))
+        assertEquals(expected, ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, ScreenColors.DS))
+        assertEquals(source, ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, ScreenColors.NONE))
     }
 
-    private fun compiledSource(source: ShaderProgramSource, colorCorrection: Boolean, extraDefines: List<String>): String {
-        return preprocess(ShaderFactory.fragmentShaderSource(source, colorCorrection, extraDefines))
+    @Test
+    fun eachScreenColorsCompilesOnlyItsOwnProfile() {
+        val bodies = mapOf(
+            ScreenColors.NONE to "    return rgb;",
+            ScreenColors.DS to """
+                |    vec3 c = pow(clamp(rgb, 0.0, 1.0), vec3(1.91)) * 0.89;
+                |    c = mat3(0.87, 0.1, 0.1, 0.255, 0.645, 0.17, -0.125, 0.255, 0.73) * c;
+                |    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 1.91));
+            """.trimMargin(),
+            ScreenColors.GBA to """
+                |    vec3 c = pow(clamp(rgb, 0.0, 1.0), vec3(3.0));
+                |    c = mat3(0.865, 0.0575, 0.0575, 0.1225, 0.925, 0.1225, 0.0125, 0.0125, 0.82) * c;
+                |    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+            """.trimMargin(),
+        )
+        for ((name, source) in screenShaders) {
+            for ((screenColors, body) in bodies) {
+                val code = compiledSource(source, screenColors, emptyList()).lines().filter { it.isNotBlank() }.joinToString("\n")
+                val finishColor = code.substringAfter("vec3 finishColor(vec3 rgb) {\n").substringBefore("\n}")
+                assertEquals("$name, screen colors $screenColors", body, finishColor)
+            }
+        }
+    }
+
+    private fun compiledSource(source: ShaderProgramSource, screenColors: ScreenColors, extraDefines: List<String>): String {
+        return preprocess(ShaderFactory.fragmentShaderSource(source, screenColors, extraDefines))
     }
 
     // The #define / #ifdef / #ifndef / #else / #endif subset the shaders use; GL_FRAGMENT_PRECISION_HIGH counts as defined

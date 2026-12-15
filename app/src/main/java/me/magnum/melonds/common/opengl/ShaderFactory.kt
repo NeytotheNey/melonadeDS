@@ -6,37 +6,37 @@ import android.util.Log
 object ShaderFactory {
     private const val TAG = "ShaderFactory"
 
-    /** Compiles and links [source] with optional COLOR_CORRECTION; a failed build is logged but returned. */
-    fun createShaderProgram(source: ShaderProgramSource, colorCorrection: Boolean = false): Shader {
-        return buildShaderProgram(source, colorCorrection, deleteOnFailure = false)!!
+    /** Compiles and links [source] with the define of [screenColors]; a failed build is logged but returned. */
+    fun createShaderProgram(source: ShaderProgramSource, screenColors: ScreenColors = ScreenColors.NONE): Shader {
+        return buildShaderProgram(source, screenColors, deleteOnFailure = false)!!
     }
 
     /** Like [createShaderProgram] but returns null and cleans up if the build fails. */
-    fun createShaderProgramOrNull(source: ShaderProgramSource, colorCorrection: Boolean = false, extraDefines: List<String> = emptyList()): Shader? {
-        return buildShaderProgram(source, colorCorrection, deleteOnFailure = true, extraDefines)
+    fun createShaderProgramOrNull(source: ShaderProgramSource, screenColors: ScreenColors = ScreenColors.NONE, extraDefines: List<String> = emptyList()): Shader? {
+        return buildShaderProgram(source, screenColors, deleteOnFailure = true, extraDefines)
     }
 
     /** Like [createShaderProgram] for the screen shader, falling back to the no-filter shader. */
-    fun createScreenShaderProgram(source: ShaderProgramSource, colorCorrection: Boolean = false, onFallback: (() -> Unit)? = null): Shader {
+    fun createScreenShaderProgram(source: ShaderProgramSource, screenColors: ScreenColors = ScreenColors.NONE, onFallback: (() -> Unit)? = null): Shader {
         if (source === ShaderProgramSource.NoFilterShader) {
-            return createShaderProgram(source, colorCorrection)
+            return createShaderProgram(source, screenColors)
         }
 
-        return createShaderProgramOrNull(source, colorCorrection) ?: run {
+        return createShaderProgramOrNull(source, screenColors) ?: run {
             Log.e(TAG, "Screen shader failed to build. Falling back to no filter")
             onFallback?.invoke()
-            createShaderProgram(ShaderProgramSource.NoFilterShader, colorCorrection)
+            createShaderProgram(ShaderProgramSource.NoFilterShader, screenColors)
         }
     }
 
     private fun buildShaderProgram(
         source: ShaderProgramSource,
-        colorCorrection: Boolean,
+        screenColors: ScreenColors,
         deleteOnFailure: Boolean,
         extraDefines: List<String> = emptyList(),
     ): Shader? {
         val vertexShader = createShader(GLES30.GL_VERTEX_SHADER, source.vertexShaderSource)
-        val fragmentCode = fragmentShaderSource(source, colorCorrection, extraDefines)
+        val fragmentCode = fragmentShaderSource(source, screenColors, extraDefines)
         val fragmentShader = createShader(GLES30.GL_FRAGMENT_SHADER, fragmentCode)
         val shaderProgram = createShaderProgram(vertexShader, fragmentShader)
 
@@ -55,9 +55,9 @@ object ShaderFactory {
         return Shader(vertexShader, fragmentShader, shaderProgram, textureFilter)
     }
 
-    /** The fragment shader as compiled, with COLOR_CORRECTION and [extraDefines]; pure so tests can read it. */
-    internal fun fragmentShaderSource(source: ShaderProgramSource, colorCorrection: Boolean, extraDefines: List<String> = emptyList()): String {
-        val names = if (colorCorrection) listOf("COLOR_CORRECTION") + extraDefines else extraDefines
+    /** The fragment shader as compiled, with the define of [screenColors] and [extraDefines]; pure so tests can read it. */
+    internal fun fragmentShaderSource(source: ShaderProgramSource, screenColors: ScreenColors, extraDefines: List<String> = emptyList()): String {
+        val names = listOfNotNull(screenColors.define) + extraDefines
         return addDefines(source.fragmentShaderSource, names)
     }
 

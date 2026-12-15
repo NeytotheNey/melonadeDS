@@ -23,6 +23,7 @@ internal object DiagnosticsInfo {
             "video_filtering" to renderer.videoFiltering.name,
             "deband" to renderer.deband.toString(),
             "ds_screen_colors" to renderer.dsScreenColors.toString(),
+            "gba_screen_colors" to renderer.gbaScreenColors.toString(),
             "screen_shadow" to renderer.screenShadow.toString(),
             "threaded_rendering" to renderer.threadedRendering.toString(),
             "threaded_2d_rendering" to renderer.threaded2dRendering.toString(),

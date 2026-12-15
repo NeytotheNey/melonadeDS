@@ -10,6 +10,7 @@ object PreferenceKeys {
     const val VIDEO_PRECISE_DEPTH = "video_precise_depth"
     const val VIDEO_GL_SEAMS = "video_gl_seams"
     const val VIDEO_DEBAND = "video_deband"
+    const val VIDEO_GBA_SCREEN_COLORS = "video_gba_screen_colors"
     const val VIDEO_SCREEN_SHADOW = "video_screen_shadow"
     const val SHOW_STATUS_BAR = "show_status_bar"
     const val FRAME_PACING_VSYNC = "frame_pacing_vsync"

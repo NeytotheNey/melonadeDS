@@ -194,6 +194,23 @@ class SharedPreferencesSettingsRepositoryTest {
     }
 
     @Test
+    fun gbaScreenColorsIsOffByDefault() = runBlocking {
+        assertFalse(repository(FakeSharedPreferences()).isGbaScreenColorsEnabled().first())
+        assertFalse(repository(FakeSharedPreferences()).observeRenderConfiguration().first().gbaScreenColors)
+    }
+
+    @Test
+    fun gbaScreenColorsFollowsThePreference() = runBlocking {
+        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.VIDEO_GBA_SCREEN_COLORS to true))
+
+        assertTrue(repository(preferences).isGbaScreenColorsEnabled().first())
+        val configuration = repository(preferences).observeRenderConfiguration().first()
+        assertTrue(configuration.gbaScreenColors)
+        assertFalse(configuration.dsScreenColors)
+        assertFalse(configuration.screenShadow)
+    }
+
+    @Test
     fun performanceOverlayDefaults() {
         val settings = repository(FakeSharedPreferences()).getPerformanceOverlaySettings()
 

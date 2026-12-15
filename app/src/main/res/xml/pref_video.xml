@@ -97,6 +97,13 @@
                 android:title="@string/deband"
                 android:summary="@string/deband_summary"
                 android:defaultValue="false" />
+
+        <!-- GBA games only (EmulatorViewModel.startObservingRendererConfiguration) -->
+        <SwitchPreference
+                android:key="video_gba_screen_colors"
+                android:title="@string/gba_screen_colors"
+                android:summary="@string/gba_screen_colors_summary"
+                android:defaultValue="false" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_section_frame_pacing">

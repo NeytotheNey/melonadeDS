@@ -45,7 +45,7 @@ Facts about the code that you can't easily see from reading it.
 
 - The frame texture is 256N x 386N at N× upscale: top screen v in [0, 192/386], a 2-row gap (never written), bottom screen [194/386, 1]. `screenBandFunctions()` (`ShaderProgramSource.kt`) clamps samples to the fragment's own screen.
 - Every filter uses the real texture size except LCD and Scanlines, which stay on the 256x386 DS grid. (xBR2/Scale2x on the DS grid tore BW2's 3D-drawn overworld sprites at 2x.)
-- A `VideoFilter` is a screen shader plus optional pre-passes (`FilterPrePass(source, scale, nativeResolutionOnly)`), run into FBOs by `VideoFilterPipeline`. MMPX = a 2x native-only pre-pass + Sharp. DS screen colors inserts `#define COLOR_CORRECTION` into screen shaders only; screenshots and thumbnails stay uncorrected.
+- A `VideoFilter` is a screen shader plus optional pre-passes (`FilterPrePass(source, scale, nativeResolutionOnly)`), run into FBOs by `VideoFilterPipeline`. MMPX = a 2x native-only pre-pass + Sharp. DS screen colors inserts `#define COLOR_CORRECTION` into screen shaders only, and GBA screen colors `#define GBA_COLOR_CORRECTION`, for GBA games only (`ScreenColors`); screenshots and thumbnails stay uncorrected.
 - Phone screenshots are in Display P3 ("Vivid"), so measured colors won't match the color-correction formula exactly.
 - Left alone: an external display's `DSRenderer` never frees its GL objects. Scanlines isn't in the settings list (same upstream). Later candidates: xBR-lv2, SMAA, Lottes CRT (use the DS size for `res`).
 
