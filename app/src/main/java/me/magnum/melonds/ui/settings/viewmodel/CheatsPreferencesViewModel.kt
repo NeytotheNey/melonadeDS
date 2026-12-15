@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -24,13 +25,16 @@ class CheatsPreferencesViewModel @Inject constructor(
     private val _importedCheatsDeletedEvent = Channel<Result<Int>>(Channel.CONFLATED)
     /** The number of databases deleted, or the failure. */
     val importedCheatsDeletedEvent = _importedCheatsDeletedEvent.receiveAsFlow()
+    private var deleteJob: Job? = null
 
     fun importCheatsDatabase(databaseUri: Uri) {
         cheatsRepository.importCheats(databaseUri)
     }
 
     fun deleteImportedCheats() {
-        viewModelScope.launch {
+        // A second delete would report that there was nothing to delete
+        if (deleteJob?.isActive == true) return
+        deleteJob = viewModelScope.launch {
             // The player confirmed the delete, so it finishes even if the screen closes
             withContext(NonCancellable) {
                 val result = suspendRunCatching { cheatsRepository.deleteImportedCheatDatabases() }

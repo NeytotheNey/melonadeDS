@@ -52,11 +52,7 @@ class CheatsPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTi
             true
         }
         deleteImportedCheatsPreference.setOnPreferenceClickListener {
-            if (viewModel.areCheatsBeingImported()) {
-                CheatsImportProgressDialog().show(childFragmentManager, null)
-            } else {
-                showDeleteImportedCheatsDialog()
-            }
+            unlessImporting { showDeleteImportedCheatsDialog() }
             true
         }
     }
@@ -80,16 +76,24 @@ class CheatsPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTi
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.delete_imported_cheats)
             .setMessage(R.string.delete_imported_cheats_confirmation)
-            .setPositiveButton(R.string.delete) { _, _ -> viewModel.deleteImportedCheats() }
+            .setPositiveButton(R.string.delete) { _, _ ->
+                // An import can have started while the question was open
+                unlessImporting { viewModel.deleteImportedCheats() }
+            }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
     private fun handleCheatsImport() {
+        unlessImporting { cheatFilePickerLauncher.launch(Pair(null, arrayOf("text/xml", "application/octet-stream"))) }
+    }
+
+    /** Runs [action], or shows the progress of an import that is running. */
+    private fun unlessImporting(action: () -> Unit) {
         if (viewModel.areCheatsBeingImported()) {
             CheatsImportProgressDialog().show(childFragmentManager, null)
         } else {
-            cheatFilePickerLauncher.launch(Pair(null, arrayOf("text/xml", "application/octet-stream")))
+            action()
         }
     }
 

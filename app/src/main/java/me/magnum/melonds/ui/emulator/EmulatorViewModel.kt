@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
@@ -148,6 +150,7 @@ class EmulatorViewModel @Inject constructor(
     // Main thread only
     private var pauseMenuJob: Job? = null
     private var raSessionJob: Job? = null
+    private val cheatUpdateMutex = Mutex()
 
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
     val emulatorState = _emulatorState.asStateFlow()
@@ -498,9 +501,12 @@ class EmulatorViewModel @Inject constructor(
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return
 
         sessionCoroutineScope.launch {
-            getRomInfo(rom)?.let {
-                val cheats = getRomEnabledCheats(it)
-                emulatorManager.updateCheats(cheats, it)
+            // One update at a time, in call order, so the last one sets the newest list
+            cheatUpdateMutex.withLock {
+                getRomInfo(rom)?.let {
+                    val cheats = getRomEnabledCheats(it)
+                    emulatorManager.updateCheats(cheats, it)
+                }
             }
         }
     }
