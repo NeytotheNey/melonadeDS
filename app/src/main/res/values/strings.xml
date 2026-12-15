@@ -497,6 +497,11 @@
     <string name="enable_cheats">Enable cheats</string>
     <string name="import_cheats">Import cheats</string>
     <string name="import_cheats_summary">Import cheats from database files to make them available. XML and usrcheat.dat databases are supported. Any previously imported cheat will be deleted.</string>
+    <string name="delete_imported_cheats">Delete imported cheats</string>
+    <string name="delete_imported_cheats_confirmation">This deletes the cheats of the imported database. Cheats that you made or added from a GBA cheat file stay.</string>
+    <string name="imported_cheats_deleted">Imported cheats deleted</string>
+    <string name="no_imported_cheats">There are no imported cheats to delete</string>
+    <string name="delete_imported_cheats_failed">Could not delete the imported cheats</string>
     <string name="rom_shortcut">ROM shortcut</string>
 
     <string name="firmware_nickname">Nickname</string>
