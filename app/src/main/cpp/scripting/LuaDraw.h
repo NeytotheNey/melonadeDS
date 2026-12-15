@@ -98,6 +98,9 @@ private:
 /** [color] (0xAARRGGBB) with premultiplied alpha. */
 melonDS::u32 premultiplyColor(melonDS::u32 color);
 
+/** Blends [screen]'s drawings over a picture of that screen, [width] x [height] 0xAARRGGBB pixels at 1x, keeping its alpha. */
+void blendOverlayScreen(const LuaOverlay& overlay, LuaOverlay::Screen screen, melonDS::u32* pixels, int width, int height);
+
 }
 
 #endif //LUADRAW_H

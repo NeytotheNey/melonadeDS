@@ -401,8 +401,9 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/GbaStateFileTests.cpp
     "${APP_CPP}/GbaStateFile.cpp"
     "${APP_CPP}/GbaStateFile.h")
-# the app's Lua engine (scripting/) against a fake LuaHost, with the Lua library and the desktop's log, and no core
+# the app's Lua engine (scripting/) against a fake LuaHost and its drawings' picture blend, with the Lua library and the desktop's log, and no core
 target_sources(melonade-desktop-tests PRIVATE
+    tests/LuaDrawTests.cpp
     tests/LuaEngineTests.cpp
     src/DesktopLog.cpp
     "${APP_CPP}/scripting/LuaDraw.cpp"
