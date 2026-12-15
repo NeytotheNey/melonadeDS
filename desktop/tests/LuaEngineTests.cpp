@@ -58,7 +58,8 @@ public:
         reads.push_back({address, size, isArm7, 0});
         if (error)
             return error;
-        value = 0;
+        // Bits above the size stay dirty, so a read that does not narrow the value shows them
+        value = 0xA5A5A5A5;
         memcpy(&value, &memory[address & 0xFF], size);
         return nullptr;
     }
@@ -170,15 +171,17 @@ TEST(LuaEngine, sceneComesFromTheHost)
 TEST(LuaEngine, readsReturnTheHostBytes)
 {
     FakeHost host;
-    const u8 bytes[] = {0x78, 0x56, 0x34, 0x12, 0xFF, 0xFF, 0xFF, 0xFF};
+    // Each width reads a different value at 0x14, and every one has its high bit set
+    const u8 bytes[] = {0x78, 0x56, 0x34, 0x12, 0x80, 0x90, 0xA0, 0xF0};
     memcpy(&host.memory[0x10], bytes, sizeof(bytes));
 
-    CHECK_EQ(std::string("120 22136 305419896 -1 -1 -1 255"),
-        Run(host, "local m = melon.mem error(string.format('%d %d %d %d %d %d %d', m.read8(0x10), m.read16(0x10), m.read32(0x10), "
-                  "m.read_s8(0x14), m.read_s16(0x14), m.read_s32(0x14), m.read8(0x14)), 0)"));
-    CHECK_EQ(1, (int) host.reads[0].size);
-    CHECK_EQ(2, (int) host.reads[1].size);
-    CHECK_EQ(4, (int) host.reads[2].size);
+    CHECK_EQ(std::string("120 22136 305419896 -128 -28544 -257912704 128 36992 4037054592"),
+        Run(host, "local m = melon.mem error(string.format('%d %d %d %d %d %d %d %d %d', m.read8(0x10), m.read16(0x10), m.read32(0x10), "
+                  "m.read_s8(0x14), m.read_s16(0x14), m.read_s32(0x14), m.read8(0x14), m.read16(0x14), m.read32(0x14)), 0)"));
+    const int sizes[] = {1, 2, 4, 1, 2, 4, 1, 2, 4};
+    CHECK_EQ(9, (int) host.reads.size());
+    for (int i = 0; i < 9; i++)
+        CHECK_EQ(sizes[i], host.reads[i].size);
     CHECK(!host.reads[0].isArm7);
 }
 
