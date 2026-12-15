@@ -36,6 +36,8 @@ public:
     // Little-endian bytes the reads return, from address 0
     u8 memory[0x100] = {};
     const char* error = nullptr;
+    // What melon.game.state() returns
+    const char* scene = nullptr;
     std::vector<MemoryCall> reads;
     std::vector<MemoryCall> writes;
     int saves = 0;
@@ -49,7 +51,7 @@ public:
         title = "FAKE TITLE";
     }
 
-    const char* getLuaScene() override { return nullptr; }
+    const char* getLuaScene() override { return scene; }
 
     const char* readLuaMemory(u32 address, int size, bool isArm7, u32& value) override
     {
@@ -153,6 +155,16 @@ TEST(LuaEngine, gameInfoComesFromTheHost)
 
     host.system = LuaHost::System::Gba;
     CHECK_EQ(std::string("gba"), Run(host, "error(melon.game.system(), 0)"));
+}
+
+TEST(LuaEngine, sceneComesFromTheHost)
+{
+    FakeHost host;
+    host.scene = "battle";
+    CHECK_EQ(std::string("battle"), Run(host, "error(melon.game.state(), 0)"));
+
+    host.scene = nullptr;
+    CHECK_EQ(std::string("nil"), Run(host, "error(tostring(melon.game.state()), 0)"));
 }
 
 TEST(LuaEngine, readsReturnTheHostBytes)
