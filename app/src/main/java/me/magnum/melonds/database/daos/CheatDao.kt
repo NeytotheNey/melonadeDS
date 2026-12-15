@@ -21,14 +21,18 @@ interface CheatDao {
     @Query("SELECT * FROM cheat WHERE id = :cheatId")
     suspend fun getCheat(cheatId: Long): CheatEntity?
 
+    /** Returns the number of cheats deleted, 0 when it was already gone. */
     @Query("DELETE FROM cheat WHERE id = :cheatId")
-    suspend fun deleteCheat(cheatId: Long)
+    suspend fun deleteCheat(cheatId: Long): Int
 
     @Query("SELECT cheat.* FROM game LEFT JOIN cheat_folder ON game.id = cheat_folder.game_id LEFT JOIN cheat ON cheat_folder.id = cheat.cheat_folder_id WHERE game.game_code = :gameCode AND (game.game_checksum IS NULL OR game.game_checksum = :gameChecksum) AND cheat.enabled = 1")
     suspend fun getEnabledRomCheats(gameCode: String, gameChecksum: String): List<CheatEntity>
 
     @Query("SELECT * FROM cheat WHERE cheat_folder_id = :folderId")
     fun getFolderCheats(folderId: Long): Flow<List<CheatEntity>>
+
+    @Query("SELECT * FROM cheat WHERE cheat_folder_id = :folderId")
+    suspend fun getFolderCheatList(folderId: Long): List<CheatEntity>
 
     @Update(entity = CheatEntity::class)
     suspend fun updateCheatsStatus(cheats: List<CheatStatusUpdate>)

@@ -41,8 +41,15 @@ class RomLauncher @Inject constructor(
         startEmulator(activity, intent, gbaDisplayId)
     }
 
-    /** Starts the emulator with [intent] from [activity]; [gbaDisplayId] is a GBA game's display, else null; throws what a start with no launch display throws. */
-    fun startEmulator(activity: Activity, intent: Intent, gbaDisplayId: Int?) {
+    /**
+     * Starts the emulator with [intent] from [activity]; [gbaDisplayId] is a GBA game's display, else null; [isFromOurUi] is false for a
+     * frontend's start that the library passes on. Throws what a start with no launch display throws.
+     */
+    fun startEmulator(activity: Activity, intent: Intent, gbaDisplayId: Int?, isFromOurUi: Boolean = true) {
+        // A start without it runs in a task of its own on a device with a second screen
+        if (isFromOurUi) {
+            intent.putExtra(EmulatorActivity.KEY_FROM_OUR_UI, true)
+        }
         try {
             activity.startActivity(intent, getLaunchOptions(activity, gbaDisplayId))
         } catch (e: SecurityException) {

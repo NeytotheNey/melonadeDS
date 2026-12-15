@@ -134,16 +134,22 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         database.cheatFolderDao().insertCheatFolder(cheatFolderEntity)
     }
 
-    override suspend fun deleteCheatFolder(folder: CheatFolder) {
-        val folderId = folder.id ?: return
-        // The folder's cheats go with it through the foreign key's cascade
-        database.cheatFolderDao().deleteCheatFolder(folderId)
+    // One transaction, so the cheats read are the ones the delete removes
+    override suspend fun deleteCheatFolder(folder: CheatFolder): CheatFolder? {
+        val folderId = folder.id ?: return null
+        return database.withTransaction {
+            val cheats = database.cheatDao().getFolderCheatList(folderId).map {
+                Cheat(it.id, it.cheatDatabaseId, it.name, it.description, it.code, it.enabled)
+            }
+            // The folder's cheats go with it through the foreign key's cascade
+            if (database.cheatFolderDao().deleteCheatFolder(folderId) > 0) folder.copy(cheats = cheats) else null
+        }
     }
 
     // One transaction, so an undone folder delete brings back the folder with all its cheats or nothing
-    override suspend fun restoreCheatFolder(folder: CheatFolder, game: Game) {
-        val gameId = game.id ?: return
-        database.withTransaction {
+    override suspend fun restoreCheatFolder(folder: CheatFolder, game: Game): Long? {
+        val gameId = game.id ?: return null
+        return database.withTransaction {
             val folderId = database.cheatFolderDao().insertCheatFolder(CheatFolderEntity(null, gameId, folder.name))
             val cheatEntities = folder.cheats.map {
                 CheatEntity(
@@ -157,6 +163,7 @@ class RoomCheatsRepository(private val context: Context, private val database: M
                 )
             }
             database.cheatDao().insertCheats(cheatEntities)
+            folderId
         }
     }
 
@@ -224,7 +231,7 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         )
     }
 
-    override suspend fun addCheat(folder: CheatFolder, cheat: Cheat) {
+    override suspend fun addCheat(folder: CheatFolder, cheat: Cheat): Long {
         val cheatEntity = CheatEntity(
             id = null,
             cheatFolderId = folder.id!!,
@@ -235,7 +242,7 @@ class RoomCheatsRepository(private val context: Context, private val database: M
             enabled = cheat.enabled,
         )
 
-        database.cheatDao().insertCheat(cheatEntity)
+        return database.cheatDao().insertCheat(cheatEntity)
     }
 
     override suspend fun addCustomCheat(folder: CheatFolder, cheatForm: CheatSubmissionForm) {
@@ -267,9 +274,9 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         database.cheatDao().insertCheat(updatedCheatEntity)
     }
 
-    override suspend fun deleteCheat(cheat: Cheat) {
-        val cheatId = cheat.id ?: return
-        database.cheatDao().deleteCheat(cheatId)
+    override suspend fun deleteCheat(cheat: Cheat): Boolean {
+        val cheatId = cheat.id ?: return false
+        return database.cheatDao().deleteCheat(cheatId) > 0
     }
 
     override fun importCheats(uri: Uri) {

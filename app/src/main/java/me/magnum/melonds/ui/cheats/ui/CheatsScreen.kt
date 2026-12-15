@@ -41,6 +41,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.serialization.ExperimentalSerializationApi
 import me.magnum.melonds.R
@@ -202,17 +203,24 @@ fun CheatsScreen(
                     onFolderClick = { viewModel.setSelectedFolder(it) },
                     onAddFolder = { viewModel.addFolder(it) },
                     onDeleteFolderClick = {
-                        coroutineScope.launch {
-                            val result = snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.cheat_folder_deleted, it.name),
-                                actionLabel = resources.getString(R.string.undo),
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                viewModel.undoFolderDeletion(it)
+                        val deletedFolder = viewModel.deleteFolder(it) ?: return@FolderListScreen
+                        // Started at once, so the finally block runs even when the screen goes before the next frame
+                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            try {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = resources.getString(R.string.cheat_folder_deleted, it.name),
+                                    actionLabel = resources.getString(R.string.undo),
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    viewModel.undoFolderDeletion(deletedFolder)
+                                }
+                            } finally {
+                                // The Undo ends with its snackbar: Undo tapped, timed out, or gone with the screen. Snackbars queue, so
+                                // one shows only after the ones before it end
+                                viewModel.forgetFolderDeletion(deletedFolder)
                             }
                         }
-                        viewModel.deleteFolder(it)
                     },
                 )
             }
@@ -228,6 +236,8 @@ fun CheatsScreen(
                     onAddNewCheat = viewModel::addNewCheat,
                     onUpdateCheat = viewModel::updateCheat,
                     onDeleteCheatClick = {
+                        val deletedCheat = viewModel.deleteCheat(it) ?: return@CheatListScreen
+                        // The snackbar holds the cheat's undo entry; it needs no cleanup. Snackbars queue
                         coroutineScope.launch {
                             val result = snackbarHostState.showSnackbar(
                                 message = resources.getString(R.string.cheat_deleted, it.name),
@@ -235,10 +245,9 @@ fun CheatsScreen(
                                 duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                viewModel.undoCheatDeletion(it)
+                                viewModel.undoCheatDeletion(deletedCheat)
                             }
                         }
-                        viewModel.deleteCheat(it)
                     },
                 )
             }
