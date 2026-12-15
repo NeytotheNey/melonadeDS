@@ -309,7 +309,8 @@ class RomListActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            romLauncher.startEmulator(this, emulatorIntent, gbaDisplayId = null)
+            // A frontend's start, so the game gets a task of its own on a device with a second screen
+            romLauncher.startEmulator(this, emulatorIntent, gbaDisplayId = null, isFromOurUi = false)
             true
         } catch (e: SecurityException) {
             // The sender gave no read grant for the URI, so it can't be passed on

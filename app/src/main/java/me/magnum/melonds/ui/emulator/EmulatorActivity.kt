@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
@@ -12,6 +13,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.util.Log
 import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -82,6 +84,7 @@ import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GameTaskPlacement
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
+import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
 import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomInfoParcelable
@@ -145,6 +148,8 @@ class EmulatorActivity : AppCompatActivity() {
         /** Set on every start from our UI; on a device with a second screen a start without it runs in a task of its own. */
         const val KEY_FROM_OUR_UI = "from_our_ui"
         private const val KEY_HANDED_OVER = "handed_over"
+        // On the start that gave a game a task of its own, so it never moves again
+        private const val KEY_OWN_TASK_RESTART = "own_task_restart"
         private const val STATE_KEEPS_OTHER_SCREEN_FREE = "keeps_other_screen_free"
         // How far the left stick has to be pushed to count as the player moving, for the WideMelon camera's return to center
         private const val LEFT_STICK_MOVE_THRESHOLD = 0.3f
@@ -204,7 +209,7 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var dualScreenLayoutController: DualScreenLayoutController
 
     private var presentation: ExternalPresentation? = null
-    // Set when onCreate() handed the start to the emulator that is already alive and finished at once, before the views exist
+    // Set when onCreate() passed its start on (to the emulator that is already alive, or to a task of its own) and finished at once, before the views exist
     private var isForwardedAway = false
     /** True while a GBA game runs: no presentation, and DualScreenLayoutController keeps our other screens off the other display. */
     var keepsOtherScreenFree = false
@@ -472,13 +477,13 @@ class EmulatorActivity : AppCompatActivity() {
             finish()
             return
         }
-        // Before the view model exists, so nothing has loaded; the new instance is its task's root and does not come here again
-        val ownTask = if (savedInstanceState == null && startsInOwnTask(intent)) findOwnAppTask() else null
-        if (ownTask != null) {
+        // Before the view model exists, so nothing has loaded
+        val taskToLeave = if (savedInstanceState == null) findTaskToLeave(intent) else null
+        if (taskToLeave != null) {
             DebugLog.event { "The game gets a task of its own; task $taskId closes" }
             isForwardedAway = true
-            ownTask.finishAndRemoveTask()
             finish()
+            taskToLeave.finishAndRemoveTask()
             startInOwnTask(intent)
             return
         }
@@ -1115,7 +1120,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // This instance handed its start over and is finishing; it must not create a view model now
+        // This instance passed its start on and is finishing; it must not create a view model now
         if (isForwardedAway) {
             return
         }
@@ -1155,11 +1160,13 @@ class EmulatorActivity : AppCompatActivity() {
                         endStopQuestion()
                         // The new game must not run on top of our library: this game ends with its task, and the new screen starts its game
                         // only after this view model's onCleared() (EmulatorStartGate); started now, while Android still lets this app start it
-                        val ownTask = if (startsInOwnTask(launchIntent)) findOwnAppTask() else null
-                        if (ownTask != null) {
+                        val taskToLeave = findTaskToLeave(launchIntent)
+                        if (taskToLeave != null) {
                             DebugLog.event { "The new game gets a task of its own; task $taskId closes" }
                             viewModel.stopGame()
-                            ownTask.finishAndRemoveTask()
+                            // Before the task goes, so isFinishing is set at once and the new start is not handed back to this activity
+                            finish()
+                            taskToLeave.finishAndRemoveTask()
                             startInOwnTask(launchIntent)
                             return@setPositiveButton
                         }
@@ -1646,33 +1653,53 @@ class EmulatorActivity : AppCompatActivity() {
         performanceOverlay.release()
     }
 
-    /** Whether [launchIntent] must run in a task of its own instead of this activity's task. */
-    private fun startsInOwnTask(launchIntent: Intent): Boolean {
-        return GameTaskPlacement.startsInOwnTask(
-            hasSecondScreen = secondaryDisplaySelector.getSecondScreen(this) != null,
-            isTaskRoot = isTaskRoot,
-            isFromOurUi = launchIntent.getBooleanExtra(KEY_FROM_OUR_UI, false),
-        )
-    }
-
-    /** This activity's task, or null when Android does not list it; then the game stays where it is. */
-    private fun findOwnAppTask(): ActivityManager.AppTask? {
+    /** This activity's task when [launchIntent] must run in a task of its own instead, else null; also null when Android does not list it. */
+    private fun findTaskToLeave(launchIntent: Intent): ActivityManager.AppTask? {
         val ownTaskId = taskId
-        return getSystemService<ActivityManager>()?.appTasks?.firstOrNull { runCatching { it.taskInfo?.taskId }.getOrNull() == ownTaskId }
+        val ownTask = getSystemService<ActivityManager>()?.appTasks?.firstOrNull { runCatching { it.taskInfo?.taskId }.getOrNull() == ownTaskId } ?: return null
+        // The base intent, not the root activity: the launcher icon matches a task by it, and it stays the library's after the library is gone
+        val baseComponent = runCatching { ownTask.taskInfo?.baseIntent?.component }.getOrNull() ?: return null
+        val leaves = GameTaskPlacement.startsInOwnTask(
+            hasSecondScreen = secondaryDisplaySelector.getSecondScreen(this) != null,
+            isEmulatorTaskBase = baseComponent.className == EmulatorActivity::class.java.name,
+            isFromOurUi = launchIntent.getBooleanExtra(KEY_FROM_OUR_UI, false),
+            isRestartInOwnTask = launchIntent.getBooleanExtra(KEY_OWN_TASK_RESTART, false),
+            canPassOnRead = canPassOnRead(launchIntent),
+        )
+        return ownTask.takeIf { leaves }
     }
 
-    /** Starts [launchIntent] in a new task on this activity's display, right after this activity's task was removed. */
+    /** Whether this app can grant read access to [launchIntent]'s URI, as the start in a task of its own must; a URI in an extra needs no grant. */
+    private fun canPassOnRead(launchIntent: Intent): Boolean {
+        val uri = launchIntent.data ?: return true
+        return checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** Starts [launchIntent] in a new task, right after this activity's task was removed. */
     private fun startInOwnTask(launchIntent: Intent) {
         // Only these flags: the sender's flags are not ours to repeat, and the grant passes on the read access this activity got
-        val ownTaskIntent = Intent(launchIntent).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(ContextCompat.getDisplayOrDefault(this).displayId).toBundle()
+        val ownTaskIntent = Intent(launchIntent)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(KEY_OWN_TASK_RESTART, true)
+        // Display 0 on a pair of built-in panels, as for a start from our UI: right after Android moved the task, this activity can still
+        // report the display the task left (a frontend's start through the library on display 2 ran on display 0)
+        val options = defaultDisplayLaunchOptions(this, deviceLayoutDisplayMapper)
+            ?: ActivityOptions.makeBasic().setLaunchDisplayId(ContextCompat.getDisplayOrDefault(this).displayId).toBundle()
         try {
             startActivity(ownTaskIntent, options)
         } catch (e: SecurityException) {
-            DebugLog.warn("EmulatorActivity", "Could not start the game in a task of its own", e)
+            // The read grant was checked before, so the display refused us; Android then picks the display
+            DebugLog.warn("EmulatorActivity", "Could not start the game on its display", e)
+            startInOwnTaskOnAnyDisplay(ownTaskIntent)
         } catch (e: IllegalArgumentException) {
             // The display went away in the meantime
-            DebugLog.warn("EmulatorActivity", "Could not start the game in a task of its own", e)
+            DebugLog.warn("EmulatorActivity", "Could not start the game on its display", e)
+            startInOwnTaskOnAnyDisplay(ownTaskIntent)
         }
+    }
+
+    private fun startInOwnTaskOnAnyDisplay(ownTaskIntent: Intent) {
+        // The old task and game are gone already, so a failure here can only be logged
+        runCatching { startActivity(ownTaskIntent) }.onFailure { Log.e("EmulatorActivity", "Could not start the game in a task of its own", it) }
     }
 }
