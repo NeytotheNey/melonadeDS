@@ -102,6 +102,7 @@ On a GBA game there is one bus and no `arm7`. Reads use mGBA's view of memory (n
 - A read at `0x0D000000` and up: "can't read save memory ... reads can change the save". A read there can make mGBA pick the save type or step an EEPROM read.
 - A write at `0x0D000000` and up: "can't write save memory ... writes change the save file".
 - A write at `0x08000000` to `0x0CFFFFFF`: "can't write ROM ... writes reach the cartridge hardware" (the clock, rumble or a mapper).
+- A write to the DMA registers, `0x040000B0` to `0x040000DF`: "can't write DMA register ... a DMA transfer can reach the save and the cartridge". A transfer could read or write save memory and write ROM space.
 
 ROM reads from `0x08000000` work. A read past the ROM's end gives mGBA's value and logs one line to the debug log.
 

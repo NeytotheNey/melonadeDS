@@ -103,7 +103,7 @@ A GBA game runs scripts with the same engine, limits, options, storage and state
 |---|---|
 | Not there (nil) | `melon.gpu`, `melon.wide`, `melon.mem.arm7`; `melon.screen` effects and `swap`; `melon.input.touch`, `set_touch`, `clear_touch`; `melon.KEY.X`, `Y`, `TOUCH` |
 | `melon.game` | `system()` is `"gba"`. `state()` is always nil. |
-| `melon.mem` | One bus. Save memory and ROM writes raise an error, see [melon.mem](#melonmem). |
+| `melon.mem` | One bus. Save memory, ROM and DMA register writes raise an error, see [melon.mem](#melonmem). |
 | `melon.draw` | One 240×160 screen, `"top"`. `"bottom"` raises an error. |
 | `melon.storage` | Keyed by the game code, so a ROM hack shares data with its base game: Pokemon Unbound and FireRed are both `BPRE`. |
 
@@ -146,7 +146,7 @@ A GBA game runs scripts with the same engine, limits, options, storage and state
 | `write8(addr, v)`, `write16(addr, v)`, `write32(addr, v)` | Writes ARM9 memory. |
 | `arm7.*` | The same functions for the ARM7. |
 
-Reads in `0x04xxxxxx` (I/O) raise an error, because I/O reads change hardware state. On a GBA game, reads and writes at `0x0D000000` and up (save memory) and writes at `0x08000000` to `0x0CFFFFFF` (ROM) raise an error too. [more](docs/mods-details.md#melonmem)
+Reads in `0x04xxxxxx` (I/O) raise an error, because I/O reads change hardware state. On a GBA game, reads and writes at `0x0D000000` and up (save memory), writes at `0x08000000` to `0x0CFFFFFF` (ROM) and writes to the DMA registers (`0x040000B0` to `0x040000DF`) raise an error too. [more](docs/mods-details.md#melonmem)
 
 ### melon.screen
 
