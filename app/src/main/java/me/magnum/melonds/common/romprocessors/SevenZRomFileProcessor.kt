@@ -5,13 +5,15 @@ import android.content.Context
 import androidx.core.content.getSystemService
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.SizeUnit
+import me.magnum.melonds.impl.GbaRomHashCache
 import me.magnum.melonds.impl.NdsRomCache
 import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.FileInputStream
 import java.io.InputStream
 
-class SevenZRomFileProcessor(private val context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache) : CompressedRomFileProcessor(context, uriHandler, ndsRomCache) {
+class SevenZRomFileProcessor(private val context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache, gbaHashCache: GbaRomHashCache) :
+    CompressedRomFileProcessor(context, uriHandler, ndsRomCache, gbaHashCache) {
 
     override fun getNdsEntryStreamInFileStream(fileStream: InputStream): RomFileStream? {
         if (fileStream !is FileInputStream) {

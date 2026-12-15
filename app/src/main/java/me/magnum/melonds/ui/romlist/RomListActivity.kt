@@ -192,7 +192,7 @@ class RomListActivity : AppCompatActivity() {
                     hasRetroAchievementsWebApiKey = viewModel::hasRetroAchievementsWebApiKey,
                     onFixMatch = { rom, isChange ->
                         val initialQuery = rom.config.customName ?: rom.name.ifBlank { rom.fileName.substringBeforeLast('.') }
-                        matchViewModel.open(rom.retroAchievementsHash, initialQuery, isChange)
+                        matchViewModel.open(rom.retroAchievementsHash, rom.system, initialQuery, isChange)
                     },
                     onRemoveMatch = { rom -> matchViewModel.removeMatch(rom.retroAchievementsHash) },
                 )
@@ -206,7 +206,7 @@ class RomListActivity : AppCompatActivity() {
                         isChange = target.isChange,
                         query = query,
                         gameList = gameList,
-                        results = currentResults(gameList, query, search),
+                        results = currentResults(gameList, target.system, query, search),
                         onQueryChange = matchViewModel::setQuery,
                         onPick = matchViewModel::pick,
                         onDismissRequest = matchViewModel::close,

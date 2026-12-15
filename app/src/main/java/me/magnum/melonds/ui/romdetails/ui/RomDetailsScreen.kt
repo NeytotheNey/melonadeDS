@@ -53,11 +53,9 @@ fun RomDetailsScreen(
     onRetroAchievementsRetryLoad: () -> Unit,
     onViewAchievement: (RAAchievement) -> Unit,
 ) {
-    // A GBA game has no achievements yet, so only its Config and Mods tabs show
-    val tabCount = if (rom.system == RomSystem.GBA) 2 else RomDetailsTab.entries.size
     val pagerState = rememberPagerState(
         initialPage = RomDetailsTab.CONFIG.tabIndex,
-        pageCount = { tabCount },
+        pageCount = { RomDetailsTab.entries.size },
     )
     val focusRequester = remember { FocusRequester() }
     val pageFocusRequesters = remember { List(RomDetailsTab.entries.size) { FocusRequester() } }
@@ -98,7 +96,7 @@ fun RomDetailsScreen(
                         }
                     }
                     Key.ButtonR1 -> {
-                        if (pagerState.currentPage < tabCount - 1) {
+                        if (pagerState.currentPage < RomDetailsTab.entries.size - 1) {
                             navigateToTab(RomDetailsTab.entries[pagerState.currentPage + 1])
                             return@onPreviewKeyEvent true
                         }

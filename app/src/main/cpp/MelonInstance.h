@@ -137,10 +137,10 @@ public:
         std::list<RetroAchievements::RAAchievement> achievements,
         std::list<RetroAchievements::RALeaderboard> leaderboards,
         std::optional<std::string> richPresenceScript
-    );
-    void unloadRetroAchievementsData();
-    std::string getRichPresenceStatus();
-    std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements();
+    ) override;
+    void unloadRetroAchievementsData() override;
+    std::string getRichPresenceStatus() override;
+    std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements() override;
     // Achievement progress source for savestates, null for the manager's own; emulator thread or before start.
     void setAchievementsProgressHandler(RetroAchievements::ProgressHandler* handler) { retroAchievementsManager->SetProgressHandler(handler); }
     // Must be called before the emulator thread starts (the scripts load when the game starts)

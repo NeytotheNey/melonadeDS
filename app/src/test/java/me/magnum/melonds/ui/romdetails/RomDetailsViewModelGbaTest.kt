@@ -21,15 +21,4 @@ class RomDetailsViewModelGbaTest {
         assertTrue(uiState.contains("layoutsRepository.getLayouts(_rom.value.system)"))
         assertFalse(uiState.contains("getLayouts(RomSystem.DS)"))
     }
-
-    // RetroAchievements are off for GBA on this branch, so a GBA game's scripts are never shown as blocked by hardcore
-    @Test
-    fun aGbaRomIsNotBlockedByHardcore() {
-        val refresh = source.substringAfter("fun refreshLuaScriptsHardcoreState()").substringBefore("fun onRomConfigUpdateEvent")
-        val gbaReturn = refresh.indexOf("if (_rom.value.system == RomSystem.GBA) {\n            return\n        }")
-        val hardcoreRead = refresh.indexOf("_areLuaScriptsBlockedByHardcore.value =")
-
-        assertTrue(gbaReturn >= 0)
-        assertTrue(gbaReturn < hardcoreRead)
-    }
 }

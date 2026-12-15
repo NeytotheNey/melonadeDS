@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.romlist
 
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.romlist.RomMatchViewModel.GameListState
 import me.magnum.rcheevosapi.model.RAGameListEntry
 import org.junit.Assert.assertEquals
@@ -13,32 +14,37 @@ class RomMatchResultsTest {
 
     @Test
     fun resultsOfTheCurrentQueryInTheCurrentListAreShown() {
-        assertEquals(games, currentResults(loaded, "plumber", GameSearch(games, "plumber", games)))
-        assertEquals(emptyList<RAGameListEntry>(), currentResults(loaded, "zzz", GameSearch(games, "zzz", emptyList())))
+        assertEquals(games, currentResults(loaded, RomSystem.DS, "plumber", GameSearch(games, RomSystem.DS, "plumber", games)))
+        assertEquals(emptyList<RAGameListEntry>(), currentResults(loaded, RomSystem.DS, "zzz", GameSearch(games, RomSystem.DS, "zzz", emptyList())))
     }
 
     @Test
     fun resultsOfAnEarlierQueryAreNotShown() {
-        assertNull(currentResults(loaded, "plumber ds", GameSearch(games, "plumber", games)))
+        assertNull(currentResults(loaded, RomSystem.DS, "plumber ds", GameSearch(games, RomSystem.DS, "plumber", games)))
     }
 
     @Test
     fun resultsFromAnotherListAreNotShown() {
         val otherList = listOf(RAGameListEntry(2, "Super Plumber DSi", 78, null))
 
-        assertNull(currentResults(loaded, "plumber", GameSearch(otherList, "plumber", otherList)))
+        assertNull(currentResults(loaded, RomSystem.DS, "plumber", GameSearch(otherList, RomSystem.DS, "plumber", otherList)))
     }
 
     @Test
     fun aReloadIntoAnEqualListKeepsTheResults() {
         val reloaded = GameListState.Loaded(games.toList())
 
-        assertEquals(games, currentResults(reloaded, "plumber", GameSearch(games, "plumber", games)))
+        assertEquals(games, currentResults(reloaded, RomSystem.DS, "plumber", GameSearch(games, RomSystem.DS, "plumber", games)))
     }
 
     @Test
     fun nothingIsShownBeforeTheFirstSearchOrWithoutAList() {
-        assertNull(currentResults(loaded, "plumber", null))
-        assertNull(currentResults(GameListState.Loading, "plumber", GameSearch(games, "plumber", games)))
+        assertNull(currentResults(loaded, RomSystem.DS, "plumber", null))
+        assertNull(currentResults(GameListState.Loading, RomSystem.DS, "plumber", GameSearch(games, RomSystem.DS, "plumber", games)))
+    }
+
+    @Test
+    fun resultsForAnotherSystemAreNotShown() {
+        assertNull(currentResults(loaded, RomSystem.GBA, "plumber", GameSearch(games, RomSystem.DS, "plumber", games)))
     }
 }

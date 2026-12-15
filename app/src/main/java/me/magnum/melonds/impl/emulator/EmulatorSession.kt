@@ -17,7 +17,7 @@ class EmulatorSession {
 
     fun startSession(areRetroAchievementsEnabled: Boolean, isRetroAchievementsHardcoreModeEnabled: Boolean, sessionType: SessionType) {
         this.sessionType = sessionType
-        this.areRetroAchievementsEnabled = areRetroAchievementsEnabled && !isGbaSession()
+        this.areRetroAchievementsEnabled = areRetroAchievementsEnabled
         // Hardcore mode can only be enabled if RetroAchievements are available when the session starts
         this.isRetroAchievementsHardcoreModeEnabled = this.areRetroAchievementsEnabled && isRetroAchievementsHardcoreModeEnabled
     }
@@ -31,7 +31,7 @@ class EmulatorSession {
 
     fun updateRetroAchievementsSettings(areRetroAchievementsAvailable: Boolean, isHardcoreModeEnabled: Boolean): List<EmulatorSessionUpdateAction> {
         val updateActions = mutableListOf<EmulatorSessionUpdateAction>()
-        val areRetroAchievementsEnabled = areRetroAchievementsAvailable && !isGbaSession()
+        val areRetroAchievementsEnabled = areRetroAchievementsAvailable
 
         if (this.areRetroAchievementsEnabled != areRetroAchievementsEnabled) {
             if (areRetroAchievementsEnabled) {
@@ -66,7 +66,6 @@ class EmulatorSession {
     // RA hardcore bans save-state loads, cheats and scripting, but not widescreen
     private val isHardcoreActive: Boolean get() = isRetroAchievementsHardcoreModeEnabled && areRetroAchievementsEnabled
 
-    // GBA RetroAchievements come in a later step
     fun isGbaSession(): Boolean = (sessionType as? SessionType.RomSession)?.rom?.system == RomSystem.GBA
 
     fun areSaveStateLoadsAllowed(): Boolean = !isHardcoreActive

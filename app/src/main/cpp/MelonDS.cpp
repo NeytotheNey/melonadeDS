@@ -113,8 +113,9 @@ namespace MelonDSAndroid
     bool setupGba(EmulatorConfiguration emulatorConfiguration, std::shared_ptr<MelonEventMessenger> androidEventMessenger, const std::string& romPath, const std::string& savePath, u32* screenshotBufferPointer)
     {
         std::lock_guard lock(presentationMutex);
-        // As setup() does for a DS game: the Lua events reach the app through it
+        // As setup() does for a DS game: the Lua events reach the app through it, the achievement events only through the manager's weak pointer
         frontendContext.eventMessenger = androidEventMessenger;
+        RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
         if (core)
         {
             cleanupAudio();
@@ -182,37 +183,37 @@ namespace MelonDSAndroid
     {
         // Also keeps it from changing the achievement list while getRuntimeAchievements() reads it on another thread
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return;
 
-        instance->setupAchievements(std::move(achievements), std::move(leaderboards), std::move(richPresenceScript));
+        core->setupAchievements(std::move(achievements), std::move(leaderboards), std::move(richPresenceScript));
     }
 
     void unloadRetroAchievementsData()
     {
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return;
 
-        instance->unloadRetroAchievementsData();
+        core->unloadRetroAchievementsData();
     }
 
     std::string getRichPresenceStatus()
     {
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return "";
 
-        return instance->getRichPresenceStatus();
+        return core->getRichPresenceStatus();
     }
 
     std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements()
     {
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return { };
 
-        return instance->getRuntimeAchievements();
+        return core->getRuntimeAchievements();
     }
 
     /**

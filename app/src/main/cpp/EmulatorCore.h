@@ -4,9 +4,14 @@
 #include <chrono>
 #include <cstdint>
 #include <cstddef>
+#include <list>
 #include <optional>
+#include <string>
+#include <vector>
 #include "types.h"
 #include "RewindManager.h"
+#include "retroachievements/RAAchievement.h"
+#include "retroachievements/RALeaderboard.h"
 
 struct Frame;
 
@@ -65,6 +70,16 @@ public:
     virtual Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) = 0;
     // Any thread, before the core is destroyed
     virtual void abortPresentationWait() = 0;
+
+    // RetroAchievements; any thread, under presentationMutex
+    virtual void setupAchievements(
+        std::list<RetroAchievements::RAAchievement> achievements,
+        std::list<RetroAchievements::RALeaderboard> leaderboards,
+        std::optional<std::string> richPresenceScript
+    ) = 0;
+    virtual void unloadRetroAchievementsData() = 0;
+    virtual std::string getRichPresenceStatus() = 0;
+    virtual std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements() = 0;
 
     // Any thread; the engine says which of its calls each thread may make
     /** The engine that runs the game's Lua scripts, alive as long as the core. */

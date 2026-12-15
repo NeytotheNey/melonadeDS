@@ -6,6 +6,7 @@ namespace MelonDSAndroid::GbaStateFile
 static constexpr uint8_t MAGIC[4] = { 'M', 'L', 'G', 'B' };
 static constexpr uint8_t CORE_ID[4] = { 'C', 'O', 'R', 'E' };
 static constexpr uint8_t SAVE_ID[4] = { 'S', 'A', 'V', 'E' };
+static constexpr uint8_t PROGRESS_ID[4] = { 'R', 'C', 'H', 'V' };
 
 static void putId(uint8_t* out, const uint8_t (&id)[4])
 {
@@ -40,14 +41,15 @@ static uint32_t get32(const uint8_t* in)
     return (uint32_t) in[0] | ((uint32_t) in[1] << 8) | ((uint32_t) in[2] << 16) | ((uint32_t) in[3] << 24);
 }
 
-bool writeHeader(uint8_t* buffer, size_t size, uint32_t coreLength, uint32_t saveLength)
+bool writeHeader(uint8_t* buffer, size_t size, uint32_t coreLength, uint32_t saveLength, uint32_t progressLength)
 {
-    if (size < HEADER_SIZE || size - HEADER_SIZE < coreLength || size - HEADER_SIZE - coreLength < saveLength)
+    if (size < HEADER_SIZE || size - HEADER_SIZE < coreLength || size - HEADER_SIZE - coreLength < saveLength
+        || size - HEADER_SIZE - coreLength - saveLength < progressLength)
         return false;
 
     putId(buffer, MAGIC);
     put16(buffer + 4, VERSION);
-    put16(buffer + 6, 2);
+    put16(buffer + 6, 3);
 
     uint8_t* entry = buffer + PREFIX_SIZE;
     putId(entry, CORE_ID);
@@ -58,6 +60,11 @@ bool writeHeader(uint8_t* buffer, size_t size, uint32_t coreLength, uint32_t sav
     putId(entry, SAVE_ID);
     put32(entry + 4, (uint32_t) HEADER_SIZE + coreLength);
     put32(entry + 8, saveLength);
+
+    entry += TABLE_ENTRY_SIZE;
+    putId(entry, PROGRESS_ID);
+    put32(entry + 4, (uint32_t) HEADER_SIZE + coreLength + saveLength);
+    put32(entry + 8, progressLength);
     return true;
 }
 
@@ -89,6 +96,11 @@ bool read(const uint8_t* data, size_t size, Sections& sections)
         {
             sections.save = data + offset;
             sections.saveLength = length;
+        }
+        else if (isId(entry, PROGRESS_ID) && length > 0)
+        {
+            sections.progress = data + offset;
+            sections.progressLength = length;
         }
     }
     return sections.core != nullptr && sections.coreLength > 0;

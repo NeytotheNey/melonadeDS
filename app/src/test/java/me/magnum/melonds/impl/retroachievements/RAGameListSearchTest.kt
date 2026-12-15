@@ -1,5 +1,6 @@
 package me.magnum.melonds.impl.retroachievements
 
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.rcheevosapi.model.RAGameListEntry
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -55,5 +56,13 @@ class RAGameListSearchTest {
         val twice = games + game(1, "Pokémon Black Version", consoleId = 78)
 
         assertEquals(listOf(1L, 4L, 2L), searchGameList(twice, "pokemon", 10).map { it.gameId })
+    }
+
+    @Test
+    fun aDsRomCanBeADsOrDsiGameAndAGbaRomOnlyAGbaGame() {
+        val mixed = games + game(6, "Pocket Monsters Ruby", consoleId = 5)
+
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), gamesOfSystem(mixed, RomSystem.DS).map { it.gameId })
+        assertEquals(listOf(6L), gamesOfSystem(mixed, RomSystem.GBA).map { it.gameId })
     }
 }

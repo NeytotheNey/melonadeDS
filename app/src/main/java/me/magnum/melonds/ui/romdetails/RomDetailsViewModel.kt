@@ -31,7 +31,6 @@ import me.magnum.melonds.domain.model.emulator.toLuaLayoutChoices
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
-import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
@@ -150,10 +149,6 @@ class RomDetailsViewModel @Inject constructor(
 
     /** Reads the hardcore setting again whenever the screen resumes, since it can change in between. */
     fun refreshLuaScriptsHardcoreState() {
-        // GBA RetroAchievements come in a later step, so hardcore never runs for a GBA game yet
-        if (_rom.value.system == RomSystem.GBA) {
-            return
-        }
         viewModelScope.launch {
             _areLuaScriptsBlockedByHardcore.value = settingsRepository.isRetroAchievementsHardcoreEnabled() && retroAchievementsRepository.isUserAuthenticated()
         }

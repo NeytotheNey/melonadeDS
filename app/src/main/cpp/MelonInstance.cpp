@@ -112,6 +112,37 @@ struct PackedTouch
     static PackedTouch unpack(u32 word) { return { (word & DOWN) != 0, (u16) ((word >> 16) & 0x7FFF), (u16) (word & 0xFFFF) }; }
 };
 
+// The RetroAchievements memory peek for the DS (RetroAchievementsManager::MemoryPeek); [context] is the NDS
+static bool peekDsMemory(void* context, unsigned address, unsigned numBytes, unsigned& value)
+{
+    NDS* nds = (NDS*) context;
+    u8* memoryRegion;
+    u32 memoryMask;
+
+    // Obtain target region as defined in consoleinfo.c
+    unsigned region = address & 0xFF000000;
+    switch (region)
+    {
+        case 0x00000000U: // Main RAM
+            memoryRegion = nds->MainRAM;
+            memoryMask = nds->MainRAMMask;
+            break;
+        case 0x01000000U: // Data TCM
+            memoryRegion = nds->ARM9.DTCM;
+            memoryMask = DTCMPhysicalSize - 1;
+            break;
+        default:
+            return false;
+    }
+
+    // Read byte by byte (little-endian) with the mask applied to each byte, so reads never leave the region
+    value = 0;
+    for (unsigned i = 0; i < numBytes; i++)
+        value |= (unsigned) memoryRegion[(address + i) & memoryMask] << (i * 8);
+
+    return true;
+}
+
 MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfiguration> configuration, std::unique_ptr<melonDS::NDSArgs> args, std::shared_ptr<Net> net, std::unique_ptr<ScreenshotRenderer> screenshotRenderer, int consoleType) :
     instanceId(instanceId),
     consoleType(consoleType),
@@ -175,7 +206,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     }
 
     // All instances have a RetroAchievements manager, but only the first instance will actually load achievements
-    retroAchievementsManager = std::make_unique<RetroAchievements::RetroAchievementsManager>(nds);
+    retroAchievementsManager = std::make_unique<RetroAchievements::RetroAchievementsManager>(peekDsMemory, nds);
 
     nds->Reset();
     setBatteryLevels();

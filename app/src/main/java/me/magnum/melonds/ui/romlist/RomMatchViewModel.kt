@@ -12,14 +12,18 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.impl.retroachievements.RAGameListCache
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
+import me.magnum.melonds.impl.retroachievements.gamesOfSystem
 import me.magnum.melonds.impl.retroachievements.searchGameList
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 import me.magnum.rcheevosapi.exception.RAWebApiException
@@ -40,7 +44,7 @@ class RomMatchViewModel @Inject constructor(
     }
 
     /** The ROM being matched; [isChange] when it already shows a game. */
-    data class Target(val romHash: String, val isChange: Boolean)
+    data class Target(val romHash: String, val system: RomSystem, val isChange: Boolean)
 
     sealed interface GameListState {
         data object Loading : GameListState
@@ -62,13 +66,19 @@ class RomMatchViewModel @Inject constructor(
 
     /** The last search done; read it through [currentResults], since it can lag behind the query or be from an earlier opening. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val search: StateFlow<GameSearch?> = combine(_gameList, _query) { state, query -> state to query }
-        .mapLatest { (state, query) -> if (state is GameListState.Loaded) GameSearch(state.games, query, searchGameList(state.games, query, MAX_RESULTS)) else null }
+    val search: StateFlow<GameSearch?> = combine(_gameList, _query, _target.map { it?.system }.distinctUntilChanged()) { state, query, system -> Triple(state, query, system) }
+        .mapLatest { (state, query, system) ->
+            if (state is GameListState.Loaded && system != null) {
+                GameSearch(state.games, system, query, searchGameList(gamesOfSystem(state.games, system), query, MAX_RESULTS))
+            } else {
+                null
+            }
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
-    fun open(romHash: String, initialQuery: String, isChange: Boolean) {
-        _target.value = Target(romHash, isChange)
+    fun open(romHash: String, system: RomSystem, initialQuery: String, isChange: Boolean) {
+        _target.value = Target(romHash, system, isChange)
         _query.value = initialQuery
         loadGameList()
     }
@@ -129,14 +139,14 @@ class RomMatchViewModel @Inject constructor(
     }
 }
 
-/** Results of searching [games] for [query]. */
-data class GameSearch(val games: List<RAGameListEntry>, val query: String, val results: List<RAGameListEntry>)
+/** Results of searching the games of [system] in [games] for [query]. */
+data class GameSearch(val games: List<RAGameListEntry>, val system: RomSystem, val query: String, val results: List<RAGameListEntry>)
 
-/** The results for [query] in [gameList], or null while they are still being searched. */
-fun currentResults(gameList: RomMatchViewModel.GameListState, query: String, search: GameSearch?): List<RAGameListEntry>? {
+/** The results for [query] among [system]'s games in [gameList], or null while they are still being searched. */
+fun currentResults(gameList: RomMatchViewModel.GameListState, system: RomSystem, query: String, search: GameSearch?): List<RAGameListEntry>? {
     if (gameList !is RomMatchViewModel.GameListState.Loaded || search == null) {
         return null
     }
     // Equality, as the state flow uses: a reload into an equal list keeps the search, and the same list compares at once
-    return search.results.takeIf { search.games == gameList.games && search.query == query }
+    return search.results.takeIf { search.games == gameList.games && search.system == system && search.query == query }
 }

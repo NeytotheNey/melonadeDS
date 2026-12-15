@@ -7,9 +7,15 @@ import me.magnum.melonds.common.romprocessors.RomFileProcessor
 import me.magnum.melonds.common.romprocessors.SevenZRomFileProcessor
 import me.magnum.melonds.common.romprocessors.ZipRomFileProcessor
 import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.GbaRomHashCache
 import me.magnum.melonds.impl.NdsRomCache
 
-class Api24RomFileProcessorFactory(context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache) : BaseRomFileProcessorFactory(context) {
+class Api24RomFileProcessorFactory(
+    context: Context,
+    uriHandler: UriHandler,
+    ndsRomCache: NdsRomCache,
+    gbaHashCache: GbaRomHashCache,
+) : BaseRomFileProcessorFactory(context) {
 
     private val prefixProcessorMap: Map<String, RomFileProcessor>
 
@@ -19,9 +25,9 @@ class Api24RomFileProcessorFactory(context: Context, uriHandler: UriHandler, nds
             "nds" to ndsRomFileProcessor,
             "dsi" to ndsRomFileProcessor,
             "ids" to ndsRomFileProcessor,
-            "gba" to GbaRomFileProcessor(context, uriHandler),
-            "zip" to ZipRomFileProcessor(context, uriHandler, ndsRomCache),
-            "7z" to SevenZRomFileProcessor(context, uriHandler, ndsRomCache)
+            "gba" to GbaRomFileProcessor(context, uriHandler, gbaHashCache),
+            "zip" to ZipRomFileProcessor(context, uriHandler, ndsRomCache, gbaHashCache),
+            "7z" to SevenZRomFileProcessor(context, uriHandler, ndsRomCache, gbaHashCache)
         )
     }
 

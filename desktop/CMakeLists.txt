@@ -401,6 +401,16 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/GbaStateFileTests.cpp
     "${APP_CPP}/GbaStateFile.cpp"
     "${APP_CPP}/GbaStateFile.h")
+# the app's GBA RetroAchievements memory peek (GbaMemoryPeek), plain byte reads with no mGBA
+target_sources(melonade-desktop-tests PRIVATE
+    tests/GbaMemoryPeekTests.cpp
+    "${APP_CPP}/GbaMemoryPeek.cpp"
+    "${APP_CPP}/GbaMemoryPeek.h")
+# the RetroAchievements progress framing check (retroachievements/ProgressCheck), against progress rcheevos itself writes
+target_sources(melonade-desktop-tests PRIVATE
+    tests/ProgressCheckTests.cpp
+    "${APP_CPP}/retroachievements/ProgressCheck.cpp"
+    "${APP_CPP}/retroachievements/ProgressCheck.h")
 # the app's Lua engine (scripting/) against a fake LuaHost and its drawings' picture blend, with the Lua library and the desktop's log, and no core
 target_sources(melonade-desktop-tests PRIVATE
     tests/LuaDrawTests.cpp
@@ -436,6 +446,8 @@ if (NOT WIN32)
         "${APP_CPP}/RomIconBuilder.cpp")
     target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
 endif()
+# after rhash-rom, whose hash.c must win over the one in rcheevos; the progress check tests need rcheevos' runtime and md5
+target_link_libraries(melonade-desktop-tests PRIVATE rcheevos)
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)
     target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)

@@ -12,6 +12,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -32,8 +33,10 @@ class RAGameListCacheTest {
     private val now = System.currentTimeMillis()
     private val requestedConsoles = mutableListOf<String>()
     private var responseCode = 200
+    private val allTitles = listOf("Game of 18", "Game of 78", "Game of 5")
 
-    private val file by lazy { File(temporaryFolder.root, "ra_game_list.json") }
+    private val file by lazy { File(temporaryFolder.root, "ra_game_list_v2.json") }
+    private val oldFile by lazy { File(temporaryFolder.root, "ra_game_list.json") }
 
     private fun cache(): RAGameListCache {
         val client = OkHttpClient.Builder()
@@ -54,18 +57,27 @@ class RAGameListCacheTest {
             override fun storeApiKey(apiKey: String) {}
             override fun clearApiKey() {}
         }
-        return RAGameListCache(RAWebApi(client, json, keyStore), json, file, now = { now })
+        return RAGameListCache(RAWebApi(client, json, keyStore), json, file, oldFile, now = { now })
     }
 
     private fun getTitles(cache: RAGameListCache = cache()) = runBlocking { cache.getGames() }.getOrThrow().map { it.title }
 
     @Test
     fun aMissingListIsDownloadedOncePerConsoleAndKept() {
-        assertEquals(listOf("Game of 18", "Game of 78"), getTitles())
-        assertEquals(listOf("18", "78"), requestedConsoles)
+        assertEquals(allTitles, getTitles())
+        assertEquals(listOf("18", "78", "5"), requestedConsoles)
 
-        assertEquals(listOf("Game of 18", "Game of 78"), getTitles())
-        assertEquals(2, requestedConsoles.size)
+        assertEquals(allTitles, getTitles())
+        assertEquals(3, requestedConsoles.size)
+    }
+
+    @Test
+    fun theListOfAnEarlierBuildIsDeleted() {
+        oldFile.writeText("[]")
+
+        getTitles()
+
+        assertFalse(oldFile.exists())
     }
 
     @Test
@@ -75,7 +87,7 @@ class RAGameListCacheTest {
 
         getTitles()
 
-        assertEquals(4, requestedConsoles.size)
+        assertEquals(6, requestedConsoles.size)
     }
 
     @Test
@@ -84,7 +96,7 @@ class RAGameListCacheTest {
         file.setLastModified(now - RAGameListCache.MAX_AGE.inWholeMilliseconds - 1)
         responseCode = 503
 
-        assertEquals(listOf("Game of 18", "Game of 78"), getTitles())
+        assertEquals(allTitles, getTitles())
     }
 
     @Test
@@ -102,7 +114,7 @@ class RAGameListCacheTest {
         file.writeText("not json")
         file.setLastModified(now)
 
-        assertEquals(listOf("Game of 18", "Game of 78"), getTitles())
-        assertEquals(2, requestedConsoles.size)
+        assertEquals(allTitles, getTitles())
+        assertEquals(3, requestedConsoles.size)
     }
 }
