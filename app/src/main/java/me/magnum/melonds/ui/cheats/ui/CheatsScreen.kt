@@ -202,6 +202,9 @@ fun CheatsScreen(
                     onFolderClick = { viewModel.setSelectedFolder(it) },
                     onAddFolder = { viewModel.addFolder(it) },
                     onDeleteFolderClick = {
+                        if (!viewModel.deleteFolder(it)) {
+                            return@FolderListScreen
+                        }
                         coroutineScope.launch {
                             try {
                                 val result = snackbarHostState.showSnackbar(
@@ -217,7 +220,6 @@ fun CheatsScreen(
                                 viewModel.forgetFolderDeletion(it)
                             }
                         }
-                        viewModel.deleteFolder(it)
                     },
                 )
             }
@@ -233,6 +235,9 @@ fun CheatsScreen(
                     onAddNewCheat = viewModel::addNewCheat,
                     onUpdateCheat = viewModel::updateCheat,
                     onDeleteCheatClick = {
+                        if (!viewModel.deleteCheat(it)) {
+                            return@CheatListScreen
+                        }
                         coroutineScope.launch {
                             try {
                                 val result = snackbarHostState.showSnackbar(
@@ -247,7 +252,6 @@ fun CheatsScreen(
                                 viewModel.forgetCheatDeletion(it)
                             }
                         }
-                        viewModel.deleteCheat(it)
                     },
                 )
             }

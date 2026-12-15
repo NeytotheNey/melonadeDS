@@ -134,10 +134,10 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         database.cheatFolderDao().insertCheatFolder(cheatFolderEntity)
     }
 
-    override suspend fun deleteCheatFolder(folder: CheatFolder) {
-        val folderId = folder.id ?: return
+    override suspend fun deleteCheatFolder(folder: CheatFolder): Boolean {
+        val folderId = folder.id ?: return false
         // The folder's cheats go with it through the foreign key's cascade
-        database.cheatFolderDao().deleteCheatFolder(folderId)
+        return database.cheatFolderDao().deleteCheatFolder(folderId) > 0
     }
 
     // One transaction, so an undone folder delete brings back the folder with all its cheats or nothing
@@ -267,9 +267,9 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         database.cheatDao().insertCheat(updatedCheatEntity)
     }
 
-    override suspend fun deleteCheat(cheat: Cheat) {
-        val cheatId = cheat.id ?: return
-        database.cheatDao().deleteCheat(cheatId)
+    override suspend fun deleteCheat(cheat: Cheat): Boolean {
+        val cheatId = cheat.id ?: return false
+        return database.cheatDao().deleteCheat(cheatId) > 0
     }
 
     override fun importCheats(uri: Uri) {

@@ -9,8 +9,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -351,20 +353,34 @@ class CheatsViewModel @Inject constructor(
         }
     }
 
-    // Recorded before the delete finishes, so an Undo tapped at once still finds it and waits for the delete
-    fun deleteCheat(cheat: Cheat) {
-        val selectedFolder = savedStateHandle.get<CheatFolderParcelable>(KEY_SELECTED_FOLDER) ?: return
+    /**
+     * Recorded before the delete finishes, so an Undo tapped at once still finds it and waits for the delete. Returns false, and
+     * there is no snackbar to show, when the cheat's delete is already waiting for its Undo: the cheat still shows while the
+     * database is locked, so it can be deleted twice.
+     */
+    fun deleteCheat(cheat: Cheat): Boolean {
+        val selectedFolder = savedStateHandle.get<CheatFolderParcelable>(KEY_SELECTED_FOLDER) ?: return false
+        if (deletedCheats.any { it.cheat.id == cheat.id }) {
+            return false
+        }
 
         val deleteJob = launchCheatWrite {
-            cheatsRepository.deleteCheat(cheat)
+            suspendRunCatching { cheatsRepository.deleteCheat(cheat) }.getOrElse {
+                DebugLog.warn(DebugLog.TAG, "Could not delete the cheat", it)
+                false
+            }
         }
         deletedCheats.add(DeletedCheat(cheat, selectedFolder.toCheatFolder(), deleteJob))
+        return true
     }
 
     fun undoCheatDeletion(cheat: Cheat) {
         val deletedCheat = deletedCheats.removeFirst { it.cheat.id == cheat.id } ?: return
-        launchCheatWrite {
-            deletedCheat.deleteJob.join()
+        launchCheatWrite<Unit> {
+            // Only the delete that removed the cheat gives it back. A delete after an Undo, of the cheat that still showed, removed nothing
+            if (!deletedCheat.deleteJob.await()) {
+                return@launchCheatWrite
+            }
             // The cheat's folder can be deleted in between, by the folder delete or a DS cheat database import
             suspendRunCatching { cheatsRepository.addCheat(deletedCheat.folder, deletedCheat.cheat) }.onFailure {
                 DebugLog.warn(DebugLog.TAG, "Could not restore the deleted cheat", it)
@@ -377,8 +393,12 @@ class CheatsViewModel @Inject constructor(
         deletedCheats.removeFirst { it.cheat.id == cheat.id }
     }
 
-    fun deleteFolder(folder: CheatFolder) {
-        val selectedGame = savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME)?.toGame() ?: return
+    /** Returns false when the folder's delete is already waiting for its Undo, as [deleteCheat] does. */
+    fun deleteFolder(folder: CheatFolder): Boolean {
+        val selectedGame = savedStateHandle.get<GameParcelable>(KEY_SELECTED_GAME)?.toGame() ?: return false
+        if (deletedFolders.any { it.folder.id == folder.id }) {
+            return false
+        }
 
         // The stored copy takes this session's toggles, so an Undo writes the on or off state the screen showed
         val folderCheatIds = folder.cheats.map { it.id }.toSet()
@@ -393,15 +413,22 @@ class CheatsViewModel @Inject constructor(
 
         // Recorded before the delete finishes, as in deleteCheat
         val deleteJob = launchCheatWrite {
-            cheatsRepository.deleteCheatFolder(folder)
+            suspendRunCatching { cheatsRepository.deleteCheatFolder(folder) }.getOrElse {
+                DebugLog.warn(DebugLog.TAG, "Could not delete the cheat folder", it)
+                false
+            }
         }
         deletedFolders.add(DeletedFolder(storedFolder, selectedGame, deleteJob))
+        return true
     }
 
     fun undoFolderDeletion(folder: CheatFolder) {
         val deletedFolder = deletedFolders.removeFirst { it.folder.id == folder.id } ?: return
-        launchCheatWrite {
-            deletedFolder.deleteJob.join()
+        launchCheatWrite<Unit> {
+            // Only the delete that removed the folder gives it back, as in undoCheatDeletion
+            if (!deletedFolder.deleteJob.await()) {
+                return@launchCheatWrite
+            }
             // A DS cheat database import in between can delete the folder's game or database row
             suspendRunCatching { cheatsRepository.restoreCheatFolder(deletedFolder.folder, deletedFolder.game) }.onFailure {
                 DebugLog.warn(DebugLog.TAG, "Could not restore the deleted cheat folder", it)
@@ -414,10 +441,10 @@ class CheatsViewModel @Inject constructor(
         deletedFolders.removeFirst { it.folder.id == folder.id }
     }
 
-    private class DeletedFolder(val folder: CheatFolder, val game: Game, val deleteJob: Job)
+    private class DeletedFolder(val folder: CheatFolder, val game: Game, val deleteJob: Deferred<Boolean>)
 
-    private fun launchCheatWrite(block: suspend () -> Unit): Job {
-        val job = viewModelScope.launch { block() }
+    private fun <T> launchCheatWrite(block: suspend () -> T): Deferred<T> {
+        val job = viewModelScope.async { block() }
         runningCheatWrites.add(job)
         job.invokeOnCompletion { runningCheatWrites.remove(job) }
         return job
