@@ -11,12 +11,13 @@
 #include "LuaDraw.h"
 #include "LuaStorage.h"
 #include "MelonEventMessenger.h"
-#include "NDS.h"
-#include "gamestate/GameState.h"
 
 // From lua.h, which is only included by LuaEngine.cpp
 struct lua_State;
 typedef int (*lua_CFunction)(lua_State* L);
+
+// From GPU3D.h, which only LuaEngine.cpp needs
+namespace melonDS { struct SunShadows; }
 
 namespace MelonDSAndroid
 {
@@ -102,11 +103,26 @@ struct LuaInputOverride
     melonDS::u16 touchY = 0;
 };
 
-/** Saves and loads emulator state for melon.state so LuaEngine never touches Savestate; emulator thread, between frames. */
-class LuaSavestateHost
+/** The emulator core the scripts run on, so LuaEngine never touches the console; every call is on the emulator thread, between frames. */
+class LuaHost
 {
 public:
-    virtual ~LuaSavestateHost() = default;
+    enum class System
+    {
+        Ds,
+        Gba,
+    };
+
+    virtual ~LuaHost() = default;
+    virtual System getLuaSystem() const = 0;
+    /** The game's code and title from its header; LuaEngine asks once, in start(). */
+    virtual void getLuaGameInfo(std::string& code, std::string& title) = 0;
+    /** The name melon.game.state() returns, or null for a game the app doesn't know. */
+    virtual const char* getLuaScene() = 0;
+    /** [size] is 1, 2 or 4 and [address] is aligned to it; null on success, else the error text with %s where the address goes. */
+    virtual const char* readLuaMemory(melonDS::u32 address, int size, bool isArm7, melonDS::u32& value) = 0;
+    /** Writes the low [size] bytes of [value]; the result is as for [readLuaMemory]. */
+    virtual const char* writeLuaMemory(melonDS::u32 address, int size, bool isArm7, melonDS::u32 value) = 0;
     /** Saves the whole state into [data]; returns false and leaves [data] unchanged on failure. */
     virtual bool saveLuaState(std::vector<melonDS::u8>& data) = 0;
     /** Loads a state [saveLuaState] made, going back to a backup of the current state if the load fails. */
@@ -124,8 +140,8 @@ public:
 
     /** [areStateLoadsAllowed] is false when savestates cannot be loaded (RetroAchievements hardcore), so melon.state.load() refuses. */
     void setScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed);
-    /** Loads the scripts from [setScripts] and calls on_load(game); [savestateHost] and [gameState] must outlive them. */
-    void start(melonDS::NDS* nds, std::shared_ptr<MelonEventMessenger> eventMessenger, LuaSavestateHost* savestateHost, GameState* gameState);
+    /** Loads the scripts from [setScripts] and calls on_load(game); [host] must outlive them. */
+    void start(LuaHost* host, std::shared_ptr<MelonEventMessenger> eventMessenger);
     /** Whether any script is running, or the player switched one since the last frame. */
     bool isActive() const { return activeScriptCount > 0 || isScriptSwitchPending.load(std::memory_order_relaxed); }
     /** Reloads scripts after a reset, calls on_state_loaded() and on_frame(), and returns the input changes for the next frame. */
@@ -266,10 +282,8 @@ private:
     bool isDrawingAllowed = false;
     LuaOverlay overlay;
 
-    melonDS::NDS* nds = nullptr;
+    LuaHost* host = nullptr;
     std::shared_ptr<MelonEventMessenger> eventMessenger;
-    LuaSavestateHost* savestateHost = nullptr;
-    GameState* gameState = nullptr;
     bool areStateLoadsAllowed = true;
     // Bytes held by every script's state slots together, capped at kMaxStateSlotMemory
     size_t stateSlotMemory = 0;
@@ -281,6 +295,7 @@ private:
     // Counts runFrame() calls for the save cooldown, since melon.frame() can stand still or go back (rewind)
     int64_t framePass = 0;
     std::string gameCode;
+    std::string gameTitle;
     int currentFrame = 0;
     LuaUserInput currentUserInput;
     // Frames since changed storage was last snapshotted on a timer

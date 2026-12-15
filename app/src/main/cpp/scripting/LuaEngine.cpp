@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <string_view>
+#include "GPU3D.h"
 #include "LuaEngineInternal.h"
 #include "debug/DebugLog.h"
 
@@ -66,15 +67,11 @@ void LuaEngine::setScripts(std::vector<LuaScriptSource> newScripts, std::shared_
     areStateLoadsAllowed = newAreStateLoadsAllowed;
 }
 
-void LuaEngine::start(NDS* newNds, std::shared_ptr<MelonEventMessenger> newEventMessenger, LuaSavestateHost* newSavestateHost, GameState* newGameState)
+void LuaEngine::start(LuaHost* newHost, std::shared_ptr<MelonEventMessenger> newEventMessenger)
 {
-    nds = newNds;
+    host = newHost;
     eventMessenger = std::move(newEventMessenger);
-    savestateHost = newSavestateHost;
-    gameState = newGameState;
-
-    if (auto cart = nds->NDSCartSlot.GetCart())
-        gameCode.assign(cart->GetHeader().GameCode, strnlen(cart->GetHeader().GameCode, 4));
+    host->getLuaGameInfo(gameCode, gameTitle);
 
     for (auto& source : pendingScripts)
     {
@@ -173,13 +170,13 @@ void LuaEngine::runPendingStateLoad()
     pendingStateLoadScript = -1;
 
     // The script may have been switched off since it asked, which also freed its slots
-    if (id < 0 || id >= (int) scripts.size() || !savestateHost || !areStateLoadsAllowed)
+    if (id < 0 || id >= (int) scripts.size() || !host || !areStateLoadsAllowed)
         return;
     LuaScript& script = *scripts[id];
     if (!script.L || script.stateSlots[slot].empty())
         return;
 
-    bool isLoaded = callSavestateHost([&] { return savestateHost->loadLuaState(script.stateSlots[slot]); });
+    bool isLoaded = callSavestateHost([&] { return host->loadLuaState(script.stateSlots[slot]); });
     if (!isLoaded)
     {
         // The host went back to the state from before the load
@@ -782,11 +779,8 @@ int LuaEngine::luaGameCode(lua_State* L)
 
 int LuaEngine::luaGameTitle(lua_State* L)
 {
-    auto cart = getScript(L).engine->nds->NDSCartSlot.GetCart();
-    if (cart)
-        lua_pushlstring(L, cart->GetHeader().GameTitle, strnlen(cart->GetHeader().GameTitle, 12));
-    else
-        lua_pushliteral(L, "");
+    const std::string& title = getScript(L).engine->gameTitle;
+    lua_pushlstring(L, title.data(), title.size());
     return 1;
 }
 

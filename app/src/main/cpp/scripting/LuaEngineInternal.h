@@ -267,7 +267,7 @@ inline LuaScript& getScript(lua_State* L)
 /** Charges [amount] steps of C work to the running script's budget and errors when used up; lstrlib.c calls it too. */
 extern "C" void melonade_charge_work(lua_State* L, lua_Integer amount);
 
-/** Runs a LuaSavestateHost call, counting out of memory as a failed call. */
+/** Runs a LuaHost state call, counting out of memory as a failed call. */
 template <typename Call>
 inline bool callSavestateHost(Call&& call)
 {

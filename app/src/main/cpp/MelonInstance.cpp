@@ -374,7 +374,7 @@ void MelonInstance::start()
     nds->Start();
 
     screenshotRenderer->init();
-    luaEngine.start(nds, frontendContext.eventMessenger, this, &gameState);
+    luaEngine.start(this, frontendContext.eventMessenger);
 
     if (DebugLog::isEnabled()) [[unlikely]]
         DebugLog::logGameStart(*nds, "start", hasRomCrc32, romCrc32);
@@ -1253,6 +1253,130 @@ bool MelonInstance::loadStateWithBackup(Savestate* state)
     }
 
     return true;
+}
+
+void MelonInstance::getLuaGameInfo(std::string& code, std::string& title)
+{
+    code.clear();
+    title.clear();
+    if (auto cart = nds->NDSCartSlot.GetCart())
+    {
+        code.assign(cart->GetHeader().GameCode, strnlen(cart->GetHeader().GameCode, 4));
+        title.assign(cart->GetHeader().GameTitle, strnlen(cart->GetHeader().GameTitle, 12));
+    }
+}
+
+const char* MelonInstance::getLuaScene()
+{
+    return GameState::getSceneName(gameState.getSceneForScript(nds));
+}
+
+template <typename T>
+static bool readLuaTcm(ARMv5& arm9, u32 address, T& value)
+{
+    if (address < arm9.ITCMSize)
+    {
+        memcpy(&value, &arm9.ITCM[address & (ITCMPhysicalSize - 1)], sizeof(T));
+        return true;
+    }
+    if ((address & arm9.DTCMMask) == arm9.DTCMBase)
+    {
+        memcpy(&value, &arm9.DTCM[address & (DTCMPhysicalSize - 1)], sizeof(T));
+        return true;
+    }
+    return false;
+}
+
+template <typename T>
+static bool writeLuaTcm(NDS& nds, u32 address, T value)
+{
+    ARMv5& arm9 = nds.ARM9;
+    if (address < arm9.ITCMSize)
+    {
+        memcpy(&arm9.ITCM[address & (ITCMPhysicalSize - 1)], &value, sizeof(T));
+        // Code can run from ITCM, so drop any JIT block compiled from it (like ARMv5::DataWrite does)
+        nds.JIT.CheckAndInvalidate<0, ARMJIT_Memory::memregion_ITCM>(address);
+        return true;
+    }
+    if ((address & arm9.DTCMMask) == arm9.DTCMBase)
+    {
+        memcpy(&arm9.DTCM[address & (DTCMPhysicalSize - 1)], &value, sizeof(T));
+        return true;
+    }
+    return false;
+}
+
+template <typename T>
+static T busReadLua(NDS& nds, u32 address, bool isArm9)
+{
+    if constexpr (sizeof(T) == 1)
+        return isArm9 ? nds.ARM9Read8(address) : nds.ARM7Read8(address);
+    else if constexpr (sizeof(T) == 2)
+        return isArm9 ? nds.ARM9Read16(address) : nds.ARM7Read16(address);
+    else
+        return isArm9 ? nds.ARM9Read32(address) : nds.ARM7Read32(address);
+}
+
+template <typename T>
+static void busWriteLua(NDS& nds, u32 address, T value, bool isArm9)
+{
+    // Through the bus like AR cheats, so that main RAM and shared WRAM writes invalidate the JIT there
+    if constexpr (sizeof(T) == 1)
+        isArm9 ? nds.ARM9Write8(address, value) : nds.ARM7Write8(address, value);
+    else if constexpr (sizeof(T) == 2)
+        isArm9 ? nds.ARM9Write16(address, value) : nds.ARM7Write16(address, value);
+    else
+        isArm9 ? nds.ARM9Write32(address, value) : nds.ARM7Write32(address, value);
+}
+
+template <typename T>
+static const char* readLuaMemorySized(NDS& nds, u32 address, bool isArm7, u32& value)
+{
+    T sizedValue;
+    if (isArm7 || !readLuaTcm(nds.ARM9, address, sizedValue))
+    {
+        // Reading some I/O registers has side effects (like popping the IPC FIFO), so they are off limits
+        if ((address & 0xFF000000) == 0x04000000)
+            return "can't read I/O register %s: reads can change the emulated state";
+
+        sizedValue = busReadLua<T>(nds, address, !isArm7);
+    }
+    value = sizedValue;
+    return nullptr;
+}
+
+template <typename T>
+static const char* writeLuaMemorySized(NDS& nds, u32 address, bool isArm7, T value)
+{
+    if (isArm7 || !writeLuaTcm(nds, address, value))
+        busWriteLua<T>(nds, address, value, !isArm7);
+    return nullptr;
+}
+
+const char* MelonInstance::readLuaMemory(u32 address, int size, bool isArm7, u32& value)
+{
+    switch (size)
+    {
+        case 1:
+            return readLuaMemorySized<u8>(*nds, address, isArm7, value);
+        case 2:
+            return readLuaMemorySized<u16>(*nds, address, isArm7, value);
+        default:
+            return readLuaMemorySized<u32>(*nds, address, isArm7, value);
+    }
+}
+
+const char* MelonInstance::writeLuaMemory(u32 address, int size, bool isArm7, u32 value)
+{
+    switch (size)
+    {
+        case 1:
+            return writeLuaMemorySized<u8>(*nds, address, isArm7, (u8) value);
+        case 2:
+            return writeLuaMemorySized<u16>(*nds, address, isArm7, (u16) value);
+        default:
+            return writeLuaMemorySized<u32>(*nds, address, isArm7, value);
+    }
 }
 
 bool MelonInstance::saveLuaState(std::vector<u8>& data)

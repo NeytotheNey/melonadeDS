@@ -5,10 +5,8 @@ namespace MelonDSAndroid
 
 int LuaGameApi::state(lua_State* L)
 {
-    LuaEngine* engine = getScript(L).engine;
     // Asking switches the per-frame read on for the rest of the game; nil for a game the field read doesn't know
-    int scene = engine->gameState ? engine->gameState->getSceneForScript(engine->nds) : GameState::Unknown;
-    const char* name = GameState::getSceneName(scene);
+    const char* name = getScript(L).engine->host->getLuaScene();
     if (name)
         lua_pushstring(L, name);
     else

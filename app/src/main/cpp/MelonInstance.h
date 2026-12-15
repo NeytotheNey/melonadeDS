@@ -30,7 +30,7 @@ using namespace melonDS;
 namespace MelonDSAndroid
 {
 
-class MelonInstance : public LuaSavestateHost, public EmulatorCore
+class MelonInstance : public LuaHost, public EmulatorCore
 {
 
 public:
@@ -164,7 +164,12 @@ public:
     Renderer getCurrentRenderer() const { return currentRenderer; }
 #endif
 
-    // LuaSavestateHost, for melon.state; emulator thread, between frames
+    // LuaHost, for the scripts; emulator thread, between frames
+    System getLuaSystem() const override { return System::Ds; }
+    void getLuaGameInfo(std::string& code, std::string& title) override;
+    const char* getLuaScene() override;
+    const char* readLuaMemory(melonDS::u32 address, int size, bool isArm7, melonDS::u32& value) override;
+    const char* writeLuaMemory(melonDS::u32 address, int size, bool isArm7, melonDS::u32 value) override;
     bool saveLuaState(std::vector<melonDS::u8>& data) override;
     bool loadLuaState(const std::vector<melonDS::u8>& data) override;
 
