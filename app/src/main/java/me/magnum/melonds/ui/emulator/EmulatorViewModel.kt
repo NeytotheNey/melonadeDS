@@ -469,6 +469,8 @@ class EmulatorViewModel @Inject constructor(
             }
 
             dispatchSessionUpdateActions(sessionUpdateActions)
+            // Settings can turn cheats off, or delete or replace the imported ones; after the hardcore update, which can block them
+            onCheatsChanged()
         }
     }
 
