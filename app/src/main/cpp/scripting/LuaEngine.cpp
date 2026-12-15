@@ -536,6 +536,7 @@ int LuaEngine::setupScript(lua_State* L)
     static const luaL_Reg gameFunctions[] = {
         { "code", luaGameCode },
         { "title", luaGameTitle },
+        { "system", luaGameSystem },
         { "state", LuaGameApi::state },
         { nullptr, nullptr },
     };
@@ -781,6 +782,13 @@ int LuaEngine::luaGameTitle(lua_State* L)
 {
     const std::string& title = getScript(L).engine->gameTitle;
     lua_pushlstring(L, title.data(), title.size());
+    return 1;
+}
+
+int LuaEngine::luaGameSystem(lua_State* L)
+{
+    // A DSi game is a DS game to scripts
+    lua_pushstring(L, getScript(L).engine->host->getLuaSystem() == LuaHost::System::Gba ? "gba" : "ds");
     return 1;
 }
 

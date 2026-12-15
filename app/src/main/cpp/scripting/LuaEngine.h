@@ -231,6 +231,7 @@ private:
     // melon.game, melon.input, melon.screen, melon.emu and melon.log, the parts of the module not in the Lua*Api.cpp files
     static int luaGameCode(lua_State* L);
     static int luaGameTitle(lua_State* L);
+    static int luaGameSystem(lua_State* L);
     static int luaFrame(lua_State* L);
     static int luaLog(lua_State* L);
     static int luaInputHeld(lua_State* L);

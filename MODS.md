@@ -109,6 +109,7 @@ All functions are in the global `melon` table. A wrong argument type raises an e
 |---|---|
 | `code()` | The game code |
 | `title()` | The game title |
+| `system()` | `"ds"` (a DSi game too) |
 | `state()` | For a Pokemon game the app knows: `"field"`, `"text"`, `"battle"`, `"fade"`, `"menu"` or `"off"`. nil for other games. [more](docs/mods-details.md#melongamestate) |
 
 ### melon.input
