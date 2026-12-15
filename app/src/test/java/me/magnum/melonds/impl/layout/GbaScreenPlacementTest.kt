@@ -20,6 +20,56 @@ class GbaScreenPlacementTest {
     }
 
     @Test
+    fun aMoveGoesToTheOtherBuiltInPanel() {
+        assertEquals(2, GbaScreenPlacement.otherPanelId(gameDisplayId = 0, bottomPanelId = 2))
+        assertEquals(0, GbaScreenPlacement.otherPanelId(gameDisplayId = 2, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.otherPanelId(gameDisplayId = 0, bottomPanelId = null))
+        // The game is on a monitor that is connected to a dual-screen handheld
+        assertNull(GbaScreenPlacement.otherPanelId(gameDisplayId = 5, bottomPanelId = 2))
+    }
+
+    @Test
+    fun aNewSessionMovesOnlyToTheChosenScreen() {
+        assertEquals(2, GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.BOTTOM, gameDisplayId = 0, bottomPanelId = 2))
+        assertEquals(0, GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.TOP, gameDisplayId = 2, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.BOTTOM, gameDisplayId = 2, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.TOP, gameDisplayId = 0, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.BOTTOM, gameDisplayId = 0, bottomPanelId = null))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.TOP, gameDisplayId = 5, bottomPanelId = 2))
+    }
+
+    @Test
+    fun aSessionsScreenIsCheckedOnceWhileResumedAndNotAsking() {
+        assertTrue(GbaScreenPlacement.checksSessionScreen(isSessionChecked = false, isResumed = true, isStopQuestionPending = false))
+        // The player may have moved the game since
+        assertFalse(GbaScreenPlacement.checksSessionScreen(isSessionChecked = true, isResumed = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.checksSessionScreen(isSessionChecked = false, isResumed = false, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.checksSessionScreen(isSessionChecked = false, isResumed = true, isStopQuestionPending = true))
+    }
+
+    @Test
+    fun onlyADsStartAfterAGbaGameOnTheBottomPanelLeavesIt() {
+        assertTrue(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = false, gameDisplayId = 2, bottomPanelId = 2))
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = true, gameDisplayId = 2, bottomPanelId = 2))
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = false, gameDisplayId = 0, bottomPanelId = 2))
+        // A DS game that another app started on the bottom panel switches in place, as before
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = false, isGbaStart = false, gameDisplayId = 2, bottomPanelId = 2))
+        // A monitor
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = false, gameDisplayId = 5, bottomPanelId = null))
+    }
+
+    @Test
+    fun theFocusIsRepairedOnlyWhenNothingElseHasIt() {
+        assertTrue(GbaScreenPlacement.needsFocusRepair(isTopResumed = true, hasFocusedWindow = false, hasTwoPanels = true))
+        // The player touched the app on the other screen, or left the game
+        assertFalse(GbaScreenPlacement.needsFocusRepair(isTopResumed = false, hasFocusedWindow = false, hasTwoPanels = true))
+        // The game or a dialog of ours
+        assertFalse(GbaScreenPlacement.needsFocusRepair(isTopResumed = true, hasFocusedWindow = true, hasTwoPanels = true))
+        // A phone, where the game never moves
+        assertFalse(GbaScreenPlacement.needsFocusRepair(isTopResumed = true, hasFocusedWindow = false, hasTwoPanels = false))
+    }
+
+    @Test
     fun onlyAGbaGameLeavesTheOtherDisplayFree() {
         assertFalse(GbaScreenPlacement.showsPresentation(RomSystem.GBA))
         assertTrue(GbaScreenPlacement.showsPresentation(RomSystem.DS))

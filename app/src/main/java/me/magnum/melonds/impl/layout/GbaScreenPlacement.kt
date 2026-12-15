@@ -18,6 +18,36 @@ object GbaScreenPlacement {
         }.takeIf { bottomPanelId != null }
     }
 
+    /** The built-in panel beside the one a game is on, or null when the game is not on one of two built-in panels. */
+    fun otherPanelId(gameDisplayId: Int, bottomPanelId: Int?): Int? {
+        return when {
+            bottomPanelId == null -> null
+            gameDisplayId == Display.DEFAULT_DISPLAY -> bottomPanelId
+            gameDisplayId == bottomPanelId -> Display.DEFAULT_DISPLAY
+            else -> null
+        }
+    }
+
+    /** The panel a new GBA session moves to, or null when it already runs on the chosen one or not on one of two built-in panels. */
+    fun newSessionMoveDisplayId(choice: GbaGameScreen, gameDisplayId: Int, bottomPanelId: Int?): Int? {
+        return otherPanelId(gameDisplayId, bottomPanelId)?.takeIf { it == chosenDisplayId(choice, bottomPanelId) }
+    }
+
+    /** Whether to check a GBA session's screen now: one time per session, so the player's own move stays, and never from the background or while asking to stop. */
+    fun checksSessionScreen(isSessionChecked: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return !isSessionChecked && isResumed && !isStopQuestionPending
+    }
+
+    /** Whether a start that replaces a GBA game needs a task of its own on display 0, since a DS game or the firmware uses both panels. */
+    fun replacementLeavesBottomPanel(replacesGbaGame: Boolean, isGbaStart: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Boolean {
+        return replacesGbaGame && !isGbaStart && bottomPanelId != null && gameDisplayId == bottomPanelId
+    }
+
+    /** Whether a game lost its keys in a move: Android counts it as the app in use, but none of our windows has the focus. */
+    fun needsFocusRepair(isTopResumed: Boolean, hasFocusedWindow: Boolean, hasTwoPanels: Boolean): Boolean {
+        return isTopResumed && !hasFocusedWindow && hasTwoPanels
+    }
+
     /** Whether the emulator shows its presentation on the other display; a GBA game leaves it free for another app. */
     fun showsPresentation(system: RomSystem?): Boolean {
         return system != RomSystem.GBA

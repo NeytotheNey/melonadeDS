@@ -22,6 +22,7 @@ import android.view.SurfaceHolder
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,6 +81,7 @@ import me.magnum.melonds.extensions.setupGameSystemBars
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.PerformanceLogger
 import me.magnum.melonds.impl.emulator.LifecycleOwnerProvider
+import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GameTaskPlacement
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
@@ -156,6 +158,9 @@ class EmulatorActivity : AppCompatActivity() {
         private const val LEFT_STICK_MOVE_THRESHOLD = 0.3f
         // How often the shader build message reads the native progress while the screen is shown
         private const val SHADER_BUILD_POLL_MS = 250L
+        // A move takes about 120 ms on the Retroid Pocket Duo
+        private const val MOVE_SETTLE_MS = 400L
+        private const val FOCUS_REPAIR_MS = 50L
 
         fun getRomEmulatorActivityIntent(context: Context, rom: Rom): Intent {
             return Intent(context, EmulatorActivity::class.java).apply {
@@ -192,6 +197,9 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
 
     @Inject
+    lateinit var builtInPanels: BuiltInPanels
+
+    @Inject
     lateinit var permissionHandler: PermissionHandler
 
     @Inject
@@ -212,6 +220,9 @@ class EmulatorActivity : AppCompatActivity() {
     private var presentation: ExternalPresentation? = null
     // Set when onCreate() passed its start on (to the emulator that is already alive, or to a task of its own) and finished at once, before the views exist
     private var isForwardedAway = false
+    /** True when a game in a task of its own replaces this one, so DualScreenLayoutController does not treat the finish as a game exit. */
+    var isReplacedByNewGame = false
+        private set
     /** True while a GBA game runs: no presentation, and DualScreenLayoutController keeps our other screens off the other display. */
     var keepsOtherScreenFree = false
         private set
@@ -228,7 +239,26 @@ class EmulatorActivity : AppCompatActivity() {
             reportedFreeScreen = freeScreen
             dualScreenLayoutController.onFreeScreenChanged(this)
         }
+        moveNewGbaSessionToItsScreen()
     }
+    // The target of the move that runs, or null; a further move waits until it is over
+    private var moveDisplayId: Int? = null
+    private val finishMove = Runnable {
+        val isOnTargetDisplay = ContextCompat.getDisplayOrDefault(this).displayId == moveDisplayId
+        moveDisplayId = null
+        if (isOnTargetDisplay) {
+            handler.removeCallbacks(repairLostFocus)
+            repairLostFocus.run()
+        }
+    }
+    private val repairLostFocus = Runnable {
+        val hasFocusedWindow = WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }
+        if (GbaScreenPlacement.needsFocusRepair(isTopResumed, hasFocusedWindow, hasTwoPanels = builtInPanels.getBottomPanelId() != null)) {
+            askForFocusAgain()
+        }
+    }
+    // False while another app on the other screen has the player's input, also when this activity is resumed
+    private var isTopResumed = false
     // After Android moves the task to another display with no configuration change, a pause and a resume are all the activity gets
     private val refreshAfterResume = Runnable {
         if (isActivityStarted) {
@@ -1056,6 +1086,46 @@ class EmulatorActivity : AppCompatActivity() {
         return GbaScreenPlacement.keepsOtherScreenFree(keepsOtherScreenFree, isKnown, system)
     }
 
+    /** Moves a GBA game that did not start on the screen the player chose there, one time per session. */
+    private fun moveNewGbaSessionToItsScreen() {
+        val session = viewModel.emulatorState.value as? EmulatorState.RunningRom
+        if (session?.rom?.system != RomSystem.GBA) {
+            return
+        }
+        val isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (!GbaScreenPlacement.checksSessionScreen(session === viewModel.screenCheckedSession, isResumed, pendingLaunchIntent != null)) {
+            return
+        }
+        viewModel.screenCheckedSession = session
+        val gameDisplayId = ContextCompat.getDisplayOrDefault(this).displayId
+        GbaScreenPlacement.newSessionMoveDisplayId(settingsRepository.getGbaGameScreen(), gameDisplayId, builtInPanels.getBottomPanelId())?.let(::moveGame)
+    }
+
+    /** Moves the running GBA game to the other built-in screen for this session, if there is one. */
+    private fun moveGbaGameForPlayer() {
+        if (!viewModel.emulatorState.value.isRunning()) {
+            return
+        }
+        GbaScreenPlacement.otherPanelId(ContextCompat.getDisplayOrDefault(this).displayId, builtInPanels.getBottomPanelId())?.let(::moveGame)
+    }
+
+    private fun moveGame(displayId: Int) {
+        if (moveDisplayId != null || !dualScreenLayoutController.moveEmulator(this, displayId)) {
+            return
+        }
+        DebugLog.event { "The game moves to display $displayId" }
+        moveDisplayId = displayId
+        handler.postDelayed(finishMove, MOVE_SETTLE_MS)
+    }
+
+    /** Makes Android send the window its focus again: some moves to display 0 (seen on the Duo) leave the game without keys. */
+    private fun askForFocusAgain() {
+        DebugLog.event { "The game lost its keys in the move and asks for the focus again" }
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        // Never removed from the handler, so the flag always goes again
+        handler.postDelayed({ window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }, FOCUS_REPAIR_MS)
+    }
+
     private fun showExternalDisplay(secondaryDisplay: Display?) {
         // A presentation that dismissed itself (its display changed or went away) is made again
         if (presentation?.display?.displayId == secondaryDisplay?.displayId && (secondaryDisplay == null || presentation?.isShowing == true)) {
@@ -1164,13 +1234,16 @@ class EmulatorActivity : AppCompatActivity() {
                         endStopQuestion()
                         // The new game must not run on top of our library: this game ends with its task, and the new screen starts its game
                         // only after this view model's onCleared() (EmulatorStartGate); started now, while Android still lets this app start it
-                        val taskToLeave = findTaskToLeave(launchIntent)
-                        if (taskToLeave != null) {
+                        val leavesBottomPanel = leavesBottomPanel(launchIntent, launchIntentArgs)
+                        val taskToLeave = findTaskToLeave(launchIntent) ?: if (leavesBottomPanel) findOwnTask() else null
+                        if (taskToLeave != null || leavesBottomPanel) {
                             DebugLog.event { "The new game gets a task of its own; task $taskId closes" }
+                            isReplacedByNewGame = true
                             viewModel.stopGame()
                             // Before the task goes, so isFinishing is set at once and the new start is not handed back to this activity
                             finish()
-                            taskToLeave.finishAndRemoveTask()
+                            // Null when Android does not list the task; finish() then closes it, as this activity is alone in it
+                            taskToLeave?.finishAndRemoveTask()
                             startInOwnTask(launchIntent)
                             return@setPositiveButton
                         }
@@ -1265,6 +1338,16 @@ class EmulatorActivity : AppCompatActivity() {
         }
         handler.removeCallbacks(refreshAfterResume)
         handler.post(refreshAfterResume)
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        isTopResumed = isTopResumedActivity
+        // The player can touch the app on the other screen before the check after a move, so a return to the game checks too
+        if (isTopResumedActivity && keepsOtherScreenFree) {
+            handler.removeCallbacks(repairLostFocus)
+            handler.postDelayed(repairLostFocus, MOVE_SETTLE_MS)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1368,8 +1451,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     /** The player swapped the screens, so no script holds the swap anymore. */
     private fun swapScreensForPlayer() {
-        // A GBA game has one screen
+        // A GBA game has one screen, so the game itself goes to the other one
         if (viewModel.isGbaSession()) {
+            moveGbaGameForPlayer()
             return
         }
         viewModel.luaUiOverrides.onPlayerChanged(LuaUiSetting.SWAP_SCREENS)
@@ -1645,6 +1729,8 @@ class EmulatorActivity : AppCompatActivity() {
         handler.removeCallbacks(cancelTouchesUnderPauseMenu)
         handler.removeCallbacks(reportFreeScreen)
         handler.removeCallbacks(refreshAfterResume)
+        handler.removeCallbacks(finishMove)
+        handler.removeCallbacks(repairLostFocus)
         audioFocusManager.abandonFocus()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()
@@ -1659,8 +1745,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     /** This activity's task when [launchIntent] must run in a task of its own instead, else null; also null when Android does not list it. */
     private fun findTaskToLeave(launchIntent: Intent): ActivityManager.AppTask? {
-        val ownTaskId = taskId
-        val ownTask = getSystemService<ActivityManager>()?.appTasks?.firstOrNull { runCatching { it.taskInfo?.taskId }.getOrNull() == ownTaskId } ?: return null
+        val ownTask = findOwnTask() ?: return null
         // The base intent, not the root activity: the launcher icon matches a task by it, and it stays the library's after the library is gone
         val baseComponent = runCatching { ownTask.taskInfo?.baseIntent?.component }.getOrNull() ?: return null
         val leaves = GameTaskPlacement.startsInOwnTask(
@@ -1671,6 +1756,21 @@ class EmulatorActivity : AppCompatActivity() {
             canPassOnRead = canPassOnRead(launchIntent),
         )
         return ownTask.takeIf { leaves }
+    }
+
+    /** Whether [launchIntent] replaces a GBA game on the bottom screen with a game that needs both; a ROM of unknown system counts as one. */
+    private fun leavesBottomPanel(launchIntent: Intent, launchArgs: LaunchArgs): Boolean {
+        return GbaScreenPlacement.replacementLeavesBottomPanel(
+            replacesGbaGame = keepsOtherScreenFree,
+            isGbaStart = (launchArgs as? LaunchArgs.RomObject)?.rom?.system == RomSystem.GBA,
+            gameDisplayId = ContextCompat.getDisplayOrDefault(this).displayId,
+            bottomPanelId = builtInPanels.getBottomPanelId(),
+        ) && canPassOnRead(launchIntent)
+    }
+
+    private fun findOwnTask(): ActivityManager.AppTask? {
+        val ownTaskId = taskId
+        return getSystemService<ActivityManager>()?.appTasks?.firstOrNull { runCatching { it.taskInfo?.taskId }.getOrNull() == ownTaskId }
     }
 
     /** Whether this app can grant read access to [launchIntent]'s URI, as the start in a task of its own must; a URI in an extra needs no grant. */

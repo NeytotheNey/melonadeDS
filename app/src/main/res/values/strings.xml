@@ -228,6 +228,7 @@
 
     <string name="achievements">Achievements</string>
     <string name="swap_screens">Swap screens</string>
+    <string name="move_to_other_screen">Move to other screen</string>
     <string name="reset">Reset</string>
     <string name="exit">Exit</string>
 
