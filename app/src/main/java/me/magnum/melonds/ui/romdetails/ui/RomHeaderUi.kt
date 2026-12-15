@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.text.CaptionText
@@ -107,7 +108,8 @@ fun RomHeaderUi(
             if (isOpenedFromGame) {
                 CaptionText(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    text = stringResource(R.string.game_settings_during_game),
+                    // A GBA game has no microphone setting
+                    text = stringResource(if (rom.system == RomSystem.GBA) R.string.game_settings_during_gba_game else R.string.game_settings_during_game),
                 )
             }
 

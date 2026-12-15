@@ -25,6 +25,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.CarriedOverKeyFilter
+import me.magnum.melonds.ui.common.KeyClickDetector
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiModel
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiState
@@ -80,11 +81,20 @@ fun RomDetailsScreen(
 
     // This screen opens by holding the confirm button on a library tile, and Play takes the focus
     val carriedOverKeyFilter = remember { CarriedOverKeyFilter() }
+    val startClickDetector = remember { KeyClickDetector() }
 
     Scaffold(
         modifier = Modifier.onPreviewKeyEvent {
             val nativeEvent = it.nativeKeyEvent
             if (carriedOverKeyFilter.shouldIgnore(nativeEvent.keyCode, nativeEvent.action == KeyEvent.ACTION_DOWN, nativeEvent.repeatCount)) {
+                return@onPreviewKeyEvent true
+            }
+
+            if (it.key == Key.ButtonStart) {
+                // On the release, or the game this opens would get the rest of the press
+                if (startClickDetector.onKey(nativeEvent.action == KeyEvent.ACTION_DOWN, nativeEvent.repeatCount, nativeEvent.isCanceled)) {
+                    onLaunchRom(rom)
+                }
                 return@onPreviewKeyEvent true
             }
 
@@ -102,7 +112,6 @@ fun RomDetailsScreen(
                             return@onPreviewKeyEvent true
                         }
                     }
-                    Key.ButtonStart -> onLaunchRom(rom)
                 }
             }
             false
