@@ -13,6 +13,11 @@ data class RomConfig(
     val screensSwapped: Boolean = false,
 ) {
 
+    /** This launch config with the settings of [newest] that apply during a game: the layout and the microphone source. */
+    fun withLiveSettingsOf(newest: RomConfig): RomConfig {
+        return copy(layoutId = newest.layoutId, runtimeMicSource = newest.runtimeMicSource)
+    }
+
     companion object {
         fun default() = RomConfig()
 

@@ -205,6 +205,8 @@ class EmulatorViewModel @Inject constructor(
     // Layout a script asked for, or null for the player's; main thread only
     private val luaLayoutRequests = LuaLayoutRequests()
     private val _luaLayoutId = MutableStateFlow<UUID?>(null)
+    // The running ROM's own layout, or null for the global one; Game settings can change it mid-session
+    private val romLayoutId = MutableStateFlow<UUID?>(null)
     // The ids of the player's layouts, or null until they're read; main thread only
     private var luaExistingLayoutIds: Set<UUID>? = null
 
@@ -286,7 +288,8 @@ class EmulatorViewModel @Inject constructor(
 
     fun onRomLaunchValidated(rom: Rom) {
         viewModelScope.launch {
-            launchRom(rom)
+            // A copy, since the repository changes its ROMs in place and the session keeps its launch config
+            launchRom(rom.copy())
         }
     }
 
@@ -461,7 +464,13 @@ class EmulatorViewModel @Inject constructor(
             )
 
             when (currentState) {
-                is EmulatorState.RunningRom -> emulatorManager.updateRomEmulatorConfiguration(currentState.rom)
+                is EmulatorState.RunningRom -> {
+                    val launchedRom = currentState.rom
+                    val newestConfig = (getLibraryRom(launchedRom) ?: launchedRom).config
+                    val liveConfig = launchedRom.config.withLiveSettingsOf(newestConfig)
+                    romLayoutId.value = liveConfig.layoutId
+                    emulatorManager.updateRomEmulatorConfiguration(launchedRom.copy(config = liveConfig))
+                }
                 is EmulatorState.RunningFirmware -> emulatorManager.updateFirmwareEmulatorConfiguration(currentState.console)
                 else -> {
                     // Do nothing
@@ -941,37 +950,14 @@ class EmulatorViewModel @Inject constructor(
 
     /** [wideLayoutId]: The wide layout used in place of the ROM's own while widescreen is on. */
     private fun startObservingLayoutForRom(rom: Rom, wideLayoutId: UUID?) {
-        val romLayoutId = rom.config.layoutId
-        val normalLayoutFlow = if (romLayoutId == null) {
-            getGlobalLayoutFlow(rom.system)
-        } else {
-            // Load and observe ROM layout but switch to global layout if the ROM layout stops existing
-            observeLayout(romLayoutId, rom.system)
-                .onCompletion {
-                    emitAll(getGlobalLayoutFlow(rom.system))
-                }
-        }
-        val playerLayoutFlow = wideLayoutId?.let {
-            observeLayout(it, rom.system)
-                .onCompletion { cause ->
-                    if (cause == null) {
-                        emitAll(normalLayoutFlow)
-                    }
-                }
-        } ?: normalLayoutFlow
+        romLayoutId.value = rom.config.layoutId
+        val wideLayoutFlow = wideLayoutId?.let { observeLayout(it, rom.system) }
+        val romLayoutFlows = romLayoutId.map { id -> id?.let { observeLayout(it, rom.system) } }
+        val playerLayoutFlow = getPlayerLayout(wideLayoutFlow, romLayoutFlows, getGlobalLayoutFlow(rom.system))
 
         // The player picking another layout by hand wins over the scripts, like a screen swap does
-        val romLayoutFlow = if (wideLayoutId == null) {
-            romLayoutId?.let { observeLayout(it, rom.system) }
-        } else {
-            observeLayout(wideLayoutId, rom.system).onCompletion { cause ->
-                if (cause == null && romLayoutId != null) {
-                    emitAll(observeLayout(romLayoutId, rom.system))
-                }
-            }
-        }
         sessionCoroutineScope.launch {
-            getPlayerLayoutPicks(romLayoutFlow, settingsRepository.observeSelectedLayoutId(rom.system)).collect {
+            getPlayerLayoutPicks(wideLayoutFlow, romLayoutFlows, settingsRepository.observeSelectedLayoutId(rom.system)).collect {
                 _luaLayoutId.value = luaLayoutRequests.onPlayerChanged()
             }
         }
