@@ -70,6 +70,7 @@ object PreferenceKeys {
     const val DYNAMIC_COLORS = "dynamic_colors"
     const val DUAL_SCREEN_LAYOUT = "second_screen_splash"
     const val GBA_GAME_SCREEN = "gba_game_screen"
+    const val COMPANION_APP = "companion_app"
 
     // Section headers hold no value; the Renderer key dates from when it was called 3D rendering.
     const val CATEGORY_DISPLAY_3D_RENDERING = "category_display_3d_rendering" // pref_video.xml

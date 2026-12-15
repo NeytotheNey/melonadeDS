@@ -20,7 +20,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Upscaled display capture, so captured screens stay sharp at higher internal resolutions
 *  Smooth gradients, which blends hard color steps before any screen filter
 *  GBA screen colors (off by default), softer colors for GBA games, like the GBA games on Switch Online
-*  GBA games on the top or the bottom screen of a dual-screen handheld, with the other screen free for another app. The pause menu or the Swap screens hotkey moves a running game to the other screen
+*  GBA games on the top or the bottom screen of a dual-screen handheld, with the other screen free for another app. The pause menu or the Swap screens hotkey moves a running game to the other screen, and an app you pick can change places with it
 *  Precise depth (off by default), which fixes flickering ground shadows and decals
 *  Frame pacing to the display's vsync, with an optional 60 Hz lock
 *  Settings backup and restore, and automatic save backups you can restore from the game's details screen

@@ -22,6 +22,8 @@ interface SettingsRepository {
     fun isDynamicColorsEnabled(): Boolean
     fun isDualScreenLayoutEnabled(): Boolean
     fun getGbaGameScreen(): GbaGameScreen
+    /** The package of the app that changes places with a GBA game, or null for none. */
+    fun getCompanionApp(): String?
     fun getFastForwardSpeedMultiplier(): Float
     fun getAdaptive3DMode(): Int
     fun isRewindEnabled(): Boolean

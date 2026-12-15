@@ -338,6 +338,8 @@
     <string name="dual_screen_layout">Dual-screen layout</string>
     <string name="dual_screen_layout_summary">On a device with two built-in screens, keep the menus on the lower screen and show the app name on the upper screen</string>
     <string name="gba_game_screen">GBA game screen</string>
+    <string name="companion_app">Companion app</string>
+    <string name="companion_app_summary">%s. Changes places with the GBA game when you move it</string>
     <string name="fast_forward_max_speed">Fast-forward max speed</string>
     <string name="adaptive_3d">Adaptive 3D (Experimental)</string>
     <string name="adaptive_3d_summary">%s. Draws the 3D scene less often (Auto: only when the device can\'t hold full speed). OpenGL, Compute and SporkGL only</string>

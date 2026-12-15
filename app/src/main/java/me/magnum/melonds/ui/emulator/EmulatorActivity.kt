@@ -88,6 +88,7 @@ import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.impl.layout.devicemapper.defaultDisplayLaunchOptions
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
+import me.magnum.melonds.impl.system.CompanionApps
 import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomInfoParcelable
 import me.magnum.melonds.parcelables.RomParcelable
@@ -200,6 +201,9 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var builtInPanels: BuiltInPanels
 
     @Inject
+    lateinit var companionApps: CompanionApps
+
+    @Inject
     lateinit var permissionHandler: PermissionHandler
 
     @Inject
@@ -243,9 +247,14 @@ class EmulatorActivity : AppCompatActivity() {
     }
     // The target of the move that runs, or null; a further move waits until it is over
     private var moveDisplayId: Int? = null
+    private var isCompanionStarted = false
     private val finishMove = Runnable {
         val isOnTargetDisplay = ContextCompat.getDisplayOrDefault(this).displayId == moveDisplayId
         moveDisplayId = null
+        val isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted, isResumed, pendingLaunchIntent != null)) {
+            runCatching { getSystemService<ActivityManager>()?.moveTaskToFront(taskId, 0) }
+        }
         if (isOnTargetDisplay) {
             handler.removeCallbacks(repairLostFocus)
             repairLostFocus.run()
@@ -1098,7 +1107,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         viewModel.screenCheckedSession = session
         val gameDisplayId = ContextCompat.getDisplayOrDefault(this).displayId
-        GbaScreenPlacement.newSessionMoveDisplayId(settingsRepository.getGbaGameScreen(), gameDisplayId, builtInPanels.getBottomPanelId())?.let(::moveGame)
+        GbaScreenPlacement.newSessionMoveDisplayId(settingsRepository.getGbaGameScreen(), gameDisplayId, builtInPanels.getBottomPanelId())?.let { moveGame(it, isPlayerMove = false) }
     }
 
     /** Moves the running GBA game to the other built-in screen for this session, if there is one. */
@@ -1106,15 +1115,18 @@ class EmulatorActivity : AppCompatActivity() {
         if (!viewModel.emulatorState.value.isRunning()) {
             return
         }
-        GbaScreenPlacement.otherPanelId(ContextCompat.getDisplayOrDefault(this).displayId, builtInPanels.getBottomPanelId())?.let(::moveGame)
+        GbaScreenPlacement.otherPanelId(ContextCompat.getDisplayOrDefault(this).displayId, builtInPanels.getBottomPanelId())?.let { moveGame(it, isPlayerMove = true) }
     }
 
-    private fun moveGame(displayId: Int) {
+    private fun moveGame(displayId: Int, isPlayerMove: Boolean) {
+        val leftDisplayId = ContextCompat.getDisplayOrDefault(this).displayId
         if (moveDisplayId != null || !dualScreenLayoutController.moveEmulator(this, displayId)) {
             return
         }
         DebugLog.event { "The game moves to display $displayId" }
         moveDisplayId = displayId
+        val companionApp = GbaScreenPlacement.companionAppToStart(isPlayerMove, settingsRepository.getCompanionApp())
+        isCompanionStarted = companionApp != null && companionApps.start(this, companionApp, leftDisplayId)
         handler.postDelayed(finishMove, MOVE_SETTLE_MS)
     }
 

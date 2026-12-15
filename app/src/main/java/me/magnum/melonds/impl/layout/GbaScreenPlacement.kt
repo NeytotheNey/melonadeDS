@@ -38,6 +38,16 @@ object GbaScreenPlacement {
         return !isSessionChecked && isResumed && !isStopQuestionPending
     }
 
+    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen. */
+    fun companionAppToStart(isPlayerMove: Boolean, companionApp: String?): String? {
+        return companionApp.takeIf { isPlayerMove }
+    }
+
+    /** Whether the game takes the focus back after its move; not when the player left it or answers a stop question. */
+    fun takesFocusFromCompanion(isCompanionStarted: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return isCompanionStarted && isResumed && !isStopQuestionPending
+    }
+
     /** Whether a start that replaces a GBA game needs a task of its own on display 0, since a DS game or the firmware uses both panels. */
     fun replacementLeavesBottomPanel(replacesGbaGame: Boolean, isGbaStart: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Boolean {
         return replacesGbaGame && !isGbaStart && bottomPanelId != null && gameDisplayId == bottomPanelId
@@ -74,9 +84,9 @@ object GbaScreenPlacement {
         return closable.filterValues { tasks -> tasks.all { it.canClose } }.keys
     }
 
-    /** Whether the library opens again when the game exits: a GBA game started from it, with no activity of ours under the game and no library alive. */
-    fun opensLibraryAtExit(keepsOtherScreenFree: Boolean, startedFromLibrary: Boolean, hasOursUnderGame: Boolean, isLibraryAlive: Boolean): Boolean {
-        return keepsOtherScreenFree && startedFromLibrary && !hasOursUnderGame && !isLibraryAlive
+    /** Whether the library opens again when the game exits: a GBA game started from it, with no activity of ours under the game and no library visible or on the game's display. */
+    fun opensLibraryAtExit(keepsOtherScreenFree: Boolean, startedFromLibrary: Boolean, hasOursUnderGame: Boolean, isLibraryInReach: Boolean): Boolean {
+        return keepsOtherScreenFree && startedFromLibrary && !hasOursUnderGame && !isLibraryInReach
     }
 
     /** The display beside a GBA game on [gameDisplayId], where a library the player opens goes; null when there is none. */

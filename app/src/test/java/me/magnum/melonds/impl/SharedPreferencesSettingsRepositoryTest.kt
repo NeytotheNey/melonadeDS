@@ -62,6 +62,13 @@ class SharedPreferencesSettingsRepositoryTest {
         assertEquals(GbaGameScreen.TOP, repository(FakeSharedPreferences(mapOf(PreferenceKeys.GBA_GAME_SCREEN to "second"))).getGbaGameScreen())
     }
 
+    @Test
+    fun theCompanionAppIsNoneUnlessAPackageIsStored() {
+        assertEquals(null, repository(FakeSharedPreferences(emptyMap())).getCompanionApp())
+        assertEquals(null, repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to ""))).getCompanionApp())
+        assertEquals("com.example.dex", repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to "com.example.dex"))).getCompanionApp())
+    }
+
     // "Smooth gradients" (compute's dithering) was merged into deband: an old "on" with Compute turns deband on, once, and the old key goes
     @Test
     fun colorDitheringOnWithComputeTurnsDebandOn() {
