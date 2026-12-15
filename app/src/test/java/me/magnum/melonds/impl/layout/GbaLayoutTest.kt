@@ -16,6 +16,7 @@ class GbaLayoutTest {
     private val builder = DefaultLayoutBuilder { it }
     // The Pixel 8's 420 dpi
     private val pixel8Builder = DefaultLayoutBuilder { it * 2.625f }
+    private val duoBuilder = DefaultLayoutBuilder { it * 2.30625f }
 
     private val gbaComponents = setOf(
         LayoutComponent.TOP_SCREEN,
@@ -109,7 +110,7 @@ class GbaLayoutTest {
 
     @Test
     fun duoMainDisplayHasTheButtonsInColumns() {
-        val layout = DefaultLayoutBuilder { it * 2.30625f }.buildGbaLayout(1920, 1080, Insets.Zero, false)
+        val layout = duoBuilder.buildGbaLayout(1920, 1080, Insets.Zero, false)
 
         assertEquals(Rect(322, 115, 1276, 850), layout.rectOf(LayoutComponent.TOP_SCREEN))
         assertNoOverlaps(layout)
@@ -117,7 +118,7 @@ class GbaLayoutTest {
 
     @Test
     fun withTheButtonsHiddenTheDuoMainDisplayHasTheFullPictureAndTheUtilityButtonsBesideIt() {
-        val layout = DefaultLayoutBuilder { it * 2.30625f }.buildGbaLayout(1920, 1080, Insets.Zero, true)
+        val layout = duoBuilder.buildGbaLayout(1920, 1080, Insets.Zero, true)
 
         assertEquals(Rect(150, 0, 1620, 1080), layout.rectOf(LayoutComponent.TOP_SCREEN))
         // The column starts where the shown layout has the controls toggle
@@ -133,12 +134,15 @@ class GbaLayoutTest {
     }
 
     @Test
-    fun hidingTheButtonsInLandscapeKeepsTheControlsToggleInPlace() {
-        // Pixel 8, the emulator's cover screen at 2.425 px per dp with its cutout on the left, and the Duo's main display
+    fun hidingTheButtonsKeepsTheControlsToggleInPlace() {
+        // Pixel 8, the emulator's cover screen, the Duo's main display and lower panel, a 4:3 tablet, a foldable with a status bar
         val cases = listOf(
             Triple(pixel8Builder, 2400 to 1080, Insets(132, 0, 0, 0)),
             Triple(DefaultLayoutBuilder { it * 2.425f }, 2364 to 1080, Insets(152, 0, 0, 0)),
-            Triple(DefaultLayoutBuilder { it * 2.30625f }, 1920 to 1080, Insets.Zero),
+            Triple(duoBuilder, 1920 to 1080, Insets.Zero),
+            Triple(duoBuilder, 1280 to 960, Insets.Zero),
+            Triple(DefaultLayoutBuilder { it * 2 }, 2048 to 1536, Insets.Zero),
+            Triple(pixel8Builder, 2184 to 1968, Insets(0, 110, 0, 0)),
         )
         cases.forEach { (builder, size, insets) ->
             val shown = builder.buildGbaLayout(size.first, size.second, insets, false)
@@ -157,11 +161,32 @@ class GbaLayoutTest {
     }
 
     @Test
-    fun withTheButtonsHiddenAFourByThreeScreenHasTheUtilityRowAboveThePicture() {
-        val layout = builder.buildGbaLayout(1280, 960, Insets.Zero, true)
+    fun withTheButtonsHiddenAFourByThreeScreenHasTheUtilityRowBelowThePicture() {
+        val layout = duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, true)
 
-        assertEquals(Rect(0, 107, 1280, 853), layout.rectOf(LayoutComponent.TOP_SCREEN))
-        assertEquals(0, layout.rectOf(LayoutComponent.BUTTON_PAUSE).y)
+        assertEquals(Rect(0, 0, 1280, 853), layout.rectOf(LayoutComponent.TOP_SCREEN))
+        assertEquals(Rect(493, 853, 92, 92), layout.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT))
+        assertEquals(Rect(695, 853, 92, 92), layout.rectOf(LayoutComponent.BUTTON_PAUSE))
+    }
+
+    @Test
+    fun duoLowerPanelHasSelectAndStartBetweenThePictureAndTheUtilityRow() {
+        val layout = duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, false)
+
+        assertEquals(Rect(248, 0, 784, 522), layout.rectOf(LayoutComponent.TOP_SCREEN))
+        assertEquals(Rect(493, 853, 92, 92), layout.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT))
+        assertEquals(Rect(544, 752, 92, 92), layout.rectOf(LayoutComponent.BUTTON_SELECT))
+        assertEquals(Rect(0, 522, 115, 115), layout.rectOf(LayoutComponent.BUTTON_L))
+        assertNoOverlaps(layout)
+    }
+
+    @Test
+    fun aFourByThreeTabletHasSelectAndStartBelowTheUtilityRow() {
+        val layout = DefaultLayoutBuilder { it * 2 }.buildGbaLayout(2048, 1536, Insets.Zero, false)
+
+        assertEquals(1365, layout.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT).y)
+        assertEquals(1456, layout.rectOf(LayoutComponent.BUTTON_SELECT).y)
+        assertNoOverlaps(layout)
     }
 
     @Test

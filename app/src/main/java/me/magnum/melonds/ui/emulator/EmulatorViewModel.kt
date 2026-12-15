@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
@@ -148,6 +150,7 @@ class EmulatorViewModel @Inject constructor(
     // Main thread only
     private var pauseMenuJob: Job? = null
     private var raSessionJob: Job? = null
+    private val cheatUpdateMutex = Mutex()
 
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
     val emulatorState = _emulatorState.asStateFlow()
@@ -478,6 +481,8 @@ class EmulatorViewModel @Inject constructor(
             }
 
             dispatchSessionUpdateActions(sessionUpdateActions)
+            // Settings can turn cheats off, or delete or replace the imported ones; after the hardcore update, which can block them
+            onCheatsChanged()
         }
     }
 
@@ -505,9 +510,12 @@ class EmulatorViewModel @Inject constructor(
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return
 
         sessionCoroutineScope.launch {
-            getRomInfo(rom)?.let {
-                val cheats = getRomEnabledCheats(it)
-                emulatorManager.updateCheats(cheats, it)
+            // One update at a time, in call order, so the last one sets the newest list
+            cheatUpdateMutex.withLock {
+                getRomInfo(rom)?.let {
+                    val cheats = if (areCheatsAllowed()) cheatsRepository.getRomEnabledCheatsAfterChanges(it) else emptyList()
+                    emulatorManager.updateCheats(cheats, it)
+                }
             }
         }
     }
@@ -1306,11 +1314,11 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat> {
-        if (!settingsRepository.areCheatsEnabled() || !emulatorSession.areCheatsEnabled()) {
-            return emptyList()
-        }
+        return if (areCheatsAllowed()) cheatsRepository.getRomEnabledCheats(romInfo) else emptyList()
+    }
 
-        return cheatsRepository.getRomEnabledCheats(romInfo)
+    private fun areCheatsAllowed(): Boolean {
+        return settingsRepository.areCheatsEnabled() && emulatorSession.areCheatsEnabled()
     }
 
     private suspend fun getRomAchievementData(rom: Rom): GameAchievementData {

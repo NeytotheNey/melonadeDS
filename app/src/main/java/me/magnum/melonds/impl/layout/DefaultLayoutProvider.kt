@@ -387,9 +387,19 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         // Below half the width the whole area allows, a picture off the buttons is too small to play on, so the buttons go over it
         val canUseColumns = doColumnsFit && columnsScreen.width * 2 >= fittedScreen.width
         val canUseRows = stackedScreen.width * 2 >= fittedScreen.width
+        val useRows = canUseRows && (!canUseColumns || stackedScreen.width >= columnsScreen.width)
+
+        val fullScreen = fittedScreen.copy(y = safeArea.y)
+        val doesUtilityRowFitBelowFullScreen = fullScreen.bottom + smallButtonsSize <= safeArea.bottom &&
+            getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp) <= safeArea.width - largeButtonsSize * 2
+        if (useRows && stackedScreen.width < fullScreen.width && doesUtilityRowFitBelowFullScreen) {
+            // The same utility row in both states, so the controls toggle does not move under the finger that pressed it
+            val screenRect = if (areGameButtonsHidden) fullScreen else stackedScreen
+            return buildGbaRowsLayout(safeArea, screenRect, stackedScreen.bottom, fullScreen.bottom)
+        }
 
         val shownLayout = when {
-            canUseRows && (!canUseColumns || stackedScreen.width >= columnsScreen.width) -> buildGbaRowsLayout(safeArea, stackedScreen, stackedScreen.bottom)
+            useRows -> buildGbaRowsLayout(safeArea, stackedScreen, stackedScreen.bottom)
             canUseColumns -> buildGbaColumnsLayout(safeArea, columnsScreen)
             else -> buildGbaRowsLayout(safeArea, fittedScreen, safeArea.y)
         }
@@ -400,14 +410,17 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         return shownLayout
     }
 
-    // D-pad, A/B, Select and Start along the bottom; L, R and the utility row at [rowTop]
-    private fun buildGbaRowsLayout(safeArea: Rect, screenRect: Rect, rowTop: Int): ScreenLayout {
+    // D-pad, A/B, Select and Start along the bottom; L and R at [rowTop]; the utility row there too, or lower at [utilityRowTop]
+    private fun buildGbaRowsLayout(safeArea: Rect, screenRect: Rect, rowTop: Int, utilityRowTop: Int = rowTop): ScreenLayout {
         val largeButtonsSize = dpToPixels(140f).toInt()
         val lrButtonsSize = dpToPixels(50f).toInt()
         val smallButtonsSize = dpToPixels(40f).toInt()
         val spacing4dp = dpToPixels(4f).toInt()
         val centerX = safeArea.x + safeArea.width / 2
         val bottom = safeArea.bottom
+        // Select and Start go above a lowered utility row that leaves no room for them below it
+        val isBottomTaken = utilityRowTop > rowTop && utilityRowTop + smallButtonsSize > bottom - smallButtonsSize
+        val selectStartTop = if (isBottomTaken) utilityRowTop - spacing4dp - smallButtonsSize else bottom - smallButtonsSize
 
         val components = listOf(
             PositionedLayoutComponent(screenRect, LayoutComponent.TOP_SCREEN),
@@ -415,10 +428,10 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             PositionedLayoutComponent(Rect(safeArea.right - largeButtonsSize, bottom - largeButtonsSize, largeButtonsSize, largeButtonsSize), LayoutComponent.BUTTONS_AB),
             PositionedLayoutComponent(Rect(safeArea.x, rowTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_L),
             PositionedLayoutComponent(Rect(safeArea.right - lrButtonsSize, rowTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_R),
-            PositionedLayoutComponent(Rect(centerX - spacing4dp / 2 - smallButtonsSize, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_SELECT),
-            PositionedLayoutComponent(Rect(centerX + spacing4dp / 2, bottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
+            PositionedLayoutComponent(Rect(centerX - spacing4dp / 2 - smallButtonsSize, selectStartTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_SELECT),
+            PositionedLayoutComponent(Rect(centerX + spacing4dp / 2, selectStartTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
         )
-        return ScreenLayout(components + buildCenteredButtonRow(GBA_UTILITY_ROW, centerX, rowTop, smallButtonsSize, spacing4dp))
+        return ScreenLayout(components + buildCenteredButtonRow(GBA_UTILITY_ROW, centerX, utilityRowTop, smallButtonsSize, spacing4dp))
     }
 
     // Only the utility buttons can be shown: in the left bar beside the picture, else in a bar above it, else over its top

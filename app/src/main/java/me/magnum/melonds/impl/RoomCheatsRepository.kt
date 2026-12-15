@@ -108,6 +108,11 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         }
     }
 
+    // A read outside a transaction doesn't wait for one that is writing
+    override suspend fun getRomEnabledCheatsAfterChanges(romInfo: RomInfo): List<Cheat> = database.withTransaction {
+        getRomEnabledCheats(romInfo)
+    }
+
     override suspend fun updateCheatsStatus(cheats: List<Cheat>) {
         val cheatEntities = cheats.map {
             CheatStatusUpdate(it.id!!, it.enabled)
@@ -168,7 +173,7 @@ class RoomCheatsRepository(private val context: Context, private val database: M
     }
 
     // Games and folders go first, while their imported cheats still mark them; a user's own folder and its game stay
-    override suspend fun deleteImportedCheatDatabases() = database.withTransaction {
+    override suspend fun deleteImportedCheatDatabases(): Int = database.withTransaction {
         database.gameDao().deleteImportedGames()
         database.cheatFolderDao().deleteImportedFolders()
         database.cheatDatabaseDao().deleteImportedCheatDatabases()

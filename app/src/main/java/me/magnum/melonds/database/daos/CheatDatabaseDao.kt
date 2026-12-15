@@ -11,5 +11,5 @@ interface CheatDatabaseDao {
     suspend fun insertCheatDatabase(database: CheatDatabaseEntity): Long
 
     @Query("DELETE FROM cheat_database WHERE id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}")
-    suspend fun deleteImportedCheatDatabases()
+    suspend fun deleteImportedCheatDatabases(): Int
 }

@@ -13,5 +13,9 @@
                 android:key="cheats_import"
                 android:title="@string/import_cheats"
                 android:summary="@string/import_cheats_summary" />
+
+        <Preference
+                android:key="cheats_delete_imported"
+                android:title="@string/delete_imported_cheats" />
     </PreferenceCategory>
 </PreferenceScreen>

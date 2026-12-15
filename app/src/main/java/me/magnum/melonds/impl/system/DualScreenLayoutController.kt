@@ -70,6 +70,9 @@ class DualScreenLayoutController @Inject constructor(
     private val focusListeners = mutableMapOf<Activity, ViewTreeObserver.OnWindowFocusChangeListener>()
     private val lastMoveRequestTimes = mutableMapOf<Int, Long>()
 
+    /** How many emulators and layout editors were created so far, to see whether one opened since a pause. */
+    private var createdOwnerCount = 0
+
     /** The task of the last menu activity that gained focus on the lower panel, which the upper panel hands the focus back to. */
     private var menuTaskId = -1
 
@@ -91,6 +94,7 @@ class DualScreenLayoutController @Inject constructor(
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         createdActivities.add(activity)
         if (activity.ownsSecondDisplay()) {
+            createdOwnerCount++
             finishNameActivity()
         }
     }
@@ -287,7 +291,13 @@ class DualScreenLayoutController @Inject constructor(
         val panelId = activity.currentDisplayId
         val otherPanelId = if (panelId == Display.DEFAULT_DISPLAY) lowerPanel.displayId else Display.DEFAULT_DISPLAY
         val taskId = activity.taskId
-        handler.postDelayed({ leaveIfUserLeftFromPanel(activity, taskId, panelId, otherPanelId) }, LEAVE_CHECK_DELAY_MS)
+        val ownerCount = createdOwnerCount
+        handler.postDelayed({
+            // The app closed the activity (an outside start removes the library's task) or opened a game or editor, so the user did not leave
+            if (activity in createdActivities && createdOwnerCount == ownerCount) {
+                leaveIfUserLeftFromPanel(activity, taskId, panelId, otherPanelId)
+            }
+        }, LEAVE_CHECK_DELAY_MS)
     }
 
     /** Moves the app away from [otherPanelId] when none is resumed on [panelId] but one is started there. */
@@ -318,6 +328,7 @@ class DualScreenLayoutController @Inject constructor(
         if (otherAppOpened || hasOtherAppOnTop(paused, taskId)) {
             return
         }
+        DebugLog.event { "The user left the app from display $panelId, so it leaves display $otherPanelId too" }
         finishNameActivity()
         startedActivities.filter { !it.isFinishing && it.currentDisplayId == otherPanelId }
             .distinctBy { it.taskId }
