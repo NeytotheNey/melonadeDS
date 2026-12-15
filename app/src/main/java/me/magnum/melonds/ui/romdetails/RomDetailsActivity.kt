@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.romdetails
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -16,6 +17,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.common.rom.RomLauncher
 import me.magnum.melonds.ui.romdetails.model.LuaScriptEvent
@@ -29,6 +31,14 @@ class RomDetailsActivity : AppCompatActivity() {
 
     companion object {
         const val KEY_ROM = "rom"
+        private const val KEY_OPENED_FROM_GAME = "opened_from_game"
+
+        /** Opens the settings of [rom] over its running game, so leaving them or Play goes back to the game. */
+        fun getIntentFromGame(context: Context, rom: Rom): Intent {
+            return Intent(context, RomDetailsActivity::class.java)
+                .putExtra(KEY_ROM, RomParcelable(rom))
+                .putExtra(KEY_OPENED_FROM_GAME, true)
+        }
     }
 
     private val romDetailsViewModel by viewModels<RomDetailsViewModel>()
@@ -54,6 +64,7 @@ class RomDetailsActivity : AppCompatActivity() {
             }
         })
 
+        val isOpenedFromGame = intent.getBooleanExtra(KEY_OPENED_FROM_GAME, false)
         setContent {
             val rom by romDetailsViewModel.rom.collectAsState()
             val romMetadata by romDetailsViewModel.romMetadata.collectAsStateWithLifecycle()
@@ -96,9 +107,13 @@ class RomDetailsActivity : AppCompatActivity() {
                     romConfigUiState = romConfig,
                     saveBackupsUiState = saveBackups,
                     retroAchievementsUiState = retroAchievementsUiState,
-                    onNavigateBack = { onNavigateUp() },
+                    isOpenedFromGame = isOpenedFromGame,
+                    onNavigateBack = {
+                        // Up goes to the ROM list, which would leave the game's task
+                        if (isOpenedFromGame) finish() else onNavigateUp()
+                    },
                     onLaunchRom = {
-                        emulatorLauncherValidatorDelegate.validateRom(it)
+                        if (isOpenedFromGame) finish() else emulatorLauncherValidatorDelegate.validateRom(it)
                     },
                     onRomConfigUpdate = {
                         romDetailsViewModel.onRomConfigUpdateEvent(it)

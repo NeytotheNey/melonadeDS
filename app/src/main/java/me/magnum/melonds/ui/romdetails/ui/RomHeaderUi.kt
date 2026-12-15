@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.text.CaptionText
@@ -74,6 +75,7 @@ fun RomHeaderUi(
     metadata: RomLibraryMetadata?,
     pagerState: PagerState,
     initialFocusRequester: FocusRequester,
+    isOpenedFromGame: Boolean,
     onLaunchRom: () -> Unit,
     onNavigateBack: () -> Unit,
     onTabClicked: (RomDetailsTab) -> Unit,
@@ -100,6 +102,14 @@ fun RomHeaderUi(
                     initialFocusRequester = initialFocusRequester,
                     onLaunchRom = onLaunchRom,
                     onNavigateBack = onNavigateBack,
+                )
+            }
+
+            if (isOpenedFromGame) {
+                CaptionText(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    // A GBA game has no microphone setting
+                    text = stringResource(if (rom.system == RomSystem.GBA) R.string.game_settings_during_gba_game else R.string.game_settings_during_game),
                 )
             }
 
@@ -303,6 +313,7 @@ private fun PreviewRomHeaderUi() {
             metadata = RomLibraryMetadata(publisher = "Nontendo", developer = "Level 6", genre = "Puzzle", releaseYear = 2008),
             pagerState = pagerState,
             initialFocusRequester = remember { FocusRequester() },
+            isOpenedFromGame = true,
             onLaunchRom = { },
             onNavigateBack = { }
         ) {

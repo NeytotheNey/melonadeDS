@@ -291,8 +291,8 @@ internal fun SystemTab(state: PixelPauseMenuState, actions: PauseMenuActions) {
     content.options[PauseEntry.SETTINGS]?.let {
         MenuRow("pause_settings", PixelIcons.GEAR, stringResource(R.string.settings), stringResource(R.string.pause_menu_settings_summary)) { actions.onOptionSelected(it) }
     }
-    if (!content.isFirmware) {
-        MenuRow("pause_game_settings", PixelIcons.GAME_SETTINGS, stringResource(R.string.pause_menu_game_settings), stringResource(R.string.pause_menu_game_settings_summary), enabled = false) {}
+    content.options[PauseEntry.GAME_SETTINGS]?.let {
+        MenuRow("pause_game_settings", PixelIcons.GAME_SETTINGS, stringResource(R.string.pause_menu_game_settings), stringResource(R.string.pause_menu_game_settings_summary)) { actions.onOptionSelected(it) }
     }
     content.options[PauseEntry.RESET]?.let {
         MenuRow("pause_reset", PixelIcons.REFRESH, stringResource(R.string.reset), stringResource(R.string.pause_menu_reset_summary)) { actions.onOptionSelected(it) }
