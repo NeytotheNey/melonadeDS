@@ -41,6 +41,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.common.opengl.ScreenColors
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.Cheat
@@ -1020,7 +1021,11 @@ class EmulatorViewModel @Inject constructor(
                     it.videoFiltering,
                     // Deband smooths the DS's 6-bit 3D colour steps; on GBA pixel art it erases close-coloured tile detail
                     it.deband && !emulatorSession.isGbaSession(),
-                    it.dsScreenColors,
+                    when {
+                        it.gbaScreenColors && emulatorSession.isGbaSession() -> ScreenColors.GBA
+                        it.dsScreenColors -> ScreenColors.DS
+                        else -> ScreenColors.NONE
+                    },
                     it.screenShadow,
                     it.resolutionScaling,
                 )

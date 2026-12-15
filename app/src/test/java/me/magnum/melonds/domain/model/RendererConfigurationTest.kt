@@ -14,6 +14,7 @@ class RendererConfigurationTest {
         videoFiltering = VideoFiltering.NONE,
         deband = deband,
         dsScreenColors = false,
+        gbaScreenColors = false,
         screenShadow = false,
         threadedRendering = false,
         threaded2dRendering = false,

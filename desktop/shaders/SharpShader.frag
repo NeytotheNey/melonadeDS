@@ -102,7 +102,14 @@ vec3 finishColor(vec3 rgb) {
     c = mat3(0.87, 0.1, 0.1, 0.255, 0.645, 0.17, -0.125, 0.255, 0.73) * c;
     return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 1.91));
 #else
+#ifdef GBA_COLOR_CORRECTION
+    vec3 c = clamp(pow(clamp(rgb, 0.0, 1.0), vec3(2.5)) * 0.93, 0.0, 1.0);
+    // One column per input channel, as above
+    c = mat3(0.80, 0.135, 0.195, 0.275, 0.64, 0.155, -0.075, 0.225, 0.65) * c;
+    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.0));
+#else
     return rgb;
+#endif
 #endif
 }
 void main() {

@@ -114,9 +114,10 @@ class SharedPreferencesSettingsRepository(
             getVideoFiltering(),
             isDebandEnabled(),
             isDsScreenColorsEnabled(),
+            isGbaScreenColorsEnabled(),
             isScreenShadowEnabled(),
-        ) { filtering, deband, dsScreenColors, screenShadow ->
-            LookSettings(filtering, deband, dsScreenColors, screenShadow)
+        ) { filtering, deband, dsScreenColors, gbaScreenColors, screenShadow ->
+            LookSettings(filtering, deband, dsScreenColors, gbaScreenColors, screenShadow)
         }
         val threadingSettingsFlow = combine(
             isThreadedRenderingEnabled(),
@@ -147,9 +148,9 @@ class SharedPreferencesSettingsRepository(
             getVideoInternalResolutionScaling(),
         ) { renderer, look, (threadedRenderingEnabled, threaded2dRenderingEnabled), gpuExtras, resolutionScaling ->
             RendererConfiguration(
-                renderer, look.filtering, look.deband, look.dsScreenColors, look.screenShadow, threadedRenderingEnabled, threaded2dRenderingEnabled,
-                gpuExtras.hiresCapture, gpuExtras.filter2d, resolutionScaling, gpuExtras.edgeMarking, gpuExtras.sharperRotated2d,
-                gpuExtras.preciseDepth, gpuExtras.glSeams,
+                renderer, look.filtering, look.deband, look.dsScreenColors, look.gbaScreenColors, look.screenShadow,
+                threadedRenderingEnabled, threaded2dRenderingEnabled, gpuExtras.hiresCapture, gpuExtras.filter2d, resolutionScaling,
+                gpuExtras.edgeMarking, gpuExtras.sharperRotated2d, gpuExtras.preciseDepth, gpuExtras.glSeams,
             )
         }.conflate().shareIn(preferencesCoroutineScope, SharingStarted.Lazily, replay = 1)
     }
@@ -463,6 +464,12 @@ class SharedPreferencesSettingsRepository(
     // video_ds_screen_colors is gone from settings, so it reads as off; the stored value is left alone
     override fun isDsScreenColorsEnabled(): Flow<Boolean> {
         return flowOf(false)
+    }
+
+    override fun isGbaScreenColorsEnabled(): Flow<Boolean> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.VIDEO_GBA_SCREEN_COLORS) {
+            preferences.getBoolean(PreferenceKeys.VIDEO_GBA_SCREEN_COLORS, false)
+        }
     }
 
     override fun isDebandEnabled(): Flow<Boolean> {
@@ -929,6 +936,7 @@ private data class LookSettings(
     val filtering: VideoFiltering,
     val deband: Boolean,
     val dsScreenColors: Boolean,
+    val gbaScreenColors: Boolean,
     val screenShadow: Boolean,
 )
 

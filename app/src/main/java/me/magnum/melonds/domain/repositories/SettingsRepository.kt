@@ -53,6 +53,7 @@ interface SettingsRepository {
     fun getVideoInternalResolutionScaling(): Flow<Int>
     fun getVideoFiltering(): Flow<VideoFiltering>
     fun isDsScreenColorsEnabled(): Flow<Boolean>
+    fun isGbaScreenColorsEnabled(): Flow<Boolean>
     fun isDebandEnabled(): Flow<Boolean>
     fun isScreenShadowEnabled(): Flow<Boolean>
     fun isThreadedRenderingEnabled(): Flow<Boolean>

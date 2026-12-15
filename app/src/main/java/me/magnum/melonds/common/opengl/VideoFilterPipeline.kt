@@ -36,7 +36,7 @@ class FilterOutput {
 }
 
 /** The GL objects of a [VideoFilter], used and deleted on the GL context's thread. */
-class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorrection: Boolean = false) {
+class VideoFilterPipeline(private val filter: VideoFilter, private val screenColors: ScreenColors = ScreenColors.NONE) {
 
     private companion object {
         const val TAG = "VideoFilterPipeline"
@@ -63,7 +63,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
     private val gpuMemory = KotlinGpuMemory()
     // A pre-pass that fails to build is left out; a failed screen shader becomes the no-filter one.
     private var isScreenShaderFallback = false
-    val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, colorCorrection) { isScreenShaderFallback = true }
+    val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, screenColors) { isScreenShaderFallback = true }
     // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless the screen shader does it.
     private val debandPass = if (filter.deband) {
         ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DebandPrePassShader)?.let { PrePass(it, 1, false) }
@@ -86,7 +86,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
     fun getDebandScreenShader(): Shader? {
         if (!isDebandScreenShaderBuilt) {
             isDebandScreenShaderBuilt = true
-            debandScreenShader = ShaderFactory.createShaderProgramOrNull(filter.screenShader, colorCorrection, listOf(DEBAND_DEFINE))
+            debandScreenShader = ShaderFactory.createShaderProgramOrNull(filter.screenShader, screenColors, listOf(DEBAND_DEFINE))
             if (debandScreenShader == null) {
                 Log.e(TAG, "The deband screen shader failed to build, so deband stays a pre-pass")
             }
@@ -164,7 +164,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val colorCorr
     fun getHalvesAt1xShader(): Shader? {
         if (!isHalvesAt1xShaderBuilt) {
             isHalvesAt1xShaderBuilt = true
-            halvesAt1xShader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.NoFilterHalvesAt1xShader, colorCorrection)
+            halvesAt1xShader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.NoFilterHalvesAt1xShader, screenColors)
             if (halvesAt1xShader == null) {
                 Log.e(TAG, "The 1x screen shader failed to build")
             }
