@@ -54,7 +54,9 @@ internal class PauseMenuContent(menu: PauseMenu) {
                 RomPauseMenuOption.CHEATS -> PauseEntry.CHEATS
                 RomPauseMenuOption.MODS -> PauseEntry.MODS
                 RomPauseMenuOption.VIEW_ACHIEVEMENTS -> PauseEntry.ACHIEVEMENTS
-                RomPauseMenuOption.SWAP_SCREENS -> PauseEntry.SWAP_SCREENS
+                // A game offers one of the two
+                RomPauseMenuOption.SWAP_SCREENS,
+                RomPauseMenuOption.MOVE_TO_OTHER_SCREEN -> PauseEntry.SWAP_SCREENS
                 RomPauseMenuOption.RESET -> PauseEntry.RESET
                 RomPauseMenuOption.EXIT -> PauseEntry.EXIT
             }

@@ -1,13 +1,68 @@
 package me.magnum.melonds.impl.layout
 
 import android.view.Display
+import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.rom.RomSystem
 
-/** How the app keeps the other screen free during a GBA game on a device with a second screen; free of Android for unit tests. */
+/** Where a GBA game runs on a device with a second screen, and how the app keeps the other screen free; free of Android for unit tests. */
 object GbaScreenPlacement {
 
     /** A task with an activity of ours visible on a display; [canClose] false when its root is not ours or it holds a layout editor. */
     data class VisibleTask(val taskId: Int, val displayId: Int, val canClose: Boolean = true)
+
+    /** The display of the player's [choice] for GBA games, or null when the device does not have two built-in panels. */
+    fun chosenDisplayId(choice: GbaGameScreen, bottomPanelId: Int?): Int? {
+        return when (choice) {
+            GbaGameScreen.TOP -> Display.DEFAULT_DISPLAY
+            GbaGameScreen.BOTTOM -> bottomPanelId
+        }.takeIf { bottomPanelId != null }
+    }
+
+    /** The panel a GBA game from our UI starts on: the chosen one, or the other one while that is off; null without two built-in panels. */
+    fun startDisplayId(choice: GbaGameScreen, bottomPanelId: Int?, isPanelOn: (Int) -> Boolean): Int? {
+        val chosenDisplayId = chosenDisplayId(choice, bottomPanelId) ?: return null
+        return if (isPanelOn(chosenDisplayId)) chosenDisplayId else otherPanelId(chosenDisplayId, bottomPanelId)
+    }
+
+    /** The built-in panel beside the one a game is on, or null when the game is not on one of two built-in panels. */
+    fun otherPanelId(gameDisplayId: Int, bottomPanelId: Int?): Int? {
+        return when {
+            bottomPanelId == null -> null
+            gameDisplayId == Display.DEFAULT_DISPLAY -> bottomPanelId
+            gameDisplayId == bottomPanelId -> Display.DEFAULT_DISPLAY
+            else -> null
+        }
+    }
+
+    /** The panel a new GBA session moves to, or null when it already runs on the chosen one or not on one of two built-in panels. */
+    fun newSessionMoveDisplayId(choice: GbaGameScreen, gameDisplayId: Int, bottomPanelId: Int?): Int? {
+        return otherPanelId(gameDisplayId, bottomPanelId)?.takeIf { it == chosenDisplayId(choice, bottomPanelId) }
+    }
+
+    /** Whether to check a GBA session's screen now: one time per session, so the player's own move stays, and never from the background or while asking to stop. */
+    fun checksSessionScreen(isSessionChecked: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return !isSessionChecked && isResumed && !isStopQuestionPending
+    }
+
+    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen. */
+    fun companionAppToStart(isPlayerMove: Boolean, companionApp: String?): String? {
+        return companionApp.takeIf { isPlayerMove }
+    }
+
+    /** Whether the game takes the focus back now from the app that started beside it; not when the player left the game or answers a stop question. */
+    fun takesFocusFromCompanion(isCompanionStarted: Boolean, isTopResumed: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return isCompanionStarted && !isTopResumed && isResumed && !isStopQuestionPending
+    }
+
+    /** Whether a start that replaces a GBA game needs a task of its own on display 0, since a DS game or the firmware uses both panels. */
+    fun replacementLeavesBottomPanel(replacesGbaGame: Boolean, isGbaStart: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Boolean {
+        return replacesGbaGame && !isGbaStart && bottomPanelId != null && gameDisplayId == bottomPanelId
+    }
+
+    /** Whether a game lost its keys in a move: Android counts it as the app in use, but none of our windows has the focus. */
+    fun needsFocusRepair(isTopResumed: Boolean, hasFocusedWindow: Boolean, hasTwoPanels: Boolean): Boolean {
+        return isTopResumed && !hasFocusedWindow && hasTwoPanels
+    }
 
     /** Whether the emulator shows its presentation on the other display; a GBA game leaves it free for another app. */
     fun showsPresentation(system: RomSystem?): Boolean {
@@ -35,9 +90,9 @@ object GbaScreenPlacement {
         return closable.filterValues { tasks -> tasks.all { it.canClose } }.keys
     }
 
-    /** Whether the library opens again when the game exits: a GBA game started from it, with no activity of ours under the game and no library alive. */
-    fun opensLibraryAtExit(keepsOtherScreenFree: Boolean, startedFromLibrary: Boolean, hasOursUnderGame: Boolean, isLibraryAlive: Boolean): Boolean {
-        return keepsOtherScreenFree && startedFromLibrary && !hasOursUnderGame && !isLibraryAlive
+    /** Whether the library opens again when the game exits: a GBA game started from it, with no activity of ours under the game and no library visible or on the game's display. */
+    fun opensLibraryAtExit(keepsOtherScreenFree: Boolean, startedFromLibrary: Boolean, hasOursUnderGame: Boolean, isLibraryInReach: Boolean): Boolean {
+        return keepsOtherScreenFree && startedFromLibrary && !hasOursUnderGame && !isLibraryInReach
     }
 
     /** The display beside a GBA game on [gameDisplayId], where a library the player opens goes; null when there is none. */

@@ -134,7 +134,7 @@ class DualScreenLayoutController @Inject constructor(
     override fun onActivityPaused(activity: Activity) {
         resumedActivities.remove(activity)
         // The earliest step of a game exit: the name activity covers display 0 before the launcher shows there
-        if (activity.ownsSecondDisplay() && activity.isFinishing) {
+        if (activity.ownsSecondDisplay() && activity.isFinishing && (activity as? EmulatorActivity)?.isReplacedByNewGame != true) {
             if (activity is EmulatorActivity) {
                 startLibraryAfterGbaGame(activity)
             }
@@ -236,9 +236,29 @@ class DualScreenLayoutController @Inject constructor(
         }
         lastMoveRequestTimes[taskId] = now
 
+        return startMove(activity, intent, lowerPanel.displayId)
+    }
+
+    /** Moves the task of [emulator], with its running game, to [displayId]; false when its root is neither the emulator nor the ROM list. */
+    fun moveEmulator(emulator: EmulatorActivity, displayId: Int): Boolean {
+        // getAppTasks() misses the game's task after a library beside the game closed
+        val taskInfo = findAppTaskInfo(emulator, emulator.taskId) ?: findRunningTaskInfo(emulator, emulator.taskId)
+        val isEmulatorTaskBase = taskInfo?.baseIntent?.component?.className == EmulatorActivity::class.java.name
+        // Without launch arguments onNewIntent() ignores the start, which then only moves the task
+        val intent = if (isEmulatorTaskBase) Intent(emulator, EmulatorActivity::class.java) else getMoveIntent(emulator)
+        if (intent == null) {
+            DebugLog.warn("DualScreenLayout", "No way to move the game in task ${emulator.taskId}")
+            return false
+        }
+        return startMove(emulator, intent, displayId)
+    }
+
+    private fun startMove(activity: Activity, moveIntent: Intent, displayId: Int): Boolean {
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
         // The start throws if the display went away in the meantime
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(lowerPanel.displayId).toBundle()
-        return runCatching { activity.startActivity(intent, options) }.isSuccess
+        return runCatching { activity.startActivity(moveIntent, options) }
+            .onFailure { DebugLog.warn("DualScreenLayout", "Could not move a task to display $displayId", it) }
+            .isSuccess
     }
 
     /** Returns an intent that moves the task of [activity] unchanged, or null when its root is not the ROM list. */
@@ -273,11 +293,15 @@ class DualScreenLayoutController @Inject constructor(
         }
     }
 
-    /** Whether another app's activity is on top of task [taskId]; getRunningTasks() sees tasks getAppTasks() misses. */
+    /** Returns the task from getRunningTasks(), which sees tasks getAppTasks() misses. */
     @Suppress("DEPRECATION")
+    private fun findRunningTaskInfo(activity: Activity, taskId: Int): ActivityManager.RunningTaskInfo? {
+        return activity.getSystemService<ActivityManager>()?.getRunningTasks(Int.MAX_VALUE)?.firstOrNull { it.taskId == taskId }
+    }
+
+    /** Whether another app's activity is on top of task [taskId]. */
     private fun hasOtherAppOnTop(activity: Activity, taskId: Int): Boolean {
-        val task = activity.getSystemService<ActivityManager>()?.getRunningTasks(Int.MAX_VALUE)?.firstOrNull { it.taskId == taskId } ?: return false
-        val topPackage = task.topActivity?.packageName ?: return false
+        val topPackage = findRunningTaskInfo(activity, taskId)?.topActivity?.packageName ?: return false
         return topPackage != activity.packageName
     }
 
@@ -340,6 +364,8 @@ class DualScreenLayoutController @Inject constructor(
         if (ownerAlive()) {
             return
         }
+        // A library opened beside a GBA game on the bottom panel is visible on display 0 and gains no focus when the game goes
+        startedActivities.filter { it.isMenu() && it.currentDisplayId == Display.DEFAULT_DISPLAY }.forEach(::onFocusGained)
         // A library the player opened beside a GBA game (which may have switched to DS since) never took the focus step that records its task
         val menu = createdActivities.lastOrNull { it.isMenu() && it.taskId == menuTaskId && !it.isFinishing }
             ?: createdActivities.lastOrNull { it.isMenu() && !it.isFinishing && it.currentDisplayId != Display.DEFAULT_DISPLAY }?.also { menuTaskId = it.taskId }
@@ -380,11 +406,16 @@ class DualScreenLayoutController @Inject constructor(
 
     /** Opens the library again, as the app icon does, when a GBA game started from it exits with nothing of ours under it. */
     private fun startLibraryAfterGbaGame(emulator: EmulatorActivity) {
-        val isLibraryAlive = createdActivities.any { it is RomListActivity && !it.isFinishing }
+        // One hidden on the other screen, such as under the companion app, comes back with the start below
+        val isLibraryInReach = createdActivities.any { library ->
+            // ROM details or Settings can cover the library in its own task
+            val isTaskVisible = startedActivities.any { it.taskId == library.taskId }
+            library is RomListActivity && !library.isFinishing && (isTaskVisible || library.currentDisplayId == emulator.currentDisplayId)
+        }
         val startedFromLibrary = emulator.intent?.getBooleanExtra(EmulatorActivity.KEY_FROM_LIBRARY, false) == true
         // Not isTaskRoot: a finishing activity is never its task's root
         val hasOursUnderGame = createdActivities.any { it !== emulator && it.taskId == emulator.taskId && !it.isFinishing }
-        if (!GbaScreenPlacement.opensLibraryAtExit(emulator.keepsOtherScreenFree, startedFromLibrary, hasOursUnderGame, isLibraryAlive)) {
+        if (!GbaScreenPlacement.opensLibraryAtExit(emulator.keepsOtherScreenFree, startedFromLibrary, hasOursUnderGame, isLibraryInReach)) {
             return
         }
         DebugLog.event { "Library opens after the GBA game" }

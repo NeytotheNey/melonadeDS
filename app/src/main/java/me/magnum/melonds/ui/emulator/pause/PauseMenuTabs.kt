@@ -79,7 +79,7 @@ private fun gameButtons(state: PixelPauseMenuState, actions: PauseMenuActions): 
         if (state.content.allowsSave) add(GameButton("pause_save_state", PixelIcons.QUICK_SAVE, R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
         if (state.content.allowsLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
         content.options[PauseEntry.REWIND]?.let { add(GameButton("pause_rewind", PixelIcons.REWIND, R.string.rewind) { actions.onOptionSelected(it) }) }
-        content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", PixelIcons.SWAP_SCREENS, R.string.swap_screens) { actions.onOptionSelected(it) }) }
+        content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", PixelIcons.SWAP_SCREENS, it.textResource) { actions.onOptionSelected(it) }) }
     }
 }
 
@@ -117,7 +117,8 @@ private fun GameButtonGrid(rows: List<List<GameButton>>, modifier: Modifier) {
 private fun IconLabel(icon: PixelIcon, text: String) {
     Row(Modifier.padding(horizontal = cellsDp(5)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
         PixelIconImage(icon)
-        PixelText(text, maxLines = 1)
+        // The bottom screen of a dual-screen handheld is too narrow for the longest label on one line
+        PixelText(text, maxLines = 2)
     }
 }
 

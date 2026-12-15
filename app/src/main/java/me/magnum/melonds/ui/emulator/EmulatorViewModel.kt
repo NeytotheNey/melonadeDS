@@ -91,6 +91,7 @@ import me.magnum.melonds.impl.LuaScriptStorage
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.PerformanceLogger
 import me.magnum.melonds.impl.emulator.EmulatorSession
+import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
@@ -139,6 +140,7 @@ class EmulatorViewModel @Inject constructor(
     private val performanceLogger: PerformanceLogger,
     private val luaScriptStorage: LuaScriptStorage,
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
+    private val builtInPanels: BuiltInPanels,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -205,6 +207,9 @@ class EmulatorViewModel @Inject constructor(
 
     /** Current swap state as shown, restored after recreation. */
     var areScreensSwapped = false
+
+    /** The GBA session whose screen was checked against the setting, kept here so that a recreated activity does not undo the player's own move. */
+    var screenCheckedSession: EmulatorState.RunningRom? = null
 
     // Layout a script asked for, or null for the player's; main thread only
     private val luaLayoutRequests = LuaLayoutRequests()
@@ -637,7 +642,8 @@ class EmulatorViewModel @Inject constructor(
                     }
                     RomPauseMenuOption.MODS -> _uiEvent.tryEmit(EmulatorUiEvent.ShowLuaScripts(emulatorManager.getLuaScripts()))
                     RomPauseMenuOption.VIEW_ACHIEVEMENTS -> _uiEvent.tryEmit(EmulatorUiEvent.ShowAchievementList)
-                    RomPauseMenuOption.SWAP_SCREENS -> swapScreensFromPauseMenu()
+                    RomPauseMenuOption.SWAP_SCREENS,
+                    RomPauseMenuOption.MOVE_TO_OTHER_SCREEN -> swapScreensFromPauseMenu()
                     RomPauseMenuOption.RESET -> resetEmulator()
                     RomPauseMenuOption.EXIT -> exitEmulator(force = false)
                 }
@@ -1538,6 +1544,7 @@ class EmulatorViewModel @Inject constructor(
             RomPauseMenuOption.VIEW_ACHIEVEMENTS -> emulatorSession.areRetroAchievementsEnabled()
             // A GBA game has one screen
             RomPauseMenuOption.SWAP_SCREENS -> !emulatorSession.isGbaSession()
+            RomPauseMenuOption.MOVE_TO_OTHER_SCREEN -> emulatorSession.isGbaSession() && builtInPanels.getBottomPanelId() != null
             else -> true
         }
     }

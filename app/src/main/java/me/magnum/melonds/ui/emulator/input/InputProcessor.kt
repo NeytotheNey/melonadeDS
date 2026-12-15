@@ -26,8 +26,8 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
 
     override fun onKeyEvent(keyEvent: KeyEvent): Boolean {
         val input = controllerConfiguration.keyToInput(keyEvent.keyCode) ?: return false
-        // A held Camera Zoom key steps the zoom once, also when it was still held as a menu closed (its next event is then a repeat)
-        if (input == Input.CAMERA_ZOOM && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount > 0) {
+        // A held Camera Zoom or Swap screens key acts once, also when it was still held as a menu closed (its next event is then a repeat)
+        if ((input == Input.CAMERA_ZOOM || input == Input.SWAP_SCREENS) && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount > 0) {
             return true
         }
         if (input.isSystemInput) {

@@ -19,6 +19,13 @@ class PauseMenuContentTest {
     }
 
     @Test
+    fun aGbaGamesMoveTakesThePlaceOfSwapScreens() {
+        val options = PauseMenuContent(PauseMenu("Game", listOf(RomPauseMenuOption.MOVE_TO_OTHER_SCREEN), false)).options
+
+        assertEquals(RomPauseMenuOption.MOVE_TO_OTHER_SCREEN, options[PauseEntry.SWAP_SCREENS])
+    }
+
+    @Test
     fun theFirmwareHasNoGameSettings() {
         assertFalse(PauseEntry.GAME_SETTINGS in PauseMenuContent(PauseMenu(null, FirmwarePauseMenuOption.entries, null)).options)
     }

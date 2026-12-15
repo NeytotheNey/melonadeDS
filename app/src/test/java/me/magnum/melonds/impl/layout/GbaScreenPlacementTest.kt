@@ -1,5 +1,6 @@
 package me.magnum.melonds.impl.layout
 
+import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.rom.RomSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,91 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GbaScreenPlacementTest {
+
+    @Test
+    fun theChosenScreenIsOneOfTwoBuiltInPanels() {
+        assertEquals(0, GbaScreenPlacement.chosenDisplayId(GbaGameScreen.TOP, bottomPanelId = 2))
+        assertEquals(2, GbaScreenPlacement.chosenDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = 2))
+        // One screen, or an external monitor beside it
+        assertNull(GbaScreenPlacement.chosenDisplayId(GbaGameScreen.TOP, bottomPanelId = null))
+        assertNull(GbaScreenPlacement.chosenDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = null))
+    }
+
+    @Test
+    fun aStartAvoidsAPanelThatIsOff() {
+        assertEquals(2, GbaScreenPlacement.startDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = 2) { true })
+        assertEquals(0, GbaScreenPlacement.startDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = 2) { it != 2 })
+        assertEquals(2, GbaScreenPlacement.startDisplayId(GbaGameScreen.TOP, bottomPanelId = 2) { it != 0 })
+        assertNull(GbaScreenPlacement.startDisplayId(GbaGameScreen.BOTTOM, bottomPanelId = null) { true })
+    }
+
+    @Test
+    fun aMoveGoesToTheOtherBuiltInPanel() {
+        assertEquals(2, GbaScreenPlacement.otherPanelId(gameDisplayId = 0, bottomPanelId = 2))
+        assertEquals(0, GbaScreenPlacement.otherPanelId(gameDisplayId = 2, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.otherPanelId(gameDisplayId = 0, bottomPanelId = null))
+        // The game is on a monitor that is connected to a dual-screen handheld
+        assertNull(GbaScreenPlacement.otherPanelId(gameDisplayId = 5, bottomPanelId = 2))
+    }
+
+    @Test
+    fun aNewSessionMovesOnlyToTheChosenScreen() {
+        assertEquals(2, GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.BOTTOM, gameDisplayId = 0, bottomPanelId = 2))
+        assertEquals(0, GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.TOP, gameDisplayId = 2, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.BOTTOM, gameDisplayId = 2, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.TOP, gameDisplayId = 0, bottomPanelId = 2))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.BOTTOM, gameDisplayId = 0, bottomPanelId = null))
+        assertNull(GbaScreenPlacement.newSessionMoveDisplayId(GbaGameScreen.TOP, gameDisplayId = 5, bottomPanelId = 2))
+    }
+
+    @Test
+    fun aSessionsScreenIsCheckedOnceWhileResumedAndNotAsking() {
+        assertTrue(GbaScreenPlacement.checksSessionScreen(isSessionChecked = false, isResumed = true, isStopQuestionPending = false))
+        // The player may have moved the game since
+        assertFalse(GbaScreenPlacement.checksSessionScreen(isSessionChecked = true, isResumed = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.checksSessionScreen(isSessionChecked = false, isResumed = false, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.checksSessionScreen(isSessionChecked = false, isResumed = true, isStopQuestionPending = true))
+    }
+
+    @Test
+    fun theCompanionAppStartsOnlyForThePlayersMove() {
+        assertEquals("com.example.dex", GbaScreenPlacement.companionAppToStart(isPlayerMove = true, companionApp = "com.example.dex"))
+        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = false, companionApp = "com.example.dex"))
+        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = true, companionApp = null))
+    }
+
+    @Test
+    fun theGameTakesTheFocusBackOnlyWhileItIsInUse() {
+        assertTrue(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = false, isResumed = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = false, isTopResumed = false, isResumed = true, isStopQuestionPending = false))
+        // The companion app did not come to the front yet
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = true, isResumed = true, isStopQuestionPending = false))
+        // Home right after the move
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = false, isResumed = false, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted = true, isTopResumed = false, isResumed = true, isStopQuestionPending = true))
+    }
+
+    @Test
+    fun onlyADsStartAfterAGbaGameOnTheBottomPanelLeavesIt() {
+        assertTrue(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = false, gameDisplayId = 2, bottomPanelId = 2))
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = true, gameDisplayId = 2, bottomPanelId = 2))
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = false, gameDisplayId = 0, bottomPanelId = 2))
+        // A DS game that another app started on the bottom panel switches in place, as before
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = false, isGbaStart = false, gameDisplayId = 2, bottomPanelId = 2))
+        // A monitor
+        assertFalse(GbaScreenPlacement.replacementLeavesBottomPanel(replacesGbaGame = true, isGbaStart = false, gameDisplayId = 5, bottomPanelId = null))
+    }
+
+    @Test
+    fun theFocusIsRepairedOnlyWhenNothingElseHasIt() {
+        assertTrue(GbaScreenPlacement.needsFocusRepair(isTopResumed = true, hasFocusedWindow = false, hasTwoPanels = true))
+        // The player touched the app on the other screen, or left the game
+        assertFalse(GbaScreenPlacement.needsFocusRepair(isTopResumed = false, hasFocusedWindow = false, hasTwoPanels = true))
+        // The game or a dialog of ours
+        assertFalse(GbaScreenPlacement.needsFocusRepair(isTopResumed = true, hasFocusedWindow = true, hasTwoPanels = true))
+        // A phone, where the game never moves
+        assertFalse(GbaScreenPlacement.needsFocusRepair(isTopResumed = true, hasFocusedWindow = false, hasTwoPanels = false))
+    }
 
     @Test
     fun onlyAGbaGameLeavesTheOtherDisplayFree() {
@@ -57,19 +143,19 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theLibraryOpensAgainOnlyAfterAGbaGameStartedFromIt() {
-        assertTrue(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = false, isLibraryAlive = false))
+        assertTrue(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = false, isLibraryInReach = false))
         // A shortcut or a frontend: exit to whatever was there before
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = false, hasOursUnderGame = false, isLibraryAlive = false))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = false, hasOursUnderGame = false, isLibraryInReach = false))
         // A DS game, also after a switch from GBA in the same activity
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = false, startedFromLibrary = true, hasOursUnderGame = false, isLibraryAlive = false))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = false, startedFromLibrary = true, hasOursUnderGame = false, isLibraryInReach = false))
     }
 
     @Test
     fun theLibraryIsNotOpenedTwice() {
         // The game ran in the library's task, which shows the library when the game finishes
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = true, isLibraryAlive = false))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = true, isLibraryInReach = false))
         // The player opened the library again with the app icon while the game ran
-        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = false, isLibraryAlive = true))
+        assertFalse(GbaScreenPlacement.opensLibraryAtExit(keepsOtherScreenFree = true, startedFromLibrary = true, hasOursUnderGame = false, isLibraryInReach = true))
     }
 
     @Test
