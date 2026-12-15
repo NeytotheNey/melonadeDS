@@ -16,6 +16,7 @@ Facts about the code that you can't easily see from reading it.
 | [Lua storage](#lua-storage) | The byte layout of the Lua storage blob. |
 | [Frame samples and diagnostics](#frame-samples-and-diagnostics) | Perf frame sample fields, log threads, PGO dumps and save file lookup. |
 | [Input and dual-screen devices](#input-and-dual-screen-devices) | Rumble, motion axes and menus on devices with two panels. |
+| [Per-game settings during a game](#per-game-settings-during-a-game) | Which settings of the running game apply at once and which wait for its next start. |
 | [Frame presentation](#frame-presentation) | Frame texture rows, the `presentFrame` arguments and the screen quad. |
 | [Pokemon game state](#pokemon-game-state) | RAM offsets for each Pokemon game, touch screen moments, music and scene. |
 | [WideMelon camera](#widemelon-camera) | Scene zoom rules, look-around, render resizes and the sun guard band. |
@@ -171,9 +172,15 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 - `EmulatorMotionManager.kt` axis map: DS X = controller X, DS Y = -controller Z, DS Z = controller Y.
 - `DualScreenLayoutController` (device with two built-in panels, upper = display 0): the game and the layout editor run on display 0 and use the lower panel as their second display. Menus go to the lower panel and `DualScreenNameActivity` shows the app name on the upper one. A menu activity is any app activity except the emulator, the layout editor and the name activity.
   - A menu activity that gains focus on display 0 moves its task to the lower panel when no emulator or layout editor is alive and the task's root is the ROM list. One on the lower panel starts the name activity on display 0. The name activity's window can't take focus, so focus goes back to the menu task when it resumes. When the last emulator or layout editor finishes and menus wait on the lower panel, the name activity returns and focus goes to the menu task.
-  - A menu activity on display 0 that can't move (Settings or Cheats opened from a game) shows `SecondScreenSplashPresentation` on the lower panel.
+  - A menu activity on display 0 that can't move (Settings, Game settings or Cheats opened from a game) shows `SecondScreenSplashPresentation` on the lower panel.
   - Leaving: an app activity pauses or stops without finishing, and after `LEAVE_CHECK_DELAY_MS` no app activity is resumed on its panel while one is started on the other. The name activity then finishes and the tasks on the other panel move to the back. It is not a leave when the app opened another app's activity (a file picker), when a menu move was requested in the last `NO_LEAVE_AFTER_MOVE_MS`, or when a panel is off.
   - Positions are evaluated when an activity's window gains focus. When Android moves an existing task to another display, the activity isn't recreated and still reports the old display at its start; the move is applied before its window gains focus. The next activity gains focus before the previous one stops, so the presentations overlap and the launcher doesn't show between activities.
+
+## Per-game settings during a game
+
+- The pause menu's Game settings opens `RomDetailsActivity` over the running game. The controller layout and the microphone source apply when the player returns; everything else is saved for the next start (`RomConfig.withLiveSettingsOf`). `EmulatorState.RunningRom` keeps the launch config, in a copy of its own, since `FileSystemRomsRepository` changes its ROMs in place.
+- `onSettingsChanged()` reads the library's newest config, so a return from Settings also applies both values. It changes `romLayoutId` and not the emulator state, because a new `RunningRom` would run the activity's start code again (fast-forward reset, motion sensors). A new layout of the ROM's own counts as the player's pick and wins over a script's, except while the wide layout chosen at launch is shown.
+- The row is left out for a ROM opened from outside the library, since `updateRomConfig` saves nothing for it.
 
 ## Frame presentation
 

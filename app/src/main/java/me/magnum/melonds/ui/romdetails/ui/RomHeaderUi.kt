@@ -74,6 +74,7 @@ fun RomHeaderUi(
     metadata: RomLibraryMetadata?,
     pagerState: PagerState,
     initialFocusRequester: FocusRequester,
+    isOpenedFromGame: Boolean,
     onLaunchRom: () -> Unit,
     onNavigateBack: () -> Unit,
     onTabClicked: (RomDetailsTab) -> Unit,
@@ -100,6 +101,13 @@ fun RomHeaderUi(
                     initialFocusRequester = initialFocusRequester,
                     onLaunchRom = onLaunchRom,
                     onNavigateBack = onNavigateBack,
+                )
+            }
+
+            if (isOpenedFromGame) {
+                CaptionText(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    text = stringResource(R.string.game_settings_during_game),
                 )
             }
 
@@ -303,6 +311,7 @@ private fun PreviewRomHeaderUi() {
             metadata = RomLibraryMetadata(publisher = "Nontendo", developer = "Level 6", genre = "Puzzle", releaseYear = 2008),
             pagerState = pagerState,
             initialFocusRequester = remember { FocusRequester() },
+            isOpenedFromGame = true,
             onLaunchRom = { },
             onNavigateBack = { }
         ) {

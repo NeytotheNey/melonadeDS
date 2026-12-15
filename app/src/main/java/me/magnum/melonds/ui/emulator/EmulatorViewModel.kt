@@ -521,7 +521,7 @@ class EmulatorViewModel @Inject constructor(
                 val pauseMenu = when (val state = _emulatorState.value) {
                     is EmulatorState.RunningRom -> {
                         val options = RomPauseMenuOption.entries.filter {
-                            filterRomPauseMenuOption(it)
+                            filterRomPauseMenuOption(it, state.rom)
                         }
                         PauseMenu(state.rom.name, options, settingsRepository.getPerformanceOverlaySettings().isEnabled)
                     }
@@ -607,6 +607,7 @@ class EmulatorViewModel @Inject constructor(
             is RomPauseMenuOption -> {
                 when (option) {
                     RomPauseMenuOption.SETTINGS -> _uiEvent.tryEmit(EmulatorUiEvent.OpenScreen.SettingsScreen)
+                    RomPauseMenuOption.GAME_SETTINGS -> openGameSettings()
                     // The menu's States tab picks the slot and calls saveStateToSlot or loadStateFromSlot
                     RomPauseMenuOption.SAVE_STATE,
                     RomPauseMenuOption.LOAD_STATE -> Unit
@@ -641,6 +642,19 @@ class EmulatorViewModel @Inject constructor(
                         stopEmulatorAndExit()
                     }
                 }
+            }
+        }
+    }
+
+    private fun openGameSettings() {
+        val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return
+        sessionCoroutineScope.launch {
+            val libraryRom = getLibraryRom(rom)
+            if (libraryRom != null) {
+                _uiEvent.emit(EmulatorUiEvent.OpenScreen.GameSettingsScreen(libraryRom))
+            } else {
+                // A scan removed it while the menu was open, and the menu has closed, so the game goes on
+                emulatorManager.resumeEmulator()
             }
         }
     }
@@ -1499,8 +1513,10 @@ class EmulatorViewModel @Inject constructor(
         return emulatorManager.getFps()
     }
 
-    private fun filterRomPauseMenuOption(option: RomPauseMenuOption): Boolean {
+    private suspend fun filterRomPauseMenuOption(option: RomPauseMenuOption, rom: Rom): Boolean {
         return when (option) {
+            // The settings of a ROM outside the library aren't saved
+            RomPauseMenuOption.GAME_SETTINGS -> getLibraryRom(rom) != null
             RomPauseMenuOption.REWIND -> settingsRepository.isRewindEnabled() && emulatorSession.areSaveStateLoadsAllowed()
             RomPauseMenuOption.LOAD_STATE -> emulatorSession.areSaveStateLoadsAllowed()
             RomPauseMenuOption.CHEATS -> emulatorSession.areCheatsEnabled()
