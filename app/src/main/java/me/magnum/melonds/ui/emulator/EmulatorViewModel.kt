@@ -1564,13 +1564,16 @@ class EmulatorViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        performanceLogger.stopSession()
-        sessionCoroutineScope.cancel()
-        emulatorManager.cleanEmulator()
-        DebugLog.event { "Emulator cleaned" }
-        romMetadataSyncScheduler.onGameEnded()
-        // Last, so a waiting session starts after all of this session's cleanup
-        startGate.release(this)
+        try {
+            performanceLogger.stopSession()
+            sessionCoroutineScope.cancel()
+            emulatorManager.cleanEmulator()
+            DebugLog.event { "Emulator cleaned" }
+            romMetadataSyncScheduler.onGameEnded()
+        } finally {
+            // Last, so a waiting session starts after all of this session's cleanup; also after a failed cleanup, or every later game would wait
+            startGate.release(this)
+        }
     }
 
     private class EmulatorSessionCoroutineScope : CoroutineScope {
