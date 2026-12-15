@@ -12,6 +12,7 @@ Facts about the code that you can't easily see from reading it.
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
 | [GBA core (mGBA)](#gba-core-mgba) | How `GbaCore` reads, paces, plays and saves a GBA game, its save states and rewind, and what a GBA session leaves out. |
 | [Native events](#native-events) | The payload of each event from native code to Kotlin. |
+| [Lua engine](#lua-engine) | What the engine gets from the emulator core (`LuaHost`) and how the DS host reads and writes memory. |
 | [Lua storage](#lua-storage) | The byte layout of the Lua storage blob. |
 | [Frame samples and diagnostics](#frame-samples-and-diagnostics) | Perf frame sample fields, log threads, PGO dumps and save file lookup. |
 | [Input and dual-screen devices](#input-and-dual-screen-devices) | Rumble, motion axes and menus on devices with two panels. |
@@ -124,6 +125,11 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `EventLuaDepthOfField` | script ID, strength `f32` 0-1 (0 = none), radius 0-12 DS pixels, focus x -256 to 512 and focus y -192 to 384 (DS pixels of the top screen's 256 x 192 view), focus depth 0-1 (-1 = the depth at the focus point), range 0-1 of the renderer's depth kept sharp around the focus, falloff 0-1 of depth from the range's edge to full blur |
 | `EventLuaShade` | script ID, strength `f32` 0-1 (0 = none), radius 1-16 DS pixels, range 0-1 of depth (how much farther than its neighborhood a pixel is when fully shaded), color `i32` 0xRRGGBB (shadow tint) |
 | `EventLuaSun` (sun shadows) | script ID, strength `f32` 0-1 (0 = none), direction towards the sun (3 x `f32`, normalized, depth camera's view space), up (3 x `f32`, normalized, same space), length 1-1024 view-space units (how far the march reaches), steps `i32` 1-128, bias 0-64 view-space units, softness 0-8 DS pixels, color `i32` 0xRRGGBB, near `f32` 0-1024 view-space units (nothing nearer casts; 0 = no limit) |
+
+## Lua engine
+
+- `LuaEngine` reaches the emulator core only through `LuaHost` (`LuaEngine.h`), which `MelonInstance` implements for the DS: the system, the game code and title (asked once, in `start`), the scene for `melon.game.state()`, memory reads and writes, and the states of `melon.state`. `LuaEngine.h` includes no core header (it forward-declares `melonDS::SunShadows`), so `melonade-desktop-tests` builds `scripting/` with the Lua library and `DesktopLog.cpp` and no core, and runs it against a fake host (`desktop/tests/LuaEngineTests.cpp`).
+- Memory: `LuaMemoryApi` aligns the address to the size and the host does the rest. The DS host reads ARM9 TCM directly, refuses reads in `0x04xxxxxx` on both CPUs (some I/O reads have side effects, such as popping the IPC FIFO), and else reads through that CPU's bus. A write goes to TCM (and drops JIT blocks compiled from ITCM) or through the bus, which invalidates the JIT for RAM. A host's error text has `%s` where the API puts the address as `0x%08X`.
 
 ## Lua storage
 
