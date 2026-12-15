@@ -172,7 +172,7 @@ private:
     // Pressed GBA keys, bit 0 A to bit 9 L as on the DS; any thread writes, the emulator thread applies them before a frame
     std::atomic<melonDS::u32> pressedKeys = 0;
 
-    // A state file's size with the largest save; set by loadRom()
+    // A state file's size with the largest save and the largest RetroAchievements progress; set by loadRom()
     size_t maxStateSize = 0;
     // A state's mGBA section copied to an 8-byte boundary before mGBA reads it; sized by loadRom()
     std::vector<melonDS::u64> alignedState;
