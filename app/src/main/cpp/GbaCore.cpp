@@ -867,8 +867,8 @@ bool GbaCore::saveLuaState(std::vector<u8>& data)
     if (length == 0)
         return false;
 
-    state.resize(length);
-    data.swap(state);
+    // A copy, so the slot holds only the state's bytes and not the largest state's capacity
+    data.assign(state.begin(), state.begin() + length);
     return true;
 }
 
