@@ -79,6 +79,7 @@ import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.PerformanceLogger
 import me.magnum.melonds.impl.emulator.LifecycleOwnerProvider
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
+import me.magnum.melonds.impl.layout.GameTaskPlacement
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
@@ -141,6 +142,8 @@ class EmulatorActivity : AppCompatActivity() {
         const val KEY_BOOT_FIRMWARE_CONSOLE = "boot_firmware_console"
         const val KEY_BOOT_FIRMWARE_ONLY = "boot_firmware_only"
         const val KEY_FROM_LIBRARY = "from_library"
+        /** Set on every start from our UI; on a device with a second screen a start without it runs in a task of its own. */
+        const val KEY_FROM_OUR_UI = "from_our_ui"
         private const val KEY_HANDED_OVER = "handed_over"
         private const val STATE_KEEPS_OTHER_SCREEN_FREE = "keeps_other_screen_free"
         // How far the left stick has to be pushed to count as the player moving, for the WideMelon camera's return to center
@@ -467,6 +470,16 @@ class EmulatorActivity : AppCompatActivity() {
         if (savedInstanceState == null && handOverToLiveEmulator()) {
             isForwardedAway = true
             finish()
+            return
+        }
+        // Before the view model exists, so nothing has loaded; the new instance is its task's root and does not come here again
+        val ownTask = if (savedInstanceState == null && startsInOwnTask(intent)) findOwnAppTask() else null
+        if (ownTask != null) {
+            DebugLog.event { "The game gets a task of its own; task $taskId closes" }
+            isForwardedAway = true
+            ownTask.finishAndRemoveTask()
+            finish()
+            startInOwnTask(intent)
             return
         }
         // A recreated activity whose ROM (by URI) is still loading again keeps the screen as it was, with no presentation flash
@@ -1140,6 +1153,16 @@ class EmulatorActivity : AppCompatActivity() {
                         val launchIntent = pendingLaunchIntent ?: return@setPositiveButton
                         val launchIntentArgs = LaunchArgs.fromIntent(launchIntent) ?: return@setPositiveButton
                         endStopQuestion()
+                        // The new game must not run on top of our library: this game ends with its task, and the new screen starts its game
+                        // only after this view model's onCleared() (EmulatorStartGate); started now, while Android still lets this app start it
+                        val ownTask = if (startsInOwnTask(launchIntent)) findOwnAppTask() else null
+                        if (ownTask != null) {
+                            DebugLog.event { "The new game gets a task of its own; task $taskId closes" }
+                            viewModel.stopGame()
+                            ownTask.finishAndRemoveTask()
+                            startInOwnTask(launchIntent)
+                            return@setPositiveButton
+                        }
                         setIntent(launchIntent)
                         viewModel.relaunchWithNewArgs(launchIntentArgs)
                     }
@@ -1621,5 +1644,35 @@ class EmulatorActivity : AppCompatActivity() {
         pendingLaunchIntent = null
         question?.dismiss()
         performanceOverlay.release()
+    }
+
+    /** Whether [launchIntent] must run in a task of its own instead of this activity's task. */
+    private fun startsInOwnTask(launchIntent: Intent): Boolean {
+        return GameTaskPlacement.startsInOwnTask(
+            hasSecondScreen = secondaryDisplaySelector.getSecondScreen(this) != null,
+            isTaskRoot = isTaskRoot,
+            isFromOurUi = launchIntent.getBooleanExtra(KEY_FROM_OUR_UI, false),
+        )
+    }
+
+    /** This activity's task, or null when Android does not list it; then the game stays where it is. */
+    private fun findOwnAppTask(): ActivityManager.AppTask? {
+        val ownTaskId = taskId
+        return getSystemService<ActivityManager>()?.appTasks?.firstOrNull { runCatching { it.taskInfo?.taskId }.getOrNull() == ownTaskId }
+    }
+
+    /** Starts [launchIntent] in a new task on this activity's display, right after this activity's task was removed. */
+    private fun startInOwnTask(launchIntent: Intent) {
+        // Only these flags: the sender's flags are not ours to repeat, and the grant passes on the read access this activity got
+        val ownTaskIntent = Intent(launchIntent).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(ContextCompat.getDisplayOrDefault(this).displayId).toBundle()
+        try {
+            startActivity(ownTaskIntent, options)
+        } catch (e: SecurityException) {
+            DebugLog.warn("EmulatorActivity", "Could not start the game in a task of its own", e)
+        } catch (e: IllegalArgumentException) {
+            // The display went away in the meantime
+            DebugLog.warn("EmulatorActivity", "Could not start the game in a task of its own", e)
+        }
     }
 }

@@ -139,6 +139,11 @@ class EmulatorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
+    private companion object {
+        // One for the process, since all sessions share the emulator
+        val startGate = EmulatorStartGate()
+    }
+
     private val sessionCoroutineScope = EmulatorSessionCoroutineScope()
     // Main thread only
     private var pauseMenuJob: Job? = null
@@ -252,10 +257,23 @@ class EmulatorViewModel @Inject constructor(
         }
 
         val launchArgs = LaunchArgs.fromSavedStateHandle(savedStateHandle)
-        if (launchArgs != null) {
-            launchEmulator(launchArgs)
-        } else {
-            _uiEvent.tryEmit(EmulatorUiEvent.CloseEmulator)
+        // After an older session's onCleared(), which cleans the shared emulator: a game that gets a task of its own starts before the old screen is gone
+        val isStarted = startGate.open(this) {
+            if (launchArgs != null) {
+                launchEmulator(launchArgs)
+            } else {
+                _uiEvent.tryEmit(EmulatorUiEvent.CloseEmulator)
+            }
+        }
+        if (!isStarted) {
+            DebugLog.event { "The game waits for the older session's cleanup" }
+        }
+    }
+
+    /** Stops the running game as a switch does, when the screen closes and a new screen starts the next game. */
+    fun stopGame() {
+        if (_emulatorState.value.isRunning()) {
+            stopEmulator()
         }
     }
 
@@ -1549,7 +1567,10 @@ class EmulatorViewModel @Inject constructor(
         performanceLogger.stopSession()
         sessionCoroutineScope.cancel()
         emulatorManager.cleanEmulator()
+        DebugLog.event { "Emulator cleaned" }
         romMetadataSyncScheduler.onGameEnded()
+        // Last, so a waiting session starts after all of this session's cleanup
+        startGate.release(this)
     }
 
     private class EmulatorSessionCoroutineScope : CoroutineScope {
