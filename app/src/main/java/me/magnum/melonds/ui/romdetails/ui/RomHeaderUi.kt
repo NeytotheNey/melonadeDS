@@ -117,14 +117,15 @@ fun RomHeaderUi(
                         Text(text = stringResource(id = R.string.rom_details_configuration_tab).uppercase())
                     }
                 )
+                Tab(
+                    selected = pagerState.currentPage == RomDetailsTab.MODS.tabIndex,
+                    onClick = { onTabClicked(RomDetailsTab.MODS) },
+                    text = {
+                        Text(text = stringResource(id = R.string.label_rom_config_mods).uppercase())
+                    }
+                )
+                // A GBA game has no achievements yet
                 if (rom.system != RomSystem.GBA) {
-                    Tab(
-                        selected = pagerState.currentPage == RomDetailsTab.MODS.tabIndex,
-                        onClick = { onTabClicked(RomDetailsTab.MODS) },
-                        text = {
-                            Text(text = stringResource(id = R.string.label_rom_config_mods).uppercase())
-                        }
-                    )
                     Tab(
                         selected = pagerState.currentPage == RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex,
                         onClick = { onTabClicked(RomDetailsTab.RETRO_ACHIEVEMENTS) },
