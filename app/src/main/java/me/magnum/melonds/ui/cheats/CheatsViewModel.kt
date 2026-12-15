@@ -485,7 +485,7 @@ class CheatsViewModel @Inject constructor(
                     )
                 }
             }
-            _committingCheatsChangesState.value = false
+            // The flag stays set: the screen closes on this event, on a failed save too
         }
     }
 }
