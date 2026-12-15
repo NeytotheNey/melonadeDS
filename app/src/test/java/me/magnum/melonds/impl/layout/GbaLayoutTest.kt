@@ -120,8 +120,9 @@ class GbaLayoutTest {
         val layout = DefaultLayoutBuilder { it * 2.30625f }.buildGbaLayout(1920, 1080, Insets.Zero, true)
 
         assertEquals(Rect(150, 0, 1620, 1080), layout.rectOf(LayoutComponent.TOP_SCREEN))
-        assertEquals(Rect(29, 786, 92, 92), layout.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT))
-        assertEquals(Rect(29, 988, 92, 92), layout.rectOf(LayoutComponent.BUTTON_PAUSE))
+        // The column starts where the shown layout has the controls toggle
+        assertEquals(Rect(14, 556, 92, 92), layout.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT))
+        assertEquals(Rect(14, 758, 92, 92), layout.rectOf(LayoutComponent.BUTTON_PAUSE))
     }
 
     @Test
@@ -129,6 +130,23 @@ class GbaLayoutTest {
         val layout = pixel8Builder.buildGbaLayout(2400, 1080, Insets(132, 0, 0, 0), true)
 
         assertEquals(Rect(456, 0, 1620, 1080), layout.rectOf(LayoutComponent.TOP_SCREEN))
+    }
+
+    @Test
+    fun hidingTheButtonsInLandscapeKeepsTheControlsToggleInPlace() {
+        // Pixel 8, the emulator's cover screen at 2.425 px per dp with its cutout on the left, and the Duo's main display
+        val cases = listOf(
+            Triple(pixel8Builder, 2400 to 1080, Insets(132, 0, 0, 0)),
+            Triple(DefaultLayoutBuilder { it * 2.425f }, 2364 to 1080, Insets(152, 0, 0, 0)),
+            Triple(DefaultLayoutBuilder { it * 2.30625f }, 1920 to 1080, Insets.Zero),
+        )
+        cases.forEach { (builder, size, insets) ->
+            val shown = builder.buildGbaLayout(size.first, size.second, insets, false)
+            val hidden = builder.buildGbaLayout(size.first, size.second, insets, true)
+
+            assertTrue("$size: the picture did not grow", hidden.rectOf(LayoutComponent.TOP_SCREEN).width > shown.rectOf(LayoutComponent.TOP_SCREEN).width)
+            assertEquals("$size", shown.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT), hidden.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT))
+        }
     }
 
     @Test

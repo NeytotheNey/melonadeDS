@@ -379,9 +379,6 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val betweenColumns = Rect(safeArea.x + largeButtonsSize, safeArea.y, (safeArea.width - largeButtonsSize * 2).coerceAtLeast(0), safeArea.height)
         val columnsScreen = fitRectIn(betweenColumns, GBA_ASPECT_RATIO)
         val fittedScreen = fitRectIn(safeArea, GBA_ASPECT_RATIO)
-        if (areGameButtonsHidden && stackedScreen.width < fittedScreen.width) {
-            return buildGbaHiddenControlsLayout(safeArea, fittedScreen)
-        }
 
         val smallButtonsSize = dpToPixels(40f).toInt()
         val spacing4dp = dpToPixels(4f).toInt()
@@ -391,11 +388,16 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val canUseColumns = doColumnsFit && columnsScreen.width * 2 >= fittedScreen.width
         val canUseRows = stackedScreen.width * 2 >= fittedScreen.width
 
-        return when {
+        val shownLayout = when {
             canUseRows && (!canUseColumns || stackedScreen.width >= columnsScreen.width) -> buildGbaRowsLayout(safeArea, stackedScreen, stackedScreen.bottom)
             canUseColumns -> buildGbaColumnsLayout(safeArea, columnsScreen)
             else -> buildGbaRowsLayout(safeArea, fittedScreen, safeArea.y)
         }
+        if (areGameButtonsHidden && stackedScreen.width < fittedScreen.width) {
+            val shownToggleRect = shownLayout.components.orEmpty().first { it.component == LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT }.rect
+            return buildGbaHiddenControlsLayout(safeArea, fittedScreen, shownToggleRect)
+        }
+        return shownLayout
     }
 
     // D-pad, A/B, Select and Start along the bottom; L, R and the utility row at [rowTop]
@@ -420,7 +422,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
     }
 
     // Only the utility buttons can be shown: in the left bar beside the picture, else in a bar above it, else over its top
-    private fun buildGbaHiddenControlsLayout(safeArea: Rect, fittedScreen: Rect): ScreenLayout {
+    private fun buildGbaHiddenControlsLayout(safeArea: Rect, fittedScreen: Rect, shownToggleRect: Rect): ScreenLayout {
         val smallButtonsSize = dpToPixels(40f).toInt()
         val spacing4dp = dpToPixels(4f).toInt()
         val sideBarWidth = fittedScreen.x - safeArea.x
@@ -431,9 +433,12 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             return buildGbaRowsLayout(safeArea, screenRect, safeArea.y)
         }
 
-        // At the bottom of the bar, clear of a shown status bar
-        val columnX = safeArea.x + (sideBarWidth - smallButtonsSize) / 2
-        val columnTop = safeArea.bottom - columnHeight
+        // The column starts at the controls toggle's place in the shown layout, so the toggle does not move under the finger that
+        // pressed it; else at the bottom of the bar, clear of a shown status bar
+        val canKeepToggle = shownToggleRect.x >= safeArea.x && shownToggleRect.right <= fittedScreen.x &&
+            shownToggleRect.y >= safeArea.y && shownToggleRect.y + columnHeight <= safeArea.bottom
+        val columnX = if (canKeepToggle) shownToggleRect.x else safeArea.x + (sideBarWidth - smallButtonsSize) / 2
+        val columnTop = if (canKeepToggle) shownToggleRect.y else safeArea.bottom - columnHeight
         val layout = buildGbaRowsLayout(safeArea, fittedScreen, safeArea.y)
         return layout.copy(components = layout.components.orEmpty().map {
             val index = GBA_UTILITY_ROW.indexOf(it.component)
