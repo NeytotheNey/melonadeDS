@@ -1,11 +1,15 @@
 package me.magnum.melonds.ui.emulator
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.withIndex
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
 import java.util.UUID
 
@@ -84,9 +88,24 @@ fun getPlayerLayoutPicks(romLayout: Flow<*>?, selectedGlobalLayoutIds: Flow<UUID
         globalPicks
     } else {
         flow {
-            // Nothing the player does mid-session changes the ROM's own layout
+            // The global layout isn't shown while the ROM's own exists
             romLayout.collect { }
             emitAll(globalPicks)
         }
     }
+}
+
+/** Also emits when the ROM gets another layout of its own in Game settings; nothing is a pick while [wideLayout] exists. */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun getPlayerLayoutPicks(wideLayout: Flow<*>?, romLayouts: Flow<Flow<*>?>, selectedGlobalLayoutIds: Flow<UUID>): Flow<Unit> = flow {
+    wideLayout?.collect { }
+    val picks = romLayouts.withIndex().flatMapLatest { (index, romLayout) ->
+        getPlayerLayoutPicks(romLayout, selectedGlobalLayoutIds).onStart {
+            // The first one is the layout the session already has
+            if (index > 0) {
+                emit(Unit)
+            }
+        }
+    }
+    emitAll(picks)
 }

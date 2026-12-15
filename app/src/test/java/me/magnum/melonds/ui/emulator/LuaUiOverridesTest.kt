@@ -2,8 +2,15 @@ package me.magnum.melonds.ui.emulator
 
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
 import me.magnum.melonds.ui.emulator.model.LuaUiSetting
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -281,6 +288,36 @@ class LuaUiOverridesTest {
         assertEquals(0, countPlayerLayoutPicks(null, listOf(layoutA)))
         assertEquals(1, countPlayerLayoutPicks(null, listOf(layoutA, layoutA, layoutB)))
         assertEquals(2, countPlayerLayoutPicks(null, listOf(layoutA, layoutB, layoutA)))
+    }
+
+    // The picks made while the ROM's own layout changes to each of romLayouts in turn, null being the global one
+    private fun countRomLayoutPicks(wideLayout: Flow<*>?, vararg romLayouts: Flow<*>?): Int = runBlocking {
+        val romLayout = MutableStateFlow(romLayouts.first())
+        var picks = 0
+        val job = launch(Dispatchers.Unconfined) {
+            getPlayerLayoutPicks(wideLayout, romLayout, MutableStateFlow(layoutA)).collect { picks++ }
+        }
+        romLayouts.drop(1).forEach { romLayout.value = it }
+        job.cancel()
+        picks
+    }
+
+    @Test
+    fun changingTheRomsOwnLayoutDuringTheGameIsAPick() {
+        val existingLayout = flow<String> { awaitCancellation() }
+
+        assertEquals(0, countRomLayoutPicks(null, existingLayout))
+        assertEquals(1, countRomLayoutPicks(null, null, existingLayout))
+        assertEquals(2, countRomLayoutPicks(null, null, existingLayout, null))
+    }
+
+    @Test
+    fun changingTheRomsOwnLayoutIsNotAPickWhileTheWideLayoutShows() {
+        val existingLayout = flow<String> { awaitCancellation() }
+
+        assertEquals(0, countRomLayoutPicks(existingLayout, null, flow<String> { awaitCancellation() }))
+        // A deleted wide layout gives the ROM's own one back
+        assertEquals(1, countRomLayoutPicks(emptyFlow<String>(), null, existingLayout))
     }
 
     @Test

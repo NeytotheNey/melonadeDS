@@ -9,6 +9,7 @@ import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
 /** What a pause menu item does, the same for a game and the firmware. */
 internal enum class PauseEntry {
     SETTINGS,
+    GAME_SETTINGS,
     SAVE_STATE,
     LOAD_STATE,
     REWIND,
@@ -36,16 +37,17 @@ internal class PauseMenuContent(menu: PauseMenu) {
         add(PauseMenuTab.GAME)
         if (hasSlots) add(PauseMenuTab.STATES)
         if (TOOL_ENTRIES.any { it in options } || isPerformanceOverlayEnabled != null) add(PauseMenuTab.TOOLS)
-        if (SYSTEM_ENTRIES.any { it in options } || !isFirmware) add(PauseMenuTab.SYSTEM)
+        if (SYSTEM_ENTRIES.any { it in options }) add(PauseMenuTab.SYSTEM)
     }
 
     private companion object {
         val TOOL_ENTRIES = listOf(PauseEntry.CHEATS, PauseEntry.MODS, PauseEntry.ACHIEVEMENTS)
-        val SYSTEM_ENTRIES = listOf(PauseEntry.SETTINGS, PauseEntry.RESET, PauseEntry.EXIT)
+        val SYSTEM_ENTRIES = listOf(PauseEntry.SETTINGS, PauseEntry.GAME_SETTINGS, PauseEntry.RESET, PauseEntry.EXIT)
 
         fun PauseMenuOption.entry(): PauseEntry? = when (this) {
             is RomPauseMenuOption -> when (this) {
                 RomPauseMenuOption.SETTINGS -> PauseEntry.SETTINGS
+                RomPauseMenuOption.GAME_SETTINGS -> PauseEntry.GAME_SETTINGS
                 RomPauseMenuOption.SAVE_STATE -> PauseEntry.SAVE_STATE
                 RomPauseMenuOption.LOAD_STATE -> PauseEntry.LOAD_STATE
                 RomPauseMenuOption.REWIND -> PauseEntry.REWIND
