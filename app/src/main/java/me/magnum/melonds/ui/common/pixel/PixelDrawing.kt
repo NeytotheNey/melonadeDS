@@ -132,13 +132,15 @@ internal fun focusRingBitmap(columns: Int, rows: Int, color: Color): ImageBitmap
     }
 }
 
-/** The bitmaps that tiles of one size and color share, so a scrolling list draws them once; only for the main thread. */
+/** The bitmaps that equal tiles, focus rings and icons share, so a scrolling list draws them once; only for the main thread. */
 internal class PixelTileCache {
     private data class TileKey(val columns: Int, val rows: Int, val colors: PixelColors)
     private data class RingKey(val columns: Int, val rows: Int, val color: Color)
+    private data class IconKey(val icon: PixelIcon, val ink: PixelInk, val scale: Int)
 
     private val tiles = LruCache<TileKey, TileBitmaps>(MAX_SIZES)
     private val rings = LruCache<RingKey, ImageBitmap>(MAX_SIZES)
+    private val icons = LruCache<IconKey, ImageBitmap>(MAX_SIZES)
 
     fun tile(columns: Int, rows: Int, colors: PixelColors): TileBitmaps {
         val key = TileKey(columns, rows, colors)
@@ -148,6 +150,11 @@ internal class PixelTileCache {
     fun focusRing(columns: Int, rows: Int, color: Color): ImageBitmap {
         val key = RingKey(columns, rows, color)
         return rings.get(key) ?: focusRingBitmap(columns, rows, color).also { rings.put(key, it) }
+    }
+
+    fun icon(icon: PixelIcon, ink: PixelInk, scale: Int): ImageBitmap {
+        val key = IconKey(icon, ink, scale)
+        return icons.get(key) ?: iconBitmap(icon, ink, scale).also { icons.put(key, it) }
     }
 
     private companion object {
@@ -248,22 +255,18 @@ internal fun Modifier.pixelFocusOutline(focused: Boolean, color: Color, cache: P
 /** Draws [icon] in [ink] with its one-cell drop shadow, [scale] cells per icon pixel. */
 @Composable
 fun PixelIconImage(icon: PixelIcon, modifier: Modifier = Modifier, ink: PixelInk = LocalPixelInk.current, scale: Int = 1) {
-    val cellsPerPixel = scale.coerceAtLeast(1)
-    val shadowCells = if (ink.shadow != null) 1 else 0
-    val columns = icon.width * cellsPerPixel + shadowCells
-    val rows = icon.height * cellsPerPixel + shadowCells
-    val drawing = remember(icon, ink, cellsPerPixel) { Modifier.drawCellsCentered(iconBitmap(icon, ink, cellsPerPixel, columns, rows)) }
-    Spacer(modifier.cellSize(columns, rows).then(drawing))
+    val cache = LocalPixelTileCache.current
+    val bitmap = remember(icon, ink, scale, cache) { cache.icon(icon, ink, scale.coerceAtLeast(1)) }
+    val drawing = remember(bitmap) { Modifier.drawCellsCentered(bitmap) }
+    Spacer(modifier.cellSize(bitmap.width, bitmap.height).then(drawing))
 }
 
-/** [icon] in [color] alone, one pixel per cell. */
-internal fun pixelIconBitmap(icon: PixelIcon, color: Color): ImageBitmap = iconBitmap(icon, PixelInk(color, null), 1, icon.width, icon.height)
-
-private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int, columns: Int, rows: Int): ImageBitmap {
+private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int): ImageBitmap {
+    val shadowCells = if (ink.shadow != null) 1 else 0
     val inkColor = ink.color.toArgb()
     val shadowColor = ink.shadow?.toArgb()
     fun isInk(x: Int, y: Int) = x >= 0 && y >= 0 && x / scale < icon.width && y / scale < icon.height && icon[x / scale, y / scale]
-    return cellBitmap(columns, rows) { x, y ->
+    return cellBitmap(icon.width * scale + shadowCells, icon.height * scale + shadowCells) { x, y ->
         when {
             isInk(x, y) -> inkColor
             shadowColor != null && isInk(x - 1, y - 1) -> shadowColor

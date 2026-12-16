@@ -34,12 +34,13 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.ui.common.pixel.LocalPixelInk
+import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
 import me.magnum.melonds.ui.common.pixel.PixelBadge
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
+import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.pixelIconBitmap
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.view.PixelIcons
 import me.magnum.melonds.ui.romlist.RelativeAge
@@ -148,7 +149,8 @@ private val TrophyGlyphs = listOf(PixelIcons.TROPHY)
 @Composable
 internal fun RomIconImage(romIcon: RomIcon?, modifier: Modifier) {
     val ink = LocalPixelInk.current.color
-    val picture = remember(romIcon, ink) { romIcon?.let { it.bitmap?.asImageBitmap() ?: pixelIconBitmap(PixelIcons.CARTRIDGE, ink) } }
+    val cache = LocalPixelTileCache.current
+    val picture = remember(romIcon, ink, cache) { romIcon?.let { it.bitmap?.asImageBitmap() ?: cache.icon(PixelIcons.CARTRIDGE, PixelInk(ink, null), 1) } }
     Spacer(
         modifier.drawBehind {
             if (picture == null) return@drawBehind
