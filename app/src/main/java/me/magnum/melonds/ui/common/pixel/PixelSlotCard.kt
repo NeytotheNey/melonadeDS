@@ -106,7 +106,7 @@ private fun SlotScreenshot(screenshot: ImageBitmap?, compact: Boolean) {
 @Composable
 private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier, focused: Boolean, alpha: Float, compact: Boolean) {
     val palette = PixelTheme.palette
-    val outlineColor = if (focused) palette.focus else Color(palette.tiles.base).copy(alpha = alpha)
+    val outlineColor = if (focused) palette.focus else palette.muted.copy(alpha = alpha)
     val outline = remember(focused, outlineColor) { Modifier.emptySlotOutline(focused, outlineColor) }
     val inset = remember { Modifier.pixelTileInset { false } }
     val interactionSource = remember { MutableInteractionSource() }
