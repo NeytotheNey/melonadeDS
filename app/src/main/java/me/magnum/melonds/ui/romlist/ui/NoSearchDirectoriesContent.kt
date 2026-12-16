@@ -6,16 +6,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -25,11 +21,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.contracts.DirectoryPickerContract
-import me.magnum.melonds.ui.theme.MelonTheme
+import me.magnum.melonds.ui.common.pixel.PixelText
+import me.magnum.melonds.ui.common.pixel.PixelTheme
 
 private val DOCUMENT_PICKER_PACKAGES = listOf(
     "com.google.android.documentsui",
@@ -152,22 +149,12 @@ private fun NoDirectoriesLayout(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(horizontal = 24.dp),
         ) {
-            Text(
-                text = message,
-                textAlign = TextAlign.Center,
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            PixelText(message, textAlign = TextAlign.Center)
             if (buttonText != null) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = onButtonClick,
-                ) {
-                    Text(text = buttonText)
-                }
+                PixelTextButton(buttonText, onButtonClick)
             }
         }
     }
@@ -190,8 +177,9 @@ private fun findDisabledFilePicker(packageManager: PackageManager): ApplicationI
 @Preview(showBackground = true)
 @Composable
 private fun PreviewNoSearchDirectoriesAvailable() {
-    MelonTheme {
+    PixelTheme {
         NoDirectoriesLayout(
+            modifier = Modifier.background(PixelTheme.palette.background),
             message = "No ROM search directory specified",
             buttonText = "Set ROM directory",
             onButtonClick = { },
@@ -202,8 +190,9 @@ private fun PreviewNoSearchDirectoriesAvailable() {
 @Preview(showBackground = true)
 @Composable
 private fun PreviewNoSearchDirectoriesNotFound() {
-    MelonTheme {
+    PixelTheme {
         NoDirectoriesLayout(
+            modifier = Modifier.background(PixelTheme.palette.background),
             message = "Your device does not have a file picker. Without one, this emulator will not work",
             buttonText = null,
             onButtonClick = { },

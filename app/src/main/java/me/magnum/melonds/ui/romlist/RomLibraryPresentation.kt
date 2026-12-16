@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.romlist
 
+import me.magnum.melonds.domain.model.RomListViewMode
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
@@ -43,23 +44,32 @@ fun libraryEmptyReason(hasRomsBeforeFilter: Boolean, filter: RomLibraryFilter, i
     }
 }
 
-enum class MosaicSectionLabel {
+enum class LibraryOrderLabel {
     RECENTLY_PLAYED,
     LEAST_RECENTLY_PLAYED,
     A_TO_Z,
     Z_TO_A,
 }
 
-/** Names the order the tiles are really in, or nothing when it is unrelated to playing; featured tiles carry their own labels. */
-fun mosaicSectionLabel(sortingMode: SortingMode, sortingOrder: SortingOrder, hasPlayedGames: Boolean): MosaicSectionLabel? {
+/** Names the order the library is sorted in. */
+fun libraryOrderLabel(sortingMode: SortingMode, sortingOrder: SortingOrder): LibraryOrderLabel {
+    val isAscending = sortingOrder == SortingOrder.ASCENDING
     return when (sortingMode) {
-        SortingMode.ALPHABETICALLY -> if (sortingOrder == SortingOrder.ASCENDING) MosaicSectionLabel.A_TO_Z else MosaicSectionLabel.Z_TO_A
-        SortingMode.RECENTLY_PLAYED -> when {
-            !hasPlayedGames -> null
-            sortingOrder == SortingOrder.DESCENDING -> MosaicSectionLabel.RECENTLY_PLAYED
-            else -> MosaicSectionLabel.LEAST_RECENTLY_PLAYED
-        }
+        SortingMode.ALPHABETICALLY -> if (isAscending) LibraryOrderLabel.A_TO_Z else LibraryOrderLabel.Z_TO_A
+        SortingMode.RECENTLY_PLAYED -> if (isAscending) LibraryOrderLabel.LEAST_RECENTLY_PLAYED else LibraryOrderLabel.RECENTLY_PLAYED
     }
+}
+
+/** Names the order the mosaic's tiles are really in, or nothing when it is unrelated to playing; featured tiles carry their own labels. */
+fun mosaicSectionLabel(sortingMode: SortingMode, sortingOrder: SortingOrder, hasPlayedGames: Boolean): LibraryOrderLabel? {
+    if (sortingMode == SortingMode.RECENTLY_PLAYED && !hasPlayedGames) return null
+    return libraryOrderLabel(sortingMode, sortingOrder)
+}
+
+/** The view [step] tabs away, wrapping around. */
+fun RomListViewMode.step(step: Int): RomListViewMode {
+    val modes = RomListViewMode.entries
+    return modes[(ordinal + step).mod(modes.size)]
 }
 
 enum class RomTileStyle {

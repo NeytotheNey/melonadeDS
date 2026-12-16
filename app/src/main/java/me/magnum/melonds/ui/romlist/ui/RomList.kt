@@ -10,11 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -24,21 +23,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.set
 import androidx.core.net.toUri
+import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
-import me.magnum.melonds.ui.common.component.romlist.ConfigurableRomItem
 import me.magnum.melonds.ui.common.component.romlist.RomItem
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.theme.MelonTheme
 
+/** The plain list for picking a ROM outside the library. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun RomList(
@@ -47,9 +48,6 @@ fun RomList(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    emptyMessage: String? = null,
-    onShowAll: (() -> Unit)? = null,
-    listState: LazyListState = rememberLazyListState(),
     romItem: @Composable (Modifier, Rom) -> Unit,
 ) {
     val pullRefreshState = rememberPullToRefreshState()
@@ -74,7 +72,9 @@ fun RomList(
                 Box(Modifier.fillMaxSize())
             }
             roms.isEmpty() && !isRefreshing -> {
-                LibraryEmptyMessage(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding), emptyMessage, onShowAll)
+                Box(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.no_roms_found), style = MaterialTheme.typography.bodyLarge)
+                }
             }
             else -> {
                 val density = LocalDensity.current
@@ -90,7 +90,6 @@ fun RomList(
                 CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        state = listState,
                         contentPadding = contentPadding,
                     ) {
                         items(
@@ -122,11 +121,10 @@ private fun PreviewRomListWithRoms() {
             isRefreshing = false,
             onRefresh = {},
         ) { modifier, rom ->
-            ConfigurableRomItem(
+            RomItem(
                 modifier = modifier.fillMaxWidth(),
-                rom = rom,
+                item = rom,
                 onClick = { },
-                onConfigClick = { },
                 retrieveTitleIcon = { RomIcon(bitmap, RomIconFiltering.NONE) },
             )
         }

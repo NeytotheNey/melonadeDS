@@ -50,9 +50,23 @@
     <string name="rom_list_view_list">List</string>
     <string name="rom_list_view_grid">Grid</string>
     <string name="rom_list_view_mosaic">Mosaic</string>
-    <string name="rom_library_sort_chip">Sort: %1$s</string>
-    <string name="rom_library_filter_chip">Filter</string>
-    <string name="rom_library_filter_chip_active">Filter: %1$s</string>
+    <string name="rom_library_sort">Sort</string>
+    <string name="rom_library_filter">Filter</string>
+    <string name="rom_library_sort_and_filter">Sort and filter</string>
+    <string name="rom_library_ascending">Ascending</string>
+    <string name="rom_library_descending">Descending</string>
+    <plurals name="rom_library_game_count">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+    <string name="rom_library_more">More</string>
+    <string name="rom_library_dsiware_summary">Install titles, manage saves</string>
+    <string name="rom_library_refresh_summary">Look for new games</string>
+    <string name="rom_library_boot_ds_summary">Start the DS home menu</string>
+    <string name="rom_library_boot_dsi_summary">Start the DSi home menu</string>
+    <string name="rom_library_hint_open">Open</string>
+    <string name="rom_library_hint_search">Search</string>
+    <string name="rom_library_hint_view">View</string>
     <string name="rom_filter_all">All</string>
     <string name="rom_filter_played">Played</string>
     <string name="rom_filter_not_played">Not played</string>
@@ -67,10 +81,14 @@
     <string name="rom_mosaic_label_least_recently_played">Least recently played</string>
     <string name="rom_mosaic_label_a_to_z">A to Z</string>
     <string name="rom_mosaic_label_z_to_a">Z to A</string>
+    <string name="rom_list_played">Played %1$s</string>
+    <string name="rom_list_never_played">Never played</string>
+    <string name="rom_system_ds" translatable="false">DS</string>
+    <string name="rom_system_dsiware" translatable="false">DSiWare</string>
+    <string name="rom_system_gba" translatable="false">GBA</string>
     <string name="rom_tile_continue">Continue</string>
     <string name="rom_tile_recent">Recent</string>
     <string name="rom_tile_no_metadata">No metadata</string>
-    <string name="rom_tile_ra" translatable="false">RA</string>
     <string name="rom_tile_has_achievements">Has RetroAchievements</string>
     <string name="rom_tile_settings">ROM settings</string>
     <string name="rom_sheet_fact_publisher">Publisher</string>

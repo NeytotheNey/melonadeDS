@@ -1,5 +1,9 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.border
 import android.view.KeyEvent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -70,7 +74,6 @@ import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.ui.common.CarriedOverKeyFilter
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.romlist.RomArtThumbnail
-import me.magnum.melonds.ui.common.component.romlist.libraryFocusBorder
 import me.magnum.melonds.ui.common.component.romlist.relativeAgeText
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomSheetContent
@@ -86,6 +89,7 @@ import me.magnum.melonds.ui.theme.MelonTheme
 /** Enough for the facts to breathe, without stretching across a tablet or the unfolded Fold. */
 private val SheetMaxWidth = 560.dp
 private val SheetArtWidth = 96.dp
+private val SheetArtHeight = 107.dp
 private val SheetScrollStep = 96.dp
 
 /** The match actions of the sheet's menu; [onRemove] is null unless the user picked the game. */
@@ -163,7 +167,7 @@ fun RomMetadataSheet(
                 matchActions = matchActions,
             ) {
                 RomArtThumbnail(
-                    modifier = Modifier.width(SheetArtWidth),
+                    modifier = Modifier.size(SheetArtWidth, SheetArtHeight),
                     rom = rom,
                     retrieveTitleIcon = { retrieveRomIcon(rom) },
                     metadata = metadata,
@@ -397,6 +401,24 @@ private fun SheetFactLayout(modifier: Modifier, label: String, value: @Composabl
     }
 }
 
+/** Marks what holds the controller's focus; put it before the clickable modifier whose focus it reports. */
+@Composable
+private fun Modifier.libraryFocusBorder(
+    shape: Shape,
+    color: Color = MaterialTheme.colorScheme.primary,
+    includeChildren: Boolean = false,
+): Modifier {
+    var isFocused by remember { mutableStateOf(false) }
+    val borderModifier = if (showsFocusRing(isFocused)) Modifier.border(3.dp, color, shape) else Modifier
+    return onFocusChanged { isFocused = if (includeChildren) it.hasFocus else it.isFocused }.then(borderModifier)
+}
+
+/** Clears Compose's stale window focus when the window is covered or touch takes over, since no D-pad can lose it. */
+@Composable
+private fun showsFocusRing(isFocused: Boolean): Boolean {
+    return isFocused && LocalWindowInfo.current.isWindowFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+}
+
 private fun RomSheetFactLabel.stringRes(): Int = when (this) {
     RomSheetFactLabel.PUBLISHER -> R.string.rom_sheet_fact_publisher
     RomSheetFactLabel.DEVELOPER -> R.string.rom_sheet_fact_developer
@@ -485,7 +507,7 @@ private fun PreviewSheet(rom: Rom, isHashUnmatched: Boolean = false, hasWebApiKe
                     matchActions = RomMatchActions(isChange = metadata.hasRetroAchievementsData, onFixOrChange = { }, onRemove = null),
                 ) {
                     RomArtThumbnail(
-                        modifier = Modifier.width(SheetArtWidth),
+                        modifier = Modifier.size(SheetArtWidth, SheetArtHeight),
                         rom = rom,
                         retrieveTitleIcon = { PreviewRomLibrary.icon },
                         metadata = metadata,

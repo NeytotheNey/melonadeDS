@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -26,15 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
-import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.Rom
@@ -43,9 +38,12 @@ import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.MosaicEyebrow
 import me.magnum.melonds.ui.common.component.romlist.RomMosaicTile
+import me.magnum.melonds.ui.common.pixel.PixelInk
+import me.magnum.melonds.ui.common.pixel.PixelText
+import me.magnum.melonds.ui.common.pixel.PixelTheme
+import me.magnum.melonds.ui.romlist.LibraryOrderLabel
 import me.magnum.melonds.ui.romlist.MosaicBand
 import me.magnum.melonds.ui.romlist.MosaicPlacement
-import me.magnum.melonds.ui.romlist.MosaicSectionLabel
 import me.magnum.melonds.ui.romlist.MosaicTileSize
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.chooseMosaicSizes
@@ -55,7 +53,6 @@ import me.magnum.melonds.ui.romlist.mosaicColumnsFor
 import me.magnum.melonds.ui.romlist.mosaicSectionLabel
 import me.magnum.melonds.ui.romlist.packMosaic
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
-import me.magnum.melonds.ui.theme.MelonTheme
 
 private val MosaicGutter = 6.dp
 private val MosaicRowHeight = 88.dp
@@ -68,7 +65,7 @@ fun RomMosaic(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    emptyMessage: String? = null,
+    emptyMessage: String = "",
     onShowAll: (() -> Unit)? = null,
     sortingMode: SortingMode,
     sortingOrder: SortingOrder,
@@ -92,9 +89,8 @@ fun RomMosaic(
         val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val startPadding = contentPadding.calculateStartPadding(layoutDirection) + LibraryContentHorizontalPadding
-            val endPadding = contentPadding.calculateEndPadding(layoutDirection) + LibraryContentHorizontalPadding
-            val columns = mosaicColumnsFor((maxWidth - startPadding - endPadding).value, MosaicGutter.value)
+            val width = maxWidth - contentPadding.calculateStartPadding(layoutDirection) - contentPadding.calculateEndPadding(layoutDirection)
+            val columns = mosaicColumnsFor(width.value, MosaicGutter.value)
 
             val listState = rememberLazyListState()
             val isAtTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
@@ -157,12 +153,7 @@ fun RomMosaic(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
-                contentPadding = PaddingValues(
-                    start = startPadding,
-                    top = contentPadding.calculateTopPadding() + LibraryContentTopPadding,
-                    end = endPadding,
-                    bottom = contentPadding.calculateBottomPadding() + LibraryContentBottomPadding,
-                ),
+                contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(MosaicGutter),
             ) {
                 sectionLabel?.let { label ->
@@ -193,8 +184,7 @@ fun RomMosaic(
                             upFocusRequester = libraryFocus?.controlsFocusRequester?.takeIf { band === bands.first() && tile.row == 0 },
                             isLastInRow = !hasTileAtEnd(band, tile),
                             onClick = { onRomClick(rom) },
-                            onLongClick = { onRomConfigClick(rom) },
-                            onContinueClick = { onRomPlay(rom) },
+                            onPlayClick = { onRomPlay(rom) },
                             onSettingsClick = { onRomConfigClick(rom) },
                             retrieveTitleIcon = { retrieveRomIcon(rom) },
                             metadata = metadataSnapshot.metadataFor(rom),
@@ -207,18 +197,13 @@ fun RomMosaic(
 }
 
 @Composable
-private fun MosaicSectionTitle(label: MosaicSectionLabel) {
-    val text = when (label) {
-        MosaicSectionLabel.RECENTLY_PLAYED -> R.string.rom_mosaic_label_recently_played
-        MosaicSectionLabel.LEAST_RECENTLY_PLAYED -> R.string.rom_mosaic_label_least_recently_played
-        MosaicSectionLabel.A_TO_Z -> R.string.rom_mosaic_label_a_to_z
-        MosaicSectionLabel.Z_TO_A -> R.string.rom_mosaic_label_z_to_a
-    }
-    Text(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-        text = stringResource(text).uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.72.sp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun MosaicSectionTitle(label: LibraryOrderLabel) {
+    PixelText(
+        text = stringResource(label.label()).uppercase(),
+        modifier = Modifier.fillMaxWidth(),
+        style = PixelTheme.typography.caps,
+        ink = PixelInk(PixelTheme.palette.muted, null),
+        maxLines = 1,
     )
 }
 
@@ -265,7 +250,7 @@ private fun MosaicBandRow(
 @MelonPreviewSet
 @Composable
 private fun PreviewRomMosaic() {
-    MelonTheme {
+    PixelTheme {
         RomMosaic(
             modifier = Modifier.fillMaxSize(),
             roms = PreviewRomLibrary.roms,
