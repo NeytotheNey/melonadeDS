@@ -20,6 +20,7 @@ interface SettingsRepository {
 
     fun getTheme(): Theme
     fun isDynamicColorsEnabled(): Boolean
+    fun getPixelPalette(): PixelPaletteChoice
     fun isDualScreenLayoutEnabled(): Boolean
     fun getGbaGameScreen(): GbaGameScreen
     /** The package of the app that changes places with a GBA game, or null for none. */

@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import com.google.android.material.color.DynamicColors
 import java.io.File
 import java.util.UUID
 import kotlin.math.pow
@@ -44,6 +45,7 @@ import me.magnum.melonds.domain.model.MacAddress
 import me.magnum.melonds.domain.model.MicSource
 import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
+import me.magnum.melonds.domain.model.PixelPaletteChoice
 import me.magnum.melonds.domain.model.RendererConfiguration
 import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -288,6 +290,10 @@ class SharedPreferencesSettingsRepository(
 
     override fun isDynamicColorsEnabled(): Boolean {
         return preferences.getBoolean(PreferenceKeys.DYNAMIC_COLORS, true)
+    }
+
+    override fun getPixelPalette(): PixelPaletteChoice {
+        return PixelPaletteChoice.fromPreferenceValue(preferences.getString(PreferenceKeys.PIXEL_PALETTE, null), DynamicColors.isDynamicColorAvailable())
     }
 
     override fun isDualScreenLayoutEnabled(): Boolean {

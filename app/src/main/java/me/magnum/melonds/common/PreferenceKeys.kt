@@ -68,6 +68,7 @@ object PreferenceKeys {
 
     // pref_appearance.xml
     const val DYNAMIC_COLORS = "dynamic_colors"
+    const val PIXEL_PALETTE = "pixel_palette"
     const val DUAL_SCREEN_LAYOUT = "second_screen_splash"
     const val GBA_GAME_SCREEN = "gba_game_screen"
     const val COMPANION_APP = "companion_app"
