@@ -45,6 +45,9 @@ class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusReq
         private set
     private var lastControl = openTabFocusRequester
 
+    // What [request] came to last, or null before its first step
+    private var currentStep: LibraryFocusStep? = null
+
     fun onGameFocusChanged(key: String, hasFocus: Boolean) {
         if (hasFocus) {
             focusedGame = key
@@ -81,10 +84,19 @@ class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusReq
     fun dropRequest() {
         request = null
         wantedGame = null
+        currentStep = null
+    }
+
+    /** Drops the request for a key press, unless that press is what it waits for, as the one that ends touch mode is. */
+    fun onKeyPress() {
+        if (currentStep != LibraryFocusStep.WaitForKeys) {
+            dropRequest()
+        }
     }
 
     fun carryOut(request: LibraryFocusRequest, step: LibraryFocusStep) {
         if (request !== this.request) return
+        currentStep = step
         wantedGame = if (step is LibraryFocusStep.Game) WantedGame(step.key) else null
         if (step == LibraryFocusStep.ShowAll) {
             requestFocus(showAllFocusRequester)
@@ -93,13 +105,12 @@ class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusReq
 
     /** Ends a request that had its time, with the focus on the open tab if it didn't get where it was to go. */
     fun settle(request: LibraryFocusRequest, step: LibraryFocusStep) {
-        if (request !== this.request) return
+        if (request !== this.request || step is LibraryFocusStep.Waiting) return
         dropRequest()
         val isDone = when (step) {
             is LibraryFocusStep.Game -> focusedGame == step.key
             LibraryFocusStep.ShowAll -> focusedGame == null && lastControl === showAllFocusRequester
             LibraryFocusStep.Missing -> request.staysWithoutResults
-            LibraryFocusStep.Wait -> true
         }
         if (!isDone) {
             focusOpenTab()
@@ -117,7 +128,7 @@ class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusReq
     }
 
     private fun start(request: LibraryFocusRequest) {
-        wantedGame = null
+        dropRequest()
         this.request = request
     }
 }

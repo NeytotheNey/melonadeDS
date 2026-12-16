@@ -17,7 +17,11 @@ class ShownGames(val keys: Set<String>, val first: String?, val hasShowAll: Bool
 /** What a request comes to right now. */
 sealed interface LibraryFocusStep {
     /** Nothing can take the focus yet, for however long that lasts. */
-    data object Wait : LibraryFocusStep
+    sealed interface Waiting : LibraryFocusStep
+    data object WaitForKeys : Waiting
+
+    /** For the games to load, or for what covers the library to close. */
+    data object WaitForLibrary : Waiting
     data class Game(val key: String) : LibraryFocusStep
     data object ShowAll : LibraryFocusStep
 
@@ -25,9 +29,10 @@ sealed interface LibraryFocusStep {
     data object Missing : LibraryFocusStep
 }
 
-/** The request's next step; null [games] are still loading, and [canTakeFocus] is false in touch mode or under a panel or the details. */
-fun LibraryFocusRequest.step(games: ShownGames?, canTakeFocus: Boolean): LibraryFocusStep {
-    if (games == null || !canTakeFocus) return LibraryFocusStep.Wait
+/** The request's next step; null [games] are still loading. */
+fun LibraryFocusRequest.step(games: ShownGames?, usesKeys: Boolean, isCovered: Boolean): LibraryFocusStep {
+    if (!usesKeys) return LibraryFocusStep.WaitForKeys
+    if (games == null || isCovered) return LibraryFocusStep.WaitForLibrary
     val key = when (target) {
         is LibraryFocusTarget.Game -> target.key.takeIf { it in games.keys }
         LibraryFocusTarget.FirstResult -> games.first

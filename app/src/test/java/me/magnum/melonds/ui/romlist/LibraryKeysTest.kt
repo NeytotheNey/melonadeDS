@@ -49,13 +49,32 @@ class LibraryKeysTest {
     }
 
     @Test
-    fun everyNewPressIsReportedBeforeItActsButNoRepeatOrRelease() {
+    fun aHeldDirectionCountsAllAlongAndAnyOtherHeldKeyOnce() {
+        listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT).forEach {
+            assertTrue(isLibraryPress(it, repeatCount = 0))
+            assertTrue(isLibraryPress(it, repeatCount = 5))
+        }
+        listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_L1).forEach {
+            assertTrue(isLibraryPress(it, repeatCount = 0))
+            assertFalse(isLibraryPress(it, repeatCount = 1))
+        }
+    }
+
+    @Test
+    fun systemKeysAreNotThePlayersDoing() {
+        listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_BRIGHTNESS_UP, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_HOME).forEach {
+            assertFalse(isLibraryPress(it, repeatCount = 0))
+        }
+    }
+
+    @Test
+    fun aPressIsReportedBeforeItActs() {
         val events = mutableListOf<String>()
         keys.onPress = { events += "press" }
         keys.onAction = { events += it.name }
 
+        keys.handle(KeyEvent.KEYCODE_VOLUME_UP, isDown = true, repeatCount = 0)
         keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 0)
-        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 1)
         keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = false, repeatCount = 0)
         keys.handle(KeyEvent.KEYCODE_BUTTON_X, isDown = true, repeatCount = 0)
 

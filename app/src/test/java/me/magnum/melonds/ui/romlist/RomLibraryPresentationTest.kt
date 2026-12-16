@@ -62,6 +62,14 @@ class RomLibraryPresentationTest {
     }
 
     @Test
+    fun showAllIsOfferedForAFilterThatHidesGamesOnceNoRefreshRuns() {
+        assertEquals(true, offersShowAll(RomLibraryFilter.PLAYED, hasRomsBeforeFilter = true, isRefreshing = false))
+        assertEquals(false, offersShowAll(RomLibraryFilter.PLAYED, hasRomsBeforeFilter = true, isRefreshing = true))
+        assertEquals(false, offersShowAll(RomLibraryFilter.ALL, hasRomsBeforeFilter = true, isRefreshing = false))
+        assertEquals(false, offersShowAll(RomLibraryFilter.PLAYED, hasRomsBeforeFilter = false, isRefreshing = false))
+    }
+
+    @Test
     fun theSectionLabelNamesTheRealSort() {
         assertEquals(LibraryOrderLabel.RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = true))
         assertEquals(LibraryOrderLabel.LEAST_RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = true))

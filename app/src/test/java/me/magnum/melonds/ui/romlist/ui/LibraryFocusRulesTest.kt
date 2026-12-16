@@ -63,18 +63,26 @@ class LibraryFocusRulesTest {
 
         fun frame() {
             val request = focus.request ?: return
-            focus.carryOut(request, request.step(games, canTakeFocus))
+            focus.carryOut(request, request.step(games, state.usesKeys, state.isCovered))
             focus.wantedGame?.let { focusTile(it.key) }
         }
 
         /** The settle time passes; while the request waits it doesn't run. */
         fun time() {
             val request = focus.request ?: return
-            val step = request.step(games, canTakeFocus)
-            if (step != LibraryFocusStep.Wait) focus.settle(request, step)
+            val step = request.step(games, state.usesKeys, state.isCovered)
+            if (step !is LibraryFocusStep.Waiting) focus.settle(request, step)
         }
 
-        fun press() = focus.dropRequest()
+        fun press() = focus.onKeyPress()
+
+        /** The press that ends touch mode, which Android does before or after the library hears of it, and always before the next frame. */
+        fun pressFirstKey(endsTouchModeFirst: Boolean) {
+            if (endsTouchModeFirst) input.inputMode = InputMode.Keyboard
+            press()
+            input.inputMode = InputMode.Keyboard
+            frame()
+        }
 
         fun openSearch() {
             press()
@@ -320,19 +328,34 @@ class LibraryFocusRulesTest {
 
     @Test
     fun aGamePlayedByTouchWaitsForTheFirstKey() {
-        val library = FakeLibrary(mode = InputMode.Touch)
-        library.show("a", "b")
-        library.state.openDetails("b")
-        library.state.closeDetails()
-        library.focus.onResume()
-        library.frame()
-        library.time()
-        assertNull(library.focus.focusedGame)
+        listOf(true, false).forEach { endsTouchModeFirst ->
+            val library = FakeLibrary(mode = InputMode.Touch)
+            library.show("a", "b")
+            library.state.openDetails("b")
+            library.state.closeDetails()
+            library.focus.onResume()
+            library.frame()
+            library.time()
+            assertNull(library.focus.focusedGame)
 
-        library.input.inputMode = InputMode.Keyboard
-        library.frame()
+            library.pressFirstKey(endsTouchModeFirst)
 
-        library.assertFocusOn("b")
+            library.assertFocusOn("b")
+            library.press()
+            assertNull(library.focus.request)
+        }
+    }
+
+    @Test
+    fun showAllThatComesWithTheEndOfARefreshStillTakesTheFocus() {
+        val library = library("a", "b", focused = "b")
+        library.openPanel(LibraryPanel.SORT_FILTER)
+        library.state.chooseFilter(RomLibraryFilter.PLAYED)
+        library.show(hasShowAll = false)
+
+        library.show(hasShowAll = true)
+
+        library.assertFocusOn(library.focus.showAllFocusRequester)
     }
 
     @Test

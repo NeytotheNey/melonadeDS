@@ -44,6 +44,11 @@ fun libraryEmptyReason(hasRomsBeforeFilter: Boolean, filter: RomLibraryFilter, i
     }
 }
 
+/** Whether an empty library offers to show all games again; during a refresh it waits for what that brings. */
+fun offersShowAll(filter: RomLibraryFilter, hasRomsBeforeFilter: Boolean, isRefreshing: Boolean): Boolean {
+    return filter != RomLibraryFilter.ALL && hasRomsBeforeFilter && !isRefreshing
+}
+
 enum class LibraryOrderLabel {
     RECENTLY_PLAYED,
     LEAST_RECENTLY_PLAYED,

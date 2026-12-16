@@ -69,6 +69,7 @@ import me.magnum.melonds.ui.romlist.filterLibrary
 import me.magnum.melonds.ui.romlist.firstMosaicItem
 import me.magnum.melonds.ui.romlist.libraryEmptyReason
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
+import me.magnum.melonds.ui.romlist.offersShowAll
 import me.magnum.melonds.ui.romlist.step
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
@@ -118,7 +119,7 @@ fun RomListScreen(
             onSearchQueryChange(state.searchQuery)
         }
     }
-    LibraryKeysEffect(keys, state.focus::dropRequest) { action -> state.onKeyAction(action, hasSearchDirectories) { onViewModeChange(viewMode.step(it)) } }
+    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories) { onViewModeChange(viewMode.step(it)) } }
     // Stops with the activity, so this costs nothing during a game
     val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
     val visibleRoms = remember(roms, state.filter, if (state.filter == RomLibraryFilter.HAS_ACHIEVEMENTS) metadataSnapshot else null) {
@@ -133,7 +134,7 @@ fun RomListScreen(
     }
 
     val hasRoms = !roms.isNullOrEmpty()
-    val hasShowAll = state.filter != RomLibraryFilter.ALL && hasRoms
+    val hasShowAll = offersShowAll(state.filter, hasRoms, isRefreshing)
     val shownGames = remember(visibleRoms, viewMode, hasShowAll) { visibleRoms?.let { shownGames(it, viewMode, hasShowAll) } }
     LibraryFocusEffects(state, viewMode, shownGames)
     LaunchedEffect(endedGame) {
@@ -270,11 +271,11 @@ private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListView
     }
 
     val request = focus.request ?: return
-    val step = request.step(games, canTakeFocus = state.usesKeys && !state.isCovered)
+    val step = request.step(games, state.usesKeys, state.isCovered)
     LaunchedEffect(request, games, step) {
         focus.carryOut(request, step)
     }
-    if (step != LibraryFocusStep.Wait) {
+    if (step !is LibraryFocusStep.Waiting) {
         val currentStep by rememberUpdatedState(step)
         LaunchedEffect(request) {
             // A search or sort can bring its games later, so the request stays for a moment
