@@ -104,6 +104,8 @@ fun RomListScreen(
     onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
     onRemoveMatch: (Rom) -> Unit,
     keys: LibraryKeys,
+    endedGame: String? = null,
+    onEndedGameTaken: () -> Unit = { },
 ) {
     val state = rememberLibraryScreenState()
     val playRom = { rom: Rom ->
@@ -134,6 +136,12 @@ fun RomListScreen(
     val hasShowAll = state.filter != RomLibraryFilter.ALL && hasRoms
     val shownGames = remember(visibleRoms, viewMode, hasShowAll) { visibleRoms?.let { shownGames(it, viewMode, hasShowAll) } }
     LibraryFocusEffects(state, viewMode, shownGames)
+    LaunchedEffect(endedGame) {
+        endedGame?.let {
+            state.focus.requestGame(it)
+            onEndedGameTaken()
+        }
+    }
 
     Box(
         Modifier

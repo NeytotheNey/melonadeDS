@@ -84,6 +84,9 @@ class RomListActivity : AppCompatActivity() {
     private val libraryKeys = LibraryKeys()
     private var palette by mutableStateOf(PixelPalettes.CLASSIC)
 
+    /** The URI of the game that just ended, until the library has asked for the focus on it. */
+    private var endedGame by mutableStateOf<String?>(null)
+
     // Asks for the palette each time, since the system bars are also set up again on some configuration changes
     private val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !palette.isLight }
 
@@ -122,6 +125,9 @@ class RomListActivity : AppCompatActivity() {
                 // Do nothing
             }
         })
+
+        endedGame = savedInstanceState?.getString(KEY_ENDED_GAME)
+        readEndedGame(intent, isRestored = savedInstanceState != null)
 
         // Before the content, so its first frame has the player's colors
         applyPalette()
@@ -217,6 +223,8 @@ class RomListActivity : AppCompatActivity() {
                         },
                         onRemoveMatch = { rom -> matchViewModel.removeMatch(rom.retroAchievementsHash) },
                         keys = libraryKeys,
+                        endedGame = endedGame,
+                        onEndedGameTaken = { endedGame = null },
                     )
                 }
 
@@ -334,7 +342,25 @@ class RomListActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        forwardRomViewIntent(intent)
+        if (!forwardRomViewIntent(intent)) {
+            readEndedGame(intent, isRestored = false)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_ENDED_GAME, endedGame)
+    }
+
+    /** Takes the game that ended from [intent]; any app can send one, so it's only ever compared with the games in the list. */
+    private fun readEndedGame(intent: Intent, isRestored: Boolean) {
+        if (!mayNameEndedGame(isRestored, intent.flags)) {
+            return
+        }
+        // Before Android 13, reading any extra throws if another one is of a class this app doesn't have
+        runCatching { intent.getStringExtra(KEY_ENDED_GAME) }
+            .onFailure { Log.w(TAG, "Could not read the extras of a start", it) }
+            .getOrNull()?.let { endedGame = it }
     }
 
     /** Starts the ROM in a frontend's VIEW intent in the emulator; false when it is not such a request or the URI cannot be passed on. */
@@ -384,7 +410,10 @@ class RomListActivity : AppCompatActivity() {
         }
     }
 
-    private companion object {
-        const val TAG = "RomListActivity"
+    companion object {
+        /** The URI of the game that just ended, for the library that opens after it to put the focus on. */
+        const val KEY_ENDED_GAME = "ended_game"
+
+        private const val TAG = "RomListActivity"
     }
 }
