@@ -87,7 +87,7 @@ private const val FRAME_GAP = 1
 private const val CARD_PADDING = 4
 private const val SAMPLE_GAP = 4
 private const val SAMPLE_HEIGHT = 24
-private const val SAMPLE_TILE_WIDTH = 24
+private const val SAMPLE_TILE_WIDTH = 20
 
 @AndroidEntryPoint
 class MenuColorsPreferencesFragment : Fragment(), PreferenceFragmentTitleProvider {
@@ -229,9 +229,9 @@ private fun PaletteSample(name: String, selected: Boolean) {
             PixelButton(onClick = {}, modifier = Modifier.width(cellsDp(SAMPLE_TILE_WIDTH)).fillMaxHeight()) {
                 PixelIconImage(PixelIcons.GEAR)
             }
-        }
-        PixelButton(onClick = {}, modifier = Modifier.fillMaxWidth().height(sampleHeight), colors = PixelButtonColors.RESUME) {
-            PixelText(stringResource(R.string.pause_menu_resume), maxLines = 1)
+            PixelButton(onClick = {}, modifier = Modifier.width(cellsDp(SAMPLE_TILE_WIDTH)).fillMaxHeight(), colors = PixelButtonColors.RESUME) {
+                PixelIconImage(PixelIcons.PLAY)
+            }
         }
     }
 }
