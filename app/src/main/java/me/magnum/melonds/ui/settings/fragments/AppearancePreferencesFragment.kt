@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.SettingsBackupManager
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.system.CompanionApps
@@ -26,6 +27,7 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
     @Inject lateinit var settingsBackupManager: SettingsBackupManager
     @Inject lateinit var builtInPanels: BuiltInPanels
     @Inject lateinit var companionApps: CompanionApps
+    @Inject lateinit var settingsRepository: SettingsRepository
 
     private val settingsBackupLauncher = SettingsBackupLauncher(this) { settingsBackupManager }
 
@@ -70,6 +72,12 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
                 showCompanionApps(companionAppPreference, withContext(Dispatchers.IO) { companionApps.getChoices() })
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Here, as the palette is picked on its own page
+        findPreference<Preference>(PreferenceKeys.PIXEL_PALETTE)!!.setSummary(settingsRepository.getPixelPalette().displayNameRes)
     }
 
     private fun showCompanionApps(preference: ListPreference, apps: List<CompanionApps.App>) {

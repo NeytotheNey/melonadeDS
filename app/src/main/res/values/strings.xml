@@ -335,6 +335,16 @@
     <string name="theme">Theme</string>
     <string name="dynamic_colors">Dynamic colors</string>
     <string name="dynamic_colors_summary">Use colors based on your wallpaper (Material You)</string>
+    <string name="menu_colors">Menu colors</string>
+    <string name="pixel_palette_classic">Classic</string>
+    <string name="pixel_palette_console_white">Console white</string>
+    <string name="pixel_palette_console_black">Console black</string>
+    <string name="pixel_palette_red">Red</string>
+    <string name="pixel_palette_yellow">Yellow</string>
+    <string name="pixel_palette_purple">Purple</string>
+    <string name="pixel_palette_light_blue">Light blue</string>
+    <string name="pixel_palette_indigo">Indigo</string>
+    <string name="pixel_palette_wallpaper">Match wallpaper</string>
     <string name="dual_screen_layout">Dual-screen layout</string>
     <string name="dual_screen_layout_summary">On a device with two built-in screens, keep the menus on the lower screen and show the app name on the upper screen</string>
     <string name="gba_game_screen">GBA game screen</string>
