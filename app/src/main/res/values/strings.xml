@@ -125,7 +125,6 @@
     <string name="rom_sheet_credit_not_downloaded">RetroAchievements metadata not downloaded yet</string>
     <string name="rom_sheet_fact_match">Match</string>
     <string name="rom_sheet_manual_match">%1$s, picked by hand. Achievements still follow this ROM\'s own hash.</string>
-    <string name="rom_sheet_more_actions">More actions</string>
     <string name="rom_match_fix">Fix match</string>
     <string name="rom_match_change">Change match</string>
     <string name="rom_match_remove">Remove match</string>

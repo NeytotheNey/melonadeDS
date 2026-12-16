@@ -375,12 +375,12 @@ private fun LibraryDetails(
 ) {
     val metadata = metadataSnapshot.metadataFor(rom)
     val isChange = metadata.hasRetroAchievementsData || metadata.isManualMatch
-    RomMetadataSheet(
+    GameDetails(
         rom = rom,
         metadata = metadata,
         isHashUnmatched = metadataSnapshot.isUnmatched(rom),
         hasWebApiKey = remember(rom.uri) { hasRetroAchievementsWebApiKey() },
-        onDismissRequest = onClose,
+        onClose = onClose,
         onPlay = onPlay,
         onSettings = onSettings,
         // A ROM with no hash has nothing to store a match under
