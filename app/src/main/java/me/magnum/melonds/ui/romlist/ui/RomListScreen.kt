@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -100,8 +101,6 @@ fun RomListScreen(
         onRomSelected(rom)
     }
     LibraryKeysEffect(keys) { action -> state.onKeyAction(action, hasSearchDirectories) { onViewModeChange(viewMode.step(it)) } }
-    LibraryFocusEffects(state, viewMode)
-
     // Stops with the activity, so this costs nothing during a game
     val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
     val visibleRoms = remember(roms, state.filter, if (state.filter == RomLibraryFilter.HAS_ACHIEVEMENTS) metadataSnapshot else null) {
@@ -114,6 +113,8 @@ fun RomListScreen(
             )
         }
     }
+
+    LibraryFocusEffects(state, viewMode, visibleRoms)
 
     Box(Modifier.fillMaxSize().background(PixelTheme.palette.background).semantics { testTagsAsResourceId = true }) {
         LibraryFrame(
@@ -136,7 +137,8 @@ fun RomListScreen(
                 onRefresh = onRefresh,
                 contentPadding = libraryContentPadding(insets.asPaddingValues()),
                 emptyMessage = stringResource(libraryEmptyReason(hasRoms, state.filter, state.searchQuery.isNotBlank()).message()),
-                onShowAll = if (state.filter != RomLibraryFilter.ALL && hasRoms) ({ state.filter = RomLibraryFilter.ALL }) else null,
+                onShowAll = if (state.filter != RomLibraryFilter.ALL && hasRoms) ({ state.chooseFilter(RomLibraryFilter.ALL) }) else null,
+                resultsKey = listOf(state.searchQuery, state.filter, sortingMode, sortingOrder),
                 sortingMode = sortingMode,
                 sortingOrder = sortingOrder,
                 onRomClick = { rom -> state.detailsRomUri = rom.uri },
@@ -148,7 +150,17 @@ fun RomListScreen(
         }
 
         when (state.panel) {
-            LibraryPanel.SORT_FILTER -> SortFilterPanel(sortingMode, sortingOrder, onSortChange, state.filter, { state.filter = it }, state::closePanel)
+            LibraryPanel.SORT_FILTER -> SortFilterPanel(
+                sortingMode = sortingMode,
+                sortingOrder = sortingOrder,
+                onSortChange = {
+                    onSortChange(it)
+                    state.showNewResults()
+                },
+                filter = state.filter,
+                onFilterChange = state::chooseFilter,
+                onClose = state::closePanel,
+            )
             LibraryPanel.MORE -> MorePanel(onNavigateToSettings, onNavigateToDsiWareManager, onRefresh, onFirmwareBoot, state::closePanel)
             null -> {}
         }
@@ -194,9 +206,9 @@ private fun LibraryKeysEffect(keys: LibraryKeys, onAction: (LibraryKeyAction) ->
     }
 }
 
-/** Gives the focus back after a game or a ROM's settings, and takes it to the same game's tile in the next view. */
+/** Gives the focus back after a game or a ROM's settings, and keeps it on the same game, all in view, through a new view or order. */
 @Composable
-private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode) {
+private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, roms: List<Rom>?) {
     val focus = state.focus
     focus.pendingRomUri?.let { pendingRomUri ->
         LaunchedEffect(pendingRomUri) {
@@ -211,8 +223,21 @@ private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListView
         state.resumeFocusRomUri?.let { state.returnFocusTo(it) }
         state.resumeFocusRomUri = null
     }
-    LaunchedEffect(viewMode) {
-        state.onViewChanged()
+    // Read before the new tiles replace the old, since Compose then moves the focus elsewhere
+    val focusedRomUri = remember(viewMode, roms) { focus.lastRomUri }
+    LaunchedEffect(viewMode, roms) {
+        if (!state.isFirstResultWanted) {
+            focusedRomUri?.let { state.returnFocusTo(it) }
+        }
+    }
+    if (state.isFirstResultWanted) {
+        LaunchedEffect(roms) {
+            state.focusFirstResult(roms.orEmpty(), viewMode)
+        }
+        LaunchedEffect(Unit) {
+            delay(FocusReturnTimeoutMs)
+            state.isFirstResultWanted = false
+        }
     }
 }
 
@@ -265,6 +290,7 @@ private fun LibraryFrame(
                                 onSearchQueryChange(query)
                             },
                             fieldFocusRequester = state.searchFocusRequester,
+                            onGoToResults = { state.isFirstResultWanted = true },
                             onClose = closeSearch,
                         )
                     } else {
@@ -272,7 +298,8 @@ private fun LibraryFrame(
                     }
                 }
                 if (status != null) {
-                    FocusRow { LibraryTabs(viewMode, onViewModeChange) }
+                    // From the last tabs, the close tile is nearer than the search field
+                    FocusRow(upFocusRequester = state.searchFocusRequester.takeIf { state.isSearchActive }) { LibraryTabs(viewMode, onViewModeChange) }
                 }
             }
             // With the hints below it, the content ends above the navigation bar
@@ -292,11 +319,17 @@ private fun LibraryFrame(
 
 // D-pad goes by bounds, so left and right at a row's ends would otherwise find something above or below it
 @Composable
-private fun FocusRow(content: @Composable () -> Unit) {
+private fun FocusRow(upFocusRequester: FocusRequester? = null, content: @Composable () -> Unit) {
     Box(
         Modifier
             .focusProperties {
-                onExit = { if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
+                onExit = {
+                    when (requestedFocusDirection) {
+                        FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                        FocusDirection.Up -> upFocusRequester?.requestFocus()
+                        else -> {}
+                    }
+                }
             }
             .focusGroup(),
     ) {
@@ -315,6 +348,7 @@ private fun LibraryContent(
     contentPadding: PaddingValues,
     emptyMessage: String,
     onShowAll: (() -> Unit)?,
+    resultsKey: Any,
     sortingMode: SortingMode,
     sortingOrder: SortingOrder,
     onRomClick: (Rom) -> Unit,
@@ -339,8 +373,8 @@ private fun LibraryContent(
     ) {
         val fill = Modifier.fillMaxSize()
         when (viewMode) {
-            RomListViewMode.LIST -> RomRows(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
-            RomListViewMode.GRID -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
+            RomListViewMode.LIST -> RomRows(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
+            RomListViewMode.GRID -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
             RomListViewMode.MOSAIC -> RomMosaic(
                 modifier = fill,
                 roms = roms,
@@ -349,6 +383,7 @@ private fun LibraryContent(
                 contentPadding = contentPadding,
                 emptyMessage = emptyMessage,
                 onShowAll = onShowAll,
+                resultsKey = resultsKey,
                 sortingMode = sortingMode,
                 sortingOrder = sortingOrder,
                 onRomClick = onRomClick,

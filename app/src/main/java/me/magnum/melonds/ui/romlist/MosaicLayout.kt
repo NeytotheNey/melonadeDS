@@ -53,6 +53,11 @@ fun <T> chooseMosaicSizes(
     }
 }
 
+/** The item that [chooseMosaicSizes] puts first: the most recently played one, or the first if none was. */
+fun <T> firstMosaicItem(items: List<T>, lastPlayedAt: (T) -> Long?): T? {
+    return items.filter { lastPlayedAt(it) != null }.maxByOrNull { lastPlayedAt(it)!! } ?: items.firstOrNull()
+}
+
 /** Packs [entries] onto [columns] columns like CSS dense grid, then cuts the result into bands. */
 fun <T> packMosaic(entries: List<MosaicEntry<T>>, columns: Int): List<MosaicBand<T>> {
     require(columns >= MosaicTileSize.FEATURED.columnSpan) { "A mosaic needs at least ${MosaicTileSize.FEATURED.columnSpan} columns" }

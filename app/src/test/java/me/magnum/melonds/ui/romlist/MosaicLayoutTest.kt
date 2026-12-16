@@ -287,4 +287,19 @@ class MosaicLayoutTest {
         assertEquals(6, mosaicColumnsFor(641f, gutter)) // Unfolded
         assertEquals(9, mosaicColumnsFor(883f, gutter)) // Unfolded in landscape
     }
+
+    @Test
+    fun theFirstItemIsTheOneThatLeadsThePackedMosaic() {
+        listOf(
+            mapOf("a" to null, "b" to 5L, "c" to 9L),
+            mapOf("a" to 9L, "b" to 9L, "c" to 1L),
+            mapOf("a" to null, "b" to null, "c" to null),
+        ).forEach { played ->
+            val items = played.keys.toList()
+            val packed = packMosaic(chooseMosaicSizes(items, lastPlayedAt = { played[it] }, hasTitleArt = { false }), 4)
+
+            assertEquals(packed.first().tiles.first().item, firstMosaicItem(items) { played[it] })
+        }
+        assertEquals(null, firstMosaicItem(emptyList<String>()) { null })
+    }
 }

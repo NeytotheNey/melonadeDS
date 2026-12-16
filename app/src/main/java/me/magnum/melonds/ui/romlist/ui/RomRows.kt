@@ -35,6 +35,7 @@ fun RomRows(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     emptyMessage: String = "",
     onShowAll: (() -> Unit)? = null,
+    resultsKey: Any? = null,
     onRomClick: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
@@ -53,12 +54,14 @@ fun RomRows(
         val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
         val listState = rememberLazyListState()
 
-        // The tile that's to take the focus back has to be there first
+        KeepAtTop(resultsKey, loadedRoms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
+
+        // The tile that's to take the focus back has to be there first, and all of it in view
         val pendingFocusRomUri = LocalLibraryFocus.current?.pendingRomUri
         LaunchedEffect(pendingFocusRomUri, loadedRoms) {
             val index = loadedRoms.indexOfFirst { it.uri == pendingFocusRomUri }
-            if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-                listState.scrollToItem(index)
+            if (index >= 0) {
+                listState.showWholeItem(index)
             }
         }
 

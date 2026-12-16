@@ -118,7 +118,7 @@ private fun PanelTitle(title: String, modifier: Modifier) {
     PixelText(title, modifier.padding(vertical = cellsDp(ROW_GAP)), style = PixelTheme.typography.title, maxLines = 1)
 }
 
-/** The sort orders and filters as rows with a check mark; choosing the order in use turns it around. */
+/** The sort orders and filters as rows with a check mark; choosing the order in use turns it around, and a choice is for the caller to close the panel on. */
 @Composable
 internal fun SortFilterPanel(
     sortingMode: SortingMode,
@@ -135,7 +135,6 @@ internal fun SortFilterPanel(
             SortingMode.entries.forEach { mode ->
                 SortRow(mode, sortingOrder.takeIf { mode == sortingMode }, if (mode == sortingMode) Modifier.focusRequester(firstFocusRequester) else Modifier) {
                     onSortChange(mode)
-                    onClose()
                 }
             }
         }
@@ -145,7 +144,6 @@ internal fun SortFilterPanel(
             RomLibraryFilter.entries.forEach { option ->
                 FilterRow(option, option == filter) {
                     onFilterChange(option)
-                    onClose()
                 }
             }
         }

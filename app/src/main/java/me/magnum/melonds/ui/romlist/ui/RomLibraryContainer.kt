@@ -12,16 +12,22 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -29,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
+import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
@@ -115,6 +122,40 @@ internal fun RomLibraryContainer(
     }
 }
 
+/** Shows a view from its top when [resultsKey] says the player asked for other results, and keeps it there when its [items] change; a list goes by its first item's key instead. */
+@Composable
+internal fun KeepAtTop(resultsKey: Any?, items: Any, isAtTop: () -> Boolean, showTop: () -> Unit) {
+    val wasAtTop = remember(items) { Snapshot.withoutReadObservation(isAtTop) }
+    val shownKey = remember { Ref<Any>().apply { value = resultsKey } }
+    // Applied before the new items are laid out, so the old position never shows
+    DisposableEffect(items, resultsKey) {
+        if (wasAtTop || shownKey.value != resultsKey) {
+            showTop()
+        }
+        shownKey.value = resultsKey
+        onDispose { }
+    }
+}
+
+/** Whether an item lies whole between the start of a list's content, which offsets go from, and [contentEnd]. */
+internal fun isWholeInContent(offset: Int, size: Int, contentEnd: Int) = offset >= 0 && offset + size <= contentEnd
+
+/** Scrolls to [scrollIndex] unless all of the item at [index] shows. */
+internal suspend fun LazyListState.showWholeItem(index: Int, scrollIndex: Int = index) {
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    if (item == null || !isWholeInContent(item.offset, item.size, layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)) {
+        scrollToItem(scrollIndex)
+    }
+}
+
+/** Scrolls to the tile's row unless all of it shows. */
+internal suspend fun LazyGridState.showWholeItem(index: Int) {
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    if (item == null || !isWholeInContent(item.offset.y, item.size.height, layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)) {
+        scrollToItem(index)
+    }
+}
+
 /** Says why there is nothing to show; [onShowAll] takes back what hides the games when a filter is the reason. */
 @Composable
 internal fun LibraryEmptyMessage(modifier: Modifier, message: String, onShowAll: (() -> Unit)?) {
@@ -125,16 +166,16 @@ internal fun LibraryEmptyMessage(modifier: Modifier, message: String, onShowAll:
     ) {
         PixelText(message, textAlign = TextAlign.Center)
         onShowAll?.let {
-            PixelTextButton(stringResource(R.string.rom_library_show_all), it)
+            PixelTextButton(stringResource(R.string.rom_library_show_all), it, LocalLibraryFocus.current?.let { focus -> Modifier.focusRequester(focus.showAllFocusRequester) } ?: Modifier)
         }
     }
 }
 
 /** A button as wide as its [text] needs. */
 @Composable
-internal fun PixelTextButton(text: String, onClick: () -> Unit) {
+internal fun PixelTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val focus = rememberPixelFocus()
-    PixelButton(onClick, focus.modifier.height(cellsDp(maxOf(touchTargetCells(), pixelTileCells(0, PixelTheme.typography.body)))), focused = focus.showsRing) {
+    PixelButton(onClick, modifier.then(focus.modifier).height(cellsDp(maxOf(touchTargetCells(), pixelTileCells(0, PixelTheme.typography.body)))), focused = focus.showsRing) {
         PixelText(text, Modifier.padding(horizontal = cellsDp(PAGE_PADDING)), maxLines = 1)
     }
 }

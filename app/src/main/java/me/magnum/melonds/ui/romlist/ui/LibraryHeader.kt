@@ -27,6 +27,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -112,33 +119,46 @@ private fun HeaderTile(icon: PixelIcon, description: String, tag: String, onClic
     }
 }
 
-/** The search field in place of the header, with a tile that closes it. */
+/** The search field in place of the header, with a tile that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use. */
 @Composable
-internal fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, fieldFocusRequester: FocusRequester, onClose: () -> Unit) {
+internal fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, fieldFocusRequester: FocusRequester, onGoToResults: () -> Unit, onClose: () -> Unit) {
     LaunchedEffect(Unit) {
         fieldFocusRequester.requestFocus()
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(TILE_GAP))) {
-        SearchField(query, onQueryChange, Modifier.weight(1f).height(cellsDp(touchTargetCells())).libraryControlFocus(fieldFocusRequester))
+        SearchField(query, onQueryChange, onGoToResults, Modifier.weight(1f).height(cellsDp(touchTargetCells())).libraryControlFocus(fieldFocusRequester))
         HeaderTile(PixelIcons.CLOSE, stringResource(R.string.close), "library_search_close", onClose)
     }
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
+private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGoToResults: () -> Unit, modifier: Modifier) {
     val keyboardController = LocalSoftwareKeyboardController.current
+    val inputModeManager = LocalInputModeManager.current
     val palette = PixelTheme.palette
     val style = PixelTheme.typography.body
     var isFocused by remember { mutableStateOf(false) }
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = modifier.testTag("library_search_field").onFocusChanged { isFocused = it.isFocused },
+        modifier = modifier
+            .testTag("library_search_field")
+            .onFocusChanged { isFocused = it.isFocused }
+            // The field would take it to move its cursor
+            .onPreviewKeyEvent {
+                if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults()
+                it.key == Key.DirectionDown
+            },
         textStyle = style.copy(color = LocalPixelInk.current.color),
         cursorBrush = SolidColor(palette.focus),
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                keyboardController?.hide()
+                if (inputModeManager.inputMode == InputMode.Keyboard) onGoToResults()
+            },
+        ),
         decorationBox = { field ->
             // A margin as wide as a tile's, so the field lines up with the tile beside it
             Row(

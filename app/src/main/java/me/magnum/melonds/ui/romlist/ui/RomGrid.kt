@@ -47,6 +47,7 @@ fun RomGrid(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     emptyMessage: String = "",
     onShowAll: (() -> Unit)? = null,
+    resultsKey: Any? = null,
     onRomClick: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
@@ -65,12 +66,14 @@ fun RomGrid(
         val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
         val gridState = rememberLazyGridState()
 
-        // The tile that's to take the focus back has to be there first
+        KeepAtTop(resultsKey, loadedRoms, { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 }) { gridState.requestScrollToItem(0) }
+
+        // The tile that's to take the focus back has to be there first, and all of it in view
         val pendingFocusRomUri = LocalLibraryFocus.current?.pendingRomUri
         LaunchedEffect(pendingFocusRomUri, loadedRoms) {
             val index = loadedRoms.indexOfFirst { it.uri == pendingFocusRomUri }
-            if (index >= 0 && gridState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-                gridState.scrollToItem(index)
+            if (index >= 0) {
+                gridState.showWholeItem(index)
             }
         }
 

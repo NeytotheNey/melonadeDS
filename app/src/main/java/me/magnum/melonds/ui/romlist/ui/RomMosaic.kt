@@ -67,6 +67,7 @@ fun RomMosaic(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     emptyMessage: String = "",
     onShowAll: (() -> Unit)? = null,
+    resultsKey: Any? = null,
     sortingMode: SortingMode,
     sortingOrder: SortingOrder,
     onRomClick: (Rom) -> Unit,
@@ -133,6 +134,10 @@ fun RomMosaic(
                     }
                 }
             }
+            KeepAtTop(resultsKey, bands, { isAtTop }) {
+                anchorRomUri = null
+                listState.requestScrollToItem(0)
+            }
             LaunchedEffect(bands) {
                 val index = bands.indexOfFirst { band -> band.tiles.any { it.item.uri.toString() == anchorRomUri } }
                 if (index >= 0) {
@@ -142,11 +147,12 @@ fun RomMosaic(
 
             val libraryFocus = LocalLibraryFocus.current
             val pendingFocusRomUri = libraryFocus?.pendingRomUri
-            // The tile that takes the focus back must exist first; this runs after the anchor and overrules it.
+            // The tile that takes the focus back must exist first, with all of it in view; this runs after the anchor and overrules it.
             LaunchedEffect(pendingFocusRomUri, bands) {
                 val index = bands.indexOfFirst { band -> band.tiles.any { it.item.uri == pendingFocusRomUri } }
-                if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index + firstBandIndex }) {
-                    listState.scrollToItem(index + firstBandIndex)
+                if (index >= 0) {
+                    // The section label comes with the first band
+                    listState.showWholeItem(index + firstBandIndex, scrollIndex = if (index == 0) 0 else index + firstBandIndex)
                 }
             }
 

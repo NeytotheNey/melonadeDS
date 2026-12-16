@@ -12,9 +12,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import me.magnum.melonds.domain.model.RomListViewMode
+import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.common.component.romlist.LibraryFocus
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
+import me.magnum.melonds.ui.romlist.firstMosaicItem
 
 /** What the library shows around and over its tiles, and where the focus goes when that changes. */
 @Stable
@@ -23,6 +26,7 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
         private set
     var searchQuery by mutableStateOf("")
     var filter by mutableStateOf(RomLibraryFilter.ALL)
+        private set
     var panel by mutableStateOf<LibraryPanel?>(null)
         private set
     var detailsRomUri by mutableStateOf<Uri?>(null)
@@ -30,8 +34,8 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
     /** The ROM to go back to when the library comes back from what its details or a tile started. */
     var resumeFocusRomUri: Uri? = null
 
-    // The ROM that had the focus when a button changed the view, kept apart as Compose moves the focus when the old tiles go
-    private var viewChangeRomUri: Uri? = null
+    /** Whether the focus is on its way to the first result; it stays so for a moment, as a search or sort can bring its results later. */
+    var isFirstResultWanted by mutableStateOf(false)
 
     val focus = LibraryFocus()
     val searchFocusRequester = FocusRequester()
@@ -49,7 +53,8 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
     fun closeSearch() {
         isSearchActive = false
         searchQuery = ""
-        restoreFocus()
+        // Without a tile to go back to it goes to the open tab, since the search field is about to go
+        if (focus.lastRomUri != null) restoreFocus() else if (usesKeys) focus.controlsFocusRequester.requestFocus()
     }
 
     fun openPanel(panel: LibraryPanel) {
@@ -61,15 +66,33 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
         restoreFocus()
     }
 
+    /** Closes the panel for a new order or filter, whose first game takes the focus. */
+    fun showNewResults() {
+        panel = null
+        isFirstResultWanted = usesKeys
+    }
+
+    fun chooseFilter(filter: RomLibraryFilter) {
+        if (filter == this.filter) {
+            closePanel()
+        } else {
+            this.filter = filter
+            showNewResults()
+        }
+    }
+
+    /** Takes the focus to the tile that [viewMode] shows first, to "Show all" if a filter left none, or back where it was. */
+    fun focusFirstResult(roms: List<Rom>, viewMode: RomListViewMode) {
+        val first = if (viewMode == RomListViewMode.MOSAIC) firstMosaicItem(roms) { it.lastPlayed?.time } else roms.firstOrNull()
+        when {
+            first != null -> returnFocusTo(first.uri)
+            !focus.showAllFocusRequester.requestFocus() -> restoreFocus()
+        }
+    }
+
     fun closeDetails() {
         detailsRomUri?.let { returnFocusTo(it) }
         detailsRomUri = null
-    }
-
-    /** Takes the focus to the same game's tile once the view that the buttons asked for is open. */
-    fun onViewChanged() {
-        viewChangeRomUri?.let { returnFocusTo(it) }
-        viewChangeRomUri = null
     }
 
     fun returnFocusTo(romUri: Uri) {
@@ -91,7 +114,6 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
         if (detailsRomUri != null) return
         when (action) {
             LibraryKeyAction.PREVIOUS_VIEW, LibraryKeyAction.NEXT_VIEW -> if (hasGames && panel == null) {
-                viewChangeRomUri = focus.lastRomUri
                 onStepView(if (action == LibraryKeyAction.NEXT_VIEW) 1 else -1)
             }
             LibraryKeyAction.SEARCH -> if (hasGames && panel == null) {

@@ -26,13 +26,25 @@ class LibraryFocus {
     /** On the open view's tab, the way back up to the controls from the first row of tiles. */
     val controlsFocusRequester = FocusRequester()
 
+    /** On the button that takes a filter back, in place of a first tile when the filter leaves no games. */
+    val showAllFocusRequester = FocusRequester()
+
     /** The ROM whose tile had the focus last, or null when one of the controls above the tiles had it. */
     var lastRomUri: Uri? = null
         private set
     private var lastControl = controlsFocusRequester
 
-    fun onRomFocused(romUri: Uri) {
-        lastRomUri = romUri
+    /** The ROM whose tile, or a button on it, has the focus now. */
+    var focusedRomUri: Uri? = null
+        private set
+
+    fun onRomFocusChanged(romUri: Uri, hasFocus: Boolean) {
+        if (hasFocus) {
+            focusedRomUri = romUri
+            lastRomUri = romUri
+        } else if (focusedRomUri == romUri) {
+            focusedRomUri = null
+        }
     }
 
     fun onControlFocused(control: FocusRequester) {
@@ -65,18 +77,18 @@ internal fun Modifier.libraryControlFocus(requester: FocusRequester): Modifier {
 internal fun Modifier.reportsRomFocus(rom: Rom): Modifier {
     val libraryFocus = LocalLibraryFocus.current
     return onFocusChanged {
-        if (it.hasFocus) libraryFocus?.onRomFocused(rom.uri)
+        libraryFocus?.onRomFocusChanged(rom.uri, it.hasFocus)
     }
 }
 
-/** The requester for a ROM's tile, which asks for focus when [LocalLibraryFocus] names this ROM. */
+/** The requester for a ROM's tile, which asks for focus when [LocalLibraryFocus] names this ROM, unless one of its buttons has it. */
 @Composable
 internal fun rememberReturningFocusRequester(rom: Rom): FocusRequester {
     val focusRequester = remember { FocusRequester() }
     val libraryFocus = LocalLibraryFocus.current
     if (libraryFocus?.pendingRomUri == rom.uri) {
         LaunchedEffect(Unit) {
-            if (focusRequester.requestFocus()) {
+            if (libraryFocus.focusedRomUri == rom.uri || focusRequester.requestFocus()) {
                 libraryFocus.pendingRomUri = null
             }
         }
