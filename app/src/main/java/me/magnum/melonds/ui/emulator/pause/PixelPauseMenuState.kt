@@ -28,8 +28,10 @@ enum class SaveStateMode {
 
 /** The pause menu's colors, open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
 @Stable
-class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent, internal val palette: PixelPalette) {
+class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent, palette: PixelPalette) {
     constructor(menu: PauseMenu, palette: PixelPalette) : this(PauseMenuContent(menu), palette)
+
+    var palette by mutableStateOf(palette)
 
     /** The game's save slots: empty stand-ins that take the real ones' place until they're listed, then updated when one is deleted. */
     var slots by mutableStateOf(if (content.hasSlots) emptySlots() else emptyList())
