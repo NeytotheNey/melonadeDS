@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
+import me.magnum.melonds.ui.common.pixel.PixelPalette
 import me.magnum.melonds.ui.emulator.model.PauseMenu
 import kotlin.math.abs
 import kotlin.math.max
@@ -25,10 +26,10 @@ enum class SaveStateMode {
     LOAD,
 }
 
-/** The pause menu's open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
+/** The pause menu's colors, open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
 @Stable
-class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent) {
-    constructor(menu: PauseMenu) : this(PauseMenuContent(menu))
+class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent, internal val palette: PixelPalette) {
+    constructor(menu: PauseMenu, palette: PixelPalette) : this(PauseMenuContent(menu), palette)
 
     /** The game's save slots: empty stand-ins that take the real ones' place until they're listed, then updated when one is deleted. */
     var slots by mutableStateOf(if (content.hasSlots) emptySlots() else emptyList())

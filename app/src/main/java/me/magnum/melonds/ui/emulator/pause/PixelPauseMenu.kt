@@ -38,7 +38,6 @@ import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
-import me.magnum.melonds.ui.common.pixel.PixelPalettes
 import me.magnum.melonds.ui.common.pixel.PixelTab
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
@@ -67,7 +66,7 @@ class PauseMenuActions(
 /** The 16-bit pause menu, filling its host: header, tabs, the open tab's items and the controller hints. The host forwards its keys to [PixelPauseMenuState.handleKey]. */
 @Composable
 fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifier: Modifier = Modifier) {
-    PixelTheme(PixelPalettes.CLASSIC) {
+    PixelTheme(state.palette) {
         PauseMenuScreen(state, actions, modifier)
     }
 }
