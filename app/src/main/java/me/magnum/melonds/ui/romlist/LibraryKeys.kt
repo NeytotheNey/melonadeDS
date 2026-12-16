@@ -24,8 +24,14 @@ fun libraryKeyAction(keyCode: Int): LibraryKeyAction? = when (keyCode) {
 class LibraryKeys {
     var onAction: ((LibraryKeyAction) -> Unit)? = null
 
+    /** Called for every new press of any key, before it does anything. */
+    var onPress: (() -> Unit)? = null
+
     /** Returns true for every event of the library's buttons, so Android doesn't turn them into other keys, but acts on new presses only. */
     fun handle(keyCode: Int, isDown: Boolean, repeatCount: Int): Boolean {
+        if (isDown && repeatCount == 0) {
+            onPress?.invoke()
+        }
         val action = libraryKeyAction(keyCode) ?: return false
         val onAction = onAction ?: return false
         if (isDown && repeatCount == 0) {

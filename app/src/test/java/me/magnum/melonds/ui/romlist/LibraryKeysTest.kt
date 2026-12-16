@@ -47,4 +47,18 @@ class LibraryKeysTest {
 
         assertFalse(keys.handle(KeyEvent.KEYCODE_BUTTON_X, isDown = true, repeatCount = 0))
     }
+
+    @Test
+    fun everyNewPressIsReportedBeforeItActsButNoRepeatOrRelease() {
+        val events = mutableListOf<String>()
+        keys.onPress = { events += "press" }
+        keys.onAction = { events += it.name }
+
+        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 0)
+        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 1)
+        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = false, repeatCount = 0)
+        keys.handle(KeyEvent.KEYCODE_BUTTON_X, isDown = true, repeatCount = 0)
+
+        assertEquals(listOf("press", "press", "SEARCH"), events)
+    }
 }

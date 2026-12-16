@@ -19,6 +19,7 @@ import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.RomListTile
+import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
@@ -57,9 +58,9 @@ fun RomRows(
         KeepAtTop(resultsKey, loadedRoms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
 
         // The tile that's to take the focus back has to be there first, and all of it in view
-        val pendingFocusRomUri = LocalLibraryFocus.current?.pendingRomUri
-        LaunchedEffect(pendingFocusRomUri, loadedRoms) {
-            val index = loadedRoms.indexOfFirst { it.uri == pendingFocusRomUri }
+        val wantedGame = LocalLibraryFocus.current?.wantedGame
+        LaunchedEffect(wantedGame, loadedRoms) {
+            val index = loadedRoms.indexOfFirst { it.focusKey == wantedGame?.key }
             if (index >= 0) {
                 listState.showWholeItem(index)
             }

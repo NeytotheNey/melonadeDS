@@ -38,6 +38,7 @@ import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.MosaicEyebrow
 import me.magnum.melonds.ui.common.component.romlist.RomMosaicTile
+import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
@@ -146,10 +147,10 @@ fun RomMosaic(
             }
 
             val libraryFocus = LocalLibraryFocus.current
-            val pendingFocusRomUri = libraryFocus?.pendingRomUri
+            val wantedGame = libraryFocus?.wantedGame
             // The tile that takes the focus back must exist first, with all of it in view; this runs after the anchor and overrules it.
-            LaunchedEffect(pendingFocusRomUri, bands) {
-                val index = bands.indexOfFirst { band -> band.tiles.any { it.item.uri == pendingFocusRomUri } }
+            LaunchedEffect(wantedGame, bands) {
+                val index = bands.indexOfFirst { band -> band.tiles.any { it.item.focusKey == wantedGame?.key } }
                 if (index >= 0) {
                     // The section label comes with the first band
                     listState.showWholeItem(index + firstBandIndex, scrollIndex = if (index == 0) 0 else index + firstBandIndex)
@@ -187,7 +188,7 @@ fun RomMosaic(
                                 rom === firstFeaturedRom -> MosaicEyebrow.CONTINUE
                                 else -> MosaicEyebrow.RECENT
                             },
-                            upFocusRequester = libraryFocus?.controlsFocusRequester?.takeIf { band === bands.first() && tile.row == 0 },
+                            upFocusRequester = libraryFocus?.openTabFocusRequester?.takeIf { band === bands.first() && tile.row == 0 },
                             isLastInRow = !hasTileAtEnd(band, tile),
                             onClick = { onRomClick(rom) },
                             onPlayClick = { onRomPlay(rom) },

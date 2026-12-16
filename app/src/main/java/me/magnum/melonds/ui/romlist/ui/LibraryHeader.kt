@@ -193,7 +193,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGoToRe
 /** The three views as tabs; the open one's tab is where the focus goes from the tiles. */
 @Composable
 internal fun LibraryTabs(viewMode: RomListViewMode, onViewModeChange: (RomListViewMode) -> Unit) {
-    val openTabFocusRequester = LocalLibraryFocus.current?.controlsFocusRequester
+    val openTabFocusRequester = LocalLibraryFocus.current?.openTabFocusRequester
     PixelTabRow("library_tab_prev", "library_tab_next", onStep = { onViewModeChange(viewMode.step(it)) }) {
         RomListViewMode.entries.forEach { mode ->
             val isOpen = mode == viewMode

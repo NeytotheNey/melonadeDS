@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +35,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
+import me.magnum.melonds.ui.common.component.romlist.libraryControlFocus
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
@@ -166,7 +166,7 @@ internal fun LibraryEmptyMessage(modifier: Modifier, message: String, onShowAll:
     ) {
         PixelText(message, textAlign = TextAlign.Center)
         onShowAll?.let {
-            PixelTextButton(stringResource(R.string.rom_library_show_all), it, LocalLibraryFocus.current?.let { focus -> Modifier.focusRequester(focus.showAllFocusRequester) } ?: Modifier)
+            PixelTextButton(stringResource(R.string.rom_library_show_all), it, LocalLibraryFocus.current?.let { focus -> Modifier.libraryControlFocus(focus.showAllFocusRequester) } ?: Modifier)
         }
     }
 }

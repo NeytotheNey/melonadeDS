@@ -25,12 +25,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +54,11 @@ import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
+import me.magnum.melonds.ui.common.component.romlist.ShownGames
+import me.magnum.melonds.ui.common.component.romlist.focusKey
+import me.magnum.melonds.ui.common.component.romlist.step
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
@@ -57,12 +66,13 @@ import me.magnum.melonds.ui.romlist.LibraryKeys
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.filterLibrary
+import me.magnum.melonds.ui.romlist.firstMosaicItem
 import me.magnum.melonds.ui.romlist.libraryEmptyReason
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
 import me.magnum.melonds.ui.romlist.step
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
-private const val FocusReturnTimeoutMs = 500L
+private const val FocusSettleTimeMs = 500L
 
 // Sizes in cells
 private const val PAGE_PADDING = 8
@@ -97,7 +107,7 @@ fun RomListScreen(
 ) {
     val state = rememberLibraryScreenState()
     val playRom = { rom: Rom ->
-        state.resumeFocusRomUri = rom.uri
+        state.focus.requestGame(rom.focusKey)
         onRomSelected(rom)
     }
     LaunchedEffect(Unit) {
@@ -106,7 +116,7 @@ fun RomListScreen(
             onSearchQueryChange(state.searchQuery)
         }
     }
-    LibraryKeysEffect(keys) { action -> state.onKeyAction(action, hasSearchDirectories) { onViewModeChange(viewMode.step(it)) } }
+    LibraryKeysEffect(keys, state.focus::dropRequest) { action -> state.onKeyAction(action, hasSearchDirectories) { onViewModeChange(viewMode.step(it)) } }
     // Stops with the activity, so this costs nothing during a game
     val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
     val visibleRoms = remember(roms, state.filter, if (state.filter == RomLibraryFilter.HAS_ACHIEVEMENTS) metadataSnapshot else null) {
@@ -120,9 +130,18 @@ fun RomListScreen(
         }
     }
 
-    LibraryFocusEffects(state, viewMode, visibleRoms)
+    val hasRoms = !roms.isNullOrEmpty()
+    val hasShowAll = state.filter != RomLibraryFilter.ALL && hasRoms
+    val shownGames = remember(visibleRoms, viewMode, hasShowAll) { visibleRoms?.let { shownGames(it, viewMode, hasShowAll) } }
+    LibraryFocusEffects(state, viewMode, shownGames)
 
-    Box(Modifier.fillMaxSize().background(PixelTheme.palette.background).semantics { testTagsAsResourceId = true }) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(PixelTheme.palette.background)
+            .onTouchDown(state.focus::dropRequest)
+            .semantics { testTagsAsResourceId = true },
+    ) {
         LibraryFrame(
             state = state,
             status = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter, visibleRoms?.size) else null,
@@ -134,7 +153,6 @@ fun RomListScreen(
                 NoSearchDirectoriesContent(modifier.windowInsetsPadding(insets), onDirectorySelected)
                 return@LibraryFrame
             }
-            val hasRoms = !roms.isNullOrEmpty()
             LibraryContent(
                 modifier = modifier,
                 viewMode = viewMode,
@@ -143,11 +161,11 @@ fun RomListScreen(
                 onRefresh = onRefresh,
                 contentPadding = libraryContentPadding(insets.asPaddingValues()),
                 emptyMessage = stringResource(libraryEmptyReason(hasRoms, state.filter, state.searchQuery.isNotBlank()).message()),
-                onShowAll = if (state.filter != RomLibraryFilter.ALL && hasRoms) ({ state.chooseFilter(RomLibraryFilter.ALL) }) else null,
+                onShowAll = if (hasShowAll) ({ state.chooseFilter(RomLibraryFilter.ALL) }) else null,
                 resultsKey = listOf(state.searchQuery, state.filter, sortingMode, sortingOrder),
                 sortingMode = sortingMode,
                 sortingOrder = sortingOrder,
-                onRomClick = { rom -> state.detailsRomUri = rom.uri },
+                onRomClick = { rom -> state.openDetails(rom.focusKey) },
                 onRomPlay = playRom,
                 onRomConfigClick = onRomConfigClick,
                 retrieveRomIcon = retrieveRomIcon,
@@ -171,7 +189,7 @@ fun RomListScreen(
             null -> {}
         }
 
-        val detailsRom = roms?.firstOrNull { it.uri == state.detailsRomUri }
+        val detailsRom = state.detailsGame?.let { game -> roms?.firstOrNull { it.focusKey == game } }
         if (detailsRom != null) {
             LibraryDetails(
                 rom = detailsRom,
@@ -184,65 +202,78 @@ fun RomListScreen(
                 },
                 onSettings = {
                     state.closeDetails()
-                    state.resumeFocusRomUri = detailsRom.uri
                     onRomConfigClick(detailsRom)
                 },
                 onFixMatch = onFixMatch,
                 onRemoveMatch = onRemoveMatch,
                 retrieveRomIcon = retrieveRomIcon,
             )
-        } else if (roms != null && state.detailsRomUri != null) {
+        } else if (roms != null && state.detailsGame != null) {
             // The ROM is gone since
             LaunchedEffect(Unit) {
-                state.detailsRomUri = null
+                state.closeDetails()
             }
         }
     }
 }
 
 @Composable
-private fun LibraryKeysEffect(keys: LibraryKeys, onAction: (LibraryKeyAction) -> Unit) {
+private fun LibraryKeysEffect(keys: LibraryKeys, onPress: () -> Unit, onAction: (LibraryKeyAction) -> Unit) {
     SideEffect {
+        keys.onPress = onPress
         keys.onAction = onAction
     }
     DisposableEffect(keys) {
         onDispose {
+            keys.onPress = null
             keys.onAction = null
         }
     }
 }
 
-/** Gives the focus back after a game or a ROM's settings, and keeps it on the same game, all in view, through a new view or order. */
-@Composable
-private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, roms: List<Rom>?) {
-    val focus = state.focus
-    focus.pendingRomUri?.let { pendingRomUri ->
-        LaunchedEffect(pendingRomUri) {
-            // The tile clears this once it takes focus, so one that never arrives cannot grab focus later or leave it nowhere
-            delay(FocusReturnTimeoutMs)
-            focus.pendingRomUri = null
-            focus.controlsFocusRequester.requestFocus()
+/** Tells of every new touch without taking it from what it's on. */
+private fun Modifier.onTouchDown(onDown: () -> Unit): Modifier = pointerInput(onDown) {
+    awaitPointerEventScope {
+        while (true) {
+            if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) onDown()
         }
     }
-    // Playing a game moves its tile when sorting by recently played, away from where the focus was
+}
+
+private fun shownGames(roms: List<Rom>, viewMode: RomListViewMode, hasShowAll: Boolean): ShownGames {
+    val first = if (viewMode == RomListViewMode.MOSAIC) firstMosaicItem(roms) { it.lastPlayed?.time } else roms.firstOrNull()
+    return ShownGames(roms.mapTo(HashSet()) { it.focusKey }, first?.focusKey, hasShowAll)
+}
+
+/** Carries out the focus's one request, and asks for the same game when the library resumes or shows a new view or order. */
+@Composable
+private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, games: ShownGames?) {
+    val focus = state.focus
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        state.resumeFocusRomUri?.let { state.returnFocusTo(it) }
-        state.resumeFocusRomUri = null
+        focus.onResume()
     }
     // Read before the new tiles replace the old, since Compose then moves the focus elsewhere
-    val focusedRomUri = remember(viewMode, roms) { focus.lastRomUri }
-    LaunchedEffect(viewMode, roms) {
-        if (!state.isFirstResultWanted) {
-            focusedRomUri?.let { state.returnFocusTo(it) }
+    val gameBefore = remember(viewMode, games) { focus.lastGame }
+    LaunchedEffect(viewMode, games) {
+        if (state.usesKeys && !state.isCovered) {
+            focus.keepOn(gameBefore)
         }
     }
-    if (state.isFirstResultWanted) {
-        LaunchedEffect(roms) {
-            state.focusFirstResult(roms.orEmpty(), viewMode)
-        }
-        LaunchedEffect(Unit) {
-            delay(FocusReturnTimeoutMs)
-            state.isFirstResultWanted = false
+
+    val request = focus.request ?: return
+    val step = request.step(games, canTakeFocus = state.usesKeys && !state.isCovered)
+    LaunchedEffect(request, games, step) {
+        focus.carryOut(request, step)
+    }
+    if (step != LibraryFocusStep.Wait) {
+        val currentStep by rememberUpdatedState(step)
+        LaunchedEffect(request) {
+            // A search or sort can bring its games later, so the request stays for a moment
+            delay(FocusSettleTimeMs)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                focus.settle(request, currentStep)
+            }
         }
     }
 }
@@ -292,11 +323,11 @@ private fun LibraryFrame(
                         LibrarySearchBar(
                             query = state.searchQuery,
                             onQueryChange = { query ->
-                                state.searchQuery = query
+                                state.changeQuery(query)
                                 onSearchQueryChange(query)
                             },
-                            fieldFocusRequester = state.searchFocusRequester,
-                            onGoToResults = { state.isFirstResultWanted = true },
+                            fieldFocusRequester = state.focus.searchFocusRequester,
+                            onGoToResults = state::goToResults,
                             onClose = closeSearch,
                         )
                     } else {
@@ -305,7 +336,7 @@ private fun LibraryFrame(
                 }
                 if (status != null) {
                     // From the last tabs, the close tile is nearer than the search field
-                    FocusRow(upFocusRequester = state.searchFocusRequester.takeIf { state.isSearchActive }) { LibraryTabs(viewMode, onViewModeChange) }
+                    FocusRow(upFocusRequester = state.focus.searchFocusRequester.takeIf { state.isSearchActive }) { LibraryTabs(viewMode, onViewModeChange) }
                 }
             }
             // With the hints below it, the content ends above the navigation bar
@@ -370,7 +401,7 @@ private fun LibraryContent(
                 onExit = {
                     when (requestedFocusDirection) {
                         FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
-                        FocusDirection.Up -> libraryFocus?.controlsFocusRequester?.requestFocus()
+                        FocusDirection.Up -> libraryFocus?.openTabFocusRequester?.requestFocus()
                         else -> {}
                     }
                 }

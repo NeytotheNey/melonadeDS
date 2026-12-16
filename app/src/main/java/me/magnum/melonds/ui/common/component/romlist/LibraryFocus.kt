@@ -1,6 +1,5 @@
 package me.magnum.melonds.ui.common.component.romlist
 
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -17,53 +16,113 @@ import me.magnum.melonds.domain.model.rom.Rom
 
 val LocalLibraryFocus = staticCompositionLocalOf<LibraryFocus?> { null }
 
-/** Where the library screen's focus is, and where it goes when it has to go somewhere on purpose. */
-@Stable
-class LibraryFocus(lastRomUri: Uri? = null) {
-    /** The ROM whose tile takes the focus back, for example now that the details it opened have closed. */
-    var pendingRomUri by mutableStateOf<Uri?>(null)
+/** The game whose tile is to take the focus; a new object each time, so that asking again for the same game counts. */
+class WantedGame(val key: String)
 
+/** Where the library's focus is, and the one request that may move it without the player; games go by their ROM's URI. */
+@Stable
+class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusRequester) -> Boolean = { it.requestFocus() }) {
     /** On the open view's tab, the way back up to the controls from the first row of tiles. */
-    val controlsFocusRequester = FocusRequester()
+    val openTabFocusRequester = FocusRequester()
+    val searchFocusRequester = FocusRequester()
 
     /** On the button that takes a filter back, in place of a first tile when the filter leaves no games. */
     val showAllFocusRequester = FocusRequester()
 
-    /** The ROM whose tile had the focus last, or null when one of the controls above the tiles had it. */
-    var lastRomUri = lastRomUri
-        private set
-    private var lastControl = controlsFocusRequester
-
-    /** The ROM whose tile, or a button on it, has the focus now. */
-    var focusedRomUri: Uri? = null
+    var request by mutableStateOf<LibraryFocusRequest?>(null)
         private set
 
-    fun onRomFocusChanged(romUri: Uri, hasFocus: Boolean) {
+    /** Set while [request] comes to a tile that is in the list. */
+    var wantedGame by mutableStateOf<WantedGame?>(null)
+        private set
+
+    /** The game whose tile, or a button on it, had the focus last, or null when a control had it. */
+    var lastGame = lastGame
+        private set
+
+    /** The game whose tile, or a button on it, has the focus now. */
+    var focusedGame: String? = null
+        private set
+    private var lastControl = openTabFocusRequester
+
+    fun onGameFocusChanged(key: String, hasFocus: Boolean) {
         if (hasFocus) {
-            focusedRomUri = romUri
-            lastRomUri = romUri
-        } else if (focusedRomUri == romUri) {
-            focusedRomUri = null
+            focusedGame = key
+            lastGame = key
+        } else if (focusedGame == key) {
+            focusedGame = null
         }
     }
 
     fun onControlFocused(control: FocusRequester) {
-        lastRomUri = null
+        lastGame = null
         lastControl = control
     }
 
-    /** Gives the focus back to what had it before a panel or the details took it. */
-    fun restore() {
-        val romUri = lastRomUri
-        if (romUri != null) {
-            pendingRomUri = romUri
-        } else if (!lastControl.requestFocus()) {
-            controlsFocusRequester.requestFocus()
+    fun requestGame(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.Game(key)))
+
+    /** Asks for the first result; with [staysWithoutResults] the focus stays where it is when there is none, instead of going to the open tab. */
+    fun requestFirstResult(staysWithoutResults: Boolean = false) = start(LibraryFocusRequest(LibraryFocusTarget.FirstResult, staysWithoutResults))
+
+    /** Keeps the focus on [key] through a new order or view, unless a request already says where it goes. */
+    fun keepOn(key: String?) {
+        if (request == null && key != null) {
+            requestGame(key)
         }
+    }
+
+    /** Asks again after the library was away, since the time it was away doesn't count. */
+    fun onResume() {
+        val waiting = request
+        if (waiting != null) start(LibraryFocusRequest(waiting.target, waiting.staysWithoutResults)) else keepOn(lastGame)
+    }
+
+    /** For anything the player does, which is worth more than what was asked for before. */
+    fun dropRequest() {
+        request = null
+        wantedGame = null
+    }
+
+    fun carryOut(request: LibraryFocusRequest, step: LibraryFocusStep) {
+        if (request !== this.request) return
+        wantedGame = if (step is LibraryFocusStep.Game) WantedGame(step.key) else null
+        if (step == LibraryFocusStep.ShowAll) {
+            requestFocus(showAllFocusRequester)
+        }
+    }
+
+    /** Ends a request that had its time, with the focus on the open tab if it didn't get where it was to go. */
+    fun settle(request: LibraryFocusRequest, step: LibraryFocusStep) {
+        if (request !== this.request) return
+        dropRequest()
+        val isDone = when (step) {
+            is LibraryFocusStep.Game -> focusedGame == step.key
+            LibraryFocusStep.ShowAll -> focusedGame == null && lastControl === showAllFocusRequester
+            LibraryFocusStep.Missing -> request.staysWithoutResults
+            LibraryFocusStep.Wait -> true
+        }
+        if (!isDone) {
+            focusOpenTab()
+        }
+    }
+
+    fun focusOpenTab() {
+        requestFocus(openTabFocusRequester)
+    }
+
+    fun focusLastControl() {
+        if (!requestFocus(lastControl)) {
+            focusOpenTab()
+        }
+    }
+
+    private fun start(request: LibraryFocusRequest) {
+        wantedGame = null
+        this.request = request
     }
 }
 
-/** Lets a control above the tiles take the focus through [requester], and get it back from [LibraryFocus.restore]. */
+/** Lets a control take the library's focus through [requester], and get it back from [LibraryFocus.focusLastControl]. */
 @Composable
 internal fun Modifier.libraryControlFocus(requester: FocusRequester): Modifier {
     val libraryFocus = LocalLibraryFocus.current
@@ -77,21 +136,25 @@ internal fun Modifier.libraryControlFocus(requester: FocusRequester): Modifier {
 internal fun Modifier.reportsRomFocus(rom: Rom): Modifier {
     val libraryFocus = LocalLibraryFocus.current
     return onFocusChanged {
-        libraryFocus?.onRomFocusChanged(rom.uri, it.hasFocus)
+        libraryFocus?.onGameFocusChanged(rom.focusKey, it.hasFocus)
     }
 }
 
-/** The requester for a ROM's tile, which asks for focus when [LocalLibraryFocus] names this ROM, unless one of its buttons has it. */
+/** The requester for a ROM's tile, which asks for focus when [LocalLibraryFocus] wants this ROM, unless one of its buttons has it. */
 @Composable
 internal fun rememberReturningFocusRequester(rom: Rom): FocusRequester {
     val focusRequester = remember { FocusRequester() }
     val libraryFocus = LocalLibraryFocus.current
-    if (libraryFocus?.pendingRomUri == rom.uri) {
-        LaunchedEffect(Unit) {
-            if (libraryFocus.focusedRomUri == rom.uri || focusRequester.requestFocus()) {
-                libraryFocus.pendingRomUri = null
+    val wantedGame = libraryFocus?.wantedGame
+    if (wantedGame?.key == rom.focusKey) {
+        LaunchedEffect(wantedGame) {
+            if (libraryFocus.wantedGame === wantedGame && libraryFocus.focusedGame != wantedGame.key) {
+                focusRequester.requestFocus()
             }
         }
     }
     return focusRequester
 }
+
+/** What [LibraryFocus] knows a ROM by. */
+internal val Rom.focusKey: String get() = uri.toString()
