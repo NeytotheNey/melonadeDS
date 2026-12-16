@@ -21,7 +21,7 @@ import me.magnum.melonds.ui.romlist.firstMosaicItem
 
 /** What the library shows around and over its tiles, and where the focus goes when that changes. */
 @Stable
-class LibraryScreenState(private val inputModeManager: InputModeManager) {
+class LibraryScreenState(private val inputModeManager: InputModeManager, lastFocusedRomUri: Uri? = null) {
     var isSearchActive by mutableStateOf(false)
         private set
     var searchQuery by mutableStateOf("")
@@ -37,7 +37,10 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
     /** Whether the focus is on its way to the first result; it stays so for a moment, as a search or sort can bring its results later. */
     var isFirstResultWanted by mutableStateOf(false)
 
-    val focus = LibraryFocus()
+    // The ROM that had the focus before the search took it
+    private var romUriBeforeSearch: Uri? = null
+
+    val focus = LibraryFocus(lastFocusedRomUri)
     val searchFocusRequester = FocusRequester()
 
     /** Whether the player uses a controller or keys rather than touch. */
@@ -47,14 +50,17 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
     val isCovered: Boolean get() = panel != null || detailsRomUri != null
 
     fun openSearch() {
+        romUriBeforeSearch = focus.lastRomUri
         isSearchActive = true
     }
 
     fun closeSearch() {
         isSearchActive = false
         searchQuery = ""
-        // Without a tile to go back to it goes to the open tab, since the search field is about to go
-        if (focus.lastRomUri != null) restoreFocus() else if (usesKeys) focus.controlsFocusRequester.requestFocus()
+        if (!usesKeys) return
+        // Not back to the search field, which is about to go; a ROM that isn't in the list leaves the focus to the open tab
+        val romUri = focus.lastRomUri ?: romUriBeforeSearch
+        if (romUri != null) returnFocusTo(romUri) else focus.controlsFocusRequester.requestFocus()
     }
 
     fun openPanel(panel: LibraryPanel) {
@@ -63,13 +69,24 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
 
     fun closePanel() {
         panel = null
-        restoreFocus()
+        if (isSearchActive && focus.lastRomUri == null) {
+            wantFirstResult()
+        } else {
+            restoreFocus()
+        }
     }
 
     /** Closes the panel for a new order or filter, whose first game takes the focus. */
     fun showNewResults() {
         panel = null
-        isFirstResultWanted = usesKeys
+        wantFirstResult()
+    }
+
+    private fun wantFirstResult() {
+        if (!usesKeys) return
+        // Off the search field, or a search without results would get the keyboard back over it
+        if (isSearchActive) focus.controlsFocusRequester.requestFocus()
+        isFirstResultWanted = true
     }
 
     fun chooseFilter(filter: RomLibraryFilter) {
@@ -135,15 +152,16 @@ class LibraryScreenState(private val inputModeManager: InputModeManager) {
 
     companion object {
         fun saver(inputModeManager: InputModeManager) = listSaver<LibraryScreenState, Any?>(
-            save = { listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsRomUri, it.resumeFocusRomUri) },
+            save = { listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsRomUri, it.resumeFocusRomUri, it.focus.lastRomUri, it.romUriBeforeSearch) },
             restore = { saved ->
-                LibraryScreenState(inputModeManager).apply {
+                LibraryScreenState(inputModeManager, lastFocusedRomUri = saved[6] as Uri?).apply {
                     isSearchActive = saved[0] as Boolean
                     searchQuery = saved[1] as String
                     filter = saved[2] as RomLibraryFilter
                     panel = saved[3] as LibraryPanel?
                     detailsRomUri = saved[4] as Uri?
                     resumeFocusRomUri = saved[5] as Uri?
+                    romUriBeforeSearch = saved[7] as Uri?
                 }
             },
         )

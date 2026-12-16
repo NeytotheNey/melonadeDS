@@ -100,6 +100,12 @@ fun RomListScreen(
         state.resumeFocusRomUri = rom.uri
         onRomSelected(rom)
     }
+    LaunchedEffect(Unit) {
+        // The view model doesn't keep the query when the app's process ends, but this screen does
+        if (state.searchQuery.isNotEmpty()) {
+            onSearchQueryChange(state.searchQuery)
+        }
+    }
     LibraryKeysEffect(keys) { action -> state.onKeyAction(action, hasSearchDirectories) { onViewModeChange(viewMode.step(it)) } }
     // Stops with the activity, so this costs nothing during a game
     val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()

@@ -19,7 +19,7 @@ val LocalLibraryFocus = staticCompositionLocalOf<LibraryFocus?> { null }
 
 /** Where the library screen's focus is, and where it goes when it has to go somewhere on purpose. */
 @Stable
-class LibraryFocus {
+class LibraryFocus(lastRomUri: Uri? = null) {
     /** The ROM whose tile takes the focus back, for example now that the details it opened have closed. */
     var pendingRomUri by mutableStateOf<Uri?>(null)
 
@@ -30,7 +30,7 @@ class LibraryFocus {
     val showAllFocusRequester = FocusRequester()
 
     /** The ROM whose tile had the focus last, or null when one of the controls above the tiles had it. */
-    var lastRomUri: Uri? = null
+    var lastRomUri = lastRomUri
         private set
     private var lastControl = controlsFocusRequester
 

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -93,9 +94,16 @@ internal fun LibraryHeader(status: String?, onSearchClick: () -> Unit, onSortFil
 /** The app's name with "DS" in the focus color, keeping a build type's suffix. */
 @Composable
 private fun AppTitle() {
-    val parts = splitAppName(stringResource(R.string.app_name))
+    val name = stringResource(R.string.app_name)
+    val parts = splitAppName(name)
     val style = PixelTheme.typography.title
-    Row(Modifier.semantics(mergeDescendants = true) { heading() }) {
+    // One name for screen readers, though it's drawn in parts
+    Row(
+        Modifier.clearAndSetSemantics {
+            contentDescription = name
+            heading()
+        },
+    ) {
         PixelText(parts.prefix, style = style, maxLines = 1)
         PixelText(parts.accent, style = style, ink = PixelInk(PixelTheme.palette.focus, LocalPixelInk.current.shadow), maxLines = 1)
         PixelText(parts.suffix, style = style, maxLines = 1)
