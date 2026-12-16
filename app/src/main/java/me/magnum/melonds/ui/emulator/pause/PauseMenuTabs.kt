@@ -29,6 +29,7 @@ import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelButtonColors
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
+import me.magnum.melonds.ui.common.pixel.PixelMenuRow
 import me.magnum.melonds.ui.common.pixel.PixelSlotCard
 import me.magnum.melonds.ui.common.pixel.PixelSwitch
 import me.magnum.melonds.ui.common.pixel.PixelTab
@@ -46,7 +47,6 @@ private const val RESUME_WIDTH = 100
 private const val NARROW_RESUME_HEIGHT = 30
 private const val QUICK_SLOT_HEIGHT = 30
 private const val SLOT_HEIGHT = 34
-private const val LIST_ROW_HEIGHT = 32
 private const val MODE_TAB_WIDTH = 48
 private const val MODE_ROW_HEIGHT = 20
 
@@ -303,7 +303,7 @@ internal fun SystemTab(state: PixelPauseMenuState, actions: PauseMenuActions) {
     }
 }
 
-// A full-width row with an icon, a title and a one-line summary, and an arrow unless something else goes on the right
+// A shared menu row that is one of the menu's items
 @Composable
 private fun MenuRow(
     tag: String,
@@ -311,28 +311,10 @@ private fun MenuRow(
     title: String,
     summary: String,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
     danger: Boolean = false,
     trailing: @Composable () -> Unit = { PixelIconImage(PixelIcons.ARROW_RIGHT) },
     onClick: () -> Unit,
 ) {
-    val item = rememberMenuItem(tag, onClick, enabled)
-    val dangerColor = if (danger) PixelTheme.palette.danger else null
-    PixelButton(
-        onClick = item.onClick,
-        modifier = item.modifier.then(modifier).fillMaxWidth().height(cellsDp(pixelTileCells(LIST_ROW_HEIGHT, PixelTheme.typography.label, PixelTheme.typography.small))),
-        focused = item.focused,
-        enabled = enabled,
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = cellsDp(6)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(6))) {
-            val ink = LocalPixelInk.current
-            PixelIconImage(icon, ink = dangerColor?.let { PixelInk(it, ink.shadow) } ?: ink)
-            Column(Modifier.weight(1f)) {
-                PixelText(title, style = PixelTheme.typography.label, maxLines = 1)
-                PixelText(summary, style = PixelTheme.typography.small, maxLines = 1)
-            }
-            trailing()
-        }
-    }
+    val item = rememberMenuItem(tag, onClick)
+    PixelMenuRow(icon, title, summary, item.onClick, item.modifier.then(modifier), focused = item.focused, danger = danger, trailing = trailing)
 }

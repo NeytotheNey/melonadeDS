@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,31 +24,25 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
-import me.magnum.melonds.ui.common.pixel.PixelButton
-import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelTab
+import me.magnum.melonds.ui.common.pixel.PixelTabRow
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
+import me.magnum.melonds.ui.common.pixel.blockTouchesBehind
 import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.pixelTileCells
-import me.magnum.melonds.ui.common.view.PixelIcons
 import me.magnum.melonds.ui.emulator.PauseMenuOption
 
 private val WIDE_MIN_WIDTH = 440.dp
 private const val PANEL_PADDING = 8
 private const val SECTION_GAP = 6
-private const val TAB_ROW_HEIGHT = 20
-private const val TAB_ARROW_WIDTH = 20
 
 /** What the menu's items do; all but the overlay switch and slot delete close the menu, and delete returns the slots after it, null if it failed. */
 class PauseMenuActions(
@@ -126,15 +118,6 @@ fun PauseMenuTouchBlocker() {
     Box(Modifier.fillMaxSize().blockTouchesBehind())
 }
 
-// Takes every touch the menu's items don't, so nothing reaches the game's controls underneath
-private fun Modifier.blockTouchesBehind(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            awaitPointerEvent()
-        }
-    }
-}
-
 @Composable
 private fun PauseHeader(title: String?) {
     val palette = PixelTheme.palette
@@ -147,12 +130,7 @@ private fun PauseHeader(title: String?) {
 
 @Composable
 private fun PauseTabRow(state: PixelPauseMenuState) {
-    Row(
-        Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(TAB_ROW_HEIGHT, PixelTheme.typography.body))),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(cellsDp(5)),
-    ) {
-        TabArrow('L', stringResource(R.string.pause_menu_previous_tab), "pause_tab_prev") { state.switchTab(-1) }
+    PixelTabRow("pause_tab_prev", "pause_tab_next", onStep = state::switchTab) {
         state.tabs.forEach { tab ->
             PixelTab(
                 text = stringResource(tab.label),
@@ -161,22 +139,6 @@ private fun PauseTabRow(state: PixelPauseMenuState) {
                 modifier = Modifier.testTag(tab.tag).focusProperties { canFocus = false }.weight(1f).fillMaxHeight(),
             )
         }
-        TabArrow('R', stringResource(R.string.pause_menu_next_tab), "pause_tab_next") { state.switchTab(1) }
-    }
-}
-
-@Composable
-private fun TabArrow(letter: Char, description: String, tag: String, onClick: () -> Unit) {
-    PixelButton(
-        onClick = onClick,
-        modifier = Modifier
-            .testTag(tag)
-            .focusProperties { canFocus = false }
-            .semantics { contentDescription = description }
-            .width(cellsDp(TAB_ARROW_WIDTH))
-            .fillMaxHeight(),
-    ) {
-        PixelIconImage(PixelIcons.LETTERS.getValue(letter))
     }
 }
 

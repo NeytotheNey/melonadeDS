@@ -5,11 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.text.format.DateFormat
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
@@ -20,7 +15,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
@@ -40,22 +34,12 @@ import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.ui.common.pixel.PixelButtonBadge
 import me.magnum.melonds.ui.common.pixel.PixelButtonColors
-import me.magnum.melonds.ui.common.pixel.PixelInk
-import me.magnum.melonds.ui.common.pixel.PixelText
-import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.common.pixel.cellBitmap
-import me.magnum.melonds.ui.common.pixel.cellSize
-import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.drawCellsCentered
-import me.magnum.melonds.ui.common.view.PixelColors
-import me.magnum.melonds.ui.common.view.PixelIcon
-import me.magnum.melonds.ui.common.view.PixelIcons
-import me.magnum.melonds.ui.common.view.PixelMask
+import me.magnum.melonds.ui.common.pixel.PixelHint
+import me.magnum.melonds.ui.common.pixel.PixelHintRow
 import java.text.SimpleDateFormat
-import android.graphics.Color as AndroidColor
 
-private const val BADGE_INSET = 2
 private const val MAX_SCREENSHOT_WIDTH = 256
 
 /** The menu's controller focus, for the items to register with. */
@@ -164,66 +148,18 @@ private fun topScreen(bitmap: Bitmap): Bitmap {
 /** The controller hints along the bottom: A Select, B Back, L R Tabs, START Resume and Y Delete on a saved slot. */
 @Composable
 internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
-    val tiles = PixelTheme.palette.tiles
-    // Wraps to a second line on narrow screens rather than squeezing the last hints
-    FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(cellsDp(8)),
-        verticalArrangement = Arrangement.spacedBy(cellsDp(2)),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Hint(stringResource(R.string.pause_menu_hint_select)) { HintBadge("A", PixelIcons.LETTERS, PixelButtonColors.A) }
-        Hint(stringResource(R.string.pause_menu_hint_back)) { HintBadge("B", PixelIcons.LETTERS, PixelButtonColors.B) }
+    PixelHintRow {
+        PixelHint(stringResource(R.string.pixel_hint_select)) { PixelButtonBadge("A", PixelButtonColors.A) }
+        PixelHint(stringResource(R.string.pixel_hint_back)) { PixelButtonBadge("B", PixelButtonColors.B) }
         if (showTabs) {
-            Hint(stringResource(R.string.pause_menu_hint_tabs)) {
-                HintBadge("L", PixelIcons.LETTERS, tiles)
-                HintBadge("R", PixelIcons.LETTERS, tiles)
+            PixelHint(stringResource(R.string.pause_menu_hint_tabs)) {
+                PixelButtonBadge("L")
+                PixelButtonBadge("R")
             }
         }
-        Hint(stringResource(R.string.pause_menu_resume)) { HintBadge("START", PixelIcons.SMALL_LETTERS, tiles) }
+        PixelHint(stringResource(R.string.pause_menu_resume)) { PixelButtonBadge("START") }
         // Always laid out but only shown while Y would delete the focused slot, and last, so the other hints never move or rewrap
         val deleteHint = if (showDelete) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
-        Hint(stringResource(R.string.delete), deleteHint) { HintBadge("Y", PixelIcons.LETTERS, PixelButtonColors.Y) }
-    }
-}
-
-@Composable
-private fun Hint(label: String, modifier: Modifier = Modifier, badges: @Composable () -> Unit) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(2))) {
-        badges()
-        PixelText(label, style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
-    }
-}
-
-@Composable
-private fun HintBadge(text: String, font: Map<Char, PixelIcon>, colors: PixelColors) {
-    val glyphs = remember(text, font) { text.mapNotNull { font[it] } }
-    val columns = glyphs.sumOf { it.width } + (glyphs.size - 1).coerceAtLeast(0) + 2 * BADGE_INSET
-    val rows = (glyphs.maxOfOrNull { it.height } ?: 0) + 2 * BADGE_INSET
-    val drawing = remember(glyphs, colors) { Modifier.drawCellsCentered(badgeBitmap(glyphs, colors, columns, rows)) }
-    Spacer(Modifier.cellSize(columns, rows).then(drawing))
-}
-
-// A notched outline around a filled face with the glyphs in ink, one cell apart
-private fun badgeBitmap(glyphs: List<PixelIcon>, colors: PixelColors, columns: Int, rows: Int): ImageBitmap {
-    val ink = PixelMask(columns, rows)
-    var left = BADGE_INSET
-    glyphs.forEach { glyph ->
-        for (y in 0 until glyph.height) {
-            for (x in 0 until glyph.width) {
-                if (glyph[x, y]) ink[left + x, BADGE_INSET + y] = true
-            }
-        }
-        left += glyph.width + 1
-    }
-    return cellBitmap(columns, rows) { x, y ->
-        val isEdgeColumn = x == 0 || x == columns - 1
-        val isEdgeRow = y == 0 || y == rows - 1
-        when {
-            isEdgeColumn && isEdgeRow -> AndroidColor.TRANSPARENT
-            isEdgeColumn || isEdgeRow -> colors.outline
-            ink[x, y] -> colors.ink
-            else -> colors.base
-        }
+        PixelHint(stringResource(R.string.delete), deleteHint) { PixelButtonBadge("Y", PixelButtonColors.Y) }
     }
 }

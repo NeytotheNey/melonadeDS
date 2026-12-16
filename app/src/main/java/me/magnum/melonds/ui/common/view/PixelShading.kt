@@ -80,10 +80,10 @@ internal class PixelShading(private val sixteenBit: Boolean, private val lip: In
         }
     }
 
-    // How many steps it takes to reach a cell that isn't interior, where a cell touching the outline counts 1
+    // How many steps it takes to reach a cell that isn't interior, where a cell touching the outline counts 1 and no rule looks past FAR
     private fun distance(x: Int, y: Int, dx: Int, dy: Int): Int {
         var steps = 1
-        while (interior[x + dx * steps, y + dy * steps]) {
+        while (steps < FAR && interior[x + dx * steps, y + dy * steps]) {
             steps++
         }
         return steps
@@ -99,4 +99,8 @@ internal class PixelShading(private val sixteenBit: Boolean, private val lip: In
     }
 
     private fun isButton(x: Int, y: Int) = mask[x, y] || isLip(x, y)
+
+    private companion object {
+        const val FAR = 5
+    }
 }

@@ -62,6 +62,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.domain.model.PixelPaletteChoice
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelButtonColors
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
@@ -195,7 +196,7 @@ private fun PaletteCard(choice: PixelPaletteChoice, selected: Boolean, onClick: 
                     .background(palette.background)
                     .border(cellsDp(if (selected) FRAME else 1), Color(if (selected) palette.tiles.ink else palette.tiles.base))
                     .padding(cellsDp(FRAME + FRAME_GAP))
-                    .pixelFocusOutline(isFocused, palette.focus)
+                    .pixelFocusOutline(isFocused, palette.focus, LocalPixelTileCache.current)
                     .padding(cellsDp(CARD_PADDING))
                     .focusProperties { canFocus = false }
                     .clearAndSetSemantics {},

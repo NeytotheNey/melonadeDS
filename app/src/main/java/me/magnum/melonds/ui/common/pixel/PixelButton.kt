@@ -42,19 +42,21 @@ internal fun PixelTileButton(
     contentAlignment: Alignment,
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed = interactionSource.collectIsPressedAsState()
     val focusColor = PixelTheme.palette.focus
-    val ring = remember(focused, focusColor) { Modifier.pixelFocusOutline(focused, focusColor) }
+    val cache = LocalPixelTileCache.current
+    val ring = remember(focused, focusColor, cache) { Modifier.pixelFocusOutline(focused, focusColor, cache) }
     val fade = if (alpha < 1f) Modifier.alpha(alpha) else Modifier
-    val tile = remember(colors, pressed) { Modifier.pixelTile(colors) { pressed.value }.pixelTileInset { pressed.value } }
+    val tile = remember(colors, pressed, cache) { Modifier.pixelTile(colors, cache) { pressed.value }.pixelTileInset { pressed.value } }
     Box(
         modifier
             .then(ring)
             .then(fade)
-            .combinedClickable(interactionSource, indication = null, enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
+            .combinedClickable(interactionSource, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
             .then(tile),
         contentAlignment = rememberCellAlignment(contentAlignment),
     ) {
@@ -68,12 +70,13 @@ internal fun PixelTileButton(
 @Composable
 fun PixelTab(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, focused: Boolean = false) {
     val palette = PixelTheme.palette
-    val ring = remember(focused, palette.focus) { Modifier.pixelFocusOutline(focused, palette.focus) }
+    val cache = LocalPixelTileCache.current
+    val ring = remember(focused, palette.focus, cache) { Modifier.pixelFocusOutline(focused, palette.focus, cache) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed = interactionSource.collectIsPressedAsState()
-    val tile = remember(selected, palette.accent, pressed) {
+    val tile = remember(selected, palette.accent, pressed, cache) {
         val inset = Modifier.pixelTileInset { selected && pressed.value }
-        if (selected) Modifier.pixelTile(palette.accent) { pressed.value }.then(inset) else inset
+        if (selected) Modifier.pixelTile(palette.accent, cache) { pressed.value }.then(inset) else inset
     }
     Box(
         modifier

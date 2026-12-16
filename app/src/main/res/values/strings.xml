@@ -237,6 +237,10 @@
     <string name="load_state">Load state</string>
     <string name="rewind">Rewind</string>
     <string name="pixel_slot_empty">Empty</string>
+    <string name="pixel_hint_select">Select</string>
+    <string name="pixel_hint_back">Back</string>
+    <string name="pixel_previous_tab">Previous tab</string>
+    <string name="pixel_next_tab">Next tab</string>
     <string name="pause_menu_paused">PAUSED</string>
     <string name="pause_menu_firmware">Firmware</string>
     <string name="pause_menu_resume">Resume</string>
@@ -244,8 +248,6 @@
     <string name="pause_menu_tab_states">States</string>
     <string name="pause_menu_tab_tools">Tools</string>
     <string name="pause_menu_tab_system">System</string>
-    <string name="pause_menu_previous_tab">Previous tab</string>
-    <string name="pause_menu_next_tab">Next tab</string>
     <string name="pause_menu_quick_slots">QUICK SLOTS</string>
     <string name="pause_menu_quick_slot">Quick</string>
     <string name="pause_menu_slot">Slot %1$d</string>
@@ -266,8 +268,6 @@
     <string name="game_settings_during_gba_game">Layout applies now, the rest at the next start</string>
     <string name="pause_menu_reset_summary">Restart the game from the top</string>
     <string name="pause_menu_exit_summary">Back to the game list</string>
-    <string name="pause_menu_hint_select">Select</string>
-    <string name="pause_menu_hint_back">Back</string>
     <string name="pause_menu_hint_tabs">Tabs</string>
     <string name="saved">Saved</string>
     <string name="loaded">Loaded</string>
