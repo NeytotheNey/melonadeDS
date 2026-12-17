@@ -1,0 +1,476 @@
+package me.magnum.melonds.ui.romlist.ui
+
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import me.magnum.melonds.ui.common.component.romlist.LibraryFocus
+import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
+import me.magnum.melonds.ui.common.component.romlist.ShownGames
+import me.magnum.melonds.ui.common.component.romlist.step
+import me.magnum.melonds.ui.romlist.LibraryKeyAction
+import me.magnum.melonds.ui.romlist.RomLibraryFilter
+import me.magnum.melonds.ui.romlist.gamesForFocus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+class LibraryFocusRulesTest {
+
+    private class FakeInput(override var inputMode: InputMode) : InputModeManager {
+        override fun requestInputMode(inputMode: InputMode): Boolean {
+            this.inputMode = inputMode
+            return true
+        }
+    }
+
+    /** Stands in for the composed library: it has tiles and controls, and runs the request the way the screen does. */
+    private class FakeLibrary(lastGame: String? = null, mode: InputMode = InputMode.Keyboard) {
+        val input = FakeInput(mode)
+        val focus = LibraryFocus(lastGame, ::moveTo) { input.inputMode == InputMode.Keyboard }
+        val state = LibraryScreenState(input, focus)
+        var games: ShownGames? = null
+        var focusedControl: FocusRequester? = null
+
+        private val canTakeFocus get() = state.usesKeys && !state.isCovered
+
+        fun moveTo(control: FocusRequester): Boolean {
+            val isThere = when (control) {
+                focus.searchFocusRequester -> state.isSearchActive
+                focus.showAllFocusRequester -> games?.let { it.first == null && it.hasShowAll } == true
+                else -> true
+            }
+            if (!isThere || !canTakeFocus) return false
+            focus.focusedGame?.let { focus.onGameFocusChanged(it, hasFocus = false) }
+            focusedControl = control
+            focus.onControlFocused(control)
+            return true
+        }
+
+        fun focusTile(key: String) {
+            focusedControl = null
+            focus.onGameFocusChanged(key, hasFocus = true)
+        }
+
+        /** New games reach the screen, whose view then loses the tiles that went. */
+        fun show(vararg keys: String, hasShowAll: Boolean = false, isRefreshing: Boolean = false) {
+            val gameBefore = focus.lastGame
+            games = gamesForFocus(keys.toList(), isRefreshing)?.let { ShownGames(it.toSet(), it.firstOrNull(), hasShowAll) }
+            focus.focusedGame?.let { if (it !in keys) focus.onGameFocusChanged(it, hasFocus = false) }
+            if (canTakeFocus) focus.keepOn(gameBefore)
+            frame()
+        }
+
+        fun frame() {
+            val request = focus.request ?: return
+            focus.carryOut(request, request.step(games, state.usesKeys, state.isCovered))
+            focus.wantedGame?.let { focusTile(it.key) }
+        }
+
+        /** The settle time passes; while the request waits it doesn't run. */
+        fun time() {
+            val request = focus.request ?: return
+            val step = request.step(games, state.usesKeys, state.isCovered)
+            if (step !is LibraryFocusStep.Waiting) focus.settle(request, step)
+        }
+
+        fun press() = focus.onKeyPress()
+
+        /** The press that ends touch mode, which Android does before or after the library hears of it, and always before the next frame. */
+        fun pressFirstKey(endsTouchModeFirst: Boolean) {
+            if (endsTouchModeFirst) input.inputMode = InputMode.Keyboard
+            press()
+            input.inputMode = InputMode.Keyboard
+            frame()
+        }
+
+        fun openSearch() {
+            press()
+            state.openSearch()
+            moveTo(focus.searchFocusRequester)
+        }
+
+        fun openPanel(panel: LibraryPanel = LibraryPanel.MORE) {
+            press()
+            state.openPanel(panel)
+        }
+    }
+
+    private fun library(vararg games: String, focused: String? = null) = FakeLibrary().apply {
+        show(*games)
+        focused?.let { focusTile(it) }
+    }
+
+    private fun FakeLibrary.assertFocusOn(game: String) {
+        assertEquals(game, focus.focusedGame)
+        assertNull(focusedControl)
+    }
+
+    private fun FakeLibrary.assertFocusOn(control: FocusRequester) {
+        assertSame(control, focusedControl)
+        assertNull(focus.focusedGame)
+    }
+
+    // The library is covered or its games are still loading
+
+    @Test
+    fun newGamesUnderAPanelAskForNothingAndClosingItReturnsToTheGame() {
+        val library = library("a", "b", "c", focused = "b")
+        library.openPanel()
+
+        library.show("c", "b", "a")
+
+        assertNull(library.focus.request)
+        library.state.closePanel()
+        library.frame()
+        library.assertFocusOn("b")
+    }
+
+    @Test
+    fun aRequestWaitsUnderTheDetailsWithoutRunningOut() {
+        val library = FakeLibrary(lastGame = "b")
+        library.state.openDetails("b")
+        library.focus.onResume()
+        library.show("a", "b")
+        assertNull(library.focus.wantedGame)
+        library.time()
+        assertNotNull(library.focus.request)
+
+        library.state.closeDetails()
+        library.frame()
+        library.assertFocusOn("b")
+    }
+
+    @Test
+    fun afterARestartTheFocusWaitsForTheGamesToLoad() {
+        val library = FakeLibrary(lastGame = "b")
+        library.focus.onResume()
+        library.frame()
+        library.time()
+
+        library.show("a", "b")
+
+        library.assertFocusOn("b")
+    }
+
+    // What the player does counts more
+
+    @Test
+    fun openingTheSearchDropsARequestForAGameThatIsGone() {
+        val library = library("a", "b", focused = "b")
+        library.openSearch()
+        library.state.closeSearch()
+        library.show("a")
+
+        library.openSearch()
+        library.time()
+
+        library.assertFocusOn(library.focus.searchFocusRequester)
+    }
+
+    @Test
+    fun aFocusMoveAPanelAndTheDetailsDropARequest() {
+        listOf<(FakeLibrary) -> Unit>({ it.press() }, { it.state.openPanel(LibraryPanel.MORE) }, { it.state.openDetails("a") }, { it.state.changeQuery("x") }).forEach { act ->
+            val library = library("a", "b")
+            library.focus.requestGame("gone")
+
+            act(library)
+
+            assertNull(library.focus.request)
+        }
+    }
+
+    @Test
+    fun withoutAnyActionAMissingGameLeavesTheFocusToTheOpenTab() {
+        val library = library("a", "b", focused = "b")
+        library.openSearch()
+        library.state.closeSearch()
+        library.show("a")
+        library.time()
+
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+    }
+
+    // Going to the first result
+
+    @Test
+    fun aRepeatedRequestIsANewOneThatTheOldOnesTimeCannotEnd() {
+        val library = library()
+        library.openSearch()
+        library.state.goToResults()
+        val first = library.focus.request!!
+
+        library.press()
+        library.state.goToResults()
+        library.focus.settle(first, LibraryFocusStep.Missing)
+        library.show("a", "b")
+
+        library.assertFocusOn("a")
+    }
+
+    @Test
+    fun theSecondDownMovesOnFromTheFirstResult() {
+        val library = library("a", "b")
+        library.openSearch()
+        library.state.goToResults()
+        library.frame()
+
+        library.press()
+        library.focusTile("b")
+        library.frame()
+        library.time()
+
+        library.assertFocusOn("b")
+    }
+
+    @Test
+    fun lateResultsOfAnEditedQueryLeaveTheFocusInTheField() {
+        val library = library()
+        library.openSearch()
+        library.state.goToResults()
+
+        library.state.changeQuery("x")
+        library.show("a", "b")
+
+        library.assertFocusOn(library.focus.searchFocusRequester)
+    }
+
+    @Test
+    fun aNewViewRightAfterGoingToTheResultsKeepsTheGame() {
+        val library = library("a", "b")
+        library.openSearch()
+        library.state.goToResults()
+        library.frame()
+        library.press()
+        var step = 0
+
+        library.state.onKeyAction(LibraryKeyAction.NEXT_VIEW, hasGames = true) { step = it }
+        library.show("a", "b")
+        library.time()
+
+        assertEquals(1, step)
+        library.assertFocusOn("a")
+    }
+
+    @Test
+    fun downWorksInASearchOpenedByTouch() {
+        val library = FakeLibrary(mode = InputMode.Touch)
+        library.show("a", "b")
+        library.state.openSearch()
+
+        library.state.goToResults()
+        library.frame()
+
+        library.assertFocusOn("a")
+    }
+
+    @Test
+    fun downWithoutResultsStaysInTheField() {
+        val library = library()
+        library.openSearch()
+        library.state.goToResults()
+        library.frame()
+        library.time()
+
+        library.assertFocusOn(library.focus.searchFocusRequester)
+    }
+
+    @Test
+    fun showAllIsAControlThatAPanelGivesTheFocusBackTo() {
+        val library = library("a", "b", focused = "b")
+        library.openPanel(LibraryPanel.SORT_FILTER)
+        library.state.chooseFilter(RomLibraryFilter.PLAYED)
+        library.show(hasShowAll = true)
+        library.time()
+        library.assertFocusOn(library.focus.showAllFocusRequester)
+
+        library.openPanel()
+        library.state.closePanel()
+        library.frame()
+
+        assertNull(library.focus.lastGame)
+        library.assertFocusOn(library.focus.showAllFocusRequester)
+    }
+
+    // Back from somewhere
+
+    @Test
+    fun afterAGameTheFocusIsOnItWhetherTheNewOrderComesBeforeOrAfterTheResume() {
+        listOf(true, false).forEach { isOrderFirst ->
+            val library = library("a", "b", "c", focused = "c")
+            library.press()
+            library.state.openDetails("c")
+            library.state.closeDetails()
+
+            if (isOrderFirst) library.show("c", "a", "b")
+            library.focus.onResume()
+            library.frame()
+            library.time()
+            if (!isOrderFirst) library.show("c", "a", "b")
+
+            assertEquals("c", library.focus.wantedGame?.key ?: library.focus.focusedGame)
+            library.assertFocusOn("c")
+        }
+    }
+
+    @Test
+    fun theTimeAwayDoesNotCountForARequest() {
+        val library = library("a", "b")
+        library.focus.requestGame("new")
+        val beforeTheGame = library.focus.request!!
+
+        library.focus.onResume()
+        library.focus.settle(beforeTheGame, LibraryFocusStep.Missing)
+        library.show("new", "a", "b")
+
+        library.assertFocusOn("new")
+    }
+
+    @Test
+    fun aGamePlayedByTouchWaitsForTheFirstKey() {
+        listOf(true, false).forEach { endsTouchModeFirst ->
+            val library = FakeLibrary(mode = InputMode.Touch)
+            library.show("a", "b")
+            library.state.openDetails("b")
+            library.state.closeDetails()
+            library.focus.onResume()
+            library.frame()
+            library.time()
+            assertNull(library.focus.focusedGame)
+
+            library.pressFirstKey(endsTouchModeFirst)
+
+            library.assertFocusOn("b")
+            library.press()
+            assertNull(library.focus.request)
+        }
+    }
+
+    @Test
+    fun showAllThatComesWithTheEndOfARefreshStillTakesTheFocus() {
+        val library = library("a", "b", focused = "b")
+        library.openPanel(LibraryPanel.SORT_FILTER)
+        library.state.chooseFilter(RomLibraryFilter.PLAYED)
+        library.show(hasShowAll = false, isRefreshing = true)
+        library.time()
+
+        library.show(hasShowAll = true)
+
+        library.assertFocusOn(library.focus.showAllFocusRequester)
+    }
+
+    @Test
+    fun aKeyBeforeTheFirstStepOfARequestMadeInTouchModeKeepsIt() {
+        val library = FakeLibrary(mode = InputMode.Touch)
+        library.show("a", "b")
+        library.focus.requestGame("b")
+
+        library.pressFirstKey(endsTouchModeFirst = true)
+
+        library.assertFocusOn("b")
+    }
+
+    @Test
+    fun theSearchButtonInASearchOpenedByTouchKeepsTheFocusInTheField() {
+        val library = FakeLibrary(mode = InputMode.Touch)
+        library.show("a", "b")
+        library.state.openSearch()
+        library.state.openDetails("b")
+        library.state.closeDetails()
+        library.frame()
+
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.SEARCH, hasGames = true) { }
+        library.frame()
+        library.time()
+
+        library.assertFocusOn(library.focus.searchFocusRequester)
+    }
+
+    @Test
+    fun closingTheSearchDropsARequestThatWaitsForResults() {
+        val library = library()
+        library.openSearch()
+        library.state.goToResults()
+
+        library.state.closeSearch()
+        library.show("a", "b")
+        library.time()
+
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+    }
+
+    @Test
+    fun closingTheSearchReturnsToTheGameFromBeforeOrTheResultThatHasTheFocus() {
+        val library = library("a", "b", "c", focused = "b")
+        library.openSearch()
+        library.show("a")
+        library.state.closeSearch()
+        library.show("a", "b", "c")
+        library.assertFocusOn("b")
+
+        library.openSearch()
+        library.show("a")
+        library.press()
+        library.focusTile("a")
+        library.state.closeSearch()
+        library.show("a", "b", "c")
+        library.assertFocusOn("a")
+    }
+
+    @Test
+    fun aPanelClosedInASearchGoesToTheResultsAndNeverToTheField() {
+        val library = library("a", "b")
+        library.openSearch()
+        library.openPanel()
+        library.state.closePanel()
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+        library.frame()
+        library.assertFocusOn("a")
+
+        library.openSearch()
+        library.show()
+        library.openPanel()
+        library.state.closePanel()
+        library.frame()
+        library.time()
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+    }
+
+    @Test
+    fun aPanelClosedOutsideASearchReturnsToTheControlThatHadTheFocus() {
+        val library = library("a", "b")
+        val control = FocusRequester()
+        library.moveTo(control)
+        library.openPanel()
+        library.state.closePanel()
+
+        library.assertFocusOn(control)
+        assertNull(library.focus.request)
+    }
+
+    @Test
+    fun aNewSortGoesToItsFirstGameEvenIfTheGamesComeLater() {
+        val library = library("a", "b", "c", focused = "b")
+        library.openPanel(LibraryPanel.SORT_FILTER)
+        library.state.showNewResults()
+        library.frame()
+        library.assertFocusOn("a")
+
+        library.show("c", "b", "a")
+        library.time()
+
+        library.assertFocusOn("c")
+    }
+
+    @Test
+    fun theFilterInUseChangesNothing() {
+        val library = library("a", "b", focused = "b")
+        library.openPanel(LibraryPanel.SORT_FILTER)
+        library.state.chooseFilter(RomLibraryFilter.ALL)
+        library.frame()
+
+        library.assertFocusOn("b")
+    }
+}

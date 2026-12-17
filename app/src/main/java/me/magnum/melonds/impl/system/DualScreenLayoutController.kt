@@ -28,6 +28,7 @@ import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.ui.common.DualScreenNameActivity
 import me.magnum.melonds.ui.common.SecondScreenSplashPresentation
 import me.magnum.melonds.ui.emulator.EmulatorActivity
+import me.magnum.melonds.ui.emulator.model.LaunchArgs
 import me.magnum.melonds.ui.layouteditor.LayoutEditorActivity
 import me.magnum.melonds.ui.romlist.RomListActivity
 import javax.inject.Inject
@@ -281,6 +282,9 @@ class DualScreenLayoutController @Inject constructor(
         }
         // The flags of the base intent (such as CLEAR_TASK) could clear the task, and a frontend's VIEW intent would start the ROM again
         return Intent(taskInfo.baseIntent).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+            // The library takes the ended game once, at the start that brought it. Task matching ignores extras, and
+            // removing one would unparcel the others, which throws before Android 13 for a class from another app
+            replaceExtras(null as Bundle?)
             if (action == Intent.ACTION_VIEW) {
                 data = null
             }
@@ -423,6 +427,9 @@ class DualScreenLayoutController @Inject constructor(
         val intent = Intent.makeMainActivity(ComponentName(emulator, RomListActivity::class.java))
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // The library closed for the game and kept nothing, so it has to be told where the focus was; Android ignores extras when it looks for the task
+        val endedGame = emulator.intent?.let { LaunchArgs.fromIntent(it) } as? LaunchArgs.RomObject
+        endedGame?.let { intent.putExtra(RomListActivity.KEY_ENDED_GAME, it.rom.uri.toString()) }
         // Display 0, as from the launcher; with the dual-screen layout on, onFocusGained() then moves it to the lower panel
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
         runCatching { emulator.startActivity(intent, options) }.onFailure { DebugLog.warn("DualScreenLayout", "Could not open the library", it) }

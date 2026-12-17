@@ -8,6 +8,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.ui.common.view.ControllerAppearance
@@ -22,7 +23,10 @@ data class PixelPalette(
     val accent: PixelColors,
     val focus: Color,
     val danger: Color,
-)
+) {
+    /** Whether the [background] needs dark system bar icons on it. */
+    val isLight: Boolean get() = background.luminance() > 0.5f
+}
 
 /** The hand-tuned palette presets. */
 object PixelPalettes {
@@ -116,6 +120,9 @@ fun PixelColors.toInk() = PixelInk(Color(ink), Color(inkShadow))
 private val LocalPixelPalette = staticCompositionLocalOf { PixelPalettes.CLASSIC }
 private val LocalPixelTypography = staticCompositionLocalOf<PixelTypography?> { null }
 
+/** The tile bitmaps shared below one [PixelTheme]. */
+internal val LocalPixelTileCache = staticCompositionLocalOf { PixelTileCache() }
+
 /** The ink for text and icons here: the palette's on the page, the tile's on a tile. */
 val LocalPixelInk = compositionLocalOf { PixelPalettes.CLASSIC.tiles.toInk() }
 
@@ -127,6 +134,7 @@ fun PixelTheme(palette: PixelPalette = PixelPalettes.CLASSIC, content: @Composab
     CompositionLocalProvider(
         LocalPixelPalette provides palette,
         LocalPixelTypography provides typography,
+        LocalPixelTileCache provides remember { PixelTileCache() },
         LocalPixelInk provides palette.tiles.toInk(),
         content = content,
     )

@@ -6,11 +6,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,9 +71,11 @@ fun PixelText(
     style: TextStyle = PixelTheme.typography.body,
     ink: PixelInk = LocalPixelInk.current,
     maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    textAlign: TextAlign = TextAlign.Unspecified,
 ) {
     val cell = currentPixelCellPx().toFloat()
     // A zero blur radius gives a hard-edged shadow
     val shadow = ink.shadow?.let { Shadow(it, Offset(cell, cell), 0f) }
-    BasicText(text, modifier, style.copy(color = ink.color, shadow = shadow), overflow = TextOverflow.Ellipsis, maxLines = maxLines)
+    BasicText(text, modifier, style.copy(color = ink.color, shadow = shadow, textAlign = textAlign), overflow = TextOverflow.Ellipsis, maxLines = maxLines, minLines = minLines)
 }

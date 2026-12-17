@@ -19,6 +19,12 @@
                 android:summary="@string/dynamic_colors_summary"
                 android:defaultValue="true" />
 
+        <!-- The summary is the chosen palette's name, set in code -->
+        <Preference
+                android:key="pixel_palette"
+                android:title="@string/menu_colors"
+                app:fragment="me.magnum.melonds.ui.settings.fragments.MenuColorsPreferencesFragment" />
+
         <SwitchPreference
                 android:key="second_screen_splash"
                 android:title="@string/dual_screen_layout"

@@ -1,7 +1,7 @@
 package me.magnum.melonds.ui.common.pixel
 
 import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
+import androidx.collection.LruCache
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -16,23 +16,26 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.common.view.PixelArt
 import me.magnum.melonds.ui.common.view.PixelColors
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelMask
 import me.magnum.melonds.ui.common.view.PixelShading
+import kotlin.math.ceil
 import kotlin.math.floor
+import android.graphics.Color as AndroidColor
 
 internal const val LIP = PixelArt.SIXTEEN_BIT_LIP
 internal const val TRAVEL = PixelArt.SIXTEEN_BIT_TRAVEL
@@ -51,6 +54,13 @@ internal const val FOCUS_MARGIN = 1
 @Composable
 @ReadOnlyComposable
 internal fun cellsDp(cells: Int): Dp = with(LocalDensity.current) { (cells * pixelCellPx()).toDp() }
+
+private val TOUCH_TARGET = 48.dp
+
+/** The fewest cells a tile needs across to be an easy touch target. */
+@Composable
+@ReadOnlyComposable
+internal fun touchTargetCells(): Int = with(LocalDensity.current) { ceil(TOUCH_TARGET.toPx() / pixelCellPx()).toInt() }
 
 /** The whole cells that fit a box, centered in it, with their [cell] size and top-left corner in device pixels. */
 internal class PixelGrid(val cell: Int, val columns: Int, val rows: Int, val left: Int, val top: Int) {
@@ -94,27 +104,94 @@ internal fun PixelMask.addNotchedRect(left: Int, top: Int, columns: Int, rows: I
     }
 }
 
-/** A 16-bit tile's face and lip, at rest and pressed, one pixel per cell. */
-private class TileBitmaps(val normal: ImageBitmap, val pressed: ImageBitmap)
+/** A 16-bit tile's face and lip, one pixel per cell; the pressed look is only drawn once a press needs it. */
+internal class TileBitmaps(columns: Int, rows: Int, colors: PixelColors) {
+    val normal = tileBitmap(columns, rows, colors, pressed = false)
+    val pressed by lazy(LazyThreadSafetyMode.NONE) { tileBitmap(columns, rows, colors, pressed = true) }
+}
 
-private fun tileBitmaps(columns: Int, rows: Int, colors: PixelColors): TileBitmaps {
+private fun tileBitmap(columns: Int, rows: Int, colors: PixelColors, pressed: Boolean): ImageBitmap {
     val mask = PixelMask(columns, rows)
     mask.addNotchedRect(0, 0, columns, rows - LIP)
     val shading = PixelShading(true, LIP, mask, mask.interior())
-    fun bitmap(pressed: Boolean): ImageBitmap {
-        val drop = if (pressed) TRAVEL else 0
-        return cellBitmap(columns, rows) { x, y ->
-            val face = shading.shapeColor(colors, x, y - drop, pressed)
-            if (face != AndroidColor.TRANSPARENT) face else shading.lipColor(colors, x, y)
+    val drop = if (pressed) TRAVEL else 0
+    return cellBitmap(columns, rows) { x, y ->
+        val face = shading.shapeColor(colors, x, y - drop, pressed)
+        if (face != AndroidColor.TRANSPARENT) face else shading.lipColor(colors, x, y)
+    }
+}
+
+/** The stepped controller-focus ring in a tile's focus margin, one pixel per cell. */
+internal fun focusRingBitmap(columns: Int, rows: Int, color: Color): ImageBitmap {
+    val shape = PixelMask(columns, rows)
+    shape.addNotchedRect(FOCUS_MARGIN, FOCUS_MARGIN, columns - 2 * FOCUS_MARGIN, rows - 2 * FOCUS_MARGIN)
+    val argb = color.toArgb()
+    return cellBitmap(columns, rows) { x, y ->
+        val touchesShape = shape[x - 1, y] || shape[x + 1, y] || shape[x, y - 1] || shape[x, y + 1]
+        if (!shape[x, y] && touchesShape) argb else AndroidColor.TRANSPARENT
+    }
+}
+
+/** A flat focus band in [colors]' base, its corners cut in two-cell steps and its bottom cell row in their shadow, one pixel per cell. */
+internal fun focusBandBitmap(columns: Int, rows: Int, colors: PixelColors): ImageBitmap {
+    return cellBitmap(columns, rows) { x, y ->
+        val fromCorner = minOf(x, columns - 1 - x) + minOf(y, rows - 1 - y)
+        when {
+            fromCorner < 2 -> AndroidColor.TRANSPARENT
+            y == rows - 1 -> colors.shadow
+            else -> colors.base
         }
     }
-    return TileBitmaps(bitmap(false), bitmap(true))
+}
+
+/** The bitmaps that equal tiles, focus rings, focus bands, cartridges and icons share, so a scrolling list draws them once; only for the main thread. */
+internal class PixelTileCache {
+    private data class TileKey(val columns: Int, val rows: Int, val colors: PixelColors)
+    private data class RingKey(val columns: Int, val rows: Int, val color: Color)
+    private data class IconKey(val icon: PixelIcon, val ink: PixelInk, val scale: Int)
+    private data class BandKey(val columns: Int, val rows: Int, val colors: PixelColors)
+    private data class CartridgeKey(val shape: CartridgeShape, val colors: PixelColors)
+
+    private val tiles = LruCache<TileKey, TileBitmaps>(MAX_SIZES)
+    private val rings = LruCache<RingKey, ImageBitmap>(MAX_SIZES)
+    private val icons = LruCache<IconKey, ImageBitmap>(MAX_SIZES)
+    private val bands = LruCache<BandKey, ImageBitmap>(MAX_SIZES)
+    private val cartridges = LruCache<CartridgeKey, ImageBitmap>(MAX_SIZES)
+
+    fun tile(columns: Int, rows: Int, colors: PixelColors): TileBitmaps {
+        val key = TileKey(columns, rows, colors)
+        return tiles.get(key) ?: TileBitmaps(columns, rows, colors).also { tiles.put(key, it) }
+    }
+
+    fun focusRing(columns: Int, rows: Int, color: Color): ImageBitmap {
+        val key = RingKey(columns, rows, color)
+        return rings.get(key) ?: focusRingBitmap(columns, rows, color).also { rings.put(key, it) }
+    }
+
+    fun icon(icon: PixelIcon, ink: PixelInk, scale: Int): ImageBitmap {
+        val key = IconKey(icon, ink, scale)
+        return icons.get(key) ?: iconBitmap(icon, ink, scale).also { icons.put(key, it) }
+    }
+
+    fun focusBand(columns: Int, rows: Int, colors: PixelColors): ImageBitmap {
+        val key = BandKey(columns, rows, colors)
+        return bands.get(key) ?: focusBandBitmap(columns, rows, colors).also { bands.put(key, it) }
+    }
+
+    fun cartridge(shape: CartridgeShape, colors: PixelColors): ImageBitmap {
+        val key = CartridgeKey(shape, colors)
+        return cartridges.get(key) ?: cartridgeBitmap(shape, colors).also { cartridges.put(key, it) }
+    }
+
+    private companion object {
+        const val MAX_SIZES = 32
+    }
 }
 
 /** Draws a raised 16-bit tile in [colors] inside this box's focus margin, lip included, with its face lowered while [pressed]. */
-internal fun Modifier.pixelTile(colors: PixelColors, pressed: () -> Boolean): Modifier = drawWithCache {
+internal fun Modifier.pixelTile(colors: PixelColors, cache: PixelTileCache, pressed: () -> Boolean): Modifier = drawWithCache {
     val grid = pixelGrid(size)
-    val bitmaps = if (grid.fitsTile) tileBitmaps(grid.tileColumns, grid.tileRows, colors) else null
+    val bitmaps = if (grid.fitsTile) cache.tile(grid.tileColumns, grid.tileRows, colors) else null
     onDrawBehind {
         if (bitmaps != null) drawCells(if (pressed()) bitmaps.pressed else bitmaps.normal, grid, FOCUS_MARGIN, FOCUS_MARGIN)
     }
@@ -191,38 +268,40 @@ internal fun Modifier.drawCellsCentered(bitmap: ImageBitmap): Modifier = drawWit
 }
 
 /** Draws the stepped controller-focus ring in [color] in a tile's focus margin while [focused]; put it before any alpha. */
-internal fun Modifier.pixelFocusOutline(focused: Boolean, color: Color): Modifier {
+internal fun Modifier.pixelFocusOutline(focused: Boolean, color: Color, cache: PixelTileCache): Modifier {
     if (!focused) return this
     return drawWithCache {
         val grid = pixelGrid(size)
         if (!grid.fitsTile) return@drawWithCache onDrawBehind {}
-        val shape = PixelMask(grid.columns, grid.rows)
-        shape.addNotchedRect(FOCUS_MARGIN, FOCUS_MARGIN, grid.tileColumns, grid.tileRows)
-        val argb = color.toArgb()
-        val ring = cellBitmap(grid.columns, grid.rows) { x, y ->
-            val touchesShape = shape[x - 1, y] || shape[x + 1, y] || shape[x, y - 1] || shape[x, y + 1]
-            if (!shape[x, y] && touchesShape) argb else AndroidColor.TRANSPARENT
-        }
+        val ring = cache.focusRing(grid.columns, grid.rows, color)
         onDrawBehind { drawCells(ring, grid) }
+    }
+}
+
+/** Draws a flat [focusBandBitmap] in [colors] over the whole cells of this box. */
+internal fun Modifier.pixelFocusBand(colors: PixelColors, cache: PixelTileCache): Modifier = drawWithCache {
+    val grid = pixelGrid(size)
+    val band = if (grid.columns >= MIN_BAND_CELLS && grid.rows >= MIN_BAND_CELLS) cache.focusBand(grid.columns, grid.rows, colors) else null
+    onDrawBehind {
+        if (band != null) drawCells(band, grid)
     }
 }
 
 /** Draws [icon] in [ink] with its one-cell drop shadow, [scale] cells per icon pixel. */
 @Composable
 fun PixelIconImage(icon: PixelIcon, modifier: Modifier = Modifier, ink: PixelInk = LocalPixelInk.current, scale: Int = 1) {
-    val cellsPerPixel = scale.coerceAtLeast(1)
-    val shadowCells = if (ink.shadow != null) 1 else 0
-    val columns = icon.width * cellsPerPixel + shadowCells
-    val rows = icon.height * cellsPerPixel + shadowCells
-    val drawing = remember(icon, ink, cellsPerPixel) { Modifier.drawCellsCentered(iconBitmap(icon, ink, cellsPerPixel, columns, rows)) }
-    Spacer(modifier.cellSize(columns, rows).then(drawing))
+    val cache = LocalPixelTileCache.current
+    val bitmap = remember(icon, ink, scale, cache) { cache.icon(icon, ink, scale.coerceAtLeast(1)) }
+    val drawing = remember(bitmap) { Modifier.drawCellsCentered(bitmap) }
+    Spacer(modifier.cellSize(bitmap.width, bitmap.height).then(drawing))
 }
 
-private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int, columns: Int, rows: Int): ImageBitmap {
+private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int): ImageBitmap {
+    val shadowCells = if (ink.shadow != null) 1 else 0
     val inkColor = ink.color.toArgb()
     val shadowColor = ink.shadow?.toArgb()
     fun isInk(x: Int, y: Int) = x >= 0 && y >= 0 && x / scale < icon.width && y / scale < icon.height && icon[x / scale, y / scale]
-    return cellBitmap(columns, rows) { x, y ->
+    return cellBitmap(icon.width * scale + shadowCells, icon.height * scale + shadowCells) { x, y ->
         when {
             isInk(x, y) -> inkColor
             shadowColor != null && isInk(x - 1, y - 1) -> shadowColor
@@ -231,6 +310,18 @@ private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int, columns: Int,
     }
 }
 
+/** Takes every touch this layer's items don't, so nothing reaches what is under it. */
+internal fun Modifier.blockTouchesBehind(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent()
+        }
+    }
+}
+
 // The smallest tile that still has a face inside its outline
 private const val MIN_TILE_COLUMNS = 3
 private const val MIN_TILE_ROWS = LIP + 3
+
+// The smallest band whose cut corners keep every edge and the shadow row
+private const val MIN_BAND_CELLS = 5

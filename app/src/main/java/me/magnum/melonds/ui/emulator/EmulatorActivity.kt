@@ -93,6 +93,7 @@ import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomInfoParcelable
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.cheats.CheatsActivity
+import me.magnum.melonds.ui.common.pixel.toPixelPalette
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.emulator.component.EmulatorAudioFocusManager
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
@@ -1357,6 +1358,8 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // An open menu may come back to colors changed in Settings meanwhile
+        pauseMenuState.value?.palette = currentPixelPalette()
         performanceLogger.logEvent("activity_resume")
         performanceOverlay.setResumed(true)
         choreographerFrameRenderer.startRendering()
@@ -1551,9 +1554,11 @@ class EmulatorActivity : AppCompatActivity() {
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         // Posted, as the on-screen Pause button opens the menu mid-dispatch, before the touch targets are set
         handler.post(cancelTouchesUnderPauseMenu)
-        pauseMenuState.value = PixelPauseMenuState(pauseMenu)
+        pauseMenuState.value = PixelPauseMenuState(pauseMenu, currentPixelPalette())
         updatePauseMenuHost()
     }
+
+    private fun currentPixelPalette() = settingsRepository.getPixelPalette().toPixelPalette(this)
 
     /** Shows the open pause menu full screen on the presentation's display when there is one, so it covers the lower screen, and on this window otherwise. */
     private fun updatePauseMenuHost() {

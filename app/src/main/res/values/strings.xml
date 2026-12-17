@@ -50,9 +50,23 @@
     <string name="rom_list_view_list">List</string>
     <string name="rom_list_view_grid">Grid</string>
     <string name="rom_list_view_mosaic">Mosaic</string>
-    <string name="rom_library_sort_chip">Sort: %1$s</string>
-    <string name="rom_library_filter_chip">Filter</string>
-    <string name="rom_library_filter_chip_active">Filter: %1$s</string>
+    <string name="rom_library_sort">Sort</string>
+    <string name="rom_library_filter">Filter</string>
+    <string name="rom_library_sort_and_filter">Sort and filter</string>
+    <string name="rom_library_ascending">Ascending</string>
+    <string name="rom_library_descending">Descending</string>
+    <plurals name="rom_library_game_count">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+    <string name="rom_library_more">More</string>
+    <string name="rom_library_dsiware_summary">Install titles, manage saves</string>
+    <string name="rom_library_refresh_summary">Look for new games</string>
+    <string name="rom_library_boot_ds_summary">Start the DS home menu</string>
+    <string name="rom_library_boot_dsi_summary">Start the DSi home menu</string>
+    <string name="rom_library_hint_open">Open</string>
+    <string name="rom_library_hint_search">Search</string>
+    <string name="rom_library_hint_view">View</string>
     <string name="rom_filter_all">All</string>
     <string name="rom_filter_played">Played</string>
     <string name="rom_filter_not_played">Not played</string>
@@ -67,10 +81,13 @@
     <string name="rom_mosaic_label_least_recently_played">Least recently played</string>
     <string name="rom_mosaic_label_a_to_z">A to Z</string>
     <string name="rom_mosaic_label_z_to_a">Z to A</string>
+    <string name="rom_list_played">Played %1$s</string>
+    <string name="rom_list_never_played">Never played</string>
+    <string name="rom_system_ds" translatable="false">DS</string>
+    <string name="rom_system_dsiware" translatable="false">DSiWare</string>
+    <string name="rom_system_gba" translatable="false">GBA</string>
     <string name="rom_tile_continue">Continue</string>
     <string name="rom_tile_recent">Recent</string>
-    <string name="rom_tile_no_metadata">No metadata</string>
-    <string name="rom_tile_ra" translatable="false">RA</string>
     <string name="rom_tile_has_achievements">Has RetroAchievements</string>
     <string name="rom_tile_settings">ROM settings</string>
     <string name="rom_sheet_fact_publisher">Publisher</string>
@@ -107,7 +124,6 @@
     <string name="rom_sheet_credit_not_downloaded">RetroAchievements metadata not downloaded yet</string>
     <string name="rom_sheet_fact_match">Match</string>
     <string name="rom_sheet_manual_match">%1$s, picked by hand. Achievements still follow this ROM\'s own hash.</string>
-    <string name="rom_sheet_more_actions">More actions</string>
     <string name="rom_match_fix">Fix match</string>
     <string name="rom_match_change">Change match</string>
     <string name="rom_match_remove">Remove match</string>
@@ -237,6 +253,10 @@
     <string name="load_state">Load state</string>
     <string name="rewind">Rewind</string>
     <string name="pixel_slot_empty">Empty</string>
+    <string name="pixel_hint_select">Select</string>
+    <string name="pixel_hint_back">Back</string>
+    <string name="pixel_previous_tab">Previous tab</string>
+    <string name="pixel_next_tab">Next tab</string>
     <string name="pause_menu_paused">PAUSED</string>
     <string name="pause_menu_firmware">Firmware</string>
     <string name="pause_menu_resume">Resume</string>
@@ -244,8 +264,6 @@
     <string name="pause_menu_tab_states">States</string>
     <string name="pause_menu_tab_tools">Tools</string>
     <string name="pause_menu_tab_system">System</string>
-    <string name="pause_menu_previous_tab">Previous tab</string>
-    <string name="pause_menu_next_tab">Next tab</string>
     <string name="pause_menu_quick_slots">QUICK SLOTS</string>
     <string name="pause_menu_quick_slot">Quick</string>
     <string name="pause_menu_slot">Slot %1$d</string>
@@ -266,8 +284,7 @@
     <string name="game_settings_during_gba_game">Layout applies now, the rest at the next start</string>
     <string name="pause_menu_reset_summary">Restart the game from the top</string>
     <string name="pause_menu_exit_summary">Back to the game list</string>
-    <string name="pause_menu_hint_select">Select</string>
-    <string name="pause_menu_hint_back">Back</string>
+    <string name="pause_menu_exit_game">Exit game</string>
     <string name="pause_menu_hint_tabs">Tabs</string>
     <string name="saved">Saved</string>
     <string name="loaded">Loaded</string>
@@ -335,6 +352,16 @@
     <string name="theme">Theme</string>
     <string name="dynamic_colors">Dynamic colors</string>
     <string name="dynamic_colors_summary">Use colors based on your wallpaper (Material You)</string>
+    <string name="menu_colors">Menu colors</string>
+    <string name="pixel_palette_classic">Classic</string>
+    <string name="pixel_palette_console_white">Console white</string>
+    <string name="pixel_palette_console_black">Console black</string>
+    <string name="pixel_palette_red">Red</string>
+    <string name="pixel_palette_yellow">Yellow</string>
+    <string name="pixel_palette_purple">Purple</string>
+    <string name="pixel_palette_light_blue">Light blue</string>
+    <string name="pixel_palette_indigo">Indigo</string>
+    <string name="pixel_palette_wallpaper">Match wallpaper</string>
     <string name="dual_screen_layout">Dual-screen layout</string>
     <string name="dual_screen_layout_summary">On a device with two built-in screens, keep the menus on the lower screen and show the app name on the upper screen</string>
     <string name="gba_game_screen">GBA game screen</string>

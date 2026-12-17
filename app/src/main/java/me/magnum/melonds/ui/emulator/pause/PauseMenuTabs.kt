@@ -1,18 +1,28 @@
 package me.magnum.melonds.ui.emulator.pause
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -22,20 +32,29 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
+import me.magnum.melonds.ui.common.pixel.FLAT_ICON_SIZE
+import me.magnum.melonds.ui.common.pixel.FLAT_ROW_GAP
+import me.magnum.melonds.ui.common.pixel.FLAT_ROW_PADDING
+import me.magnum.melonds.ui.common.pixel.FlatDetailStyle
+import me.magnum.melonds.ui.common.pixel.FlatTitleStyle
 import me.magnum.melonds.ui.common.pixel.LocalPixelInk
+import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelButtonColors
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelSlotCard
 import me.magnum.melonds.ui.common.pixel.PixelSwitch
-import me.magnum.melonds.ui.common.pixel.PixelTab
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
+import me.magnum.melonds.ui.common.pixel.pixelFocusOutline
 import me.magnum.melonds.ui.common.pixel.pixelTileCells
+import me.magnum.melonds.ui.common.pixel.rememberFlatRowBackgrounds
+import me.magnum.melonds.ui.common.pixel.toInk
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelIcons
 
@@ -43,35 +62,38 @@ import me.magnum.melonds.ui.common.view.PixelIcons
 private const val ROW_GAP = 4
 private const val GRID_BUTTON_HEIGHT = 28
 private const val RESUME_WIDTH = 100
+private const val RESUME_GAP = 8
 private const val NARROW_RESUME_HEIGHT = 30
-private const val QUICK_SLOT_HEIGHT = 30
-private const val SLOT_HEIGHT = 34
-private const val LIST_ROW_HEIGHT = 32
+private const val ACTION_ROW_HEIGHT = 21
+private const val MENU_ROW_HEIGHT = 28
+private const val QUICK_SLOT_GAP = 2
+private const val SLOT_ROW_GAP = 1
+private const val SLOT_COLUMN_GAP = 3
 private const val MODE_TAB_WIDTH = 48
-private const val MODE_ROW_HEIGHT = 20
+private const val MODE_ROW_HEIGHT = 18
+private const val MODE_GAP = 3
 
 @Composable
 internal fun GameTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    val content = state.content
     val buttons = gameButtons(state, actions)
-    val rows = buttons.chunked(2)
+    val resumeHeight = pixelTileCells(NARROW_RESUME_HEIGHT, PixelTheme.typography.big)
     if (wide) {
-        val gridRows = maxOf(rows.size, 2)
-        val buttonCells = pixelTileCells(GRID_BUTTON_HEIGHT, PixelTheme.typography.body)
-        Row(Modifier.fillMaxWidth().height(cellsDp(gridRows * buttonCells + (gridRows - 1) * ROW_GAP)), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
+        // Resume as tall as the list beside it, which grows with large text
+        val height = maxOf(buttons.size * ACTION_ROW_HEIGHT, resumeHeight)
+        Row(Modifier.fillMaxWidth().heightIn(min = cellsDp(height)).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(cellsDp(RESUME_GAP))) {
             ResumeButton(actions, Modifier.width(cellsDp(RESUME_WIDTH)).fillMaxHeight())
-            GameButtonGrid(rows, Modifier.weight(1f))
+            GameActionList(buttons, Modifier.weight(1f))
         }
     } else {
-        ResumeButton(actions, Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(NARROW_RESUME_HEIGHT, PixelTheme.typography.big))))
-        GameButtonGrid(rows, Modifier.fillMaxWidth())
+        ResumeButton(actions, Modifier.fillMaxWidth().height(cellsDp(resumeHeight)))
+        GameActionList(buttons, Modifier.fillMaxWidth())
     }
     if (state.quickSlots.isNotEmpty()) {
         QuickSlots(state, actions, screenshots, wide)
     }
 }
 
-private class GameButton(val tag: String, val icon: PixelIcon, val text: Int, val onClick: () -> Unit)
+private class GameButton(val tag: String, val icon: PixelIcon, val text: Int, val danger: Boolean = false, val onClick: () -> Unit)
 
 private fun gameButtons(state: PixelPauseMenuState, actions: PauseMenuActions): List<GameButton> {
     val content = state.content
@@ -80,6 +102,11 @@ private fun gameButtons(state: PixelPauseMenuState, actions: PauseMenuActions): 
         if (state.content.allowsLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
         content.options[PauseEntry.REWIND]?.let { add(GameButton("pause_rewind", PixelIcons.REWIND, R.string.rewind) { actions.onOptionSelected(it) }) }
         content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", PixelIcons.SWAP_SCREENS, it.textResource) { actions.onOptionSelected(it) }) }
+        // The same option as Exit on the System tab
+        content.options[PauseEntry.EXIT]?.let {
+            val text = if (content.isFirmware) R.string.exit else R.string.pause_menu_exit_game
+            add(GameButton("pause_game_exit", PixelIcons.EXIT, text, danger = true) { actions.onOptionSelected(it) })
+        }
     }
 }
 
@@ -94,31 +121,22 @@ private fun ResumeButton(actions: PauseMenuActions, modifier: Modifier) {
     }
 }
 
+// Flat rows with a line between them and none under the last
 @Composable
-private fun GameButtonGrid(rows: List<List<GameButton>>, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP))) {
-        rows.forEach { row ->
-            Row(Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(GRID_BUTTON_HEIGHT, PixelTheme.typography.body))), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
-                row.forEach { button ->
-                    val item = rememberMenuItem(button.tag, button.onClick)
-                    PixelButton(onClick = item.onClick, modifier = item.modifier.weight(1f).fillMaxHeight(), focused = item.focused, contentAlignment = Alignment.CenterStart) {
-                        IconLabel(button.icon, stringResource(button.text))
-                    }
-                }
-                if (row.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+private fun GameActionList(buttons: List<GameButton>, modifier: Modifier) {
+    Column(modifier) {
+        buttons.forEachIndexed { index, button ->
+            FlatMenuRow(
+                tag = button.tag,
+                icon = button.icon,
+                title = stringResource(button.text),
+                summary = null,
+                modifier = Modifier.heightIn(min = cellsDp(ACTION_ROW_HEIGHT)),
+                danger = button.danger,
+                divider = index < buttons.lastIndex,
+                onClick = button.onClick,
+            )
         }
-    }
-}
-
-@Composable
-private fun IconLabel(icon: PixelIcon, text: String) {
-    Row(Modifier.padding(horizontal = cellsDp(5)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
-        PixelIconImage(icon)
-        // The bottom screen of a dual-screen handheld is too narrow for the longest label on one line
-        PixelText(text, maxLines = 2)
     }
 }
 
@@ -128,7 +146,7 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
     PixelText(stringResource(R.string.pause_menu_quick_slots), style = PixelTheme.typography.caps, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
     val perRow = if (wide) state.quickSlots.size else 2
     state.quickSlots.withIndex().chunked(perRow).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(QUICK_SLOT_GAP))) {
             row.forEach { (index, slot) ->
                 val onClick = {
                     if (state.isSlotBusy(slot)) {
@@ -140,7 +158,7 @@ private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, sc
                     }
                 }
                 val item = rememberMenuItem("pause_quick_$index", onClick)
-                val quickModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(QUICK_SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
+                val quickModifier = item.modifier.weight(1f)
                 PixelSlotCard(
                     name = slotName(slot),
                     date = slotDateOrStandIn(state, slot),
@@ -167,37 +185,39 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
 
 @Composable
 private fun SlotGrid(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    Row(Modifier.height(cellsDp(pixelTileCells(MODE_ROW_HEIGHT, PixelTheme.typography.body))), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
+    Row(Modifier.heightIn(min = cellsDp(MODE_ROW_HEIGHT)).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(MODE_GAP))) {
         if (state.content.allowsSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
         if (state.content.allowsLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
         val prompt = if (state.mode == SaveStateMode.SAVE) R.string.pause_menu_pick_save_slot else R.string.pause_menu_pick_load_slot
-        PixelText(stringResource(prompt), style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
+        BasicText(stringResource(prompt), Modifier.padding(start = cellsDp(1)), style = FlatDetailStyle.copy(color = PixelTheme.palette.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     val loading = state.mode == SaveStateMode.LOAD
-    state.slots.chunked(if (wide) 3 else 2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
-            row.forEach { slot ->
-                val onClick = {
-                    if (state.isSlotBusy(slot)) {
-                        Unit
-                    } else if (!loading) {
-                        actions.onSaveToSlot(slot)
-                    } else if (slot.exists) {
-                        actions.onLoadFromSlot(slot)
+    Column(verticalArrangement = Arrangement.spacedBy(cellsDp(SLOT_ROW_GAP))) {
+        state.slots.chunked(if (wide) 3 else 2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(SLOT_COLUMN_GAP))) {
+                row.forEach { slot ->
+                    val onClick = {
+                        if (state.isSlotBusy(slot)) {
+                            Unit
+                        } else if (!loading) {
+                            actions.onSaveToSlot(slot)
+                        } else if (slot.exists) {
+                            actions.onLoadFromSlot(slot)
+                        }
                     }
+                    val item = rememberMenuItem(slotTag(slot.slot), onClick)
+                    val slotModifier = item.modifier.weight(1f)
+                    PixelSlotCard(
+                        name = slotName(slot),
+                        date = slotDateOrStandIn(state, slot),
+                        screenshot = screenshots[slot.slot],
+                        onClick = item.onClick,
+                        modifier = slotModifier,
+                        focused = item.focused,
+                        faded = loading && state.slotsLoaded && !slot.exists,
+                        onLongClick = { state.requestDelete(slot) },
+                    )
                 }
-                val item = rememberMenuItem(slotTag(slot.slot), onClick)
-                val slotModifier = item.modifier.weight(1f).height(cellsDp(pixelTileCells(SLOT_HEIGHT, PixelTheme.typography.body, PixelTheme.typography.small)))
-                PixelSlotCard(
-                    name = slotName(slot),
-                    date = slotDateOrStandIn(state, slot),
-                    screenshot = screenshots[slot.slot],
-                    onClick = item.onClick,
-                    modifier = slotModifier,
-                    focused = item.focused,
-                    faded = loading && state.slotsLoaded && !slot.exists,
-                    onLongClick = { state.requestDelete(slot) },
-                )
             }
         }
     }
@@ -235,14 +255,34 @@ private fun DeleteConfirm(state: PixelPauseMenuState, slot: SaveStateSlot) {
 
 private fun Modifier.confirmButton(tag: String) = testTag(tag).focusProperties { canFocus = false }
 
+// The selected or pressed mode fills with the accent band, the other is plain muted text; controller focus is the stepped outline on either
 @Composable
 private fun ModeTab(state: PixelPauseMenuState, mode: SaveStateMode, text: String, tag: String) {
     val item = rememberMenuItem(tag, { state.mode = mode })
-    PixelTab(text, selected = state.mode == mode, onClick = item.onClick, modifier = item.modifier.width(cellsDp(MODE_TAB_WIDTH)).fillMaxHeight(), focused = item.focused)
+    val selected = state.mode == mode
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val banded = selected || pressed
+    val band = rememberFlatRowBackgrounds().band
+    val palette = PixelTheme.palette
+    val cache = LocalPixelTileCache.current
+    val ring = remember(item.focused, palette.focus, cache) { Modifier.pixelFocusOutline(item.focused, palette.focus, cache) }
+    Box(
+        item.modifier
+            .width(cellsDp(MODE_TAB_WIDTH))
+            .fillMaxHeight()
+            .then(if (banded) band else Modifier)
+            .then(ring)
+            .selectable(selected, interactionSource, indication = null, role = Role.Tab, onClick = item.onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val color = if (banded) Color(palette.accent.ink) else palette.muted
+        BasicText(text, style = FlatTitleStyle.copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
-internal fun ToolsTab(state: PixelPauseMenuState, actions: PauseMenuActions) {
+internal fun ToolsTab(state: PixelPauseMenuState, actions: PauseMenuActions) = Column {
     val content = state.content
     content.options[PauseEntry.CHEATS]?.let {
         MenuRow("pause_cheats", PixelIcons.CHEATS, stringResource(R.string.cheats), stringResource(R.string.pause_menu_cheats_summary)) { actions.onOptionSelected(it) }
@@ -275,9 +315,9 @@ private fun PerformanceOverlayRow(enabled: Boolean, onChanged: (Boolean) -> Unit
         title = stringResource(R.string.performance_overlay),
         summary = stringResource(R.string.pause_menu_performance_overlay_summary),
         modifier = toggle,
-        trailing = {
+        trailing = { color ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
-                PixelText(label, style = PixelTheme.typography.small, maxLines = 1)
+                BasicText(label, style = FlatDetailStyle.copy(color = color), maxLines = 1)
                 PixelSwitch(enabled)
             }
         },
@@ -287,7 +327,7 @@ private fun PerformanceOverlayRow(enabled: Boolean, onChanged: (Boolean) -> Unit
 }
 
 @Composable
-internal fun SystemTab(state: PixelPauseMenuState, actions: PauseMenuActions) {
+internal fun SystemTab(state: PixelPauseMenuState, actions: PauseMenuActions) = Column {
     val content = state.content
     content.options[PauseEntry.SETTINGS]?.let {
         MenuRow("pause_settings", PixelIcons.GEAR, stringResource(R.string.settings), stringResource(R.string.pause_menu_settings_summary)) { actions.onOptionSelected(it) }
@@ -303,7 +343,7 @@ internal fun SystemTab(state: PixelPauseMenuState, actions: PauseMenuActions) {
     }
 }
 
-// A full-width row with an icon, a title and a one-line summary, and an arrow unless something else goes on the right
+// The rows of the Tools and System tabs: a flat row with a title and a summary
 @Composable
 private fun MenuRow(
     tag: String,
@@ -311,28 +351,58 @@ private fun MenuRow(
     title: String,
     summary: String,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
     danger: Boolean = false,
-    trailing: @Composable () -> Unit = { PixelIconImage(PixelIcons.ARROW_RIGHT) },
+    trailing: (@Composable (detailColor: Color) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    val item = rememberMenuItem(tag, onClick, enabled)
-    val dangerColor = if (danger) PixelTheme.palette.danger else null
-    PixelButton(
-        onClick = item.onClick,
-        modifier = item.modifier.then(modifier).fillMaxWidth().height(cellsDp(pixelTileCells(LIST_ROW_HEIGHT, PixelTheme.typography.label, PixelTheme.typography.small))),
-        focused = item.focused,
-        enabled = enabled,
-        contentAlignment = Alignment.CenterStart,
+    FlatMenuRow(tag, icon, title, summary, modifier.heightIn(min = cellsDp(MENU_ROW_HEIGHT)), danger, trailing = trailing, onClick = onClick)
+}
+
+/** A flat menu item as in the library list: icon, title and optional [summary]; focus or a press fills it with the accent band, else a line runs along its bottom when it has a [divider]. */
+@Composable
+private fun FlatMenuRow(
+    tag: String,
+    icon: PixelIcon,
+    title: String,
+    summary: String?,
+    modifier: Modifier,
+    danger: Boolean,
+    divider: Boolean = true,
+    trailing: (@Composable (detailColor: Color) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val item = rememberMenuItem(tag, onClick)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val banded = item.focused || pressed
+    val palette = PixelTheme.palette
+    val colors = if (banded) palette.accent else palette.tiles
+    val ink = Color(colors.ink)
+    val detailColor = if (banded) ink else palette.muted
+    val backgrounds = rememberFlatRowBackgrounds()
+    val background = when {
+        banded -> backgrounds.band
+        divider -> backgrounds.line
+        else -> Modifier
+    }
+    val iconInk = if (danger && !banded) PixelInk(palette.danger, Color(colors.inkShadow)) else colors.toInk()
+    Row(
+        item.modifier
+            .then(modifier)
+            .fillMaxWidth()
+            .then(background)
+            .clickable(interactionSource, indication = null, role = Role.Button, onClick = item.onClick)
+            .padding(horizontal = cellsDp(FLAT_ROW_PADDING)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(cellsDp(FLAT_ROW_GAP)),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = cellsDp(6)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(6))) {
-            val ink = LocalPixelInk.current
-            PixelIconImage(icon, ink = dangerColor?.let { PixelInk(it, ink.shadow) } ?: ink)
-            Column(Modifier.weight(1f)) {
-                PixelText(title, style = PixelTheme.typography.label, maxLines = 1)
-                PixelText(summary, style = PixelTheme.typography.small, maxLines = 1)
-            }
-            trailing()
+        Box(Modifier.width(cellsDp(FLAT_ICON_SIZE)), contentAlignment = Alignment.Center) {
+            PixelIconImage(icon, ink = iconInk)
         }
+        Column(Modifier.weight(1f)) {
+            BasicText(title, style = FlatTitleStyle.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            summary?.let { BasicText(it, style = FlatDetailStyle.copy(color = detailColor), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        trailing?.invoke(detailColor)
     }
 }

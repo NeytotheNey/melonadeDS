@@ -1,39 +1,43 @@
 package me.magnum.melonds.ui.common.pixel
 
-import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import me.magnum.melonds.R
-import me.magnum.melonds.ui.common.view.PixelMask
+import me.magnum.melonds.ui.common.view.PixelColors
 
 private const val FADED_ALPHA = 0.4f
-private const val DASH = 2
+private const val EMPTY_FRAME_ALPHA = 0.6f
 
-/** A save slot: its [screenshot], [name] and [date] on a tile, or a dashed outline when [date] is null because the slot is empty; [compact] shrinks the screenshot, [onLongClick] is for saved slots. */
+// Sizes in cells
+private const val SLOT_PADDING = 3
+private const val SLOT_GAP = 4
+
+/** A flat save slot: its [screenshot], [name] and [date], or an empty frame and "Empty" when [date] is null because the slot is empty; the accent band fills it while [focused] or pressed. [compact] shrinks the picture, [faded] dims the content, [onLongClick] is for saved slots. */
 @Composable
 fun PixelSlotCard(
     name: String,
@@ -46,98 +50,62 @@ fun PixelSlotCard(
     compact: Boolean = false,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val alpha = if (faded) FADED_ALPHA else 1f
-    if (date == null) {
-        EmptySlotCard(name, onClick, modifier, focused, alpha, compact)
-        return
-    }
-    PixelTileButton(onClick, modifier, PixelTheme.palette.tiles, focused, alpha, Alignment.CenterStart, onLongClick = onLongClick) {
-        SlotCardRow(compact, Modifier) {
-            SlotScreenshot(screenshot, compact)
-            Column {
-                PixelText(name, maxLines = 1)
-                PixelText(date, style = PixelTheme.typography.small, maxLines = 1)
-            }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val palette = PixelTheme.palette
+    val banded = focused || pressed
+    val band = rememberFlatRowBackgrounds().band
+    val ink = if (banded) Color(palette.accent.ink) else Color(palette.tiles.ink)
+    val detailColor = if (banded) ink else palette.muted
+    val pictureSize = DpSize(cellsDp(if (compact) 16 else 32), cellsDp(if (compact) 12 else 24))
+    Row(
+        modifier
+            .then(if (banded) band else Modifier)
+            .combinedClickable(interactionSource, indication = null, role = Role.Button, onLongClick = onLongClick.takeIf { date != null }, onClick = onClick)
+            .then(if (faded) Modifier.alpha(FADED_ALPHA) else Modifier)
+            .padding(cellsDp(SLOT_PADDING)),
+        horizontalArrangement = Arrangement.spacedBy(cellsDp(SLOT_GAP)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (date != null) {
+            SlotScreenshot(screenshot, palette.tiles, Modifier.size(pictureSize))
+        } else {
+            EmptyFrame(detailColor, Modifier.size(pictureSize))
+        }
+        Column {
+            BasicText(name, style = FlatTitleStyle.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(date ?: stringResource(R.string.pixel_slot_empty), style = FlatDetailStyle.copy(color = detailColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-// The layout saved and empty cards share, so a card's text stays put whichever its slot turns out to be
+// The screenshot fitted at its own shape, since a GBA screenshot is 3:2 and the box is the DS screen's 4:3, on the tiles' lip color
 @Composable
-private fun SlotCardRow(compact: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
-    Row(
-        modifier.padding(horizontal = cellsDp(if (compact) 2 else 3)),
-        horizontalArrangement = Arrangement.spacedBy(cellsDp(if (compact) 3 else 5)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun screenshotSize(compact: Boolean) = DpSize(cellsDp(if (compact) 16 else 32), cellsDp(if (compact) 12 else 24))
-
-// The screenshot sunk into the face, with the ink shadow along its top and left edges
-@Composable
-private fun SlotScreenshot(screenshot: ImageBitmap?, compact: Boolean) {
-    val empty = Color(PixelTheme.palette.tiles.lip)
-    val edge = LocalPixelInk.current.shadow ?: empty
+private fun SlotScreenshot(screenshot: ImageBitmap?, tiles: PixelColors, modifier: Modifier) {
+    val empty = Color(tiles.lip)
     Box(
-        Modifier
-            .size(screenshotSize(compact))
-            .drawBehind {
-                if (screenshot != null) {
-                    // Fits the picture at its own shape, since a GBA screenshot is 3:2 and the box is the DS screen's 4:3
-                    val scale = minOf(size.width / screenshot.width, size.height / screenshot.height)
-                    val fitted = IntSize((screenshot.width * scale).toInt(), (screenshot.height * scale).toInt())
-                    drawRect(empty)
-                    drawImage(screenshot, dstOffset = IntOffset((size.width.toInt() - fitted.width) / 2, (size.height.toInt() - fitted.height) / 2), dstSize = fitted)
-                } else {
-                    drawRect(empty)
-                }
-                val cell = minOf(pixelCellPx().toFloat(), size.width, size.height)
-                drawRect(edge, size = Size(size.width, cell))
-                drawRect(edge, topLeft = Offset(0f, cell), size = Size(cell, size.height - cell))
-            },
+        modifier.drawBehind {
+            drawRect(empty)
+            if (screenshot != null) {
+                val scale = minOf(size.width / screenshot.width, size.height / screenshot.height)
+                val fitted = IntSize((screenshot.width * scale).toInt(), (screenshot.height * scale).toInt())
+                drawImage(screenshot, dstOffset = IntOffset((size.width.toInt() - fitted.width) / 2, (size.height.toInt() - fitted.height) / 2), dstSize = fitted)
+            }
+        },
     )
 }
 
-// Empty slots have no tile: a dashed outline where the tile's would be, solid in the focus color and unfaded while focused, text where a saved card has it
+// An empty slot's picture: a faded one-cell outline in [color] where the screenshot would be
 @Composable
-private fun EmptySlotCard(name: String, onClick: () -> Unit, modifier: Modifier, focused: Boolean, alpha: Float, compact: Boolean) {
-    val palette = PixelTheme.palette
-    val outlineColor = if (focused) palette.focus else Color(palette.tiles.base).copy(alpha = alpha)
-    val outline = remember(focused, outlineColor) { Modifier.emptySlotOutline(focused, outlineColor) }
-    val inset = remember { Modifier.pixelTileInset { false } }
-    val interactionSource = remember { MutableInteractionSource() }
+private fun EmptyFrame(color: Color, modifier: Modifier) {
+    val frame = color.copy(alpha = color.alpha * EMPTY_FRAME_ALPHA)
     Box(
-        modifier
-            .then(outline)
-            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
-            .then(inset),
-        contentAlignment = rememberCellAlignment(Alignment.CenterStart),
-    ) {
-        val ink = PixelInk(palette.muted, null)
-        SlotCardRow(compact, if (alpha < 1f) Modifier.alpha(alpha) else Modifier) {
-            Spacer(Modifier.size(screenshotSize(compact)))
-            Column {
-                PixelText(name, ink = ink, maxLines = 1)
-                PixelText(stringResource(R.string.pixel_slot_empty), style = PixelTheme.typography.small, ink = ink, maxLines = 1)
-            }
-        }
-    }
-}
-
-private fun Modifier.emptySlotOutline(solid: Boolean, color: Color): Modifier = drawWithCache {
-    val grid = pixelGrid(size)
-    if (!grid.fitsTile) return@drawWithCache onDrawBehind {}
-    val face = PixelMask(grid.columns, grid.rows)
-    face.addNotchedRect(FOCUS_MARGIN, FOCUS_MARGIN, grid.tileColumns, grid.tileRows - LIP)
-    val inside = face.interior()
-    val argb = color.toArgb()
-    val ring = cellBitmap(grid.columns, grid.rows) { x, y ->
-        val isDash = solid || ((x + y) / DASH) % 2 == 0
-        if (face[x, y] && !inside[x, y] && isDash) argb else AndroidColor.TRANSPARENT
-    }
-    onDrawBehind { drawCells(ring, grid) }
+        modifier.drawBehind {
+            val cell = minOf(pixelCellPx().toFloat(), size.width / 2, size.height / 2)
+            drawRect(frame, size = Size(size.width, cell))
+            drawRect(frame, topLeft = Offset(0f, size.height - cell), size = Size(size.width, cell))
+            drawRect(frame, topLeft = Offset(0f, cell), size = Size(cell, size.height - 2 * cell))
+            drawRect(frame, topLeft = Offset(size.width - cell, cell), size = Size(cell, size.height - 2 * cell))
+        },
+    )
 }

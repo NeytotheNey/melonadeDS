@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.romlist
 
+import me.magnum.melonds.domain.model.RomListViewMode
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
@@ -61,17 +62,53 @@ class RomLibraryPresentationTest {
     }
 
     @Test
+    fun showAllIsOfferedForAFilterThatHidesGamesOnceNoRefreshRuns() {
+        assertEquals(true, offersShowAll(RomLibraryFilter.PLAYED, hasRomsBeforeFilter = true, isRefreshing = false))
+        assertEquals(false, offersShowAll(RomLibraryFilter.PLAYED, hasRomsBeforeFilter = true, isRefreshing = true))
+        assertEquals(false, offersShowAll(RomLibraryFilter.ALL, hasRomsBeforeFilter = true, isRefreshing = false))
+        assertEquals(false, offersShowAll(RomLibraryFilter.PLAYED, hasRomsBeforeFilter = false, isRefreshing = false))
+    }
+
+    @Test
+    fun theFocusWaitsForGamesWhileARefreshShowsNone() {
+        assertNull(gamesForFocus(emptyList<String>(), isRefreshing = true))
+        assertNull(gamesForFocus<String>(null, isRefreshing = false))
+        assertEquals(emptyList<String>(), gamesForFocus(emptyList<String>(), isRefreshing = false))
+        assertEquals(listOf("a"), gamesForFocus(listOf("a"), isRefreshing = true))
+    }
+
+    @Test
     fun theSectionLabelNamesTheRealSort() {
-        assertEquals(MosaicSectionLabel.RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = true))
-        assertEquals(MosaicSectionLabel.LEAST_RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = true))
-        assertEquals(MosaicSectionLabel.A_TO_Z, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.ASCENDING, hasPlayedGames = true))
-        assertEquals(MosaicSectionLabel.Z_TO_A, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.DESCENDING, hasPlayedGames = false))
+        assertEquals(LibraryOrderLabel.RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = true))
+        assertEquals(LibraryOrderLabel.LEAST_RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = true))
+        assertEquals(LibraryOrderLabel.A_TO_Z, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.ASCENDING, hasPlayedGames = true))
+        assertEquals(LibraryOrderLabel.Z_TO_A, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.DESCENDING, hasPlayedGames = false))
     }
 
     @Test
     fun nothingPlayedMeansNoRecentlyPlayedLabel() {
         assertNull(mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = false))
         assertNull(mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = false))
+    }
+
+    @Test
+    fun theHeaderNamesTheOrderEvenWhenNothingWasPlayed() {
+        assertEquals(LibraryOrderLabel.RECENTLY_PLAYED, libraryOrderLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING))
+        assertEquals(LibraryOrderLabel.LEAST_RECENTLY_PLAYED, libraryOrderLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING))
+    }
+
+    @Test
+    fun theViewTabsWrapAround() {
+        assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.step(1))
+        assertEquals(RomListViewMode.LIST, RomListViewMode.GRID.step(1))
+        assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.step(-1))
+    }
+
+    @Test
+    fun aStoredMosaicOpensTheGridAndStepsFromIt() {
+        assertEquals(RomListViewMode.GRID, RomListViewMode.MOSAIC.shown())
+        assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.step(1))
+        assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.step(-1))
     }
 
     private fun style(
