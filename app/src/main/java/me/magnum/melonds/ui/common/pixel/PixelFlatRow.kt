@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 
 // Sizes in cells of a flat list row: the space before the icon, the icon column and the gap between icon and text
@@ -37,11 +38,14 @@ internal fun rememberFlatRowBackgrounds(): FlatRowBackgrounds {
     return remember(palette, cache) { FlatRowBackgrounds(palette, cache) }
 }
 
-/** The line between rows: one cell tall at the bottom edge, from the left edge of the title to the right edge of the row. */
+/** The line between rows: one cell tall at the bottom edge, from the start edge of the title to the end edge of the row, mirrored in right-to-left layouts. */
 private fun DrawScope.drawDivider(color: Color) {
     val cell = pixelCellPx()
     val start = ((FLAT_ROW_PADDING + FLAT_ICON_SIZE + FLAT_ROW_GAP) * cell).toFloat()
-    drawRect(color, Offset(start, size.height - cell), Size(size.width - start, cell.toFloat()))
+    val width = size.width - start
+    if (width <= 0f) return
+    val left = if (layoutDirection == LayoutDirection.Rtl) 0f else start
+    drawRect(color, Offset(left, size.height - cell), Size(width, cell.toFloat()))
 }
 
 /** The even mix of [a] and [b] in RGB. */

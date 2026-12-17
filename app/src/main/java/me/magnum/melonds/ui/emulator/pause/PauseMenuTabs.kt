@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,7 @@ import me.magnum.melonds.ui.common.pixel.FLAT_ROW_PADDING
 import me.magnum.melonds.ui.common.pixel.FlatDetailStyle
 import me.magnum.melonds.ui.common.pixel.FlatTitleStyle
 import me.magnum.melonds.ui.common.pixel.LocalPixelInk
+import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelButtonColors
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
@@ -49,6 +51,7 @@ import me.magnum.melonds.ui.common.pixel.PixelSwitch
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
+import me.magnum.melonds.ui.common.pixel.pixelFocusOutline
 import me.magnum.melonds.ui.common.pixel.pixelTileCells
 import me.magnum.melonds.ui.common.pixel.rememberFlatRowBackgrounds
 import me.magnum.melonds.ui.common.pixel.toInk
@@ -75,9 +78,9 @@ internal fun GameTab(state: PixelPauseMenuState, actions: PauseMenuActions, scre
     val buttons = gameButtons(state, actions)
     val resumeHeight = pixelTileCells(NARROW_RESUME_HEIGHT, PixelTheme.typography.big)
     if (wide) {
-        // Resume as tall as the list beside it
+        // Resume as tall as the list beside it, which grows with large text
         val height = maxOf(buttons.size * ACTION_ROW_HEIGHT, resumeHeight)
-        Row(Modifier.fillMaxWidth().height(cellsDp(height)), horizontalArrangement = Arrangement.spacedBy(cellsDp(RESUME_GAP))) {
+        Row(Modifier.fillMaxWidth().heightIn(min = cellsDp(height)).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(cellsDp(RESUME_GAP))) {
             ResumeButton(actions, Modifier.width(cellsDp(RESUME_WIDTH)).fillMaxHeight())
             GameActionList(buttons, Modifier.weight(1f))
         }
@@ -128,7 +131,7 @@ private fun GameActionList(buttons: List<GameButton>, modifier: Modifier) {
                 icon = button.icon,
                 title = stringResource(button.text),
                 summary = null,
-                modifier = Modifier.height(cellsDp(ACTION_ROW_HEIGHT)),
+                modifier = Modifier.heightIn(min = cellsDp(ACTION_ROW_HEIGHT)),
                 danger = button.danger,
                 divider = index < buttons.lastIndex,
                 onClick = button.onClick,
@@ -182,7 +185,7 @@ internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, sc
 
 @Composable
 private fun SlotGrid(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    Row(Modifier.height(cellsDp(MODE_ROW_HEIGHT)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(MODE_GAP))) {
+    Row(Modifier.heightIn(min = cellsDp(MODE_ROW_HEIGHT)).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(MODE_GAP))) {
         if (state.content.allowsSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
         if (state.content.allowsLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
         val prompt = if (state.mode == SaveStateMode.SAVE) R.string.pause_menu_pick_save_slot else R.string.pause_menu_pick_load_slot
@@ -252,21 +255,24 @@ private fun DeleteConfirm(state: PixelPauseMenuState, slot: SaveStateSlot) {
 
 private fun Modifier.confirmButton(tag: String) = testTag(tag).focusProperties { canFocus = false }
 
-// The selected mode, like a focused or pressed one, fills with the accent band; the other is plain muted text
+// The selected or pressed mode fills with the accent band, the other is plain muted text; controller focus is the stepped outline on either
 @Composable
 private fun ModeTab(state: PixelPauseMenuState, mode: SaveStateMode, text: String, tag: String) {
     val item = rememberMenuItem(tag, { state.mode = mode })
     val selected = state.mode == mode
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val banded = selected || item.focused || pressed
+    val banded = selected || pressed
     val band = rememberFlatRowBackgrounds().band
     val palette = PixelTheme.palette
+    val cache = LocalPixelTileCache.current
+    val ring = remember(item.focused, palette.focus, cache) { Modifier.pixelFocusOutline(item.focused, palette.focus, cache) }
     Box(
         item.modifier
             .width(cellsDp(MODE_TAB_WIDTH))
             .fillMaxHeight()
             .then(if (banded) band else Modifier)
+            .then(ring)
             .selectable(selected, interactionSource, indication = null, role = Role.Tab, onClick = item.onClick),
         contentAlignment = Alignment.Center,
     ) {

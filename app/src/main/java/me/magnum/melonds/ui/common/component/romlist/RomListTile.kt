@@ -37,6 +37,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.common.pixel.LocalPixelInk
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
+import me.magnum.melonds.ui.common.pixel.PixelFocus
 import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.FLAT_ICON_SIZE
@@ -74,6 +75,10 @@ fun RomListTile(
     val pressed by interactionSource.collectIsPressedAsState()
     val palette = PixelTheme.palette
     val banded = focus.showsRing || pressed
+    val settingsFocus = rememberPixelFocus()
+    val settingsInteraction = remember { MutableInteractionSource() }
+    val settingsPressed by settingsInteraction.collectIsPressedAsState()
+    val settingsBanded = settingsFocus.showsRing || settingsPressed
     val backgrounds = rememberFlatRowBackgrounds()
     val colors = if (banded) palette.accent else palette.tiles
     val ink = Color(colors.ink)
@@ -83,7 +88,14 @@ fun RomListTile(
         modifier
             .reportsRomFocus(rom)
             .height(IntrinsicSize.Min)
-            .then(if (banded) backgrounds.band else backgrounds.line),
+            // No line while the settings button has its band, or it shows through the band's cut corners
+            .then(
+                when {
+                    banded -> backgrounds.band
+                    settingsBanded -> Modifier
+                    else -> backgrounds.line
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -117,6 +129,9 @@ fun RomListTile(
         FlatSettingsButton(
             onClick = onConfigClick,
             rowInk = ink,
+            banded = settingsBanded,
+            focus = settingsFocus,
+            interactionSource = settingsInteraction,
             modifier = Modifier
                 .width(cellsDp(touchTargetCells()))
                 .fillMaxHeight()
@@ -126,14 +141,17 @@ fun RomListTile(
     }
 }
 
-/** The button for a ROM's settings as a bare icon in the row's [rowInk], with its own accent band while focused or pressed. */
+/** The button for a ROM's settings as a bare icon in the row's [rowInk], with its own accent band while [banded]: focused or pressed, as the row tracks through [focus] and [interactionSource]. */
 @Composable
-private fun FlatSettingsButton(onClick: () -> Unit, rowInk: Color, modifier: Modifier) {
-    val focus = rememberPixelFocus()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+private fun FlatSettingsButton(
+    onClick: () -> Unit,
+    rowInk: Color,
+    banded: Boolean,
+    focus: PixelFocus,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier,
+) {
     val palette = PixelTheme.palette
-    val banded = focus.showsRing || pressed
     val band = rememberFlatRowBackgrounds().band
     val description = stringResource(R.string.rom_settings)
     Box(
