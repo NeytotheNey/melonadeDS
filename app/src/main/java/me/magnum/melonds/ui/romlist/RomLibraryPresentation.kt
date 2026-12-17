@@ -71,10 +71,15 @@ fun mosaicSectionLabel(sortingMode: SortingMode, sortingOrder: SortingOrder, has
     return libraryOrderLabel(sortingMode, sortingOrder)
 }
 
-/** The view [step] tabs away, wrapping around. */
+/** The views the library offers as tabs, in their order; the mosaic is hidden for now. */
+val LIBRARY_VIEWS = listOf(RomListViewMode.LIST, RomListViewMode.GRID)
+
+/** The view that opens for a stored view mode; a stored mosaic opens the grid, and stays stored until the player picks a view. */
+fun RomListViewMode.shown(): RomListViewMode = if (this in LIBRARY_VIEWS) this else RomListViewMode.GRID
+
+/** The view [step] tabs away from the one that is shown, wrapping around. */
 fun RomListViewMode.step(step: Int): RomListViewMode {
-    val modes = RomListViewMode.entries
-    return modes[(ordinal + step).mod(modes.size)]
+    return LIBRARY_VIEWS[(LIBRARY_VIEWS.indexOf(shown()) + step).mod(LIBRARY_VIEWS.size)]
 }
 
 enum class RomTileStyle {

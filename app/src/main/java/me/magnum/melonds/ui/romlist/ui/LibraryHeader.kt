@@ -64,6 +64,7 @@ import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.pixel.touchTargetCells
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelIcons
+import me.magnum.melonds.ui.romlist.LIBRARY_VIEWS
 import me.magnum.melonds.ui.romlist.splitAppName
 import me.magnum.melonds.ui.romlist.step
 
@@ -190,12 +191,12 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGoToRe
     )
 }
 
-/** The three views as tabs; the open one's tab is where the focus goes from the tiles. */
+/** The library's views as tabs, with [viewMode] the shown one; the open one's tab is where the focus goes from the tiles. */
 @Composable
 internal fun LibraryTabs(viewMode: RomListViewMode, onViewModeChange: (RomListViewMode) -> Unit) {
     val openTabFocusRequester = LocalLibraryFocus.current?.openTabFocusRequester
     PixelTabRow("library_tab_prev", "library_tab_next", onStep = { onViewModeChange(viewMode.step(it)) }) {
-        RomListViewMode.entries.forEach { mode ->
+        LIBRARY_VIEWS.forEach { mode ->
             val isOpen = mode == viewMode
             val ownFocusRequester = remember { FocusRequester() }
             val focus = rememberPixelFocus()

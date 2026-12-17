@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -27,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -46,6 +50,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -61,6 +66,7 @@ import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.component.romlist.step
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
+import me.magnum.melonds.ui.romlist.LIBRARY_VIEWS
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
 import me.magnum.melonds.ui.romlist.LibraryKeys
 import me.magnum.melonds.ui.romlist.RomIcon
@@ -70,6 +76,7 @@ import me.magnum.melonds.ui.romlist.firstMosaicItem
 import me.magnum.melonds.ui.romlist.libraryEmptyReason
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
 import me.magnum.melonds.ui.romlist.offersShowAll
+import me.magnum.melonds.ui.romlist.shown
 import me.magnum.melonds.ui.romlist.step
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
@@ -109,6 +116,7 @@ fun RomListScreen(
     onEndedGameTaken: () -> Unit = { },
 ) {
     val state = rememberLibraryScreenState()
+    val shownView = viewMode.shown()
     val playRom = { rom: Rom ->
         state.focus.requestGame(rom.focusKey)
         onRomSelected(rom)
@@ -135,8 +143,8 @@ fun RomListScreen(
 
     val hasRoms = !roms.isNullOrEmpty()
     val hasShowAll = offersShowAll(state.filter, hasRoms, isRefreshing)
-    val shownGames = remember(visibleRoms, viewMode, hasShowAll) { visibleRoms?.let { shownGames(it, viewMode, hasShowAll) } }
-    LibraryFocusEffects(state, viewMode, shownGames)
+    val shownGames = remember(visibleRoms, shownView, hasShowAll) { visibleRoms?.let { shownGames(it, shownView, hasShowAll) } }
+    LibraryFocusEffects(state, shownView, shownGames)
     LaunchedEffect(endedGame) {
         endedGame?.let {
             state.focus.requestGame(it)
@@ -154,7 +162,7 @@ fun RomListScreen(
         LibraryFrame(
             state = state,
             status = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter, visibleRoms?.size) else null,
-            viewMode = viewMode,
+            viewMode = shownView,
             onViewModeChange = onViewModeChange,
             onSearchQueryChange = onSearchQueryChange,
         ) { modifier, insets ->
@@ -164,7 +172,8 @@ fun RomListScreen(
             }
             LibraryContent(
                 modifier = modifier,
-                viewMode = viewMode,
+                viewMode = shownView,
+                onViewModeChange = onViewModeChange,
                 roms = visibleRoms,
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
@@ -383,11 +392,15 @@ private fun FocusRow(upFocusRequester: FocusRequester? = null, content: @Composa
     }
 }
 
-/** The open view; up from its first row goes to the open tab, and left and right stop at its edges. */
+/**
+ * The views side by side in a pager, with [viewMode] the open one; a swipe to another view opens it as its tab would.
+ * Up from the first row goes to the open tab, and left and right stop at the edges of the open view.
+ */
 @Composable
 private fun LibraryContent(
     modifier: Modifier,
     viewMode: RomListViewMode,
+    onViewModeChange: (RomListViewMode) -> Unit,
     roms: List<Rom>?,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -417,28 +430,118 @@ private fun LibraryContent(
             }
             .focusGroup(),
     ) {
-        val fill = Modifier.fillMaxSize()
-        when (viewMode) {
-            RomListViewMode.LIST -> RomRows(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
-            RomListViewMode.GRID -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
-            RomListViewMode.MOSAIC -> RomMosaic(
-                modifier = fill,
-                roms = roms,
-                isRefreshing = isRefreshing,
-                onRefresh = onRefresh,
-                contentPadding = contentPadding,
-                emptyMessage = emptyMessage,
-                onShowAll = onShowAll,
-                resultsKey = resultsKey,
-                sortingMode = sortingMode,
-                sortingOrder = sortingOrder,
-                onRomClick = onRomClick,
-                onRomPlay = onRomPlay,
-                onRomConfigClick = onRomConfigClick,
-                retrieveRomIcon = retrieveRomIcon,
-                romMetadata = romMetadata,
-            )
+        val pagerState = rememberPagerState(LIBRARY_VIEWS.indexOf(viewMode)) { LIBRARY_VIEWS.size }
+        // A tab, L1 or R1 opens a view, and the pager moves to it
+        LaunchedEffect(viewMode) {
+            val page = LIBRARY_VIEWS.indexOf(viewMode)
+            if (pagerState.currentPage != page) {
+                pagerState.animateScrollToPage(page)
+            }
         }
+        val currentViewMode by rememberUpdatedState(viewMode)
+        val currentOnViewModeChange by rememberUpdatedState(onViewModeChange)
+        LaunchedEffect(pagerState) {
+            // Only a swipe opens the view it stops on, not the pager's own moves to the open view
+            var isSwiped = false
+            launch {
+                pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) isSwiped = true }
+            }
+            snapshotFlow { pagerState.settledPage }.collect { page ->
+                val swipedView = LIBRARY_VIEWS[page]
+                if (isSwiped && swipedView != currentViewMode) {
+                    currentOnViewModeChange(swipedView)
+                }
+                isSwiped = false
+            }
+        }
+        // The closed view's tiles may keep the focus while the pager moves away, and no longer tell of it, so the open view's tile can take it
+        DisposableEffect(viewMode) {
+            libraryFocus?.focusedGame?.let { libraryFocus.onGameFocusChanged(it, hasFocus = false) }
+            onDispose { }
+        }
+
+        HorizontalPager(pagerState, Modifier.fillMaxSize()) { page ->
+            val pageView = LIBRARY_VIEWS[page]
+            val isOpen = pageView == viewMode
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .focusProperties {
+                        onEnter = { if (!isOpen) cancelFocusChange() }
+                        onExit = {
+                            when (requestedFocusDirection) {
+                                FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                                else -> {}
+                            }
+                        }
+                    }
+                    .focusGroup(),
+            ) {
+                // A view out of sight neither asks for the focus nor tells of it
+                CompositionLocalProvider(LocalLibraryFocus provides libraryFocus.takeIf { isOpen }) {
+                    LibraryView(
+                        viewMode = pageView,
+                        roms = roms,
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh,
+                        contentPadding = contentPadding,
+                        emptyMessage = emptyMessage,
+                        onShowAll = onShowAll,
+                        resultsKey = resultsKey,
+                        sortingMode = sortingMode,
+                        sortingOrder = sortingOrder,
+                        onRomClick = onRomClick,
+                        onRomPlay = onRomPlay,
+                        onRomConfigClick = onRomConfigClick,
+                        retrieveRomIcon = retrieveRomIcon,
+                        romMetadata = romMetadata,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One view of the library; the mosaic is hidden for now, but still has its place here. */
+@Composable
+private fun LibraryView(
+    viewMode: RomListViewMode,
+    roms: List<Rom>?,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    contentPadding: PaddingValues,
+    emptyMessage: String,
+    onShowAll: (() -> Unit)?,
+    resultsKey: Any,
+    sortingMode: SortingMode,
+    sortingOrder: SortingOrder,
+    onRomClick: (Rom) -> Unit,
+    onRomPlay: (Rom) -> Unit,
+    onRomConfigClick: (Rom) -> Unit,
+    retrieveRomIcon: suspend (Rom) -> RomIcon,
+    romMetadata: StateFlow<RomMetadataSnapshot>,
+) {
+    val fill = Modifier.fillMaxSize()
+    when (viewMode) {
+        RomListViewMode.LIST -> RomRows(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
+        RomListViewMode.GRID -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
+        RomListViewMode.MOSAIC -> RomMosaic(
+            modifier = fill,
+            roms = roms,
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            contentPadding = contentPadding,
+            emptyMessage = emptyMessage,
+            onShowAll = onShowAll,
+            resultsKey = resultsKey,
+            sortingMode = sortingMode,
+            sortingOrder = sortingOrder,
+            onRomClick = onRomClick,
+            onRomPlay = onRomPlay,
+            onRomConfigClick = onRomConfigClick,
+            retrieveRomIcon = retrieveRomIcon,
+            romMetadata = romMetadata,
+        )
     }
 }
 
@@ -514,10 +617,4 @@ private fun PreviewRomListScreenList() {
 @Composable
 private fun PreviewRomListScreenGrid() {
     PreviewScreen(RomListViewMode.GRID)
-}
-
-@MelonPreviewSet
-@Composable
-private fun PreviewRomListScreenMosaic() {
-    PreviewScreen(RomListViewMode.MOSAIC)
 }

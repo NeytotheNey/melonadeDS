@@ -92,8 +92,15 @@ class RomLibraryPresentationTest {
     @Test
     fun theViewTabsWrapAround() {
         assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.step(1))
+        assertEquals(RomListViewMode.LIST, RomListViewMode.GRID.step(1))
+        assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.step(-1))
+    }
+
+    @Test
+    fun aStoredMosaicOpensTheGridAndStepsFromIt() {
+        assertEquals(RomListViewMode.GRID, RomListViewMode.MOSAIC.shown())
         assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.step(1))
-        assertEquals(RomListViewMode.MOSAIC, RomListViewMode.LIST.step(-1))
+        assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.step(-1))
     }
 
     private fun style(
