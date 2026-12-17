@@ -49,7 +49,7 @@ class LibraryFocus(
         private set
     private var lastControl = openTabFocusRequester
 
-    // What [request] came to last, or null before its first step
+    // What [request] came to last. Before its first step: WaitForKeys in touch mode, else null
     private var currentStep: LibraryFocusStep? = null
 
     fun onGameFocusChanged(key: String, hasFocus: Boolean) {
