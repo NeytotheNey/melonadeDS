@@ -23,10 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +49,7 @@ import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
+import me.magnum.melonds.ui.common.pixel.pixelCellPx
 import me.magnum.melonds.ui.common.pixel.pixelFocusBand
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.pixel.toInk
@@ -63,7 +68,7 @@ private const val ROW_GAP = 7
 private val TitleStyle = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
 private val DetailStyle = TitleStyle.copy(fontWeight = FontWeight.Normal)
 
-/** A flat row of the library list and the button for the ROM's settings; tap opens the details, long press or confirm hold the settings. Focus or a press fills it with an accent band. */
+/** A flat row of the library list and the button for the ROM's settings; tap opens the details, long press or confirm hold the settings. Focus or a press fills it with an accent band; other rows have a divider line at the bottom. */
 @Composable
 fun RomListTile(
     modifier: Modifier,
@@ -86,12 +91,14 @@ fun RomListTile(
     val colors = if (banded) palette.accent else palette.tiles
     val ink = Color(colors.ink)
     val detailColor = if (banded) ink else palette.muted
+    val dividerColor = remember(palette.background, palette.muted) { evenMix(palette.background, palette.muted) }
+    val divider = remember(dividerColor) { Modifier.drawBehind { drawDivider(dividerColor) } }
 
     Row(
         modifier
             .reportsRomFocus(rom)
             .height(IntrinsicSize.Min)
-            .then(if (banded) band else Modifier),
+            .then(if (banded) band else divider),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -157,6 +164,16 @@ private fun FlatSettingsButton(onClick: () -> Unit, rowInk: Color, modifier: Mod
         PixelIconImage(PixelIcons.GAME_SETTINGS, ink = PixelInk(color, null))
     }
 }
+
+/** The line between rows: one cell tall at the bottom edge, from the left edge of the title to the right edge of the row. */
+private fun DrawScope.drawDivider(color: Color) {
+    val cell = pixelCellPx()
+    val start = ((ROW_PADDING + ICON_SIZE + ROW_GAP) * cell).toFloat()
+    drawRect(color, Offset(start, size.height - cell), Size(size.width - start, cell.toFloat()))
+}
+
+/** The even mix of [a] and [b] in RGB. */
+private fun evenMix(a: Color, b: Color) = Color((a.red + b.red) / 2, (a.green + b.green) / 2, (a.blue + b.blue) / 2)
 
 @Composable
 private fun lastPlayedText(rom: Rom): String {
