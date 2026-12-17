@@ -285,6 +285,7 @@
     <string name="game_settings_during_gba_game">Layout applies now, the rest at the next start</string>
     <string name="pause_menu_reset_summary">Restart the game from the top</string>
     <string name="pause_menu_exit_summary">Back to the game list</string>
+    <string name="pause_menu_exit_game">Exit game</string>
     <string name="pause_menu_hint_tabs">Tabs</string>
     <string name="saved">Saved</string>
     <string name="loaded">Loaded</string>

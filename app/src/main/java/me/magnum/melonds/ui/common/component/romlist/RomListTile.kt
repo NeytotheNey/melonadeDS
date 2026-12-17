@@ -23,34 +23,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.common.pixel.LocalPixelInk
-import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelTheme
+import me.magnum.melonds.ui.common.pixel.FLAT_ICON_SIZE
+import me.magnum.melonds.ui.common.pixel.FLAT_ROW_GAP
+import me.magnum.melonds.ui.common.pixel.FLAT_ROW_PADDING
+import me.magnum.melonds.ui.common.pixel.FlatDetailStyle
+import me.magnum.melonds.ui.common.pixel.FlatTitleStyle
 import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.pixelCellPx
-import me.magnum.melonds.ui.common.pixel.pixelFocusBand
+import me.magnum.melonds.ui.common.pixel.rememberFlatRowBackgrounds
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.pixel.toInk
 import me.magnum.melonds.ui.common.pixel.touchTargetCells
@@ -60,13 +55,6 @@ import me.magnum.melonds.ui.romlist.relativeAge
 
 // Sizes in cells
 private const val ROW_HEIGHT = 28
-private const val ICON_SIZE = 20
-private const val ROW_PADDING = 5
-private const val ROW_GAP = 7
-
-// Plain sans-serif text, unlike the pixel font of the rest of the library
-private val TitleStyle = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
-private val DetailStyle = TitleStyle.copy(fontWeight = FontWeight.Normal)
 
 /** A flat row of the library list and the button for the ROM's settings; tap opens the details, long press or confirm hold the settings. Focus or a press fills it with an accent band; other rows have a divider line at the bottom. */
 @Composable
@@ -85,20 +73,17 @@ fun RomListTile(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val palette = PixelTheme.palette
-    val cache = LocalPixelTileCache.current
     val banded = focus.showsRing || pressed
-    val band = remember(palette.accent, cache) { Modifier.pixelFocusBand(palette.accent, cache) }
+    val backgrounds = rememberFlatRowBackgrounds()
     val colors = if (banded) palette.accent else palette.tiles
     val ink = Color(colors.ink)
     val detailColor = if (banded) ink else palette.muted
-    val dividerColor = remember(palette.background, palette.muted) { evenMix(palette.background, palette.muted) }
-    val divider = remember(dividerColor) { Modifier.drawBehind { drawDivider(dividerColor) } }
 
     Row(
         modifier
             .reportsRomFocus(rom)
             .height(IntrinsicSize.Min)
-            .then(if (banded) band else divider),
+            .then(if (banded) backgrounds.band else backgrounds.line),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -116,18 +101,18 @@ fun RomListTile(
                     onLongClick = onConfigClick,
                     onClick = onClick,
                 )
-                .padding(start = cellsDp(ROW_PADDING)),
+                .padding(start = cellsDp(FLAT_ROW_PADDING)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP)),
+            horizontalArrangement = Arrangement.spacedBy(cellsDp(FLAT_ROW_GAP)),
         ) {
             CompositionLocalProvider(LocalPixelInk provides colors.toInk()) {
-                RomIconImage(romIcon, Modifier.size(cellsDp(ICON_SIZE)))
+                RomIconImage(romIcon, Modifier.size(cellsDp(FLAT_ICON_SIZE)))
             }
             Column(Modifier.weight(1f)) {
-                BasicText(title, style = TitleStyle.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText("${lastPlayedText(rom)} · ${rom.fileName}", style = DetailStyle.copy(color = detailColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(title, style = FlatTitleStyle.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText("${lastPlayedText(rom)} · ${rom.fileName}", style = FlatDetailStyle.copy(color = detailColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            BasicText(stringResource(rom.systemLabel()), style = DetailStyle.copy(color = detailColor), maxLines = 1)
+            BasicText(stringResource(rom.systemLabel()), style = FlatDetailStyle.copy(color = detailColor), maxLines = 1)
         }
         FlatSettingsButton(
             onClick = onConfigClick,
@@ -148,9 +133,8 @@ private fun FlatSettingsButton(onClick: () -> Unit, rowInk: Color, modifier: Mod
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val palette = PixelTheme.palette
-    val cache = LocalPixelTileCache.current
     val banded = focus.showsRing || pressed
-    val band = remember(palette.accent, cache) { Modifier.pixelFocusBand(palette.accent, cache) }
+    val band = rememberFlatRowBackgrounds().band
     val description = stringResource(R.string.rom_settings)
     Box(
         modifier
@@ -164,16 +148,6 @@ private fun FlatSettingsButton(onClick: () -> Unit, rowInk: Color, modifier: Mod
         PixelIconImage(PixelIcons.GAME_SETTINGS, ink = PixelInk(color, null))
     }
 }
-
-/** The line between rows: one cell tall at the bottom edge, from the left edge of the title to the right edge of the row. */
-private fun DrawScope.drawDivider(color: Color) {
-    val cell = pixelCellPx()
-    val start = ((ROW_PADDING + ICON_SIZE + ROW_GAP) * cell).toFloat()
-    drawRect(color, Offset(start, size.height - cell), Size(size.width - start, cell.toFloat()))
-}
-
-/** The even mix of [a] and [b] in RGB. */
-private fun evenMix(a: Color, b: Color) = Color((a.red + b.red) / 2, (a.green + b.green) / 2, (a.blue + b.blue) / 2)
 
 @Composable
 private fun lastPlayedText(rom: Rom): String {
