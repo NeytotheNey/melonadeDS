@@ -144,7 +144,7 @@ internal fun focusBandBitmap(columns: Int, rows: Int, colors: PixelColors): Imag
     }
 }
 
-/** The bitmaps that equal tiles, focus rings and icons share, so a scrolling list draws them once; only for the main thread. */
+/** The bitmaps that equal tiles, focus rings, focus bands and icons share, so a scrolling list draws them once; only for the main thread. */
 internal class PixelTileCache {
     private data class TileKey(val columns: Int, val rows: Int, val colors: PixelColors)
     private data class RingKey(val columns: Int, val rows: Int, val color: Color)
@@ -316,5 +316,5 @@ internal fun Modifier.blockTouchesBehind(): Modifier = pointerInput(Unit) {
 private const val MIN_TILE_COLUMNS = 3
 private const val MIN_TILE_ROWS = LIP + 3
 
-// The smallest band whose cut corners leave a face
-private const val MIN_BAND_CELLS = 4
+// The smallest band whose cut corners keep every edge and the shadow row
+private const val MIN_BAND_CELLS = 5
