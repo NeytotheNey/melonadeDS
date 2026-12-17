@@ -70,6 +70,14 @@ class RomLibraryPresentationTest {
     }
 
     @Test
+    fun theFocusWaitsForGamesWhileARefreshShowsNone() {
+        assertNull(gamesForFocus(emptyList<String>(), isRefreshing = true))
+        assertNull(gamesForFocus<String>(null, isRefreshing = false))
+        assertEquals(emptyList<String>(), gamesForFocus(emptyList<String>(), isRefreshing = false))
+        assertEquals(listOf("a"), gamesForFocus(listOf("a"), isRefreshing = true))
+    }
+
+    @Test
     fun theSectionLabelNamesTheRealSort() {
         assertEquals(LibraryOrderLabel.RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = true))
         assertEquals(LibraryOrderLabel.LEAST_RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = true))

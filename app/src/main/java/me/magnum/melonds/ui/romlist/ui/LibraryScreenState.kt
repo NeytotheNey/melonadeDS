@@ -17,7 +17,10 @@ import me.magnum.melonds.ui.romlist.RomLibraryFilter
 
 /** What the library shows around and over its tiles, and what that asks of its [focus]. */
 @Stable
-class LibraryScreenState(private val inputModeManager: InputModeManager, val focus: LibraryFocus = LibraryFocus()) {
+class LibraryScreenState(
+    private val inputModeManager: InputModeManager,
+    val focus: LibraryFocus = LibraryFocus(usesKeys = { inputModeManager.inputMode == InputMode.Keyboard }),
+) {
     var isSearchActive by mutableStateOf(false)
         private set
     var searchQuery by mutableStateOf("")
@@ -58,6 +61,8 @@ class LibraryScreenState(private val inputModeManager: InputModeManager, val foc
     }
 
     fun closeSearch() {
+        // Back can come by gesture or by a key that the library's key path doesn't count
+        focus.dropRequest()
         isSearchActive = false
         searchQuery = ""
         val game = focus.lastGame ?: gameBeforeSearch
@@ -120,7 +125,7 @@ class LibraryScreenState(private val inputModeManager: InputModeManager, val foc
                 onStepView(if (action == LibraryKeyAction.NEXT_VIEW) 1 else -1)
             }
             LibraryKeyAction.SEARCH -> if (hasGames && panel == null) {
-                if (isSearchActive) focus.searchFocusRequester.requestFocus() else openSearch()
+                if (isSearchActive) focus.focusSearch() else openSearch()
             }
             LibraryKeyAction.SORT_FILTER -> if (hasGames) togglePanel(LibraryPanel.SORT_FILTER)
             LibraryKeyAction.MORE -> togglePanel(LibraryPanel.MORE)
@@ -149,7 +154,7 @@ class LibraryScreenState(private val inputModeManager: InputModeManager, val foc
             },
             restore = { saved ->
                 // The focus goes back to this game when the library resumes
-                LibraryScreenState(inputModeManager, LibraryFocus(lastGame = saved[5] as String?)).apply {
+                LibraryScreenState(inputModeManager, LibraryFocus(lastGame = saved[5] as String?, usesKeys = { inputModeManager.inputMode == InputMode.Keyboard })).apply {
                     isSearchActive = saved[0] as Boolean
                     searchQuery = saved[1] as String
                     filter = saved[2] as RomLibraryFilter

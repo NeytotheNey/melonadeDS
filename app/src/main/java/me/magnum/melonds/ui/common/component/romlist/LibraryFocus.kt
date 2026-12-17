@@ -19,9 +19,13 @@ val LocalLibraryFocus = staticCompositionLocalOf<LibraryFocus?> { null }
 /** The game whose tile is to take the focus; a new object each time, so that asking again for the same game counts. */
 class WantedGame(val key: String)
 
-/** Where the library's focus is, and the one request that may move it without the player; games go by their ROM's URI. */
+/** Where the library's focus is, and the one request that may move it without the player; games go by their ROM's URI; [usesKeys] tells touch mode apart. */
 @Stable
-class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusRequester) -> Boolean = { it.requestFocus() }) {
+class LibraryFocus(
+    lastGame: String? = null,
+    private val requestFocus: (FocusRequester) -> Boolean = { it.requestFocus() },
+    private val usesKeys: () -> Boolean = { true },
+) {
     /** On the open view's tab, the way back up to the controls from the first row of tiles. */
     val openTabFocusRequester = FocusRequester()
     val searchFocusRequester = FocusRequester()
@@ -121,6 +125,12 @@ class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusReq
         requestFocus(openTabFocusRequester)
     }
 
+    /** For the player's own way to the search field, which no request may take the focus from. */
+    fun focusSearch() {
+        dropRequest()
+        requestFocus(searchFocusRequester)
+    }
+
     fun focusLastControl() {
         if (!requestFocus(lastControl)) {
             focusOpenTab()
@@ -130,6 +140,8 @@ class LibraryFocus(lastGame: String? = null, private val requestFocus: (FocusReq
     private fun start(request: LibraryFocusRequest) {
         dropRequest()
         this.request = request
+        // A key can come before the first step, and in touch mode that key is what the request waits for
+        if (!usesKeys()) currentStep = LibraryFocusStep.WaitForKeys
     }
 }
 

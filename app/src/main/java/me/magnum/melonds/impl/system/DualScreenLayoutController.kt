@@ -282,8 +282,9 @@ class DualScreenLayoutController @Inject constructor(
         }
         // The flags of the base intent (such as CLEAR_TASK) could clear the task, and a frontend's VIEW intent would start the ROM again
         return Intent(taskInfo.baseIntent).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-            // The library takes this once, at the start that brought it
-            removeExtra(RomListActivity.KEY_ENDED_GAME)
+            // The library takes the ended game once, at the start that brought it. Task matching ignores extras, and
+            // removing one would unparcel the others, which throws before Android 13 for a class from another app
+            replaceExtras(null as Bundle?)
             if (action == Intent.ACTION_VIEW) {
                 data = null
             }

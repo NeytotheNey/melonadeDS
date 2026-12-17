@@ -44,6 +44,9 @@ fun libraryEmptyReason(hasRomsBeforeFilter: Boolean, filter: RomLibraryFilter, i
     }
 }
 
+/** The games for the library's focus to go to, or null while they are still to come, as they are from a refresh that shows none yet. */
+fun <T> gamesForFocus(games: List<T>?, isRefreshing: Boolean): List<T>? = games?.takeUnless { isRefreshing && it.isEmpty() }
+
 /** Whether an empty library offers to show all games again; during a refresh it waits for what that brings. */
 fun offersShowAll(filter: RomLibraryFilter, hasRomsBeforeFilter: Boolean, isRefreshing: Boolean): Boolean {
     return filter != RomLibraryFilter.ALL && hasRomsBeforeFilter && !isRefreshing

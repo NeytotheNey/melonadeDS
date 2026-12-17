@@ -78,6 +78,7 @@ import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.filterLibrary
 import me.magnum.melonds.ui.romlist.firstMosaicItem
+import me.magnum.melonds.ui.romlist.gamesForFocus
 import me.magnum.melonds.ui.romlist.libraryEmptyReason
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
 import me.magnum.melonds.ui.romlist.offersShowAll
@@ -148,7 +149,9 @@ fun RomListScreen(
 
     val hasRoms = !roms.isNullOrEmpty()
     val hasShowAll = offersShowAll(state.filter, hasRoms, isRefreshing)
-    val shownGames = remember(visibleRoms, shownView, hasShowAll) { visibleRoms?.let { shownGames(it, shownView, hasShowAll) } }
+    val shownGames = remember(visibleRoms, shownView, hasShowAll, isRefreshing) {
+        gamesForFocus(visibleRoms, isRefreshing)?.let { shownGames(it, shownView, hasShowAll) }
+    }
     LibraryFocusEffects(state, shownView, shownGames)
     LaunchedEffect(endedGame) {
         endedGame?.let {
