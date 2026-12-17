@@ -27,15 +27,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,6 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
@@ -431,43 +436,63 @@ private fun LibraryContent(
             .focusGroup(),
     ) {
         val pagerState = rememberPagerState(LIBRARY_VIEWS.indexOf(viewMode)) { LIBRARY_VIEWS.size }
-        // A tab, L1 or R1 opens a view, and the pager moves to it
-        LaunchedEffect(viewMode) {
-            val page = LIBRARY_VIEWS.indexOf(viewMode)
-            if (pagerState.currentPage != page) {
-                pagerState.animateScrollToPage(page)
-            }
-        }
-        val currentViewMode by rememberUpdatedState(viewMode)
-        val currentOnViewModeChange by rememberUpdatedState(onViewModeChange)
-        LaunchedEffect(pagerState) {
-            // Only a swipe opens the view it stops on, not the pager's own moves to the open view
-            var isSwiped = false
-            launch {
-                pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) isSwiped = true }
-            }
-            snapshotFlow { pagerState.settledPage }.collect { page ->
-                val swipedView = LIBRARY_VIEWS[page]
-                if (isSwiped && swipedView != currentViewMode) {
-                    currentOnViewModeChange(swipedView)
-                }
-                isSwiped = false
-            }
-        }
+        val openPage = LIBRARY_VIEWS.indexOf(viewMode)
+        val pageFocusRequesters = remember { List(LIBRARY_VIEWS.size) { FocusRequester() } }
+        // The page that holds the focus, or -1
+        var focusedPage by remember { mutableIntStateOf(-1) }
         // The closed view's tiles may keep the focus while the pager moves away, and no longer tell of it, so the open view's tile can take it
         DisposableEffect(viewMode) {
             libraryFocus?.focusedGame?.let { libraryFocus.onGameFocusChanged(it, hasFocus = false) }
             onDispose { }
         }
+        // A new open view: the focus leaves the closed view for the open tab until the open view's tile takes it, and the pager moves to the open view, also from part way
+        LaunchedEffect(viewMode) {
+            if (focusedPage != -1 && focusedPage != openPage) {
+                libraryFocus?.focusOpenTab()
+            }
+            pagerState.animateScrollToPage(openPage)
+        }
+        val currentOpenPage by rememberUpdatedState(openPage)
+        val currentOnViewModeChange by rememberUpdatedState(onViewModeChange)
+        LaunchedEffect(pagerState) {
+            // When the pager stops, a drag since it last stopped opens the view it stopped on; anything else leaves the pager on the open view
+            var isDragged = false
+            launch {
+                pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) isDragged = true }
+            }
+            snapshotFlow { pagerState.isScrollInProgress }.collectLatest { isScrolling ->
+                if (isScrolling) return@collectLatest
+                // A drag's fling, or the move to a view chosen again, starts a moment after the last move stops
+                withFrameNanos { }
+                if (isDragged) {
+                    isDragged = false
+                    if (pagerState.currentPage != currentOpenPage) {
+                        currentOnViewModeChange(LIBRARY_VIEWS[pagerState.currentPage])
+                        return@collectLatest
+                    }
+                }
+                launch { pagerState.animateScrollToPage(currentOpenPage) }
+            }
+        }
 
         HorizontalPager(pagerState, Modifier.fillMaxSize()) { page ->
             val pageView = LIBRARY_VIEWS[page]
-            val isOpen = pageView == viewMode
+            val isOpen = page == openPage
+            DisposableEffect(Unit) {
+                onDispose { if (focusedPage == page) focusedPage = -1 }
+            }
             Box(
                 Modifier
                     .fillMaxSize()
+                    .onFocusChanged { if (it.hasFocus) focusedPage = page else if (focusedPage == page) focusedPage = -1 }
+                    .focusRequester(pageFocusRequesters[page])
                     .focusProperties {
-                        onEnter = { if (!isOpen) cancelFocusChange() }
+                        // A move into the closed view goes to the open view in the same direction
+                        onEnter = {
+                            if (!isOpen && !pageFocusRequesters[openPage].requestFocus(requestedFocusDirection)) {
+                                cancelFocusChange()
+                            }
+                        }
                         onExit = {
                             when (requestedFocusDirection) {
                                 FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
