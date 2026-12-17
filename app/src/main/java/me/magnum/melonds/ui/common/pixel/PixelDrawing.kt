@@ -132,15 +132,29 @@ internal fun focusRingBitmap(columns: Int, rows: Int, color: Color): ImageBitmap
     }
 }
 
+/** A flat focus band in [colors]' base, its corners cut in two-cell steps and its bottom cell row in their shadow, one pixel per cell. */
+internal fun focusBandBitmap(columns: Int, rows: Int, colors: PixelColors): ImageBitmap {
+    return cellBitmap(columns, rows) { x, y ->
+        val fromCorner = minOf(x, columns - 1 - x) + minOf(y, rows - 1 - y)
+        when {
+            fromCorner < 2 -> AndroidColor.TRANSPARENT
+            y == rows - 1 -> colors.shadow
+            else -> colors.base
+        }
+    }
+}
+
 /** The bitmaps that equal tiles, focus rings and icons share, so a scrolling list draws them once; only for the main thread. */
 internal class PixelTileCache {
     private data class TileKey(val columns: Int, val rows: Int, val colors: PixelColors)
     private data class RingKey(val columns: Int, val rows: Int, val color: Color)
     private data class IconKey(val icon: PixelIcon, val ink: PixelInk, val scale: Int)
+    private data class BandKey(val columns: Int, val rows: Int, val colors: PixelColors)
 
     private val tiles = LruCache<TileKey, TileBitmaps>(MAX_SIZES)
     private val rings = LruCache<RingKey, ImageBitmap>(MAX_SIZES)
     private val icons = LruCache<IconKey, ImageBitmap>(MAX_SIZES)
+    private val bands = LruCache<BandKey, ImageBitmap>(MAX_SIZES)
 
     fun tile(columns: Int, rows: Int, colors: PixelColors): TileBitmaps {
         val key = TileKey(columns, rows, colors)
@@ -155,6 +169,11 @@ internal class PixelTileCache {
     fun icon(icon: PixelIcon, ink: PixelInk, scale: Int): ImageBitmap {
         val key = IconKey(icon, ink, scale)
         return icons.get(key) ?: iconBitmap(icon, ink, scale).also { icons.put(key, it) }
+    }
+
+    fun focusBand(columns: Int, rows: Int, colors: PixelColors): ImageBitmap {
+        val key = BandKey(columns, rows, colors)
+        return bands.get(key) ?: focusBandBitmap(columns, rows, colors).also { bands.put(key, it) }
     }
 
     private companion object {
@@ -252,6 +271,15 @@ internal fun Modifier.pixelFocusOutline(focused: Boolean, color: Color, cache: P
     }
 }
 
+/** Draws a flat [focusBandBitmap] in [colors] over the whole cells of this box. */
+internal fun Modifier.pixelFocusBand(colors: PixelColors, cache: PixelTileCache): Modifier = drawWithCache {
+    val grid = pixelGrid(size)
+    val band = if (grid.columns >= MIN_BAND_CELLS && grid.rows >= MIN_BAND_CELLS) cache.focusBand(grid.columns, grid.rows, colors) else null
+    onDrawBehind {
+        if (band != null) drawCells(band, grid)
+    }
+}
+
 /** Draws [icon] in [ink] with its one-cell drop shadow, [scale] cells per icon pixel. */
 @Composable
 fun PixelIconImage(icon: PixelIcon, modifier: Modifier = Modifier, ink: PixelInk = LocalPixelInk.current, scale: Int = 1) {
@@ -287,3 +315,6 @@ internal fun Modifier.blockTouchesBehind(): Modifier = pointerInput(Unit) {
 // The smallest tile that still has a face inside its outline
 private const val MIN_TILE_COLUMNS = 3
 private const val MIN_TILE_ROWS = LIP + 3
+
+// The smallest band whose cut corners leave a face
+private const val MIN_BAND_CELLS = 4

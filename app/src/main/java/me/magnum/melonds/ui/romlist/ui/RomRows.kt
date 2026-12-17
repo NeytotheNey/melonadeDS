@@ -1,7 +1,6 @@
 package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,8 +22,6 @@ import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
-
-private val RowGap = 2.dp
 
 /** The library as a list of rows. */
 @Composable
@@ -70,7 +67,6 @@ fun RomRows(
             modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(RowGap),
         ) {
             items(
                 items = loadedRoms,
