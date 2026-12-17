@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -26,8 +27,9 @@ import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.RomGridTile
 import me.magnum.melonds.ui.common.component.romlist.focusKey
-import me.magnum.melonds.ui.common.component.romlist.rememberRomGridTileLayout
 import me.magnum.melonds.ui.common.pixel.PixelTheme
+import me.magnum.melonds.ui.common.pixel.cartridgeScale
+import me.magnum.melonds.ui.common.pixel.cellsDp
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
@@ -35,10 +37,12 @@ import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 private val GridMinTileWidth = 100.dp
 private val GridMinTileWidthShort = 120.dp
 private val GridGap = 4.dp
-/** Below this height, as on a landscape phone or a handheld's lower screen, tiles are low and wide so that two rows fit. */
+/** The space between a row's names and the cartridges of the next row, in cells. */
+private const val GRID_ROW_GAP = 5
+/** Below this height, as on a landscape phone or a handheld's lower screen, columns are wider. */
 private val ShortScreenHeight = 480.dp
 
-/** The library as box-art tiles; columns adapt to the width. */
+/** The library as cartridges with the games' art on their labels; columns adapt to the width, cartridges to the columns. */
 @Composable
 fun RomGrid(
     modifier: Modifier = Modifier,
@@ -84,7 +88,7 @@ fun RomGrid(
             val width = maxWidth - contentPadding.calculateStartPadding(layoutDirection) - contentPadding.calculateEndPadding(layoutDirection)
             val minTileWidth = if (isShortScreen) GridMinTileWidthShort else GridMinTileWidth
             val columns = ((width + GridGap) / (minTileWidth + GridGap)).toInt().coerceAtLeast(1)
-            val tileLayout = rememberRomGridTileLayout((width - GridGap * (columns - 1)) / columns, isShortScreen)
+            val scale = with(LocalDensity.current) { cartridgeScale(((width - GridGap * (columns - 1)) / columns).toPx().toInt()) }
 
             LazyVerticalGrid(
                 modifier = Modifier.fillMaxSize(),
@@ -92,7 +96,7 @@ fun RomGrid(
                 columns = GridCells.Fixed(columns),
                 contentPadding = contentPadding,
                 horizontalArrangement = Arrangement.spacedBy(GridGap),
-                verticalArrangement = Arrangement.spacedBy(GridGap),
+                verticalArrangement = Arrangement.spacedBy(cellsDp(GRID_ROW_GAP)),
             ) {
                 items(
                     items = loadedRoms,
@@ -101,7 +105,7 @@ fun RomGrid(
                     RomGridTile(
                         modifier = Modifier.animateItem(),
                         rom = rom,
-                        tileLayout = tileLayout,
+                        scale = scale,
                         onClick = { onRomClick(rom) },
                         onLongClick = { onRomConfigClick(rom) },
                         retrieveTitleIcon = { retrieveRomIcon(rom) },

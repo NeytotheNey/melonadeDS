@@ -1,6 +1,9 @@
 package me.magnum.melonds.ui.common.component.romlist
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,69 +11,65 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.common.MelonPreviewSet
-import me.magnum.melonds.ui.common.pixel.FOCUS_MARGIN
-import me.magnum.melonds.ui.common.pixel.PixelText
+import me.magnum.melonds.ui.common.pixel.CARTRIDGE_SLOT_ROWS
+import me.magnum.melonds.ui.common.pixel.CartridgeShape
+import me.magnum.melonds.ui.common.pixel.FlatTitleStyle
+import me.magnum.melonds.ui.common.pixel.LocalPixelInk
+import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
 import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.common.pixel.PixelTileButton
+import me.magnum.melonds.ui.common.pixel.cartridgeScale
 import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.currentPixelCellPx
-import me.magnum.melonds.ui.common.pixel.pixelTileCells
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.pixel.toInk
+import me.magnum.melonds.ui.common.view.PixelColors
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomTileStyle
 import me.magnum.melonds.ui.romlist.romFileStem
 import me.magnum.melonds.ui.romlist.romTileStyle
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
-// Sizes in cells
-private const val TILE_PADDING = 2
-private const val TILE_FRAME = 2 * (FOCUS_MARGIN + 1 + TILE_PADDING)
-private const val ART_GAP = 2
-private const val BADGE_INSET = 1
-private const val SHORT_SCREEN_ART_HEIGHT = 42
+// The gap between a cartridge and the game's name, in cells
+private const val NAME_GAP = 2
 
-/** Portrait DS cases are a little taller than wide. */
-private const val BOX_ART_ASPECT_RATIO = 0.9f
-
-/** How the grid's tiles are laid out, the same for all of them; heights are in cells. */
-@Immutable
-data class RomGridTileLayout(val artHeight: Int, val showsWholeArt: Boolean, val titleLines: Int, val height: Int)
-
-/** The layout for tiles [width] wide; on a short screen the art gets a low box and the title one line, so that two rows fit. */
-@Composable
-fun rememberRomGridTileLayout(width: Dp, isShortScreen: Boolean): RomGridTileLayout {
-    val typography = PixelTheme.typography
-    val cell = currentPixelCellPx()
-    val widthCells = with(LocalDensity.current) { width.roundToPx() } / cell
-    val artHeight = if (isShortScreen) SHORT_SCREEN_ART_HEIGHT else ((widthCells - TILE_FRAME) / BOX_ART_ASPECT_RATIO).toInt()
-    val titleLines = if (isShortScreen) 1 else 2
-    val textLines = Array(titleLines) { typography.body } + typography.small
-    return RomGridTileLayout(artHeight, isShortScreen, titleLines, pixelTileCells(0, *textLines) + artHeight + ART_GAP + 2 * TILE_PADDING)
-}
-
-/** A grid tile with art or banner icon, title, publisher and year; tap opens the details, long press opens settings. */
+/**
+ * A game of the grid as a pixel-art cartridge with its art on the label and its name under it; tap opens the details, long press opens settings.
+ * DS games and DSiWare get the DS card, GBA games the GBA cartridge, [scale] device pixels per cell, at the bottom of a slot as tall as the tallest
+ * cartridge so a row lines up. Controller focus or a press draws the cartridge in the accent colors; focus also draws the name in the focus color.
+ */
 @Composable
 fun RomGridTile(
     modifier: Modifier,
     rom: Rom,
-    tileLayout: RomGridTileLayout,
+    scale: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     retrieveTitleIcon: suspend () -> RomIcon,
@@ -80,58 +79,73 @@ fun RomGridTile(
     val tileImage = rememberTileImage(metadata, metadata.tileImage)
     val style = romTileStyle(rom.config.customName, rom.name, rom.fileName, metadata, hasArt = tileImage.image != null)
     val focus = rememberPixelFocus()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val palette = PixelTheme.palette
+    val focused = focus.showsRing
+    val colors = if (focused || pressed) palette.accent else palette.tiles
+    val shape = if (rom.system == RomSystem.GBA) CartridgeShape.GBA else CartridgeShape.DS
 
-    PixelTileButton(
-        onClick = onClick,
-        modifier = modifier
+    Column(
+        modifier
             .fillMaxWidth()
-            .height(cellsDp(tileLayout.height))
             .reportsRomFocus(rom)
             .focusRequester(rememberReturningFocusRequester(rom))
-            .then(focus.modifier),
-        colors = PixelTheme.palette.tiles,
-        focused = focus.showsRing,
-        alpha = 1f,
-        contentAlignment = Alignment.TopStart,
-        onLongClick = onLongClick,
-        onLongClickLabel = stringResource(R.string.rom_tile_settings),
+            .then(focus.modifier)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onLongClickLabel = stringResource(R.string.rom_tile_settings),
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(cellsDp(NAME_GAP)),
     ) {
-        Column(Modifier.padding(cellsDp(TILE_PADDING))) {
-            Box(Modifier.padding(bottom = cellsDp(ART_GAP)).fillMaxWidth().height(cellsDp(tileLayout.artHeight))) {
-                RomTileArt(
-                    modifier = Modifier.fillMaxSize(),
-                    romIcon = romIcon,
-                    image = tileImage.image,
-                    onImageFailed = tileImage.onFailed,
-                    contentScale = if (tileLayout.showsWholeArt) ContentScale.Fit else ContentScale.Crop,
-                )
+        val slotHeight = with(LocalDensity.current) { (CARTRIDGE_SLOT_ROWS * scale).toDp() }
+        Box(Modifier.fillMaxWidth().height(slotHeight), contentAlignment = Alignment.BottomCenter) {
+            Cartridge(shape, colors, scale) {
                 if (tileImage.image != null) {
-                    BannerIconBadge(Modifier.align(Alignment.BottomStart).padding(cellsDp(BADGE_INSET)), romIcon)
-                }
-                if (metadata.hasAchievements) {
-                    AchievementsBadge(Modifier.align(Alignment.TopEnd).padding(cellsDp(BADGE_INSET)))
+                    RomTileArt(Modifier.fillMaxSize(), romIcon, tileImage.image, tileImage.onFailed, ContentScale.Crop)
+                } else {
+                    CompositionLocalProvider(LocalPixelInk provides colors.toInk()) {
+                        RomIconImage(romIcon, Modifier.fillMaxSize())
+                    }
                 }
             }
-            PixelText(
-                text = if (style == RomTileStyle.NO_METADATA) romFileStem(rom.fileName) else metadata.displayTitle(rom),
-                maxLines = tileLayout.titleLines,
-                minLines = tileLayout.titleLines,
-            )
-            RomMetaLine(style, metadata)
         }
+        BasicText(
+            text = if (style == RomTileStyle.NO_METADATA) romFileStem(rom.fileName) else metadata.displayTitle(rom),
+            modifier = Modifier.fillMaxWidth(),
+            style = FlatTitleStyle.copy(color = if (focused) palette.focus else Color(palette.tiles.ink), textAlign = TextAlign.Center),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
+/** [shape] in [colors] at [scale] device pixels per cell, with [label] filling the inside of its label on a plate in the outline color. */
 @Composable
-private fun RomMetaLine(style: RomTileStyle, metadata: RomLibraryMetadata) {
-    val textStyle = PixelTheme.typography.small
-    if (style == RomTileStyle.NO_METADATA) {
-        PixelText(stringResource(R.string.rom_tile_no_metadata), style = textStyle, maxLines = 1)
-        return
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(cellsDp(ART_GAP))) {
-        metadata.publisher?.let { PixelText(it, Modifier.weight(1f, fill = false), style = textStyle, maxLines = 1) }
-        metadata.releaseYear?.let { PixelText(it.toString(), style = textStyle, maxLines = 1) }
+private fun Cartridge(shape: CartridgeShape, colors: PixelColors, scale: Int, label: @Composable () -> Unit) {
+    val cache = LocalPixelTileCache.current
+    val bitmap = remember(shape, colors, cache) { cache.cartridge(shape, colors) }
+    val size = IntSize(shape.columns * scale, shape.rows * scale)
+    val density = LocalDensity.current
+    Box(
+        Modifier
+            .size(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
+            .drawBehind { drawImage(bitmap, dstSize = size, filterQuality = FilterQuality.None) },
+    ) {
+        // The label's outline is part of the bitmap; the art goes inside it
+        Box(
+            Modifier
+                .offset { IntOffset((shape.labelLeft + 1) * scale, (shape.labelTop + 1) * scale) }
+                .size(with(density) { ((shape.labelColumns - 2) * scale).toDp() }, with(density) { ((shape.labelRows - 2) * scale).toDp() })
+                .background(Color(colors.outline)),
+        ) {
+            label()
+        }
     }
 }
 
@@ -139,12 +153,13 @@ private fun RomMetaLine(style: RomTileStyle, metadata: RomLibraryMetadata) {
 @Composable
 private fun PreviewRomGridTile() {
     PixelTheme {
-        Row(Modifier.background(PixelTheme.palette.background).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.background(PixelTheme.palette.background).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            val scale = with(LocalDensity.current) { cartridgeScale(140.dp.roundToPx()) }
             listOf(PreviewRomLibrary.roms[0], PreviewRomLibrary.roms[5], PreviewRomLibrary.roms[7]).forEach { rom ->
                 RomGridTile(
-                    modifier = Modifier.width(112.dp),
+                    modifier = Modifier.width(140.dp),
                     rom = rom,
-                    tileLayout = rememberRomGridTileLayout(112.dp, isShortScreen = false),
+                    scale = scale,
                     onClick = { },
                     onLongClick = { },
                     retrieveTitleIcon = { PreviewRomLibrary.icon },

@@ -88,7 +88,6 @@
     <string name="rom_system_gba" translatable="false">GBA</string>
     <string name="rom_tile_continue">Continue</string>
     <string name="rom_tile_recent">Recent</string>
-    <string name="rom_tile_no_metadata">No metadata</string>
     <string name="rom_tile_has_achievements">Has RetroAchievements</string>
     <string name="rom_tile_settings">ROM settings</string>
     <string name="rom_sheet_fact_publisher">Publisher</string>

@@ -1,13 +1,9 @@
 package me.magnum.melonds.ui.common.component.romlist
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -48,7 +44,6 @@ import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
 // Sizes in cells
-private const val ICON_BADGE_SIZE = 18
 private const val ART_PADDING = 2
 
 /** The button for a ROM's settings. */
@@ -125,16 +120,6 @@ internal fun RomTileArt(
         }
         else -> RomIconImage(romIcon, modifier.padding(cellsDp(ART_PADDING)))
     }
-}
-
-/** The banner icon on a small plate, in the corner of a tile whose picture is something else. */
-@Composable
-internal fun BannerIconBadge(modifier: Modifier, romIcon: RomIcon?) {
-    val tiles = PixelTheme.palette.tiles
-    RomIconImage(
-        romIcon = romIcon,
-        modifier = modifier.size(cellsDp(ICON_BADGE_SIZE)).background(Color(tiles.base)).border(cellsDp(1), Color(tiles.outline)).padding(cellsDp(1)),
-    )
 }
 
 @Composable

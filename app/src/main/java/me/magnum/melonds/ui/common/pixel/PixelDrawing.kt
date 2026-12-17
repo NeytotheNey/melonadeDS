@@ -144,17 +144,19 @@ internal fun focusBandBitmap(columns: Int, rows: Int, colors: PixelColors): Imag
     }
 }
 
-/** The bitmaps that equal tiles, focus rings, focus bands and icons share, so a scrolling list draws them once; only for the main thread. */
+/** The bitmaps that equal tiles, focus rings, focus bands, cartridges and icons share, so a scrolling list draws them once; only for the main thread. */
 internal class PixelTileCache {
     private data class TileKey(val columns: Int, val rows: Int, val colors: PixelColors)
     private data class RingKey(val columns: Int, val rows: Int, val color: Color)
     private data class IconKey(val icon: PixelIcon, val ink: PixelInk, val scale: Int)
     private data class BandKey(val columns: Int, val rows: Int, val colors: PixelColors)
+    private data class CartridgeKey(val shape: CartridgeShape, val colors: PixelColors)
 
     private val tiles = LruCache<TileKey, TileBitmaps>(MAX_SIZES)
     private val rings = LruCache<RingKey, ImageBitmap>(MAX_SIZES)
     private val icons = LruCache<IconKey, ImageBitmap>(MAX_SIZES)
     private val bands = LruCache<BandKey, ImageBitmap>(MAX_SIZES)
+    private val cartridges = LruCache<CartridgeKey, ImageBitmap>(MAX_SIZES)
 
     fun tile(columns: Int, rows: Int, colors: PixelColors): TileBitmaps {
         val key = TileKey(columns, rows, colors)
@@ -174,6 +176,11 @@ internal class PixelTileCache {
     fun focusBand(columns: Int, rows: Int, colors: PixelColors): ImageBitmap {
         val key = BandKey(columns, rows, colors)
         return bands.get(key) ?: focusBandBitmap(columns, rows, colors).also { bands.put(key, it) }
+    }
+
+    fun cartridge(shape: CartridgeShape, colors: PixelColors): ImageBitmap {
+        val key = CartridgeKey(shape, colors)
+        return cartridges.get(key) ?: cartridgeBitmap(shape, colors).also { cartridges.put(key, it) }
     }
 
     private companion object {
