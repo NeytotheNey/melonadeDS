@@ -88,7 +88,11 @@ fun RomGrid(
             val width = maxWidth - contentPadding.calculateStartPadding(layoutDirection) - contentPadding.calculateEndPadding(layoutDirection)
             val minTileWidth = if (isShortScreen) GridMinTileWidthShort else GridMinTileWidth
             val columns = ((width + GridGap) / (minTileWidth + GridGap)).toInt().coerceAtLeast(1)
-            val scale = with(LocalDensity.current) { cartridgeScale(((width - GridGap * (columns - 1)) / columns).toPx().toInt()) }
+            // The grid rounds the padding and the gap to whole pixels and gives the narrowest column the rounded-down share; the cartridges fit that one
+            val scale = with(LocalDensity.current) {
+                val gridPx = constraints.maxWidth - contentPadding.calculateStartPadding(layoutDirection).roundToPx() - contentPadding.calculateEndPadding(layoutDirection).roundToPx()
+                cartridgeScale((gridPx - GridGap.roundToPx() * (columns - 1)) / columns)
+            }
 
             LazyVerticalGrid(
                 modifier = Modifier.fillMaxSize(),

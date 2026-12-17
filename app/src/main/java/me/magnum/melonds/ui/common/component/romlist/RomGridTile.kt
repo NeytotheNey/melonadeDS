@@ -45,11 +45,11 @@ import me.magnum.melonds.ui.common.pixel.CartridgeShape
 import me.magnum.melonds.ui.common.pixel.FlatTitleStyle
 import me.magnum.melonds.ui.common.pixel.LocalPixelInk
 import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
+import me.magnum.melonds.ui.common.pixel.PixelInk
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cartridgeScale
 import me.magnum.melonds.ui.common.pixel.cellsDp
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
-import me.magnum.melonds.ui.common.pixel.toInk
 import me.magnum.melonds.ui.common.view.PixelColors
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomTileStyle
@@ -109,7 +109,8 @@ fun RomGridTile(
                 if (tileImage.image != null) {
                     RomTileArt(Modifier.fillMaxSize(), romIcon, tileImage.image, tileImage.onFailed, ContentScale.Crop)
                 } else {
-                    CompositionLocalProvider(LocalPixelInk provides colors.toInk()) {
+                    // The ink contrasts with the base, not with the outline-colored plate; every ramp's glint does, its brightest end
+                    CompositionLocalProvider(LocalPixelInk provides PixelInk(Color(colors.glint), null)) {
                         RomIconImage(romIcon, Modifier.fillMaxSize())
                     }
                 }

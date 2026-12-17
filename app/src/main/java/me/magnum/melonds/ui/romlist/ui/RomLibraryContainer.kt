@@ -21,12 +21,13 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -122,11 +123,15 @@ internal fun RomLibraryContainer(
     }
 }
 
-/** Shows a view from its top when [resultsKey] says the player asked for other results, and keeps it there when its [items] change; a list goes by its first item's key instead. */
+/**
+ * Shows a view from its top when [resultsKey] says the player asked for other results, and keeps it there when its [items] change; a list goes by its
+ * first item's key instead. [resultsKey] must fit in a Bundle: it is saved with the view's scroll position, so a view that was out of sight while the
+ * results changed also comes back at the top.
+ */
 @Composable
 internal fun KeepAtTop(resultsKey: Any?, items: Any, isAtTop: () -> Boolean, showTop: () -> Unit) {
     val wasAtTop = remember(items) { Snapshot.withoutReadObservation(isAtTop) }
-    val shownKey = remember { Ref<Any>().apply { value = resultsKey } }
+    val shownKey = rememberSaveable { mutableStateOf(resultsKey) }
     // Applied before the new items are laid out, so the old position never shows
     DisposableEffect(items, resultsKey) {
         if (wasAtTop || shownKey.value != resultsKey) {
