@@ -164,8 +164,11 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         updateSides()
         updateTitle()
         if (savedInstanceState == null) {
-            // Keys start on the main page, also when a page is open beside it, unless Settings was opened on a page
-            if (isEntryPage) focusPage(pageFragment) else mainFragment?.focusPageRow(openPage)
+            // Keys start on the main page, also when a page is open beside it, unless Settings was opened on a page.
+            // Posted, as the pages only have views once the activity has started.
+            binding.root.post {
+                if (isEntryPage) focusPage(pageFragment) else mainFragment?.focusPageRow(openPage)
+            }
         }
 
         lifecycleScope.launch {
