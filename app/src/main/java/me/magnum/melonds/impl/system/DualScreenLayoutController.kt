@@ -453,7 +453,7 @@ class DualScreenLayoutController @Inject constructor(
             return
         }
 
-        val newPresentation = SecondScreenSplashPresentation(activity, display)
+        val newPresentation = SecondScreenSplashPresentation(activity, display, settingsRepository)
         // show() throws if the display went away in the meantime
         if (runCatching { newPresentation.show() }.isSuccess) {
             presentations[activity] = newPresentation

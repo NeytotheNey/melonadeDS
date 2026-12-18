@@ -902,6 +902,12 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
+    override fun observePixelPalette(): Flow<PixelPaletteChoice> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.PIXEL_PALETTE) {
+            getPixelPalette()
+        }
+    }
+
     override fun observeDualScreenLayoutEnabled(): Flow<Boolean> {
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.DUAL_SCREEN_LAYOUT) {
             isDualScreenLayoutEnabled()
