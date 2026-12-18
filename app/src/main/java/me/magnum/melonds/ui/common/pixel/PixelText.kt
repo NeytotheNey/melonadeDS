@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.common.pixel
 
+import androidx.annotation.FontRes
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -20,7 +21,9 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 // The one place the pixel font is chosen
-private val PixelFontFamily = FontFamily(Font(R.font.jersey10_regular))
+@FontRes
+internal val PIXEL_FONT = R.font.jersey10_regular
+private val PixelFontFamily = FontFamily(Font(PIXEL_FONT))
 
 // Jersey 10 draws on a grid of 75 font units in a 1400-unit em, so a size of n * 1400 / 75 px makes each font pixel n device pixels
 internal const val UNITS_PER_EM = 1400f

@@ -14,6 +14,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.PixelPaletteChoice
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.ui.common.pixel.LINE_FONT_PIXELS
+import me.magnum.melonds.ui.common.pixel.PIXEL_FONT
 import me.magnum.melonds.ui.common.pixel.UNITS_PER_EM
 import me.magnum.melonds.ui.common.pixel.UNITS_PER_FONT_PIXEL
 import me.magnum.melonds.ui.common.pixel.toPixelPalette
@@ -26,7 +27,7 @@ class AppNameView(context: Context, private val settingsRepository: SettingsRepo
     private val parts = splitAppName(name)
     private val paint = Paint().apply {
         isAntiAlias = false
-        typeface = context.resources.getFont(R.font.jersey10_regular)
+        typeface = context.resources.getFont(PIXEL_FONT)
     }
     private var palette = settingsRepository.getPixelPalette().toPixelPalette(context)
     private var scope: CoroutineScope? = null
