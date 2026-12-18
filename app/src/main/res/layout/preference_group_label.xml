@@ -1,29 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Section label shown above each group of setting cards -->
+<!-- Group label above the rows of a section, in the pixel font's spaced capitals; the font size is set in code to stay on its grid -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingEnd="16dp"
-    android:paddingTop="16dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="@dimen/pixel_row_padding"
+    android:paddingEnd="@dimen/pixel_row_padding"
+    android:paddingTop="@dimen/pixel_group_label_padding_top"
+    android:paddingBottom="@dimen/pixel_group_label_padding_bottom">
 
     <TextView
         android:id="@android:id/title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:textAlignment="viewStart"
-        android:textAppearance="?attr/textAppearanceTitleSmall"
-        android:textColor="?attr/colorPrimary" />
+        android:fontFamily="@font/jersey10_regular"
+        android:textAllCaps="true"
+        android:maxLines="1"
+        android:ellipsize="end" />
 
     <TextView
         android:id="@android:id/summary"
+        style="@style/PixelRowDetail"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textAlignment="viewStart"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="@color/preference_summary_text"
         android:visibility="gone" />
 </LinearLayout>

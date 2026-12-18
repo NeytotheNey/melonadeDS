@@ -28,7 +28,7 @@ internal val FlatDetailStyle = FlatTitleStyle.copy(fontWeight = FontWeight.Norma
 /** The accent [band] that fills a flat item while it has the focus or is pressed, and the divider [line] at the bottom of the other rows, made once per palette. */
 internal class FlatRowBackgrounds(palette: PixelPalette, cache: PixelTileCache) {
     val band = Modifier.pixelFocusBand(palette.accent, cache)
-    val line = evenMix(palette.background, palette.muted).let { color -> Modifier.drawBehind { drawDivider(color) } }
+    val line = palette.dividerColor.let { color -> Modifier.drawBehind { drawDivider(color) } }
 }
 
 @Composable
@@ -47,6 +47,9 @@ private fun DrawScope.drawDivider(color: Color) {
     val left = if (layoutDirection == LayoutDirection.Rtl) 0f else start
     drawRect(color, Offset(left, size.height - cell), Size(width, cell.toFloat()))
 }
+
+/** The color of the line between flat rows. */
+internal val PixelPalette.dividerColor: Color get() = evenMix(background, muted)
 
 /** The even mix of [a] and [b] in RGB. */
 private fun evenMix(a: Color, b: Color) = Color((a.red + b.red) / 2, (a.green + b.green) / 2, (a.blue + b.blue) / 2)

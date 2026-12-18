@@ -31,6 +31,19 @@ internal const val UNITS_PER_FONT_PIXEL = 75f
 // Its ascent and descent, 15 and 5 font pixels, make a line 20 font pixels tall
 internal const val LINE_FONT_PIXELS = 20f
 
+/** The size and letter spacing of the spaced capitals of group labels, also drawn by Views. */
+internal val CAPS_SIZE = 16.dp
+internal val WIDE_SPACING = 2.dp
+
+/** The pixel font size nearest [sizePx] at which one font pixel is a whole number of device pixels. */
+internal fun snappedPixelFontPx(sizePx: Float): Float {
+    val devicePixelsPerFontPixel = (sizePx * UNITS_PER_FONT_PIXEL / UNITS_PER_EM).roundToInt().coerceAtLeast(1)
+    return devicePixelsPerFontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
+}
+
+/** [spacingPx] in whole device pixels, at least one. */
+internal fun snappedLetterSpacingPx(spacingPx: Float): Float = spacingPx.roundToInt().coerceAtLeast(1).toFloat()
+
 /** The pixel UI's text styles, sized in dp rather than sp so the pixel font keeps its grid at any font scale, then snapped to it. */
 @Immutable
 class PixelTypography internal constructor(density: Density) {
@@ -39,18 +52,14 @@ class PixelTypography internal constructor(density: Density) {
     val label = style(density, 20.dp)
     val body = style(density, 18.dp)
     val small = style(density, 16.dp)
-    val caps = style(density, 16.dp, WIDE_SPACING)
+    val caps = style(density, CAPS_SIZE, WIDE_SPACING)
 
     private companion object {
         val SPACING = 1.dp
-        val WIDE_SPACING = 2.dp
 
         fun style(density: Density, size: Dp, spacing: Dp = SPACING): TextStyle {
             return with(density) {
-                val devicePixelsPerFontPixel = (size.toPx() * UNITS_PER_FONT_PIXEL / UNITS_PER_EM).roundToInt().coerceAtLeast(1)
-                val fontSize = devicePixelsPerFontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
-                val letterSpacing = spacing.toPx().roundToInt().coerceAtLeast(1).toFloat()
-                TextStyle(fontFamily = PixelFontFamily, fontSize = fontSize.toSp(), letterSpacing = letterSpacing.toSp())
+                TextStyle(fontFamily = PixelFontFamily, fontSize = snappedPixelFontPx(size.toPx()).toSp(), letterSpacing = snappedLetterSpacingPx(spacing.toPx()).toSp())
             }
         }
     }

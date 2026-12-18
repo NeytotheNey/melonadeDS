@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.common.pixel
 
 import android.graphics.Bitmap
+import androidx.annotation.ColorInt
 import androidx.collection.LruCache
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
@@ -41,7 +42,10 @@ internal const val LIP = PixelArt.SIXTEEN_BIT_LIP
 internal const val TRAVEL = PixelArt.SIXTEEN_BIT_TRAVEL
 
 /** One cell in whole device pixels, rounded down as PixelButtonPainter does, so cells never blur. */
-internal fun Density.pixelCellPx(): Int = floor(PixelArt.SIXTEEN_BIT_CELL_DP.dp.toPx()).toInt().coerceAtLeast(1)
+internal fun Density.pixelCellPx(): Int = pixelCellPx(density)
+
+/** [Density.pixelCellPx] for Views, from the display's [density]. */
+internal fun pixelCellPx(density: Float): Int = floor(PixelArt.SIXTEEN_BIT_CELL_DP * density).toInt().coerceAtLeast(1)
 
 @Composable
 @ReadOnlyComposable
@@ -79,9 +83,12 @@ internal fun Density.pixelGrid(size: Size): PixelGrid {
 }
 
 /** A bitmap with one pixel per cell, to be drawn scaled up by [drawCells]. */
-internal inline fun cellBitmap(columns: Int, rows: Int, color: (x: Int, y: Int) -> Int): ImageBitmap {
+internal inline fun cellBitmap(columns: Int, rows: Int, color: (x: Int, y: Int) -> Int): ImageBitmap = cellAndroidBitmap(columns, rows, color).asImageBitmap()
+
+/** [cellBitmap] for Views, which draw it scaled up without filtering. */
+internal inline fun cellAndroidBitmap(columns: Int, rows: Int, color: (x: Int, y: Int) -> Int): Bitmap {
     val pixels = IntArray(columns * rows) { color(it % columns, it / columns) }
-    return Bitmap.createBitmap(pixels, columns, rows, Bitmap.Config.ARGB_8888).asImageBitmap()
+    return Bitmap.createBitmap(pixels, columns, rows, Bitmap.Config.ARGB_8888)
 }
 
 /** Draws a [cellBitmap] on [grid] with its top-left at ([column], [row]), unfiltered so cells stay sharp. */
@@ -133,8 +140,11 @@ internal fun focusRingBitmap(columns: Int, rows: Int, color: Color): ImageBitmap
 }
 
 /** A flat focus band in [colors]' base, its corners cut in two-cell steps and its bottom cell row in their shadow, one pixel per cell. */
-internal fun focusBandBitmap(columns: Int, rows: Int, colors: PixelColors): ImageBitmap {
-    return cellBitmap(columns, rows) { x, y ->
+internal fun focusBandBitmap(columns: Int, rows: Int, colors: PixelColors): ImageBitmap = focusBandAndroidBitmap(columns, rows, colors).asImageBitmap()
+
+/** [focusBandBitmap] for Views. */
+internal fun focusBandAndroidBitmap(columns: Int, rows: Int, colors: PixelColors): Bitmap {
+    return cellAndroidBitmap(columns, rows) { x, y ->
         val fromCorner = minOf(x, columns - 1 - x) + minOf(y, rows - 1 - y)
         when {
             fromCorner < 2 -> AndroidColor.TRANSPARENT
@@ -296,12 +306,13 @@ fun PixelIconImage(icon: PixelIcon, modifier: Modifier = Modifier, ink: PixelInk
     Spacer(modifier.cellSize(bitmap.width, bitmap.height).then(drawing))
 }
 
-private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int): ImageBitmap {
-    val shadowCells = if (ink.shadow != null) 1 else 0
-    val inkColor = ink.color.toArgb()
-    val shadowColor = ink.shadow?.toArgb()
+private fun iconBitmap(icon: PixelIcon, ink: PixelInk, scale: Int): ImageBitmap = iconAndroidBitmap(icon, ink.color.toArgb(), ink.shadow?.toArgb(), scale).asImageBitmap()
+
+/** [icon] in [inkColor] with its one-cell drop shadow in [shadowColor], if any, [scale] cells per icon pixel and one pixel per cell. */
+internal fun iconAndroidBitmap(icon: PixelIcon, @ColorInt inkColor: Int, @ColorInt shadowColor: Int?, scale: Int = 1): Bitmap {
+    val shadowCells = if (shadowColor != null) 1 else 0
     fun isInk(x: Int, y: Int) = x >= 0 && y >= 0 && x / scale < icon.width && y / scale < icon.height && icon[x / scale, y / scale]
-    return cellBitmap(icon.width * scale + shadowCells, icon.height * scale + shadowCells) { x, y ->
+    return cellAndroidBitmap(icon.width * scale + shadowCells, icon.height * scale + shadowCells) { x, y ->
         when {
             isInk(x, y) -> inkColor
             shadowColor != null && isInk(x - 1, y - 1) -> shadowColor
