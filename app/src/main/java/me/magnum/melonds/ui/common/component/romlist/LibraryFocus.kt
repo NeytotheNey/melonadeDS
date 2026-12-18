@@ -47,7 +47,7 @@ class LibraryFocus(
     // The game that had the focus before a new tab, while the focus rests on that tab
     private var restingGame: String? = null
 
-    /** The game that a new tab goes on from: [lastGame], or the one from before a tab whose tiles never got the focus. */
+    /** The game that a new tab goes on from: [lastGame], or while the focus rests on a tab, the one from before that tab. */
     val gameForNewTab: String? get() = lastGame ?: restingGame
 
     /** The game whose tile, or a button on it, has the focus now. */
