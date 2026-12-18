@@ -5,8 +5,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import androidx.core.view.updatePadding
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -59,6 +61,28 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** Puts the focus on the row of [preference], or on the first row if null, as soon as the rows are laid out. */
+    fun focusRow(preference: Preference? = null) {
+        if (view == null) return
+        val list = listView
+        list.afterRowsLaidOut {
+            if (preference == null) {
+                list.children.firstOrNull { it.isFocusable }?.requestFocus()
+                return@afterRowsLaidOut
+            }
+            val position = (list.adapter as? PreferenceGroup.PreferencePositionCallback)?.getPreferenceAdapterPosition(preference) ?: return@afterRowsLaidOut
+            if (position == RecyclerView.NO_POSITION) return@afterRowsLaidOut
+            val row = list.findViewHolderForAdapterPosition(position)?.itemView
+            if (row != null) {
+                row.requestFocus()
+            } else {
+                // Off the screen: scroll to it first
+                list.scrollToPosition(position)
+                list.afterRowsLaidOut { list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
+            }
+        }
+    }
+
     /** Called after [row] is bound to [preference] and colored, for the page's own changes to it. */
     open fun onBindPixelRow(row: PixelRowLayout, preference: Preference) {
     }
@@ -72,6 +96,21 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
     protected fun setSliderSummary(preference: SeekBarPreference, format: (Int) -> String) {
         preference.summaryProvider = Preference.SummaryProvider<SeekBarPreference> { format(it.value) }
     }
+}
+
+// The preferences are bound to the list a moment after the page's view is made, so this waits for the rows
+private fun RecyclerView.afterRowsLaidOut(action: () -> Unit) {
+    if (adapter != null && isLaidOut && !isLayoutRequested) {
+        action()
+        return
+    }
+    viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+        override fun onGlobalLayout() {
+            if (adapter == null) return
+            viewTreeObserver.removeOnGlobalLayoutListener(this)
+            action()
+        }
+    })
 }
 
 // The space between the screen edges and the rows, as on the other pixel screens

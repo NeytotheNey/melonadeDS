@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.common.pixel.PixelBadge
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelButtonBadge
 import me.magnum.melonds.ui.common.pixel.PixelButtonColors
@@ -59,11 +60,34 @@ internal fun SettingsHeader(title: String, subtitle: String?, onBack: () -> Unit
     }
 }
 
+/** Which controller hints show, by where the focus is. */
+internal enum class SettingsHintSet {
+    /** On the main page, alone on the screen. */
+    MAIN,
+
+    /** On the main page, beside the open page. */
+    MAIN_SIDE,
+
+    /** On a page. */
+    PAGE,
+}
+
 /** The controller hints along the bottom of Settings; shown only while keys are in use. */
 @Composable
-internal fun SettingsHints() {
+internal fun SettingsHints(hintSet: SettingsHintSet) {
     PixelHintRow(Modifier.padding(start = cellsDp(PAGE_PADDING), top = cellsDp(SECTION_GAP), end = cellsDp(PAGE_PADDING), bottom = cellsDp(PAGE_PADDING))) {
-        PixelHint(stringResource(R.string.pixel_hint_select)) { PixelButtonBadge("A", PixelButtonColors.A) }
+        val select = if (hintSet == SettingsHintSet.PAGE) R.string.pixel_hint_select else R.string.pixel_hint_open
+        PixelHint(stringResource(select)) { PixelButtonBadge("A", PixelButtonColors.A) }
         PixelHint(stringResource(R.string.pixel_hint_back)) { PixelButtonBadge("B", PixelButtonColors.B) }
+        if (hintSet == SettingsHintSet.MAIN_SIDE) {
+            PixelHint(stringResource(R.string.pixel_hint_side)) { LeftRightBadges() }
+        }
     }
+}
+
+@Composable
+private fun LeftRightBadges() {
+    val tiles = PixelTheme.palette.tiles
+    PixelBadge(listOf(PixelIcons.ARROW_LEFT), tiles)
+    PixelBadge(listOf(PixelIcons.ARROW_RIGHT), tiles)
 }

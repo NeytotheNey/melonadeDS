@@ -257,6 +257,9 @@
     <string name="pixel_slot_empty">Empty</string>
     <string name="pixel_hint_select">Select</string>
     <string name="pixel_hint_back">Back</string>
+    <string name="pixel_hint_open">Open</string>
+    <!-- Left and right move between the two sides of Settings -->
+    <string name="pixel_hint_side">Side</string>
     <string name="pixel_previous_tab">Previous tab</string>
     <string name="pixel_next_tab">Next tab</string>
     <string name="pause_menu_paused">PAUSED</string>

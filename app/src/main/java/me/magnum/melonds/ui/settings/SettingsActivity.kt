@@ -3,9 +3,11 @@ package me.magnum.melonds.ui.settings
 import android.graphics.Color
 import android.os.Bundle
 import android.util.TypedValue
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -15,8 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.ViewCompat
-import androidx.core.view.doOnAttach
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -36,12 +39,19 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.ui.common.pixel.PixelPalette
 import me.magnum.melonds.ui.common.pixel.PixelPalettes
 import me.magnum.melonds.ui.common.pixel.PixelTheme
+import me.magnum.melonds.ui.common.pixel.dividerColor
 import me.magnum.melonds.ui.common.pixel.toPixelPalette
 import me.magnum.melonds.ui.settings.fragments.BasePreferenceFragment
 import me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment
 import me.magnum.melonds.ui.settings.fragments.MainPreferencesFragment
+import me.magnum.melonds.ui.settings.fragments.VideoPreferencesFragment
+import me.magnum.melonds.ui.settings.rows.cellPx
 import javax.inject.Inject
 
+/**
+ * The settings pages under a pixel header. A wide window shows two sides: the main page on the left and the open
+ * page on the right, where the pages it opens stack. A narrow window shows the main page or the open page.
+ */
 @AndroidEntryPoint
 class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
 
@@ -49,6 +59,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         const val KEY_ENTRY_POINT = "entry_point"
 
         const val CUSTOM_FIRMWARE_ENTRY_POINT = "custom_firmware_entry_point"
+
+        // The Duo's lower screen, about 555dp wide, is the smallest that has room for both sides
+        private const val TWO_SIDES_MIN_WIDTH_DP = 520
+
+        private const val KEY_OPEN_PAGE = "open_page"
+        private const val KEY_IS_ENTRY_PAGE = "is_entry_page"
     }
 
     @Inject
@@ -60,19 +76,39 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     var palette by mutableStateOf(PixelPalettes.CLASSIC)
         private set
 
+    /** Whether the window is wide enough for the main page and the open page side by side. */
+    var isTwoSides = false
+        private set
+
+    /** The class of the page opened from the main page, under any pages it opened itself. */
+    var openPage: String? = null
+        private set
+
+    // The page the activity was started on, which Back on a narrow window leaves Settings from
+    private var isEntryPage = false
+
     private var headerTitle by mutableStateOf("")
     private var headerSubtitle by mutableStateOf<String?>(null)
+    private var hintSet by mutableStateOf(SettingsHintSet.PAGE)
 
     // Asks for the palette each time, since the system bars are also set up again on some configuration changes
     private val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !palette.isLight }
 
     private val touchModeListener = ViewTreeObserver.OnTouchModeChangeListener { updateHints() }
+    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateHintSet() }
+
+    private val mainFragment get() = supportFragmentManager.findFragmentById(R.id.settings_main_container) as? MainPreferencesFragment
+    private val pageFragment get() = supportFragmentManager.findFragmentById(R.id.settings_container)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isTwoSides = resources.configuration.screenWidthDp >= TWO_SIDES_MIN_WIDTH_DP
+        openPage = savedInstanceState?.getString(KEY_OPEN_PAGE)
+        isEntryPage = savedInstanceState?.getBoolean(KEY_IS_ENTRY_PAGE) ?: false
+
+        binding = ActivitySettingsBinding.inflate(layoutInflater)
         // Before the content, so its first frame has the player's colors
         applyPalette(settingsRepository.getPixelPalette().toPixelPalette(this))
-        binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         binding.settingsHeader.setContent {
@@ -82,15 +118,16 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         }
         binding.settingsHints.setContent {
             PixelTheme(palette) {
-                SettingsHints()
+                SettingsHints(hintSet)
             }
         }
+        binding.settingsSideDivider.updateLayoutParams { width = binding.root.cellPx }
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             binding.settingsHeader.updatePadding(left = insets.left, top = insets.top, right = insets.right)
             binding.settingsHints.updatePadding(left = insets.left, right = insets.right, bottom = insets.bottom)
-            binding.settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            binding.settingsSides.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 leftMargin = insets.left
                 rightMargin = insets.right
             }
@@ -100,36 +137,54 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             windowInsets.inset(insets.left, insets.top, insets.right, bottom)
         }
         binding.root.viewTreeObserver.addOnTouchModeChangeListener(touchModeListener)
+        binding.root.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
         // The window's touch mode is only known once the views are attached to it
         binding.root.doOnAttach { updateHints() }
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goBack()
+        })
         supportFragmentManager.registerFragmentLifecycleCallbacks(PageBackgrounds(), false)
         supportFragmentManager.addOnBackStackChangedListener {
             updateTitle()
         }
 
         if (savedInstanceState == null) {
-            val entryPoint = when (intent.extras?.getString(KEY_ENTRY_POINT)) {
-                CUSTOM_FIRMWARE_ENTRY_POINT -> CustomFirmwarePreferencesFragment::class
-                else -> MainPreferencesFragment::class
-            }
-
             supportFragmentManager.commitNow {
-                replace(binding.settingsContainer.id, entryPoint.java, null)
+                replace(R.id.settings_main_container, MainPreferencesFragment::class.java, null)
+            }
+            if (intent.extras?.getString(KEY_ENTRY_POINT) == CUSTOM_FIRMWARE_ENTRY_POINT) {
+                openRootPage(CustomFirmwarePreferencesFragment(), animate = false)
+                isEntryPage = true
             }
         }
+        if (isTwoSides && pageFragment == null) {
+            openRootPage(VideoPreferencesFragment(), animate = false)
+        }
+        updateSides()
         updateTitle()
+        if (savedInstanceState == null) {
+            // Keys start on the main page, also when a page is open beside it, unless Settings was opened on a page
+            if (isEntryPage) focusPage(pageFragment) else mainFragment?.focusPageRow(openPage)
+        }
 
         lifecycleScope.launch {
             settingsRepository.observePixelPalette().distinctUntilChanged().collect {
                 applyPalette(it.toPixelPalette(this@SettingsActivity))
-                supportFragmentManager.fragments.forEach { fragment -> (fragment as? BasePreferenceFragment)?.refreshRows() }
+                refreshRows()
             }
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_OPEN_PAGE, openPage)
+        outState.putBoolean(KEY_IS_ENTRY_PAGE, isEntryPage)
+    }
+
     override fun onDestroy() {
         binding.root.viewTreeObserver.removeOnTouchModeChangeListener(touchModeListener)
+        binding.root.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
         super.onDestroy()
     }
 
@@ -138,6 +193,11 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         palette = newPalette
         enableEdgeToEdge(barStyle, barStyle)
         window.setBackgroundDrawable(newPalette.background.toArgb().toDrawable())
+        binding.settingsSideDivider.setBackgroundColor(newPalette.dividerColor.toArgb())
+    }
+
+    private fun refreshRows() {
+        supportFragmentManager.fragments.forEach { (it as? BasePreferenceFragment)?.refreshRows() }
     }
 
     // The hints show only while keys are in use, and take the bottom inset from the pages while they show
@@ -147,22 +207,66 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             binding.settingsHints.isVisible = showsHints
             ViewCompat.requestApplyInsets(binding.root)
         }
+        updateHintSet()
+    }
+
+    private fun updateHintSet() {
+        val focus = currentFocus
+        hintSet = when {
+            focus == null || !isOnMainSide(focus) -> SettingsHintSet.PAGE
+            isTwoSides -> SettingsHintSet.MAIN_SIDE
+            else -> SettingsHintSet.MAIN
+        }
+    }
+
+    // Two sides show both containers; one side shows the open page, or the main page while none is open
+    private fun updateSides() {
+        val hasPage = pageFragment != null
+        binding.settingsMainContainer.isVisible = isTwoSides || !hasPage
+        binding.settingsContainer.isVisible = hasPage
+        binding.settingsSideDivider.isVisible = isTwoSides
     }
 
     private fun updateTitle() {
-        val fragment = supportFragmentManager.findFragmentById(binding.settingsContainer.id)
-        headerTitle = (fragment as? PreferenceFragmentTitleProvider)?.getTitle() ?: return
-        headerSubtitle = if (fragment is MainPreferencesFragment) null else getString(R.string.settings)
+        val page = pageFragment as? PreferenceFragmentTitleProvider
+        val settings = getString(R.string.settings)
+        when {
+            isTwoSides -> {
+                headerTitle = settings
+                headerSubtitle = page?.getTitle()
+            }
+            page != null -> {
+                headerTitle = page.getTitle()
+                headerSubtitle = settings
+            }
+            else -> {
+                headerTitle = settings
+                headerSubtitle = null
+            }
+        }
     }
 
     override fun onPreferenceStartFragment(caller: PreferenceFragmentCompat, pref: Preference): Boolean {
         val fragmentClassName = pref.fragment ?: return false
-
-        val fragment = supportFragmentManager.fragmentFactory.instantiate(ClassLoader.getSystemClassLoader(), fragmentClassName).apply {
-            arguments = pref.extras
+        if (caller is MainPreferencesFragment && fragmentClassName == openPage) {
+            // Back to the top of the page that is already open
+            supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+            updateSides()
+            updateTitle()
+            focusPage(pageFragment)
+            return true
         }
 
-        showPage(fragment)
+        val fragment = supportFragmentManager.fragmentFactory.instantiate(classLoader, fragmentClassName).apply {
+            arguments = pref.extras
+        }
+        if (caller is MainPreferencesFragment) {
+            openRootPage(fragment, animate = true)
+            isEntryPage = false
+            focusPage(fragment)
+        } else {
+            showPage(fragment)
+        }
         return true
     }
 
@@ -170,9 +274,103 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     fun showPage(fragment: Fragment) {
         supportFragmentManager.commit {
             setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push, R.anim.fragment_translate_enter_pop, R.anim.fragment_translate_exit_pop)
-            replace(binding.settingsContainer.id, fragment)
+            replace(R.id.settings_container, fragment)
             addToBackStack(null)
         }
+        supportFragmentManager.executePendingTransactions()
+        focusPage(fragment)
+    }
+
+    // A page of the main page replaces the open page and the pages it opened
+    private fun openRootPage(fragment: Fragment, animate: Boolean) {
+        supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        supportFragmentManager.commitNow {
+            if (animate) setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push)
+            replace(R.id.settings_container, fragment)
+        }
+        openPage = fragment.javaClass.name
+        updateSides()
+        updateTitle()
+        mainFragment?.refreshRows()
+    }
+
+    // One side only: back from the open page to the main page
+    private fun closeRootPage() {
+        val page = pageFragment ?: return
+        val closedPage = openPage
+        supportFragmentManager.commitNow {
+            remove(page)
+        }
+        openPage = null
+        updateSides()
+        updateTitle()
+        mainFragment?.focusPageRow(closedPage)
+    }
+
+    /**
+     * Back closes a page the open page opened first. On two sides it then moves the keys from the open page to the
+     * main page, and from there leaves Settings. On one side it goes from the open page to the main page, unless
+     * Settings was started on that page.
+     */
+    private fun goBack() {
+        val fragmentManager = supportFragmentManager
+        val focus = currentFocus
+        when {
+            isTwoSides && focus != null && isOnMainSide(focus) -> finish()
+            fragmentManager.backStackEntryCount > 0 -> {
+                fragmentManager.popBackStackImmediate()
+                focusPage(pageFragment)
+            }
+            isTwoSides && focus != null && isOnPageSide(focus) -> mainFragment?.focusPageRow(openPage)
+            !isTwoSides && pageFragment != null && !isEntryPage -> closeRootPage()
+            else -> finish()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (super.dispatchKeyEvent(event)) return true
+        if (!isTwoSides || event.action != KeyEvent.ACTION_DOWN) return false
+        val focus = currentFocus ?: return false
+        // Toward the side the main page is on, which is the right in right-to-left layouts
+        val isRtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val towardMain = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> !isRtl
+            KeyEvent.KEYCODE_DPAD_RIGHT -> isRtl
+            else -> return false
+        }
+        return when {
+            towardMain && isOnPageSide(focus) -> {
+                mainFragment?.focusPageRow(openPage)
+                true
+            }
+            !towardMain && isOnMainSide(focus) -> {
+                focusPage(pageFragment)
+                true
+            }
+            else -> false
+        }
+    }
+
+    // While keys are in use, the focus goes to the first row of the page, or into a Compose page
+    private fun focusPage(page: Fragment?) {
+        when (page) {
+            null -> return
+            is BasePreferenceFragment -> page.focusRow()
+            else -> page.view?.doOnLayout { it.requestFocus(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun isOnMainSide(view: View) = isInside(view, binding.settingsMainContainer)
+
+    private fun isOnPageSide(view: View) = isInside(view, binding.settingsContainer)
+
+    private fun isInside(view: View, container: View): Boolean {
+        var current: View? = view
+        while (current != null) {
+            if (current === container) return true
+            current = current.parent as? View
+        }
+        return false
     }
 
     // The Compose pages keep their Material look, so they get the Material surface behind them rather than the menu colors
