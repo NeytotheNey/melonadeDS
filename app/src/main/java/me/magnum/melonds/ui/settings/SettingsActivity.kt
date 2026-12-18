@@ -151,7 +151,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             // The pages take the bottom inset, unless the hints are under them
             val bottom = if (binding.settingsHints.isVisible) insets.bottom else 0
             val margin = PANEL_MARGIN_CELLS * binding.root.cellPx
-            binding.settingsValuePanel.updatePadding(left = insets.left + margin, right = insets.right + margin, bottom = bottom + margin)
+            // The panel ends above the hints while they show, else at the screen's bottom edge
+            binding.settingsValuePanel.updatePadding(left = insets.left + margin, right = insets.right + margin, bottom = insets.bottom - bottom + margin)
             windowInsets.inset(insets.left, insets.top, insets.right, bottom)
         }
         binding.root.viewTreeObserver.addOnTouchModeChangeListener(touchModeListener)

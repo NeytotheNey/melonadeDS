@@ -61,6 +61,7 @@ class PixelSliderView(context: Context, attrs: AttributeSet?) : View(context, at
 
     private var bitmap: Bitmap? = null
     private var bitmapKey: Any? = null
+    private var valueBeforeDrag = 0
 
     fun setRange(from: Int, to: Int, step: Int) {
         valueFrom = from
@@ -82,12 +83,21 @@ class PixelSliderView(context: Context, attrs: AttributeSet?) : View(context, at
             MotionEvent.ACTION_DOWN -> {
                 // Not a scroll of the list or a tap on the row
                 parent?.requestDisallowInterceptTouchEvent(true)
+                valueBeforeDrag = value
                 onTrackingChange?.invoke(true)
                 dragTo(event.x)
             }
             MotionEvent.ACTION_MOVE -> dragTo(event.x)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
                 dragTo(event.x)
+                onTrackingChange?.invoke(false)
+            }
+            // The gesture went elsewhere, so its position means nothing: back to the value before the drag
+            MotionEvent.ACTION_CANCEL -> {
+                if (value != valueBeforeDrag) {
+                    value = valueBeforeDrag
+                    onValueChange?.invoke(value)
+                }
                 onTrackingChange?.invoke(false)
             }
         }
