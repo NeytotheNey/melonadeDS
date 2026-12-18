@@ -17,10 +17,17 @@ internal fun RecyclerView.afterRowsLaidOut(action: () -> Unit) {
     val list = this
     val listener = object : ViewTreeObserver.OnGlobalLayoutListener, View.OnAttachStateChangeListener {
         override fun onGlobalLayout() {
-            val currentAdapter = adapter ?: return
+            val currentAdapter = adapter
+            if (expectedAdapter == null) {
+                // A page's preferences reach its list a moment after its view is made
+                if (currentAdapter == null) return
+            } else if (currentAdapter !== expectedAdapter) {
+                // The panel closed, or closed and opened again with new rows, before this layout
+                stop()
+                return
+            }
             stop()
-            // A panel closed and opened again before this layout has new rows
-            if (expectedAdapter == null || currentAdapter === expectedAdapter) action()
+            action()
         }
 
         override fun onViewAttachedToWindow(view: View) = Unit

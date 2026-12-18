@@ -100,7 +100,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     private var valuePanel: ValuePanel? = null
 
-    // The list setting whose panel was open before a width change, while its page still loads its values
+    // The list setting whose panel was open before a width change, while its page still loads its values.
+    // Dropped when another panel opens or the page changes.
     private var pendingValuePanelKey: String? = null
 
     private var headerTitle by mutableStateOf("")
@@ -165,6 +166,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         })
         supportFragmentManager.registerFragmentLifecycleCallbacks(PageBackgrounds(), false)
         supportFragmentManager.addOnBackStackChangedListener {
+            pendingValuePanelKey = null
             updateTitle()
         }
 
@@ -194,7 +196,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         savedInstanceState?.getString(KEY_VALUE_PANEL)?.let { key ->
             val page = pageFragment as? BasePreferenceFragment
             val preference = page?.findPreference<ListPreference>(key)
-            if (preference?.entries != null) openValuePanel(preference, page) else pendingValuePanelKey = key
+            if (preference != null && preference.isVisible) {
+                if (preference.entries != null) openValuePanel(preference, page) else pendingValuePanelKey = key
+            }
         }
 
         lifecycleScope.launch {
@@ -320,6 +324,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     // A page of the main page replaces the open page and the pages it opened
     private fun openRootPage(fragment: Fragment, animate: Boolean) {
+        pendingValuePanelKey = null
         supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
         supportFragmentManager.commitNow {
             if (animate) setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push)
@@ -335,6 +340,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun closeRootPage() {
         val page = pageFragment ?: return
         val closedPage = openPage
+        pendingValuePanelKey = null
         supportFragmentManager.commitNow {
             remove(page)
         }
@@ -348,6 +354,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     fun openValuePanel(preference: ListPreference, page: BasePreferenceFragment) {
         val entries = preference.entries ?: return
         val checked = preference.findIndexOfValue(preference.value)
+        pendingValuePanelKey = null
         valuePanel = ValuePanel(preference, page)
         val list = binding.settingsValuePanel
         list.adapter = ValuePanelAdapter(entries, checked, palette, ::pickValue)
@@ -364,7 +371,6 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     /** Called by [page] when it has loaded the values of [preference], to open its panel again if it was open before a width change. */
     fun onValuesLoaded(preference: ListPreference, page: BasePreferenceFragment) {
         if (preference.key != pendingValuePanelKey || page !== pageFragment) return
-        pendingValuePanelKey = null
         openValuePanel(preference, page)
     }
 

@@ -24,7 +24,7 @@ private const val MIN_BAND_CELLS = 5
 
 /**
  * A flat settings row: the accent band fills it while it is focused, pressed or [isActivated], and a one-cell line
- * from the title's start edge marks its bottom otherwise. It gives its texts, icons, switch and slider the ink that
+ * from the start edge of its first text that shows marks its bottom otherwise. It gives its texts, icons, switch and slider the ink that
  * goes on the band or on the background.
  */
 class PixelRowLayout(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
