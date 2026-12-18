@@ -47,8 +47,11 @@ class LibraryFocusRulesTest {
             }
             if (!isThere || !canTakeFocus) return false
             focus.focusedGame?.let { focus.onGameFocusChanged(it, hasFocus = false) }
-            focusedControl = control
-            focus.onControlFocused(control)
+            // Compose only tells of a change
+            if (focusedControl !== control) {
+                focusedControl = control
+                focus.onControlFocused(control)
+            }
             return true
         }
 
@@ -308,6 +311,23 @@ class LibraryFocusRulesTest {
 
         assertEquals(LibraryTab.GBA, library.state.tab)
         library.assertFocusOn("gba")
+    }
+
+    @Test
+    fun onceTheFocusSettlesOnAnEmptyTabTheGameFromBeforeIsForgotten() {
+        val library = library("ds", focused = "ds")
+        library.state.chooseTab(LibraryTab.GBA)
+        library.show()
+        library.focus.restOnOpenTab()
+        library.time()
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+
+        library.state.chooseTab(LibraryTab.ALL)
+        library.show("ds")
+        library.time()
+
+        assertNull(library.focus.gameForNewTab)
+        library.assertFocusOn(library.focus.openTabFocusRequester)
     }
 
     @Test

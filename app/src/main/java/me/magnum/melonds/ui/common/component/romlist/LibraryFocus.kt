@@ -44,6 +44,12 @@ class LibraryFocus(
     var lastGame = lastGame
         private set
 
+    // The game that had the focus before a new tab, while the focus rests on that tab
+    private var restingGame: String? = null
+
+    /** The game that a new tab goes on from: [lastGame], or the one from before a tab whose tiles never got the focus. */
+    val gameForNewTab: String? get() = lastGame ?: restingGame
+
     /** The game whose tile, or a button on it, has the focus now. */
     var focusedGame: String? = null
         private set
@@ -56,6 +62,7 @@ class LibraryFocus(
         if (hasFocus) {
             focusedGame = key
             lastGame = key
+            restingGame = null
         } else if (focusedGame == key) {
             focusedGame = null
         }
@@ -63,6 +70,7 @@ class LibraryFocus(
 
     fun onControlFocused(control: FocusRequester) {
         lastGame = null
+        restingGame = null
         lastControl = control
     }
 
@@ -126,6 +134,7 @@ class LibraryFocus(
             LibraryFocusStep.Missing -> request.staysWithoutResults
         }
         if (!isDone) {
+            restingGame = null
             focusOpenTab()
         }
     }
@@ -134,11 +143,11 @@ class LibraryFocus(
         requestFocus(openTabFocusRequester)
     }
 
-    /** Rests the focus on the open tab until its page's tiles come; [lastGame] stays, so that yet another tab can go on from it. */
+    /** Rests the focus on the open tab until its page's tiles come, so that yet another tab can go on from the same game. */
     fun restOnOpenTab() {
-        val game = lastGame
+        val game = gameForNewTab
         focusOpenTab()
-        lastGame = game
+        restingGame = game
     }
 
     /** For the player's own way to the search field, which no request may take the focus from. */

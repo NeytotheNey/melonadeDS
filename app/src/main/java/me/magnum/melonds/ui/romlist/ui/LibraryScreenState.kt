@@ -112,7 +112,7 @@ class LibraryScreenState(
     /** Opens [tab]; from a game, the focus stays on it or goes to the first one when the tab doesn't have it. */
     fun chooseTab(tab: LibraryTab) {
         if (tab == this.tab) return
-        val game = focus.lastGame
+        val game = focus.gameForNewTab
         focus.dropRequest()
         this.tab = tab
         if (game != null) focus.requestGameOrFirstResult(game)
@@ -162,7 +162,7 @@ class LibraryScreenState(
         fun saver(inputModeManager: InputModeManager) = listSaver<LibraryScreenState, Any?>(
             save = {
                 val requestedGame = (it.focus.request?.target as? LibraryFocusTarget.Game)?.key
-                listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsGame, requestedGame ?: it.focus.lastGame, it.gameBeforeSearch, it.tab)
+                listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsGame, requestedGame ?: it.focus.gameForNewTab, it.gameBeforeSearch, it.tab)
             },
             restore = { saved ->
                 // The focus goes back to this game when the library resumes
