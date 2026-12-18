@@ -26,7 +26,7 @@ class LibraryFocus(
     private val requestFocus: (FocusRequester) -> Boolean = { it.requestFocus() },
     private val usesKeys: () -> Boolean = { true },
 ) {
-    /** On the open view's tab, the way back up to the controls from the first row of tiles. */
+    /** On the open tab, the way back up to the controls from the first row of tiles. */
     val openTabFocusRequester = FocusRequester()
     val searchFocusRequester = FocusRequester()
 
@@ -67,6 +67,8 @@ class LibraryFocus(
     }
 
     fun requestGame(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.Game(key)))
+
+    fun requestGameOrFirstResult(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(key)))
 
     /** Asks for the first result; with [staysWithoutResults] the focus stays where it is when there is none, instead of going to the open tab. */
     fun requestFirstResult(staysWithoutResults: Boolean = false) = start(LibraryFocusRequest(LibraryFocusTarget.FirstResult, staysWithoutResults))

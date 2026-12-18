@@ -66,11 +66,13 @@
     <string name="rom_library_boot_dsi_summary">Start the DSi home menu</string>
     <string name="rom_library_hint_open">Open</string>
     <string name="rom_library_hint_search">Search</string>
-    <string name="rom_library_hint_view">View</string>
+    <string name="rom_library_hint_system">System</string>
     <string name="rom_filter_all">All</string>
     <string name="rom_filter_played">Played</string>
     <string name="rom_filter_not_played">Not played</string>
     <string name="rom_filter_has_achievements">Has achievements</string>
+    <string name="rom_library_empty_ds">No DS games found</string>
+    <string name="rom_library_empty_gba">No GBA games found</string>
     <string name="rom_library_empty_search">No games match your search</string>
     <string name="rom_library_empty_search_and_filter">No games match your search and filter</string>
     <string name="rom_library_empty_played">You haven\'t played any of these games yet</string>

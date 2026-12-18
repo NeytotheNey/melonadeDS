@@ -4,6 +4,19 @@ import me.magnum.melonds.domain.model.RomListViewMode
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
+import me.magnum.melonds.domain.model.rom.RomSystem
+
+/** The library's tabs, in their order: every game, or one system's. */
+enum class LibraryTab(private val system: RomSystem?) {
+    ALL(null),
+    DS(RomSystem.DS),
+    GBA(RomSystem.GBA);
+
+    fun includes(system: RomSystem) = this.system == null || this.system == system
+
+    /** The tab [step] tabs away, wrapping around. */
+    fun step(step: Int): LibraryTab = entries[(ordinal + step).mod(entries.size)]
+}
 
 enum class RomLibraryFilter {
     ALL,
@@ -23,6 +36,8 @@ fun <T> filterLibrary(items: List<T>, filter: RomLibraryFilter, isPlayed: (T) ->
 
 enum class LibraryEmptyReason {
     NO_ROMS,
+    NO_DS_GAMES,
+    NO_GBA_GAMES,
     NO_SEARCH_RESULTS,
     NO_SEARCH_AND_FILTER_RESULTS,
     NOTHING_PLAYED,
@@ -30,10 +45,15 @@ enum class LibraryEmptyReason {
     NO_ACHIEVEMENTS,
 }
 
-/** Why nothing is showing; [hasRomsBeforeFilter] says whether the search left anything for the filter. */
-fun libraryEmptyReason(hasRomsBeforeFilter: Boolean, filter: RomLibraryFilter, isSearching: Boolean): LibraryEmptyReason {
+/** Why [tab] shows nothing; [hasRomsBeforeFilter] says whether the search left anything in it for the filter. */
+fun libraryEmptyReason(tab: LibraryTab, hasRomsBeforeFilter: Boolean, filter: RomLibraryFilter, isSearching: Boolean): LibraryEmptyReason {
     return when {
-        !hasRomsBeforeFilter -> if (isSearching) LibraryEmptyReason.NO_SEARCH_RESULTS else LibraryEmptyReason.NO_ROMS
+        !hasRomsBeforeFilter && isSearching -> LibraryEmptyReason.NO_SEARCH_RESULTS
+        !hasRomsBeforeFilter -> when (tab) {
+            LibraryTab.ALL -> LibraryEmptyReason.NO_ROMS
+            LibraryTab.DS -> LibraryEmptyReason.NO_DS_GAMES
+            LibraryTab.GBA -> LibraryEmptyReason.NO_GBA_GAMES
+        }
         isSearching -> LibraryEmptyReason.NO_SEARCH_AND_FILTER_RESULTS
         else -> when (filter) {
             RomLibraryFilter.ALL -> LibraryEmptyReason.NO_ROMS
@@ -74,16 +94,11 @@ fun mosaicSectionLabel(sortingMode: SortingMode, sortingOrder: SortingOrder, has
     return libraryOrderLabel(sortingMode, sortingOrder)
 }
 
-/** The views the library offers as tabs, in their order; the mosaic is hidden for now. */
+/** The views the library offers, in their order; the mosaic is hidden for now. */
 val LIBRARY_VIEWS = listOf(RomListViewMode.LIST, RomListViewMode.GRID)
 
 /** The view that opens for a stored view mode; a stored mosaic opens the grid, and stays stored until the player picks a view. */
 fun RomListViewMode.shown(): RomListViewMode = if (this in LIBRARY_VIEWS) this else RomListViewMode.GRID
-
-/** The view [step] tabs away from the one that is shown, wrapping around. */
-fun RomListViewMode.step(step: Int): RomListViewMode {
-    return LIBRARY_VIEWS[(LIBRARY_VIEWS.indexOf(shown()) + step).mod(LIBRARY_VIEWS.size)]
-}
 
 enum class RomTileStyle {
     /** Real art fills the tile. */

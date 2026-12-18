@@ -4,6 +4,7 @@ import me.magnum.melonds.domain.model.RomListViewMode
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
+import me.magnum.melonds.domain.model.rom.RomSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,26 +40,26 @@ class RomLibraryPresentationTest {
     @Test
     fun anEmptyLibraryIsSaidToBeEmptyWhateverTheFilter() {
         RomLibraryFilter.entries.forEach {
-            assertEquals(LibraryEmptyReason.NO_ROMS, libraryEmptyReason(false, it, isSearching = false))
+            assertEquals(LibraryEmptyReason.NO_ROMS, libraryEmptyReason(LibraryTab.ALL, false, it, isSearching = false))
         }
     }
 
     @Test
     fun aSearchWithNoMatchesIsBlamedOnTheSearch() {
-        assertEquals(LibraryEmptyReason.NO_SEARCH_RESULTS, libraryEmptyReason(false, RomLibraryFilter.ALL, isSearching = true))
-        assertEquals(LibraryEmptyReason.NO_SEARCH_RESULTS, libraryEmptyReason(false, RomLibraryFilter.PLAYED, isSearching = true))
+        assertEquals(LibraryEmptyReason.NO_SEARCH_RESULTS, libraryEmptyReason(LibraryTab.ALL, false, RomLibraryFilter.ALL, isSearching = true))
+        assertEquals(LibraryEmptyReason.NO_SEARCH_RESULTS, libraryEmptyReason(LibraryTab.ALL, false, RomLibraryFilter.PLAYED, isSearching = true))
     }
 
     @Test
     fun aSearchThatTheFilterEmptiesIsBlamedOnBoth() {
-        assertEquals(LibraryEmptyReason.NO_SEARCH_AND_FILTER_RESULTS, libraryEmptyReason(true, RomLibraryFilter.PLAYED, isSearching = true))
+        assertEquals(LibraryEmptyReason.NO_SEARCH_AND_FILTER_RESULTS, libraryEmptyReason(LibraryTab.ALL, true, RomLibraryFilter.PLAYED, isSearching = true))
     }
 
     @Test
     fun aFilterAloneGetsItsOwnMessage() {
-        assertEquals(LibraryEmptyReason.NOTHING_PLAYED, libraryEmptyReason(true, RomLibraryFilter.PLAYED, isSearching = false))
-        assertEquals(LibraryEmptyReason.EVERYTHING_PLAYED, libraryEmptyReason(true, RomLibraryFilter.NOT_PLAYED, isSearching = false))
-        assertEquals(LibraryEmptyReason.NO_ACHIEVEMENTS, libraryEmptyReason(true, RomLibraryFilter.HAS_ACHIEVEMENTS, isSearching = false))
+        assertEquals(LibraryEmptyReason.NOTHING_PLAYED, libraryEmptyReason(LibraryTab.ALL, true, RomLibraryFilter.PLAYED, isSearching = false))
+        assertEquals(LibraryEmptyReason.EVERYTHING_PLAYED, libraryEmptyReason(LibraryTab.ALL, true, RomLibraryFilter.NOT_PLAYED, isSearching = false))
+        assertEquals(LibraryEmptyReason.NO_ACHIEVEMENTS, libraryEmptyReason(LibraryTab.ALL, true, RomLibraryFilter.HAS_ACHIEVEMENTS, isSearching = false))
     }
 
     @Test
@@ -98,17 +99,25 @@ class RomLibraryPresentationTest {
     }
 
     @Test
-    fun theViewTabsWrapAround() {
-        assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.step(1))
-        assertEquals(RomListViewMode.LIST, RomListViewMode.GRID.step(1))
-        assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.step(-1))
+    fun aTabWithoutGamesNamesItsSystemUnlessASearchIsWhy() {
+        assertEquals(LibraryEmptyReason.NO_DS_GAMES, libraryEmptyReason(LibraryTab.DS, false, RomLibraryFilter.PLAYED, isSearching = false))
+        assertEquals(LibraryEmptyReason.NO_GBA_GAMES, libraryEmptyReason(LibraryTab.GBA, false, RomLibraryFilter.ALL, isSearching = false))
+        assertEquals(LibraryEmptyReason.NO_SEARCH_RESULTS, libraryEmptyReason(LibraryTab.GBA, false, RomLibraryFilter.ALL, isSearching = true))
+        assertEquals(LibraryEmptyReason.NOTHING_PLAYED, libraryEmptyReason(LibraryTab.GBA, true, RomLibraryFilter.PLAYED, isSearching = false))
     }
 
     @Test
-    fun aStoredMosaicOpensTheGridAndStepsFromIt() {
+    fun theTabsWrapAroundAndHoldTheirSystemsGames() {
+        assertEquals(LibraryTab.DS, LibraryTab.ALL.step(1))
+        assertEquals(LibraryTab.ALL, LibraryTab.GBA.step(1))
+        assertEquals(LibraryTab.GBA, LibraryTab.ALL.step(-1))
+        assertEquals(listOf(LibraryTab.ALL, LibraryTab.DS), LibraryTab.entries.filter { it.includes(RomSystem.DS) })
+        assertEquals(listOf(LibraryTab.ALL, LibraryTab.GBA), LibraryTab.entries.filter { it.includes(RomSystem.GBA) })
+    }
+
+    @Test
+    fun aStoredMosaicOpensTheGrid() {
         assertEquals(RomListViewMode.GRID, RomListViewMode.MOSAIC.shown())
-        assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.step(1))
-        assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.step(-1))
     }
 
     private fun style(

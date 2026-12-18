@@ -8,6 +8,7 @@ import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
 import me.magnum.melonds.ui.common.component.romlist.ShownGames
 import me.magnum.melonds.ui.common.component.romlist.step
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import org.junit.Assert.assertEquals
@@ -237,20 +238,55 @@ class LibraryFocusRulesTest {
     }
 
     @Test
-    fun aNewViewRightAfterGoingToTheResultsKeepsTheGame() {
+    fun aNewTabRightAfterGoingToTheResultsKeepsTheGame() {
         val library = library("a", "b")
         library.openSearch()
         library.state.goToResults()
         library.frame()
         library.press()
-        var step = 0
 
-        library.state.onKeyAction(LibraryKeyAction.NEXT_VIEW, hasGames = true) { step = it }
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
         library.show("a", "b")
         library.time()
 
-        assertEquals(1, step)
+        assertEquals(LibraryTab.DS, library.state.tab)
         library.assertFocusOn("a")
+    }
+
+    @Test
+    fun aTabWithoutTheGameGivesTheFocusToItsFirstGame() {
+        val library = library("ds1", "ds2", "gba1", "gba2", focused = "ds2")
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.PREVIOUS_TAB, hasGames = true)
+        library.show("gba1", "gba2")
+        library.time()
+
+        assertEquals(LibraryTab.GBA, library.state.tab)
+        library.assertFocusOn("gba1")
+    }
+
+    @Test
+    fun aTabWithoutGamesGivesTheFocusToShowAllOrTheOpenTab() {
+        listOf(true, false).forEach { hasShowAll ->
+            val library = library("ds", focused = "ds")
+            library.state.chooseTab(LibraryTab.GBA)
+            library.show(hasShowAll = hasShowAll)
+            library.time()
+
+            library.assertFocusOn(if (hasShowAll) library.focus.showAllFocusRequester else library.focus.openTabFocusRequester)
+        }
+    }
+
+    @Test
+    fun aTabChosenFromAControlLeavesTheFocusThere() {
+        val library = library("a", "b")
+        val control = FocusRequester()
+        library.moveTo(control)
+        library.state.chooseTab(LibraryTab.DS)
+        library.show("b")
+        library.time()
+
+        library.assertFocusOn(control)
     }
 
     @Test
@@ -381,7 +417,7 @@ class LibraryFocusRulesTest {
         library.frame()
 
         library.press()
-        library.state.onKeyAction(LibraryKeyAction.SEARCH, hasGames = true) { }
+        library.state.onKeyAction(LibraryKeyAction.SEARCH, hasGames = true)
         library.frame()
         library.time()
 

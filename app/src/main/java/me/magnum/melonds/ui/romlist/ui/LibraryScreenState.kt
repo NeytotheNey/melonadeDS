@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import me.magnum.melonds.ui.common.component.romlist.LibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.LibraryFocusTarget
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 
 /** What the library shows around and over its tiles, and what that asks of its [focus]. */
@@ -24,6 +25,8 @@ class LibraryScreenState(
     var isSearchActive by mutableStateOf(false)
         private set
     var searchQuery by mutableStateOf("")
+        private set
+    var tab by mutableStateOf(LibraryTab.ALL)
         private set
     var filter by mutableStateOf(RomLibraryFilter.ALL)
         private set
@@ -106,6 +109,15 @@ class LibraryScreenState(
         }
     }
 
+    /** Opens [tab]; from a game, the focus stays on it or goes to the first one when the tab doesn't have it. */
+    fun chooseTab(tab: LibraryTab) {
+        if (tab == this.tab) return
+        val game = focus.lastGame
+        focus.dropRequest()
+        this.tab = tab
+        if (game != null) focus.requestGameOrFirstResult(game)
+    }
+
     fun openDetails(game: String) {
         focus.dropRequest()
         detailsGame = game
@@ -116,13 +128,13 @@ class LibraryScreenState(
         detailsGame = null
     }
 
-    /** Does what a controller button stands for; [onStepView] changes the view, and [hasGames] says whether there is anything to view, search or sort. */
-    fun onKeyAction(action: LibraryKeyAction, hasGames: Boolean, onStepView: (Int) -> Unit) {
+    /** Does what a controller button stands for; [hasGames] says whether there is anything to view, search or sort. */
+    fun onKeyAction(action: LibraryKeyAction, hasGames: Boolean) {
         useKeys()
         if (detailsGame != null) return
         when (action) {
-            LibraryKeyAction.PREVIOUS_VIEW, LibraryKeyAction.NEXT_VIEW -> if (hasGames && panel == null) {
-                onStepView(if (action == LibraryKeyAction.NEXT_VIEW) 1 else -1)
+            LibraryKeyAction.PREVIOUS_TAB, LibraryKeyAction.NEXT_TAB -> if (hasGames && panel == null) {
+                chooseTab(tab.step(if (action == LibraryKeyAction.NEXT_TAB) 1 else -1))
             }
             LibraryKeyAction.SEARCH -> if (hasGames && panel == null) {
                 if (isSearchActive) focus.focusSearch() else openSearch()
@@ -150,7 +162,7 @@ class LibraryScreenState(
         fun saver(inputModeManager: InputModeManager) = listSaver<LibraryScreenState, Any?>(
             save = {
                 val requestedGame = (it.focus.request?.target as? LibraryFocusTarget.Game)?.key
-                listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsGame, requestedGame ?: it.focus.lastGame, it.gameBeforeSearch)
+                listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsGame, requestedGame ?: it.focus.lastGame, it.gameBeforeSearch, it.tab)
             },
             restore = { saved ->
                 // The focus goes back to this game when the library resumes
@@ -161,6 +173,7 @@ class LibraryScreenState(
                     panel = saved[3] as LibraryPanel?
                     detailsGame = saved[4] as String?
                     gameBeforeSearch = saved[6] as String?
+                    tab = saved[7] as LibraryTab
                 }
             },
         )
