@@ -78,7 +78,8 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
         val list = listView
         list.afterRowsLaidOut {
             if (preference == null) {
-                list.children.firstOrNull { it.isFocusable }?.requestFocus()
+                // A disabled row is still focusable but refuses the focus
+                list.children.any { it.requestFocus() }
                 return@afterRowsLaidOut
             }
             val position = (list.adapter as? PreferenceGroup.PreferencePositionCallback)?.getPreferenceAdapterPosition(preference) ?: return@afterRowsLaidOut

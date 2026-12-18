@@ -100,6 +100,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     private var valuePanel: ValuePanel? = null
 
+    // The list setting whose panel was open before a width change, while its page still loads its values
+    private var pendingValuePanelKey: String? = null
+
     private var headerTitle by mutableStateOf("")
     private var headerSubtitle by mutableStateOf<String?>(null)
     private var hintSet by mutableStateOf(SettingsHintSet.PAGE)
@@ -186,10 +189,11 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             }
         }
 
-        // A list setting's panel stays open through a width change
+        // A list setting's panel stays open through a width change, also when its values load later
         savedInstanceState?.getString(KEY_VALUE_PANEL)?.let { key ->
             val page = pageFragment as? BasePreferenceFragment
-            page?.findPreference<ListPreference>(key)?.let { openValuePanel(it, page) }
+            val preference = page?.findPreference<ListPreference>(key)
+            if (preference?.entries != null) openValuePanel(preference, page) else pendingValuePanelKey = key
         }
 
         lifecycleScope.launch {
@@ -204,7 +208,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         super.onSaveInstanceState(outState)
         outState.putString(KEY_OPEN_PAGE, openPage)
         outState.putBoolean(KEY_IS_ENTRY_PAGE, isEntryPage)
-        outState.putString(KEY_VALUE_PANEL, valuePanel?.preference?.key)
+        outState.putString(KEY_VALUE_PANEL, valuePanel?.preference?.key ?: pendingValuePanelKey)
     }
 
     override fun onDestroy() {
@@ -356,6 +360,13 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         list.afterRowsLaidOut { list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
     }
 
+    /** Called by [page] when it has loaded the values of [preference], to open its panel again if it was open before a width change. */
+    fun onValuesLoaded(preference: ListPreference, page: BasePreferenceFragment) {
+        if (preference.key != pendingValuePanelKey || page !== pageFragment) return
+        pendingValuePanelKey = null
+        openValuePanel(preference, page)
+    }
+
     // Picks the value at [index], if the setting's change listener takes it, as the list dialog does
     private fun pickValue(index: Int) {
         val preference = valuePanel?.preference ?: return
@@ -378,8 +389,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     }
 
     /**
-     * Back closes the value panel first, then a page the open page opened. On two sides it then moves the keys from
-     * the open page to the main page, and from there leaves Settings. On one side it goes from the open page to the
+     * Back closes the value panel first, then a page the open page opened, wherever the focus is: a page with nothing
+     * to focus leaves it on the main page. On two sides it then moves the keys from the open page to the main page,
+     * and from there leaves Settings. On one side it goes from the open page to the
      * main page, unless Settings was started on that page.
      */
     private fun goBack() {
@@ -387,7 +399,6 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         val focus = currentFocus
         when {
             valuePanel != null -> closeValuePanel()
-            isTwoSides && focus != null && isOnMainSide(focus) -> finish()
             fragmentManager.backStackEntryCount > 0 -> {
                 fragmentManager.popBackStackImmediate()
                 focusPage(pageFragment)
