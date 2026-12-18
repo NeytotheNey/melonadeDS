@@ -260,6 +260,9 @@
     <string name="pixel_hint_open">Open</string>
     <!-- Left and right move between the two sides of Settings -->
     <string name="pixel_hint_side">Side</string>
+    <!-- Left and right step a list value or a slider in Settings -->
+    <string name="pixel_hint_adjust">Adjust</string>
+    <string name="pixel_hint_pick">Pick</string>
     <string name="pixel_previous_tab">Previous tab</string>
     <string name="pixel_next_tab">Next tab</string>
     <string name="pause_menu_paused">PAUSED</string>

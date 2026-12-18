@@ -45,6 +45,19 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- The values of a list setting, over both sides while it is open -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/settings_value_panel"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:clipToPadding="false"
+        android:scrollbarStyle="outsideOverlay"
+        android:scrollbars="vertical"
+        android:visibility="gone"
+        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+        app:layout_constraintTop_toBottomOf="@id/settings_header"
+        app:layout_constraintBottom_toTopOf="@id/settings_hints" />
+
     <androidx.compose.ui.platform.ComposeView
         android:id="@+id/settings_hints"
         android:layout_width="match_parent"

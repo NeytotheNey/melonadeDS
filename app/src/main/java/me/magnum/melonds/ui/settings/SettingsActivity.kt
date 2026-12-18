@@ -20,6 +20,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnAttach
 import androidx.core.view.doOnLayout
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -28,6 +29,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commit
 import androidx.fragment.app.commitNow
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import dagger.hilt.android.AndroidEntryPoint
@@ -45,6 +47,8 @@ import me.magnum.melonds.ui.settings.fragments.BasePreferenceFragment
 import me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment
 import me.magnum.melonds.ui.settings.fragments.MainPreferencesFragment
 import me.magnum.melonds.ui.settings.fragments.VideoPreferencesFragment
+import me.magnum.melonds.ui.settings.rows.ValuePanelAdapter
+import me.magnum.melonds.ui.settings.rows.afterRowsLaidOut
 import me.magnum.melonds.ui.settings.rows.cellPx
 import javax.inject.Inject
 
@@ -65,6 +69,10 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
         private const val KEY_OPEN_PAGE = "open_page"
         private const val KEY_IS_ENTRY_PAGE = "is_entry_page"
+        private const val KEY_VALUE_PANEL = "value_panel"
+
+        // The space between the screen edges and the panel's rows, as on the pages
+        private const val PANEL_MARGIN_CELLS = 8
     }
 
     @Inject
@@ -86,6 +94,11 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     // The page the activity was started on, which Back on a narrow window leaves Settings from
     private var isEntryPage = false
+
+    /** A list setting whose values the panel shows, and the page it is on. */
+    private class ValuePanel(val preference: ListPreference, val page: BasePreferenceFragment)
+
+    private var valuePanel: ValuePanel? = null
 
     private var headerTitle by mutableStateOf("")
     private var headerSubtitle by mutableStateOf<String?>(null)
@@ -134,6 +147,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
             // The pages take the bottom inset, unless the hints are under them
             val bottom = if (binding.settingsHints.isVisible) insets.bottom else 0
+            val margin = PANEL_MARGIN_CELLS * binding.root.cellPx
+            binding.settingsValuePanel.updatePadding(left = insets.left + margin, right = insets.right + margin, bottom = bottom + margin)
             windowInsets.inset(insets.left, insets.top, insets.right, bottom)
         }
         binding.root.viewTreeObserver.addOnTouchModeChangeListener(touchModeListener)
@@ -171,6 +186,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             }
         }
 
+        // A list setting's panel stays open through a width change
+        savedInstanceState?.getString(KEY_VALUE_PANEL)?.let { key ->
+            val page = pageFragment as? BasePreferenceFragment
+            page?.findPreference<ListPreference>(key)?.let { openValuePanel(it, page) }
+        }
+
         lifecycleScope.launch {
             settingsRepository.observePixelPalette().distinctUntilChanged().collect {
                 applyPalette(it.toPixelPalette(this@SettingsActivity))
@@ -183,6 +204,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         super.onSaveInstanceState(outState)
         outState.putString(KEY_OPEN_PAGE, openPage)
         outState.putBoolean(KEY_IS_ENTRY_PAGE, isEntryPage)
+        outState.putString(KEY_VALUE_PANEL, valuePanel?.preference?.key)
     }
 
     override fun onDestroy() {
@@ -216,7 +238,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun updateHintSet() {
         val focus = currentFocus
         hintSet = when {
-            focus == null || !isOnMainSide(focus) -> SettingsHintSet.PAGE
+            valuePanel != null -> SettingsHintSet.PANEL
+            focus == null -> SettingsHintSet.PAGE
+            !isOnMainSide(focus) -> if (focus.getTag(R.id.pixel_row_adjustable) == true) SettingsHintSet.PAGE_ADJUST else SettingsHintSet.PAGE
             isTwoSides -> SettingsHintSet.MAIN_SIDE
             else -> SettingsHintSet.MAIN
         }
@@ -233,7 +257,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun updateTitle() {
         val page = pageFragment as? PreferenceFragmentTitleProvider
         val settings = getString(R.string.settings)
+        val panel = valuePanel
         when {
+            panel != null -> {
+                headerTitle = panel.preference.title?.toString().orEmpty()
+                headerSubtitle = (panel.page as? PreferenceFragmentTitleProvider)?.getTitle()
+            }
             isTwoSides -> {
                 headerTitle = settings
                 headerSubtitle = page?.getTitle()
@@ -310,15 +339,54 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         mainFragment?.focusPageRow(closedPage)
     }
 
+    /** Shows the values of [preference], on [page], in the panel over both sides, with the keys on the current value. */
+    fun openValuePanel(preference: ListPreference, page: BasePreferenceFragment) {
+        val entries = preference.entries ?: return
+        val checked = preference.findIndexOfValue(preference.value)
+        valuePanel = ValuePanel(preference, page)
+        val list = binding.settingsValuePanel
+        list.adapter = ValuePanelAdapter(entries, checked, palette, ::pickValue)
+        list.isVisible = true
+        // Nothing under the panel takes the focus or a touch
+        binding.settingsSides.isInvisible = true
+        updateTitle()
+        updateHintSet()
+        val position = checked.coerceAtLeast(0)
+        list.scrollToPosition(position)
+        list.afterRowsLaidOut { list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
+    }
+
+    // Picks the value at [index], if the setting's change listener takes it, as the list dialog does
+    private fun pickValue(index: Int) {
+        val preference = valuePanel?.preference ?: return
+        val value = preference.entryValues?.getOrNull(index)?.toString() ?: return
+        closeValuePanel()
+        if (preference.callChangeListener(value)) {
+            preference.value = value
+        }
+    }
+
+    private fun closeValuePanel() {
+        val panel = valuePanel ?: return
+        valuePanel = null
+        binding.settingsValuePanel.isVisible = false
+        binding.settingsValuePanel.adapter = null
+        binding.settingsSides.isInvisible = false
+        updateTitle()
+        updateHintSet()
+        panel.page.focusRow(panel.preference)
+    }
+
     /**
-     * Back closes a page the open page opened first. On two sides it then moves the keys from the open page to the
-     * main page, and from there leaves Settings. On one side it goes from the open page to the main page, unless
-     * Settings was started on that page.
+     * Back closes the value panel first, then a page the open page opened. On two sides it then moves the keys from
+     * the open page to the main page, and from there leaves Settings. On one side it goes from the open page to the
+     * main page, unless Settings was started on that page.
      */
     private fun goBack() {
         val fragmentManager = supportFragmentManager
         val focus = currentFocus
         when {
+            valuePanel != null -> closeValuePanel()
             isTwoSides && focus != null && isOnMainSide(focus) -> finish()
             fragmentManager.backStackEntryCount > 0 -> {
                 fragmentManager.popBackStackImmediate()

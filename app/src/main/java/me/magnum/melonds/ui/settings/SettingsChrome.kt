@@ -70,14 +70,27 @@ internal enum class SettingsHintSet {
 
     /** On a page. */
     PAGE,
+
+    /** On a page, on a list value or slider that Left and Right change. */
+    PAGE_ADJUST,
+
+    /** In a list setting's panel of values. */
+    PANEL,
 }
 
 /** The controller hints along the bottom of Settings; shown only while keys are in use. */
 @Composable
 internal fun SettingsHints(hintSet: SettingsHintSet) {
     PixelHintRow(Modifier.padding(start = cellsDp(PAGE_PADDING), top = cellsDp(SECTION_GAP), end = cellsDp(PAGE_PADDING), bottom = cellsDp(PAGE_PADDING))) {
-        val select = if (hintSet == SettingsHintSet.PAGE) R.string.pixel_hint_select else R.string.pixel_hint_open
+        val select = when (hintSet) {
+            SettingsHintSet.MAIN, SettingsHintSet.MAIN_SIDE -> R.string.pixel_hint_open
+            SettingsHintSet.PAGE, SettingsHintSet.PAGE_ADJUST -> R.string.pixel_hint_select
+            SettingsHintSet.PANEL -> R.string.pixel_hint_pick
+        }
         PixelHint(stringResource(select)) { PixelButtonBadge("A", PixelButtonColors.A) }
+        if (hintSet == SettingsHintSet.PAGE_ADJUST) {
+            PixelHint(stringResource(R.string.pixel_hint_adjust)) { LeftRightBadges() }
+        }
         PixelHint(stringResource(R.string.pixel_hint_back)) { PixelButtonBadge("B", PixelButtonColors.B) }
         if (hintSet == SettingsHintSet.MAIN_SIDE) {
             PixelHint(stringResource(R.string.pixel_hint_side)) { LeftRightBadges() }

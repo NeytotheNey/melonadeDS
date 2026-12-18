@@ -19,6 +19,8 @@
     <dimen name="pixel_row_value_max_width">160dp</dimen>
     <dimen name="pixel_group_label_padding_top">10dp</dimen>
     <dimen name="pixel_group_label_padding_bottom">2dp</dimen>
+    <!-- Tag of a row whose value Left and Right step: a list value or a slider -->
+    <item name="pixel_row_adjustable" type="id" />
 
     <!-- Gap the layout editor keeps between its controls (pill, panel and menu button), the selected item and the screen edges -->
     <dimen name="layout_editor_margin">8dp</dimen>

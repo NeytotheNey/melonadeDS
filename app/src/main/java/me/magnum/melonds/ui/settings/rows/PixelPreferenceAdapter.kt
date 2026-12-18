@@ -2,6 +2,8 @@ package me.magnum.melonds.ui.settings.rows
 
 import android.annotation.SuppressLint
 import android.util.TypedValue
+import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.isVisible
@@ -11,6 +13,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceViewHolder
+import androidx.preference.SeekBarPreference
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.pixel.CAPS_SIZE
 import me.magnum.melonds.ui.common.pixel.WIDE_SPACING
@@ -35,19 +38,48 @@ class PixelPreferenceAdapter(group: PreferenceGroup, private val fragment: BaseP
 
         row.palette = palette
         row.showsDivider = position + 1 >= itemCount || getItem(position + 1) !is PreferenceCategory
-        bindListValue(holder, preference)
+        val listPreference = (preference as? ListPreference)?.takeUnless { it is PageListPreference }
+        bindListValue(holder, listPreference)
+        val isAdjustable = when (preference) {
+            is SeekBarPreference -> preference.isAdjustable
+            else -> listPreference != null
+        }
+        row.setTag(R.id.pixel_row_adjustable, isAdjustable && preference.isEnabled)
         fragment.onBindPixelRow(row, preference)
     }
 
     // A list value shows on the right of the row, and leaves the summary out where that only repeated it
-    private fun bindListValue(holder: PreferenceViewHolder, preference: Preference) {
+    private fun bindListValue(holder: PreferenceViewHolder, preference: ListPreference?) {
         val valueView = holder.findViewById(R.id.preference_value) as? TextView ?: return
-        val entry = (preference as? ListPreference)?.takeUnless { it is PageListPreference }?.entry
+        val entry = preference?.entry
         valueView.isVisible = entry != null
         valueView.text = entry
+        if (preference == null) return
         if (entry != null && preference.summary?.toString() == entry.toString()) {
             holder.findViewById(android.R.id.summary)?.isVisible = false
         }
+        // Only list rows are bound here, as each preference class has its own rows
+        holder.itemView.setOnKeyListener { view, keyCode, event -> stepListValue(preference, view, keyCode, event) }
+    }
+
+    // Left and Right pick the value before or after the current one, stopping at the ends, without the panel
+    private fun stepListValue(preference: ListPreference, view: View, keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        if (!preference.isEnabled) return false
+        // The key up too, so it doesn't move the focus
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+
+        val values = preference.entryValues ?: return true
+        val isRtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val isNext = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != isRtl
+        val index = preference.findIndexOfValue(preference.value)
+        val newIndex = if (index < 0) 0 else if (isNext) index + 1 else index - 1
+        if (newIndex == index || newIndex !in values.indices) return true
+        val newValue = values[newIndex].toString()
+        if (preference.callChangeListener(newValue)) {
+            preference.value = newValue
+        }
+        return true
     }
 
     // Spaced capitals in the pixel font, sized so each font pixel is whole device pixels
