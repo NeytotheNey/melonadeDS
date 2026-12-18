@@ -67,9 +67,17 @@ class PixelIconView(context: Context, attrs: AttributeSet?) : View(context, attr
         )
     }
 
+    override fun onRtlPropertiesChanged(layoutDirection: Int) {
+        super.onRtlPropertiesChanged(layoutDirection)
+        bitmap = null
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         val cell = cellPx
-        val cells = bitmap ?: iconAndroidBitmap(icon, ink, shadow).also { bitmap = it }
+        // The arrow points to the end side, as the chevron it replaced was mirrored in right-to-left layouts
+        val drawnIcon = if (icon === PixelIcons.ARROW_RIGHT && layoutDirection == LAYOUT_DIRECTION_RTL) PixelIcons.ARROW_LEFT else icon
+        val cells = bitmap ?: iconAndroidBitmap(drawnIcon, ink, shadow).also { bitmap = it }
         canvas.drawCells(cells, floorToCell((width - cells.width * cell) / 2, cell), floorToCell((height - cells.height * cell) / 2, cell), cell)
     }
 }

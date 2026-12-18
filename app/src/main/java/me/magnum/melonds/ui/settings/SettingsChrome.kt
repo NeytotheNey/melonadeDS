@@ -9,11 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.pixel.PixelBadge
 import me.magnum.melonds.ui.common.pixel.PixelButton
@@ -51,7 +53,8 @@ internal fun SettingsHeader(title: String, subtitle: String?, onBack: () -> Unit
                 .focusProperties { canFocus = false }
                 .size(cellsDp(touchTargetCells())),
         ) {
-            PixelIconImage(PixelIcons.ARROW_LEFT)
+            // Back points to the start side
+            PixelIconImage(if (LocalLayoutDirection.current == LayoutDirection.Rtl) PixelIcons.ARROW_RIGHT else PixelIcons.ARROW_LEFT)
         }
         Column(Modifier.weight(1f)) {
             PixelText(title, Modifier.semantics { heading() }, style = PixelTheme.typography.title, maxLines = 1)

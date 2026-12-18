@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.children
+import androidx.core.view.isVisible
 import me.magnum.melonds.ui.common.pixel.PixelPalette
 import me.magnum.melonds.ui.common.pixel.dividerColor
 import me.magnum.melonds.ui.common.pixel.focusBandAndroidBitmap
@@ -47,7 +48,9 @@ class PixelRowLayout(context: Context, attrs: AttributeSet?) : LinearLayout(cont
     private var banded = false
     private var band: Bitmap? = null
     private val linePaint = Paint()
-    private val title: View? get() = findViewById(android.R.id.title)
+    // The line starts at the first text that shows; some rows have no title
+    private val firstText: View?
+        get() = sequenceOf(android.R.id.title, android.R.id.summary).mapNotNull { findViewById<View>(it) }.firstOrNull { it.isVisible }
 
     init {
         setWillNotDraw(false)
@@ -108,12 +111,12 @@ class PixelRowLayout(context: Context, attrs: AttributeSet?) : LinearLayout(cont
         }
     }
 
-    // One cell tall at the bottom, from the title's start edge to the row's end, mirrored in right-to-left layouts
+    // One cell tall at the bottom, from the first text's start edge to the row's end, mirrored in right-to-left layouts
     private fun drawDivider(canvas: Canvas, palette: PixelPalette, cell: Int) {
-        val title = title ?: return
+        val text = firstText ?: return
         val bounds = Rect()
-        title.getDrawingRect(bounds)
-        offsetDescendantRectToMyCoords(title, bounds)
+        text.getDrawingRect(bounds)
+        offsetDescendantRectToMyCoords(text, bounds)
         val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val left = if (isRtl) 0 else bounds.left
         val right = if (isRtl) bounds.right else width
