@@ -34,12 +34,15 @@ class LibraryFocusRulesTest {
         var games: ShownGames? = null
         var focusedControl: FocusRequester? = null
 
+        /** Whether the page with "Show all" is on the screen yet. */
+        var isShowAllShown = true
+
         private val canTakeFocus get() = state.usesKeys && !state.isCovered
 
         fun moveTo(control: FocusRequester): Boolean {
             val isThere = when (control) {
                 focus.searchFocusRequester -> state.isSearchActive
-                focus.showAllFocusRequester -> games?.let { it.first == null && it.hasShowAll } == true
+                focus.showAllFocusRequester -> isShowAllShown && games?.let { it.first == null && it.hasShowAll } == true
                 else -> true
             }
             if (!isThere || !canTakeFocus) return false
@@ -275,6 +278,36 @@ class LibraryFocusRulesTest {
 
             library.assertFocusOn(if (hasShowAll) library.focus.showAllFocusRequester else library.focus.openTabFocusRequester)
         }
+    }
+
+    @Test
+    fun showAllTakesTheFocusWhenItsPageComesLater() {
+        val library = library("ds", focused = "ds")
+        library.isShowAllShown = false
+        library.state.chooseTab(LibraryTab.GBA)
+        library.show(hasShowAll = true)
+        library.focus.restOnOpenTab()
+
+        library.isShowAllShown = true
+        library.focus.onShowAllShown()
+        library.time()
+
+        library.assertFocusOn(library.focus.showAllFocusRequester)
+    }
+
+    @Test
+    fun aSecondTabBeforeTheFirstOnesTilesStillGoesToAGame() {
+        val library = library("ds", "gba", focused = "ds")
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
+        library.focus.restOnOpenTab()
+
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
+        library.show("gba")
+        library.time()
+
+        assertEquals(LibraryTab.GBA, library.state.tab)
+        library.assertFocusOn("gba")
     }
 
     @Test

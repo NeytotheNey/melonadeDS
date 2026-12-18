@@ -109,6 +109,13 @@ class LibraryFocus(
         }
     }
 
+    /** For a "Show all" that comes to the screen after the request did. */
+    fun onShowAllShown() {
+        if (currentStep == LibraryFocusStep.ShowAll) {
+            requestFocus(showAllFocusRequester)
+        }
+    }
+
     /** Ends a request that had its time, with the focus on the open tab if it didn't get where it was to go. */
     fun settle(request: LibraryFocusRequest, step: LibraryFocusStep) {
         if (request !== this.request || step is LibraryFocusStep.Waiting) return
@@ -125,6 +132,13 @@ class LibraryFocus(
 
     fun focusOpenTab() {
         requestFocus(openTabFocusRequester)
+    }
+
+    /** Rests the focus on the open tab until its page's tiles come; [lastGame] stays, so that yet another tab can go on from it. */
+    fun restOnOpenTab() {
+        val game = lastGame
+        focusOpenTab()
+        lastGame = game
     }
 
     /** For the player's own way to the search field, which no request may take the focus from. */

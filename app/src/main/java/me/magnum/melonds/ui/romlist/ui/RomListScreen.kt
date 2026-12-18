@@ -472,7 +472,7 @@ private fun LibraryContent(
         // A new open page: the focus leaves the closed page for the open tab until the open page's tile takes it, and the pager moves to the open page, also from part way
         LaunchedEffect(openTab) {
             if (focusedPage != -1 && focusedPage != openPage) {
-                libraryFocus?.focusOpenTab()
+                libraryFocus?.restOnOpenTab()
             }
             pagerState.animateScrollToPage(openPage)
         }
