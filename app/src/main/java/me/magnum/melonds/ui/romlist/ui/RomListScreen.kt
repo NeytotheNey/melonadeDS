@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -71,9 +72,9 @@ import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.component.romlist.step
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.romlist.LIBRARY_VIEWS
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
 import me.magnum.melonds.ui.romlist.LibraryKeys
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.filterLibrary
@@ -83,7 +84,6 @@ import me.magnum.melonds.ui.romlist.libraryEmptyReason
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
 import me.magnum.melonds.ui.romlist.offersShowAll
 import me.magnum.melonds.ui.romlist.shown
-import me.magnum.melonds.ui.romlist.step
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
 private const val FocusSettleTimeMs = 500L
@@ -133,24 +133,31 @@ fun RomListScreen(
             onSearchQueryChange(state.searchQuery)
         }
     }
-    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories) { onViewModeChange(viewMode.step(it)) } }
+    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories) }
     // Stops with the activity, so this costs nothing during a game
     val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
-    val visibleRoms = remember(roms, state.filter, if (state.filter == RomLibraryFilter.HAS_ACHIEVEMENTS) metadataSnapshot else null) {
-        roms?.let {
-            filterLibrary(
-                items = it,
-                filter = state.filter,
-                isPlayed = { rom -> rom.lastPlayed != null },
-                hasAchievements = { rom -> metadataSnapshot.metadataFor(rom).hasAchievements },
+    val pages = remember(roms, state.filter, if (state.filter == RomLibraryFilter.HAS_ACHIEVEMENTS) metadataSnapshot else null) {
+        LibraryTab.entries.map { tab ->
+            val tabRoms = roms?.filter { tab.includes(it.system) }
+            LibraryPage(
+                tab = tab,
+                hasRomsBeforeFilter = !tabRoms.isNullOrEmpty(),
+                roms = tabRoms?.let {
+                    filterLibrary(
+                        items = it,
+                        filter = state.filter,
+                        isPlayed = { rom -> rom.lastPlayed != null },
+                        hasAchievements = { rom -> metadataSnapshot.metadataFor(rom).hasAchievements },
+                    )
+                },
             )
         }
     }
 
-    val hasRoms = !roms.isNullOrEmpty()
-    val hasShowAll = offersShowAll(state.filter, hasRoms, isRefreshing)
-    val shownGames = remember(visibleRoms, shownView, hasShowAll, isRefreshing) {
-        gamesForFocus(visibleRoms, isRefreshing)?.let { shownGames(it, shownView, hasShowAll) }
+    val openPage = pages[state.tab.ordinal]
+    val hasShowAll = offersShowAll(state.filter, openPage.hasRomsBeforeFilter, isRefreshing)
+    val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
+        gamesForFocus(openPage.roms, isRefreshing)?.let { shownGames(it, shownView, hasShowAll) }
     }
     LibraryFocusEffects(state, shownView, shownGames)
     LaunchedEffect(endedGame) {
@@ -169,7 +176,7 @@ fun RomListScreen(
     ) {
         LibraryFrame(
             state = state,
-            status = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter, visibleRoms?.size) else null,
+            status = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter, openPage.roms?.size) else null,
             viewMode = shownView,
             onViewModeChange = onViewModeChange,
             onSearchQueryChange = onSearchQueryChange,
@@ -181,13 +188,15 @@ fun RomListScreen(
             LibraryContent(
                 modifier = modifier,
                 viewMode = shownView,
-                onViewModeChange = onViewModeChange,
-                roms = visibleRoms,
+                pages = pages,
+                openTab = state.tab,
+                onTabChange = state::chooseTab,
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 contentPadding = libraryContentPadding(insets.asPaddingValues()),
-                emptyMessage = stringResource(libraryEmptyReason(hasRoms, state.filter, state.searchQuery.isNotBlank()).message()),
-                onShowAll = if (hasShowAll) ({ state.chooseFilter(RomLibraryFilter.ALL) }) else null,
+                filter = state.filter,
+                isSearching = state.searchQuery.isNotBlank(),
+                onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) },
                 resultsKey = listOf(state.searchQuery, state.filter, sortingMode, sortingOrder),
                 sortingMode = sortingMode,
                 sortingOrder = sortingOrder,
@@ -242,6 +251,9 @@ fun RomListScreen(
         }
     }
 }
+
+/** The games of one [tab], null while they load; [hasRomsBeforeFilter] says whether the filter had any to choose from. */
+private class LibraryPage(val tab: LibraryTab, val hasRomsBeforeFilter: Boolean, val roms: List<Rom>?)
 
 @Composable
 private fun LibraryKeysEffect(keys: LibraryKeys, onPress: () -> Unit, onAction: (LibraryKeyAction) -> Unit) {
@@ -357,12 +369,19 @@ private fun LibraryFrame(
                             onClose = closeSearch,
                         )
                     } else {
-                        LibraryHeader(status, state::openSearch, { state.openPanel(LibraryPanel.SORT_FILTER) }, { state.openPanel(LibraryPanel.MORE) })
+                        LibraryHeader(
+                            status = status,
+                            viewMode = viewMode,
+                            onViewModeChange = onViewModeChange,
+                            onSearchClick = state::openSearch,
+                            onSortFilterClick = { state.openPanel(LibraryPanel.SORT_FILTER) },
+                            onMoreClick = { state.openPanel(LibraryPanel.MORE) },
+                        )
                     }
                 }
                 if (status != null) {
                     // From the last tabs, the close tile is nearer than the search field
-                    FocusRow(upFocusRequester = state.focus.searchFocusRequester.takeIf { state.isSearchActive }) { LibraryTabs(viewMode, onViewModeChange) }
+                    FocusRow(upFocusRequester = state.focus.searchFocusRequester.takeIf { state.isSearchActive }) { LibraryTabs(state.tab, state::chooseTab) }
                 }
             }
             // With the hints below it, the content ends above the navigation bar
@@ -401,20 +420,22 @@ private fun FocusRow(upFocusRequester: FocusRequester? = null, content: @Composa
 }
 
 /**
- * The views side by side in a pager, with [viewMode] the open one; a swipe to another view opens it as its tab would.
- * Up from the first row goes to the open tab, and left and right stop at the edges of the open view.
+ * The tabs' [pages] side by side in a pager, each in the view [viewMode]; a swipe to another page opens its tab as a tap on it would.
+ * Up from the first row goes to the open tab, and left and right stop at the edges of the open page.
  */
 @Composable
 private fun LibraryContent(
     modifier: Modifier,
     viewMode: RomListViewMode,
-    onViewModeChange: (RomListViewMode) -> Unit,
-    roms: List<Rom>?,
+    pages: List<LibraryPage>,
+    openTab: LibraryTab,
+    onTabChange: (LibraryTab) -> Unit,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     contentPadding: PaddingValues,
-    emptyMessage: String,
-    onShowAll: (() -> Unit)?,
+    filter: RomLibraryFilter,
+    isSearching: Boolean,
+    onShowAll: () -> Unit,
     resultsKey: Any,
     sortingMode: SortingMode,
     sortingOrder: SortingOrder,
@@ -438,39 +459,39 @@ private fun LibraryContent(
             }
             .focusGroup(),
     ) {
-        val pagerState = rememberPagerState(LIBRARY_VIEWS.indexOf(viewMode)) { LIBRARY_VIEWS.size }
-        val openPage = LIBRARY_VIEWS.indexOf(viewMode)
-        val pageFocusRequesters = remember { List(LIBRARY_VIEWS.size) { FocusRequester() } }
+        val pagerState = rememberPagerState(openTab.ordinal) { pages.size }
+        val openPage = openTab.ordinal
+        val pageFocusRequesters = remember { List(pages.size) { FocusRequester() } }
         // The page that holds the focus, or -1
         var focusedPage by remember { mutableIntStateOf(-1) }
-        // The closed view's tiles may keep the focus while the pager moves away, and no longer tell of it, so the open view's tile can take it
-        DisposableEffect(viewMode) {
+        // The closed page's tiles may keep the focus while the pager moves away, and no longer tell of it, so the open page's tile can take it
+        DisposableEffect(openTab, viewMode) {
             libraryFocus?.focusedGame?.let { libraryFocus.onGameFocusChanged(it, hasFocus = false) }
             onDispose { }
         }
-        // A new open view: the focus leaves the closed view for the open tab until the open view's tile takes it, and the pager moves to the open view, also from part way
-        LaunchedEffect(viewMode) {
+        // A new open page: the focus leaves the closed page for the open tab until the open page's tile takes it, and the pager moves to the open page, also from part way
+        LaunchedEffect(openTab) {
             if (focusedPage != -1 && focusedPage != openPage) {
-                libraryFocus?.focusOpenTab()
+                libraryFocus?.restOnOpenTab()
             }
             pagerState.animateScrollToPage(openPage)
         }
         val currentOpenPage by rememberUpdatedState(openPage)
-        val currentOnViewModeChange by rememberUpdatedState(onViewModeChange)
+        val currentOnTabChange by rememberUpdatedState(onTabChange)
         LaunchedEffect(pagerState) {
-            // When the pager stops, a drag since it last stopped opens the view it stopped on; anything else leaves the pager on the open view
+            // When the pager stops, a drag since it last stopped opens the tab it stopped on; anything else leaves the pager on the open tab
             var isDragged = false
             launch {
                 pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) isDragged = true }
             }
             snapshotFlow { pagerState.isScrollInProgress }.collectLatest { isScrolling ->
                 if (isScrolling) return@collectLatest
-                // A drag's fling, or the move to a view chosen again, starts a moment after the last move stops
+                // A drag's fling, or the move to a tab chosen again, starts a moment after the last move stops
                 withFrameNanos { }
                 if (isDragged) {
                     isDragged = false
                     if (pagerState.currentPage != currentOpenPage) {
-                        currentOnViewModeChange(LIBRARY_VIEWS[pagerState.currentPage])
+                        currentOnTabChange(LibraryTab.entries[pagerState.currentPage])
                         return@collectLatest
                     }
                 }
@@ -479,7 +500,9 @@ private fun LibraryContent(
         }
 
         HorizontalPager(pagerState, Modifier.fillMaxSize()) { page ->
-            val pageView = LIBRARY_VIEWS[page]
+            val libraryPage = pages[page]
+            // Keeps the scroll position of the view that isn't shown
+            val viewStates = rememberSaveableStateHolder()
             val isOpen = page == openPage
             DisposableEffect(Unit) {
                 onDispose { if (focusedPage == page) focusedPage = -1 }
@@ -490,7 +513,7 @@ private fun LibraryContent(
                     .onFocusChanged { if (it.hasFocus) focusedPage = page else if (focusedPage == page) focusedPage = -1 }
                     .focusRequester(pageFocusRequesters[page])
                     .focusProperties {
-                        // A move into the closed view goes to the open view in the same direction
+                        // A move into a closed page goes to the open page in the same direction
                         onEnter = {
                             if (!isOpen && !pageFocusRequesters[openPage].requestFocus(requestedFocusDirection)) {
                                 cancelFocusChange()
@@ -505,25 +528,27 @@ private fun LibraryContent(
                     }
                     .focusGroup(),
             ) {
-                // A view out of sight neither asks for the focus nor tells of it
+                // A page out of sight neither asks for the focus nor tells of it
                 CompositionLocalProvider(LocalLibraryFocus provides libraryFocus.takeIf { isOpen }) {
-                    LibraryView(
-                        viewMode = pageView,
-                        roms = roms,
-                        isRefreshing = isRefreshing,
-                        onRefresh = onRefresh,
-                        contentPadding = contentPadding,
-                        emptyMessage = emptyMessage,
-                        onShowAll = onShowAll,
-                        resultsKey = resultsKey,
-                        sortingMode = sortingMode,
-                        sortingOrder = sortingOrder,
-                        onRomClick = onRomClick,
-                        onRomPlay = onRomPlay,
-                        onRomConfigClick = onRomConfigClick,
-                        retrieveRomIcon = retrieveRomIcon,
-                        romMetadata = romMetadata,
-                    )
+                    viewStates.SaveableStateProvider(viewMode) {
+                        LibraryView(
+                            viewMode = viewMode,
+                            roms = libraryPage.roms,
+                            isRefreshing = isRefreshing,
+                            onRefresh = onRefresh,
+                            contentPadding = contentPadding,
+                            emptyMessage = stringResource(libraryEmptyReason(libraryPage.tab, libraryPage.hasRomsBeforeFilter, filter, isSearching).message()),
+                            onShowAll = onShowAll.takeIf { offersShowAll(filter, libraryPage.hasRomsBeforeFilter, isRefreshing) },
+                            resultsKey = resultsKey,
+                            sortingMode = sortingMode,
+                            sortingOrder = sortingOrder,
+                            onRomClick = onRomClick,
+                            onRomPlay = onRomPlay,
+                            onRomConfigClick = onRomConfigClick,
+                            retrieveRomIcon = retrieveRomIcon,
+                            romMetadata = romMetadata,
+                        )
+                    }
                 }
             }
         }

@@ -5,12 +5,20 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.ui.romlist.LibraryEmptyReason
 import me.magnum.melonds.ui.romlist.LibraryOrderLabel
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 
 @StringRes
 internal fun SortingMode.label(): Int = when (this) {
     SortingMode.ALPHABETICALLY -> R.string.action_sort_alphabetically
     SortingMode.RECENTLY_PLAYED -> R.string.action_sort_recently_played
+}
+
+@StringRes
+internal fun LibraryTab.label(): Int = when (this) {
+    LibraryTab.ALL -> R.string.rom_filter_all
+    LibraryTab.DS -> R.string.rom_system_ds
+    LibraryTab.GBA -> R.string.rom_system_gba
 }
 
 @StringRes
@@ -32,6 +40,8 @@ internal fun LibraryOrderLabel.label(): Int = when (this) {
 @StringRes
 internal fun LibraryEmptyReason.message(): Int = when (this) {
     LibraryEmptyReason.NO_ROMS -> R.string.no_roms_found
+    LibraryEmptyReason.NO_DS_GAMES -> R.string.rom_library_empty_ds
+    LibraryEmptyReason.NO_GBA_GAMES -> R.string.rom_library_empty_gba
     LibraryEmptyReason.NO_SEARCH_RESULTS -> R.string.rom_library_empty_search
     LibraryEmptyReason.NO_SEARCH_AND_FILTER_RESULTS -> R.string.rom_library_empty_search_and_filter
     LibraryEmptyReason.NOTHING_PLAYED -> R.string.rom_library_empty_played

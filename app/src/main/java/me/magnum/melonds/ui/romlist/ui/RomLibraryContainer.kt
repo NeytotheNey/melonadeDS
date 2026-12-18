@@ -21,6 +21,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -171,7 +172,11 @@ internal fun LibraryEmptyMessage(modifier: Modifier, message: String, onShowAll:
     ) {
         PixelText(message, textAlign = TextAlign.Center)
         onShowAll?.let {
-            PixelTextButton(stringResource(R.string.rom_library_show_all), it, LocalLibraryFocus.current?.let { focus -> Modifier.libraryControlFocus(focus.showAllFocusRequester) } ?: Modifier)
+            val libraryFocus = LocalLibraryFocus.current
+            PixelTextButton(stringResource(R.string.rom_library_show_all), it, libraryFocus?.let { focus -> Modifier.libraryControlFocus(focus.showAllFocusRequester) } ?: Modifier)
+            LaunchedEffect(libraryFocus) {
+                libraryFocus?.onShowAllShown()
+            }
         }
     }
 }

@@ -4,14 +4,17 @@ package me.magnum.melonds.ui.common.component.romlist
 sealed interface LibraryFocusTarget {
     data class Game(val key: String) : LibraryFocusTarget
 
-    /** The game that the open view shows first, or "Show all" where a filter left none. */
+    /** The game if the open tab has it, else the same as [FirstResult]. */
+    data class GameOrFirstResult(val key: String) : LibraryFocusTarget
+
+    /** The game that the open tab shows first, or "Show all" where a filter left none. */
     data object FirstResult : LibraryFocusTarget
 }
 
 /** One wish to move the library's focus; a repeated wish is a new object, so that nothing the old one started can end the new one. */
 class LibraryFocusRequest(val target: LibraryFocusTarget, val staysWithoutResults: Boolean = false)
 
-/** The open view's games by key, the one it shows first, and whether it offers "Show all" in their place. */
+/** The open tab's games by key, the one it shows first, and whether it offers "Show all" in their place. */
 class ShownGames(val keys: Set<String>, val first: String?, val hasShowAll: Boolean)
 
 /** What a request comes to right now. */
@@ -25,7 +28,7 @@ sealed interface LibraryFocusStep {
     data class Game(val key: String) : LibraryFocusStep
     data object ShowAll : LibraryFocusStep
 
-    /** The view doesn't have the target, though a new list may still bring it. */
+    /** The tab doesn't have the target, though a new list may still bring it. */
     data object Missing : LibraryFocusStep
 }
 
@@ -35,11 +38,12 @@ fun LibraryFocusRequest.step(games: ShownGames?, usesKeys: Boolean, isCovered: B
     if (games == null || isCovered) return LibraryFocusStep.WaitForLibrary
     val key = when (target) {
         is LibraryFocusTarget.Game -> target.key.takeIf { it in games.keys }
+        is LibraryFocusTarget.GameOrFirstResult -> target.key.takeIf { it in games.keys } ?: games.first
         LibraryFocusTarget.FirstResult -> games.first
     }
     return when {
         key != null -> LibraryFocusStep.Game(key)
-        target == LibraryFocusTarget.FirstResult && games.hasShowAll -> LibraryFocusStep.ShowAll
+        target !is LibraryFocusTarget.Game && games.hasShowAll -> LibraryFocusStep.ShowAll
         else -> LibraryFocusStep.Missing
     }
 }

@@ -8,6 +8,7 @@ import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
 import me.magnum.melonds.ui.common.component.romlist.ShownGames
 import me.magnum.melonds.ui.common.component.romlist.step
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import org.junit.Assert.assertEquals
@@ -33,18 +34,24 @@ class LibraryFocusRulesTest {
         var games: ShownGames? = null
         var focusedControl: FocusRequester? = null
 
+        /** Whether the page with "Show all" is on the screen yet. */
+        var isShowAllShown = true
+
         private val canTakeFocus get() = state.usesKeys && !state.isCovered
 
         fun moveTo(control: FocusRequester): Boolean {
             val isThere = when (control) {
                 focus.searchFocusRequester -> state.isSearchActive
-                focus.showAllFocusRequester -> games?.let { it.first == null && it.hasShowAll } == true
+                focus.showAllFocusRequester -> isShowAllShown && games?.let { it.first == null && it.hasShowAll } == true
                 else -> true
             }
             if (!isThere || !canTakeFocus) return false
             focus.focusedGame?.let { focus.onGameFocusChanged(it, hasFocus = false) }
-            focusedControl = control
-            focus.onControlFocused(control)
+            // Compose only tells of a change
+            if (focusedControl !== control) {
+                focusedControl = control
+                focus.onControlFocused(control)
+            }
             return true
         }
 
@@ -237,20 +244,102 @@ class LibraryFocusRulesTest {
     }
 
     @Test
-    fun aNewViewRightAfterGoingToTheResultsKeepsTheGame() {
+    fun aNewTabRightAfterGoingToTheResultsKeepsTheGame() {
         val library = library("a", "b")
         library.openSearch()
         library.state.goToResults()
         library.frame()
         library.press()
-        var step = 0
 
-        library.state.onKeyAction(LibraryKeyAction.NEXT_VIEW, hasGames = true) { step = it }
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
         library.show("a", "b")
         library.time()
 
-        assertEquals(1, step)
+        assertEquals(LibraryTab.DS, library.state.tab)
         library.assertFocusOn("a")
+    }
+
+    @Test
+    fun aTabWithoutTheGameGivesTheFocusToItsFirstGame() {
+        val library = library("ds1", "ds2", "gba1", "gba2", focused = "ds2")
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.PREVIOUS_TAB, hasGames = true)
+        library.show("gba1", "gba2")
+        library.time()
+
+        assertEquals(LibraryTab.GBA, library.state.tab)
+        library.assertFocusOn("gba1")
+    }
+
+    @Test
+    fun aTabWithoutGamesGivesTheFocusToShowAllOrTheOpenTab() {
+        listOf(true, false).forEach { hasShowAll ->
+            val library = library("ds", focused = "ds")
+            library.state.chooseTab(LibraryTab.GBA)
+            library.show(hasShowAll = hasShowAll)
+            library.time()
+
+            library.assertFocusOn(if (hasShowAll) library.focus.showAllFocusRequester else library.focus.openTabFocusRequester)
+        }
+    }
+
+    @Test
+    fun showAllTakesTheFocusWhenItsPageComesLater() {
+        val library = library("ds", focused = "ds")
+        library.isShowAllShown = false
+        library.state.chooseTab(LibraryTab.GBA)
+        library.show(hasShowAll = true)
+        library.focus.restOnOpenTab()
+
+        library.isShowAllShown = true
+        library.focus.onShowAllShown()
+        library.time()
+
+        library.assertFocusOn(library.focus.showAllFocusRequester)
+    }
+
+    @Test
+    fun aSecondTabBeforeTheFirstOnesTilesStillGoesToAGame() {
+        val library = library("ds", "gba", focused = "ds")
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
+        library.focus.restOnOpenTab()
+
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
+        library.show("gba")
+        library.time()
+
+        assertEquals(LibraryTab.GBA, library.state.tab)
+        library.assertFocusOn("gba")
+    }
+
+    @Test
+    fun onceTheFocusSettlesOnAnEmptyTabTheGameFromBeforeIsForgotten() {
+        val library = library("ds", focused = "ds")
+        library.state.chooseTab(LibraryTab.GBA)
+        library.show()
+        library.focus.restOnOpenTab()
+        library.time()
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+
+        library.state.chooseTab(LibraryTab.ALL)
+        library.show("ds")
+        library.time()
+
+        assertNull(library.focus.gameForNewTab)
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+    }
+
+    @Test
+    fun aTabChosenFromAControlLeavesTheFocusThere() {
+        val library = library("a", "b")
+        val control = FocusRequester()
+        library.moveTo(control)
+        library.state.chooseTab(LibraryTab.DS)
+        library.show("b")
+        library.time()
+
+        library.assertFocusOn(control)
     }
 
     @Test
@@ -381,7 +470,7 @@ class LibraryFocusRulesTest {
         library.frame()
 
         library.press()
-        library.state.onKeyAction(LibraryKeyAction.SEARCH, hasGames = true) { }
+        library.state.onKeyAction(LibraryKeyAction.SEARCH, hasGames = true)
         library.frame()
         library.time()
 

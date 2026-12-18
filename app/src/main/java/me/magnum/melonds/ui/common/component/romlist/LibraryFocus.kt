@@ -26,7 +26,7 @@ class LibraryFocus(
     private val requestFocus: (FocusRequester) -> Boolean = { it.requestFocus() },
     private val usesKeys: () -> Boolean = { true },
 ) {
-    /** On the open view's tab, the way back up to the controls from the first row of tiles. */
+    /** On the open tab, the way back up to the controls from the first row of tiles. */
     val openTabFocusRequester = FocusRequester()
     val searchFocusRequester = FocusRequester()
 
@@ -44,6 +44,12 @@ class LibraryFocus(
     var lastGame = lastGame
         private set
 
+    // The game that had the focus before a new tab, while the focus rests on that tab
+    private var restingGame: String? = null
+
+    /** The game that a new tab goes on from: [lastGame], or while the focus rests on a tab, the one from before that tab. */
+    val gameForNewTab: String? get() = lastGame ?: restingGame
+
     /** The game whose tile, or a button on it, has the focus now. */
     var focusedGame: String? = null
         private set
@@ -56,6 +62,7 @@ class LibraryFocus(
         if (hasFocus) {
             focusedGame = key
             lastGame = key
+            restingGame = null
         } else if (focusedGame == key) {
             focusedGame = null
         }
@@ -63,10 +70,13 @@ class LibraryFocus(
 
     fun onControlFocused(control: FocusRequester) {
         lastGame = null
+        restingGame = null
         lastControl = control
     }
 
     fun requestGame(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.Game(key)))
+
+    fun requestGameOrFirstResult(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(key)))
 
     /** Asks for the first result; with [staysWithoutResults] the focus stays where it is when there is none, instead of going to the open tab. */
     fun requestFirstResult(staysWithoutResults: Boolean = false) = start(LibraryFocusRequest(LibraryFocusTarget.FirstResult, staysWithoutResults))
@@ -107,6 +117,13 @@ class LibraryFocus(
         }
     }
 
+    /** For a "Show all" that comes to the screen after the request did. */
+    fun onShowAllShown() {
+        if (currentStep == LibraryFocusStep.ShowAll) {
+            requestFocus(showAllFocusRequester)
+        }
+    }
+
     /** Ends a request that had its time, with the focus on the open tab if it didn't get where it was to go. */
     fun settle(request: LibraryFocusRequest, step: LibraryFocusStep) {
         if (request !== this.request || step is LibraryFocusStep.Waiting) return
@@ -117,12 +134,20 @@ class LibraryFocus(
             LibraryFocusStep.Missing -> request.staysWithoutResults
         }
         if (!isDone) {
+            restingGame = null
             focusOpenTab()
         }
     }
 
     fun focusOpenTab() {
         requestFocus(openTabFocusRequester)
+    }
+
+    /** Rests the focus on the open tab until its page's tiles come, so that yet another tab can go on from the same game. */
+    fun restOnOpenTab() {
+        val game = gameForNewTab
+        focusOpenTab()
+        restingGame = game
     }
 
     /** For the player's own way to the search field, which no request may take the focus from. */

@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import me.magnum.melonds.R
@@ -65,26 +66,38 @@ import me.magnum.melonds.ui.common.pixel.touchTargetCells
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelIcons
 import me.magnum.melonds.ui.romlist.LIBRARY_VIEWS
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.splitAppName
-import me.magnum.melonds.ui.romlist.step
 
 // Sizes in cells
 private const val TILE_GAP = 2
 private const val HEADER_GAP = 6
 private const val FIELD_PADDING = 5
+private const val VIEW_TILE_WIDTH = 18
+private const val VIEW_TILE_HEIGHT = 20
 
 private const val PLACEHOLDER_ALPHA = 0.7f
 
-/** The app's name over the library's [status], with the search, sort and "more" tiles on the right. */
+/** The app's name over the library's [status], with the view, search, sort and "more" tiles on the right. */
 @Composable
-internal fun LibraryHeader(status: String?, onSearchClick: () -> Unit, onSortFilterClick: () -> Unit, onMoreClick: () -> Unit) {
+internal fun LibraryHeader(
+    status: String?,
+    viewMode: RomListViewMode,
+    onViewModeChange: (RomListViewMode) -> Unit,
+    onSearchClick: () -> Unit,
+    onSortFilterClick: () -> Unit,
+    onMoreClick: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(TILE_GAP))) {
         Column(Modifier.weight(1f).padding(end = cellsDp(HEADER_GAP))) {
             AppTitle()
             status?.let { PixelText(it, style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1) }
         }
-        // Without a folder there is nothing to search or sort
+        // Without a folder there is nothing to view, search or sort
         if (status != null) {
+            Row {
+                LIBRARY_VIEWS.forEach { ViewTile(it, isOpen = it == viewMode) { onViewModeChange(it) } }
+            }
             HeaderTile(PixelIcons.SEARCH, stringResource(R.string.action_search_roms), "library_search", onSearchClick)
             HeaderTile(PixelIcons.FILTER, stringResource(R.string.rom_library_sort_and_filter), "library_sort", onSortFilterClick)
         }
@@ -108,6 +121,30 @@ private fun AppTitle() {
         PixelText(parts.prefix, style = style, maxLines = 1)
         PixelText(parts.accent, style = style, ink = PixelInk(PixelTheme.palette.focus, LocalPixelInk.current.shadow), maxLines = 1)
         PixelText(parts.suffix, style = style, maxLines = 1)
+    }
+}
+
+/** A small tile that opens the view [mode], in the accent color while it's the open one. */
+@Composable
+private fun ViewTile(mode: RomListViewMode, isOpen: Boolean, onClick: () -> Unit) {
+    val focus = rememberPixelFocus()
+    val palette = PixelTheme.palette
+    val description = stringResource(mode.label())
+    PixelButton(
+        onClick = onClick,
+        modifier = Modifier
+            .testTag("library_view_${mode.name.lowercase()}")
+            .semantics {
+                contentDescription = description
+                selected = isOpen
+            }
+            .libraryControlFocus(remember { FocusRequester() })
+            .then(focus.modifier)
+            .size(cellsDp(VIEW_TILE_WIDTH), cellsDp(VIEW_TILE_HEIGHT)),
+        colors = if (isOpen) palette.accent else palette.tiles,
+        focused = focus.showsRing,
+    ) {
+        PixelIconImage(mode.icon())
     }
 }
 
@@ -191,21 +228,21 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGoToRe
     )
 }
 
-/** The library's views as tabs, with [viewMode] the shown one; the open one's tab is where the focus goes from the tiles. */
+/** The library's tabs; the [openTab] is where the focus goes from the tiles. */
 @Composable
-internal fun LibraryTabs(viewMode: RomListViewMode, onViewModeChange: (RomListViewMode) -> Unit) {
+internal fun LibraryTabs(openTab: LibraryTab, onTabChange: (LibraryTab) -> Unit) {
     val openTabFocusRequester = LocalLibraryFocus.current?.openTabFocusRequester
-    PixelTabRow("library_tab_prev", "library_tab_next", onStep = { onViewModeChange(viewMode.step(it)) }) {
-        LIBRARY_VIEWS.forEach { mode ->
-            val isOpen = mode == viewMode
+    PixelTabRow("library_tab_prev", "library_tab_next", onStep = { onTabChange(openTab.step(it)) }) {
+        LibraryTab.entries.forEach { tab ->
+            val isOpen = tab == openTab
             val ownFocusRequester = remember { FocusRequester() }
             val focus = rememberPixelFocus()
             PixelTab(
-                text = stringResource(mode.label()),
+                text = stringResource(tab.label()),
                 selected = isOpen,
-                onClick = { onViewModeChange(mode) },
+                onClick = { onTabChange(tab) },
                 modifier = Modifier
-                    .testTag("library_tab_${mode.name.lowercase()}")
+                    .testTag("library_tab_${tab.name.lowercase()}")
                     .libraryControlFocus(if (isOpen && openTabFocusRequester != null) openTabFocusRequester else ownFocusRequester)
                     .then(focus.modifier)
                     .weight(1f)
@@ -223,7 +260,9 @@ private fun RomListViewMode.label(): Int = when (this) {
     RomListViewMode.MOSAIC -> R.string.rom_list_view_mosaic
 }
 
-/** The library's controller hints: A Open, X Search, Y Sort and filter, L R View and START More; only A and START do anything without [hasGames]. */
+private fun RomListViewMode.icon(): PixelIcon = if (this == RomListViewMode.LIST) PixelIcons.LIST_VIEW else PixelIcons.GRID_VIEW
+
+/** The library's controller hints: A Open, X Search, Y Sort and filter, L R System and START More; only A and START do anything without [hasGames]. */
 @Composable
 internal fun LibraryHints(hasGames: Boolean, modifier: Modifier) {
     PixelHintRow(modifier) {
@@ -231,7 +270,7 @@ internal fun LibraryHints(hasGames: Boolean, modifier: Modifier) {
         if (hasGames) {
             PixelHint(stringResource(R.string.rom_library_hint_search)) { PixelButtonBadge("X", PixelButtonColors.X) }
             PixelHint(stringResource(R.string.rom_library_sort_and_filter)) { PixelButtonBadge("Y", PixelButtonColors.Y) }
-            PixelHint(stringResource(R.string.rom_library_hint_view)) {
+            PixelHint(stringResource(R.string.rom_library_hint_system)) {
                 PixelButtonBadge("L")
                 PixelButtonBadge("R")
             }

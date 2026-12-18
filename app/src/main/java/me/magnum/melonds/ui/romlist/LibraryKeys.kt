@@ -3,8 +3,8 @@ package me.magnum.melonds.ui.romlist
 import android.view.KeyEvent
 
 enum class LibraryKeyAction {
-    PREVIOUS_VIEW,
-    NEXT_VIEW,
+    PREVIOUS_TAB,
+    NEXT_TAB,
     SEARCH,
     SORT_FILTER,
     MORE,
@@ -12,8 +12,8 @@ enum class LibraryKeyAction {
 
 /** What a controller button does in the library, or null for a key that keeps its usual meaning. */
 fun libraryKeyAction(keyCode: Int): LibraryKeyAction? = when (keyCode) {
-    KeyEvent.KEYCODE_BUTTON_L1 -> LibraryKeyAction.PREVIOUS_VIEW
-    KeyEvent.KEYCODE_BUTTON_R1 -> LibraryKeyAction.NEXT_VIEW
+    KeyEvent.KEYCODE_BUTTON_L1 -> LibraryKeyAction.PREVIOUS_TAB
+    KeyEvent.KEYCODE_BUTTON_R1 -> LibraryKeyAction.NEXT_TAB
     KeyEvent.KEYCODE_BUTTON_X -> LibraryKeyAction.SEARCH
     KeyEvent.KEYCODE_BUTTON_Y -> LibraryKeyAction.SORT_FILTER
     KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> LibraryKeyAction.MORE
