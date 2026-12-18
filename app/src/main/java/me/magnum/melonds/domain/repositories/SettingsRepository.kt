@@ -111,6 +111,7 @@ interface SettingsRepository {
 
     fun observeTheme(): Flow<Theme>
     fun observeDynamicColorsEnabled(): Flow<Boolean>
+    fun observePixelPalette(): Flow<PixelPaletteChoice>
     fun observeDualScreenLayoutEnabled(): Flow<Boolean>
     fun observeDebugLogEnabled(): Flow<Boolean>
     fun observeRomIconFiltering(): Flow<RomIconFiltering>

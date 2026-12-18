@@ -23,10 +23,10 @@ import kotlin.math.roundToInt
 private val PixelFontFamily = FontFamily(Font(R.font.jersey10_regular))
 
 // Jersey 10 draws on a grid of 75 font units in a 1400-unit em, so a size of n * 1400 / 75 px makes each font pixel n device pixels
-private const val UNITS_PER_EM = 1400f
-private const val UNITS_PER_FONT_PIXEL = 75f
+internal const val UNITS_PER_EM = 1400f
+internal const val UNITS_PER_FONT_PIXEL = 75f
 // Its ascent and descent, 15 and 5 font pixels, make a line 20 font pixels tall
-private const val LINE_FONT_PIXELS = 20f
+internal const val LINE_FONT_PIXELS = 20f
 
 /** The pixel UI's text styles, sized in dp rather than sp so the pixel font keeps its grid at any font scale, then snapped to it. */
 @Immutable
