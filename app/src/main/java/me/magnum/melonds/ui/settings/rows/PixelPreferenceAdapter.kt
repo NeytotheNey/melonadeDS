@@ -46,17 +46,24 @@ class PixelPreferenceAdapter(group: PreferenceGroup, private val fragment: BaseP
         }
         row.setTag(R.id.pixel_row_adjustable, isAdjustable && preference.isEnabled)
         fragment.onBindPixelRow(row, preference)
+        row.refreshInk()
     }
 
-    // A list value shows on the right of the row, and leaves the summary out where that only repeated it
+    // A list value shows on the right of the row, unless the summary already says it: a summary that is only the value
+    // is left out, and a longer one that names it keeps it in place of the value
     private fun bindListValue(holder: PreferenceViewHolder, preference: ListPreference?) {
         val valueView = holder.findViewById(R.id.preference_value) as? TextView ?: return
-        val entry = preference?.entry
+        val entry = preference?.entry?.toString()
         valueView.isVisible = entry != null
         valueView.text = entry
         if (preference == null) return
-        if (entry != null && preference.summary?.toString() == entry.toString()) {
-            holder.findViewById(android.R.id.summary)?.isVisible = false
+        val summary = preference.summary?.toString()
+        if (entry != null && summary != null && summary.containsWord(entry)) {
+            if (summary == entry) {
+                holder.findViewById(android.R.id.summary)?.isVisible = false
+            } else {
+                valueView.isVisible = false
+            }
         }
         // Only list rows are bound here, as each preference class has its own rows
         holder.itemView.setOnKeyListener { view, keyCode, event -> stepListValue(preference, view, keyCode, event) }
@@ -80,6 +87,11 @@ class PixelPreferenceAdapter(group: PreferenceGroup, private val fragment: BaseP
             preference.value = newValue
         }
         return true
+    }
+
+    // As a whole word, so a value such as "On" is not found in "Only"
+    private fun String.containsWord(word: String): Boolean {
+        return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(word)}(?![\\p{L}\\p{N}])").containsMatchIn(this)
     }
 
     // Spaced capitals in the pixel font, sized so each font pixel is whole device pixels

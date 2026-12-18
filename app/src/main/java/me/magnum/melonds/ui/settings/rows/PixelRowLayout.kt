@@ -17,7 +17,8 @@ import me.magnum.melonds.ui.common.pixel.PixelPalette
 import me.magnum.melonds.ui.common.pixel.dividerColor
 import me.magnum.melonds.ui.common.pixel.focusBandAndroidBitmap
 
-private const val DISABLED_ALPHA = 0.5f
+// Keeps a disabled title at 4:1 contrast or more on every preset palette, about half of an enabled one's (Console white: 4.1 to 10.7)
+private const val DISABLED_ALPHA = 0.65f
 // The smallest band whose cut corners keep every edge and the shadow row
 private const val MIN_BAND_CELLS = 5
 
@@ -56,14 +57,18 @@ class PixelRowLayout(context: Context, attrs: AttributeSet?) : LinearLayout(cont
         setWillNotDraw(false)
     }
 
+    /** Gives the texts the ink for the row's current state again, as the preference library resets the title's color on each bind. */
+    fun refreshInk() {
+        banded = isBanded
+        applyInk()
+        invalidate()
+    }
+
+    private val isBanded get() = isPressed || isFocused || isActivated
+
     override fun drawableStateChanged() {
         super.drawableStateChanged()
-        val isBanded = isPressed || isFocused || isActivated
-        if (isBanded != banded) {
-            banded = isBanded
-            applyInk()
-            invalidate()
-        }
+        if (isBanded != banded) refreshInk()
         val alpha = if (isEnabled) 1f else DISABLED_ALPHA
         children.forEach { it.alpha = alpha }
     }
