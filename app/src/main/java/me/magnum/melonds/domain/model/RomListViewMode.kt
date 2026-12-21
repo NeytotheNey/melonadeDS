@@ -6,6 +6,6 @@ enum class RomListViewMode {
     LIST,
     /** Uniform box-art cards in columns, title under each. */
     GRID,
-    /** A dense grid of full-bleed art tiles, where the most recently played games take 2x2 and games with a title screen 2x1. */
+    /** A removed view that an older install can still have stored; it opens as [GRID]. */
     MOSAIC,
 }

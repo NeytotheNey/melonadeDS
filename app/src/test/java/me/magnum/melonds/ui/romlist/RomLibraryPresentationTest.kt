@@ -79,17 +79,9 @@ class RomLibraryPresentationTest {
     }
 
     @Test
-    fun theSectionLabelNamesTheRealSort() {
-        assertEquals(LibraryOrderLabel.RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = true))
-        assertEquals(LibraryOrderLabel.LEAST_RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = true))
-        assertEquals(LibraryOrderLabel.A_TO_Z, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.ASCENDING, hasPlayedGames = true))
-        assertEquals(LibraryOrderLabel.Z_TO_A, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.DESCENDING, hasPlayedGames = false))
-    }
-
-    @Test
-    fun nothingPlayedMeansNoRecentlyPlayedLabel() {
-        assertNull(mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = false))
-        assertNull(mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = false))
+    fun theHeaderNamesTheAlphabeticOrder() {
+        assertEquals(LibraryOrderLabel.A_TO_Z, libraryOrderLabel(SortingMode.ALPHABETICALLY, SortingOrder.ASCENDING))
+        assertEquals(LibraryOrderLabel.Z_TO_A, libraryOrderLabel(SortingMode.ALPHABETICALLY, SortingOrder.DESCENDING))
     }
 
     @Test
