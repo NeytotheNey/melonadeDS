@@ -53,6 +53,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -723,344 +724,275 @@ class EmulatorActivity : AppCompatActivity() {
             }
         }
 
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                permissionHandler.observePermissionRequests().collect {
-                    permissionRequestLauncher.launch(arrayOf(it))
-                }
-            }
+        collectWhile(Lifecycle.State.STARTED, permissionHandler.observePermissionRequests()) {
+            permissionRequestLauncher.launch(arrayOf(it))
         }
 
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.runtimeLayout.collectLatest {
-                    setupSoftInput(it)
+        collectLatestWhile(Lifecycle.State.STARTED, viewModel.runtimeLayout) {
+            setupSoftInput(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.controllerConfiguration) {
+            setupInputHandling(it)
+            connectedControllerManager.setCurrentControllerConfiguration(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, connectedControllerManager.controllersState) {
+            binding.viewLayoutControls.setConnectedControllersState(it)
+            presentation?.layoutView?.setConnectedControllersState(it)
+        }
+        collectLatestWhile(Lifecycle.State.STARTED, viewModel.mainScreenBackground) {
+            mainScreenRenderer.setBackground(it)
+        }
+        collectLatestWhile(Lifecycle.State.STARTED, viewModel.secondaryScreenBackground) {
+            presentation?.updateBackground(it)
+        }
+        collectLatestWhile(Lifecycle.State.STARTED, viewModel.runtimeRendererConfiguration) {
+            mainScreenRenderer.updateRendererConfiguration(it)
+            presentation?.updateRendererConfiguration(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.luaTiltShift) {
+            mainScreenRenderer.tiltShift = it
+            presentation?.updateTiltShift(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.luaBloom) {
+            mainScreenRenderer.bloom = it
+            presentation?.updateBloom(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.luaDepthOfField) {
+            mainScreenRenderer.depthOfField = it
+            presentation?.updateDepthOfField(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.luaShade) {
+            mainScreenRenderer.shade = it
+            presentation?.updateShade(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.luaSun) {
+            mainScreenRenderer.sun = it
+            presentation?.updateSun(it)
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.wideCameraState) {
+            wideCameraController.setState(it)
+            updateWideCameraTouch()
+            // The camera is read on each present, which may have stopped while paused
+            frameRenderCoordinator.requestRedraw()
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.luaWideCamera) {
+            wideCameraController.setScriptRequest(it)
+            frameRenderCoordinator.requestRedraw()
+        }
+        // The emulator thread is blocked while a batch builds, so the UI thread reads its progress instead, while one can build
+        val canBuildShadersFlow = combine(viewModel.emulatorState, isGamePausedByOverlay) { state, isPaused ->
+            (state == EmulatorState.LoadingRom || state == EmulatorState.LoadingFirmware || state.isRunning()) && !isPaused
+        }.distinctUntilChanged()
+        collectLatestWhile(Lifecycle.State.STARTED, canBuildShadersFlow) { canBuildShaders ->
+            // A game that stopped shows no build; a paused one keeps its last line until the poll reads it again on the resume
+            if (!canBuildShaders && !isGamePausedByOverlay.value) {
+                binding.textShaderBuild.isVisible = false
+            }
+            while (canBuildShaders) {
+                val shaderBuild = MelonEmulator.getShownShaderBuild()
+                binding.textShaderBuild.isVisible = shaderBuild != 0
+                if (shaderBuild != 0) {
+                    binding.textShaderBuild.text = getString(R.string.info_building_shaders, shaderBuild ushr 16, shaderBuild and 0xFFFF)
                 }
+                delay(SHADER_BUILD_POLL_MS)
             }
         }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.controllerConfiguration.collect {
-                    setupInputHandling(it)
-                    connectedControllerManager.setCurrentControllerConfiguration(it)
-                }
+        collectLatestWhile(Lifecycle.State.STARTED, viewModel.toastEvent) {
+            val (message, duration) = when (it) {
+                ToastEvent.GbaLoadFailed -> R.string.error_load_gba_rom to Toast.LENGTH_SHORT
+                ToastEvent.QuickSaveSuccessful -> R.string.saved to Toast.LENGTH_SHORT
+                ToastEvent.QuickLoadSuccessful -> R.string.loaded to Toast.LENGTH_SHORT
+                ToastEvent.RewindNotEnabled -> R.string.rewind_not_enabled to Toast.LENGTH_SHORT
+                ToastEvent.RewindNotAvailableWhileRAHardcoreModeEnabled -> R.string.rewind_unavailable_ra_hardcore_enabled to Toast.LENGTH_LONG
+                ToastEvent.StateLoadFailed -> R.string.failed_load_state to Toast.LENGTH_SHORT
+                ToastEvent.StateSaveFailed -> R.string.failed_save_state to Toast.LENGTH_SHORT
+                ToastEvent.StateStateDoesNotExist -> R.string.cant_load_empty_slot to Toast.LENGTH_SHORT
+                ToastEvent.CannotUseSaveStatesWhenRAHardcoreIsEnabled -> R.string.save_states_unavailable_ra_hardcore_enabled to Toast.LENGTH_LONG
+                ToastEvent.CannotLoadStateWhenRunningFirmware,
+                ToastEvent.CannotSaveStateWhenRunningFirmware -> R.string.save_states_not_supported to Toast.LENGTH_LONG
+                ToastEvent.CannotSwitchRetroAchievementsMode -> R.string.retro_achievements_relaunch_to_apply_settings to Toast.LENGTH_LONG
+                ToastEvent.GbaModeNotSupported -> R.string.emulator_stop_gba_mode_unsupported to Toast.LENGTH_SHORT
+                ToastEvent.InternalError -> R.string.emulator_stop_internal_error to Toast.LENGTH_LONG
             }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                connectedControllerManager.controllersState.collect {
-                    binding.viewLayoutControls.setConnectedControllersState(it)
-                    presentation?.layoutView?.setConnectedControllersState(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.mainScreenBackground.collectLatest {
-                    mainScreenRenderer.setBackground(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.secondaryScreenBackground.collectLatest {
-                    presentation?.updateBackground(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.runtimeRendererConfiguration.collectLatest {
-                    mainScreenRenderer.updateRendererConfiguration(it)
-                    presentation?.updateRendererConfiguration(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.luaTiltShift.collect {
-                    mainScreenRenderer.tiltShift = it
-                    presentation?.updateTiltShift(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.luaBloom.collect {
-                    mainScreenRenderer.bloom = it
-                    presentation?.updateBloom(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.luaDepthOfField.collect {
-                    mainScreenRenderer.depthOfField = it
-                    presentation?.updateDepthOfField(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.luaShade.collect {
-                    mainScreenRenderer.shade = it
-                    presentation?.updateShade(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.luaSun.collect {
-                    mainScreenRenderer.sun = it
-                    presentation?.updateSun(it)
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.wideCameraState.collect {
-                    wideCameraController.setState(it)
-                    updateWideCameraTouch()
-                    // The camera is read on each present, which may have stopped while paused
-                    frameRenderCoordinator.requestRedraw()
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.luaWideCamera.collect {
-                    wideCameraController.setScriptRequest(it)
-                    frameRenderCoordinator.requestRedraw()
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // The emulator thread is blocked while a batch builds, so the UI thread reads its progress instead, while one can build
-                combine(viewModel.emulatorState, isGamePausedByOverlay) { state, isPaused ->
-                    (state == EmulatorState.LoadingRom || state == EmulatorState.LoadingFirmware || state.isRunning()) && !isPaused
-                }.distinctUntilChanged().collectLatest { canBuildShaders ->
-                    // A game that stopped shows no build; a paused one keeps its last line until the poll reads it again on the resume
-                    if (!canBuildShaders && !isGamePausedByOverlay.value) {
-                        binding.textShaderBuild.isVisible = false
-                    }
-                    while (canBuildShaders) {
-                        val shaderBuild = MelonEmulator.getShownShaderBuild()
-                        binding.textShaderBuild.isVisible = shaderBuild != 0
-                        if (shaderBuild != 0) {
-                            binding.textShaderBuild.text = getString(R.string.info_building_shaders, shaderBuild ushr 16, shaderBuild and 0xFFFF)
-                        }
-                        delay(SHADER_BUILD_POLL_MS)
-                    }
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.toastEvent.collectLatest {
-                    val (message, duration) = when (it) {
-                        ToastEvent.GbaLoadFailed -> R.string.error_load_gba_rom to Toast.LENGTH_SHORT
-                        ToastEvent.QuickSaveSuccessful -> R.string.saved to Toast.LENGTH_SHORT
-                        ToastEvent.QuickLoadSuccessful -> R.string.loaded to Toast.LENGTH_SHORT
-                        ToastEvent.RewindNotEnabled -> R.string.rewind_not_enabled to Toast.LENGTH_SHORT
-                        ToastEvent.RewindNotAvailableWhileRAHardcoreModeEnabled -> R.string.rewind_unavailable_ra_hardcore_enabled to Toast.LENGTH_LONG
-                        ToastEvent.StateLoadFailed -> R.string.failed_load_state to Toast.LENGTH_SHORT
-                        ToastEvent.StateSaveFailed -> R.string.failed_save_state to Toast.LENGTH_SHORT
-                        ToastEvent.StateStateDoesNotExist -> R.string.cant_load_empty_slot to Toast.LENGTH_SHORT
-                        ToastEvent.CannotUseSaveStatesWhenRAHardcoreIsEnabled -> R.string.save_states_unavailable_ra_hardcore_enabled to Toast.LENGTH_LONG
-                        ToastEvent.CannotLoadStateWhenRunningFirmware,
-                        ToastEvent.CannotSaveStateWhenRunningFirmware -> R.string.save_states_not_supported to Toast.LENGTH_LONG
-                        ToastEvent.CannotSwitchRetroAchievementsMode -> R.string.retro_achievements_relaunch_to_apply_settings to Toast.LENGTH_LONG
-                        ToastEvent.GbaModeNotSupported -> R.string.emulator_stop_gba_mode_unsupported to Toast.LENGTH_SHORT
-                        ToastEvent.InternalError -> R.string.emulator_stop_internal_error to Toast.LENGTH_LONG
-                    }
 
-                    Toast.makeText(this@EmulatorActivity, message, duration).show()
-                }
-            }
+            Toast.makeText(this@EmulatorActivity, message, duration).show()
         }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
-                viewModel.luaUiEvent.collect {
-                    when (it) {
-                        is LuaUiEvent.ScriptStopped -> {
-                            if (it.error != null) {
-                                val message = getString(R.string.lua_script_switched_off, it.scriptName, it.error)
-                                Toast.makeText(this@EmulatorActivity, message, Toast.LENGTH_LONG).show()
-                            }
-                            applyLuaUiSettings(viewModel.luaUiOverrides.onScriptStopped(it.scriptId))
-                        }
-                        is LuaUiEvent.ScriptStarted -> viewModel.luaUiOverrides.onScriptStarted(it.scriptId)
-                        is LuaUiEvent.SessionStarted -> {
-                            // The game's own swap, shown before its scripts' first requests so that it's their baseline
-                            viewModel.luaUiOverrides.onSessionStarted(mapOf(LuaUiSetting.SWAP_SCREENS to it.screensSwapped))
-                            applyLuaUiSetting(LuaUiSetting.SWAP_SCREENS, it.screensSwapped)
-                        }
-                        is LuaUiEvent.Request -> {
-                            val value = viewModel.luaUiOverrides.onScriptRequest(it.setting, it.scriptId, it.value, getLuaUiSetting(it.setting))
-                            applyLuaUiSetting(it.setting, value)
-                        }
-                        LuaUiEvent.SessionEnded -> {
-                            val values = viewModel.luaUiOverrides.onSessionEnded()
-                            // Nothing to put back if the screen is closing
-                            if (!isFinishing) {
-                                applyLuaUiSettings(values)
-                            }
-                        }
+        collectWhile(Lifecycle.State.CREATED, viewModel.luaUiEvent) {
+            when (it) {
+                is LuaUiEvent.ScriptStopped -> {
+                    if (it.error != null) {
+                        val message = getString(R.string.lua_script_switched_off, it.scriptName, it.error)
+                        Toast.makeText(this@EmulatorActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                    applyLuaUiSettings(viewModel.luaUiOverrides.onScriptStopped(it.scriptId))
+                }
+                is LuaUiEvent.ScriptStarted -> viewModel.luaUiOverrides.onScriptStarted(it.scriptId)
+                is LuaUiEvent.SessionStarted -> {
+                    // The game's own swap, shown before its scripts' first requests so that it's their baseline
+                    viewModel.luaUiOverrides.onSessionStarted(mapOf(LuaUiSetting.SWAP_SCREENS to it.screensSwapped))
+                    applyLuaUiSetting(LuaUiSetting.SWAP_SCREENS, it.screensSwapped)
+                }
+                is LuaUiEvent.Request -> {
+                    val value = viewModel.luaUiOverrides.onScriptRequest(it.setting, it.scriptId, it.value, getLuaUiSetting(it.setting))
+                    applyLuaUiSetting(it.setting, value)
+                }
+                LuaUiEvent.SessionEnded -> {
+                    val values = viewModel.luaUiOverrides.onSessionEnded()
+                    // Nothing to put back if the screen is closing
+                    if (!isFinishing) {
+                        applyLuaUiSettings(values)
                     }
                 }
             }
         }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
-                viewModel.uiEvent.collectLatest {
-                    when (it) {
-                        EmulatorUiEvent.CloseEmulator -> {
-                            frameRenderCoordinator.stopRendering()
-                            presentation?.dismiss()
-                            finish()
-                        }
-                        is EmulatorUiEvent.OpenScreen.CheatsScreen -> {
-                            val intent = Intent(this@EmulatorActivity, CheatsActivity::class.java)
-                            intent.putExtra(CheatsActivity.KEY_ROM_INFO, RomInfoParcelable.fromRomInfo(it.romInfo))
-                            cheatsLauncher.launch(intent)
-                        }
-                        EmulatorUiEvent.OpenScreen.SettingsScreen -> {
-                            val settingsIntent = Intent(this@EmulatorActivity, SettingsActivity::class.java)
-                            settingsLauncher.launch(settingsIntent)
-                        }
-                        is EmulatorUiEvent.OpenScreen.GameSettingsScreen -> {
-                            settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom))
-                        }
-                        is EmulatorUiEvent.ShowPauseMenu -> showPauseMenu(it.pauseMenu)
-                        is EmulatorUiEvent.ShowRewindWindow -> showRewindWindow(it.rewindWindow, it.windowPosition)
-                        EmulatorUiEvent.ShowAchievementList -> {
-                            activeOverlays.addActiveOverlay(EmulatorOverlay.ACHIEVEMENTS_DIALOG)
-                            showAchievementList.value = true
-                        }
-                        is EmulatorUiEvent.ShowLuaScripts -> showLuaScriptsDialog(it.scripts)
-                        EmulatorUiEvent.ShowPendingSubmissionsDialog -> {
-                            activeOverlays.addActiveOverlay(EmulatorOverlay.PENDING_SUBMISSION_CONFIRM_EXIT)
-                            showPendingSubmissionsDialog.value = true
-                        }
-                        EmulatorUiEvent.SwapScreens -> swapScreensForPlayer()
-                    }
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.rumbleEvent.collect {
-                    when (it) {
-                        is RumbleEvent.RumbleStart -> emulatorRumbleManager.startRumbling()
-                        RumbleEvent.RumbleStop -> emulatorRumbleManager.stopRumbling()
-                    }
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
-                viewModel.emulatorState.collectLatest {
-                    // Every session change passes here: GBA to DS, DS to GBA, a game to firmware
-                    updateDisplaysForSystem()
-                    when (it) {
-                        is EmulatorState.Uninitialized -> {
-                            binding.viewLayoutControls.isInvisible = true
-                            performanceOverlay.setGameRunning(false)
-                            binding.textLoading.isGone = true
-                        }
-                        is EmulatorState.ValidatingFirmware -> {
-                            showLoadingState()
-                            emulatorMotionManager.stop()
-                            emulatorLaunchValidatorDelegate.validateFirmware(it.consoleType)
-                        }
-                        is EmulatorState.ValidatingRom -> {
-                            showLoadingState()
-                            emulatorMotionManager.stop()
-                            emulatorLaunchValidatorDelegate.validateRom(it.rom)
-                        }
-                        EmulatorState.LoadingFirmware,
-                        EmulatorState.LoadingRom -> showLoadingState()
-                        is EmulatorState.RunningRom,
-                        is EmulatorState.RunningFirmware -> {
-                            frontendInputHandler.resetFastForward()
-                            reapplyLuaUiSettings()
-                            applyScreenSettings()
-                            performanceOverlay.setGameRunning(true)
-                            performanceOverlay.setUsesBarAboveScreen((it as? EmulatorState.RunningRom)?.rom?.system == RomSystem.GBA)
-                            binding.textLoading.isGone = true
-                            binding.viewLayoutControls.isVisible = true
-                            backPressedCallback.isEnabled = true
-                            if (it is EmulatorState.RunningRom) {
-                                startMotionManagerIfNeeded(it.rom)
-                            }
-                            // Also the answer "OK" to a stop question: the new session is the one that frees the screen
-                            scheduleFreeScreenReport()
-                            // Focus losses while loading are ignored, so start paused if focus is already gone
-                            if (audioFocusManager.isFocusLost && !activeOverlays.hasActiveOverlays()) {
-                                viewModel.pauseEmulator(true)
-                            } else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                                // The native setup clears the pause onPause() set while the game loaded, so a game that starts behind
-                                // another app or a dark screen pauses here; onResume() resumes it
-                                viewModel.pauseEmulator(false)
-                            }
-                        }
-                        is EmulatorState.RomLoadError -> {
-                            binding.viewLayoutControls.isInvisible = true
-                            performanceOverlay.setGameRunning(false)
-                            binding.textLoading.isGone = true
-                            showRomLoadErrorDialog(R.string.error_load_rom_message)
-                        }
-                        is EmulatorState.RomFolderUnreadableError -> {
-                            binding.viewLayoutControls.isInvisible = true
-                            performanceOverlay.setGameRunning(false)
-                            binding.textLoading.isGone = true
-                            showRomLoadErrorDialog(R.string.error_rom_folder_unreadable_message)
-                        }
-                        is EmulatorState.FirmwareLoadError -> {
-                            binding.viewLayoutControls.isInvisible = true
-                            performanceOverlay.setGameRunning(false)
-                            binding.textLoading.isGone = true
-                            showFirmwareLoadErrorDialog(it)
-                        }
-                        is EmulatorState.RomNotFoundError -> {
-                            binding.viewLayoutControls.isInvisible = true
-                            performanceOverlay.setGameRunning(false)
-                            binding.textLoading.isGone = true
-                            showRomNotFoundDialog(it.romPath)
-                        }
-                    }
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                WindowInfoTracker.getOrCreate(this@EmulatorActivity).windowLayoutInfo(this@EmulatorActivity).collect {
-                    val folds = it.displayFeatures.mapNotNull {
-                        if (it is FoldingFeature) {
-                            ScreenFold(
-                                orientation = if (it.orientation == FoldingFeature.Orientation.HORIZONTAL) Orientation.LANDSCAPE else Orientation.PORTRAIT,
-                                type = if (it.isSeparating) ScreenFold.FoldType.SEAMLESS else ScreenFold.FoldType.GAP,
-                                foldBounds = Rect(it.bounds.left, it.bounds.top, it.bounds.width(), it.bounds.height())
-                            )
-                        } else {
-                            null
-                        }
-                    }
-                    viewModel.setScreenFolds(folds)
-                    val foldStates = it.displayFeatures.filterIsInstance<FoldingFeature>().map { feature -> feature.state.toString() }
-                    performanceLogger.logStateChange("fold", foldStates.joinToString(" ").ifEmpty { "none" })
-                }
-            }
-        }
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
-                appForegroundStateObserver.onAppMovedToBackgroundEvent.collect {
+        collectLatestWhile(Lifecycle.State.CREATED, viewModel.uiEvent) {
+            when (it) {
+                EmulatorUiEvent.CloseEmulator -> {
+                    frameRenderCoordinator.stopRendering()
                     presentation?.dismiss()
-                    presentation = null
-                    performanceOverlay.setPresentation(null)
-                    updatePauseMenuHost()
+                    finish()
                 }
+                is EmulatorUiEvent.OpenScreen.CheatsScreen -> {
+                    val intent = Intent(this@EmulatorActivity, CheatsActivity::class.java)
+                    intent.putExtra(CheatsActivity.KEY_ROM_INFO, RomInfoParcelable.fromRomInfo(it.romInfo))
+                    cheatsLauncher.launch(intent)
+                }
+                EmulatorUiEvent.OpenScreen.SettingsScreen -> {
+                    val settingsIntent = Intent(this@EmulatorActivity, SettingsActivity::class.java)
+                    settingsLauncher.launch(settingsIntent)
+                }
+                is EmulatorUiEvent.OpenScreen.GameSettingsScreen -> {
+                    settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom))
+                }
+                is EmulatorUiEvent.ShowPauseMenu -> showPauseMenu(it.pauseMenu)
+                is EmulatorUiEvent.ShowRewindWindow -> showRewindWindow(it.rewindWindow, it.windowPosition)
+                EmulatorUiEvent.ShowAchievementList -> {
+                    activeOverlays.addActiveOverlay(EmulatorOverlay.ACHIEVEMENTS_DIALOG)
+                    showAchievementList.value = true
+                }
+                is EmulatorUiEvent.ShowLuaScripts -> showLuaScriptsDialog(it.scripts)
+                EmulatorUiEvent.ShowPendingSubmissionsDialog -> {
+                    activeOverlays.addActiveOverlay(EmulatorOverlay.PENDING_SUBMISSION_CONFIRM_EXIT)
+                    showPendingSubmissionsDialog.value = true
+                }
+                EmulatorUiEvent.SwapScreens -> swapScreensForPlayer()
+            }
+        }
+        collectWhile(Lifecycle.State.STARTED, viewModel.rumbleEvent) {
+            when (it) {
+                is RumbleEvent.RumbleStart -> emulatorRumbleManager.startRumbling()
+                RumbleEvent.RumbleStop -> emulatorRumbleManager.stopRumbling()
+            }
+        }
+        collectLatestWhile(Lifecycle.State.CREATED, viewModel.emulatorState) {
+            // Every session change passes here: GBA to DS, DS to GBA, a game to firmware
+            updateDisplaysForSystem()
+            when (it) {
+                is EmulatorState.Uninitialized -> {
+                    binding.viewLayoutControls.isInvisible = true
+                    performanceOverlay.setGameRunning(false)
+                    binding.textLoading.isGone = true
+                }
+                is EmulatorState.ValidatingFirmware -> {
+                    showLoadingState()
+                    emulatorMotionManager.stop()
+                    emulatorLaunchValidatorDelegate.validateFirmware(it.consoleType)
+                }
+                is EmulatorState.ValidatingRom -> {
+                    showLoadingState()
+                    emulatorMotionManager.stop()
+                    emulatorLaunchValidatorDelegate.validateRom(it.rom)
+                }
+                EmulatorState.LoadingFirmware,
+                EmulatorState.LoadingRom -> showLoadingState()
+                is EmulatorState.RunningRom,
+                is EmulatorState.RunningFirmware -> {
+                    frontendInputHandler.resetFastForward()
+                    reapplyLuaUiSettings()
+                    applyScreenSettings()
+                    performanceOverlay.setGameRunning(true)
+                    performanceOverlay.setUsesBarAboveScreen((it as? EmulatorState.RunningRom)?.rom?.system == RomSystem.GBA)
+                    binding.textLoading.isGone = true
+                    binding.viewLayoutControls.isVisible = true
+                    backPressedCallback.isEnabled = true
+                    if (it is EmulatorState.RunningRom) {
+                        startMotionManagerIfNeeded(it.rom)
+                    }
+                    // Also the answer "OK" to a stop question: the new session is the one that frees the screen
+                    scheduleFreeScreenReport()
+                    // Focus losses while loading are ignored, so start paused if focus is already gone
+                    if (audioFocusManager.isFocusLost && !activeOverlays.hasActiveOverlays()) {
+                        viewModel.pauseEmulator(true)
+                    } else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        // The native setup clears the pause onPause() set while the game loaded, so a game that starts behind
+                        // another app or a dark screen pauses here; onResume() resumes it
+                        viewModel.pauseEmulator(false)
+                    }
+                }
+                is EmulatorState.RomLoadError -> {
+                    binding.viewLayoutControls.isInvisible = true
+                    performanceOverlay.setGameRunning(false)
+                    binding.textLoading.isGone = true
+                    showRomLoadErrorDialog(R.string.error_load_rom_message)
+                }
+                is EmulatorState.RomFolderUnreadableError -> {
+                    binding.viewLayoutControls.isInvisible = true
+                    performanceOverlay.setGameRunning(false)
+                    binding.textLoading.isGone = true
+                    showRomLoadErrorDialog(R.string.error_rom_folder_unreadable_message)
+                }
+                is EmulatorState.FirmwareLoadError -> {
+                    binding.viewLayoutControls.isInvisible = true
+                    performanceOverlay.setGameRunning(false)
+                    binding.textLoading.isGone = true
+                    showFirmwareLoadErrorDialog(it)
+                }
+                is EmulatorState.RomNotFoundError -> {
+                    binding.viewLayoutControls.isInvisible = true
+                    performanceOverlay.setGameRunning(false)
+                    binding.textLoading.isGone = true
+                    showRomNotFoundDialog(it.romPath)
+                }
+            }
+        }
+        collectWhile(Lifecycle.State.STARTED, WindowInfoTracker.getOrCreate(this@EmulatorActivity).windowLayoutInfo(this@EmulatorActivity)) {
+            val folds = it.displayFeatures.mapNotNull {
+                if (it is FoldingFeature) {
+                    ScreenFold(
+                        orientation = if (it.orientation == FoldingFeature.Orientation.HORIZONTAL) Orientation.LANDSCAPE else Orientation.PORTRAIT,
+                        type = if (it.isSeparating) ScreenFold.FoldType.SEAMLESS else ScreenFold.FoldType.GAP,
+                        foldBounds = Rect(it.bounds.left, it.bounds.top, it.bounds.width(), it.bounds.height())
+                    )
+                } else {
+                    null
+                }
+            }
+            viewModel.setScreenFolds(folds)
+            val foldStates = it.displayFeatures.filterIsInstance<FoldingFeature>().map { feature -> feature.state.toString() }
+            performanceLogger.logStateChange("fold", foldStates.joinToString(" ").ifEmpty { "none" })
+        }
+        collectWhile(Lifecycle.State.CREATED, appForegroundStateObserver.onAppMovedToBackgroundEvent) {
+            presentation?.dismiss()
+            presentation = null
+            performanceOverlay.setPresentation(null)
+            updatePauseMenuHost()
+        }
+    }
+
+    /** Collects [flow] in [lifecycleScope] while the screen is at least in [state], from the start again each time it gets there. */
+    private fun <T> collectWhile(state: Lifecycle.State, flow: Flow<T>, block: suspend (T) -> Unit) {
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(state) {
+                flow.collect { block(it) }
+            }
+        }
+    }
+
+    /** As [collectWhile], but a new value cancels the [block] still running for the one before. */
+    private fun <T> collectLatestWhile(state: Lifecycle.State, flow: Flow<T>, block: suspend (T) -> Unit) {
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(state) {
+                flow.collectLatest { block(it) }
             }
         }
     }
