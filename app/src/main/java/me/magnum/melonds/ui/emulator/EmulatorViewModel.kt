@@ -61,12 +61,6 @@ import me.magnum.melonds.domain.model.layout.Insets
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.LayoutDisplayPair
 import me.magnum.melonds.domain.model.layout.ScreenFold
-import me.magnum.melonds.domain.model.camera.WideCameraRequest
-import me.magnum.melonds.domain.model.render.Bloom
-import me.magnum.melonds.domain.model.render.DepthOfField
-import me.magnum.melonds.domain.model.render.Shade
-import me.magnum.melonds.domain.model.render.Sun
-import me.magnum.melonds.domain.model.render.TiltShift
 import me.magnum.melonds.ui.emulator.camera.WideCameraSettings
 import me.magnum.melonds.ui.emulator.camera.WideCameraState
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
@@ -96,7 +90,7 @@ import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
 import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
-import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
+import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
 import me.magnum.melonds.ui.emulator.model.EmulatorScreenSettings
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 import me.magnum.melonds.ui.emulator.model.EmulatorUiEvent
@@ -206,14 +200,8 @@ class EmulatorViewModel @Inject constructor(
     private val _uiEvent = EventSharedFlow<EmulatorUiEvent>()
     val uiEvent = _uiEvent.asSharedFlow()
 
-    // Unbounded, since a script's on_load can send several requests at once; events are tagged with their session so stale ones are dropped
-    private val _luaUiEvent = Channel<Pair<Int, LuaUiEvent>>(Channel.UNLIMITED)
-    // SessionEnded is never dropped, since it undoes what the ended session's scripts did
-    val luaUiEvent = _luaUiEvent.receiveAsFlow()
-        .filter { (session, event) -> session == luaUiEventSession || event is LuaUiEvent.SessionEnded }
-        .map { it.second }
-    // Changed on the main thread whenever a session starts or stops, so nothing matches it while no session runs
-    private var luaUiEventSession = 0
+    private val luaSessionRequests = LuaSessionRequests(emulatorManager)
+    val luaUiEvent = luaSessionRequests.uiEvent
 
     /** Script UI overrides, kept in the VM to survive recreation; only the screen uses it, in event order. */
     val luaUiOverrides = LuaUiOverrides()
@@ -224,43 +212,15 @@ class EmulatorViewModel @Inject constructor(
     /** The GBA session whose screen was checked against the setting, kept here so that a recreated activity does not undo the player's own move. */
     var screenCheckedSession: EmulatorState.RunningRom? = null
 
-    // Layout a script asked for, or null for the player's; main thread only
-    private val luaLayoutRequests = LuaLayoutRequests()
-    private val _luaLayoutId = MutableStateFlow<UUID?>(null)
     // The running ROM's own layout, or null for the global one; Game settings can change it mid-session
     private val romLayoutId = MutableStateFlow<UUID?>(null)
-    // The ids of the player's layouts, or null until they're read; main thread only
-    private var luaExistingLayoutIds: Set<UUID>? = null
 
-    // Blur scripts asked for with melon.screen.tilt_shift(), or null for none; main thread only
-    private val luaTiltShiftRequests = LuaEffectRequests<TiltShift> { it.isOff }
-    private val _luaTiltShift = MutableStateFlow<TiltShift?>(null)
-    val luaTiltShift = _luaTiltShift.asStateFlow()
-
-    // Bloom and vignette scripts asked for with melon.screen.bloom() and vignette(), or null for neither; main thread only
-    private val luaBloomRequests = LuaEffectRequests<Bloom> { it.isOff }
-    private val _luaBloom = MutableStateFlow<Bloom?>(null)
-    val luaBloom = _luaBloom.asStateFlow()
-
-    // The depth of field scripts asked for with melon.screen.depth_of_field(), or null for none; main thread only
-    private val luaDepthOfFieldRequests = LuaEffectRequests<DepthOfField> { it.isOff }
-    private val _luaDepthOfField = MutableStateFlow<DepthOfField?>(null)
-    val luaDepthOfField = _luaDepthOfField.asStateFlow()
-
-    // The shading scripts asked for with melon.screen.shade(), or null for none; main thread only
-    private val luaShadeRequests = LuaEffectRequests<Shade> { it.isOff }
-    private val _luaShade = MutableStateFlow<Shade?>(null)
-    val luaShade = _luaShade.asStateFlow()
-
-    // The sun shadows scripts asked for with melon.screen.sun(), or null for none; main thread only
-    private val luaSunRequests = LuaEffectRequests<Sun> { it.isOff }
-    private val _luaSun = MutableStateFlow<Sun?>(null)
-    val luaSun = _luaSun.asStateFlow()
-
-    // What scripts ask of the WideMelon camera with melon.wide; main thread only
-    private val luaWideCameraRequests = LuaWideCameraRequests()
-    private val _luaWideCamera = MutableStateFlow(WideCameraRequest.NONE)
-    val luaWideCamera = _luaWideCamera.asStateFlow()
+    val luaTiltShift = luaSessionRequests.tiltShift
+    val luaBloom = luaSessionRequests.bloom
+    val luaDepthOfField = luaSessionRequests.depthOfField
+    val luaShade = luaSessionRequests.shade
+    val luaSun = luaSessionRequests.sun
+    val luaWideCamera = luaSessionRequests.wideCamera
 
     // The WideMelon camera's state: session number, settings (null while off) and start zoom; main thread only
     private val _wideCameraState = MutableStateFlow(WideCameraState(session = 0, settings = null, startZoom = 1f))
@@ -396,7 +356,7 @@ class EmulatorViewModel @Inject constructor(
         val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) syncedLuaScripts.filter { it.enabled } else emptyList()
         // Before the scripts run, so their requests come after it
         val screensSwapped = (getLibraryRom(rom) ?: rom).config.screensSwapped
-        sendLuaUiEvent(LuaUiEvent.SessionStarted(screensSwapped))
+        luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
         val result = emulatorManager.loadRom(
             rom,
             cheats,
@@ -436,7 +396,7 @@ class EmulatorViewModel @Inject constructor(
             resetEmulatorState(EmulatorState.LoadingFirmware)
             startEmulatorSession(EmulatorSession.SessionType.FirmwareSession(consoleType))
             // The firmware has no saved swap, so it starts unswapped instead of keeping the last game's
-            sendLuaUiEvent(LuaUiEvent.SessionStarted(screensSwapped = false))
+            luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped = false))
             sessionCoroutineScope.launch {
                 startObservingMainScreenBackground()
                 startObservingSecondaryScreenBackground()
@@ -644,7 +604,7 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private fun endSessionTracking() {
-        endLuaUiSession()
+        luaSessionRequests.endSession()
         performanceLogger.stopSession()
     }
 
@@ -968,17 +928,17 @@ class EmulatorViewModel @Inject constructor(
                 when (it) {
                     is EmulatorEvent.RumbleStart -> _rumbleEvent.tryEmit(RumbleEvent.RumbleStart(it.duration))
                     EmulatorEvent.RumbleStop -> _rumbleEvent.tryEmit(RumbleEvent.RumbleStop)
-                    is EmulatorEvent.LuaScriptStopped -> sendLuaUiEvent(LuaUiEvent.ScriptStopped(it.scriptId, it.scriptName, it.error))
-                    is EmulatorEvent.LuaSwapScreens -> sendLuaUiEvent(LuaUiEvent.Request(LuaUiSetting.SWAP_SCREENS, it.scriptId, it.swapped))
-                    is EmulatorEvent.LuaShowControls -> sendLuaUiEvent(LuaUiEvent.Request(LuaUiSetting.SHOW_CONTROLS, it.scriptId, it.visible))
-                    is EmulatorEvent.LuaFastForward -> sendLuaUiEvent(LuaUiEvent.Request(LuaUiSetting.FAST_FORWARD, it.scriptId, it.enabled))
-                    is EmulatorEvent.LuaSetLayout -> onLuaLayoutRequest(it.scriptId, it.optionKey)
-                    is EmulatorEvent.LuaTiltShift -> _luaTiltShift.value = luaTiltShiftRequests.onScriptRequest(it.scriptId, it.tiltShift)
-                    is EmulatorEvent.LuaBloom -> _luaBloom.value = luaBloomRequests.onScriptRequest(it.scriptId, it.bloom)
-                    is EmulatorEvent.LuaDepthOfField -> _luaDepthOfField.value = luaDepthOfFieldRequests.onScriptRequest(it.scriptId, it.depthOfField)
-                    is EmulatorEvent.LuaShade -> _luaShade.value = luaShadeRequests.onScriptRequest(it.scriptId, it.shade)
-                    is EmulatorEvent.LuaSun -> _luaSun.value = luaSunRequests.onScriptRequest(it.scriptId, it.sun)
-                    is EmulatorEvent.LuaWideCamera -> _luaWideCamera.value = luaWideCameraRequests.onScriptRequest(it.scriptId, it.request)
+                    is EmulatorEvent.LuaScriptStopped -> luaSessionRequests.send(LuaUiEvent.ScriptStopped(it.scriptId, it.scriptName, it.error))
+                    is EmulatorEvent.LuaSwapScreens -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SWAP_SCREENS, it.scriptId, it.swapped))
+                    is EmulatorEvent.LuaShowControls -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SHOW_CONTROLS, it.scriptId, it.visible))
+                    is EmulatorEvent.LuaFastForward -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.FAST_FORWARD, it.scriptId, it.enabled))
+                    is EmulatorEvent.LuaSetLayout -> luaSessionRequests.onLayoutRequest(it.scriptId, it.optionKey)
+                    is EmulatorEvent.LuaTiltShift -> luaSessionRequests.onTiltShiftRequest(it.scriptId, it.tiltShift)
+                    is EmulatorEvent.LuaBloom -> luaSessionRequests.onBloomRequest(it.scriptId, it.bloom)
+                    is EmulatorEvent.LuaDepthOfField -> luaSessionRequests.onDepthOfFieldRequest(it.scriptId, it.depthOfField)
+                    is EmulatorEvent.LuaShade -> luaSessionRequests.onShadeRequest(it.scriptId, it.shade)
+                    is EmulatorEvent.LuaSun -> luaSessionRequests.onSunRequest(it.scriptId, it.sun)
+                    is EmulatorEvent.LuaWideCamera -> luaSessionRequests.onWideCameraRequest(it.scriptId, it.request)
                     // Like after the player's load, the achievements' primed and progress indicators start over
                     EmulatorEvent.LuaStateLoaded -> _achievementsEvent.tryEmit(RAEventUi.Reset)
                     is EmulatorEvent.Stop -> {
@@ -1047,20 +1007,20 @@ class EmulatorViewModel @Inject constructor(
         // The player picking another layout by hand wins over the scripts, like a screen swap does
         sessionCoroutineScope.launch {
             getPlayerLayoutPicks(wideLayoutFlow, romLayoutFlows, settingsRepository.observeSelectedLayoutId(rom.system)).collect {
-                _luaLayoutId.value = luaLayoutRequests.onPlayerChanged()
+                luaSessionRequests.onPlayerChangedLayout()
             }
         }
 
         // The layouts that exist, so a script asking for a deleted one changes nothing
-        luaExistingLayoutIds = null
+        luaSessionRequests.existingLayoutIds = null
         sessionCoroutineScope.launch {
             layoutsRepository.getLayouts(rom.system).collect { layouts ->
-                luaExistingLayoutIds = layouts.mapNotNull { it.id }.toSet()
+                luaSessionRequests.existingLayoutIds = layouts.mapNotNull { it.id }.toSet()
             }
         }
 
         // A script's layout while one holds it, or the player's if it doesn't exist
-        val layoutFlow = _luaLayoutId.flatMapLatest { scriptLayoutId ->
+        val layoutFlow = luaSessionRequests.layoutId.flatMapLatest { scriptLayoutId ->
             if (scriptLayoutId == null) {
                 playerLayoutFlow
             } else {
@@ -1272,7 +1232,7 @@ class EmulatorViewModel @Inject constructor(
         emulatorManager.disableLuaScript(scriptId)
         // Native doesn't send a stop event for this one, so the screen is told here to undo what the script changed
         val scriptName = emulatorManager.getLuaScript(scriptId)?.name ?: return
-        sendLuaUiEvent(LuaUiEvent.ScriptStopped(scriptId, scriptName, error = null))
+        luaSessionRequests.send(LuaUiEvent.ScriptStopped(scriptId, scriptName, error = null))
     }
 
     /** Switches a stopped script back on for this session only; returns false if it already runs. */
@@ -1281,7 +1241,7 @@ class EmulatorViewModel @Inject constructor(
             return false
         }
         // Sent before anything the script asks for in on_load(), which only runs once the emulator resumes
-        sendLuaUiEvent(LuaUiEvent.ScriptStarted(scriptId))
+        luaSessionRequests.send(LuaUiEvent.ScriptStarted(scriptId))
         return true
     }
 
@@ -1294,9 +1254,9 @@ class EmulatorViewModel @Inject constructor(
         }
         // Native sends no stop event for a restart, so what the script changed is undone here, as if it was switched off and on again
         if (wasRunning) {
-            sendLuaUiEvent(LuaUiEvent.ScriptStopped(scriptId, script.name, error = null))
+            luaSessionRequests.send(LuaUiEvent.ScriptStopped(scriptId, script.name, error = null))
         }
-        sendLuaUiEvent(LuaUiEvent.ScriptStarted(scriptId))
+        luaSessionRequests.send(LuaUiEvent.ScriptStarted(scriptId))
 
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return true
         val savedValues = emulatorManager.getLuaScript(scriptId)?.optionValues ?: optionValues
@@ -1312,57 +1272,6 @@ class EmulatorViewModel @Inject constructor(
             }
         }
         return true
-    }
-
-    /** Ends the current session's Lua UI events, dropping anything still queued. */
-    private fun endLuaUiSession() {
-        luaUiEventSession++
-        sendLuaUiEvent(LuaUiEvent.SessionEnded)
-    }
-
-    /** Sends a Lua UI event to the screen, tagged with the current session, and updates the layout and blur requests. */
-    private fun sendLuaUiEvent(event: LuaUiEvent) {
-        when (event) {
-            is LuaUiEvent.ScriptStopped -> {
-                _luaLayoutId.value = luaLayoutRequests.onScriptStopped(event.scriptId)
-                _luaTiltShift.value = luaTiltShiftRequests.onScriptStopped(event.scriptId)
-                _luaBloom.value = luaBloomRequests.onScriptStopped(event.scriptId)
-                _luaDepthOfField.value = luaDepthOfFieldRequests.onScriptStopped(event.scriptId)
-                _luaShade.value = luaShadeRequests.onScriptStopped(event.scriptId)
-                _luaSun.value = luaSunRequests.onScriptStopped(event.scriptId)
-                _luaWideCamera.value = luaWideCameraRequests.onScriptStopped(event.scriptId)
-            }
-            is LuaUiEvent.ScriptStarted -> {
-                luaLayoutRequests.onScriptStarted(event.scriptId)
-                luaTiltShiftRequests.onScriptStarted(event.scriptId)
-                luaBloomRequests.onScriptStarted(event.scriptId)
-                luaDepthOfFieldRequests.onScriptStarted(event.scriptId)
-                luaShadeRequests.onScriptStarted(event.scriptId)
-                luaSunRequests.onScriptStarted(event.scriptId)
-                luaWideCameraRequests.onScriptStarted(event.scriptId)
-            }
-            LuaUiEvent.SessionEnded -> {
-                _luaLayoutId.value = luaLayoutRequests.onSessionEnded()
-                _luaTiltShift.value = luaTiltShiftRequests.onSessionEnded()
-                _luaBloom.value = luaBloomRequests.onSessionEnded()
-                _luaDepthOfField.value = luaDepthOfFieldRequests.onSessionEnded()
-                _luaShade.value = luaShadeRequests.onSessionEnded()
-                _luaSun.value = luaSunRequests.onSessionEnded()
-                _luaWideCamera.value = luaWideCameraRequests.onSessionEnded()
-            }
-            is LuaUiEvent.SessionStarted,
-            is LuaUiEvent.Request -> { }
-        }
-        _luaUiEvent.trySend(luaUiEventSession to event)
-    }
-
-    /** A script asked for the layout its option [optionKey] names, or for the player's layout back (null). */
-    private fun onLuaLayoutRequest(scriptId: Int, optionKey: String?) {
-        val script = emulatorManager.getLuaScript(scriptId) ?: return
-        // Until the layouts are read, every layout is taken to exist; a missing one is caught when it's shown
-        val existingLayoutIds = luaExistingLayoutIds
-        val request = getLuaLayoutRequest(script.options, script.optionValues, optionKey) { existingLayoutIds?.contains(it) ?: true }
-        _luaLayoutId.value = luaLayoutRequests.onScriptRequest(scriptId, request)
     }
 
     /** The player's layouts of the session's system, for the layout options in the script options dialog. */
