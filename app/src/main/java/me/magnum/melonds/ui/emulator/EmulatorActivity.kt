@@ -99,7 +99,7 @@ import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
 import me.magnum.melonds.ui.emulator.input.ConnectedControllerManager
 import me.magnum.melonds.ui.emulator.input.EmulatorMotionManager
 import me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager
-import me.magnum.melonds.ui.emulator.input.FrontendInputHandler
+import me.magnum.melonds.ui.emulator.input.EmulatorFrontendInput
 import me.magnum.melonds.ui.emulator.input.INativeInputListener
 import me.magnum.melonds.ui.emulator.camera.WideCameraController
 import me.magnum.melonds.ui.emulator.camera.CameraStickReader
@@ -323,117 +323,7 @@ class EmulatorActivity : AppCompatActivity() {
     // Whether the right stick is free to pan the camera, which it isn't while it's mapped to an input
     private var isRightStickFreeForCamera = true
     private val cameraStickReader = CameraStickReader()
-    private val frontendInputHandler = object : FrontendInputHandler() {
-        var fastForwardEnabled = false
-            private set
-        private var fastForwardHoldActive = false
-        /** Whether fast-forward runs, by toggle or hold input; only the toggle shows on the on-screen button. */
-        val isFastForwardActive: Boolean
-            get() = fastForwardEnabled || fastForwardHoldActive
-        var microphoneEnabled = true
-            private set
-
-        override fun onSoftInputTogglePressed() {
-            viewModel.luaUiOverrides.onPlayerChanged(LuaUiSetting.SHOW_CONTROLS)
-            toggleSoftInputVisibility()
-        }
-
-        fun toggleSoftInputVisibility() {
-            binding.viewLayoutControls.toggleSoftInputVisibility()
-            presentation?.layoutView?.toggleSoftInputVisibility()
-        }
-
-        override fun onPausePressed() {
-            viewModel.pauseEmulator(true)
-        }
-
-        override fun onFastForwardPressed() {
-            viewModel.luaUiOverrides.onPlayerChanged(LuaUiSetting.FAST_FORWARD)
-            setFastForwardEnabled(!fastForwardEnabled)
-        }
-
-        override fun onFastForwardHoldPressed() {
-            setFastForwardHoldActive(true)
-        }
-
-        override fun onFastForwardHoldReleased() {
-            setFastForwardHoldActive(false)
-        }
-
-        /** Sets the fast-forward toggle, for Lua scripts and for restoring it when they stop. */
-        fun setFastForwardFromScript(enabled: Boolean) {
-            if (fastForwardEnabled != enabled) {
-                setFastForwardEnabled(enabled)
-            }
-        }
-
-        /** Turns fast-forward off when a session starts, re-applying requests this session's scripts already made. */
-        fun resetFastForward() {
-            fastForwardHoldActive = false
-            setFastForwardEnabled(viewModel.luaUiOverrides.getScriptValue(LuaUiSetting.FAST_FORWARD) ?: false)
-        }
-
-        /** Stops a held fast-forward when key events stop reaching the input handler, since the release may never arrive. */
-        fun releaseFastForwardHold() {
-            setFastForwardHoldActive(false)
-        }
-
-        private fun setFastForwardEnabled(enabled: Boolean) {
-            fastForwardEnabled = enabled
-            binding.viewLayoutControls.setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, fastForwardEnabled)
-            presentation?.layoutView?.setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, fastForwardEnabled)
-            applyFastForwardState()
-        }
-
-        private fun setFastForwardHoldActive(active: Boolean) {
-            // Skip key repeats, which send the press again while the key is held
-            if (fastForwardHoldActive == active) {
-                return
-            }
-            fastForwardHoldActive = active
-            applyFastForwardState()
-        }
-
-        private fun applyFastForwardState() {
-            val active = isFastForwardActive
-            DebugLog.event { "Fast-forward ${if (active) "on" else "off"} (toggle=$fastForwardEnabled, hold=$fastForwardHoldActive)" }
-            MelonEmulator.setFastForwardEnabled(active)
-            frameRenderCoordinator.setFastForwardActive(active)
-            updateDisplayModeLock(ContextCompat.getDisplayOrDefault(this@EmulatorActivity))
-        }
-
-        override fun onMicrophonePressed() {
-            microphoneEnabled = !microphoneEnabled
-            binding.viewLayoutControls.setLayoutComponentToggleState(LayoutComponent.BUTTON_MICROPHONE_TOGGLE, microphoneEnabled)
-            presentation?.layoutView?.setLayoutComponentToggleState(LayoutComponent.BUTTON_MICROPHONE_TOGGLE, microphoneEnabled)
-            MelonEmulator.setMicrophoneEnabled(microphoneEnabled)
-        }
-
-        override fun onResetPressed() {
-            viewModel.resetEmulator()
-        }
-
-        override fun onSwapScreens() {
-            swapScreensForPlayer()
-        }
-
-        override fun onQuickSave() {
-            viewModel.doQuickSave()
-        }
-
-        override fun onQuickLoad() {
-            viewModel.doQuickLoad()
-        }
-
-        override fun onRewind() {
-            viewModel.onOpenRewind()
-        }
-
-        // InputProcessor leaves out a held key's repeats, so each press is one step
-        override fun onCameraZoomPressed() {
-            wideCameraController.onZoomPress()
-        }
-    }
+    private lateinit var frontendInputHandler: EmulatorFrontendInput
     private val settingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         viewModel.onSettingsChanged()
         applyScreenSettings()
@@ -590,6 +480,15 @@ class EmulatorActivity : AppCompatActivity() {
         frameRenderCoordinator.wideCameraController = wideCameraController
         melonTouchHandler = MelonTouchHandler(wideCameraController)
         mainScreenRenderer = DSRenderer(this)
+        frontendInputHandler = EmulatorFrontendInput(
+            viewModel = viewModel,
+            layoutView = binding.viewLayoutControls,
+            presentation = { presentation },
+            frameRenderCoordinator = frameRenderCoordinator,
+            wideCameraController = wideCameraController,
+            swapScreens = ::swapScreensForPlayer,
+            onFastForwardChanged = { updateDisplayModeLock(ContextCompat.getDisplayOrDefault(this)) },
+        )
         binding.surfaceMain.apply {
             setRenderer(mainScreenRenderer)
         }
