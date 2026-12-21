@@ -7,6 +7,7 @@ Facts about the code that you can't easily see from reading it.
 | Section | What it covers |
 |---|---|
 | [Layout editor](#layout-editor) | Cover screen gestures, external displays, snapping and opacity in the layout editor. |
+| [App screens](#app-screens) | The order of the cheat write queue and of Back in Settings. |
 | [Video filters](#video-filters) | Frame texture layout, filter pre-passes and color correction. |
 | [Frame pacing](#frame-pacing) | Vsync pacing, GPU fences and the repeat skip. |
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
@@ -41,13 +42,18 @@ Facts about the code that you can't easily see from reading it.
 - Per-control opacity isn't applied in game (`RuntimeLayoutView.updateInputs()` overwrites it with the layout-wide opacity), which is why the opacity slider is screens only. A gamepad can't focus the pill or panel; the D-pad nudges instead.
 - GBA mode (`KEY_LAYOUT_SYSTEM`): the add menu offers what `LayoutComponent.isUsedBy(GBA)` allows; `TOP_SCREEN` is the one screen ("Screen"), with 3:2 or Free and scale steps of 240x160. The editor uses no second display, as a GBA game does (`GbaScreenPlacement.showsPresentation`), so the variant it saves is the one the game looks up.
 
+## App screens
+
+- Cheats: deletes and Undo restores run one at a time, in tap order, in a write queue (`CheatsViewModel.launchCheatWrite`). `viewModelScope` starts the job at once and the mutex is fair, so a job takes its place in the queue on the tap. The commit on Back queues last.
+- Settings Back (`SettingsActivity`): the value panel closes first, then a page the open page opened, wherever the focus is (a page with nothing to focus leaves it on the main page). On two sides Back then moves the keys from the open page to the main page, and from there leaves Settings. On one side it goes from the open page to the main page, unless Settings was started on that page.
+
 ## Video filters
 
 - The frame texture is 256N x 386N at N× upscale: top screen v in [0, 192/386], a 2-row gap (never written), bottom screen [194/386, 1]. `screenBandFunctions()` (`ShaderProgramSource.kt`) clamps samples to the fragment's own screen.
 - Every filter uses the real texture size except LCD and Scanlines, which stay on the 256x386 DS grid. (xBR2/Scale2x on the DS grid tore BW2's 3D-drawn overworld sprites at 2x.)
 - A `VideoFilter` is a screen shader plus optional pre-passes (`FilterPrePass(source, scale, nativeResolutionOnly)`), run into FBOs by `VideoFilterPipeline`. MMPX = a 2x native-only pre-pass + Sharp. DS screen colors inserts `#define COLOR_CORRECTION` into screen shaders only, and GBA screen colors `#define GBA_COLOR_CORRECTION`, for GBA games only (`ScreenColors`); screenshots and thumbnails stay uncorrected.
 - Phone screenshots are in Display P3 ("Vivid"), so measured colors won't match the color-correction formula exactly.
-- Left alone: an external display's `DSRenderer` never frees its GL objects. Scanlines isn't in the settings list (same upstream). Later candidates: xBR-lv2, SMAA, Lottes CRT (use the DS size for `res`).
+- Left alone: Scanlines isn't in the settings list (same upstream). Later candidates: xBR-lv2, SMAA, Lottes CRT (use the DS size for `res`).
 
 ## Frame pacing
 
@@ -59,7 +65,7 @@ Facts about the code that you can't easily see from reading it.
 ## Core
 
 - The TWEWY fix (core `2385ca5d`) came from WatermelonDS's core commit `845587e0`; we left out its SPI save rework, extra jump-cycle changes and DSi SCFG changes. Old savestates log "section NDCF not found" once.
-- Loading a save state rewrites the game's real `.sav` (`CartRetail::DoSavestate` calls `Platform::WriteNDSSave`). Back up the `.sav` before any test that loads a state.
+- Loading a save state does not write the state's save to the game's `.sav`: `CartRetail::DoSavestate` calls `Platform::SyncNDSSave`, and the `.sav` keeps its contents until the game saves again (see "A state load and the game's save").
 - Precise depth (`video_precise_depth`, `GPU::PreciseDepth`, desktop `--precise-depth`):
   - Z-buffered vertex depth is `(Z * 0x800000) / W + 0x7FFE00` instead of GBATEK's `((Z * 0x4000) / W + 0x3FFF) * 0x200`, computed once in `GPU3D::SubmitPolygon`, so soft and Compute get it through `Polygon::FinalZ`.
   - OpenGL packs depth into 16 bits plus a shift, which drops up to 8 low bits; with the setting on, `GLRenderer`'s `PackDepth` puts them in spare bits of the attribute word and `kRenderVS` adds them back.

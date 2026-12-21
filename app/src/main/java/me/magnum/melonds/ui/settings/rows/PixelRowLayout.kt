@@ -22,11 +22,7 @@ private const val DISABLED_ALPHA = 0.65f
 // The smallest band whose cut corners keep every edge and the shadow row
 private const val MIN_BAND_CELLS = 5
 
-/**
- * A flat settings row: the accent band fills it while it is focused, pressed or [isActivated], and a one-cell line
- * from the start edge of its first text that shows marks its bottom otherwise. It gives its texts, icons, switch and slider the ink that
- * goes on the band or on the background.
- */
+/** A flat settings row, with the accent band while focused, pressed or [isActivated] and a bottom line otherwise; it gives its children the ink for that ground. */
 class PixelRowLayout(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
 
     var palette: PixelPalette? = null

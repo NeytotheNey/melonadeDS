@@ -73,7 +73,7 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
                     true
                 }
             } else {
-                // GLES 3.2 is not supported. Remove the preference
+                // The device has no GLES 3.2, so the setting is hidden
                 isVisible = false
             }
         }

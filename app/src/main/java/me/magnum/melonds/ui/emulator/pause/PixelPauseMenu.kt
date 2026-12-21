@@ -55,7 +55,7 @@ class PauseMenuActions(
     val loadSlots: suspend () -> List<SaveStateSlot>,
 )
 
-/** The 16-bit pause menu, filling its host: header, tabs, the open tab's items and the controller hints. The host forwards its keys to [PixelPauseMenuState.handleKey]. */
+/** The 16-bit pause menu, filling its host; the host forwards its keys to [PixelPauseMenuState.handleKey]. */
 @Composable
 fun PixelPauseMenu(state: PixelPauseMenuState, actions: PauseMenuActions, modifier: Modifier = Modifier) {
     PixelTheme(state.palette) {

@@ -224,7 +224,7 @@ private class AchievementUpdatesListState {
         val existingPrimedAchievementIndex = visibleInfos.indexOfFirst { (it as? AchievementPrimed)?.achievement?.id == event.achievement.id }
 
         if (existingPrimedAchievementIndex != -1) {
-            // Primed achievement already being displayed. Ensure it's kept shown in case it's being dismissed
+            // Already shown, and kept shown in case it is being dismissed
             visibleInfos[existingPrimedAchievementIndex].state.show()
         } else {
             val state = AchievementInfoState {

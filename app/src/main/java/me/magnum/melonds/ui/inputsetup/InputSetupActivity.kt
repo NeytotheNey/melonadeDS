@@ -43,7 +43,7 @@ class InputSetupActivity : AppCompatActivity() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.inputUnderAssignment.collect {
                     if (it != null) {
-                        // A new assignment has started. Reset reference values
+                        // A new assignment needs new reference values
                         referenceAxisValues.clear()
                         InputDevice.getDeviceIds().forEach { deviceId ->
                             InputDevice.getDevice(deviceId)?.motionRanges?.forEach { range ->

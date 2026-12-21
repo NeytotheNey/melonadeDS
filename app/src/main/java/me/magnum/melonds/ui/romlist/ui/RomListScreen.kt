@@ -414,10 +414,7 @@ private fun FocusRow(upFocusRequester: FocusRequester? = null, content: @Composa
     }
 }
 
-/**
- * The tabs' [pages] side by side in a pager, each in the view [viewMode]; a swipe to another page opens its tab as a tap on it would.
- * Up from the first row goes to the open tab, and left and right stop at the edges of the open page.
- */
+/** The tabs' [pages] side by side in a pager, each in [viewMode]; a swipe opens its tab as a tap would, and keys stop at the open page's edges. */
 @Composable
 private fun LibraryContent(
     modifier: Modifier,

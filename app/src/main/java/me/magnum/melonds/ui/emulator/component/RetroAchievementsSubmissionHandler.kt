@@ -110,7 +110,7 @@ class RetroAchievementsSubmissionHandler @Inject constructor(
                     }
 
                     if (submissionResult is PendingSubmissionResult.Failure) {
-                        // Submission failed. Re-add the submission to be retried
+                        // A failed submission goes back in the queue to be retried
                         pendingSubmissions.update {
                             it - submission + submissionResult.nextSubmissionAttempt
                         }

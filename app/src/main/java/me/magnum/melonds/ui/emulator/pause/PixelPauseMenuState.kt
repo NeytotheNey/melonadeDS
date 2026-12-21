@@ -141,8 +141,7 @@ class PixelPauseMenuState internal constructor(internal val content: PauseMenuCo
         openTab(PauseMenuTab.STATES, focusTag)
     }
 
-    // The confirm's two buttons are driven from here rather than from the registered items, which lag a composition behind
-    // Repeats are swallowed, so a D-pad held since before the confirm opened can't pick Delete
+    // Driven from here, not from the registered items that lag a composition behind, and repeats are swallowed so a held D-pad can't pick Delete
     private fun moveInDeleteConfirm(keyCode: Int, isFirstPress: Boolean): Boolean {
         val target = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> TAG_DELETE_CONFIRM

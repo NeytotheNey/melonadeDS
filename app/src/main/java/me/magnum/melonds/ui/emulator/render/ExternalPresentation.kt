@@ -88,7 +88,7 @@ class ExternalPresentation(
             alpha = 0.6f
             isVisible = false
             setOnClickListener {
-                // Do nothing. Just intercept clicks
+                // Takes the clicks so they don't reach the views under it
             }
         }
 

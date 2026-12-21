@@ -1325,7 +1325,7 @@ class EmulatorViewModel @Inject constructor(
         )
     }
 
-    fun showStatusBar(): Boolean {
+    fun isStatusBarShown(): Boolean {
         return settingsRepository.showStatusBar()
     }
 
@@ -1383,7 +1383,7 @@ class EmulatorViewModel @Inject constructor(
                 }
             },
             onFailure = {
-                // Maybe we have the game summary cached. Could allow the icon to be displayed, which looks better
+                // A cached game summary can still give the icon
                 val gameSummary = retroAchievementsRepository.getGameSummary(rom.retroAchievementsHash)
                 GameAchievementData.withDisabledRetroAchievementsIntegration(GameAchievementData.IntegrationStatus.DISABLED_LOAD_ERROR, gameSummary?.icon)
             }
@@ -1625,6 +1625,7 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private class EmulatorSessionCoroutineScope : CoroutineScope {
+        // Empty until the first session starts, so a launch before it runs on Dispatchers.Default, not the main thread
         private var currentCoroutineContext: CoroutineContext = EmptyCoroutineContext
 
         override val coroutineContext: CoroutineContext get() = currentCoroutineContext

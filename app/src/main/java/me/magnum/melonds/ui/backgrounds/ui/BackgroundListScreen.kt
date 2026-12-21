@@ -123,7 +123,7 @@ fun BackgroundListScreen(
             )
         },
         floatingActionButton = {
-            // Manually apply navigation bar insets due to a bug in Scaffold. Scaffold does not apply horizontal insets to FABs
+            // Scaffold doesn't give a FAB the horizontal navigation bar insets, so they're applied here
             FloatingActionButton(
                 modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
                 onClick = {

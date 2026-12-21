@@ -124,11 +124,7 @@ internal fun RomLibraryContainer(
     }
 }
 
-/**
- * Shows a view from its top when [resultsKey] says the player asked for other results, and keeps it there when its [items] change; a list goes by its
- * first item's key instead. [resultsKey] must fit in a Bundle: it is saved with the view's scroll position, so a view that was out of sight while the
- * results changed also comes back at the top.
- */
+/** Shows a view from its top when [resultsKey] changes and keeps it there as [items] change; [resultsKey] must fit in a Bundle, as it is saved with the scroll position. */
 @Composable
 internal fun KeepAtTop(resultsKey: Any?, items: Any, isAtTop: () -> Boolean, showTop: () -> Unit) {
     val wasAtTop = remember(items) { Snapshot.withoutReadObservation(isAtTop) }

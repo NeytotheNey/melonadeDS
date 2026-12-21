@@ -60,11 +60,7 @@ import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 // The gap between a cartridge and the game's name, in cells
 private const val NAME_GAP = 2
 
-/**
- * A game of the grid as a pixel-art cartridge with its art on the label and its name under it; tap opens the details, long press opens settings.
- * DS games and DSiWare get the DS card, GBA games the GBA cartridge, [scale] device pixels per cell, at the bottom of a slot as tall as the tallest
- * cartridge so a row lines up. Controller focus or a press draws the cartridge in the accent colors; focus also draws the name in the focus color.
- */
+/** A game of the grid as a DS card or GBA cartridge, at the bottom of a slot as tall as the tallest cartridge so that a row lines up. */
 @Composable
 fun RomGridTile(
     modifier: Modifier,

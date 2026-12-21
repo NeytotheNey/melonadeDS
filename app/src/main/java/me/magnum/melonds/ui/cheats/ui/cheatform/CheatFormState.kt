@@ -172,7 +172,7 @@ fun formatCheatCode(cheatCodeState: TextFieldValue): TextFieldValue {
             cheatLineSize++
             cheatWordSize++
             if (!char.isDigit() && !char.isUpperCase()) {
-                // Char case was changed. Mark text as modified
+                // The case changed, so the text counts as modified
                 isTextModified = true
             }
         } else {

@@ -89,7 +89,7 @@ fun CheatsScreen(
     val coroutineScope = rememberCoroutineScope()
     val navigateBack = {
         if (navController.previousBackStackEntry == null) {
-            // The first screen (the loading screen) is not considered as an entry. So, previousBackStackEntry will be null
+            // The loading screen is not a back stack entry, so the first screen has no previousBackStackEntry
             viewModel.commitCheatChanges()
         } else {
             navController.navigateUp()
@@ -216,8 +216,7 @@ fun CheatsScreen(
                                     viewModel.undoFolderDeletion(deletedFolder)
                                 }
                             } finally {
-                                // The Undo ends with its snackbar: Undo tapped, timed out, or gone with the screen. Snackbars queue, so
-                                // one shows only after the ones before it end
+                                // The Undo ends with its snackbar (tapped, timed out or gone with the screen), which shows only after earlier ones end
                                 viewModel.forgetFolderDeletion(deletedFolder)
                             }
                         }
@@ -237,7 +236,7 @@ fun CheatsScreen(
                     onUpdateCheat = viewModel::updateCheat,
                     onDeleteCheatClick = {
                         val deletedCheat = viewModel.deleteCheat(it) ?: return@CheatListScreen
-                        // The snackbar holds the cheat's undo entry; it needs no cleanup. Snackbars queue
+                        // The snackbar holds the cheat's undo entry, which needs no cleanup
                         coroutineScope.launch {
                             val result = snackbarHostState.showSnackbar(
                                 message = resources.getString(R.string.cheat_deleted, it.name),

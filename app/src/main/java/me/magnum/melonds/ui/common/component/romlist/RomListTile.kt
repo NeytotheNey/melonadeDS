@@ -57,7 +57,7 @@ import me.magnum.melonds.ui.romlist.relativeAge
 // Sizes in cells
 private const val ROW_HEIGHT = 28
 
-/** A flat row of the library list and the button for the ROM's settings; tap opens the details, long press or confirm hold the settings. Focus or a press fills it with an accent band; other rows have a divider line at the bottom. */
+/** A flat row of the library list with the ROM's settings button; tap opens the details, long press or a held confirm the settings. */
 @Composable
 fun RomListTile(
     modifier: Modifier,

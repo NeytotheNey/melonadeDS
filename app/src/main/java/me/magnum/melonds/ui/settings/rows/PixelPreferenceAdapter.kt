@@ -49,8 +49,7 @@ class PixelPreferenceAdapter(group: PreferenceGroup, private val fragment: BaseP
         row.refreshInk()
     }
 
-    // A list value shows on the right of the row, unless the summary already says it: a summary that is only the value
-    // is left out, and a longer one that names it keeps it in place of the value
+    // A list value shows on the right of the row unless the summary names it, so the value shows once
     private fun bindListValue(holder: PreferenceViewHolder, preference: ListPreference?) {
         val valueView = holder.findViewById(R.id.preference_value) as? TextView ?: return
         val entry = preference?.entry?.toString()

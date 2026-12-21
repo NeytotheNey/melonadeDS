@@ -129,7 +129,7 @@ fun AchievementList(
                 if (offsetY > 0f) {
                     coroutineScope.launch {
                         if (available.y > flingDismissVelocityThresholdPx) {
-                            // High downwards flight velocity. Animate and dismiss
+                            // A fast fling down dismisses it
                             animate(initialValue = offsetY, targetValue = dismissDistanceThresholdPx, initialVelocity = available.y) { value, _ ->
                                 offsetY = value
                             }
@@ -138,7 +138,7 @@ fun AchievementList(
                             // User has scrolled being the dismiss threshold
                             onDismiss()
                         } else {
-                            // Dismiss criteria not met. Animate back to original position
+                            // Not far or fast enough to dismiss, so it goes back
                             animate(initialValue = offsetY, targetValue = 0f) { value, _ ->
                                 offsetY = value
                             }
@@ -226,7 +226,7 @@ private fun Content(
                                         lazyListState.animateScrollBy(-scrollAmountByKeyboard)
                                     }
                                 } else if (lazyListState.firstVisibleItemIndex == 0) {
-                                    // User is already at the top of the list. Prevent navigation out of the list
+                                    // Already at the top, so the focus stays in the list
                                     cancelFocusChange()
                                 }
                             }
