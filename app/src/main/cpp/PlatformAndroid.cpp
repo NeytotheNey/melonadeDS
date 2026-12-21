@@ -427,42 +427,30 @@ namespace Platform
     {
         AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
         pthread_mutex_lock(&semaphore->mutex);
-        bool result;
 
-        if (semaphore->val > 0)
+        if (semaphore->val == 0 && timeout_ms > 0)
         {
-            semaphore->val--;
-            pthread_mutex_unlock(&semaphore->mutex);
-            return true;
-        }
-
-        if (!timeout_ms)
-        {
-            // No resources available. Can't acquire
-            result = false;
-        }
-        else
-        {
-            timespec timeout {
-                .tv_sec = 0,
-                .tv_nsec = timeout_ms * 1000000
-            };
+            // pthread_cond_timedwait takes an absolute time on the cond's clock (CLOCK_REALTIME by default)
+            timespec deadline {};
+            clock_gettime(CLOCK_REALTIME, &deadline);
+            deadline.tv_sec += timeout_ms / 1000;
+            deadline.tv_nsec += (long) (timeout_ms % 1000) * 1000000;
+            if (deadline.tv_nsec >= 1000000000)
+            {
+                deadline.tv_sec++;
+                deadline.tv_nsec -= 1000000000;
+            }
 
             int waitResult = 0;
             while (semaphore->val == 0 && waitResult == 0)
-                waitResult = pthread_cond_timedwait(&semaphore->cond, &semaphore->mutex, &timeout);
-
-            if (waitResult == 0)
-            {
-                semaphore->val--;
-                result = true;
-            }
-            else
-            {
-                result = false;
-            }
+                waitResult = pthread_cond_timedwait(&semaphore->cond, &semaphore->mutex, &deadline);
         }
 
+        // as the desktop's: take one if there is one now, and always unlock
+        bool result = semaphore->val > 0;
+        if (result)
+            semaphore->val--;
+        pthread_mutex_unlock(&semaphore->mutex);
         return result;
     }
 
