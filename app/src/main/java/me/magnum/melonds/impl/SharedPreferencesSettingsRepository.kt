@@ -33,6 +33,7 @@ import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.common.PreferenceKeys
+import me.magnum.melonds.common.uridelegates.ChildDocument
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.AudioBitrate
 import me.magnum.melonds.domain.model.AudioInterpolation
@@ -241,23 +242,25 @@ class SharedPreferencesSettingsRepository(
         if (isDsBiosRequired && ((consoleType == ConsoleType.DS && useCustomBios && dsBiosDirUri == null) || (consoleType == ConsoleType.DSi && (dsBiosDirUri == null || dsiBiosDirUri == null))))
             throw IllegalStateException("BIOS directory not set")
 
-        val dsDirDocument = dsBiosDirUri?.let {
-            DocumentFile.fromTreeUri(context, it)
-        }
-        val dsiDirDocument = dsiBiosDirUri?.let {
-            DocumentFile.fromTreeUri(context, it)
+        // Both folders are always listed: a game's own console type, a firmware boot and the DSiWare manager use them whatever the default console is
+        val listings = HashMap<Uri, List<ChildDocument>>()
+        fun biosFile(directoryUri: Uri?, fileName: String): Uri? {
+            directoryUri ?: return null
+            // A failed listing finds nothing, as findFile() did
+            val children = listings.getOrPut(directoryUri) { uriHandler.listChildren(directoryUri).orEmpty() }
+            return children.firstOrNull { it.name == fileName }?.uri
         }
 
         return EmulatorConfiguration(
             useCustomBios = useCustomBios(),
             showBootScreen = showBootScreen(),
-            dsBios7Uri = dsDirDocument?.findFile("bios7.bin")?.uri,
-            dsBios9Uri = dsDirDocument?.findFile("bios9.bin")?.uri,
-            dsFirmwareUri = dsDirDocument?.findFile("firmware.bin")?.uri,
-            dsiBios7Uri = dsiDirDocument?.findFile("bios7.bin")?.uri,
-            dsiBios9Uri = dsiDirDocument?.findFile("bios9.bin")?.uri,
-            dsiFirmwareUri = dsiDirDocument?.findFile("firmware.bin")?.uri,
-            dsiNandUri = dsiDirDocument?.findFile("nand.bin")?.uri,
+            dsBios7Uri = biosFile(dsBiosDirUri, "bios7.bin"),
+            dsBios9Uri = biosFile(dsBiosDirUri, "bios9.bin"),
+            dsFirmwareUri = biosFile(dsBiosDirUri, "firmware.bin"),
+            dsiBios7Uri = biosFile(dsiBiosDirUri, "bios7.bin"),
+            dsiBios9Uri = biosFile(dsiBiosDirUri, "bios9.bin"),
+            dsiFirmwareUri = biosFile(dsiBiosDirUri, "firmware.bin"),
+            dsiNandUri = biosFile(dsiBiosDirUri, "nand.bin"),
             internalDirectory = context.filesDir.absolutePath,
             cacheDirectory = context.cacheDir.absolutePath,
             pgoDumpDirectory = if (BuildConfig.PGO_GENERATE) (context.getExternalFilesDir(null) ?: context.filesDir).absolutePath else null,
