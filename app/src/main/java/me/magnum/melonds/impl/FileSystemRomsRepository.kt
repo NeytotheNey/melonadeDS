@@ -115,9 +115,13 @@ class FileSystemRomsRepository(
     }
 
     override suspend fun getRomAtPath(path: String): Rom? {
-        return getRoms().first().find { rom ->
-            val romPath = FileUtils.getAbsolutePathFromSAFUri(context, rom.uri)
-            romPath == path
+        val allRoms = getRoms().first()
+        val fileName = File(path).name
+        return withContext(Dispatchers.IO) {
+            // Each path lookup opens the ROM, so only the ROMs of that file name are asked; the case can differ between providers
+            allRoms.filter { it.fileName.isEmpty() || it.fileName.equals(fileName, ignoreCase = true) }.find { rom ->
+                FileUtils.getAbsolutePathFromSAFUri(context, rom.uri) == path
+            }
         }
     }
 

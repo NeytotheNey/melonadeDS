@@ -162,6 +162,8 @@ class EmulatorViewModel @Inject constructor(
     // Main thread only; a relaunch waits for the one before it, so its stop can't land after the earlier relaunch started a game
     private var relaunchJob: Job? = null
     private val cheatUpdateMutex = Mutex()
+    // Held for a save state's file lookup with its write or read, its screenshot, a delete and a listing, so these run in the order they were asked
+    private val saveStateMutex = Mutex()
 
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
     val emulatorState = _emulatorState.asStateFlow()
@@ -573,7 +575,7 @@ class EmulatorViewModel @Inject constructor(
     /** The running game's save state slots for the pause menu, listed off the main thread; none for the firmware or an unreadable folder. */
     suspend fun loadSaveStateSlots(): List<SaveStateSlot> {
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return emptyList()
-        return withContext(Dispatchers.IO) { getRomSaveStateSlotsOrEmpty(rom) }
+        return saveStateMutex.withLock { getRomSaveStateSlotsOrEmpty(rom) }
     }
 
     /** Switches the performance overlay on or off from the pause menu; the caller reapplies the overlay's settings. */
@@ -746,7 +748,7 @@ class EmulatorViewModel @Inject constructor(
     fun saveStateToSlot(slot: SaveStateSlot) {
         sessionCoroutineScope.launch {
             (_emulatorState.value as? EmulatorState.RunningRom)?.let {
-                if (!saveRomState(it.rom, slot)) {
+                if (!saveStateMutex.withLock { saveRomState(it.rom, slot) }) {
                     _toastEvent.emit(ToastEvent.StateSaveFailed)
                 }
             }
@@ -760,7 +762,7 @@ class EmulatorViewModel @Inject constructor(
                 _toastEvent.emit(ToastEvent.StateStateDoesNotExist)
             } else {
                 (_emulatorState.value as? EmulatorState.RunningRom)?.let {
-                    if (!loadRomState(it.rom, slot)) {
+                    if (!saveStateMutex.withLock { loadRomState(it.rom, slot) }) {
                         _toastEvent.emit(ToastEvent.StateLoadFailed)
                     }
                 }
@@ -775,8 +777,10 @@ class EmulatorViewModel @Inject constructor(
             is EmulatorState.RunningRom -> {
                 sessionCoroutineScope.launch {
                     emulatorManager.pauseEmulator()
-                    val quickSlot = saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
-                    if (saveRomState(currentState.rom, quickSlot)) {
+                    val isSaved = saveStateMutex.withLock {
+                        saveRomState(currentState.rom, saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom))
+                    }
+                    if (isSaved) {
                         _toastEvent.emit(ToastEvent.QuickSaveSuccessful)
                     } else {
                         _toastEvent.emit(ToastEvent.StateSaveFailed)
@@ -800,8 +804,11 @@ class EmulatorViewModel @Inject constructor(
                 if (emulatorSession.areSaveStateLoadsAllowed()) {
                     sessionCoroutineScope.launch {
                         emulatorManager.pauseEmulator()
-                        val quickSlot = saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
-                        if (loadRomState(currentState.rom, quickSlot)) {
+                        val (isLoaded, quickSlot) = saveStateMutex.withLock {
+                            val quickSlot = saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
+                            loadRomState(currentState.rom, quickSlot) to quickSlot
+                        }
+                        if (isLoaded) {
                             _toastEvent.emit(ToastEvent.QuickLoadSuccessful)
                         } else if (quickSlot.exists) {
                             _toastEvent.emit(ToastEvent.StateLoadFailed)
@@ -824,38 +831,41 @@ class EmulatorViewModel @Inject constructor(
     /** Deletes the slot's save state and screenshot off the main thread; returns the slots after it (empty if they couldn't be listed), or null when the delete failed. */
     suspend fun deleteSaveStateSlot(slot: SaveStateSlot): List<SaveStateSlot>? {
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return null
-        return withContext(Dispatchers.IO) {
+        return saveStateMutex.withLock {
             try {
                 saveStatesRepository.deleteRomSaveState(rom, slot)
             } catch (e: Exception) {
                 DebugLog.warn(DebugLog.TAG, "Could not delete save state slot ${slot.slot}", e)
-                return@withContext null
+                return@withLock null
             }
             getRomSaveStateSlotsOrEmpty(rom)
         }
     }
 
+    /** Call with [saveStateMutex] held. */
     private suspend fun saveRomState(rom: Rom, slot: SaveStateSlot): Boolean {
         val slotUri = getRomSaveStateUriOrNull(rom, slot) ?: return false
         if (!emulatorManager.saveState(slotUri)) {
             return false
         }
 
-        // Capture and store the screenshot asynchronously
+        // Takes the lock after the caller lets go of it, in the order the fair mutex queues save-state work
         sessionCoroutineScope.launch {
-            // Delete old screenshot immediately
-            saveStatesRepository.deleteRomSaveStateScreenshot(rom, slot)
-            val screenshotCaptured = emulatorManager.takeScreenshot()
+            saveStateMutex.withLock {
+                saveStatesRepository.deleteRomSaveStateScreenshot(rom, slot)
+                val screenshotCaptured = emulatorManager.takeScreenshot()
 
-            if (screenshotCaptured) {
-                val screenshot = screenshotFrameBufferProvider.getScreenshot()
-                saveStatesRepository.setRomSaveStateScreenshot(rom, slot, screenshot)
+                if (screenshotCaptured) {
+                    val screenshot = withContext(Dispatchers.IO) { screenshotFrameBufferProvider.getScreenshot() }
+                    saveStatesRepository.setRomSaveStateScreenshot(rom, slot, screenshot)
+                }
             }
         }
 
         return true
     }
 
+    /** Call with [saveStateMutex] held. */
     private suspend fun loadRomState(rom: Rom, slot: SaveStateSlot): Boolean {
         if (!slot.exists) {
             return false
@@ -871,7 +881,7 @@ class EmulatorViewModel @Inject constructor(
     }
 
     /** The slot's file, or null when it cannot be reached or made, so a failed save or load toasts instead of crashing. */
-    private fun getRomSaveStateUriOrNull(rom: Rom, slot: SaveStateSlot): Uri? {
+    private suspend fun getRomSaveStateUriOrNull(rom: Rom, slot: SaveStateSlot): Uri? {
         return try {
             saveStatesRepository.getRomSaveStateUri(rom, slot)
         } catch (e: Exception) {
@@ -1219,7 +1229,7 @@ class EmulatorViewModel @Inject constructor(
     }
 
     /** The game's save state slots, or none when its save state folder can't be read, so the menu keeps its empty slots instead of crashing. */
-    private fun getRomSaveStateSlotsOrEmpty(rom: Rom): List<SaveStateSlot> {
+    private suspend fun getRomSaveStateSlotsOrEmpty(rom: Rom): List<SaveStateSlot> {
         return try {
             saveStatesRepository.getRomSaveStates(rom)
         } catch (e: Exception) {
