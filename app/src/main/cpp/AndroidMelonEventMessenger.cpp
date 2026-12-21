@@ -202,7 +202,7 @@ void AndroidMelonEventMessenger::onLuaTiltShift(int scriptId, float top, float b
 void AndroidMelonEventMessenger::onLuaBloom(int scriptId, float strength, float threshold, float radius, float vignette, float vignetteSize,
     bool onlyThreeD, float haze, int hazeColor, float hazeStart, float hazeFalloff, bool lights, float lightThreshold, float lightStrength)
 {
-    // Read in this order by AndroidEmulatorManager (EventLuaBloom)
+    // Read in this order by EmulatorEventDecoder (EventLuaBloom)
     struct {
         int32_t scriptId;
         float strength;
@@ -228,7 +228,7 @@ void AndroidMelonEventMessenger::onLuaBloom(int scriptId, float strength, float 
 
 void AndroidMelonEventMessenger::onLuaDepthOfField(int scriptId, float strength, float radius, float focusX, float focusY, float focusDepth, float range, float falloff)
 {
-    // Read in this order by AndroidEmulatorManager (EventLuaDepthOfField)
+    // Read in this order by EmulatorEventDecoder (EventLuaDepthOfField)
     struct {
         int32_t scriptId;
         float strength;
@@ -245,7 +245,7 @@ void AndroidMelonEventMessenger::onLuaDepthOfField(int scriptId, float strength,
 
 void AndroidMelonEventMessenger::onLuaShade(int scriptId, float strength, float radius, float range, int color)
 {
-    // Read in this order by AndroidEmulatorManager (EventLuaShade)
+    // Read in this order by EmulatorEventDecoder (EventLuaShade)
     struct {
         int32_t scriptId;
         float strength;
@@ -260,7 +260,7 @@ void AndroidMelonEventMessenger::onLuaShade(int scriptId, float strength, float 
 void AndroidMelonEventMessenger::onLuaSun(int scriptId, float strength, const std::array<float, 3>& direction, const std::array<float, 3>& up,
     float length, int steps, float bias, float softness, int color, float nearLimit)
 {
-    // Read in this order by AndroidEmulatorManager (EventLuaSun)
+    // Read in this order by EmulatorEventDecoder (EventLuaSun)
     struct {
         int32_t scriptId;
         float strength;
@@ -282,7 +282,7 @@ void AndroidMelonEventMessenger::onLuaSun(int scriptId, float strength, const st
 
 void AndroidMelonEventMessenger::onLuaWideCamera(int scriptId, float zoom, bool hasPan, float pan, bool holdNative, bool hasPanY, float panY)
 {
-    // Read in this order by AndroidEmulatorManager (EventLuaWideCamera)
+    // Read in this order by EmulatorEventDecoder (EventLuaWideCamera)
     struct {
         int32_t scriptId;
         float zoom;
