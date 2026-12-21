@@ -7,7 +7,6 @@ import android.text.util.Linkify
 import androidx.preference.PreferenceManager
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
-import com.squareup.picasso.Picasso
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -58,12 +57,6 @@ object AppModule {
     @Singleton
     fun provideUriHandler(@ApplicationContext context: Context): UriHandler {
         return CompositeUriHandler(context)
-    }
-
-    @Provides
-    @Singleton
-    fun providePicasso(@ApplicationContext context: Context): Picasso {
-        return Picasso.Builder(context).build()
     }
 
     @Provides
