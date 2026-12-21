@@ -2,7 +2,6 @@ package me.magnum.melonds.ui.emulator
 
 import android.app.ActivityManager
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
@@ -93,6 +92,7 @@ import me.magnum.melonds.ui.emulator.camera.WideCameraController
 import me.magnum.melonds.ui.emulator.camera.CameraStickReader
 import me.magnum.melonds.ui.emulator.input.InputProcessor
 import me.magnum.melonds.ui.emulator.launch.GameTaskStarter
+import me.magnum.melonds.ui.emulator.launch.StopQuestion
 import me.magnum.melonds.ui.emulator.input.MelonTouchHandler
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
 import me.magnum.melonds.ui.emulator.model.EmulatorState
@@ -195,6 +195,7 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var dualScreenLayoutController: DualScreenLayoutController
 
     private lateinit var gameTaskStarter: GameTaskStarter
+    private lateinit var stopQuestion: StopQuestion
     // Set when onCreate() passed its start on (to the emulator that is already alive, or to a task of its own) and finished at once, before the views exist
     private var isForwardedAway = false
     /** True when a game in a task of its own replaces this one, so DualScreenLayoutController does not treat the finish as a game exit. */
@@ -205,14 +206,11 @@ class EmulatorActivity : AppCompatActivity() {
         private set
     // The session and display last reported to DualScreenLayoutController, so our menus close when a GBA session starts or moves, not at a return to it
     private var reportedFreeScreen: String? = null
-    // The start "Stop emulation?" waits to answer, null when it is not open; the answer may end the session, so nothing is closed until then
-    private var pendingLaunchIntent: Intent? = null
-    private var stopQuestion: DialogInterface? = null
     // One frame later, after a display move the activity reports the new display, and a start's onNewIntent() has shown its stop question
     private val reportFreeScreen = Runnable {
         // The intent changes only with a confirmed switch, so it names the session from its first frame on
         val freeScreen = "$keepsOtherScreenFree ${ContextCompat.getDisplayOrDefault(this).displayId} ${LaunchArgs.fromIntent(intent)}"
-        if (GbaScreenPlacement.reportsFreeScreen(freeScreen != reportedFreeScreen, isActivityStarted, pendingLaunchIntent != null)) {
+        if (GbaScreenPlacement.reportsFreeScreen(freeScreen != reportedFreeScreen, isActivityStarted, stopQuestion.pendingLaunchIntent != null)) {
             reportedFreeScreen = freeScreen
             dualScreenLayoutController.onFreeScreenChanged(this)
         }
@@ -225,7 +223,7 @@ class EmulatorActivity : AppCompatActivity() {
     private val stopWaitingForCompanion = Runnable { isCompanionStarted = false }
     private val takeFocusFromCompanion = Runnable {
         val isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        if (GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted, isTopResumed, isResumed, pendingLaunchIntent != null)) {
+        if (GbaScreenPlacement.takesFocusFromCompanion(isCompanionStarted, isTopResumed, isResumed, stopQuestion.pendingLaunchIntent != null)) {
             runCatching { getSystemService<ActivityManager>()?.moveTaskToFront(taskId, 0) }
                 .onFailure { DebugLog.warn("EmulatorActivity", "Could not take the focus back from the companion app", it) }
             retryTakingFocus()
@@ -489,6 +487,7 @@ class EmulatorActivity : AppCompatActivity() {
             updateDisplays = ::updateDisplays,
         )
         overlays = EmulatorOverlays(viewModel, activeOverlays)
+        stopQuestion = StopQuestion(this, viewModel, activeOverlays, ::scheduleFreeScreenReport, ::switchToNewGame)
         binding.layoutCompose.setContent {
             MelonTheme {
                 val achievementsViewModel = viewModels<EmulatorRetroAchievementsViewModel>().value
@@ -797,7 +796,7 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
         val isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        if (!GbaScreenPlacement.checksSessionScreen(session === viewModel.screenCheckedSession, isResumed, pendingLaunchIntent != null)) {
+        if (!GbaScreenPlacement.checksSessionScreen(session === viewModel.screenCheckedSession, isResumed, stopQuestion.pendingLaunchIntent != null)) {
             return
         }
         viewModel.screenCheckedSession = session
@@ -853,86 +852,27 @@ class EmulatorActivity : AppCompatActivity() {
 
     /** A new start while this emulator is alive: asks to stop the running game, as for any second start. */
     fun handleLaunchRequest(intent: Intent) {
-        val launchArgs = LaunchArgs.fromIntent(intent)
-        if (launchArgs == null)
+        stopQuestion.handleLaunchRequest(intent)
+    }
+
+    /** The player said OK to "Stop emulation?" for [launchIntent]. */
+    private fun switchToNewGame(launchIntent: Intent, launchIntentArgs: LaunchArgs) {
+        // The new game gets a task of its own, not one over our library, and starts now while Android still allows it; EmulatorStartGate holds it until onCleared()
+        val leavesBottomPanel = gameTaskStarter.leavesBottomPanel(launchIntent, launchIntentArgs)
+        val taskToLeave = gameTaskStarter.findTaskToLeave(launchIntent) ?: if (leavesBottomPanel) gameTaskStarter.findOwnTask() else null
+        if (taskToLeave != null || leavesBottomPanel) {
+            DebugLog.event { "The new game gets a task of its own; task $taskId closes" }
+            isReplacedByNewGame = true
+            viewModel.stopGame()
+            // Before the task goes, so isFinishing is set at once and the new start is not handed back to this activity
+            finish()
+            // Null when Android does not list the task; finish() then closes it, as this activity is alone in it
+            taskToLeave?.finishAndRemoveTask()
+            gameTaskStarter.startInOwnTask(launchIntent)
             return
-
-        val currentState = viewModel.emulatorState.value
-        if (currentState.isRunning()) {
-            // If the same ROM/firmware is already running, ignore the intent; an open question is the player's older wish, so it closes as with No
-            if (launchArgs.matchesRunningState(currentState)) {
-                cancelStopQuestion()
-                return
-            }
-            // One question at a time: a start while it is open replaces the start it answers
-            if (pendingLaunchIntent != null) {
-                pendingLaunchIntent = intent
-                return
-            }
-
-            viewModel.pauseEmulator(false)
-
-            activeOverlays.addActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
-            pendingLaunchIntent = intent
-            val dialog = MaterialAlertDialogBuilder(this)
-                    .setTitle(getString(R.string.title_emulator_running))
-                    .setMessage(getString(R.string.message_stop_emulation))
-                    .setPositiveButton(R.string.ok) { _, _ ->
-                        val launchIntent = pendingLaunchIntent ?: return@setPositiveButton
-                        val launchIntentArgs = LaunchArgs.fromIntent(launchIntent) ?: return@setPositiveButton
-                        endStopQuestion()
-                        // The new game gets a task of its own, not one over our library, and starts now while Android still allows it; EmulatorStartGate holds it until onCleared()
-                        val leavesBottomPanel = gameTaskStarter.leavesBottomPanel(launchIntent, launchIntentArgs)
-                        val taskToLeave = gameTaskStarter.findTaskToLeave(launchIntent) ?: if (leavesBottomPanel) gameTaskStarter.findOwnTask() else null
-                        if (taskToLeave != null || leavesBottomPanel) {
-                            DebugLog.event { "The new game gets a task of its own; task $taskId closes" }
-                            isReplacedByNewGame = true
-                            viewModel.stopGame()
-                            // Before the task goes, so isFinishing is set at once and the new start is not handed back to this activity
-                            finish()
-                            // Null when Android does not list the task; finish() then closes it, as this activity is alone in it
-                            taskToLeave?.finishAndRemoveTask()
-                            gameTaskStarter.startInOwnTask(launchIntent)
-                            return@setPositiveButton
-                        }
-                        setIntent(launchIntent)
-                        viewModel.relaunchWithNewArgs(launchIntentArgs)
-                    }
-                    .setNegativeButton(R.string.no) { _, _ ->
-                        cancelStopQuestion()
-                    }
-                    .setOnDismissListener { closed ->
-                        // Only Back or a touch outside gets here; a question ended already (OK, No, onDestroy) must not clear a newer one
-                        if (closed !== stopQuestion) {
-                            return@setOnDismissListener
-                        }
-                        endStopQuestion()
-                        // The old session goes on; a library the player opened meanwhile stays
-                        scheduleFreeScreenReport()
-                    }
-                    .setOnCancelListener { cancelled ->
-                        if (cancelled === stopQuestion) {
-                            viewModel.resumeEmulator()
-                        }
-                    }
-                    .show()
-            stopQuestion = dialog
         }
-    }
-
-    // Now, not in the dialog's posted listeners, so a start handled before them opens its own question
-    private fun cancelStopQuestion() {
-        val question = stopQuestion ?: return
-        endStopQuestion()
-        question.dismiss()
-        viewModel.resumeEmulator()
-        scheduleFreeScreenReport()
-    }
-
-    private fun endStopQuestion() {
-        activeOverlays.removeActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
-        pendingLaunchIntent = null
-        stopQuestion = null
+        setIntent(launchIntent)
+        viewModel.relaunchWithNewArgs(launchIntentArgs)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1276,10 +1216,7 @@ class EmulatorActivity : AppCompatActivity() {
         frameRenderCoordinator.stop()
         emulatorDisplays.presentation?.dismiss()
         // Its listeners then ignore it, so nothing resumes or reports on a destroyed activity
-        val question = stopQuestion
-        stopQuestion = null
-        pendingLaunchIntent = null
-        question?.dismiss()
+        stopQuestion.release()
         performanceOverlay.release()
     }
 }
