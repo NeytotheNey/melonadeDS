@@ -3,6 +3,7 @@ package me.magnum.melonds.common.opengl
 import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
+import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
@@ -95,7 +96,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     }
 
     // comp1x frames use the 1x shader for the no-filter case, else the expand pass; both are built on demand.
-    private val isNoFilter = filter.screenShader === ShaderProgramSource.NoFilterShader && debandPass == null && prePasses.isEmpty()
+    private val isNoFilter = filter.screenShader === ScreenShaders.NoFilterShader && debandPass == null && prePasses.isEmpty()
     private var halvesAt1xShader: Shader? = null
     private var isHalvesAt1xShaderBuilt = false
     private var expandPass: PrePass? = null
@@ -164,7 +165,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     fun getHalvesAt1xShader(): Shader? {
         if (!isHalvesAt1xShaderBuilt) {
             isHalvesAt1xShaderBuilt = true
-            halvesAt1xShader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.NoFilterHalvesAt1xShader, screenColors)
+            halvesAt1xShader = ShaderFactory.createShaderProgramOrNull(ScreenShaders.NoFilterHalvesAt1xShader, screenColors)
             if (halvesAt1xShader == null) {
                 Log.e(TAG, "The 1x screen shader failed to build")
             }
@@ -175,7 +176,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getExpandPass(): PrePass? {
         if (!isExpandPassBuilt) {
             isExpandPassBuilt = true
-            expandPass = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false) }
+            expandPass = ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false) }
             if (expandPass == null) {
                 Log.e(TAG, "The 1x expand shader failed to build")
             }

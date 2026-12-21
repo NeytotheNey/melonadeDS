@@ -12,9 +12,9 @@ import me.magnum.melonds.common.opengl.KotlinGpuMemory
 import me.magnum.melonds.common.opengl.Shader
 import me.magnum.melonds.common.opengl.ScreenColors
 import me.magnum.melonds.common.opengl.ShaderFactory
-import me.magnum.melonds.common.opengl.ShaderProgramSource
 import me.magnum.melonds.common.opengl.VideoFilterPipeline
 import me.magnum.melonds.common.opengl.VideoFilterShaderProvider
+import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shouldFoldDeband
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.RuntimeBackground
@@ -287,9 +287,9 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         shadowsVao = vaos[2]
 
         // Create background, shadow and Lua overlay shaders
-        backgroundShader = ShaderFactory.createShaderProgram(ShaderProgramSource.BackgroundShader)
-        shadowShader = ShaderFactory.createShaderProgram(ShaderProgramSource.ScreenShadowShader)
-        overlayShader = ShaderFactory.createShaderProgram(ShaderProgramSource.OverlayShader)
+        backgroundShader = ShaderFactory.createShaderProgram(ScreenShaders.BackgroundShader)
+        shadowShader = ShaderFactory.createShaderProgram(ScreenShaders.ScreenShadowShader)
+        overlayShader = ShaderFactory.createShaderProgram(ScreenShaders.OverlayShader)
         areShadersCreated = true
 
         mustRebuildScreenFilter = true

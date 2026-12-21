@@ -1,5 +1,6 @@
 package me.magnum.melonds.common.opengl
 
+import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.domain.model.VideoFiltering
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,13 +67,14 @@ class DesktopShaderExportTest {
         assertEquals(shaders.size, names.size)
     }
 
-    // Every ShaderProgramSource the companion has, by its property's name; the get() ones are built once here
+    // Every ShaderProgramSource the shader objects have, by its property's name; the get() ones are built once here
     private fun allShaders(): Map<String, ShaderProgramSource> {
-        val companion = ShaderProgramSource.Companion
-        return companion.javaClass.methods
-            .filter { it.parameterCount == 0 && it.returnType == ShaderProgramSource::class.java && it.name.startsWith("get") }
-            .associate { it.name.removePrefix("get") to it.invoke(companion) as ShaderProgramSource }
-            .toSortedMap()
+        val holders = listOf(ShaderProgramSource.Companion, ScreenShaders)
+        return holders.flatMap { holder ->
+            holder.javaClass.methods
+                .filter { it.parameterCount == 0 && it.returnType == ShaderProgramSource::class.java && it.name.startsWith("get") }
+                .map { it.name.removePrefix("get") to it.invoke(holder) as ShaderProgramSource }
+        }.toMap().toSortedMap()
     }
 
     private fun buildExport(): Export {

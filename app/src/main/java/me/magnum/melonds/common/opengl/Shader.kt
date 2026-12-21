@@ -63,7 +63,7 @@ class Shader(
     private val uniformSunViewport: Int
     private val uniformSunDepthTex: Int
     private val uniformSunMaskTex: Int
-    // Only declared by ShaderProgramSource.NoFilterHalvesAt1xShader, with its coordinate textures.
+    // Only declared by ScreenShaders.NoFilterHalvesAt1xShader, with its coordinate textures.
     private val uniformHalvesAt1x: Int
     private val uniformCoordXTex: Int
     private val uniformCoordYTex: Int

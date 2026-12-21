@@ -1,9 +1,10 @@
 package me.magnum.melonds.common.opengl
 
+import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.domain.model.VideoFiltering
 
 object VideoFilterShaderProvider {
-    private val NO_FILTER = VideoFilter(ShaderProgramSource.NoFilterShader)
+    private val NO_FILTER = VideoFilter(ScreenShaders.NoFilterShader)
 
     private val FILTER_MAP = mapOf(
         VideoFiltering.NONE to NO_FILTER,
