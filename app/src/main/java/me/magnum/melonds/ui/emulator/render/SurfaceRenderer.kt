@@ -11,6 +11,7 @@ abstract class SurfaceRenderer {
         glContext: GlContext,
         surfaceView: SurfaceView,
         surface: Surface?,
+        surfaceEvents: Int,
         surfaceWidth: Int,
         surfaceHeight: Int,
         renderer: EmulatorRenderer?,

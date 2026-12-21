@@ -165,7 +165,7 @@ class FrameRenderCoordinator {
                 isDepthCameraValid: Boolean,
                 depthFocus: Float,
                 frameSequence: Long,
-            ): Boolean {
+            ): Int {
                 val renderStart = System.nanoTime()
 
                 presentFrameWrapper.apply {
@@ -243,8 +243,9 @@ class FrameRenderCoordinator {
                 }
 
                 val renderDuration = System.nanoTime() - renderStart
+                val isEverySurfaceSkipped = skippedSurfaces == managedSurfaces.size
                 // A render where every surface skipped its repeat stays out of the mean that sets the presentFrame() wait
-                if (skippedSurfaces == 0 || skippedSurfaces < managedSurfaces.size) {
+                if (skippedSurfaces == 0 || !isEverySurfaceSkipped) {
                     renderStatistics.trackRenderEvent(renderDuration)
                 }
 
@@ -262,7 +263,8 @@ class FrameRenderCoordinator {
                     )
                 }
 
-                return canDrawHalvesAt1x
+                return (if (canDrawHalvesAt1x) FrameRenderCallback.RESULT_HALVES_AT_1X else 0) or
+                    (if (isEverySurfaceSkipped) FrameRenderCallback.RESULT_ALL_SKIPPED else 0)
             }
         }
 

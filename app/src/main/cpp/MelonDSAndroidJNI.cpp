@@ -103,7 +103,7 @@ static FrameSampleRing<2048, 1> overlayFrameIntervals;
 // The sampler that turned the overlay's capture on, or 0 while it's off; an older sampler's late stop then can't turn off a newer one's
 static std::atomic<int64_t> overlayFrameCaptureOwner = 0;
 
-// Vsync timestamps come from the UI thread; the emulator and render threads use them to pace and pick frames.
+// Vsync timestamps come from the render thread's vsync callback; the emulator and render threads use them to pace and pick frames.
 static DisplayVsyncTracker displayVsyncTracker;
 static std::atomic_bool isFramePacingEnabled = false;
 static std::atomic_bool isFramePacingBufferEnabled = false;
@@ -115,6 +115,13 @@ static const int64_t PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR = 2;
 static const jsize DEPTH_CAMERA_PROJECTION = 0;
 static const jsize DEPTH_CAMERA_VIEWPORT = 16;
 static const jsize DEPTH_CAMERA_SIZE = 20;
+// FrameRenderCallback.renderFrame's result bits (FrameRenderCallback.RESULT_*)
+static const jint RENDER_RESULT_HALVES_AT_1X = 1;
+static const jint RENDER_RESULT_ALL_SKIPPED = 2;
+// The last render fence waited on, its frame and its context; later commands in that context already run after it. Render thread only.
+static EGLSyncKHR waitedRenderFence = EGL_NO_SYNC_KHR;
+static uint64_t waitedFrameSequence = 0;
+static EGLContext waitedContext = EGL_NO_CONTEXT;
 
 /** Looked up on first call through a never-released global ref, which keeps the method ID valid. */
 static jmethodID getRenderFrameMethodId(JNIEnv* env)
@@ -123,7 +130,7 @@ static jmethodID getRenderFrameMethodId(JNIEnv* env)
         jclass localCallbackClass = env->FindClass("me/magnum/melonds/ui/emulator/render/FrameRenderCallback");
         jclass callbackClass = (jclass) env->NewGlobalRef(localCallbackClass);
         env->DeleteLocalRef(localCallbackClass);
-        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIIZFJ)Z");
+        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIIZFJ)I");
     }();
     return renderFrameMethodId;
 }
@@ -382,15 +389,17 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
     Frame* presentationFrame = MelonDSAndroid::getPresentationFrame(deadlineTime, (int64_t) vsyncTimeNs, dueToleranceNs, emulatingFrameDueNs);
     EGLDisplay currentDisplay = eglGetCurrentDisplay();
 
-    if (presentationFrame != nullptr && presentationFrame->presentFence)
-    {
-        eglDestroySyncKHR(currentDisplay, presentationFrame->presentFence);
-        presentationFrame->presentFence = 0;
-    }
-
     if (presentationFrame != nullptr)
     {
-        eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
+        EGLContext currentContext = eglGetCurrentContext();
+        if (presentationFrame->renderFence != waitedRenderFence || presentationFrame->sequence != waitedFrameSequence || currentContext != waitedContext)
+        {
+            bool isWaitQueued = eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0) == EGL_TRUE;
+            // A failed wait (no current context yet) is tried again on the next present of the frame
+            waitedRenderFence = isWaitQueued ? presentationFrame->renderFence : EGL_NO_SYNC_KHR;
+            waitedFrameSequence = presentationFrame->sequence;
+            waitedContext = currentContext;
+        }
         // Bit 0: the top screen has Lua drawings, bit 1: the bottom screen has
         jint overlayScreens = (presentationFrame->overlayRows[0].isEmpty() ? 0 : 1) | (presentationFrame->overlayRows[1].isEmpty() ? 0 : 2);
         // Only a depth the compositor wrote this frame, since the texture outlives a switch to a draw that doesn't
@@ -405,15 +414,20 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
             env->SetFloatArrayRegion(depthCamera, DEPTH_CAMERA_VIEWPORT, 4, presentationFrame->depthViewport.data());
         }
         // GPU::Comp1x: the screens at 1x in the texture (Frame::halvesAt1x); the callback says whether every surface can draw such a frame
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->oneScreenHeight, (jint) presentationFrame->topScreenGuard.left, (jint) presentationFrame->topScreenGuard.right, (jint) presentationFrame->topScreenGuard.top, (jint) presentationFrame->topScreenGuard.bottom, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->drawnHalves, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, depthTexture, depthCameraValid, depthFocus, (jlong) presentationFrame->sequence);
-        MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
-        EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
-        presentationFrame->presentFence = presentFence;
+        jint renderResult = env->CallIntMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->oneScreenHeight, (jint) presentationFrame->topScreenGuard.left, (jint) presentationFrame->topScreenGuard.right, (jint) presentationFrame->topScreenGuard.top, (jint) presentationFrame->topScreenGuard.bottom, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->drawnHalves, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, depthTexture, depthCameraValid, depthFocus, (jlong) presentationFrame->sequence);
+        MelonDSAndroid::setHalvesAt1xSupported((renderResult & RENDER_RESULT_HALVES_AT_1X) != 0);
+        // With every surface skipped nothing read the frame texture, so the fence after its last draw still marks the end of the reads
+        if ((renderResult & RENDER_RESULT_ALL_SKIPPED) == 0)
+        {
+            if (presentationFrame->presentFence)
+                eglDestroySyncKHR(currentDisplay, presentationFrame->presentFence);
+            presentationFrame->presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
+        }
     }
     else
     {
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, JNI_FALSE, (jfloat) NO_DEPTH_FOCUS, (jlong) 0);
-        MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
+        jint renderResult = env->CallIntMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, JNI_FALSE, (jfloat) NO_DEPTH_FOCUS, (jlong) 0);
+        MelonDSAndroid::setHalvesAt1xSupported((renderResult & RENDER_RESULT_HALVES_AT_1X) != 0);
     }
 }
 

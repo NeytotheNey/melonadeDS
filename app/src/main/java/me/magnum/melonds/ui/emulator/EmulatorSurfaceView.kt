@@ -25,6 +25,8 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     private var surfaceWidth = 0
     private var surfaceHeight = 0
     private var surface: Surface? = null
+    // Surface callbacks so far, so the renderer can tell a vsync with none since its last one; guarded by surfaceLock
+    private var surfaceEvents = 0
     private var renderer: EmulatorRenderer? = null
     private var surfaceRenderer: SurfaceRenderer? = null
     // Only accessed from the main thread, like the surface callbacks
@@ -64,6 +66,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     override fun surfaceCreated(holder: SurfaceHolder) {
         synchronized(surfaceLock) {
             surface = holder.surface
+            surfaceEvents++
         }
         // A new surface has no frame rate set
         if (isPacedFrameRateEnabled) {
@@ -75,12 +78,14 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
         synchronized(surfaceLock) {
             surfaceWidth = width
             surfaceHeight = height
+            surfaceEvents++
         }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         synchronized(surfaceLock) {
             surface = null
+            surfaceEvents++
         }
     }
 
@@ -126,6 +131,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
                 glContext = glContext,
                 surfaceView = this,
                 surface = surface,
+                surfaceEvents = surfaceEvents,
                 surfaceWidth = surfaceWidth,
                 surfaceHeight = surfaceHeight,
                 renderer = renderer,

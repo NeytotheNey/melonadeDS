@@ -27,6 +27,9 @@ class SurfaceBackRenderer : SurfaceRenderer() {
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var isLastSwapGood = false
+    // EmulatorSurfaceView's surface events at the last call, and whether the window surface has its swap interval yet; render thread only
+    private var lastSurfaceEvents = 0
+    private var isSwapIntervalSet = false
     // One log line per run of failures, since each vsync tries again
     private var isEglFailureLogged = false
 
@@ -34,16 +37,20 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         glContext: GlContext,
         surfaceView: SurfaceView,
         surface: Surface?,
+        surfaceEvents: Int,
         surfaceWidth: Int,
         surfaceHeight: Int,
         renderer: EmulatorRenderer?,
         presentFrameWrapper: PresentFrameWrapper,
     ): Boolean {
+        val hasSurfaceEvent = surfaceEvents != lastSurfaceEvents
+        lastSurfaceEvents = surfaceEvents
         // A new window surface shows nothing yet
         var mayKeepLastDraw = isLastSwapGood
         if (windowSurface == null) {
             val currentSurface = surface ?: return false
             windowSurface = tryEgl { glContext.createWindowSurface(currentSurface) } ?: return false
+            isSwapIntervalSet = false
             mayKeepLastDraw = false
         } else if (surface == null) {
             // Surface was destroyed
@@ -52,6 +59,9 @@ class SurfaceBackRenderer : SurfaceRenderer() {
                 windowSurface = null
             }
             return false
+        } else if (mayKeepLastDraw && !hasSurfaceEvent && isUnchangedRepeat(surfaceView, surfaceWidth, surfaceHeight, renderer, presentFrameWrapper)) {
+            // Skipped before any EGL call, so a repeat costs no context switch; SurfaceFlinger keeps showing the last buffer
+            return true
         }
 
         if (tryEgl { glContext.use(windowSurface!!) } == null) {
@@ -63,6 +73,11 @@ class SurfaceBackRenderer : SurfaceRenderer() {
             return false
         }
         isEglFailureLogged = false
+        if (!isSwapIntervalSet) {
+            // Swaps don't wait for vsync, as the vsync callback already paces them
+            glContext.disableSwapInterval()
+            isSwapIntervalSet = true
+        }
         val viewportWidth = surfaceView.width
         val viewportHeight = surfaceView.height
         GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
@@ -99,6 +114,18 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         return false
     }
 
+    // Whether the surface, its view and the renderer are all as at the last draw, so drawFrame would skip without updating anything
+    private fun isUnchangedRepeat(
+        surfaceView: SurfaceView,
+        surfaceWidth: Int,
+        surfaceHeight: Int,
+        renderer: EmulatorRenderer?,
+        presentFrameWrapper: PresentFrameWrapper,
+    ): Boolean {
+        return surfaceState == SurfaceState.READY && surfaceWidth == lastWidth && surfaceHeight == lastHeight &&
+            surfaceView.width == lastViewportWidth && surfaceView.height == lastViewportHeight && renderer?.isUnchangedRepeat(presentFrameWrapper) == true
+    }
+
     /** [block]'s result, or null if EGL failed, which would otherwise end the render thread and the app. */
     private fun <T : Any> tryEgl(block: () -> T): T? {
         return try {
@@ -121,5 +148,6 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         lastWidth = 0
         lastHeight = 0
         isLastSwapGood = false
+        isSwapIntervalSet = false
     }
 }

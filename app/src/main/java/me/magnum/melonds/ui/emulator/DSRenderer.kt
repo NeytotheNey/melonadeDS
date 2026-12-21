@@ -792,6 +792,27 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         return false
     }
 
+    // The checks drawFrame() makes before its skip, without the updates it would make on a change
+    override fun isUnchangedRepeat(presentFrameWrapper: PresentFrameWrapper): Boolean {
+        if (!isSkipRepeatOn || switchesGeneration != DebugSwitches.generation || !presentFrameWrapper.isValidFrame) {
+            return false
+        }
+        synchronized(configurationLock) {
+            if (mustUpdateConfiguration || presentFrameWrapper.topScreenWidth != frameTopScreenWidth ||
+                presentFrameWrapper.topScreenGuard != frameTopScreenGuard || presentFrameWrapper.layout != frameLayout ||
+                presentFrameWrapper.wideWindow != frameWideWindow) {
+                return false
+            }
+        }
+        if (!isLastDrawRepeated(presentFrameWrapper, tiltShift, bloom, depthOfField, shade, sun)) {
+            return false
+        }
+        if (isFrontTimeOn) {
+            frontTimer.skip(width.toInt(), height.toInt())
+        }
+        return true
+    }
+
     /** debug.melonade.skiprepeat: whether [frame] with these Lua effects would draw what the last draw did. */
     private fun isLastDrawRepeated(frame: PresentFrameWrapper, tiltShift: TiltShift?, bloom: Bloom?, depthOfField: DepthOfField?, shade: Shade?, sun: Sun?): Boolean {
         if (!frame.isValidFrame || frame.frameSequence == 0L || frame.frameSequence != drawnFrameSequence || frame.textureId != drawnTextureId ||

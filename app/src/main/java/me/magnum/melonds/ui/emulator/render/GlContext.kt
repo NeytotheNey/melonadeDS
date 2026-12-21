@@ -65,8 +65,10 @@ class GlContext(sharedEglContext: Long? = null) {
         if (!makeCurrent(display.nativeHandle, surface.nativeHandle, context)) {
             throw GlContextException("Failed to make current: ${EGL14.eglGetError()}")
         }
+    }
 
-        // Allows immediate buffer swapping without waiting for VSync
+    /** Lets the current window surface swap without waiting for vsync; the setting stays with that surface. */
+    fun disableSwapInterval() {
         EGL14.eglSwapInterval(display, 0)
     }
 
