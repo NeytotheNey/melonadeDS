@@ -53,6 +53,7 @@ add_library(
         "${MELONADE_SHARED_DIR}/scripting/LuaGameApi.cpp"
         "${MELONADE_SHARED_DIR}/scripting/LuaMemoryApi.cpp"
         "${MELONADE_SHARED_DIR}/scripting/LuaSandbox.cpp"
+        "${MELONADE_SHARED_DIR}/scripting/LuaScreenApi.cpp"
         "${MELONADE_SHARED_DIR}/scripting/LuaStateApi.cpp"
         "${MELONADE_SHARED_DIR}/scripting/LuaStorage.cpp"
         "${MELONADE_SHARED_DIR}/scripting/LuaStorageApi.cpp"

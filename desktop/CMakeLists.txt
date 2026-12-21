@@ -451,6 +451,7 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/scripting/LuaGameApi.cpp"
     "${APP_CPP}/scripting/LuaMemoryApi.cpp"
     "${APP_CPP}/scripting/LuaSandbox.cpp"
+    "${APP_CPP}/scripting/LuaScreenApi.cpp"
     "${APP_CPP}/scripting/LuaStateApi.cpp"
     "${APP_CPP}/scripting/LuaStorage.cpp"
     "${APP_CPP}/scripting/LuaStorageApi.cpp"
