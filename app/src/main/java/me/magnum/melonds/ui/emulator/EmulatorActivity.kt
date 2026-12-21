@@ -26,8 +26,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.ViewCompat
@@ -68,7 +66,6 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.extensions.cancelTouches
 import me.magnum.melonds.extensions.find60HzMode
 import me.magnum.melonds.extensions.setLayoutOrientation
 import me.magnum.melonds.extensions.setupGameSystemBars
@@ -85,7 +82,6 @@ import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomInfoParcelable
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.cheats.CheatsActivity
-import me.magnum.melonds.ui.common.pixel.toPixelPalette
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.emulator.component.EmulatorAudioFocusManager
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
@@ -103,16 +99,12 @@ import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 import me.magnum.melonds.ui.emulator.model.EmulatorUiEvent
 import me.magnum.melonds.ui.emulator.model.LaunchArgs
-import me.magnum.melonds.ui.emulator.model.PauseMenu
 import me.magnum.melonds.ui.emulator.model.RumbleEvent
 import me.magnum.melonds.ui.emulator.model.RuntimeInputLayoutConfiguration
 import me.magnum.melonds.ui.emulator.model.LuaUiEvent
 import me.magnum.melonds.ui.emulator.model.LuaUiSetting
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
-import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
-import me.magnum.melonds.ui.emulator.pause.PauseMenuTouchBlocker
-import me.magnum.melonds.ui.emulator.pause.PixelPauseMenu
-import me.magnum.melonds.ui.emulator.pause.PixelPauseMenuState
+import me.magnum.melonds.ui.emulator.pause.PauseMenuHost
 import me.magnum.melonds.ui.emulator.render.ExternalPresentation
 import me.magnum.melonds.ui.emulator.render.FrameRenderCoordinator
 import me.magnum.melonds.ui.emulator.ui.EmulatorOverlays
@@ -331,36 +323,14 @@ class EmulatorActivity : AppCompatActivity() {
     }
     private val backPressedCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            handleBackPressed()
+            pauseMenuHost.handleBackPressed()
         }
     }
 
     private lateinit var overlays: EmulatorOverlays
+    private lateinit var pauseMenuHost: PauseMenuHost
     // Whether an overlay is open, which keeps the game paused
     private val isGamePausedByOverlay = MutableStateFlow(false)
-    // A new state per open, kept here so the menu can move between the presentation and this window without losing it
-    private val pauseMenuState = mutableStateOf<PixelPauseMenuState?>(null)
-    private val isPauseMenuOnPresentation = mutableStateOf(false)
-    // Ends a held on-screen button or drag under the menu
-    private val cancelTouchesUnderPauseMenu = Runnable {
-        if (pauseMenuState.value != null && !isFinishing && !isDestroyed) {
-            binding.root.cancelTouches()
-            presentation?.takeIf { it.isShowing }?.cancelTouches()
-        }
-    }
-    private val pauseMenuActions = PauseMenuActions(
-        onResume = { runFromPauseMenu { viewModel.resumeEmulator() } },
-        onOptionSelected = { option -> runFromPauseMenu { viewModel.onPauseMenuOptionSelected(option) } },
-        onSaveToSlot = { slot -> runFromPauseMenu { viewModel.saveStateToSlot(slot) } },
-        onLoadFromSlot = { slot -> runFromPauseMenu { viewModel.loadStateFromSlot(slot) } },
-        onPerformanceOverlayChanged = { enabled ->
-            viewModel.setPerformanceOverlayEnabled(enabled)
-            performanceOverlay.applySettings(viewModel.getScreenSettings().performanceOverlay)
-        },
-        onDeleteSlot = { slot -> viewModel.deleteSaveStateSlot(slot) },
-        loadSlots = { viewModel.loadSaveStateSlots() },
-    )
-
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
             frameRenderCoordinator.setPausedByOverlay(false)
@@ -517,21 +487,13 @@ class EmulatorActivity : AppCompatActivity() {
         updateOrientation(resources.configuration)
         disableScreenTimeOut()
 
+        pauseMenuHost = PauseMenuHost(this, handler, viewModel, activeOverlays, settingsRepository, binding.root, { presentation }, performanceOverlay)
         overlays = EmulatorOverlays(viewModel, activeOverlays)
         binding.layoutCompose.setContent {
             MelonTheme {
                 val achievementsViewModel = viewModels<EmulatorRetroAchievementsViewModel>().value
                 overlays.Content(achievementsViewModel) {
-                    pauseMenuState.value?.let { menu ->
-                        if (isPauseMenuOnPresentation.value) {
-                            // The game stays visible here, but its controls get no touches while the menu is open below
-                            PauseMenuTouchBlocker()
-                        } else {
-                            key(menu) {
-                                PixelPauseMenu(menu, pauseMenuActions)
-                            }
-                        }
-                    }
+                    pauseMenuHost.Content()
                 }
             }
         }
@@ -659,7 +621,7 @@ class EmulatorActivity : AppCompatActivity() {
                 is EmulatorUiEvent.OpenScreen.GameSettingsScreen -> {
                     settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom))
                 }
-                is EmulatorUiEvent.ShowPauseMenu -> showPauseMenu(it.pauseMenu)
+                is EmulatorUiEvent.ShowPauseMenu -> pauseMenuHost.showPauseMenu(it.pauseMenu)
                 is EmulatorUiEvent.ShowRewindWindow -> overlays.showRewindWindow(it.rewindWindow, it.windowPosition)
                 EmulatorUiEvent.ShowAchievementList -> overlays.showAchievementList()
                 is EmulatorUiEvent.ShowLuaScripts -> overlays.showLuaScriptsDialog(it.scripts)
@@ -752,7 +714,7 @@ class EmulatorActivity : AppCompatActivity() {
             presentation?.dismiss()
             presentation = null
             performanceOverlay.setPresentation(null)
-            updatePauseMenuHost()
+            pauseMenuHost.updatePauseMenuHost()
         }
     }
 
@@ -892,7 +854,7 @@ class EmulatorActivity : AppCompatActivity() {
         presentation?.dismiss()
         presentation = null
         performanceOverlay.setPresentation(null)
-        updatePauseMenuHost()
+        pauseMenuHost.updatePauseMenuHost()
 
         if (secondaryDisplay != null) {
             presentation = ExternalPresentation(
@@ -932,7 +894,7 @@ class EmulatorActivity : AppCompatActivity() {
                 show()
             }
             performanceOverlay.setPresentation(presentation)
-            updatePauseMenuHost()
+            pauseMenuHost.updatePauseMenuHost()
         }
     }
 
@@ -941,7 +903,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (presentation !== dismissed || isFinishing || isDestroyed) return
         presentation = null
         performanceOverlay.setPresentation(null)
-        updatePauseMenuHost()
+        pauseMenuHost.updatePauseMenuHost()
         handler.post {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isFinishing) {
                 updateDisplays()
@@ -1050,7 +1012,7 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // An open menu may come back to colors changed in Settings meanwhile
-        pauseMenuState.value?.palette = currentPixelPalette()
+        pauseMenuHost.updatePalette()
         performanceLogger.logEvent("activity_resume")
         performanceOverlay.setResumed(true)
         frameRenderCoordinator.startRendering()
@@ -1228,57 +1190,6 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleBackPressed() {
-        val pauseMenu = pauseMenuState.value
-        if (pauseMenu == null) {
-            viewModel.pauseEmulator(true)
-        } else if (!pauseMenu.back()) {
-            pauseMenuActions.onResume()
-        }
-    }
-
-    private fun showPauseMenu(pauseMenu: PauseMenu) {
-        // Ignore repeated requests (e.g. a quick double tap on the menu button) while the menu is already open
-        if (pauseMenuState.value != null) {
-            return
-        }
-
-        activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-        // Posted, as the on-screen Pause button opens the menu mid-dispatch, before the touch targets are set
-        handler.post(cancelTouchesUnderPauseMenu)
-        pauseMenuState.value = PixelPauseMenuState(pauseMenu, currentPixelPalette())
-        updatePauseMenuHost()
-    }
-
-    private fun currentPixelPalette() = settingsRepository.getPixelPalette().toPixelPalette(this)
-
-    /** Shows the open pause menu full screen on the presentation's display when there is one, so it covers the lower screen, and on this window otherwise. */
-    private fun updatePauseMenuHost() {
-        val pauseMenu = pauseMenuState.value
-        val hostPresentation = presentation?.takeIf { pauseMenu != null && it.isShowing }
-        isPauseMenuOnPresentation.value = hostPresentation != null
-        presentation?.setMenuContent(
-            if (hostPresentation != null && pauseMenu != null) {
-                { key(pauseMenu) { PixelPauseMenu(pauseMenu, pauseMenuActions) } }
-            } else {
-                null
-            },
-        )
-    }
-
-    /** Closes the pause menu after [action], once: a second tap that lands before the menu is gone does nothing. */
-    private fun runFromPauseMenu(action: () -> Unit) {
-        if (pauseMenuState.value == null) {
-            return
-        }
-
-        action()
-        handler.removeCallbacks(cancelTouchesUnderPauseMenu)
-        pauseMenuState.value = null
-        updatePauseMenuHost()
-        activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
-    }
-
     private fun disableScreenTimeOut() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -1289,7 +1200,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The menu may be on the presentation, whose window never takes key focus, so its keys come from here wherever it is
-        if (pauseMenuState.value?.handleKey(event, pauseMenuActions.onResume) == true)
+        if (pauseMenuHost.handleKey(event))
             return true
 
         if (!activeOverlays.hasActiveOverlays() && nativeInputListener.onKeyEvent(event))
@@ -1419,7 +1330,7 @@ class EmulatorActivity : AppCompatActivity() {
             presentation?.dismiss()
             presentation = null
             performanceOverlay.setPresentation(null)
-            updatePauseMenuHost()
+            pauseMenuHost.updatePauseMenuHost()
         }
         getSystemService<DisplayManager>()?.unregisterDisplayListener(displayListener)
         getSystemService<InputManager>()?.unregisterInputDeviceListener(connectedControllerManager)
@@ -1433,7 +1344,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (isForwardedAway) {
             return
         }
-        handler.removeCallbacks(cancelTouchesUnderPauseMenu)
+        pauseMenuHost.release()
         handler.removeCallbacks(reportFreeScreen)
         handler.removeCallbacks(refreshAfterResume)
         handler.removeCallbacks(finishMove)
