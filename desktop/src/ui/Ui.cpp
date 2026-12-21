@@ -148,8 +148,9 @@ bool App::NeedsFrames() const
     const int dead = Frontend::kStickDeadZone;
     const Screen* top = Top();
     return !Toasts.empty() || KeyboardTarget != nullptr || Ra.Animating() || Busy || !HeldKeys.empty() || !HeldButtons.empty()
-        || std::abs(StickX) > dead || std::abs(StickY) > dead || ImGui::IsAnyItemActive() || ImGui::IsAnyMouseDown()
-        || !GImGui->InputEventsQueue.empty() || (top && (top->WantFocus || top->RefocusFrames > 0));
+        || std::abs(StickX) > dead || std::abs(StickY) > dead || ImGui::IsKeyDown(ImGuiKey_GamepadL2) || ImGui::IsKeyDown(ImGuiKey_GamepadR2)
+        || ImGui::IsAnyItemActive() || ImGui::IsAnyMouseDown() || !GImGui->InputEventsQueue.empty()
+        || (top && (top->WantFocus || top->RefocusFrames > 0));
 }
 
 std::string App::TopId() const
