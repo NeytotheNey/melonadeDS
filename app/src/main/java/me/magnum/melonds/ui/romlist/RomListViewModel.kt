@@ -35,11 +35,11 @@ import me.magnum.melonds.utils.EventSharedFlow
 import me.magnum.melonds.utils.SubjectSharedFlow
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 
-private val NON_ASCII_PATTERN = Regex("[^\\p{ASCII}]")
+private val COMBINING_MARKS_PATTERN = Regex("\\p{Mn}+")
 
-/** [text] without accents and other non-ASCII characters, as the library search compares names. */
+/** [text] without accents, as the library search compares names; other scripts stay, so their titles can be found. */
 internal fun normalizeForSearch(text: String): String {
-    return Normalizer.normalize(text, Normalizer.Form.NFD).replace(NON_ASCII_PATTERN, "")
+    return Normalizer.normalize(text, Normalizer.Form.NFD).replace(COMBINING_MARKS_PATTERN, "")
 }
 
 @HiltViewModel

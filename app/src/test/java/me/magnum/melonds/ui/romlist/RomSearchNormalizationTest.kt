@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.romlist
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,8 +19,24 @@ class RomSearchNormalizationTest {
     }
 
     @Test
-    fun charactersWithNoAsciiFormAreDropped() {
-        assertEquals(" DS", normalizeForSearch("ポケモン DS"))
+    fun otherScriptsStay() {
+        assertEquals("Покемон", normalizeForSearch("Покемон"))
+        assertEquals("포켓몬", java.text.Normalizer.normalize(normalizeForSearch("포켓몬"), java.text.Normalizer.Form.NFC))
+        assertEquals("口袋妖怪", normalizeForSearch("口袋妖怪"))
+    }
+
+    @Test
+    fun aNonLatinQueryFindsItsTitleAndNotOthers() {
+        val query = normalizeForSearch("ポケモン")
+        assertTrue(query.isNotEmpty())
+        assertTrue(normalizeForSearch("ポケットモンスター ブラック").contains(normalizeForSearch("ポケット"), ignoreCase = true))
+        assertTrue(normalizeForSearch("ポケモン不思議のダンジョン").contains(query, ignoreCase = true))
+        assertFalse(normalizeForSearch("マリオカートDS").contains(query, ignoreCase = true))
+    }
+
+    @Test
+    fun aCyrillicQueryFindsItsTitle() {
+        assertTrue(normalizeForSearch("Тетрис DS").contains(normalizeForSearch("тетрис"), ignoreCase = true))
     }
 
     @Test
