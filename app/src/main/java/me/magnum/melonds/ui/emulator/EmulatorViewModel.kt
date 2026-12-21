@@ -156,6 +156,8 @@ class EmulatorViewModel @Inject constructor(
     private var hasGateStarted = false
     // Main thread only
     private var pauseMenuJob: Job? = null
+    // Main thread only: counts pauseEmulator() and onOpenRewind() calls, so a save or load sees another owner paused the game meanwhile
+    private var pauseRequestCount = 0
     private var raSessionJob: Job? = null
     // True from the screen's onPause() to its onResume(), so the RetroAchievements heartbeat doesn't wake the network in the background
     private val isScreenPaused = MutableStateFlow(false)
@@ -546,6 +548,7 @@ class EmulatorViewModel @Inject constructor(
     fun pauseEmulator(showPauseMenu: Boolean) {
         // One menu per press: a second request while the first is still on its way is dropped
         if (showPauseMenu && pauseMenuJob?.isActive == true) return
+        pauseRequestCount++
         val job = sessionCoroutineScope.launch {
             emulatorManager.pauseEmulator()
             if (showPauseMenu) {
@@ -731,6 +734,7 @@ class EmulatorViewModel @Inject constructor(
             return
         }
 
+        pauseRequestCount++
         sessionCoroutineScope.launch {
             emulatorManager.pauseEmulator()
             val rewindWindow = emulatorManager.getRewindWindow()
@@ -744,7 +748,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    // The pause menu closes without resuming when a slot is picked, so these resume the game on every outcome, unless the screen was left meanwhile
+    // The pause menu closes without resuming when a slot is picked, so these resume the game on every outcome, unless something else paused it meanwhile
     fun saveStateToSlot(slot: SaveStateSlot) {
         sessionCoroutineScope.launch {
             val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom
@@ -836,10 +840,11 @@ class EmulatorViewModel @Inject constructor(
 
     /** Pauses the game, saves the slot's state, resumes, then stores the next frame as its screenshot, all under [saveStateMutex]. */
     private suspend fun saveRomStateAndResume(rom: Rom, getSlot: suspend () -> SaveStateSlot): Boolean = saveStateMutex.withLock {
+        val pauseRequestCountAtStart = pauseRequestCount
         emulatorManager.pauseEmulator()
         val slot = getSlot()
         val isSaved = saveRomState(rom, slot)
-        resumeUnlessScreenPaused()
+        resumeUnlessPausedMeanwhile(pauseRequestCountAtStart)
         if (isSaved) {
             saveRomStateScreenshot(rom, slot)
         }
@@ -848,16 +853,17 @@ class EmulatorViewModel @Inject constructor(
 
     /** Pauses the game, loads the slot's state and resumes, all under [saveStateMutex]; returns whether it loaded, and the slot. */
     private suspend fun loadRomStateAndResume(rom: Rom, getSlot: suspend () -> SaveStateSlot): Pair<Boolean, SaveStateSlot> = saveStateMutex.withLock {
+        val pauseRequestCountAtStart = pauseRequestCount
         emulatorManager.pauseEmulator()
         val slot = getSlot()
         val isLoaded = loadRomState(rom, slot)
-        resumeUnlessScreenPaused()
+        resumeUnlessPausedMeanwhile(pauseRequestCountAtStart)
         isLoaded to slot
     }
 
-    // On the main thread like onPause(), so either this resume is queued before its pause or it sees the flag and leaves the game paused
-    private suspend fun resumeUnlessScreenPaused() {
-        if (!isScreenPaused.value) {
+    // On the main thread like every pause request, so either this resume is queued before that pause or it sees the count and leaves the pause to its owner
+    private suspend fun resumeUnlessPausedMeanwhile(pauseRequestCountAtStart: Int) {
+        if (pauseRequestCount == pauseRequestCountAtStart) {
             emulatorManager.resumeEmulator()
         }
     }
