@@ -163,6 +163,8 @@ add_executable(melonade-desktop
     src/lua/requests/LuaUiOverrides.cpp
     src/lua/requests/LuaUiOverrides.h
     src/Metadata.h
+    src/MetadataArtRules.cpp
+    src/MetadataArtRules.h
     src/MetadataSync.cpp
     src/MetadataSync.h
     src/MetadataSyncInternal.h
@@ -474,6 +476,7 @@ if (NOT WIN32)
         src/ImageFile.cpp
         src/Library.cpp
         src/LibraryDb.cpp
+        src/MetadataArtRules.cpp
         src/MetadataSync.cpp
         src/Portal.cpp
         src/RomFile.cpp
