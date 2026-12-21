@@ -366,19 +366,21 @@ class AndroidEmulatorManager(
         }
     }
 
-    override suspend fun saveState(saveStateFileUri: Uri): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun saveState(saveStateFileUri: Uri): Boolean = withContext(controlDispatcher) {
         MelonEmulator.saveState(saveStateFileUri).also {
             DebugLog.event { "Save state written to ${getSaveStateName(saveStateFileUri)} (success=$it)" }
         }
     }
 
-    override suspend fun loadState(saveStateFileUri: Uri): Boolean = withContext(Dispatchers.IO) {
-        val success = MelonEmulator.loadState(saveStateFileUri).also {
-            DebugLog.event { "Save state loaded from ${getSaveStateName(saveStateFileUri)} (success=$it)" }
+    override suspend fun loadState(saveStateFileUri: Uri): Boolean {
+        val success = withContext(controlDispatcher) {
+            MelonEmulator.loadState(saveStateFileUri).also {
+                DebugLog.event { "Save state loaded from ${getSaveStateName(saveStateFileUri)} (success=$it)" }
+            }
         }
         // After the load, so the save writer is idle and the backup can't catch a write halfway; callers resume after.
-        backUpSram("after a state load") { settingsRepository.isSaveBackupOnStateLoadEnabled() }
-        success
+        withContext(Dispatchers.IO) { backUpSram("after a state load") { settingsRepository.isSaveBackupOnStateLoadEnabled() } }
+        return success
     }
 
     /** Backs up the .sav to its save-backups folder; a failed backup is only logged. */

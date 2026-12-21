@@ -650,7 +650,7 @@ Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
     MelonDSAndroid::resume();
 }
 
-/** Pauses and waits for the emulator thread to park between frames; false if not running or stopping. */
+/** Pauses and waits for the emulator thread to park between frames; false if not running, stopping, or resumed by another thread meanwhile. */
 static bool pauseAndWaitForEmulatorThread(JNIEnv* env, jobject thiz, bool& wasPaused)
 {
     if (!started)
@@ -667,11 +667,11 @@ static bool pauseAndWaitForEmulatorThread(JNIEnv* env, jobject thiz, bool& wasPa
     if (!wasPaused)
         Java_me_magnum_melonds_MelonEmulator_pauseEmulation(env, thiz);
 
-    // A stop lets the thread end without parking
+    // A stop or a resume ends the wait with no park; a park holds until the caller resumes, since all callers run on EmulatorControl
     pthread_mutex_lock(&emuThreadMutex);
-    while (!isThreadReallyPaused && started)
+    while (started && paused && !isThreadReallyPaused)
         pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
-    bool isParked = isThreadReallyPaused;
+    bool isParked = started && paused && isThreadReallyPaused;
     pthread_mutex_unlock(&emuThreadMutex);
 
     return isParked;
