@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.settings.fragments
 
 import android.app.ActivityManager
 import android.os.Bundle
+import androidx.core.content.edit
 import androidx.core.content.getSystemService
 import androidx.preference.Preference
 import androidx.preference.SeekBarPreference
@@ -30,7 +31,7 @@ class SaveFilesPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
         // XML default when it is inflated, so the value must be stored before that.
         preferenceManager.sharedPreferences?.let {
             if (!it.contains("rewind_window")) {
-                it.edit().putInt("rewind_window", defaultRewindWindowSteps(requireContext())).apply()
+                it.edit { putInt("rewind_window", defaultRewindWindowSteps(requireContext())) }
             }
         }
         setPreferencesFromResource(R.xml.pref_save_files, rootKey)
