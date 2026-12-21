@@ -18,6 +18,17 @@ FILE* UriFileHandler::open(const char* path, FileMode mode)
     jclass handlerClass = env->GetObjectClass(this->uriFileHandler);
     jmethodID openMethod = env->GetMethodID(handlerClass, "open", "(Ljava/lang/String;Ljava/lang/String;)I");
     jint fileDescriptor = env->CallIntMethod(this->uriFileHandler, openMethod, pathString, modeString);
+    // The emulator and save threads never return to Java, so their local references would live until the thread ends
+    env->DeleteLocalRef(pathString);
+    env->DeleteLocalRef(modeString);
+    env->DeleteLocalRef(handlerClass);
+
+    // The call then returns 0, which isn't a descriptor of the file; on a native thread a pending exception aborts the next JNI call
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        return nullptr;
+    }
 
     if (fileDescriptor == -1) {
         return nullptr;

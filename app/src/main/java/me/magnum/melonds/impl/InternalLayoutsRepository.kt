@@ -1,6 +1,7 @@
 package me.magnum.melonds.impl
 
 import android.content.Context
+import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
@@ -23,9 +24,8 @@ import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.impl.SettingsBackupFormat.GBA_LAYOUTS_FILE
 import me.magnum.melonds.impl.SettingsBackupFormat.LAYOUTS_FILE
 import me.magnum.melonds.impl.dtos.layout.LayoutConfigurationDto
+import me.magnum.melonds.utils.writeFileAtomically
 import java.io.File
-import java.io.FileReader
-import java.io.OutputStreamWriter
 import java.lang.reflect.Type
 import java.util.UUID
 
@@ -38,6 +38,7 @@ class InternalLayoutsRepository internal constructor(
     constructor(context: Context, gson: Gson) : this(context, gson, { context.getString(R.string.default_layout_name) })
 
     companion object {
+        private const val TAG = "LayoutsRepository"
         private val layoutListType: Type = object : TypeToken<List<LayoutConfigurationDto>>(){}.type
     }
 
@@ -151,11 +152,14 @@ class InternalLayoutsRepository internal constructor(
         }
 
         return try {
-            val layouts = gson.fromJson<List<LayoutConfigurationDto>>(FileReader(dataFile), layoutListType)?.map {
+            val layouts = dataFile.reader().use { reader ->
+                gson.fromJson<List<LayoutConfigurationDto>>(reader, layoutListType)
+            }?.map {
                 it.toModel().copy(system = system)
             }
             layouts ?: emptyList()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load the layouts of ${dataFile.name}", e)
             emptyList()
         }
     }
@@ -174,8 +178,10 @@ class InternalLayoutsRepository internal constructor(
             }
             val layoutsJson = gson.toJson(customLayoutsDtos)
 
-            OutputStreamWriter(dataFile.outputStream()).use {
-                it.write(layoutsJson)
+            // A killed write must not leave a damaged file, which would load as no layouts and be saved over
+            writeFileAtomically(dataFile) { output ->
+                output.write(layoutsJson.toByteArray(Charsets.UTF_8))
+                true
             }
         } catch (e: Exception) {
             e.printStackTrace()

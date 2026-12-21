@@ -5,8 +5,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.InternalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
@@ -255,13 +258,11 @@ class RAApi(
         suspendRunCatching {
             executeRequest(request)
         }.suspendMapCatching { response ->
-            val body = response.body.charStream().use {
-                it.readText()
-            }
-            val responseJson = Json.parseToJsonElement(body).jsonObject
+            val responseJson = readResponseJson(response)
             val isSuccessful = responseJson["Success"]!!.jsonPrimitive.boolean
             if (!isSuccessful) {
-                val reason = responseJson["Error"]!!.jsonPrimitive.toString()
+                // content, not toString(), which would put the JSON string's quotes around it
+                val reason = responseJson["Error"]!!.jsonPrimitive.content
                 // The error handler may choose to ignore the error
                 errorHandler.invoke(reason)
             }
@@ -292,13 +293,11 @@ class RAApi(
         suspendRunCatching {
             executeRequest(request)
         }.suspendMapCatching { response ->
-            val body = response.body.charStream().use {
-                it.readText()
-            }
-            val responseJson = Json.parseToJsonElement(body).jsonObject
+            val responseJson = readResponseJson(response)
             val isSuccessful = responseJson["Success"]!!.jsonPrimitive.boolean
             if (!isSuccessful) {
-                val reason = responseJson["Error"]!!.jsonPrimitive.toString()
+                // content, not toString(), which would put the JSON string's quotes around it
+                val reason = responseJson["Error"]!!.jsonPrimitive.content
                 // The error handler may choose to ignore the error
                 errorHandler.invoke(reason)
             }
@@ -310,6 +309,24 @@ class RAApi(
                 json.decodeFromJsonElement(responseClass.serializer(), responseJson)
             }
         }
+    }
+
+    /** The reply's JSON; a failed request's reply counts only if it gives the server's reason, which the error handler may accept. */
+    private fun readResponseJson(response: Response): JsonObject {
+        val body = response.body.charStream().use {
+            it.readText()
+        }
+        if (response.isSuccessful) {
+            return Json.parseToJsonElement(body).jsonObject
+        }
+
+        val responseJson = try {
+            Json.parseToJsonElement(body) as? JsonObject
+        } catch (_: SerializationException) {
+            null
+        }
+        return responseJson?.takeIf { it["Success"]?.jsonPrimitive?.booleanOrNull == false && it["Error"] != null }
+            ?: throw Exception(response.message)
     }
 
     private fun buildGetRequest(parameters: Map<String, String>): Request {
@@ -344,17 +361,14 @@ class RAApi(
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (response.isSuccessful) {
-                    continuation.resume(response)
-                } else {
-                    if (response.code == 401) {
-                        runBlocking {
-                            userAuthStore.clearUserToken()
-                        }
-                        continuation.resumeWithException(UserTokenExpiredException())
-                    } else {
-                        continuation.resumeWithException(Exception(response.message))
+                if (response.code == 401) {
+                    runBlocking {
+                        userAuthStore.clearUserToken()
                     }
+                    continuation.resumeWithException(UserTokenExpiredException())
+                } else {
+                    // Other failed replies are read too, since their body can give the server's reason (readResponseJson)
+                    continuation.resume(response)
                 }
             }
         })

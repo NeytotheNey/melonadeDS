@@ -617,6 +617,8 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
         applyRewindSettings();
+    if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
+        applyPendingCheats();
 
     // The screens' size counts only once it held for a while, so fold, rotation or layout changes resize once.
     int frontendOutputNeed = MelonDSAndroid::getOutputScaleNeed();
@@ -1144,7 +1146,18 @@ void MelonInstance::loadCheats(std::list<Cheat> cheats)
         codeList.push_back(arCode);
     }
 
-    nds->AREngine.Cheats = codeList;
+    // The emulator thread walks the AR engine's list during a frame, so it swaps the new one in itself (applyPendingCheats())
+    std::lock_guard lock(pendingCheatsMutex);
+    pendingCheats = std::move(codeList);
+    hasPendingCheats.store(true, std::memory_order_release);
+}
+
+void MelonInstance::applyPendingCheats()
+{
+    std::lock_guard lock(pendingCheatsMutex);
+    nds->AREngine.Cheats = std::move(pendingCheats);
+    pendingCheats.clear();
+    hasPendingCheats.store(false, std::memory_order_relaxed);
 }
 
 int MelonInstance::sendNetPacket(u8* data, int length)
@@ -2017,7 +2030,8 @@ bool MelonInstance::runLuaFrame()
 void MelonInstance::saveRewindState(RewindSaveState* rewindSaveState)
 {
     Savestate* savestate = new Savestate(rewindSaveState->buffer, rewindSaveState->bufferSize, true);
-    if (saveState(savestate))
+    // The core reports success for a state that didn't fit its buffer, with Error set and no length written
+    if (saveState(savestate) && !savestate->Error)
     {
         rewindSaveState->bufferContentSize = savestate->Length();
         // The GL renderers' screenshot is still on its way (see finishRewindScreenshot())
@@ -2025,6 +2039,12 @@ void MelonInstance::saveRewindState(RewindSaveState* rewindSaveState)
             pendingRewindScreenshotFrame = rewindSaveState->frame;
         else
             memcpy(rewindSaveState->screenshot, screenshotRenderer->getScreenshot(), rewindSaveState->screenshotSize);
+    }
+    else
+    {
+        // 0, as GbaCore::captureRewindState() does, so a load refuses the entry rather than reading a partial state or the buffer's
+        // older contents
+        rewindSaveState->bufferContentSize = 0;
     }
 
     delete savestate;

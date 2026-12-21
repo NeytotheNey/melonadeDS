@@ -16,7 +16,11 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonDSApplication
 import me.magnum.melonds.R
 import me.magnum.melonds.common.cheats.CheatDatabaseParser
@@ -27,8 +31,6 @@ import me.magnum.melonds.common.cheats.XmlCheatDatabaseParser
 import me.magnum.melonds.domain.model.CheatDatabase
 import me.magnum.melonds.domain.model.Game
 import me.magnum.melonds.domain.repositories.CheatsRepository
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 
 @HiltWorker
 class CheatImportWorker @AssistedInject constructor(
@@ -80,38 +82,70 @@ class CheatImportWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun parseCheatDatabase(uri: Uri, parser: CheatDatabaseParser, totalFileSize: Long?) = suspendCoroutine { continuation ->
-        applicationContext.contentResolver.openInputStream(uri)?.use {
-            val progressTrackerStream = ProgressTrackerInputStream(it)
-            parser.parseCheatDatabase(progressTrackerStream, object : CheatDatabaseParserListener {
-                override fun onDatabaseParseStart(databaseName: String): CheatDatabase = runBlocking {
-                    cheatsRepository.deleteImportedCheatDatabases()
-                    cheatsRepository.addCheatDatabase(databaseName)
-                }
+    /** The new cheats replace the imported ones only once the whole file is parsed; a failed or cancelled import deletes what it added. */
+    private suspend fun parseCheatDatabase(uri: Uri, parser: CheatDatabaseParser, totalFileSize: Long?): Result {
+        val oldDatabaseIds = cheatsRepository.getImportedCheatDatabaseIds()
+        var newDatabase: CheatDatabase? = null
+        var isParsed = false
+        // Set only once the old databases are deleted, so anything before that, a cancel too, deletes the new one instead
+        var isReplaced = false
 
-                override fun onGameParseStart(gameName: String) {
-                    val readProgress = if (totalFileSize != null) {
-                        (progressTrackerStream.totalReadBytes.toDouble() / totalFileSize * 100).toInt()
-                    } else {
-                        0
+        try {
+            val inputStream = applicationContext.contentResolver.openInputStream(uri) ?: return Result.failure()
+            // The parser returns when the file ends. It calls onDatabaseParseStart() and onParseComplete() on this thread, and may call
+            // onGameParseStart() and onGameParsed() from its worker threads, one call at a time (UsrCheatDatabaseParser holds the
+            // listener's lock), so those two only write to the database and post the progress
+            inputStream.use {
+                val progressTrackerStream = ProgressTrackerInputStream(it)
+                parser.parseCheatDatabase(progressTrackerStream, object : CheatDatabaseParserListener {
+                    override fun onDatabaseParseStart(databaseName: String): CheatDatabase = runBlocking {
+                        cheatsRepository.addCheatDatabase(databaseName).also { newDatabase = it }
                     }
 
-                    setForegroundAsync(createForegroundInfo(gameName, readProgress, totalFileSize == null))
-                    setProgressAsync(workDataOf(
-                        KEY_PROGRESS_RELATIVE to readProgress / 100f,
-                        KEY_PROGRESS_ITEM to gameName
-                    ))
-                }
+                    override fun onGameParseStart(gameName: String) {
+                        val readProgress = if (totalFileSize != null) {
+                            (progressTrackerStream.totalReadBytes.toDouble() / totalFileSize * 100).toInt()
+                        } else {
+                            0
+                        }
 
-                override fun onGameParsed(game: Game): Unit = runBlocking {
-                    cheatsRepository.addGameCheats(game)
-                }
+                        setForegroundAsync(createForegroundInfo(gameName, readProgress, totalFileSize == null))
+                        setProgressAsync(workDataOf(
+                            KEY_PROGRESS_RELATIVE to readProgress / 100f,
+                            KEY_PROGRESS_ITEM to gameName
+                        ))
+                    }
 
-                override fun onParseComplete() {
-                    continuation.resume(Result.success())
+                    override fun onGameParsed(game: Game): Unit = runBlocking {
+                        cheatsRepository.addGameCheats(game)
+                    }
+
+                    override fun onParseComplete() {
+                        isParsed = true
+                    }
+                })
+            }
+
+            val importedDatabaseId = newDatabase?.id
+            if (isParsed && importedDatabaseId != null) {
+                // A cancel doesn't stop the blocking parse, so it's checked here; it then rolls back below and keeps the old databases
+                currentCoroutineContext().ensureActive()
+                // Not cancellable, so a cancel can't come between the committed delete and the flag, which would delete both
+                withContext(NonCancellable) {
+                    cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = listOf(importedDatabaseId))
+                    isReplaced = true
                 }
-            })
+                return Result.success()
+            }
+        } finally {
+            // Also when the delete above failed: its transaction left the old databases as they were
+            if (!isReplaced && newDatabase != null) {
+                withContext(NonCancellable) {
+                    cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = oldDatabaseIds)
+                }
+            }
         }
+        return Result.failure()
     }
 
     private fun createForegroundInfo(gameName: String?, progress: Int, indeterminate: Boolean): ForegroundInfo {

@@ -2,11 +2,16 @@ package me.magnum.melonds.ui.emulator.render
 
 import android.opengl.EGLSurface
 import android.opengl.GLES30
+import android.util.Log
 import android.view.Surface
 import android.view.SurfaceView
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 
 class SurfaceBackRenderer : SurfaceRenderer() {
+
+    private companion object {
+        const val TAG = "SurfaceBackRenderer"
+    }
 
     private enum class SurfaceState {
         UNINITIALIZED,
@@ -22,6 +27,8 @@ class SurfaceBackRenderer : SurfaceRenderer() {
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var isLastSwapGood = false
+    // One log line per run of failures, since each vsync tries again
+    private var isEglFailureLogged = false
 
     override fun doFrame(
         glContext: GlContext,
@@ -36,7 +43,7 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         var mayKeepLastDraw = isLastSwapGood
         if (windowSurface == null) {
             val currentSurface = surface ?: return false
-            windowSurface = glContext.createWindowSurface(currentSurface)
+            windowSurface = tryEgl { glContext.createWindowSurface(currentSurface) } ?: return false
             mayKeepLastDraw = false
         } else if (surface == null) {
             // Surface was destroyed
@@ -47,7 +54,15 @@ class SurfaceBackRenderer : SurfaceRenderer() {
             return false
         }
 
-        glContext.use(windowSurface!!)
+        if (tryEgl { glContext.use(windowSurface!!) } == null) {
+            // The window may be gone or the surface broken, so a new one is made on the next vsync
+            windowSurface?.let {
+                glContext.destroyWindowSurface(it)
+                windowSurface = null
+            }
+            return false
+        }
+        isEglFailureLogged = false
         val viewportWidth = surfaceView.width
         val viewportHeight = surfaceView.height
         GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
@@ -82,6 +97,19 @@ class SurfaceBackRenderer : SurfaceRenderer() {
         }
         isLastSwapGood = glContext.swapBuffers(windowSurface!!)
         return false
+    }
+
+    /** [block]'s result, or null if EGL failed, which would otherwise end the render thread and the app. */
+    private fun <T : Any> tryEgl(block: () -> T): T? {
+        return try {
+            block()
+        } catch (e: GlContext.GlContextException) {
+            if (!isEglFailureLogged) {
+                isEglFailureLogged = true
+                Log.w(TAG, "EGL failed for the window surface. Trying again on the next vsync", e)
+            }
+            null
+        }
     }
 
     override fun stop(glContext: GlContext) {

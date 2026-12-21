@@ -173,10 +173,14 @@ class RoomCheatsRepository(private val context: Context, private val database: M
     }
 
     // Games and folders go first, while their imported cheats still mark them; a user's own folder and its game stay
-    override suspend fun deleteImportedCheatDatabases(): Int = database.withTransaction {
-        database.gameDao().deleteImportedGames()
-        database.cheatFolderDao().deleteImportedFolders()
-        database.cheatDatabaseDao().deleteImportedCheatDatabases()
+    override suspend fun getImportedCheatDatabaseIds(): List<Long> {
+        return database.cheatDatabaseDao().getImportedCheatDatabaseIds()
+    }
+
+    override suspend fun deleteImportedCheatDatabases(keptDatabaseIds: List<Long>): Int = database.withTransaction {
+        database.gameDao().deleteImportedGames(keptDatabaseIds)
+        database.cheatFolderDao().deleteImportedFolders(keptDatabaseIds)
+        database.cheatDatabaseDao().deleteImportedCheatDatabases(keptDatabaseIds)
     }
 
     override suspend fun addCheatDatabase(databaseName: String): CheatDatabase {

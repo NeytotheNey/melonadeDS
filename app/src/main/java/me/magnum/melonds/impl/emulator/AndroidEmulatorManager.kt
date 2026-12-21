@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +79,8 @@ class AndroidEmulatorManager(
 
     // The session's Lua scripts: replaced whole under luaScriptsLock by writers, read without the lock.
     private val luaScriptsLock = Any()
+    // Held by a launch from the native setup to the start, and by stopEmulator(), so a stop never runs in the middle of a launch
+    private val sessionLock = Any()
     @Volatile
     private var luaScriptsState = LuaScriptsState.EMPTY
 
@@ -275,56 +278,61 @@ class AndroidEmulatorManager(
             val configuration = getRomEmulatorConfiguration(rom)
             applyDebugSwitches()
             DebugLog.logConfiguration("rom launch", rom, configuration, cheats.size, settingsRepository)
-            setupEmulator(configuration)
+            // Held until the game starts or fails, so the session's end (stopEmulator) can't clean up the native instance halfway
+            synchronized(sessionLock) {
+                // A session that ended while the configuration was read sets nothing up
+                ensureActive()
+                setupEmulator(configuration)
 
-            endSramSession()
-            val sram = try {
-                sramProvider.getSramForRom(rom)
-            } catch (exception: RomFolderUnreadableException) {
-                DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
-                return@withContext RomLaunchResult.LaunchFailedRomFolderUnreadable
-            } catch (exception: SramLoadException) {
-                return@withContext RomLaunchResult.LaunchFailedSramProblem(exception)
-            }
-
-            // Set before the game reads its .sav, so a restore from the ROM details screen waits for it or is refused
-            currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
-
-            // Before the core reads the .sav, so nothing is writing it: the last game's SaveManager already flushed.
-            backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
-
-            val gbaSlotRomConfig = rom.config.gbaSlotConfig
-            val gbaSlotType = when (gbaSlotRomConfig) {
-                RomGbaSlotConfig.None -> MelonEmulator.GbaSlotType.NONE
-                is RomGbaSlotConfig.GbaRom -> MelonEmulator.GbaSlotType.GBA_ROM
-                RomGbaSlotConfig.MemoryExpansion -> MelonEmulator.GbaSlotType.MEMORY_EXPANSION
-                RomGbaSlotConfig.RumblePak -> MelonEmulator.GbaSlotType.RUMBLE_PAK
-                RomGbaSlotConfig.MotionPakHomebrew -> MelonEmulator.GbaSlotType.MOTION_PAK_HOMEBREW
-                RomGbaSlotConfig.MotionPakRetail -> MelonEmulator.GbaSlotType.MOTION_PAK_RETAIL
-            }
-
-            val loadResult = MelonEmulator.loadRom(
-                romUri = romUri,
-                sramUri = sram.sramUri,
-                gbaSlotType = gbaSlotType,
-                gbaRomUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.romPath,
-                gbaSramUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.savePath
-            )
-            DebugLog.event { "ROM load result: ${loadResult.name}" }
-            if (loadResult.isTerminal || !isActive) {
-                cameraManager.stopCurrentCameraSource()
-                MelonEmulator.stopEmulation()
                 endSramSession()
-                RomLaunchResult.LaunchFailed(loadResult)
-            } else {
-                messageQueue.start()
-                MelonEmulator.setupCheats(cheats.toTypedArray())
-                setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
-                    LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
+                val sram = try {
+                    sramProvider.getSramForRom(rom)
+                } catch (exception: RomFolderUnreadableException) {
+                    DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
+                    return@withContext RomLaunchResult.LaunchFailedRomFolderUnreadable
+                } catch (exception: SramLoadException) {
+                    return@withContext RomLaunchResult.LaunchFailedSramProblem(exception)
                 }
-                MelonEmulator.startEmulation()
 
-                RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)
+                // Set before the game reads its .sav, so a restore from the ROM details screen waits for it or is refused
+                currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
+
+                // Before the core reads the .sav, so nothing is writing it: the last game's SaveManager already flushed.
+                backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
+
+                val gbaSlotRomConfig = rom.config.gbaSlotConfig
+                val gbaSlotType = when (gbaSlotRomConfig) {
+                    RomGbaSlotConfig.None -> MelonEmulator.GbaSlotType.NONE
+                    is RomGbaSlotConfig.GbaRom -> MelonEmulator.GbaSlotType.GBA_ROM
+                    RomGbaSlotConfig.MemoryExpansion -> MelonEmulator.GbaSlotType.MEMORY_EXPANSION
+                    RomGbaSlotConfig.RumblePak -> MelonEmulator.GbaSlotType.RUMBLE_PAK
+                    RomGbaSlotConfig.MotionPakHomebrew -> MelonEmulator.GbaSlotType.MOTION_PAK_HOMEBREW
+                    RomGbaSlotConfig.MotionPakRetail -> MelonEmulator.GbaSlotType.MOTION_PAK_RETAIL
+                }
+
+                val loadResult = MelonEmulator.loadRom(
+                    romUri = romUri,
+                    sramUri = sram.sramUri,
+                    gbaSlotType = gbaSlotType,
+                    gbaRomUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.romPath,
+                    gbaSramUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.savePath
+                )
+                DebugLog.event { "ROM load result: ${loadResult.name}" }
+                if (loadResult.isTerminal || !isActive) {
+                    cameraManager.stopCurrentCameraSource()
+                    MelonEmulator.stopEmulation()
+                    endSramSession()
+                    RomLaunchResult.LaunchFailed(loadResult)
+                } else {
+                    messageQueue.start()
+                    MelonEmulator.setupCheats(cheats.toTypedArray())
+                    setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
+                        LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
+                    }
+                    MelonEmulator.startEmulation()
+
+                    RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)
+                }
             }
         }
     }
@@ -342,31 +350,36 @@ class AndroidEmulatorManager(
         applyDebugSwitches()
         DebugLog.logConfiguration("rom launch", rom, configuration, 0, settingsRepository)
 
-        endSramSession()
-        val sram = try {
-            sramProvider.getSramForRom(rom)
-        } catch (exception: RomFolderUnreadableException) {
-            DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
-            return RomLaunchResult.LaunchFailedRomFolderUnreadable
-        } catch (exception: SramLoadException) {
-            return RomLaunchResult.LaunchFailedSramProblem(exception)
-        }
-        currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
-        backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
+        // Held until the game starts or fails, as in loadRom
+        synchronized(sessionLock) {
+            ensureActive()
 
-        val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri, screenshotFrameBufferProvider.frameBuffer())
-        DebugLog.event { "GBA ROM load result: $isLoaded" }
-        if (!isLoaded || !isActive) {
-            MelonEmulator.stopEmulation()
             endSramSession()
-            return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.GBA_FAILED)
-        }
+            val sram = try {
+                sramProvider.getSramForRom(rom)
+            } catch (exception: RomFolderUnreadableException) {
+                DebugLog.warn(DebugLog.TAG, "Not starting the game", exception)
+                return RomLaunchResult.LaunchFailedRomFolderUnreadable
+            } catch (exception: SramLoadException) {
+                return RomLaunchResult.LaunchFailedSramProblem(exception)
+            }
+            currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
+            backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
 
-        messageQueue.start()
-        // After the core exists and before start(), which loads the scripts
-        setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed, getLuaDataGameKey)
-        MelonEmulator.startEmulation()
-        return RomLaunchResult.LaunchSuccessful(true)
+            val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri, screenshotFrameBufferProvider.frameBuffer())
+            DebugLog.event { "GBA ROM load result: $isLoaded" }
+            if (!isLoaded || !isActive) {
+                MelonEmulator.stopEmulation()
+                endSramSession()
+                return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.GBA_FAILED)
+            }
+
+            messageQueue.start()
+            // After the core exists and before start(), which loads the scripts
+            setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed, getLuaDataGameKey)
+            MelonEmulator.startEmulation()
+            return RomLaunchResult.LaunchSuccessful(true)
+        }
     }
 
     override suspend fun loadFirmware(consoleType: ConsoleType): FirmwareLaunchResult {
@@ -375,18 +388,22 @@ class AndroidEmulatorManager(
             val configuration = getFirmwareEmulatorConfiguration(consoleType)
             applyDebugSwitches()
             DebugLog.logConfiguration("firmware launch", null, configuration, null, settingsRepository)
-            setupEmulator(configuration)
-            val result = MelonEmulator.bootFirmware()
-            DebugLog.event { "Firmware boot result: ${result.name}" }
-            if (result != MelonEmulator.FirmwareLoadResult.SUCCESS) {
-                cameraManager.stopCurrentCameraSource()
-                MelonEmulator.stopEmulation()
-                FirmwareLaunchResult.LaunchFailed(result)
-            } else {
-                messageQueue.start()
-                clearLuaScripts()
-                MelonEmulator.startEmulation()
-                FirmwareLaunchResult.LaunchSuccessful
+            // Held until the firmware starts or fails, as in loadRom
+            synchronized(sessionLock) {
+                ensureActive()
+                setupEmulator(configuration)
+                val result = MelonEmulator.bootFirmware()
+                DebugLog.event { "Firmware boot result: ${result.name}" }
+                if (result != MelonEmulator.FirmwareLoadResult.SUCCESS || !isActive) {
+                    cameraManager.stopCurrentCameraSource()
+                    MelonEmulator.stopEmulation()
+                    FirmwareLaunchResult.LaunchFailed(result)
+                } else {
+                    messageQueue.start()
+                    clearLuaScripts()
+                    MelonEmulator.startEmulation()
+                    FirmwareLaunchResult.LaunchSuccessful
+                }
             }
         }
     }
@@ -497,7 +514,8 @@ class AndroidEmulatorManager(
     override suspend fun updateCheats(cheats: List<Cheat>, romInfo: RomInfo) {
         DebugLog.event { "Cheats updated: ${cheats.size} active" }
         if (romInfo.system != RomSystem.GBA) {
-            MelonEmulator.setupCheats(cheats.toTypedArray())
+            // Off the main thread, as for GBA below: setCodeList takes the lock a frame presentation holds
+            withContext(Dispatchers.IO) { MelonEmulator.setupCheats(cheats.toTypedArray()) }
             return
         }
 
@@ -584,7 +602,7 @@ class AndroidEmulatorManager(
         }
     }
 
-    override fun stopEmulator() {
+    override fun stopEmulator() = synchronized(sessionLock) {
         DebugLog.event { "Stop" }
         MelonEmulator.stopEmulation()
         endSramSession()
@@ -596,7 +614,6 @@ class AndroidEmulatorManager(
     }
 
     override fun cleanEmulator() {
-        // The running mark stays: this path doesn't stop the native emulator, so stopEmulator() and the next loadRom() clear it
         cameraManager.dispose()
         messageQueue.cleanup()
     }

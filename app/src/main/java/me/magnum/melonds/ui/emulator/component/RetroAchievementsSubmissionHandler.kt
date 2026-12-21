@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.component
 
+import dagger.hilt.android.scopes.ActivityRetainedScoped
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
@@ -28,6 +29,8 @@ import me.magnum.rcheevosapi.model.RAUserAuth
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.minutes
 
+// One per emulator screen, so the achievements list reads the pending submissions the game's view model made
+@ActivityRetainedScoped
 @OptIn(FlowPreview::class)
 class RetroAchievementsSubmissionHandler @Inject constructor(
     private val retroAchievementsRepository: RetroAchievementsRepository,

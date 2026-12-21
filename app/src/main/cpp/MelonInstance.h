@@ -195,6 +195,8 @@ private:
     void saveRewindState(RewindSaveState* rewindSaveState);
     // Emulator thread, before a frame: hands the rewind settings from updateConfiguration() to the rewind manager
     void applyRewindSettings();
+    // Emulator thread, before a frame: hands the cheats from loadCheats() to the AR engine, which reads them during the frame
+    void applyPendingCheats();
     // loadState() without telling the scripts, and without a backup
     bool restoreState(Savestate* state);
     // restoreState(), going back to the state from before if the load fails, without telling the scripts
@@ -376,6 +378,10 @@ private:
     std::mutex rewindSettingsMutex;
     std::optional<RewindSettings> pendingRewindSettings;
     std::atomic_bool hasPendingRewindSettings = false;
+    // The latest list from loadCheats() for the emulator thread's next frame, under pendingCheatsMutex
+    std::mutex pendingCheatsMutex;
+    std::vector<ARCode> pendingCheats;
+    std::atomic_bool hasPendingCheats = false;
     // CRC32 of the loaded ROM file, only worked out while the debug log is on
     bool hasRomCrc32 = false;
     melonDS::u32 romCrc32 = 0;
