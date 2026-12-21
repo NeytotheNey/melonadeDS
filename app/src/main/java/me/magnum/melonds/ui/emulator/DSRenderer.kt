@@ -830,7 +830,9 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
     // The checks drawFrame() makes before its skip, without the updates it would make on a change
     override fun isUnchangedRepeat(presentFrameWrapper: PresentFrameWrapper): Boolean {
-        if (!isSkipRepeatOn || switchesGeneration != DebugSwitches.generation || !presentFrameWrapper.isValidFrame) {
+        // A new frame, as on most vsyncs in play, returns before the lock
+        if (!isSkipRepeatOn || switchesGeneration != DebugSwitches.generation || !presentFrameWrapper.isValidFrame ||
+            presentFrameWrapper.frameSequence != drawnFrameSequence) {
             return false
         }
         synchronized(configurationLock) {
