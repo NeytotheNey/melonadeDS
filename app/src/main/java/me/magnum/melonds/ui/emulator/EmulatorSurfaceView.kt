@@ -31,6 +31,9 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     private var surfaceRenderer: SurfaceRenderer? = null
     // Only accessed from the main thread, like the surface callbacks
     private var isPacedFrameRateEnabled = false
+    // Wakes the stopped vsync callback after a surface or size change; set before the surface is presented
+    @Volatile
+    private var redrawListener: Runnable? = null
 
     init {
         holder.addCallback(this)
@@ -42,6 +45,18 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
 
     fun updateRendererConfiguration(newRendererConfiguration: RuntimeRendererConfiguration?) {
         renderer?.updateRendererConfiguration(newRendererConfiguration)
+    }
+
+    /** Called after each change to what this surface or its renderer draws, so a stopped vsync callback presents again. */
+    fun setRedrawListener(listener: Runnable) {
+        redrawListener = listener
+        renderer?.setRedrawListener(listener)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // The viewport follows the view's size
+        redrawListener?.run()
     }
 
     fun setSurfaceRenderer(newRenderer: SurfaceRenderer, glContext: GlContext) {
@@ -68,6 +83,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
             surface = holder.surface
             surfaceEvents++
         }
+        redrawListener?.run()
         // A new surface has no frame rate set
         if (isPacedFrameRateEnabled) {
             applyFrameRate(holder.surface)
@@ -80,6 +96,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
             surfaceHeight = height
             surfaceEvents++
         }
+        redrawListener?.run()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -87,6 +104,8 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
             surface = null
             surfaceEvents++
         }
+        // The next present destroys the window surface
+        redrawListener?.run()
     }
 
     private fun applyFrameRate(surface: Surface) {

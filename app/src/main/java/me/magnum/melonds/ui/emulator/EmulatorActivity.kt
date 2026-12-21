@@ -494,6 +494,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
+            frameRenderCoordinator.setPausedByOverlay(false)
             disableScreenTimeOut()
             performanceOverlay.setMenusOpen(false)
             presentation?.setPauseOverlayVisibility(false)
@@ -510,6 +511,7 @@ class EmulatorActivity : AppCompatActivity() {
             enableScreenTimeOut()
             presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
+            frameRenderCoordinator.setPausedByOverlay(true)
         }
     )
 
@@ -812,6 +814,8 @@ class EmulatorActivity : AppCompatActivity() {
                 viewModel.wideCameraState.collect {
                     wideCameraController.setState(it)
                     updateWideCameraTouch()
+                    // The camera is read on each present, which may have stopped while paused
+                    frameRenderCoordinator.requestRedraw()
                 }
             }
         }
@@ -819,6 +823,7 @@ class EmulatorActivity : AppCompatActivity() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.luaWideCamera.collect {
                     wideCameraController.setScriptRequest(it)
+                    frameRenderCoordinator.requestRedraw()
                 }
             }
         }

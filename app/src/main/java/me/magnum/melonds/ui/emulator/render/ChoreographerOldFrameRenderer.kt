@@ -25,6 +25,12 @@ class ChoreographerOldFrameRenderer(private val frameRenderCoordinator: FrameRen
 
     override fun stopRendering() {
         Choreographer.getInstance().removeFrameCallback(this)
+        // The time to the next callback isn't a frame period
+        lastFrameTimeNs = 0
+    }
+
+    override fun resumeRendering() {
+        Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun doFrame(frameTimeNanos: Long) {

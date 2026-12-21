@@ -101,6 +101,8 @@ public:
     void discardRenderedFrame(Frame* frame);
     /** Wakes and stops a waiting presenter before the queue is destroyed, so it does not block the destroying thread. */
     void abortPresentWait();
+    /** The sequence of the newest frame pushed, 0 for none; any thread. */
+    u64 getNewestFrameSequence();
     void clear();
 
 private:

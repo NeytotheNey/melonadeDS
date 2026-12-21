@@ -14,6 +14,7 @@ import me.magnum.melonds.impl.diagnostics.DisplayPerformanceCapture
 import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.ui.emulator.EmulatorSurfaceView
 import me.magnum.melonds.ui.emulator.camera.WideCameraController
+import java.util.concurrent.atomic.AtomicBoolean
 
 class FrameRenderCoordinator {
 
@@ -38,6 +39,12 @@ class FrameRenderCoordinator {
     // The WideMelon camera, moved on the render thread for each presented frame (PresentFrameWrapper.wideWindow)
     @Volatile
     var wideCameraController: WideCameraController? = null
+    // Written by the main thread, read by the render thread after each present
+    @Volatile
+    private var isPausedByOverlay = false
+    // Whether a MSG_REDRAW is queued, so a change made many times a frame queues one message
+    private val isRedrawQueued = AtomicBoolean(false)
+    private val redrawRequester = Runnable { requestRedraw() }
 
     init {
         glContext = GlContext(MelonDSAndroidInterface.getEmulatorGlContext())
@@ -60,13 +67,30 @@ class FrameRenderCoordinator {
         renderHandler.sendEmptyMessage(MSG_STOP_RENDERING)
     }
 
+    /** While a menu or dialog keeps the game paused, the vsync callback stops once nothing on screen can change; main thread. */
+    fun setPausedByOverlay(paused: Boolean) {
+        isPausedByOverlay = paused
+        if (!paused) {
+            requestRedraw()
+        }
+    }
+
+    /** Presents again if the vsync callback stopped while paused, as something a surface draws changed; any thread, after the change. */
+    fun requestRedraw() {
+        if (isRedrawQueued.compareAndSet(false, true)) {
+            renderHandler.sendEmptyMessage(MSG_REDRAW)
+        }
+    }
+
     fun addSurface(surface: EmulatorSurfaceView) {
         surface.setPacedFrameRateEnabled(surfaceFrameRateVote)
         synchronized(surfacesLock) {
             surface.setSurfaceRenderer(SurfaceBackRenderer(), glContext)
+            surface.setRedrawListener(redrawRequester)
             managedSurfaces.add(surface)
             surfacesToRelease.add(surface)
         }
+        requestRedraw()
     }
 
     /** [releaseRenderer]: Also free the surface renderer's GL objects, for surfaces that won't be added again. */
@@ -128,6 +152,12 @@ class FrameRenderCoordinator {
 
         @Volatile private var running = true
         private val renderStatistics = RenderStatistics()
+        // Render thread only: whether the vsync callback should run (between startRendering and stopRendering), and whether it stopped
+        // while paused because no new frame can come and every surface skipped the last one (its sequence is idleFrameSequence)
+        private var isRenderingStarted = false
+        private var isIdle = false
+        private var idleFrameSequence = 0L
+        private var isLastRenderEverySurfaceSkipped = false
 
         // Vsync period of the frame being rendered, for the display samples
         private var renderingVsyncPeriodNanos = 0L
@@ -244,6 +274,7 @@ class FrameRenderCoordinator {
 
                 val renderDuration = System.nanoTime() - renderStart
                 val isEverySurfaceSkipped = skippedSurfaces == managedSurfaces.size
+                isLastRenderEverySurfaceSkipped = isEverySurfaceSkipped
                 // A render where every surface skipped its repeat stays out of the mean that sets the presentFrame() wait
                 if (skippedSurfaces == 0 || !isEverySurfaceSkipped) {
                     renderStatistics.trackRenderEvent(renderDuration)
@@ -288,11 +319,64 @@ class FrameRenderCoordinator {
         // Render thread
         fun handleMessage(msg: Message) {
             when (msg.what) {
-                MSG_START_RENDERING -> if (running) vsyncRenderer.startRendering()
-                MSG_STOP_RENDERING -> vsyncRenderer.stopRendering()
+                MSG_START_RENDERING -> if (running && !isRenderingStarted) {
+                    isRenderingStarted = true
+                    vsyncRenderer.startRendering()
+                }
+                MSG_STOP_RENDERING -> {
+                    isRenderingStarted = false
+                    leaveIdle()
+                    vsyncRenderer.stopRendering()
+                }
+                MSG_REDRAW -> {
+                    // Cleared first, so a change made from here on queues another message
+                    isRedrawQueued.set(false)
+                    resumeFromIdle()
+                }
+                MSG_CHECK_IDLE -> if (isIdle) {
+                    // A resume while a menu stays open, or a frame pushed meanwhile, which nothing else reports
+                    if (isPausedByOverlay && MelonEmulator.isPresentIdle(idleFrameSequence)) {
+                        renderHandler.sendEmptyMessageDelayed(MSG_CHECK_IDLE, IDLE_CHECK_INTERVAL_MS)
+                    } else {
+                        resumeFromIdle()
+                    }
+                }
                 MSG_DESTROY_SURFACES -> destroySurfaces()
                 MSG_STOP -> stopThread()
             }
+        }
+
+        // Render thread, from the vsync callback after a present: stops the callback when nothing on screen can change until a wake
+        private fun stopIfIdle() {
+            // The WideMelon camera's timers can move its window on any present, so it keeps the callback running
+            if (!isPausedByOverlay || !isLastRenderEverySurfaceSkipped || !presentFrameWrapper.isValidFrame || presentFrameWrapper.wideWindow != null) {
+                return
+            }
+            val sequence = presentFrameWrapper.frameSequence
+            if (!MelonEmulator.isPresentIdle(sequence)) {
+                return
+            }
+            isIdle = true
+            idleFrameSequence = sequence
+            vsyncRenderer.stopRendering()
+            renderHandler.sendEmptyMessageDelayed(MSG_CHECK_IDLE, IDLE_CHECK_INTERVAL_MS)
+            DebugLog.info(LogTags.DEBUG, "PRESENTIDLE: vsync callback stopped at frame $sequence")
+        }
+
+        private fun resumeFromIdle() {
+            if (!isIdle) {
+                return
+            }
+            leaveIdle()
+            if (isRenderingStarted && running) {
+                vsyncRenderer.resumeRendering()
+                DebugLog.info(LogTags.DEBUG, "PRESENTIDLE: vsync callback resumed")
+            }
+        }
+
+        private fun leaveIdle() {
+            isIdle = false
+            renderHandler.removeMessages(MSG_CHECK_IDLE)
         }
 
         fun requestSurfaceDestruction() {
@@ -320,6 +404,7 @@ class FrameRenderCoordinator {
                 }
                 MelonEmulator.presentFrame(deadline, vsyncTimeNanos, presentFrameWrapper.depthCamera, frameRenderCallback)
             }
+            stopIfIdle()
         }
 
         private fun destroySurfaces() {
@@ -336,6 +421,8 @@ class FrameRenderCoordinator {
         }
 
         private fun stopThread() {
+            isRenderingStarted = false
+            leaveIdle()
             vsyncRenderer.stopRendering()
             synchronized(surfacesLock) {
                 managedSurfaces.forEach {
@@ -381,5 +468,9 @@ class FrameRenderCoordinator {
         const val MSG_STOP_RENDERING = 2
         const val MSG_DESTROY_SURFACES = 3
         const val MSG_STOP = 4
+        const val MSG_REDRAW = 5
+        const val MSG_CHECK_IDLE = 6
+        // How often a stopped vsync callback checks that the emulator thread is still parked with no new frame
+        const val IDLE_CHECK_INTERVAL_MS = 500L
     }
 }

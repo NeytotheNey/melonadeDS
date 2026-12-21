@@ -187,6 +187,9 @@ object MelonEmulator {
     /** Publishes a display vsync timestamp (CLOCK_MONOTONIC) for frame pacing; call it from the vsync thread. */
     external fun onDisplayVsync(vsyncTimeNs: Long)
 
+    /** Whether the emulator thread is parked by a pause and [presentedFrameSequence] is the newest frame, so no new frame can come. */
+    external fun isPresentIdle(presentedFrameSequence: Long): Boolean
+
 	external fun getFPS(): Float
 
     /** The Compute shader batch that has run for 1 s or more as (programs done shl 16) or count, or 0 when none has. */

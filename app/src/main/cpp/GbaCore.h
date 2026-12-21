@@ -52,6 +52,7 @@ public:
     double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
     Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
     void abortPresentationWait() override { frameQueue.abortPresentWait(); }
+    uint64_t getNewestFrameSequence() override { return frameQueue.getNewestFrameSequence(); }
     size_t getMaxStateSize() const override { return maxStateSize; }
     size_t getMaxStateFileSize() const override { return maxStateSize + OTHER_SECTIONS_BYTES; }
     size_t serializeState(melonDS::u8* buffer, size_t size) override;

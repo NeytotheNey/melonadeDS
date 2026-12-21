@@ -18,6 +18,10 @@ class ChoreographerVSyncFrameRenderer(
         Choreographer.getInstance().removeVsyncCallback(this)
     }
 
+    override fun resumeRendering() {
+        Choreographer.getInstance().postVsyncCallback(this)
+    }
+
     override fun onVsync(data: Choreographer.FrameData) {
         // Asked first, so a present that runs past the next vsync still gets that vsync's callback right after it
         Choreographer.getInstance().postVsyncCallback(this)

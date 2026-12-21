@@ -5,6 +5,9 @@ import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
 
 interface EmulatorRenderer {
     fun updateRendererConfiguration(newRendererConfiguration: RuntimeRendererConfiguration?)
+
+    /** [listener] runs after each change to what the renderer draws, on the thread that made it. */
+    fun setRedrawListener(listener: Runnable) {}
     fun onSurfaceCreated()
     fun onSurfaceChanged(width: Int, height: Int)
     /** Draws the frame, or skips it as a repeat when [mayKeepLastDraw] and skiprepeat allow; returns true if skipped. */

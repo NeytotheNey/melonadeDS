@@ -90,21 +90,44 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var screenFilterScreenColors = ScreenColors.NONE
     private var screenFilterDeband = false
     private var mustRebuildScreenFilter = true
+    // Runs after each change to what this renderer draws (FrameRenderCoordinator.requestRedraw), on the changing thread
+    @Volatile
+    private var redrawListener: Runnable? = null
     // The blur scripts want, or null for none; here rather than in the screen filter, which is rebuilt when the player's filter changes
     @Volatile
     var tiltShift: TiltShift? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the bloom and vignette, null for neither
     @Volatile
     var bloom: Bloom? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the depth of field, null for none
     @Volatile
     var depthOfField: DepthOfField? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the shading, null for none
     @Volatile
     var shade: Shade? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the sun shadows, null for none
     @Volatile
     var sun: Sun? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     private lateinit var backgroundShader: Shader
     private lateinit var shadowShader: Shader
     private lateinit var overlayShader: Shader
@@ -207,6 +230,11 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             rendererConfiguration = newRendererConfiguration
             mustUpdateConfiguration = true
         }
+        redrawListener?.run()
+    }
+
+    override fun setRedrawListener(listener: Runnable) {
+        redrawListener = listener
     }
 
     fun updateScreenAreas(
@@ -230,6 +258,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             this.areScreensSwapped = areScreensSwapped
             mustUpdateConfiguration = true
         }
+        redrawListener?.run()
     }
 
     fun setBackground(background: RuntimeBackground) {
@@ -248,6 +277,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             isBackgroundPositionDirty = true
             isBackgroundLoaded = false
         }
+        redrawListener?.run()
     }
 
     private fun screenXToViewportX(x: Int): Float {

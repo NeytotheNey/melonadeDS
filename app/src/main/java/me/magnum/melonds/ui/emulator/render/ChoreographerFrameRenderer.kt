@@ -16,4 +16,6 @@ interface ChoreographerFrameRenderer {
 
     fun startRendering()
     fun stopRendering()
+    /** Starts again after [stopRendering] on the same display, keeping what was measured of it. */
+    fun resumeRendering()
 }

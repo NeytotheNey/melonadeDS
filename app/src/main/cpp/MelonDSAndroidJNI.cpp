@@ -431,6 +431,16 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
     }
 }
 
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_isPresentIdle(JNIEnv* env, jobject thiz, jlong presentedFrameSequence)
+{
+    // Parked first: a parked emulator thread pushes no frame until a resume, so the newest frame stays the newest
+    if (!started || !paused || !isThreadReallyPaused)
+        return JNI_FALSE;
+
+    return presentedFrameSequence != 0 && MelonDSAndroid::getNewestFrameSequence() == (uint64_t) presentedFrameSequence;
+}
+
 JNIEXPORT jfloat JNICALL
 Java_me_magnum_melonds_MelonEmulator_getFPS(JNIEnv* env, jobject thiz)
 {
