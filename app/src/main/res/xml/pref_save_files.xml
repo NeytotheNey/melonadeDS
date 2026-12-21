@@ -76,7 +76,7 @@
                 android:defaultValue="10"
                 app:updatesContinuously="true" />
 
-        <!-- Each step represents 10 seconds. Min: 10 sec, max: 15 min. The fragment sets the default by device memory: 70 sec or 2 min 30 sec -->
+        <!-- Each step represents 10 seconds. Min: 10 sec, max: 15 min. The fragment stores the default before this is inflated, by device memory: 70 sec or 2 min 30 sec -->
         <me.magnum.melonds.ui.settings.preferences.SliderPreference
                 android:key="rewind_window"
                 android:title="@string/rewind_length"

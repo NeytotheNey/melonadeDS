@@ -26,6 +26,13 @@ class SaveFilesPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
     override fun getTitle() = getString(R.string.settings_saves_and_rewind)
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        // The default rewind length depends on the device's memory, so the XML cannot hold it. A slider stores its
+        // XML default when it is inflated, so the value must be stored before that.
+        preferenceManager.sharedPreferences?.let {
+            if (!it.contains("rewind_window")) {
+                it.edit().putInt("rewind_window", defaultRewindWindowSteps(requireContext())).apply()
+            }
+        }
         setPreferencesFromResource(R.xml.pref_save_files, rootKey)
         helper.setupStoragePickerPreference(findPreference("sram_dir")!!)
         setupRewindPreferences()
@@ -35,11 +42,6 @@ class SaveFilesPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
         val rewindPeriodPreference = findPreference<SeekBarPreference>("rewind_period")!!
         val rewindWindowPreference = findPreference<SeekBarPreference>("rewind_window")!!
         val rewindInfoPreference = findPreference<Preference>("rewind_info")!!
-
-        // The default depends on the device's memory, so the XML cannot hold it
-        if (rewindWindowPreference.sharedPreferences?.contains(rewindWindowPreference.key) == false) {
-            rewindWindowPreference.value = defaultRewindWindowSteps(requireContext())
-        }
 
         val deviceMemory = requireContext().getSystemService<ActivityManager>()?.let {
             val memoryInfo = ActivityManager.MemoryInfo()
