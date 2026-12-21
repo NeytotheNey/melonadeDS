@@ -190,6 +190,7 @@ add_executable(melonade-desktop
     src/Resources.h
     src/RomFile.cpp
     src/RomFile.h
+    src/RomHashes.cpp
     src/RomConfig.cpp
     src/RomConfig.h
     src/RunOptions.h
@@ -480,6 +481,7 @@ if (NOT WIN32)
         src/MetadataSync.cpp
         src/Portal.cpp
         src/RomFile.cpp
+        src/RomHashes.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         "${APP_CPP}/RomIconBuilder.cpp")
