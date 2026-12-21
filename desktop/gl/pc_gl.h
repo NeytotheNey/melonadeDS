@@ -1,7 +1,4 @@
-// The GL header the core is built with on PC (MELONDS_GL_HEADER, see desktop/CMakeLists.txt): the
-// same GLES 3.2 headers as Android, but with the functions as pointers loaded at run time, since
-// Windows has no GLES library to link against. The context is a real GLES 3.2 one (WGL's ES
-// profile), so the renderers' "#version 320 es" shaders run unchanged.
+// The core's GL header on PC (MELONDS_GL_HEADER): Android's GLES 3.2 headers with the functions loaded at run time, as Windows has no GLES library
 #pragma once
 
 #ifndef GL_GLES_PROTOTYPES

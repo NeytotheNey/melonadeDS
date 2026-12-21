@@ -1,6 +1,4 @@
-// The Kotlin/JVM string behavior the Lua script ports (LuaScriptHeaderParser.kt, LuaScriptFolderContent.kt and the rest) rely on, so the
-// ports measure, trim, compare and parse text the way the app does: lengths in UTF-16 units, Kotlin's Char.isWhitespace, Java regex's \s,
-// String.CASE_INSENSITIVE_ORDER and String.toDoubleOrNull. Strings outside these helpers are UTF-8
+// Kotlin's string rules the Lua ports need, so they measure, trim, compare and parse text as the app does; other strings are UTF-8
 #pragma once
 
 #include <filesystem>
@@ -33,16 +31,14 @@ bool IsBlank(std::string_view utf8);
 
 // whether [text] starts with the ASCII [prefix], ignoring ASCII case
 bool StartsWithIgnoringCase(std::u16string_view text, std::u16string_view prefix);
-// whether the UTF-8 [name] ends with the ASCII [suffix], ignoring case (exact for ASCII suffixes, as no other character folds to an ASCII
-// letter in "lua" or "png")
+// Exact for ASCII suffixes, as no other character folds to an ASCII letter in "lua" or "png"
 bool EndsWithIgnoringCase(std::string_view name, std::string_view suffix);
 
 // String.CASE_INSENSITIVE_ORDER over UTF-16 units, then String.compareTo for ties: <0, 0 or >0
 int CompareIgnoringCase(std::u16string_view a, std::u16string_view b);
 int CompareUtf16(std::u16string_view a, std::u16string_view b);
 
-// String.toDoubleOrNull (Java's Double.valueOf syntax: surrounding control characters and spaces, a sign, NaN, Infinity, decimals with an
-// exponent, hex floats, an f or d suffix)
+// Kotlin's String.toDoubleOrNull, with Java's Double.valueOf syntax (hex floats, NaN, Infinity, an f or d suffix)
 std::optional<double> ParseDouble(std::string_view text);
 
 // paths from and to UTF-8

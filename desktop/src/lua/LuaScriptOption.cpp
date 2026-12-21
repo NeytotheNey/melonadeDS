@@ -21,8 +21,7 @@ constexpr double MAX_EXACT_INTEGER = 9007199254740992.0;
 constexpr int EXACT_FRACTION_DIGITS = 1100;
 constexpr int MAX_DECIMALS = 64;
 
-// BigDecimal(value).setScale(decimals, HALF_UP).toPlainString(): the double's exact value rounded half away from zero to [decimals] digits
-// after the point, with no sign on zero
+// Kotlin's BigDecimal(value).setScale(decimals, HALF_UP).toPlainString(), with no sign on zero
 std::string RoundHalfUp(double value, int decimals)
 {
     decimals = std::clamp(decimals, 0, MAX_DECIMALS);

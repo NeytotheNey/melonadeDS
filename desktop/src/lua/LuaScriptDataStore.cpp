@@ -97,8 +97,7 @@ bool IsGameKey(std::string_view key)
     return std::all_of(hash.begin(), hash.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
-// a character a name can't hold here: the path separators and NUL as on Android, and the rest Windows refuses (control characters and
-// <>:"|?*, where a colon would even name a stream of another file)
+// Path separators and NUL as on Android, plus what Windows refuses (control characters and <>:"|?*, as a colon names a stream)
 bool IsUnsafeNameCharacter(char c)
 {
     return (unsigned char)c < 0x20 || c == '/' || c == '\\' || c == '<' || c == '>' || c == ':' || c == '"' || c == '|' || c == '?' || c == '*';

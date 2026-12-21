@@ -326,6 +326,7 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
   - Every latency primes (the app's plain mode is for Bluetooth-sized bursts, which a PC's callbacks never are).
   - The emulator runs 60 frames a second, a little faster than the DS's 59.83 Hz, so the base ratio is 60 / 59.83. Fast forward is the app's: sped up (and pitched up), or silent when muted (the default) or unlimited.
   - Threads: UI thread, apart from the emulator thread's hooks (`BeforeFrame` / `AfterFrame`) and the callback.
+- Lua script folder sync (the app's `LuaScriptFolderSync.kt`, `desktop/src/lua/LuaScriptFolderSync.h`): an empty listing while scripts are known keeps the list. Android can hide a folder for a few minutes and list it as empty with no error flag, and dropping the list then would lose the switches and options for good. The cost: deleting every script by hand leaves their entries until a script is added back or the folder is unlinked.
 - `ui/Icons.h`: `third_party/fonts/material-symbols/subset.py` reads this file and cuts the vendored font to exactly these codepoints, so an icon added here needs that script run again (see `third_party/README.md`).
 - Library database (`LibraryDb.h`): `library.db` in the profile folder (SQLite, `third_party/sqlite`). One connection, used by the library's worker thread and, for last-played times, by the UI thread, so every call takes the lock. `PRAGMA user_version` is the schema version; a new entry in `kMigrations` (`LibraryDb.cpp`) runs once on open.
 

@@ -1,7 +1,4 @@
-// Reads a game's Lua scripts, their headers, modules and images from its linked folder, ported from the app's impl/LuaScriptStorage.kt
-// (listScripts, readScripts, readHeader and readFolderContent) over std::filesystem instead of the Storage Access Framework. The app never
-// writes to the folder and native never opens script files. Nothing here logs: what the app logs comes back in the results (the read
-// results, ScriptListing::IsComplete, the left-out reasons, FolderContent::GaveUp) for the caller to log
+// The app's LuaScriptStorage.kt over std::filesystem; nothing here logs, so the results carry what the caller should log
 #pragma once
 
 #include <cstdint>
@@ -53,12 +50,10 @@ struct ReadResult
 // the result's name, as the app logs it ("Skipping Lua script x.lua: FileNotFound")
 const char* ResultName(ReadResult::Kind kind);
 
-// the folder's scripts (rules in LuaScriptFolderContent::ListScripts), or none when the folder can't be read (missing, not a folder, or the
-// listing failed); it walks the subfolders and reads the start of their .lua files, so not on the emulator thread's frame loop
+// It walks the subfolders and reads file starts, so not on the emulator thread's frame loop
 std::optional<ScriptListing> ListScripts(const std::filesystem::path& folder);
 
-// reads the given scripts in order from [folder], listing it once; with no folder every result is FolderNotFound, and so with an empty
-// listing, which is taken as a hidden folder (see LuaScriptFolderSync::Sync)
+// An empty listing gives FolderNotFound for every script, as for a hidden folder (see LuaScriptFolderSync::Sync)
 std::vector<std::pair<std::string, ReadResult>> ReadScripts(const std::optional<std::filesystem::path>& folder,
     const std::vector<std::string>& fileNames);
 
@@ -83,8 +78,7 @@ struct FolderModule
     std::string LeftOutReason;
 };
 
-// An image scripts can load by [Path], as unpremultiplied 0xAARRGGBB [Pixels] (Width x Height, top row first), or none with the reason it
-// was left out. MelonDSAndroid::LuaFolderContent wants its pixels premultiplied (premultiplyColor, as LuaScriptingJNI.cpp does)
+// [Pixels] are unpremultiplied, while MelonDSAndroid::LuaFolderContent wants them premultiplied
 struct FolderImage
 {
     std::string Path;
@@ -102,17 +96,14 @@ struct FolderContent
     bool GaveUp = false;
 };
 
-// How images are read: [ReadSize] gives the image [file]'s size from its header without decoding it, and [Decode] decodes it into
-// unpremultiplied 0xAARRGGBB [pixels], width x height of them; each false if it isn't an image it can read
+// [ReadSize] reads only the header, so an image over the caps is never decoded
 struct ImageDecoder
 {
     std::function<bool(const std::filesystem::path& file, int& width, int& height)> ReadSize;
     std::function<bool(const std::filesystem::path& file, int& width, int& height, std::vector<uint32_t>& pixels)> Decode;
 };
 
-// Reads the scripts' modules and decodes their images with [decoder] (rules in LuaScriptFolderContent; an image's size is read first, so
-// one over the caps is never decoded), or none if the folder can't be read; it lists up to 65 folders and reads a few MB, so not on the UI
-// or emulator thread's frame loop. [scriptPaths] are the game's scripts (its whole list), which aren't modules
+// It lists up to 65 folders and reads a few MB, so not on the UI or emulator thread's frame loop
 std::optional<FolderContent> ReadFolderContent(const std::filesystem::path& folder, const std::set<std::string>& scriptPaths,
     const ImageDecoder& decoder);
 

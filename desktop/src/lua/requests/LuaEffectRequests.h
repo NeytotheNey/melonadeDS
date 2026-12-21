@@ -1,7 +1,4 @@
-// The tilt-shift, bloom (with its vignette and haze), depth of field, shading and sun shadows scripts ask for with melon.screen, ported from
-// the app's LuaTiltShiftRequests.kt, LuaBloomRequests.kt, LuaDepthOfFieldRequests.kt, LuaShadeRequests.kt and LuaSunRequests.kt, which are
-// the same class over each effect's values: the newest request among the running scripts wins, a script asking for none of the effect drops
-// its request, and a stopped script's request goes away. One thread only (the one the scripts' requests arrive on)
+// The app's Lua*Requests.kt for the melon.screen effects: the newest running script's request wins; one thread only
 #pragma once
 
 #include <algorithm>
