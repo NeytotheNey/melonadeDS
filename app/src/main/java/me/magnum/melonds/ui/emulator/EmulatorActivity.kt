@@ -26,11 +26,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
@@ -55,7 +51,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.R
@@ -65,11 +60,9 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.InputConfig
 import me.magnum.melonds.domain.model.Rect
-import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
 import me.magnum.melonds.domain.model.layout.Insets
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.domain.model.layout.ScreenFold
-import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
@@ -111,15 +104,10 @@ import me.magnum.melonds.ui.emulator.model.EmulatorState
 import me.magnum.melonds.ui.emulator.model.EmulatorUiEvent
 import me.magnum.melonds.ui.emulator.model.LaunchArgs
 import me.magnum.melonds.ui.emulator.model.PauseMenu
-import me.magnum.melonds.ui.emulator.model.RAEventUi
-import me.magnum.melonds.ui.emulator.model.RewindWindowState
 import me.magnum.melonds.ui.emulator.model.RumbleEvent
 import me.magnum.melonds.ui.emulator.model.RuntimeInputLayoutConfiguration
 import me.magnum.melonds.ui.emulator.model.LuaUiEvent
 import me.magnum.melonds.ui.emulator.model.LuaUiSetting
-import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialog
-import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialogState
-import me.magnum.melonds.ui.emulator.ui.LuaScriptsDialog
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
 import me.magnum.melonds.ui.emulator.pause.PauseMenuTouchBlocker
@@ -127,11 +115,7 @@ import me.magnum.melonds.ui.emulator.pause.PixelPauseMenu
 import me.magnum.melonds.ui.emulator.pause.PixelPauseMenuState
 import me.magnum.melonds.ui.emulator.render.ExternalPresentation
 import me.magnum.melonds.ui.emulator.render.FrameRenderCoordinator
-import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
-import me.magnum.melonds.ui.emulator.ui.AchievementListDialog
-import me.magnum.melonds.ui.emulator.ui.AchievementUpdatesUi
-import me.magnum.melonds.ui.emulator.ui.PendingSubmissionsDialog
-import me.magnum.melonds.ui.emulator.ui.RewindWindowUi
+import me.magnum.melonds.ui.emulator.ui.EmulatorOverlays
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import me.magnum.melonds.ui.romdetails.RomDetailsActivity
 import me.magnum.melonds.ui.settings.SettingsActivity
@@ -351,13 +335,9 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    private val rewindWindowState = mutableStateOf<RewindWindowState>(RewindWindowState.Hidden)
+    private lateinit var overlays: EmulatorOverlays
     // Whether an overlay is open, which keeps the game paused
     private val isGamePausedByOverlay = MutableStateFlow(false)
-    private val showAchievementList = mutableStateOf(false)
-    private val luaScriptsDialogState = mutableStateOf<List<LuaScriptStatus>?>(null)
-    private val luaScriptOptionsDialogState = mutableStateOf<LuaScriptOptionsDialogState?>(null)
-    private val showPendingSubmissionsDialog = mutableStateOf(false)
     // A new state per open, kept here so the menu can move between the presentation and this window without losing it
     private val pauseMenuState = mutableStateOf<PixelPauseMenuState?>(null)
     private val isPauseMenuOnPresentation = mutableStateOf(false)
@@ -537,82 +517,21 @@ class EmulatorActivity : AppCompatActivity() {
         updateOrientation(resources.configuration)
         disableScreenTimeOut()
 
+        overlays = EmulatorOverlays(viewModel, activeOverlays)
         binding.layoutCompose.setContent {
             MelonTheme {
                 val achievementsViewModel = viewModels<EmulatorRetroAchievementsViewModel>().value
-
-                LaunchedEffect(Unit) {
-                    viewModel.achievementsEvent.filterIsInstance<RAEventUi.Reset>().collect {
-                        achievementsViewModel.onSessionReset()
-                    }
-                }
-
-                AchievementUpdatesUi(viewModel)
-
-                RewindWindowUi(
-                    state = rewindWindowState.value,
-                    onRewindSaveStateSelected = { state ->
-                        viewModel.rewindToState(state)
-                        closeRewindWindow()
-                    },
-                    onDismiss = ::closeRewindWindow,
-                )
-
-                if (showAchievementList.value) {
-                    AchievementListDialog(
-                        viewModel = achievementsViewModel,
-                        onDismiss = {
-                            activeOverlays.removeActiveOverlay(EmulatorOverlay.ACHIEVEMENTS_DIALOG)
-                            viewModel.resumeEmulator()
-                            showAchievementList.value = false
-                        }
-                    )
-                }
-
-                luaScriptsDialogState.value?.let { scripts ->
-                    LuaScriptsDialog(
-                        scripts = scripts,
-                        onDisableScript = viewModel::disableLuaScript,
-                        onEnableScript = viewModel::enableLuaScript,
-                        onOpenOptions = ::openLuaScriptOptionsDialog,
-                        onDismiss = ::closeLuaScriptsDialog,
-                    )
-                }
-
-                luaScriptOptionsDialogState.value?.let { state ->
-                    val layouts by remember { viewModel.getLuaLayoutChoices() }.collectAsState(initial = null)
-                    LuaScriptOptionsDialog(
-                        state = state,
-                        layouts = layouts,
-                        onSave = { values ->
-                            viewModel.setLuaScriptOptions(state.scriptId, values)
-                            closeLuaScriptOptionsDialog()
-                        },
-                        onDismiss = ::closeLuaScriptOptionsDialog,
-                    )
-                }
-
-                pauseMenuState.value?.let { menu ->
-                    if (isPauseMenuOnPresentation.value) {
-                        // The game stays visible here, but its controls get no touches while the menu is open below
-                        PauseMenuTouchBlocker()
-                    } else {
-                        key(menu) {
-                            PixelPauseMenu(menu, pauseMenuActions)
+                overlays.Content(achievementsViewModel) {
+                    pauseMenuState.value?.let { menu ->
+                        if (isPauseMenuOnPresentation.value) {
+                            // The game stays visible here, but its controls get no touches while the menu is open below
+                            PauseMenuTouchBlocker()
+                        } else {
+                            key(menu) {
+                                PixelPauseMenu(menu, pauseMenuActions)
+                            }
                         }
                     }
-                }
-
-                if (showPendingSubmissionsDialog.value) {
-                    PendingSubmissionsDialog(
-                        pendingSubmissionsSummaryFlow = viewModel.pendingSubmissionsSummary,
-                        onExit = { viewModel.exitEmulator(force = true) },
-                        onCancel = {
-                            activeOverlays.removeActiveOverlay(EmulatorOverlay.PENDING_SUBMISSION_CONFIRM_EXIT)
-                            viewModel.resumeEmulator()
-                            showPendingSubmissionsDialog.value = false
-                        }
-                    )
                 }
             }
         }
@@ -741,16 +660,10 @@ class EmulatorActivity : AppCompatActivity() {
                     settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom))
                 }
                 is EmulatorUiEvent.ShowPauseMenu -> showPauseMenu(it.pauseMenu)
-                is EmulatorUiEvent.ShowRewindWindow -> showRewindWindow(it.rewindWindow, it.windowPosition)
-                EmulatorUiEvent.ShowAchievementList -> {
-                    activeOverlays.addActiveOverlay(EmulatorOverlay.ACHIEVEMENTS_DIALOG)
-                    showAchievementList.value = true
-                }
-                is EmulatorUiEvent.ShowLuaScripts -> showLuaScriptsDialog(it.scripts)
-                EmulatorUiEvent.ShowPendingSubmissionsDialog -> {
-                    activeOverlays.addActiveOverlay(EmulatorOverlay.PENDING_SUBMISSION_CONFIRM_EXIT)
-                    showPendingSubmissionsDialog.value = true
-                }
+                is EmulatorUiEvent.ShowRewindWindow -> overlays.showRewindWindow(it.rewindWindow, it.windowPosition)
+                EmulatorUiEvent.ShowAchievementList -> overlays.showAchievementList()
+                is EmulatorUiEvent.ShowLuaScripts -> overlays.showLuaScriptsDialog(it.scripts)
+                EmulatorUiEvent.ShowPendingSubmissionsDialog -> overlays.showPendingSubmissionsDialog()
                 EmulatorUiEvent.SwapScreens -> swapScreensForPlayer()
             }
         }
@@ -1413,32 +1326,6 @@ class EmulatorActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun showLuaScriptsDialog(scripts: List<LuaScriptStatus>) {
-        activeOverlays.addActiveOverlay(EmulatorOverlay.LUA_SCRIPTS_DIALOG)
-        luaScriptsDialogState.value = scripts
-    }
-
-    private fun closeLuaScriptsDialog() {
-        luaScriptsDialogState.value = null
-        activeOverlays.removeActiveOverlay(EmulatorOverlay.LUA_SCRIPTS_DIALOG)
-        viewModel.resumeEmulator()
-    }
-
-    private fun openLuaScriptOptionsDialog(scriptId: Int, script: LuaScriptStatus) {
-        // Added before the scripts dialog goes, so the emulator stays paused in between
-        activeOverlays.addActiveOverlay(EmulatorOverlay.LUA_SCRIPT_OPTIONS_DIALOG)
-        luaScriptOptionsDialogState.value = LuaScriptOptionsDialogState(scriptId, script.name, script.options, script.optionValues)
-        // Closed without resuming the emulator
-        luaScriptsDialogState.value = null
-        activeOverlays.removeActiveOverlay(EmulatorOverlay.LUA_SCRIPTS_DIALOG)
-    }
-
-    private fun closeLuaScriptOptionsDialog() {
-        luaScriptOptionsDialogState.value = null
-        activeOverlays.removeActiveOverlay(EmulatorOverlay.LUA_SCRIPT_OPTIONS_DIALOG)
-        viewModel.resumeEmulator()
-    }
-
     private fun showRomLoadErrorDialog(@StringRes message: Int) {
         activeOverlays.addActiveOverlay(EmulatorOverlay.ROM_LOAD_ERROR_DIALOG)
         MaterialAlertDialogBuilder(this)
@@ -1477,17 +1364,6 @@ class EmulatorActivity : AppCompatActivity() {
                 finish()
             }
             .show()
-    }
-
-    private fun showRewindWindow(rewindWindow: RewindWindow, windowPosition: RewindWindowPosition) {
-        activeOverlays.addActiveOverlay(EmulatorOverlay.REWIND_WINDOW)
-        rewindWindowState.value = RewindWindowState.Visible(rewindWindow, windowPosition)
-    }
-
-    private fun closeRewindWindow() {
-        activeOverlays.removeActiveOverlay(EmulatorOverlay.REWIND_WINDOW)
-        rewindWindowState.value = RewindWindowState.Hidden
-        viewModel.resumeEmulator()
     }
 
     private fun showLoadingState() {
