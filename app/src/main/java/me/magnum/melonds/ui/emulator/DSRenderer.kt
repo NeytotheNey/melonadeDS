@@ -248,6 +248,12 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         areScreensSwapped: Boolean,
     ) {
         synchronized(configurationLock) {
+            // A layout pass of the presentation calls this with the same areas, as when a menu shows over them
+            if (topScreenRect == this.topScreenRect && bottomScreenRect == this.bottomScreenRect && topAlpha == this.topAlpha &&
+                bottomAlpha == this.bottomAlpha && topOnTop == this.topOnTop && bottomOnTop == this.bottomOnTop &&
+                isWideLayout == this.isWideLayout && areScreensSwapped == this.areScreensSwapped) {
+                return
+            }
             this.topScreenRect = topScreenRect
             this.bottomScreenRect = bottomScreenRect
             this.topAlpha = topAlpha
