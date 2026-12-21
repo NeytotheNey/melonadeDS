@@ -47,10 +47,6 @@ using namespace melonDS::Platform;
 namespace MelonDSAndroid
 {
 
-const int REWIND_BUFFER_SIZE = 1024 * 1024 * 20; // Use 20MB per savestate
-const int REWIND_SCREENSHOT_WIDTH = 256;
-const int REWIND_SCREENSHOT_HEIGHT = 384;
-const int REWIND_SCREENSHOT_SIZE = REWIND_SCREENSHOT_WIDTH * REWIND_SCREENSHOT_HEIGHT * 4;
 // GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::runFrame)
 const int OUTPUT_NEED_STABLE_FRAMES = 30;
 // Frames a lower sun guard band must hold before the render view shrinks (3 s of game time).
@@ -999,32 +995,6 @@ float MelonInstance::updateDepthFocus(const melonDS::DepthCamera& camera)
     return (float) (std::clamp(value, 1.0, 16777214.0) / 16777215.0);
 }
 
-void MelonInstance::applyRewindSettings()
-{
-    std::optional<RewindSettings> settings;
-    {
-        std::lock_guard lock(rewindSettingsMutex);
-        settings = pendingRewindSettings;
-        pendingRewindSettings.reset();
-        hasPendingRewindSettings.store(false, std::memory_order_relaxed);
-    }
-
-    if (!settings)
-        return;
-
-    // Turning rewind off or shortening the window frees states, so the last capture's screenshot is put in its state first
-    finishRewindScreenshot(true);
-    rewindManager.UpdateRewindSettings(settings->enabled, settings->lengthSeconds, settings->captureSpacingSeconds);
-}
-
-void MelonInstance::finishRewindScreenshot(bool wait)
-{
-    // If the save failed no state waits for it and the screenshot is dropped; resets and rewinds cannot interleave.
-    RewindSaveState* state = rewindManager.FindRewindSaveState(pendingRewindScreenshotFrame);
-    if (screenshotRenderer->finishScreenshotReadback(state ? state->screenshot : nullptr, wait))
-        pendingRewindScreenshotFrame = -1;
-}
-
 void MelonInstance::stop()
 {
     luaEngine.stop();
@@ -1180,154 +1150,6 @@ void MelonInstance::updateConfiguration(std::shared_ptr<EmulatorConfiguration> n
     luaDrawingsInScreenshots.store(newConfiguration->luaDrawingsInScreenshots, std::memory_order_relaxed);
     storeConfiguration(currentConfiguration, newConfiguration);
     isRenderConfigurationDirty = true;
-}
-
-void MelonInstance::requestNdsSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength)
-{
-    if (ndsSave)
-        ndsSave->RequestFlush(saveData, saveLength, writeOffset, writeLength);
-}
-
-void MelonInstance::requestGbaSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength)
-{
-    if (gbaSave)
-        gbaSave->RequestFlush(saveData, saveLength, writeOffset, writeLength);
-}
-
-void MelonInstance::syncNdsSaveFromState(const u8* saveData, u32 saveLength)
-{
-    if (ndsSave)
-        ndsSave->SyncFromState(saveData, saveLength);
-}
-
-void MelonInstance::syncGbaSaveFromState(const u8* saveData, u32 saveLength)
-{
-    if (gbaSave)
-        gbaSave->SyncFromState(saveData, saveLength);
-}
-
-void MelonInstance::requestFirmwareSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength)
-{
-    if (firmwareSave)
-        firmwareSave->RequestFlush(saveData, saveLength, writeOffset, writeLength);
-}
-
-bool MelonInstance::saveState(Savestate* state)
-{
-    if (!retroAchievementsManager->DoSavestate(state))
-        return false;
-
-    return nds->DoSavestate(state);
-}
-
-bool MelonInstance::loadState(Savestate* state)
-{
-    if (!loadStateWithBackup(state))
-        return false;
-
-    // Loads happen on other threads, so the scripts hear about it before the next frame
-    luaEngine.notifyStateLoaded();
-    return true;
-}
-
-size_t MelonInstance::serializeState(u8* buffer, size_t size)
-{
-    // The same bytes as a growing buffer gives, as long as the state fits
-    Savestate state(buffer, (u32) std::min<size_t>(size, UINT32_MAX), true);
-    if (state.Error || !saveState(&state) || state.Error)
-        return 0;
-
-    return state.Length();
-}
-
-bool MelonInstance::deserializeState(const u8* data, size_t size)
-{
-    if (size > UINT32_MAX)
-        return false;
-
-    // Reading never writes, so the const_cast is safe
-    Savestate state(const_cast<u8*>(data), (u32) size, false);
-    return loadState(&state);
-}
-
-bool MelonInstance::restoreState(Savestate* state)
-{
-    if (!retroAchievementsManager->DoSavestate(state))
-        return false;
-
-    if (!nds->DoSavestate(state))
-        return false;
-
-    gameState.reset();
-    setBatteryLevels();
-    setDateTime();
-    return true;
-}
-
-bool MelonInstance::loadStateWithBackup(Savestate* state)
-{
-    // A bad header (wrong magic, version or length, as in a truncated file) is found when the state is opened, before anything is loaded
-    if (state->Error)
-        return false;
-
-    std::unique_ptr<Savestate> backup = std::make_unique<Savestate>(Savestate::DEFAULT_SIZE);
-    if (backup->Error)
-    {
-        Platform::Log(Platform::LogLevel::Error, "Failed to allocate memory for state backup\n");
-        return false;
-    }
-
-    if (!saveState(backup.get()) || backup->Error)
-    {
-        Platform::Log(Platform::LogLevel::Error, "Failed to back up state, aborting load\n");
-        return false;
-    }
-
-    // The core doesn't stop at the first error, so a load that fails partway leaves the emulator half-loaded
-    if (!restoreState(state) || state->Error)
-    {
-        // The backup was saved (and finished), so it's read back through a state that loads from its buffer
-        Savestate backupState(backup->Buffer(), backup->Length(), false);
-        if (backupState.Error || !restoreState(&backupState) || backupState.Error)
-            Platform::Log(Platform::LogLevel::Error, "Failed to load backup state\n");
-        else
-            Platform::Log(Platform::LogLevel::Info, "Backup state loaded\n");
-
-        return false;
-    }
-
-    return true;
-}
-
-RewindWindow MelonInstance::getRewindWindow()
-{
-    return RewindWindow {
-        .currentFrame = frame,
-        .rewindStates = rewindManager.GetRewindWindow(),
-        .screenshotWidth = REWIND_SCREENSHOT_WIDTH,
-        .screenshotHeight = REWIND_SCREENSHOT_HEIGHT,
-    };
-}
-
-bool MelonInstance::loadRewindState(RewindSaveState rewindSaveState)
-{
-    Savestate* savestate = new Savestate(rewindSaveState.buffer, rewindSaveState.bufferContentSize, false);
-    if (savestate->Error)
-    {
-        delete savestate;
-        return false;
-    }
-
-    bool result = loadState(savestate);
-    if (result)
-    {
-        frame = rewindSaveState.frame;
-        rewindManager.OnRewindFromState(rewindSaveState);
-    }
-
-    delete savestate;
-
-    return result;
 }
 
 void MelonInstance::setupAchievements(
@@ -1810,29 +1632,6 @@ void MelonInstance::syncDateTimeToDevice()
     const std::time_t MIN_DRIFT_SECONDS = 5;
     if (deviceWallClock - dsWallClock >= MIN_DRIFT_SECONDS)
         setDateTime();
-}
-
-void MelonInstance::saveRewindState(RewindSaveState* rewindSaveState)
-{
-    Savestate* savestate = new Savestate(rewindSaveState->buffer, rewindSaveState->bufferSize, true);
-    // The core reports success for a state that didn't fit its buffer, with Error set and no length written
-    if (saveState(savestate) && !savestate->Error)
-    {
-        rewindSaveState->bufferContentSize = savestate->Length();
-        // The GL renderers' screenshot is still on its way (see finishRewindScreenshot())
-        if (screenshotRenderer->isScreenshotReadbackPending())
-            pendingRewindScreenshotFrame = rewindSaveState->frame;
-        else
-            memcpy(rewindSaveState->screenshot, screenshotRenderer->getScreenshot(), rewindSaveState->screenshotSize);
-    }
-    else
-    {
-        // 0, as GbaCore::captureRewindState() does, so a load refuses the entry rather than reading a partial state or the buffer's
-        // older contents
-        rewindSaveState->bufferContentSize = 0;
-    }
-
-    delete savestate;
 }
 
 }

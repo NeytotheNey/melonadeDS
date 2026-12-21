@@ -32,6 +32,7 @@ add_library(
         "${MELONADE_SHARED_DIR}/FrontendContext.cpp"
         "${MELONADE_SHARED_DIR}/MelonInstance.cpp"
         "${MELONADE_SHARED_DIR}/MelonInstanceLua.cpp"
+        "${MELONADE_SHARED_DIR}/MelonInstanceState.cpp"
         "${MELONADE_SHARED_DIR}/RewindManager.cpp"
         "${MELONADE_SHARED_DIR}/RomIconBuilder.cpp"
         "${MELONADE_SHARED_DIR}/SDCardArgsBuilder.cpp"
