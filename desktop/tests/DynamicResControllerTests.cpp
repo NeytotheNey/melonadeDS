@@ -10,7 +10,7 @@
 namespace Tests
 {
 
-// the frame budget the app passes (MelonDSAndroidJNI.cpp's FRAME_DURATION_60FPS_NS)
+// the frame budget the app passes for a 60 fps game (MelonDSAndroidJNI.cpp's getTargetFrameDurationNs())
 static constexpr int64_t BUDGET_NS = 1'000'000'000 / 60;
 static constexpr int64_t OVER_NS = 20'000'000;
 static constexpr int64_t UNDER_NS = 10'000'000;
