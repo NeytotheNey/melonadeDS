@@ -53,7 +53,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
@@ -121,8 +124,6 @@ import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialog
 import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialogState
 import me.magnum.melonds.ui.emulator.ui.LuaScriptsDialog
 import me.magnum.melonds.ui.emulator.model.ToastEvent
-import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRenderer
-import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRendererFactory
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
 import me.magnum.melonds.ui.emulator.pause.PauseMenuTouchBlocker
@@ -311,7 +312,6 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var emulatorMotionManager: EmulatorMotionManager
     private lateinit var audioFocusManager: EmulatorAudioFocusManager
     private lateinit var frameRenderCoordinator: FrameRenderCoordinator
-    private lateinit var choreographerFrameRenderer: ChoreographerFrameRenderer
     private lateinit var mainScreenRenderer: DSRenderer
     private lateinit var melonTouchHandler: MelonTouchHandler
     private lateinit var nativeInputListener: INativeInputListener
@@ -468,6 +468,8 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private val rewindWindowState = mutableStateOf<RewindWindowState>(RewindWindowState.Hidden)
+    // Whether an overlay is open, which keeps the game paused
+    private val isGamePausedByOverlay = MutableStateFlow(false)
     private val showAchievementList = mutableStateOf(false)
     private val luaScriptsDialogState = mutableStateOf<List<LuaScriptStatus>?>(null)
     private val luaScriptOptionsDialogState = mutableStateOf<LuaScriptOptionsDialogState?>(null)
@@ -497,6 +499,8 @@ class EmulatorActivity : AppCompatActivity() {
 
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
+            frameRenderCoordinator.setPausedByOverlay(false)
+            isGamePausedByOverlay.value = false
             disableScreenTimeOut()
             performanceOverlay.setMenusOpen(false)
             presentation?.setPauseOverlayVisibility(false)
@@ -513,6 +517,8 @@ class EmulatorActivity : AppCompatActivity() {
             enableScreenTimeOut()
             presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
+            frameRenderCoordinator.setPausedByOverlay(true)
+            isGamePausedByOverlay.value = true
         }
     )
 
@@ -587,7 +593,6 @@ class EmulatorActivity : AppCompatActivity() {
         emulatorMotionManager = EmulatorMotionManager(this, lifecycleScope, connectedControllerManager)
         frameRenderCoordinator = FrameRenderCoordinator()
         frameRenderCoordinator.wideCameraController = wideCameraController
-        choreographerFrameRenderer = ChoreographerFrameRendererFactory.createFrameRenderer(frameRenderCoordinator)
         melonTouchHandler = MelonTouchHandler(wideCameraController)
         mainScreenRenderer = DSRenderer(this)
         binding.surfaceMain.apply {
@@ -816,6 +821,8 @@ class EmulatorActivity : AppCompatActivity() {
                 viewModel.wideCameraState.collect {
                     wideCameraController.setState(it)
                     updateWideCameraTouch()
+                    // The camera is read on each present, which may have stopped while paused
+                    frameRenderCoordinator.requestRedraw()
                 }
             }
         }
@@ -823,19 +830,28 @@ class EmulatorActivity : AppCompatActivity() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.luaWideCamera.collect {
                     wideCameraController.setScriptRequest(it)
+                    frameRenderCoordinator.requestRedraw()
                 }
             }
         }
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // The emulator thread is blocked while a batch builds, so the UI thread reads its progress instead
-                while (true) {
-                    val shaderBuild = MelonEmulator.getShownShaderBuild()
-                    binding.textShaderBuild.isVisible = shaderBuild != 0
-                    if (shaderBuild != 0) {
-                        binding.textShaderBuild.text = getString(R.string.info_building_shaders, shaderBuild ushr 16, shaderBuild and 0xFFFF)
+                // The emulator thread is blocked while a batch builds, so the UI thread reads its progress instead, while one can build
+                combine(viewModel.emulatorState, isGamePausedByOverlay) { state, isPaused ->
+                    (state == EmulatorState.LoadingRom || state == EmulatorState.LoadingFirmware || state.isRunning()) && !isPaused
+                }.distinctUntilChanged().collectLatest { canBuildShaders ->
+                    // A game that stopped shows no build; a paused one keeps its last line until the poll reads it again on the resume
+                    if (!canBuildShaders && !isGamePausedByOverlay.value) {
+                        binding.textShaderBuild.isVisible = false
                     }
-                    delay(SHADER_BUILD_POLL_MS)
+                    while (canBuildShaders) {
+                        val shaderBuild = MelonEmulator.getShownShaderBuild()
+                        binding.textShaderBuild.isVisible = shaderBuild != 0
+                        if (shaderBuild != 0) {
+                            binding.textShaderBuild.text = getString(R.string.info_building_shaders, shaderBuild ushr 16, shaderBuild and 0xFFFF)
+                        }
+                        delay(SHADER_BUILD_POLL_MS)
+                    }
                 }
             }
         }
@@ -900,7 +916,7 @@ class EmulatorActivity : AppCompatActivity() {
                 viewModel.uiEvent.collectLatest {
                     when (it) {
                         EmulatorUiEvent.CloseEmulator -> {
-                            choreographerFrameRenderer.stopRendering()
+                            frameRenderCoordinator.stopRendering()
                             presentation?.dismiss()
                             finish()
                         }
@@ -1360,7 +1376,7 @@ class EmulatorActivity : AppCompatActivity() {
         pauseMenuState.value?.palette = currentPixelPalette()
         performanceLogger.logEvent("activity_resume")
         performanceOverlay.setResumed(true)
-        choreographerFrameRenderer.startRendering()
+        frameRenderCoordinator.startRendering()
         emulatorMotionManager.resume()
 
         if (!activeOverlays.hasActiveOverlays()) {
@@ -1370,6 +1386,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         handler.removeCallbacks(refreshAfterResume)
         handler.post(refreshAfterResume)
+        viewModel.onScreenResumed()
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
@@ -1730,9 +1747,10 @@ class EmulatorActivity : AppCompatActivity() {
         performanceOverlay.setResumed(false)
         frontendInputHandler.releaseFastForwardHold()
         enableScreenTimeOut()
-        choreographerFrameRenderer.stopRendering()
+        frameRenderCoordinator.stopRendering()
         emulatorMotionManager.pause()
         viewModel.pauseEmulator(false)
+        viewModel.onScreenPaused()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RomDtoTest {
@@ -42,5 +43,36 @@ class RomDtoTest {
         val json: JsonObject = gson.toJsonTree(dto(RomSystem.GBA)).asJsonObject
 
         assertEquals("GBA", json.get("system").asString)
+    }
+
+    @Test
+    fun entrySavedBeforeTheFileSizeAndTimeLoadsAsUnknown() {
+        val json = gson.toJsonTree(dto(RomSystem.DS).copy(fileSize = 1, fileLastModified = 2)).asJsonObject.apply {
+            remove("fileSize")
+            remove("fileLastModified")
+        }
+
+        val loaded = gson.fromJson(json, RomDto::class.java)
+
+        assertNull(loaded.fileSize)
+        assertNull(loaded.fileLastModified)
+    }
+
+    @Test
+    fun fileSizeAndTimeAreSavedAndLoaded() {
+        val json = gson.toJson(dto(RomSystem.DS).copy(fileSize = 123, fileLastModified = 456))
+
+        val loaded = gson.fromJson(json, RomDto::class.java)
+
+        assertEquals(123L, loaded.fileSize)
+        assertEquals(456L, loaded.fileLastModified)
+    }
+
+    @Test
+    fun aFieldTheParserDoesNotKnowIsSkipped() {
+        // How a build without the file size and time reads a file this build saved
+        val json = gson.toJsonTree(dto(RomSystem.DS)).asJsonObject.apply { addProperty("fieldOfALaterBuild", 7) }
+
+        assertEquals("Game", gson.fromJson(json, RomDto::class.java).name)
     }
 }

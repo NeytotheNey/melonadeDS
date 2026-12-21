@@ -110,6 +110,8 @@ public:
     // the backgrounds to read from, and the one to show (loaded on the next frame that needs it, as DSRenderer.setBackground)
     void SetBackgroundStore(Backgrounds* store) { Store = store; }
     void SetBackground(const SurfaceBackground& background);
+    // true once per decode that ended on its worker, so a draw can upload it; a draw that never comes keeps nothing awake
+    bool TakeBackgroundDecoded();
     // Runs pre-passes, clears the framebuffer, draws background and screens; [waitForBackground] blocks for window shots.
     void DrawFrame(const FrameView& frame, const std::optional<TiltShift>& tiltShift, const std::optional<Bloom>& bloom,
         const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade, const std::optional<Sun>& sun,
@@ -204,6 +206,7 @@ private:
         SurfaceBackground For;
         int Width = 0, Height = 0;
         std::shared_ptr<BackgroundJob> Job;
+        bool Taken = false;
     };
     std::optional<BackgroundLoad> Loading;
     void DropBackgroundLoad();

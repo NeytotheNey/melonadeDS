@@ -1,6 +1,7 @@
 package me.magnum.melonds.common.uridelegates
 
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 
@@ -26,5 +27,19 @@ class StandardFileUriHandler : UriHandler {
 
     override fun getUriTreeDocument(uri: Uri): DocumentFile? {
         return getUriDocument(uri)
+    }
+
+    override fun listChildren(directoryUri: Uri): List<ChildDocument>? {
+        val files = directoryUri.path?.let { File(it).listFiles() } ?: return null
+        return files.map { file ->
+            val isDirectory = file.isDirectory
+            ChildDocument(
+                uri = Uri.fromFile(file),
+                name = file.name,
+                mimeType = if (isDirectory) DocumentsContract.Document.MIME_TYPE_DIR else null,
+                size = if (isDirectory) null else file.length(),
+                lastModified = file.lastModified(),
+            )
+        }
     }
 }

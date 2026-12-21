@@ -3,6 +3,9 @@ package me.magnum.melonds.impl
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.magnum.melonds.common.uridelegates.ChildDocument
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.SaveStateSlot
@@ -18,42 +21,42 @@ class FileSystemSaveStatesRepository(
     private val uriHandler: UriHandler
 ) : SaveStatesRepository {
 
-    override fun getRomSaveStates(rom: Rom): List<SaveStateSlot> {
-        val saveStateDirectoryDocument = getSaveStateDirectoryDocument(rom) ?: return emptyList()
-        val romFileName = getRomFileNameWithoutExtension(rom) ?: return emptyList()
+    override suspend fun getRomSaveStates(rom: Rom): List<SaveStateSlot> = withContext(Dispatchers.IO) {
+        val saveStateDirectoryDocument = getSaveStateDirectoryDocument(rom) ?: return@withContext emptyList()
+        val romFileName = getRomFileNameWithoutExtension(rom) ?: return@withContext emptyList()
 
         val saveStateSlots = Array(9) {
             SaveStateSlot(it, false, null, null)
         }
-        saveStateDirectoryDocument.listFiles().forEach {
+        listSaveStateDirectory(saveStateDirectoryDocument).forEach {
             val slotNumber = it.name?.let { fileName -> SaveStateFileNames.slotOf(fileName, romFileName, rom.system) }
             if (slotNumber != null) {
-                val slot = SaveStateSlot(slotNumber, true, Date(it.lastModified()), null)
+                val slot = SaveStateSlot(slotNumber, true, Date(it.lastModified ?: 0), null)
                 val screenshotUri = saveStateScreenshotProvider.getRomSaveStateScreenshotUri(rom, slot)
                 saveStateSlots[slotNumber] = slot.copy(screenshot = screenshotUri)
             }
         }
 
-        return saveStateSlots.toList()
+        saveStateSlots.toList()
     }
 
-    override fun getRomQuickSaveStateSlot(rom: Rom): SaveStateSlot {
+    override suspend fun getRomQuickSaveStateSlot(rom: Rom): SaveStateSlot = withContext(Dispatchers.IO) {
         val quickSaveStateDocument = getRomQuickSaveStateDocument(rom)
         val saveStateExists = quickSaveStateDocument != null
-        val lastModified = quickSaveStateDocument?.let { Date(it.lastModified()) }
+        val lastModified = quickSaveStateDocument?.let { Date(it.lastModified ?: 0) }
         val slot = SaveStateSlot(SaveStateSlot.QUICK_SAVE_SLOT, saveStateExists, lastModified, null)
         val screenshotUri = saveStateScreenshotProvider.getRomSaveStateScreenshotUri(rom, slot)
-        return slot.copy(screenshot = screenshotUri)
+        slot.copy(screenshot = screenshotUri)
     }
 
-    override fun getRomSaveStateUri(rom: Rom, saveState: SaveStateSlot): Uri {
+    override suspend fun getRomSaveStateUri(rom: Rom, saveState: SaveStateSlot): Uri = withContext(Dispatchers.IO) {
         val saveStateDirectoryDocument = getSaveStateDirectoryDocument(rom) ?: throw SaveSlotLoadException("Could not create parent directory document")
 
         val romFileName = getRomFileNameWithoutExtension(rom) ?: throw SaveSlotLoadException("Could not determine ROM file name")
         val saveStateName = SaveStateFileNames.slotFileName(romFileName, rom.system, saveState.slot)
-        val saveStateFile = saveStateDirectoryDocument.findFile(saveStateName)
+        val saveStateFile = listSaveStateDirectory(saveStateDirectoryDocument).firstOrNull { it.name == saveStateName }
 
-        val uri = if (saveStateFile != null) {
+        if (saveStateFile != null) {
             saveStateFile.uri
         } else {
             val creation = ExactNameFileCreation.create(saveStateName, { saveStateDirectoryDocument.createFile("*/*", saveStateName) }, { it.name }, { it.delete() })
@@ -64,39 +67,42 @@ class FileSystemSaveStatesRepository(
                 ExactNameFileCreation.Result.Failed -> throw SaveSlotLoadException("Could not create save state file")
             }
         }
-
-        return uri
     }
 
-    override fun setRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap) {
+    override suspend fun setRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap) = withContext(Dispatchers.IO) {
         saveStateScreenshotProvider.saveRomSaveStateScreenshot(rom, saveState, screenshot)
     }
 
-    override fun deleteRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot) {
+    override suspend fun deleteRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot) = withContext(Dispatchers.IO) {
         saveStateScreenshotProvider.deleteRomSaveStateScreenshot(rom, saveState)
     }
 
-    override fun deleteRomSaveState(rom: Rom, saveState: SaveStateSlot) {
+    override suspend fun deleteRomSaveState(rom: Rom, saveState: SaveStateSlot) = withContext(Dispatchers.IO) {
         if (!saveState.exists) {
-            return
+            return@withContext
         }
 
         val saveStateDirectoryDocument = getSaveStateDirectoryDocument(rom) ?: throw SaveSlotLoadException("Could not create parent directory document")
         val romFileName = getRomFileNameWithoutExtension(rom) ?: throw SaveSlotLoadException("Could not determine ROM file name")
 
         val saveStateName = SaveStateFileNames.slotFileName(romFileName, rom.system, saveState.slot)
-        val saveStateFile = saveStateDirectoryDocument.findFile(saveStateName)
+        val saveStateFile = listSaveStateDirectory(saveStateDirectoryDocument).firstOrNull { it.name == saveStateName }
 
-        saveStateFile?.delete()
+        saveStateFile?.let { uriHandler.getUriDocument(it.uri)?.delete() }
         saveStateScreenshotProvider.deleteRomSaveStateScreenshot(rom, saveState)
     }
 
-    private fun getRomQuickSaveStateDocument(rom: Rom): DocumentFile? {
+    private fun getRomQuickSaveStateDocument(rom: Rom): ChildDocument? {
         val saveStateDirectoryDocument = getSaveStateDirectoryDocument(rom) ?: return null
         val romFileName = getRomFileNameWithoutExtension(rom) ?: return null
 
         val quickSaveStateFileName = SaveStateFileNames.slotFileName(romFileName, rom.system, SaveStateSlot.QUICK_SAVE_SLOT)
-        return saveStateDirectoryDocument.findFile(quickSaveStateFileName)
+        return listSaveStateDirectory(saveStateDirectoryDocument).firstOrNull { it.name == quickSaveStateFileName }
+    }
+
+    /** One query for the folder's files; a failed listing reads as empty, as listFiles() and findFile() gave. */
+    private fun listSaveStateDirectory(directoryDocument: DocumentFile): List<ChildDocument> {
+        return uriHandler.listChildren(directoryDocument.uri).orEmpty()
     }
 
     private fun getSaveStateDirectoryDocument(rom: Rom): DocumentFile? {

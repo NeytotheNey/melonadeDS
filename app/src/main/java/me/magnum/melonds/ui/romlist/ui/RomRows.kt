@@ -37,6 +37,7 @@ fun RomRows(
     onRomClick: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
+    cachedRomIcon: (Rom) -> RomIcon?,
     romMetadata: StateFlow<RomMetadataSnapshot>,
 ) {
     RomLibraryContainer(
@@ -79,6 +80,7 @@ fun RomRows(
                     onClick = { onRomClick(rom) },
                     onConfigClick = { onRomConfigClick(rom) },
                     retrieveTitleIcon = { retrieveRomIcon(rom) },
+                    cachedTitleIcon = { cachedRomIcon(rom) },
                 )
             }
         }
@@ -97,6 +99,7 @@ private fun PreviewRomRows() {
             onRomClick = { },
             onRomConfigClick = { },
             retrieveRomIcon = { PreviewRomLibrary.icon },
+            cachedRomIcon = { null },
             romMetadata = PreviewRomLibrary.metadataSnapshot,
         )
     }

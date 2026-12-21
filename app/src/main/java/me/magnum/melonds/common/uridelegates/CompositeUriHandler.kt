@@ -25,4 +25,8 @@ class CompositeUriHandler(context: Context) : UriHandler {
     override fun getUriTreeDocument(uri: Uri): DocumentFile? {
         return delegates[uri.scheme]?.getUriTreeDocument(uri)
     }
+
+    override fun listChildren(directoryUri: Uri): List<ChildDocument>? {
+        return delegates[directoryUri.scheme]?.listChildren(directoryUri)
+    }
 }

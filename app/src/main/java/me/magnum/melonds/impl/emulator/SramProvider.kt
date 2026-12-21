@@ -37,8 +37,8 @@ class SramProvider(
 
         // Only saves next to the ROM are checked: that folder can't list empty while the ROM opens.
         val isRomFolder = rom.parentTreeUri?.let { uriHandler.getUriTreeDocument(it)?.uri } == rootDocument.uri
-        // The same one listing findFile() does
-        val lookup = SramFileLookup.find(rootDocument.listFiles().asList(), { it.name }, sramFileName, isRomFolder)
+        // A failed listing reads as empty, as listFiles() gave
+        val lookup = SramFileLookup.find(uriHandler.listChildren(rootDocument.uri).orEmpty(), { it.name }, sramFileName, isRomFolder)
         val sramUri = when (lookup) {
             is SramFileLookup.Result.Found -> lookup.file.uri
             SramFileLookup.Result.RomFolderUnreadable -> throw RomFolderUnreadableException("The ROM's folder lists as empty: ${rootDocument.uri}")
@@ -58,7 +58,7 @@ class SramProvider(
             // The provider still sees a .sav of that name that the listing left out, so the real save is there but can't be reached now
             is ExactNameFileCreation.Result.Renamed -> throw RomFolderUnreadableException("The new save was named ${creation.createdName} instead of $sramFileName")
             // Some devices create the file but return null, so check whether it exists.
-            ExactNameFileCreation.Result.Failed -> rootDocument.findFile(sramFileName)?.uri
+            ExactNameFileCreation.Result.Failed -> uriHandler.listChildren(rootDocument.uri)?.firstOrNull { it.name == sramFileName }?.uri
                 ?: throw SramLoadException("Could not create temporary SRAM file at ${rootDocument.uri}")
         }
     }

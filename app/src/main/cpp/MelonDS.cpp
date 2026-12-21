@@ -448,6 +448,12 @@ namespace MelonDSAndroid
         return core->getPresentationFrame(deadline, vsyncTimeNs, dueToleranceNs, upcomingFrameDueNs);
     }
 
+    uint64_t getNewestFrameSequence()
+    {
+        std::lock_guard lock(presentationMutex);
+        return core ? core->getNewestFrameSequence() : 0;
+    }
+
     bool isSleeping()
     {
         std::lock_guard lock(presentationMutex);

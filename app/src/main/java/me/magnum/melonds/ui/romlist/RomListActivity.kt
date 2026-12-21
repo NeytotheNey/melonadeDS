@@ -215,6 +215,7 @@ class RomListActivity : AppCompatActivity() {
                         retrieveRomIcon = { rom ->
                             viewModel.getRomIcon(rom)
                         },
+                        cachedRomIcon = viewModel::getCachedRomIcon,
                         romMetadata = viewModel.romMetadata,
                         hasRetroAchievementsWebApiKey = viewModel::hasRetroAchievementsWebApiKey,
                         onFixMatch = { rom, isChange ->

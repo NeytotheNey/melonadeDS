@@ -13,7 +13,8 @@ class ZipRomFileProcessor(context: Context, uriHandler: UriHandler, ndsRomCache:
     CompressedRomFileProcessor(context, uriHandler, ndsRomCache, gbaHashCache) {
 
     override fun getNdsEntryStreamInFileStream(fileStream: InputStream): RomFileStream? {
-        val zipStream = ZipInputStream(fileStream)
+        // ZipInputStream reads its source 512 bytes at a time
+        val zipStream = ZipInputStream(fileStream.buffered())
         return getNdsEntryInZipStream(zipStream)?.let { entry ->
             val system = getRomFileSystem(entry.name) ?: return null
             // Buffered because RomProcessor expects each read to fill its array, which a raw ZipInputStream does not do

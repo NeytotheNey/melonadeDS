@@ -10,24 +10,50 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.ui.romlist.isBlankIcon
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /** Provider for ROM icons with a memory and disk cache; the disk file name is the hash of the ROM's URI. */
 class RomIconProvider(private val context: Context, private val romFileProcessorFactory: RomFileProcessorFactory) {
     companion object {
         private const val ICON_CACHE_DIR = "rom_icons"
+        private val NO_ICON = CachedRomIcon(null, false)
     }
 
+    /** A loaded icon, with [bitmap] null for a ROM that has none; [isBlank] is checked once, when it loads. */
+    class CachedRomIcon(val bitmap: Bitmap?, val isBlank: Boolean)
+
     private val iconAccessScope = Dispatchers.IO.limitedParallelism(1)
-    private val memoryIconCache = mutableMapOf<String, Bitmap>()
+    private val memoryIconCache = ConcurrentHashMap<String, CachedRomIcon>()
     private val romIconLocks = Collections.synchronizedMap(mutableMapOf<String, Mutex>())
 
-    suspend fun getRomIcon(rom: Rom): Bitmap? = withContext(Dispatchers.Default) {
-        val romHash = rom.uri.hashCode().toString()
-        getRomIconLock(romHash).withLock {
-            loadIconFromMemory(romHash, rom)
+    suspend fun getRomIcon(rom: Rom): Bitmap? {
+        return loadRomIcon(rom).bitmap
+    }
+
+    /** The icon if it is in memory, with no I/O and no wait, so a composition can read it; null means [loadRomIcon] must load it. */
+    fun getCachedRomIcon(rom: Rom): CachedRomIcon? {
+        // A GBA cartridge has no banner icon
+        if (rom.system == RomSystem.GBA) return NO_ICON
+        return memoryIconCache[romHash(rom)]
+    }
+
+    suspend fun loadRomIcon(rom: Rom): CachedRomIcon {
+        if (rom.system == RomSystem.GBA) return NO_ICON
+        return withContext(Dispatchers.Default) {
+            val romHash = romHash(rom)
+            getRomIconLock(romHash).withLock {
+                loadIconFromMemory(romHash, rom)
+            }
         }
+    }
+
+    /** Forgets each "no icon" result, so the next request reads the ROM again; a read can fail only for now, or the file can change. */
+    fun forgetMissingIcons() {
+        memoryIconCache.values.removeAll { it.bitmap == null }
     }
 
     fun clearIconCache() {
@@ -46,16 +72,22 @@ class RomIconProvider(private val context: Context, private val romFileProcessor
         }
     }
 
-    private suspend fun loadIconFromMemory(hash: String, rom: Rom): Bitmap? {
-        var bitmap = memoryIconCache[hash]
-        if (bitmap != null)
-            return bitmap
+    private fun romHash(rom: Rom): String {
+        return rom.uri.hashCode().toString()
+    }
 
-        bitmap = loadIconFromDisk(hash, rom)
-        if (bitmap != null)
-            memoryIconCache[hash] = bitmap
+    private suspend fun loadIconFromMemory(hash: String, rom: Rom): CachedRomIcon {
+        memoryIconCache[hash]?.let { return it }
 
-        return bitmap
+        val icon = loadIconFromDisk(hash, rom)?.let { CachedRomIcon(it, isBlank(it)) } ?: NO_ICON
+        memoryIconCache[hash] = icon
+        return icon
+    }
+
+    private fun isBlank(bitmap: Bitmap): Boolean {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return pixels.isEmpty() || isBlankIcon(pixels)
     }
 
     private suspend fun loadIconFromDisk(hash: String, rom: Rom): Bitmap? = withContext(iconAccessScope) {

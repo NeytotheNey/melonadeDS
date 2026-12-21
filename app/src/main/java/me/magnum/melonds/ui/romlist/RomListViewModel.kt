@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -24,6 +25,7 @@ import me.magnum.melonds.common.DirectoryAccessValidator
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.domain.model.RomListViewMode
+import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.Rom
@@ -83,6 +85,13 @@ class RomListViewModel @Inject constructor(
                     _hasSearchDirectories.tryEmit(directories.isNotEmpty())
                 }
         }
+
+        // A scan is when a file without an icon may have changed, so its next request reads it again
+        romScanningStatus.onEach { status ->
+            if (status == RomScanningStatus.NOT_SCANNING) {
+                romIconProvider.forgetMissingIcons()
+            }
+        }.launchIn(viewModelScope)
 
         combine(romsRepository.getRoms(), _searchQuery) { roms, query ->
             val romList = if (query.isEmpty()) {
@@ -167,13 +176,16 @@ class RomListViewModel @Inject constructor(
     }
 
     suspend fun getRomIcon(rom: Rom): RomIcon {
-        val romIconBitmap = romIconProvider.getRomIcon(rom)?.takeUnless { bitmap ->
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            pixels.isEmpty() || isBlankIcon(pixels)
-        }
-        val iconFiltering = settingsRepository.getRomIconFiltering()
-        return RomIcon(romIconBitmap, iconFiltering)
+        return toRomIcon(romIconProvider.loadRomIcon(rom))
+    }
+
+    /** The icon if the provider has it in memory, without a wait; null when [getRomIcon] must load it. */
+    fun getCachedRomIcon(rom: Rom): RomIcon? {
+        return romIconProvider.getCachedRomIcon(rom)?.let(::toRomIcon)
+    }
+
+    private fun toRomIcon(icon: RomIconProvider.CachedRomIcon): RomIcon {
+        return RomIcon(icon.bitmap?.takeUnless { icon.isBlank }, settingsRepository.getRomIconFiltering())
     }
 
     private fun buildAlphabeticalRomComparator(sortingOrder: SortingOrder): Comparator<Rom> {

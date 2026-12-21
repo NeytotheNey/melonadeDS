@@ -90,26 +90,51 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var screenFilterScreenColors = ScreenColors.NONE
     private var screenFilterDeband = false
     private var mustRebuildScreenFilter = true
+    // Runs after each change to what this renderer draws (FrameRenderCoordinator.requestRedraw), on the changing thread
+    @Volatile
+    private var redrawListener: Runnable? = null
     // The blur scripts want, or null for none; here rather than in the screen filter, which is rebuilt when the player's filter changes
     @Volatile
     var tiltShift: TiltShift? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the bloom and vignette, null for neither
     @Volatile
     var bloom: Bloom? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the depth of field, null for none
     @Volatile
     var depthOfField: DepthOfField? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the shading, null for none
     @Volatile
     var shade: Shade? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     // The same for the sun shadows, null for none
     @Volatile
     var sun: Sun? = null
+        set(value) {
+            field = value
+            redrawListener?.run()
+        }
     private lateinit var backgroundShader: Shader
     private lateinit var shadowShader: Shader
     private lateinit var overlayShader: Shader
     // Whether the shaders above exist; program names are shared with the emulator's context, so deleting one twice could free a reused name
     private var areShadersCreated = false
+    // The context the GL objects were made in, as the vertex arrays and timer queries aren't shared; GL thread only
+    private var glObjectsContext: EGLContext? = null
 
     private var screensVbo = 0
     private var screensVao = 0
@@ -205,6 +230,11 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             rendererConfiguration = newRendererConfiguration
             mustUpdateConfiguration = true
         }
+        redrawListener?.run()
+    }
+
+    override fun setRedrawListener(listener: Runnable) {
+        redrawListener = listener
     }
 
     fun updateScreenAreas(
@@ -218,6 +248,12 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         areScreensSwapped: Boolean,
     ) {
         synchronized(configurationLock) {
+            // A layout pass of the presentation calls this with the same areas, as when a menu shows over them
+            if (topScreenRect == this.topScreenRect && bottomScreenRect == this.bottomScreenRect && topAlpha == this.topAlpha &&
+                bottomAlpha == this.bottomAlpha && topOnTop == this.topOnTop && bottomOnTop == this.bottomOnTop &&
+                isWideLayout == this.isWideLayout && areScreensSwapped == this.areScreensSwapped) {
+                return
+            }
             this.topScreenRect = topScreenRect
             this.bottomScreenRect = bottomScreenRect
             this.topAlpha = topAlpha
@@ -228,10 +264,15 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             this.areScreensSwapped = areScreensSwapped
             mustUpdateConfiguration = true
         }
+        redrawListener?.run()
     }
 
     fun setBackground(background: RuntimeBackground) {
         synchronized(backgroundLock) {
+            // Set again on each activity start, when the texture still holds it
+            if (background == this.background && (isBackgroundLoaded || mustLoadBackground)) {
+                return
+            }
             // The SVG parse is only kept across resizes and context changes of the same background
             val previousBackground = this.background?.background
             if (previousBackground?.id != background.background?.id || previousBackground?.uri != background.background?.uri) {
@@ -242,6 +283,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             isBackgroundPositionDirty = true
             isBackgroundLoaded = false
         }
+        redrawListener?.run()
     }
 
     private fun screenXToViewportX(x: Int): Float {
@@ -257,8 +299,14 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
 
-        // Called again in the same GL context, on each activity start for one, so free what the previous call created
+        // Called again for each new window surface (each activity start); the objects outlive the surface, and onSurfaceChanged() follows
+        if (areShadersCreated && EGL14.eglGetCurrentContext() == glObjectsContext) {
+            return
+        }
+
+        // Another context's objects (or none): free what an earlier call created
         deleteGlObjects()
+        glObjectsContext = EGL14.eglGetCurrentContext()
 
         // Setup textures
         val textures = IntArray(1)
@@ -778,6 +826,29 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
             drawnSun = currentSun
         }
         return false
+    }
+
+    // The checks drawFrame() makes before its skip, without the updates it would make on a change
+    override fun isUnchangedRepeat(presentFrameWrapper: PresentFrameWrapper): Boolean {
+        // A new frame, as on most vsyncs in play, returns before the lock
+        if (!isSkipRepeatOn || switchesGeneration != DebugSwitches.generation || !presentFrameWrapper.isValidFrame ||
+            presentFrameWrapper.frameSequence != drawnFrameSequence) {
+            return false
+        }
+        synchronized(configurationLock) {
+            if (mustUpdateConfiguration || presentFrameWrapper.topScreenWidth != frameTopScreenWidth ||
+                presentFrameWrapper.topScreenGuard != frameTopScreenGuard || presentFrameWrapper.layout != frameLayout ||
+                presentFrameWrapper.wideWindow != frameWideWindow) {
+                return false
+            }
+        }
+        if (!isLastDrawRepeated(presentFrameWrapper, tiltShift, bloom, depthOfField, shade, sun)) {
+            return false
+        }
+        if (isFrontTimeOn) {
+            frontTimer.skip(width.toInt(), height.toInt())
+        }
+        return true
     }
 
     /** debug.melonade.skiprepeat: whether [frame] with these Lua effects would draw what the last draw did. */

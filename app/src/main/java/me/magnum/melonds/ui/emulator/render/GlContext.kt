@@ -13,6 +13,8 @@ class GlContext(sharedEglContext: Long? = null) {
     private var config: EGLConfig
     private var context: Long
     private var pbufferSurface: EGLSurface
+    /** The window config picked, as a GLCONFIG log line; logged by the caller once debug switches such as logaserror are read. */
+    val windowConfigDescription: String
 
     init {
         display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -25,10 +27,22 @@ class GlContext(sharedEglContext: Long? = null) {
             throw GlContextException("Unable to initialize EGL")
         }
 
-        config = createGlConfig()
-        context = createContext(display.nativeHandle, config.nativeHandle, sharedEglContext ?: 0)
-        if (context == 0L) {
-            throw GlContextException("Failed to create context: ${EGL14.eglGetError()}")
+        // The presenter draws with no depth or stencil test, so its window surfaces need neither buffer
+        val noDepthConfig = chooseNoDepthConfig()
+        val noDepthContext = noDepthConfig?.let { createContext(display.nativeHandle, it.nativeHandle, sharedEglContext ?: 0) } ?: 0L
+        if (noDepthConfig != null && noDepthContext != 0L) {
+            config = noDepthConfig
+            context = noDepthContext
+            windowConfigDescription = "GLCONFIG: window surfaces have no depth or stencil buffer"
+        } else {
+            // A driver that won't share with a context of another depth gets the config this context had before
+            windowConfigDescription = "GLCONFIG: no context without a depth buffer (config found ${noDepthConfig != null}, EGL error " +
+                "0x${Integer.toHexString(EGL14.eglGetError())}), so window surfaces have depth 24 and stencil 8"
+            config = chooseDepthConfig()
+            context = createContext(display.nativeHandle, config.nativeHandle, sharedEglContext ?: 0)
+            if (context == 0L) {
+                throw GlContextException("Failed to create context: ${EGL14.eglGetError()}")
+            }
         }
 
         // Pbuffer so the context can be made current to free GL objects without a window surface
@@ -53,8 +67,10 @@ class GlContext(sharedEglContext: Long? = null) {
         if (!makeCurrent(display.nativeHandle, surface.nativeHandle, context)) {
             throw GlContextException("Failed to make current: ${EGL14.eglGetError()}")
         }
+    }
 
-        // Allows immediate buffer swapping without waiting for VSync
+    /** Lets the current window surface swap without waiting for vsync; the setting stays with that surface. */
+    fun disableSwapInterval() {
         EGL14.eglSwapInterval(display, 0)
     }
 
@@ -95,7 +111,40 @@ class GlContext(sharedEglContext: Long? = null) {
         EGL14.eglDestroySurface(display, eglSurface)
     }
 
-    private fun createGlConfig(): EGLConfig {
+    /** An RGBA8888 config with no depth or stencil buffer for windows and pbuffers, or null if the driver has none. */
+    private fun chooseNoDepthConfig(): EGLConfig? {
+        val attributeList = intArrayOf(
+            EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_DEPTH_SIZE, 0,
+            EGL14.EGL_STENCIL_SIZE, 0,
+            EGL14.EGL_NONE,
+        )
+
+        val configs = arrayOfNulls<EGLConfig?>(MAX_CONFIGS)
+        val numConfigs = IntArray(1)
+        if (!EGL14.eglChooseConfig(display, attributeList, 0, configs, 0, configs.size, numConfigs, 0)) {
+            return null
+        }
+
+        // The sizes asked for are minimums, so a wider color format or a depth buffer could still come first
+        return configs.take(numConfigs[0]).firstOrNull {
+            it != null && getConfigAttribute(it, EGL14.EGL_RED_SIZE) == 8 && getConfigAttribute(it, EGL14.EGL_GREEN_SIZE) == 8 &&
+                getConfigAttribute(it, EGL14.EGL_BLUE_SIZE) == 8 && getConfigAttribute(it, EGL14.EGL_ALPHA_SIZE) == 8 &&
+                getConfigAttribute(it, EGL14.EGL_DEPTH_SIZE) == 0 && getConfigAttribute(it, EGL14.EGL_STENCIL_SIZE) == 0
+        }
+    }
+
+    private fun getConfigAttribute(config: EGLConfig, attribute: Int): Int {
+        val value = IntArray(1)
+        return if (EGL14.eglGetConfigAttrib(display, config, attribute, value, 0)) value[0] else -1
+    }
+
+    private fun chooseDepthConfig(): EGLConfig {
         val attributeList = intArrayOf(
             EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
             EGL14.EGL_RED_SIZE, 8,
@@ -123,4 +172,8 @@ class GlContext(sharedEglContext: Long? = null) {
     private external fun destroyContext(display: Long, context: Long)
 
     class GlContextException(message: String) : Exception(message)
+
+    private companion object {
+        const val MAX_CONFIGS = 32
+    }
 }

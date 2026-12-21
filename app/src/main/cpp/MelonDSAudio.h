@@ -15,6 +15,7 @@ namespace MelonDSAndroid
     extern int readMic(melonDS::s16* data, int maxlength);
 
     extern void setupAudio(AudioSettings audioSettings);
+    /** Applies the fast-forward mute at once and leaves the stream changes to the audio control thread, without waiting; the latest request wins. */
     extern void updateAudioSettings(AudioSettings audioSettings);
     /** [speedMultiplier] is the fast-forward speed, 0 or less if unlimited; call again when it changes. */
     extern void setAudioFastForwardActive(bool active, float speedMultiplier = 0);

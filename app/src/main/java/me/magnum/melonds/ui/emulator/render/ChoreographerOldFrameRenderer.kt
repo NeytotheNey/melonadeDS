@@ -25,9 +25,17 @@ class ChoreographerOldFrameRenderer(private val frameRenderCoordinator: FrameRen
 
     override fun stopRendering() {
         Choreographer.getInstance().removeFrameCallback(this)
+        // The time to the next callback isn't a frame period
+        lastFrameTimeNs = 0
+    }
+
+    override fun resumeRendering() {
+        Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun doFrame(frameTimeNanos: Long) {
+        // Asked first, so a present that runs past the next vsync still gets that vsync's callback right after it
+        Choreographer.getInstance().postFrameCallback(this)
         if (lastFrameTimeNs > 0L) {
             framePeriodSamples[framePeriodSampleCount++] = frameTimeNanos - lastFrameTimeNs
             if (framePeriodSampleCount == framePeriodSamples.size) {
@@ -45,6 +53,5 @@ class ChoreographerOldFrameRenderer(private val frameRenderCoordinator: FrameRen
         // Only reported once measured, so that the performance logger doesn't take the default for the display's refresh period
         val vsyncPeriodNs = if (isFramePeriodMeasured) framePeriodNs.asVsyncPeriodOrZero() else 0L
         frameRenderCoordinator.renderFrame(frameDeadline, frameTimeNanos, vsyncPeriodNs)
-        Choreographer.getInstance().postFrameCallback(this)
     }
 }

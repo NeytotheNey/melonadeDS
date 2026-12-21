@@ -20,7 +20,9 @@
 #define SAVEMANAGER_H
 
 #include <atomic>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unistd.h>
 #include <time.h>
@@ -53,6 +55,9 @@ private:
     std::string Path;
 
     std::atomic_bool Running;
+    // The writer thread sleeps on WakeCondition; CheckFlush() and the destructor take WakeLock before they notify it.
+    std::mutex WakeLock;
+    std::condition_variable WakeCondition;
 
     std::unique_ptr<u8[]> Buffer;
     u32 Length;

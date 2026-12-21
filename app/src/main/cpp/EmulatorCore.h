@@ -70,6 +70,8 @@ public:
     virtual Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) = 0;
     // Any thread, before the core is destroyed
     virtual void abortPresentationWait() = 0;
+    /** The sequence of the newest frame pushed for presentation, 0 for none; any thread, under presentationMutex. */
+    virtual uint64_t getNewestFrameSequence() = 0;
 
     // RetroAchievements; any thread, under presentationMutex
     virtual void setupAchievements(

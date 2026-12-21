@@ -403,6 +403,12 @@ void FrameQueue::discardRenderedFrame(Frame* frame)
     addFreeFrame(frame);
 }
 
+u64 FrameQueue::getNewestFrameSequence()
+{
+    std::unique_lock lock(frameLock);
+    return lastFrameSequence;
+}
+
 void FrameQueue::abortPresentWait()
 {
     std::unique_lock lock(frameLock);

@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.render
 
+/** Calls FrameRenderCoordinator.renderFrame on each vsync; started, stopped and called back on the render thread, whose Choreographer it uses. */
 interface ChoreographerFrameRenderer {
 
     companion object {
@@ -15,4 +16,6 @@ interface ChoreographerFrameRenderer {
 
     fun startRendering()
     fun stopRendering()
+    /** Starts again after [stopRendering] on the same display, keeping what was measured of it. */
+    fun resumeRendering()
 }

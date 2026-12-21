@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <atomic>
 #include <string>
-#include <thread>
 #include <pthread.h>
 #include <unistd.h>
 #include <cstdlib>
@@ -54,10 +53,11 @@ void* emulate(void*);
 MelonDSAndroid::RomGbaSlotConfig* buildGbaSlotConfig(GbaSlotType slotType, const char* romPath, const char* savePath);
 
 pthread_t emuThread;
-pthread_mutex_t emuThreadMutex;
-pthread_cond_t emuThreadCond;
+// Static and never destroyed, so a thread that locks them while a stop runs never finds them gone
+pthread_mutex_t emuThreadMutex = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t emuThreadCond = PTHREAD_COND_INITIALIZER;
 
-// Atomic because the UI writes it and other threads read it; paused and stop change only under emuThreadMutex.
+// Atomic because a launch or a stop writes it and other threads read it; paused and stop change only under emuThreadMutex.
 std::atomic_bool started = false;
 bool stop;
 std::atomic_bool paused = false;
@@ -103,7 +103,7 @@ static FrameSampleRing<2048, 1> overlayFrameIntervals;
 // The sampler that turned the overlay's capture on, or 0 while it's off; an older sampler's late stop then can't turn off a newer one's
 static std::atomic<int64_t> overlayFrameCaptureOwner = 0;
 
-// Vsync timestamps come from the UI thread; the emulator and render threads use them to pace and pick frames.
+// Vsync timestamps come from the render thread's vsync callback; the emulator and render threads use them to pace and pick frames.
 static DisplayVsyncTracker displayVsyncTracker;
 static std::atomic_bool isFramePacingEnabled = false;
 static std::atomic_bool isFramePacingBufferEnabled = false;
@@ -115,6 +115,13 @@ static const int64_t PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR = 2;
 static const jsize DEPTH_CAMERA_PROJECTION = 0;
 static const jsize DEPTH_CAMERA_VIEWPORT = 16;
 static const jsize DEPTH_CAMERA_SIZE = 20;
+// FrameRenderCallback.renderFrame's result bits (FrameRenderCallback.RESULT_*)
+static const jint RENDER_RESULT_HALVES_AT_1X = 1;
+static const jint RENDER_RESULT_ALL_SKIPPED = 2;
+// The last render fence waited on, its frame and its context; later commands in that context already run after it. Render thread only.
+static EGLSyncKHR waitedRenderFence = EGL_NO_SYNC_KHR;
+static uint64_t waitedFrameSequence = 0;
+static EGLContext waitedContext = EGL_NO_CONTEXT;
 
 /** Looked up on first call through a never-released global ref, which keeps the method ID valid. */
 static jmethodID getRenderFrameMethodId(JNIEnv* env)
@@ -123,7 +130,7 @@ static jmethodID getRenderFrameMethodId(JNIEnv* env)
         jclass localCallbackClass = env->FindClass("me/magnum/melonds/ui/emulator/render/FrameRenderCallback");
         jclass callbackClass = (jclass) env->NewGlobalRef(localCallbackClass);
         env->DeleteLocalRef(localCallbackClass);
-        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIIZFJ)Z");
+        return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIIZFJ)I");
     }();
     return renderFrameMethodId;
 }
@@ -150,7 +157,9 @@ Java_me_magnum_melonds_MelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jo
     MelonDSAndroid::setup(std::move(finalEmulatorConfiguration), androidCameraHandler, std::move(androidEventMessenger), screenshotBufferPointer, 0);
     // After setup(), which sets the internal files dir it reads; called in every build so this function matches the profile (perf/PgoDump.h)
     PgoDump::onSetup(env, emulatorConfiguration);
+    pthread_mutex_lock(&emuThreadMutex);
     paused = false;
+    pthread_mutex_unlock(&emuThreadMutex);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -171,7 +180,9 @@ Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobje
     env->ReleaseStringUTFChars(romPath, rom);
     env->ReleaseStringUTFChars(savePath, save);
 
+    pthread_mutex_lock(&emuThreadMutex);
     paused = false;
+    pthread_mutex_unlock(&emuThreadMutex);
     return isLoaded;
 }
 
@@ -339,16 +350,16 @@ Java_me_magnum_melonds_MelonEmulator_bootFirmwareInternal(JNIEnv* env, jobject t
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
 {
+    pthread_mutex_lock(&emuThreadMutex);
     stop = false;
     isThreadReallyPaused = false;
+    pthread_mutex_unlock(&emuThreadMutex);
     limitFps = true;
     coreTargetFps = MelonDSAndroid::getTargetFps();
     targetFps = coreTargetFps.load();
     isFastForwardEnabled = false;
     MelonDSAndroid::setAudioFastForwardActive(false);
 
-    pthread_mutex_init(&emuThreadMutex, NULL);
-    pthread_cond_init(&emuThreadCond, NULL);
     pthread_create(&emuThread, NULL, emulate, NULL);
     pthread_setname_np(emuThread, "EmulatorThread");
 
@@ -384,15 +395,17 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
     Frame* presentationFrame = MelonDSAndroid::getPresentationFrame(deadlineTime, (int64_t) vsyncTimeNs, dueToleranceNs, emulatingFrameDueNs);
     EGLDisplay currentDisplay = eglGetCurrentDisplay();
 
-    if (presentationFrame != nullptr && presentationFrame->presentFence)
-    {
-        eglDestroySyncKHR(currentDisplay, presentationFrame->presentFence);
-        presentationFrame->presentFence = 0;
-    }
-
     if (presentationFrame != nullptr)
     {
-        eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
+        EGLContext currentContext = eglGetCurrentContext();
+        if (presentationFrame->renderFence != waitedRenderFence || presentationFrame->sequence != waitedFrameSequence || currentContext != waitedContext)
+        {
+            bool isWaitQueued = eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0) == EGL_TRUE;
+            // A failed wait (no current context yet) is tried again on the next present of the frame
+            waitedRenderFence = isWaitQueued ? presentationFrame->renderFence : EGL_NO_SYNC_KHR;
+            waitedFrameSequence = presentationFrame->sequence;
+            waitedContext = currentContext;
+        }
         // Bit 0: the top screen has Lua drawings, bit 1: the bottom screen has
         jint overlayScreens = (presentationFrame->overlayRows[0].isEmpty() ? 0 : 1) | (presentationFrame->overlayRows[1].isEmpty() ? 0 : 2);
         // Only a depth the compositor wrote this frame, since the texture outlives a switch to a draw that doesn't
@@ -407,16 +420,31 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
             env->SetFloatArrayRegion(depthCamera, DEPTH_CAMERA_VIEWPORT, 4, presentationFrame->depthViewport.data());
         }
         // GPU::Comp1x: the screens at 1x in the texture (Frame::halvesAt1x); the callback says whether every surface can draw such a frame
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->oneScreenHeight, (jint) presentationFrame->topScreenGuard.left, (jint) presentationFrame->topScreenGuard.right, (jint) presentationFrame->topScreenGuard.top, (jint) presentationFrame->topScreenGuard.bottom, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->drawnHalves, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, depthTexture, depthCameraValid, depthFocus, (jlong) presentationFrame->sequence);
-        MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
-        EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
-        presentationFrame->presentFence = presentFence;
+        jint renderResult = env->CallIntMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture, (jint) presentationFrame->width, (jint) presentationFrame->height, (jint) presentationFrame->topScreenWidth, (jint) presentationFrame->topScreenMargin, (jint) presentationFrame->oneScreenHeight, (jint) presentationFrame->topScreenGuard.left, (jint) presentationFrame->topScreenGuard.right, (jint) presentationFrame->topScreenGuard.top, (jint) presentationFrame->topScreenGuard.bottom, (jint) presentationFrame->overlayTexture, overlayScreens, (jint) presentationFrame->halvesAt1x, (jint) presentationFrame->drawnHalves, (jint) presentationFrame->scaleAt1x, (jint) presentationFrame->halfScaleAt1x, (jint) presentationFrame->topWingLines, depthTexture, depthCameraValid, depthFocus, (jlong) presentationFrame->sequence);
+        MelonDSAndroid::setHalvesAt1xSupported((renderResult & RENDER_RESULT_HALVES_AT_1X) != 0);
+        // With every surface skipped nothing read the frame texture, so the fence after its last draw still marks the end of the reads
+        if ((renderResult & RENDER_RESULT_ALL_SKIPPED) == 0)
+        {
+            if (presentationFrame->presentFence)
+                eglDestroySyncKHR(currentDisplay, presentationFrame->presentFence);
+            presentationFrame->presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
+        }
     }
     else
     {
-        jboolean halvesAt1xSupported = env->CallBooleanMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, JNI_FALSE, (jfloat) NO_DEPTH_FOCUS, (jlong) 0);
-        MelonDSAndroid::setHalvesAt1xSupported(halvesAt1xSupported);
+        jint renderResult = env->CallIntMethod(renderFrameCallback, renderFrameMethodId, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, JNI_FALSE, (jfloat) NO_DEPTH_FOCUS, (jlong) 0);
+        MelonDSAndroid::setHalvesAt1xSupported((renderResult & RENDER_RESULT_HALVES_AT_1X) != 0);
     }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_isPresentIdle(JNIEnv* env, jobject thiz, jlong presentedFrameSequence)
+{
+    // Parked first: a parked emulator thread pushes no frame until a resume, so the newest frame stays the newest
+    if (!started || !paused || !isThreadReallyPaused)
+        return JNI_FALSE;
+
+    return presentedFrameSequence != 0 && MelonDSAndroid::getNewestFrameSequence() == (uint64_t) presentedFrameSequence;
 }
 
 JNIEXPORT jfloat JNICALL
@@ -601,17 +629,11 @@ Java_me_magnum_melonds_MelonEmulator_getPerformanceEmulationStateFlags(JNIEnv* e
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_pauseEmulation(JNIEnv* env, jobject thiz)
 {
-    if (started) {
-        pthread_mutex_lock(&emuThreadMutex);
-    }
-
+    pthread_mutex_lock(&emuThreadMutex);
     if (!stop) {
         paused = true;
     }
-
-    if (started) {
-        pthread_mutex_unlock(&emuThreadMutex);
-    }
+    pthread_mutex_unlock(&emuThreadMutex);
 
     MelonDSAndroid::pause();
 }
@@ -619,10 +641,7 @@ Java_me_magnum_melonds_MelonEmulator_pauseEmulation(JNIEnv* env, jobject thiz)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
 {
-    if (started) {
-        pthread_mutex_lock(&emuThreadMutex);
-    }
-
+    pthread_mutex_lock(&emuThreadMutex);
     if (!stop) {
         // Safe only while the emulator thread is parked in its pause wait, which it cannot leave while we hold the mutex.
         if (started && paused && isThreadReallyPaused) {
@@ -630,19 +649,14 @@ Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
         }
 
         paused = false;
-        if (started) {
-            pthread_cond_broadcast(&emuThreadCond);
-        }
+        pthread_cond_broadcast(&emuThreadCond);
     }
-
-    if (started) {
-        pthread_mutex_unlock(&emuThreadMutex);
-    }
+    pthread_mutex_unlock(&emuThreadMutex);
 
     MelonDSAndroid::resume();
 }
 
-/** Pauses and waits for the emulator thread to park between frames; false if not running or stopping. */
+/** Pauses and waits for the emulator thread to park between frames; false if not running, stopping, or resumed by another thread meanwhile. */
 static bool pauseAndWaitForEmulatorThread(JNIEnv* env, jobject thiz, bool& wasPaused)
 {
     if (!started)
@@ -659,11 +673,14 @@ static bool pauseAndWaitForEmulatorThread(JNIEnv* env, jobject thiz, bool& wasPa
     if (!wasPaused)
         Java_me_magnum_melonds_MelonEmulator_pauseEmulation(env, thiz);
 
-    // A stop lets the thread end without parking
-    while (!isThreadReallyPaused && started)
-        std::this_thread::yield();
+    // A stop or a resume ends the wait with no park; a park holds until the caller resumes, since all callers run on EmulatorControl
+    pthread_mutex_lock(&emuThreadMutex);
+    while (started && paused && !isThreadReallyPaused)
+        pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
+    bool isParked = started && paused && isThreadReallyPaused;
+    pthread_mutex_unlock(&emuThreadMutex);
 
-    return isThreadReallyPaused;
+    return isParked;
 }
 
 JNIEXPORT void JNICALL
@@ -740,9 +757,9 @@ Java_me_magnum_melonds_MelonEmulator_getGbaRomCrc32Internal(JNIEnv* env, jobject
 
 JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, jobject rewindSaveState) {
-    bool result = true;
+    bool result = false;
 
-    // Ignored while the emulation is stopping
+    // Not loaded, and false, while the emulation is stopping or was resumed before the thread parked
     bool wasPaused = false;
     if (pauseAndWaitForEmulatorThread(env, thiz, wasPaused)) {
         jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/ui/emulator/rewind/model/RewindSaveState");
@@ -778,8 +795,10 @@ Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, 
 JNIEXPORT jobject JNICALL
 Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) {
     // Wait for the emulator thread to park after its frame and the last capture screenshot, until resume or stop.
+    pthread_mutex_lock(&emuThreadMutex);
     while (started && paused && !isThreadReallyPaused)
-        std::this_thread::yield();
+        pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
+    pthread_mutex_unlock(&emuThreadMutex);
 
     auto currentRewindWindow = MelonDSAndroid::getRewindWindow();
 
@@ -819,8 +838,6 @@ Java_me_magnum_melonds_MelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
         pthread_mutex_unlock(&emuThreadMutex);
 
         pthread_join(emuThread, NULL);
-        pthread_mutex_destroy(&emuThreadMutex);
-        pthread_cond_destroy(&emuThreadCond);
     }
 
     MelonDSAndroid::cleanup();
@@ -1215,6 +1232,8 @@ void* emulate(void*)
         if (paused) {
             AudioDiagnostics::onEmulatorPaused();
             isThreadReallyPaused = true;
+            // Wakes the callers waiting for the park: pauseAndWaitForEmulatorThread() and getRewindWindow()
+            pthread_cond_broadcast(&emuThreadCond);
             while (paused && !stop)
                 pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
 

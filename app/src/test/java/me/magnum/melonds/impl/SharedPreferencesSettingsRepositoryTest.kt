@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
+import me.magnum.melonds.common.uridelegates.ChildDocument
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.AudioLatency
 import me.magnum.melonds.domain.model.ConsoleType
@@ -57,6 +58,7 @@ class SharedPreferencesSettingsRepositoryTest {
             override fun createFileDocument(uri: Uri): DocumentFile? = null
             override fun getUriDocument(uri: Uri): DocumentFile? = null
             override fun getUriTreeDocument(uri: Uri): DocumentFile? = null
+            override fun listChildren(directoryUri: Uri): List<ChildDocument>? = null
         }
         val controllerConfigurationFactory = object : ControllerConfigurationFactory {
             override fun buildDefaultControllerConfiguration(): ControllerConfiguration = throw AssertionError("Not used")

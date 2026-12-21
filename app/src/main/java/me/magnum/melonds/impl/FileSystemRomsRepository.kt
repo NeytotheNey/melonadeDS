@@ -10,7 +10,6 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +22,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
+import me.magnum.melonds.common.uridelegates.ChildDocument
+import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomConfig
@@ -44,11 +45,19 @@ class FileSystemRomsRepository(
     private val settingsRepository: SettingsRepository,
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
+    private val uriHandler: UriHandler,
 ) : RomsRepository {
 
     companion object {
         private const val TAG = "FSRomsRepository"
+        // New ROMs found by a scan reach the library at most this often, so a large first scan doesn't sort and save the list per ROM
+        private const val SCAN_PUBLISH_INTERVAL_NANOS = 100_000_000L
+        // Far deeper than a ROM folder goes; stops a provider that lists a folder inside itself
+        private const val MAX_SCAN_DEPTH = 32
     }
+
+    /** A file the scan listed, and the folder it was listed in, which becomes its ROM's parentTreeUri. */
+    private class ListedFile(val document: ChildDocument, val directoryUri: Uri)
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO)
     private val fileAccessDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -106,9 +115,13 @@ class FileSystemRomsRepository(
     }
 
     override suspend fun getRomAtPath(path: String): Rom? {
-        return getRoms().first().find { rom ->
-            val romPath = FileUtils.getAbsolutePathFromSAFUri(context, rom.uri)
-            romPath == path
+        val allRoms = getRoms().first()
+        val fileName = File(path).name
+        return withContext(Dispatchers.IO) {
+            // Each path lookup opens the ROM, so only the ROMs of that file name are asked; the case can differ between providers
+            allRoms.filter { it.fileName.isEmpty() || it.fileName.equals(fileName, ignoreCase = true) }.find { rom ->
+                FileUtils.getAbsolutePathFromSAFUri(context, rom.uri) == path
+            }
         }
     }
 
@@ -178,10 +191,9 @@ class FileSystemRomsRepository(
         coroutineScope.launch(fileAccessDispatcher) {
             scanningStatus.value = RomScanningStatus.SCANNING
 
-            removeMissingRoms()
-            scanForNewRoms().collect {
-                addRom(it)
-            }
+            val listedFiles = listRomDirectories()
+            removeMissingRoms(listedFiles)
+            addScannedRoms(readChangedRomFiles(listedFiles))
 
             scanningStatus.value = RomScanningStatus.NOT_SCANNING
             romMetadataSyncScheduler.onRomScanFinished()
@@ -189,20 +201,22 @@ class FileSystemRomsRepository(
     }
 
     /** The scan only finds what's there, so this drops deleted ROMs; [loadCachedRoms] does the same check. */
-    private fun removeMissingRoms() {
-        val missingRoms = findRemovableMissingRoms(synchronized(roms) { ArrayList(roms) })
+    private fun removeMissingRoms(listedFiles: List<ListedFile>) {
+        val missingRoms = findRemovableMissingRoms(synchronized(roms) { ArrayList(roms) }, listedFiles)
         if (missingRoms.isNotEmpty()) synchronized(roms) {
             missingRoms.forEach { removeRom(it, notifyChanged = false) }
             onRomsChanged()
         }
     }
 
-    private fun findRemovableMissingRoms(candidates: List<Rom>): List<Rom> {
+    private fun findRemovableMissingRoms(candidates: List<Rom>, listedFiles: List<ListedFile>): List<Rom> {
+        val listedUris = listedFiles.mapTo(HashSet()) { it.document.uri }
         return selectRemovableMissingRoms(
             roms = candidates,
             searchDirectories = settingsRepository.getRomSearchDirectories().toList(),
             isUnderDirectory = { rom, directory -> treeKey(rom.uri)?.let { it == treeKey(directory) } == true },
-            fileExists = { DocumentFile.fromSingleUri(context, it.uri)?.exists() != false },
+            // A file the listing left out is asked for itself, since a failed or partial listing must not drop a ROM
+            fileExists = { it.uri in listedUris || DocumentFile.fromSingleUri(context, it.uri)?.exists() != false },
             isDirectoryAccessible = { directory ->
                 DocumentFile.fromTreeUri(context, directory)?.let { it.exists() && it.canRead() } == true
             },
@@ -225,27 +239,34 @@ class FileSystemRomsRepository(
         }
     }
 
-    private fun addRom(rom: Rom): Unit = synchronized(roms) {
-        val existingRom = roms.find { it.hasSameFileAsRom(rom) }
-        if (existingRom == rom) {
-            return
+    private suspend fun addScannedRoms(scannedRoms: Flow<Rom>) {
+        var hasUnpublishedChange = false
+        var lastPublishNanos = System.nanoTime()
+        scannedRoms.collect { rom ->
+            if (addRom(rom)) {
+                hasUnpublishedChange = true
+            }
+            if (hasUnpublishedChange && System.nanoTime() - lastPublishNanos >= SCAN_PUBLISH_INTERVAL_NANOS) {
+                onRomsChanged()
+                hasUnpublishedChange = false
+                lastPublishNanos = System.nanoTime()
+            }
         }
+        if (hasUnpublishedChange) {
+            onRomsChanged()
+        }
+    }
 
-        if (existingRom != null) {
-            val updatedRom = existingRom.copy(
-                name = rom.name,
-                developerName = rom.developerName,
-                isDsiWareTitle = rom.isDsiWareTitle,
-                retroAchievementsHash = rom.retroAchievementsHash,
-                system = rom.system,
-            )
-            roms.remove(existingRom)
-            roms.add(updatedRom)
-        } else {
+    /** Adds or updates the scanned [rom] in place without publishing; returns whether the list changed. */
+    private fun addRom(rom: Rom): Boolean = synchronized(roms) {
+        val existingIndex = roms.indexOfFirst { it.hasSameFileAsRom(rom) }
+        if (existingIndex < 0) {
             roms.add(rom)
+            return true
         }
-
-        onRomsChanged()
+        val updatedRom = mergeScannedRom(roms[existingIndex], rom) ?: return false
+        roms[existingIndex] = updatedRom
+        return true
     }
 
     private fun removeRom(rom: Rom, notifyChanged: Boolean = true): Unit = synchronized(roms) {
@@ -274,40 +295,53 @@ class FileSystemRomsRepository(
         scanningStatus.value = RomScanningStatus.SCANNING
 
         val cachedRoms = getCachedRoms()
-        val missingRoms = findRemovableMissingRoms(cachedRoms).mapTo(HashSet()) { it.uri }
+        val listedFiles = listRomDirectories()
+        val missingRoms = findRemovableMissingRoms(cachedRoms, listedFiles).mapTo(HashSet()) { it.uri }
 
         synchronized(roms) {
             roms.addAll(cachedRoms.filterNot { it.uri in missingRoms })
             romDataFile.allowSaves()
             onRomsChanged()
         }
-        scanForNewRoms().collect {
-            addRom(it)
-        }
+        addScannedRoms(readChangedRomFiles(listedFiles))
 
         scanningStatus.value = RomScanningStatus.NOT_SCANNING
         romMetadataSyncScheduler.onRomScanFinished()
     }
 
-    private fun scanForNewRoms(): Flow<Rom> = flow {
+    /** Every file in the search directories, one provider query per folder; a folder whose query failed adds nothing. */
+    private fun listRomDirectories(): List<ListedFile> {
+        val files = ArrayList<ListedFile>()
         for (directory in settingsRepository.getRomSearchDirectories()) {
-            val documentFile = DocumentFile.fromTreeUri(context, directory)
-            if (documentFile != null) {
-                findCachedRomFiles(documentFile, this)
+            val directoryUri = DocumentFile.fromTreeUri(context, directory)?.uri ?: continue
+            listRomDirectory(directoryUri, 0, files)
+        }
+        return files
+    }
+
+    private fun listRomDirectory(directoryUri: Uri, depth: Int, into: MutableList<ListedFile>) {
+        val children = uriHandler.listChildren(directoryUri) ?: return
+        for (child in children) {
+            if (!child.isDirectory) {
+                into.add(ListedFile(child, directoryUri))
+            } else if (depth < MAX_SCAN_DEPTH) {
+                listRomDirectory(child.uri, depth + 1, into)
             }
         }
     }
 
-    private suspend fun findCachedRomFiles(directory: DocumentFile, collector: FlowCollector<Rom>) {
-        val files = directory.listFiles()
-        for (file in files) {
-            if (file.isDirectory) {
-                findCachedRomFiles(file, collector)
+    /** Reads the listed ROM files that are new or whose size or last change differs from the library's entry. */
+    private fun readChangedRomFiles(listedFiles: List<ListedFile>): Flow<Rom> = flow {
+        val libraryRoms = synchronized(roms) { roms.associateBy { it.uri } }
+        for (file in listedFiles) {
+            val document = file.document
+            if (isRomFileUnchanged(libraryRoms[document.uri], document.size, document.lastModified)) {
                 continue
             }
-
-            romFileProcessorFactory.getFileRomProcessorForDocument(file)?.let { fileRomProcessor ->
-                fileRomProcessor.getRomFromUri(file.uri, directory.uri)?.let { collector.emit(it) }
+            val fileName = document.name ?: continue
+            val processor = romFileProcessorFactory.getFileRomProcessorForFileName(fileName) ?: continue
+            processor.getRomFromUri(document.uri, file.directoryUri)?.let {
+                emit(it.copy(fileSize = document.size, fileLastModified = document.lastModified))
             }
         }
     }

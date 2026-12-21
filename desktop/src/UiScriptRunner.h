@@ -36,6 +36,11 @@ public:
     // one step of --ui-script, after each UI frame drawn
     void Tick();
     bool Ended() const { return scriptEnded; }
+    // the steps count UI frames, so the menus draw each pass while a script runs, except during a sleep step
+    bool WantsFrames() const
+    {
+        return !script.empty() && !scriptEnded && std::chrono::steady_clock::now() >= scriptSleepUntil;
+    }
 
 private:
     std::vector<UiStep> script;

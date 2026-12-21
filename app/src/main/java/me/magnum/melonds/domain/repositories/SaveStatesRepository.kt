@@ -6,10 +6,10 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.SaveStateSlot
 
 interface SaveStatesRepository {
-    fun getRomSaveStates(rom: Rom): List<SaveStateSlot>
-    fun getRomQuickSaveStateSlot(rom: Rom): SaveStateSlot
-    fun getRomSaveStateUri(rom: Rom, saveState: SaveStateSlot): Uri
-    fun setRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap)
-    fun deleteRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot)
-    fun deleteRomSaveState(rom: Rom, saveState: SaveStateSlot)
+    suspend fun getRomSaveStates(rom: Rom): List<SaveStateSlot>
+    suspend fun getRomQuickSaveStateSlot(rom: Rom): SaveStateSlot
+    suspend fun getRomSaveStateUri(rom: Rom, saveState: SaveStateSlot): Uri
+    suspend fun setRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap)
+    suspend fun deleteRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot)
+    suspend fun deleteRomSaveState(rom: Rom, saveState: SaveStateSlot)
 }

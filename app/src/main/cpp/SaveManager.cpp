@@ -19,12 +19,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
+#include <chrono>
 
 #include "SaveManager.h"
 #include "Platform.h"
 
-// Retry backoff after a failed flush, in worker ticks (100ms each): 1, 2, 4, ... up to the cap.
+// Retry backoff after a failed flush, in ticks of RETRY_TICK: 1, 2, 4, ... up to the cap.
 static const u32 MAX_RETRY_DELAY_TICKS = 32;
+static constexpr std::chrono::milliseconds RETRY_TICK(100);
 // A flush that keeps failing is logged on the first attempt and then every this many attempts.
 static const u32 FLUSH_FAILURE_LOG_INTERVAL = 10;
 
@@ -62,7 +64,12 @@ SaveManager::~SaveManager()
 {
     if (Running)
     {
-        Running = false;
+        {
+            // Under WakeLock, so the writer thread cannot miss it between its check and its wait
+            std::lock_guard<std::mutex> lock(WakeLock);
+            Running = false;
+        }
+        WakeCondition.notify_one();
         Platform::Thread_Wait(Thread);
         if (!FlushSecondaryBuffer())
             Log(LogLevel::Error, "SaveManager: Final flush to %s failed, save data was not written\n", Path.c_str());
@@ -128,6 +135,12 @@ void SaveManager::CheckFlush()
     TimeAtLastFlushRequest = time(nullptr);
 
     Platform::Mutex_Unlock(SecondaryBufferLock);
+
+    // The writer thread reads TimeAtLastFlushRequest with WakeLock held, so this notify can't fall between its read and its wait.
+    {
+        std::lock_guard<std::mutex> lock(WakeLock);
+    }
+    WakeCondition.notify_one();
 }
 
 void SaveManager::SyncFromState(const u8* savedata, u32 savelen)
@@ -165,33 +178,37 @@ void SaveManager::run()
 {
     u32 failedAttempts = 0;
     u32 retryDelayTicks = 0;
-    u32 ticksUntilRetry = 0;
 
+    std::unique_lock<std::mutex> wakeLock(WakeLock);
     for (;;)
     {
-        Platform::Sleep(100000);
-
         if (!Running) return;
-
-        // Skip ticks instead of sleeping longer, so that shutdown isn't delayed by the backoff.
-        if (ticksUntilRetry > 0)
-        {
-            ticksUntilRetry--;
-            continue;
-        }
 
         // CheckFlush() (on the emulator thread) and FlushSecondaryBuffer() change it under the lock.
         Platform::Mutex_Lock(SecondaryBufferLock);
         time_t timeAtLastFlushRequest = TimeAtLastFlushRequest;
         Platform::Mutex_Unlock(SecondaryBufferLock);
 
-        // We debounce for two seconds after last flush request to ensure that writing has finished.
-        if (timeAtLastFlushRequest == 0 || difftime(time(nullptr), timeAtLastFlushRequest) < 2)
+        // Nothing pending: sleep until CheckFlush() or the destructor wakes the thread.
+        if (timeAtLastFlushRequest == 0)
         {
+            WakeCondition.wait(wakeLock);
             continue;
         }
 
-        if (FlushSecondaryBuffer())
+        // Two seconds after the last flush request, so the game's write has ended; a request during the wait moves the time and the next pass waits on.
+        if (difftime(time(nullptr), timeAtLastFlushRequest) < 2)
+        {
+            WakeCondition.wait_until(wakeLock, std::chrono::system_clock::from_time_t(timeAtLastFlushRequest + 2));
+            continue;
+        }
+
+        // No file I/O with WakeLock held, so CheckFlush() never waits for a write.
+        wakeLock.unlock();
+        bool flushed = FlushSecondaryBuffer();
+        wakeLock.lock();
+
+        if (flushed)
         {
             if (failedAttempts > 0)
                 Log(LogLevel::Info, "SaveManager: Flush to %s succeeded after %u failed attempts\n", Path.c_str(), failedAttempts);
@@ -204,10 +221,12 @@ void SaveManager::run()
             // The data is still pending, so it gets retried once the backoff runs out.
             failedAttempts++;
             retryDelayTicks = retryDelayTicks ? std::min(retryDelayTicks * 2, MAX_RETRY_DELAY_TICKS) : 1;
-            ticksUntilRetry = retryDelayTicks;
 
             if (failedAttempts == 1 || (failedAttempts % FLUSH_FAILURE_LOG_INTERVAL) == 0)
                 Log(LogLevel::Error, "SaveManager: Failed to write save to %s (%u attempts), will retry\n", Path.c_str(), failedAttempts);
+
+            // A new request doesn't cut the backoff short; only the destructor does, so shutdown isn't delayed by it.
+            WakeCondition.wait_for(wakeLock, RETRY_TICK * retryDelayTicks, [this] { return !Running; });
         }
     }
 }
@@ -223,6 +242,8 @@ bool SaveManager::FlushSecondaryBuffer()
     // There's no point in re-writing the exact same data.
     if (!SecondaryBuffer || FlushVersion == PreviousFlushVersion)
     {
+        // Nothing to write, so the writer thread goes back to sleep instead of trying again at once
+        TimeAtLastFlushRequest = 0;
         Platform::Mutex_Unlock(SecondaryBufferLock);
         Platform::Mutex_Unlock(FlushLock);
         return true;

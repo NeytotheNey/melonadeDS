@@ -99,6 +99,8 @@ namespace MelonDSAndroid {
     extern int getAudioOutputBufferFill();
     extern Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs);
     extern bool isSleeping();
+    /** The sequence of the newest frame pushed for presentation, 0 without a core; any thread. */
+    extern uint64_t getNewestFrameSequence();
     /** The Pokemon game's scene for the WideMelon camera, -1 for other games; any thread. */
     extern int getGameScene();
     extern void pause();

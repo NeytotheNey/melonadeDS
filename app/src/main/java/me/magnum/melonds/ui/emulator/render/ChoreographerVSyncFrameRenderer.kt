@@ -18,7 +18,13 @@ class ChoreographerVSyncFrameRenderer(
         Choreographer.getInstance().removeVsyncCallback(this)
     }
 
+    override fun resumeRendering() {
+        Choreographer.getInstance().postVsyncCallback(this)
+    }
+
     override fun onVsync(data: Choreographer.FrameData) {
+        // Asked first, so a present that runs past the next vsync still gets that vsync's callback right after it
+        Choreographer.getInstance().postVsyncCallback(this)
         val frameDelta = data.preferredFrameTimeline.deadlineNanos - data.frameTimeNanos
         val frameDeadline = if (frameDelta > ChoreographerFrameRenderer.DEADLINE_FRAME_TIME_THRESHOLD) {
             data.preferredFrameTimeline.deadlineNanos
@@ -27,7 +33,6 @@ class ChoreographerVSyncFrameRenderer(
         }
 
         frameRenderCoordinator.renderFrame(frameDeadline, data.frameTimeNanos, getVsyncPeriodNanos(data))
-        Choreographer.getInstance().postVsyncCallback(this)
     }
 
     /** The system's vsync period for this app, from the spacing of the frame timelines, or 0 if unknown. */

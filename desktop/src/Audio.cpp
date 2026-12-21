@@ -133,6 +133,8 @@ void AudioOutput::Apply(const Config& config)
     printf("audio: %s, %d Hz, %d frames a callback, target fill %d (%.0f ms)\n", SDL_GetCurrentAudioDriver(), have.freq, have.samples, Target.load(),
         Target.load() * 1000.0 / have.freq);
     fflush(stdout);
+    FadedOut = false;
+    DevicePaused = false;
     SDL_PauseAudioDevice(Device, 0);
 }
 
@@ -174,6 +176,8 @@ void AudioOutput::SetInstance(MelonDSAndroid::MelonInstance* instance)
     ReadCount.store(WriteCount.load());
     if (Device)
         SDL_UnlockAudioDevice(Device);
+    if (instance)
+        Unpause();
 }
 
 void AudioOutput::SetRunning(bool running)
@@ -181,6 +185,25 @@ void AudioOutput::SetRunning(bool running)
     if (running && !Running)
         StartGeneration++;
     Running = running;
+    if (running)
+        Unpause();
+}
+
+void AudioOutput::PauseWhenSilent()
+{
+    if (!Device || DevicePaused || (Instance.load() && Running) || !FadedOut)
+        return;
+    SDL_PauseAudioDevice(Device, 1);
+    DevicePaused = true;
+}
+
+void AudioOutput::Unpause()
+{
+    if (!Device || !DevicePaused)
+        return;
+    FadedOut = false;
+    DevicePaused = false;
+    SDL_PauseAudioDevice(Device, 0);
 }
 
 void AudioOutput::RequestTrim(int threshold, int keep)
@@ -315,9 +338,11 @@ void AudioOutput::Fill(Sint16* samples, int numFrames)
         DriftInstance = nullptr;
         PrimeInstance = nullptr;
         ApplyFades(samples, 0, numFrames);
+        FadedOut.store(FadeGain == 0, std::memory_order_relaxed);
     }
     else
     {
+        FadedOut.store(false, std::memory_order_relaxed);
         uint32_t startGeneration = StartGeneration.load(std::memory_order_relaxed);
         if (instance != PrimeInstance || startGeneration != PrimeStartGeneration)
         {

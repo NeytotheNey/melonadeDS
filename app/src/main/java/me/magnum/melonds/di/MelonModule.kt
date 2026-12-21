@@ -103,8 +103,9 @@ object MelonModule {
         settingsRepository: SettingsRepository,
         romFileProcessorFactory: RomFileProcessorFactory,
         romMetadataSyncScheduler: RomMetadataSyncScheduler,
+        uriHandler: UriHandler,
     ): RomsRepository {
-        return FileSystemRomsRepository(context, gson, settingsRepository, romFileProcessorFactory, romMetadataSyncScheduler)
+        return FileSystemRomsRepository(context, gson, settingsRepository, romFileProcessorFactory, romMetadataSyncScheduler, uriHandler)
     }
 
     @Provides

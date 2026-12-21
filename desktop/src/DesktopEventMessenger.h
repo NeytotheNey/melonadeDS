@@ -41,8 +41,8 @@ public:
 
     // Runs [task] on the UI thread at its next Drain(); any thread
     void Post(std::function<void()> task);
-    // UI thread: runs what was posted since the last call, in order
-    void Drain();
+    // UI thread: runs what was posted since the last call, in order; false when there was nothing
+    bool Drain();
     // UI thread: drops the ended session's Lua events so an old script cannot reach the next session.
     void EndLuaSession() { LuaSession++; }
 
