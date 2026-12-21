@@ -141,7 +141,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         areGameButtonsHidden: Boolean,
     ): UILayout? {
         if (variant.displays.secondaryScreenDisplay != null) {
-            // The device has 2 displays. Try to find an equal layout with the screens swapped. Strip remaining variant information since it only refers to the main screen
+            // With two displays, try the layout with the screens swapped, without the variant details that only describe the main screen
             val swappedDisplayVariant = variant.copy(
                 uiSize = Point(),
                 orientation = Orientation.PORTRAIT,
@@ -163,7 +163,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
                 )
             }
 
-            // Try to find a similar secondary display configuration (same display type and size). Strip identifying information to compare display specs
+            // Match a secondary display of the same type and size, so its id is left out of the comparison
             val strippedDisplayInformation = variant.displays.copy(
                 secondaryScreenDisplay = variant.displays.secondaryScreenDisplay.copy(id = -1),
             )
@@ -216,7 +216,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
             if (rotatedInsets == variant.uiInsets) {
                 val layoutBounds = getLayoutBoundingRect(bestVariant.value.mainScreenLayout)
                 if (layoutBounds == null) {
-                    // Layout has no components. Use it just for the background
+                    // A layout with no components is used only for its background
                     return bestVariant.value
                 }
 
@@ -233,7 +233,7 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
 
                     return bestVariant.value.copy(mainScreenLayout = bestVariant.value.mainScreenLayout.copy(components = offsetComponents))
                 } else {
-                    // Layout components extend into the UI insets. Use it anyway as is since the customization could be important to the user
+                    // Kept as is although it reaches into the insets, since the user may have placed it there on purpose
                     return bestVariant.value
                 }
             }

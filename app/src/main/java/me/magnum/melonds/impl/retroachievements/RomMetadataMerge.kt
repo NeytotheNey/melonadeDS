@@ -43,7 +43,7 @@ fun mergeRomMetadata(
     )
 }
 
-/** Merges once per game so a tile only looks its result up; the banner joins at the lookup. A manual match wins over [gameHashes]. */
+/** Merges once per game so a tile only looks its result up, with a manual match over [gameHashes] and the banner added at the lookup. */
 fun buildRomMetadataSnapshot(
     gameHashes: List<RAGameHashEntity>,
     games: List<RAGameEntity>,

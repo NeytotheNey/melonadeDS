@@ -91,7 +91,7 @@ internal class RomDataFile(
         }
     }
 
-    /** // Gson reports a failed disk read as JsonSyntaxException too, so only the cause tells it from bad JSON */
+    /** Gson reports a failed disk read as JsonSyntaxException too, so only the cause tells it from bad JSON */
     private fun isDamagedContent(error: Throwable): Boolean {
         if (error !is JsonParseException || error is JsonIOException) {
             return false

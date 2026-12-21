@@ -237,7 +237,7 @@ class SharedPreferencesSettingsRepository(
         val dsBiosDirUri = getDsBiosDirectory()
         val dsiBiosDirUri = getDsiBiosDirectory()
 
-        // Ensure all BIOS dirs are set. DSi requires both dirs to be set
+        // DS mode needs the DS BIOS folder only with a custom BIOS, DSi mode needs both folders
         if (isDsBiosRequired && ((consoleType == ConsoleType.DS && useCustomBios && dsBiosDirUri == null) || (consoleType == ConsoleType.DSi && (dsBiosDirUri == null || dsiBiosDirUri == null))))
             throw IllegalStateException("BIOS directory not set")
 
@@ -668,7 +668,7 @@ class SharedPreferencesSettingsRepository(
             if (rom.parentTreeUri != null) {
                 getRomParentDirectory(rom)
             } else {
-                // We don't know the ROM's directory, so we can't save next to it. Put save file in an app folder
+                // The ROM's folder is unknown, so the save goes to an app folder
                 val externalFilesDir = context.getExternalFilesDir(null)
                 val saveFileDirectory = File(externalFilesDir, "saves")
                 if (!saveFileDirectory.isDirectory && !saveFileDirectory.mkdirs()) {

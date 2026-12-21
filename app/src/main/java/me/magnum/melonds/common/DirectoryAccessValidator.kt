@@ -28,14 +28,14 @@ class DirectoryAccessValidator(private val context: Context) {
             return DirectoryAccessResult.OK
         }
 
-        // Not sure if checking for this will detect compressed files. Fallback logic is below in case compressed files are considered as directories
+        // A compressed file may still count as a directory here, so the extension check below catches it too
         if (directoryDocument.isFile) {
             return DirectoryAccessResult.READ_ONLY
         }
 
         val extension = directoryName.substringAfterLast('.', "")
         if (extension.isEmpty()) {
-            // Directory has no extension in the name. Assume it's not a file
+            // A name without an extension is taken to be a real directory
             return DirectoryAccessResult.OK
         }
 

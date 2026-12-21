@@ -17,7 +17,7 @@ data class CheatDatabaseEntity(
 ) {
 
     companion object {
-        // The ID of the database that holds cheats manually created by the user. Its 0 because SQLite starts autoincrement keys from 1
+        // The user's own cheats, at 0 because SQLite starts autoincrement keys at 1
         const val CUSTOM_CHEATS_DATABASE_ID = 0L
         const val CUSTOM_CHEATS_DATABASE_NAME = "__custom_cheat_database"
     }

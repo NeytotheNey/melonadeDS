@@ -87,7 +87,7 @@ class FileSystemRomsRepository(
         if (!areRomsLoaded.get())
             return
 
-        // TODO: Check if existing ROMs are still found in the new directory(s). How can we do that reliably using URIs?
+        // TODO: Keep the ROMs that the new directories still hold, once a URI can tell that reliably
         removeAllRoms()
         rescanRoms()
     }
@@ -135,7 +135,6 @@ class FileSystemRomsRepository(
         if (cachedRom != null)
             return@withContext cachedRom
 
-        // ROM is not known. Create a new ROM from the URI
         romFileProcessorFactory.getFileRomProcessorForDocument(uri)?.getRomFromUri(uri, null)
     }
 
@@ -233,7 +232,6 @@ class FileSystemRomsRepository(
         }
 
         if (existingRom != null) {
-            // ROM has different metadata. Update it
             val updatedRom = existingRom.copy(
                 name = rom.name,
                 developerName = rom.developerName,

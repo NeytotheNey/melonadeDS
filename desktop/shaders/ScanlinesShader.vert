@@ -8,8 +8,7 @@ uniform float topScreenWidth;
 uniform vec4 frameLayout;
 void main()
 {
-    // In main(), since ES 1.00 globals can only start from constants. The frame's rows, the constant without the WideMelon
-    // camera's margin as before it
+    // In main(), since ES 1.00 globals can only start from constants
     float frameRows = frameLayout.w == 386.0 ? 386.0 : frameLayout.w;
     vec2 inputSize = vec2(topScreenWidth, frameRows);
     vec2 outputSize = vec2(topScreenWidth, frameRows);

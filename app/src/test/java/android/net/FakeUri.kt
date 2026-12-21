@@ -2,10 +2,7 @@ package android.net
 
 import android.os.Parcel
 
-/**
- * A Uri a JVM test can build, since Uri.parse is a stub there; it is in android.net because Uri's constructor is package-private.
- * Only toString() works: every part throws, so a test of code that reads a part fails. Do not compare two with ==.
- */
+/** A Uri for JVM tests, where Uri.parse is a stub (in android.net for Uri's package-private constructor); only toString() works, so do not read its parts or compare two with ==. */
 class FakeUri(private val text: String) : Uri() {
     override fun buildUpon(): Builder = throw UnsupportedOperationException()
     override fun getAuthority(): String? = unsupported()

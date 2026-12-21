@@ -45,7 +45,7 @@ class DualScreenLayoutController @Inject constructor(
     companion object {
         private const val MOVE_REQUEST_INTERVAL_MS = 1000L
 
-        /** // Set while another app's activity (such as the file picker) is open, since it looks like the user left */
+        /** Set while another app's activity (such as the file picker) is open, since it looks like the user left */
         @Volatile
         private var otherAppOpened = false
 
@@ -54,10 +54,10 @@ class DualScreenLayoutController @Inject constructor(
             otherAppOpened = true
         }
 
-        /** // Wait before deciding the user left: our own transitions resume an activity within a few frames, 500 ms covers slow devices */
+        /** Wait before deciding the user left: our own transitions resume an activity within a few frames, 500 ms covers slow devices */
         private const val LEAVE_CHECK_DELAY_MS = 500L
 
-        /** // A pause or stop right after a menu move is not a leave: Android can bring the menu task over the name activity */
+        /** A pause or stop right after a menu move is not a leave: Android can bring the menu task over the name activity */
         private const val NO_LEAVE_AFTER_MOVE_MS = 1500L
     }
 
@@ -282,8 +282,7 @@ class DualScreenLayoutController @Inject constructor(
         }
         // The flags of the base intent (such as CLEAR_TASK) could clear the task, and a frontend's VIEW intent would start the ROM again
         return Intent(taskInfo.baseIntent).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-            // The library takes the ended game once, at the start that brought it. Task matching ignores extras, and
-            // removing one would unparcel the others, which throws before Android 13 for a class from another app
+            // All extras go (task matching ignores them): the library takes the ended game only at its own start, and removing one alone would unparcel the rest, which throws before Android 13 for another app's class
             replaceExtras(null as Bundle?)
             if (action == Intent.ACTION_VIEW) {
                 data = null

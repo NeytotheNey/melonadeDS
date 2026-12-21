@@ -65,7 +65,7 @@ class DefaultLayoutProvider internal constructor(
                     mainLayout to builder.buildSingleScreenLayout(secondaryDisplay.width, secondaryDisplay.height, LayoutComponent.TOP_SCREEN)
                 }
             } else {
-                // An external display is being used. Display the bottom screen on the main display, together with all soft input components
+                // With an external display, the main display shows the bottom screen and all soft input
                 val mainLayout = when (orientation) {
                     Orientation.PORTRAIT -> builder.buildDefaultPortraitLayout(width, height, mainDisplayInsets, LayoutComponent.BOTTOM_SCREEN)
                     Orientation.LANDSCAPE -> builder.buildDefaultLandscapeLayout(width, height, mainDisplayInsets, LayoutComponent.BOTTOM_SCREEN)
@@ -79,7 +79,7 @@ class DefaultLayoutProvider internal constructor(
                         // Flip-phone layout
                         builder.buildDefaultFoldingPortraitLayout(width, height, folds, mainDisplayInsets)
                     } else {
-                        // Simple portrait layout. Ignore vertical fold since there's no good way to support it
+                        // Plain portrait layout, since a vertical fold has no good portrait layout
                         builder.buildDefaultPortraitLayout(width, height, mainDisplayInsets)
                     }
                 }
@@ -171,7 +171,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         }
 
         val screensBottom = if (singleScreenComponent == null) safeTop + screenHeight * 2 else safeTop + screenHeight
-        // Check if there's space to put all the buttons below the screens. If not, place L, R, and utility buttons aligned with the top of the bottom screen
+        // Without room for all buttons below the screens, L, R and the utility buttons align with the top of the bottom screen
         val utilityButtonsTop = if (screensBottom + lrButtonsSize + largeButtonsSize > height) {
             safeTop + screenHeight
         } else {
@@ -314,7 +314,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val smallButtonsSize = dpToPixels(40f).toInt()
         val spacing8dp = dpToPixels(8f).toInt()
 
-        // Position to the left of the fold, attached to the fold. As big as the screen allows
+        // Left of the fold and touching it, as big as the screen allows
         var topScreenWidth = mainFold.foldBounds.x - safeLeft
         var topScreenHeight = (topScreenWidth / consoleAspectRatio).toInt()
         if (topScreenHeight > safeHeight) {
@@ -322,7 +322,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             topScreenWidth = (safeHeight * consoleAspectRatio).toInt()
         }
 
-        // Position to the right of the fold, attached to the fold. As big as the screen allows
+        // Right of the fold and touching it, as big as the screen allows
         var bottomScreenWidth = width - safeRight - mainFold.foldBounds.right
         var bottomScreenHeight = (bottomScreenWidth / consoleAspectRatio).toInt()
         if (bottomScreenHeight > safeHeight) {
@@ -442,8 +442,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             return buildGbaRowsLayout(safeArea, screenRect, safeArea.y)
         }
 
-        // The column starts at the controls toggle's place in the shown layout, so the toggle does not move under the finger that
-        // pressed it; else at the bottom of the bar, clear of a shown status bar
+        // The column starts at the shown controls toggle so the toggle stays under the finger, else at the bar's bottom clear of a status bar
         val canKeepToggle = shownToggleRect.x >= safeArea.x && shownToggleRect.right <= fittedScreen.x &&
             shownToggleRect.y >= safeArea.y && shownToggleRect.y + columnHeight <= safeArea.bottom
         val columnX = if (canKeepToggle) shownToggleRect.x else safeArea.x + (sideBarWidth - smallButtonsSize) / 2
