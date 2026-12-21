@@ -888,11 +888,7 @@ class EmulatorActivity : AppCompatActivity() {
             // Every session change passes here: GBA to DS, DS to GBA, a game to firmware
             updateDisplaysForSystem()
             when (it) {
-                is EmulatorState.Uninitialized -> {
-                    binding.viewLayoutControls.isInvisible = true
-                    performanceOverlay.setGameRunning(false)
-                    binding.textLoading.isGone = true
-                }
+                is EmulatorState.Uninitialized -> showStoppedState()
                 is EmulatorState.ValidatingFirmware -> {
                     showLoadingState()
                     emulatorMotionManager.stop()
@@ -930,27 +926,19 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                 }
                 is EmulatorState.RomLoadError -> {
-                    binding.viewLayoutControls.isInvisible = true
-                    performanceOverlay.setGameRunning(false)
-                    binding.textLoading.isGone = true
+                    showStoppedState()
                     showRomLoadErrorDialog(R.string.error_load_rom_message)
                 }
                 is EmulatorState.RomFolderUnreadableError -> {
-                    binding.viewLayoutControls.isInvisible = true
-                    performanceOverlay.setGameRunning(false)
-                    binding.textLoading.isGone = true
+                    showStoppedState()
                     showRomLoadErrorDialog(R.string.error_rom_folder_unreadable_message)
                 }
                 is EmulatorState.FirmwareLoadError -> {
-                    binding.viewLayoutControls.isInvisible = true
-                    performanceOverlay.setGameRunning(false)
-                    binding.textLoading.isGone = true
+                    showStoppedState()
                     showFirmwareLoadErrorDialog(it)
                 }
                 is EmulatorState.RomNotFoundError -> {
-                    binding.viewLayoutControls.isInvisible = true
-                    performanceOverlay.setGameRunning(false)
-                    binding.textLoading.isGone = true
+                    showStoppedState()
                     showRomNotFoundDialog(it.romPath)
                 }
             }
@@ -1662,6 +1650,12 @@ class EmulatorActivity : AppCompatActivity() {
         binding.viewLayoutControls.isInvisible = true
         performanceOverlay.setGameRunning(false)
         binding.textLoading.isVisible = true
+    }
+
+    private fun showStoppedState() {
+        binding.viewLayoutControls.isInvisible = true
+        performanceOverlay.setGameRunning(false)
+        binding.textLoading.isGone = true
     }
 
     private fun updateOrientation(configuration: Configuration) {
