@@ -10,6 +10,9 @@ interface CheatDatabaseDao {
     @Insert
     suspend fun insertCheatDatabase(database: CheatDatabaseEntity): Long
 
-    @Query("DELETE FROM cheat_database WHERE id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}")
-    suspend fun deleteImportedCheatDatabases(): Int
+    @Query("SELECT id FROM cheat_database WHERE id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}")
+    suspend fun getImportedCheatDatabaseIds(): List<Long>
+
+    @Query("DELETE FROM cheat_database WHERE id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID} AND id NOT IN (:keptDatabaseIds)")
+    suspend fun deleteImportedCheatDatabases(keptDatabaseIds: List<Long>): Int
 }

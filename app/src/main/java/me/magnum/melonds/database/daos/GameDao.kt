@@ -31,8 +31,8 @@ interface GameDao {
     /** Deletes the games whose every folder is one [CheatFolderDao.deleteImportedFolders] deletes; call it before that. */
     @Query(
         "DELETE FROM game WHERE id IN (SELECT game_id FROM cheat_folder) AND id NOT IN (SELECT game_id FROM cheat_folder " +
-            "WHERE id NOT IN (SELECT cheat_folder_id FROM cheat WHERE cheat_database_id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}) " +
-            "OR id IN (SELECT cheat_folder_id FROM cheat WHERE cheat_database_id = ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID}))"
+            "WHERE id NOT IN (SELECT cheat_folder_id FROM cheat WHERE cheat_database_id <> ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID} AND cheat_database_id NOT IN (:keptDatabaseIds)) " +
+            "OR id IN (SELECT cheat_folder_id FROM cheat WHERE cheat_database_id = ${CheatDatabaseEntity.CUSTOM_CHEATS_DATABASE_ID} OR cheat_database_id IN (:keptDatabaseIds)))"
     )
-    suspend fun deleteImportedGames()
+    suspend fun deleteImportedGames(keptDatabaseIds: List<Long>)
 }

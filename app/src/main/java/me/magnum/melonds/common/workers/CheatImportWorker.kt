@@ -16,7 +16,9 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonDSApplication
 import me.magnum.melonds.R
 import me.magnum.melonds.common.cheats.CheatDatabaseParser
@@ -27,8 +29,6 @@ import me.magnum.melonds.common.cheats.XmlCheatDatabaseParser
 import me.magnum.melonds.domain.model.CheatDatabase
 import me.magnum.melonds.domain.model.Game
 import me.magnum.melonds.domain.repositories.CheatsRepository
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 
 @HiltWorker
 class CheatImportWorker @AssistedInject constructor(
@@ -80,38 +80,59 @@ class CheatImportWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun parseCheatDatabase(uri: Uri, parser: CheatDatabaseParser, totalFileSize: Long?) = suspendCoroutine { continuation ->
-        applicationContext.contentResolver.openInputStream(uri)?.use {
-            val progressTrackerStream = ProgressTrackerInputStream(it)
-            parser.parseCheatDatabase(progressTrackerStream, object : CheatDatabaseParserListener {
-                override fun onDatabaseParseStart(databaseName: String): CheatDatabase = runBlocking {
-                    cheatsRepository.deleteImportedCheatDatabases()
-                    cheatsRepository.addCheatDatabase(databaseName)
-                }
+    /** The new cheats replace the imported ones only once the whole file is parsed; a failed or cancelled import deletes what it added. */
+    private suspend fun parseCheatDatabase(uri: Uri, parser: CheatDatabaseParser, totalFileSize: Long?): Result {
+        val oldDatabaseIds = cheatsRepository.getImportedCheatDatabaseIds()
+        var newDatabase: CheatDatabase? = null
+        var isComplete = false
 
-                override fun onGameParseStart(gameName: String) {
-                    val readProgress = if (totalFileSize != null) {
-                        (progressTrackerStream.totalReadBytes.toDouble() / totalFileSize * 100).toInt()
-                    } else {
-                        0
+        try {
+            val inputStream = applicationContext.contentResolver.openInputStream(uri) ?: return Result.failure()
+            // The parser calls the listener on this thread and returns when the file ends
+            inputStream.use {
+                val progressTrackerStream = ProgressTrackerInputStream(it)
+                parser.parseCheatDatabase(progressTrackerStream, object : CheatDatabaseParserListener {
+                    override fun onDatabaseParseStart(databaseName: String): CheatDatabase = runBlocking {
+                        cheatsRepository.addCheatDatabase(databaseName).also { newDatabase = it }
                     }
 
-                    setForegroundAsync(createForegroundInfo(gameName, readProgress, totalFileSize == null))
-                    setProgressAsync(workDataOf(
-                        KEY_PROGRESS_RELATIVE to readProgress / 100f,
-                        KEY_PROGRESS_ITEM to gameName
-                    ))
-                }
+                    override fun onGameParseStart(gameName: String) {
+                        val readProgress = if (totalFileSize != null) {
+                            (progressTrackerStream.totalReadBytes.toDouble() / totalFileSize * 100).toInt()
+                        } else {
+                            0
+                        }
 
-                override fun onGameParsed(game: Game): Unit = runBlocking {
-                    cheatsRepository.addGameCheats(game)
-                }
+                        setForegroundAsync(createForegroundInfo(gameName, readProgress, totalFileSize == null))
+                        setProgressAsync(workDataOf(
+                            KEY_PROGRESS_RELATIVE to readProgress / 100f,
+                            KEY_PROGRESS_ITEM to gameName
+                        ))
+                    }
 
-                override fun onParseComplete() {
-                    continuation.resume(Result.success())
+                    override fun onGameParsed(game: Game): Unit = runBlocking {
+                        cheatsRepository.addGameCheats(game)
+                    }
+
+                    override fun onParseComplete() {
+                        isComplete = true
+                    }
+                })
+            }
+
+            val importedDatabaseId = newDatabase?.id
+            if (isComplete && importedDatabaseId != null) {
+                cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = listOf(importedDatabaseId))
+                return Result.success()
+            }
+        } finally {
+            if (!isComplete && newDatabase != null) {
+                withContext(NonCancellable) {
+                    cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = oldDatabaseIds)
                 }
-            })
+            }
         }
+        return Result.failure()
     }
 
     private fun createForegroundInfo(gameName: String?, progress: Int, indeterminate: Boolean): ForegroundInfo {
