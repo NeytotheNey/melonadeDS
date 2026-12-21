@@ -2862,6 +2862,19 @@ int main(int argc, char** argv)
         return launch;
     };
 
+    // The game's camera and layout undone: when it stops, or when its boot fails after it set them.
+    auto resetGameView = [&]
+    {
+        // the camera off, its session over (a pick or a resize still on its way is dropped), and the scripts' requests with it
+        wideSession++;
+        camera.SetState({wideSession, std::nullopt, 1.f});
+        lastWideWindow.reset();
+        cameraDragging = false;
+        input.RightStickMovesCursor = true;
+        gameLayoutId.clear();
+        gameRunLayoutId.reset();
+        applyLayout();
+    };
     // Boots [path] (UTF-8); the command line's game also gets --gba, --state, --at, --press, --touch; false on failure.
     auto stopGame = [&]
     {
@@ -2895,16 +2908,8 @@ int main(int argc, char** argv)
         padTouching = false;
         ffToggle = false;
         updateFastForward();
-        // the camera off, its session over (a pick or a resize still on its way is dropped), and the scripts' requests with it
-        wideSession++;
-        camera.SetState({wideSession, std::nullopt, 1.f});
-        lastWideWindow.reset();
-        cameraDragging = false;
-        input.RightStickMovesCursor = true;
         windows.UpdateTitles("");
-        gameLayoutId.clear();
-        gameRunLayoutId.reset();
-        applyLayout();
+        resetGameView();
         // back to the library: the sync that was held off, or asked for meanwhile
         metadata.GameEnded();
         // with the process's handle count, so a leak over many boots shows
@@ -2986,6 +2991,12 @@ int main(int argc, char** argv)
             printf("game settings: its layout %s isn't in layouts.json, so the global one shows\n", gameLayoutId.c_str());
         applyLayout();
         startWidescreen(game);
+        // from here a failed boot undoes the game's layout and camera, as a stop does
+        auto bootFailed = [&]
+        {
+            resetGameView();
+            return false;
+        };
 
         // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise
         std::unique_ptr<NDSArgs> args;
@@ -2997,7 +3008,7 @@ int main(int argc, char** argv)
                 fprintf(stderr, "DSi mode needs the custom BIOS on, with the DS BIOS folder and the DSi BIOS folder (bios9.bin, bios7.bin, "
                     "firmware.bin, nand.bin) set\n");
                 bootError = "DSi mode needs the custom BIOS and the DSi BIOS folder (Settings > Emulation)";
-                return false;
+                return bootFailed();
             }
             std::string ds = settings.GetString("bios_dir", ""), dsi = opts.DsiBiosDir;
             opts.Dsi = {dsi + "/bios9.bin", dsi + "/bios7.bin", dsi + "/firmware.bin", dsi + "/nand.bin", ds + "/bios9.bin", ds + "/bios7.bin"};
@@ -3008,7 +3019,7 @@ int main(int argc, char** argv)
             {
                 fprintf(stderr, "the DSi BIOS, firmware or NAND in %s didn't load\n", dsi.c_str());
                 bootError = "The DSi BIOS, firmware or NAND didn't load";
-                return false;
+                return bootFailed();
             }
             args = std::move(*built);
         }
@@ -3029,7 +3040,7 @@ int main(int argc, char** argv)
         args->OutputSampleRate = 48000.0;
         bool haveFirmware = opts.ConsoleType == 1;
         if (opts.ConsoleType == 0 && !Frontend::LoadBiosDir(opts.BiosDir, *args, haveFirmware))
-            return false;
+            return bootFailed();
         if (!haveFirmware)
             args->Firmware = Firmware(0);
         if (!haveFirmware && opts.BootScreen)
@@ -3064,7 +3075,7 @@ int main(int argc, char** argv)
         {
             fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
                 romFile.c_str(), savePath.c_str());
-            return false;
+            return bootFailed();
         }
         // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
         using Slot = Frontend::RomConfig::GbaSlot;
