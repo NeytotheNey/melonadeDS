@@ -212,6 +212,8 @@ add_executable(melonade-desktop
     src/Secret.h
     src/Settings.cpp
     src/Settings.h
+    src/StateFiles.cpp
+    src/StateFiles.h
     src/UiScript.cpp
     src/UiScript.h
     src/VsyncSource.cpp
