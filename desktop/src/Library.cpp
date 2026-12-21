@@ -424,8 +424,8 @@ Library::Identity Library::IdentityFor(const std::string& path, const std::strin
 void Library::Publish()
 {
     auto list = std::make_shared<std::vector<LibraryEntry>>();
-    list->reserve(Rows.size());
     std::lock_guard guard(Lock);
+    list->reserve(Rows.size());
     // the rows of the folders in use: a saved folder the command line's --rom-folder left out keeps its rows, hidden
     std::vector<std::string> prefixes;
     for (const std::string& folder : FolderList)
@@ -787,26 +787,27 @@ void Library::Scan()
     {
         std::vector<int64_t> ids;
         std::vector<LibraryEntry> kept;
-        for (size_t i = 0; i < Rows.size(); i++)
         {
-            std::string lower = Lower(Rows[i].Path);
-            auto under = [&](const std::vector<std::string>& prefixes)
-            {
-                return std::any_of(prefixes.begin(), prefixes.end(), [&](const std::string& p) { return Under(lower, p); });
-            };
-            bool inScanned = under(scanned), away = under(unavailable);
-            bool gone = !seen[i] && !away && (inScanned || !forRun);
-            if (!gone)
-                kept.push_back(std::move(Rows[i]));
-            else
-            {
-                ids.push_back(Rows[i].Id);
-                removed++;
-                printf("library: %s is gone\n", Rows[i].Path.c_str());
-            }
-        }
-        {
+            // under the lock: Publish() copies the rows on other threads, and this moves them
             std::lock_guard guard(Lock);
+            for (size_t i = 0; i < Rows.size(); i++)
+            {
+                std::string lower = Lower(Rows[i].Path);
+                auto under = [&](const std::vector<std::string>& prefixes)
+                {
+                    return std::any_of(prefixes.begin(), prefixes.end(), [&](const std::string& p) { return Under(lower, p); });
+                };
+                bool inScanned = under(scanned), away = under(unavailable);
+                bool gone = !seen[i] && !away && (inScanned || !forRun);
+                if (!gone)
+                    kept.push_back(std::move(Rows[i]));
+                else
+                {
+                    ids.push_back(Rows[i].Id);
+                    removed++;
+                    printf("library: %s is gone\n", Rows[i].Path.c_str());
+                }
+            }
             Rows = std::move(kept);
         }
         if (!ids.empty())
