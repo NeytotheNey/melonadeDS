@@ -48,6 +48,8 @@ class FileSystemRomsRepository(
 
     companion object {
         private const val TAG = "FSRomsRepository"
+        // New ROMs found by a scan reach the library at most this often, so a large first scan doesn't sort and save the list per ROM
+        private const val SCAN_PUBLISH_INTERVAL_NANOS = 100_000_000L
     }
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO)
@@ -179,9 +181,7 @@ class FileSystemRomsRepository(
             scanningStatus.value = RomScanningStatus.SCANNING
 
             removeMissingRoms()
-            scanForNewRoms().collect {
-                addRom(it)
-            }
+            addScannedRoms(scanForNewRoms())
 
             scanningStatus.value = RomScanningStatus.NOT_SCANNING
             romMetadataSyncScheduler.onRomScanFinished()
@@ -225,27 +225,34 @@ class FileSystemRomsRepository(
         }
     }
 
-    private fun addRom(rom: Rom): Unit = synchronized(roms) {
-        val existingRom = roms.find { it.hasSameFileAsRom(rom) }
-        if (existingRom == rom) {
-            return
+    private suspend fun addScannedRoms(scannedRoms: Flow<Rom>) {
+        var hasUnpublishedChange = false
+        var lastPublishNanos = System.nanoTime()
+        scannedRoms.collect { rom ->
+            if (addRom(rom)) {
+                hasUnpublishedChange = true
+            }
+            if (hasUnpublishedChange && System.nanoTime() - lastPublishNanos >= SCAN_PUBLISH_INTERVAL_NANOS) {
+                onRomsChanged()
+                hasUnpublishedChange = false
+                lastPublishNanos = System.nanoTime()
+            }
         }
+        if (hasUnpublishedChange) {
+            onRomsChanged()
+        }
+    }
 
-        if (existingRom != null) {
-            val updatedRom = existingRom.copy(
-                name = rom.name,
-                developerName = rom.developerName,
-                isDsiWareTitle = rom.isDsiWareTitle,
-                retroAchievementsHash = rom.retroAchievementsHash,
-                system = rom.system,
-            )
-            roms.remove(existingRom)
-            roms.add(updatedRom)
-        } else {
+    /** Adds or updates the scanned [rom] in place without publishing; returns whether the list changed. */
+    private fun addRom(rom: Rom): Boolean = synchronized(roms) {
+        val existingIndex = roms.indexOfFirst { it.hasSameFileAsRom(rom) }
+        if (existingIndex < 0) {
             roms.add(rom)
+            return true
         }
-
-        onRomsChanged()
+        val updatedRom = mergeScannedRom(roms[existingIndex], rom) ?: return false
+        roms[existingIndex] = updatedRom
+        return true
     }
 
     private fun removeRom(rom: Rom, notifyChanged: Boolean = true): Unit = synchronized(roms) {
@@ -281,9 +288,7 @@ class FileSystemRomsRepository(
             romDataFile.allowSaves()
             onRomsChanged()
         }
-        scanForNewRoms().collect {
-            addRom(it)
-        }
+        addScannedRoms(scanForNewRoms())
 
         scanningStatus.value = RomScanningStatus.NOT_SCANNING
         romMetadataSyncScheduler.onRomScanFinished()
