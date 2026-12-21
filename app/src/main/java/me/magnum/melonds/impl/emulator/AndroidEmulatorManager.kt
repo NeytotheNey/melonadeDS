@@ -34,12 +34,6 @@ import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
 import me.magnum.melonds.domain.model.emulator.RomLaunchResult
 import me.magnum.melonds.domain.model.emulator.resolveValues
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
-import me.magnum.melonds.domain.model.camera.WideCameraRequest
-import me.magnum.melonds.domain.model.render.Bloom
-import me.magnum.melonds.domain.model.render.DepthOfField
-import me.magnum.melonds.domain.model.render.Shade
-import me.magnum.melonds.domain.model.render.Sun
-import me.magnum.melonds.domain.model.render.TiltShift
 import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
@@ -103,37 +97,15 @@ class AndroidEmulatorManager(
 
     private val messageQueue = EmulatorMessageQueue { type, data ->
         when (type) {
-            EmulatorEventType.EventRumbleStart -> _emulatorEvents.tryEmit(EmulatorEvent.RumbleStart(data.getInt()))
-            EmulatorEventType.EventRumbleStop -> _emulatorEvents.tryEmit(EmulatorEvent.RumbleStop)
-            EmulatorEventType.EventEmulatorStop -> getStopReason(data.getInt())?.let { _emulatorEvents.tryEmit(EmulatorEvent.Stop(it)) }
-            EmulatorEventType.EventRAAchievementPrimed -> achievementsSharedFlow.tryEmit(RAEvent.OnAchievementPrimed(data.getLong()))
-            EmulatorEventType.EventRAAchievementTriggered -> achievementsSharedFlow.tryEmit(RAEvent.OnAchievementTriggered(data.getLong()))
-            EmulatorEventType.EventRAAchievementUnprimed -> achievementsSharedFlow.tryEmit(RAEvent.OnAchievementUnPrimed(data.getLong()))
-            EmulatorEventType.EventRAAchievementProgressUpdated -> {
-                val event = RAEvent.OnAchievementProgressUpdated(
-                    achievementId = data.getLong(),
-                    current = data.getInt(),
-                    target = data.getInt(),
-                    progress = String(ByteArray(data.getInt()).apply { data.get(this) }),
-                )
-                achievementsSharedFlow.tryEmit(event)
-            }
-            EmulatorEventType.EventRALeaderboardAttemptStarted -> achievementsSharedFlow.tryEmit(RAEvent.OnLeaderboardAttemptStarted(data.getLong()))
-            EmulatorEventType.EventRALeaderboardAttemptUpdated -> {
-                val event = RAEvent.OnLeaderboardAttemptUpdated(
-                    leaderboardId = data.getLong(),
-                    formattedValue = String(ByteArray(data.getInt()).apply { data.get(this) }),
-                )
-                achievementsSharedFlow.tryEmit(event)
-            }
-            EmulatorEventType.EventRALeaderboardAttemptCanceled -> achievementsSharedFlow.tryEmit(RAEvent.OnLeaderboardAttemptCancelled(data.getLong()))
+            EmulatorEventType.EventRAAchievementPrimed,
+            EmulatorEventType.EventRAAchievementTriggered,
+            EmulatorEventType.EventRAAchievementUnprimed,
+            EmulatorEventType.EventRAAchievementProgressUpdated,
+            EmulatorEventType.EventRALeaderboardAttemptStarted,
+            EmulatorEventType.EventRALeaderboardAttemptUpdated,
+            EmulatorEventType.EventRALeaderboardAttemptCanceled,
             EmulatorEventType.EventRALeaderboardAttemptCompleted -> {
-                val event = RAEvent.OnLeaderboardAttemptCompleted(
-                    leaderboardId = data.getLong(),
-                    value = data.getInt(),
-                    formattedValue = String(ByteArray(data.getInt()).apply { data.get(this) }),
-                )
-                achievementsSharedFlow.tryEmit(event)
+                EmulatorEventDecoder.decodeAchievementEvent(type, data)?.let { achievementsSharedFlow.tryEmit(it) }
             }
             EmulatorEventType.EventLuaScriptStopped -> {
                 val scriptId = data.getInt()
@@ -145,112 +117,8 @@ class AndroidEmulatorManager(
                 val scriptName = luaScriptsState.names.getOrNull(scriptId) ?: "?"
                 _emulatorEvents.tryEmit(EmulatorEvent.LuaScriptStopped(scriptId, scriptName, error))
             }
-            EmulatorEventType.EventLuaSwapScreens -> {
-                val scriptId = data.getInt()
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaSwapScreens(scriptId, data.getInt() != 0))
-            }
-            EmulatorEventType.EventLuaShowControls -> {
-                val scriptId = data.getInt()
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaShowControls(scriptId, data.getInt() != 0))
-            }
-            EmulatorEventType.EventLuaFastForward -> {
-                val scriptId = data.getInt()
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaFastForward(scriptId, data.getInt() != 0))
-            }
             EmulatorEventType.EventLuaDataSaved -> luaDataScope.launch { saveLuaData() }
-            EmulatorEventType.EventLuaSetLayout -> {
-                val scriptId = data.getInt()
-                val key = String(ByteArray(data.getInt()).apply { data.get(this) })
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaSetLayout(scriptId, key.ifEmpty { null }))
-            }
-            EmulatorEventType.EventLuaStateLoaded -> _emulatorEvents.tryEmit(EmulatorEvent.LuaStateLoaded)
-            EmulatorEventType.EventLuaTiltShift -> {
-                val scriptId = data.getInt()
-                val tiltShift = TiltShift(
-                    top = data.getFloat(),
-                    bottom = data.getFloat(),
-                    center = data.getFloat(),
-                    width = data.getFloat(),
-                    radius = data.getFloat(),
-                    saturation = data.getFloat(),
-                    contrast = data.getFloat(),
-                    // Negative when the script didn't pass it
-                    color = data.getFloat().takeIf { it >= 0f },
-                )
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaTiltShift(scriptId, tiltShift))
-            }
-            EmulatorEventType.EventLuaWideCamera -> {
-                val scriptId = data.getInt()
-                val zoom = data.getFloat().takeIf { it > 0f }
-                val hasPan = data.getInt() != 0
-                val pan = data.getFloat().takeIf { hasPan }
-                val holdNative = data.getInt() != 0
-                val hasPanY = data.getInt() != 0
-                val panY = data.getFloat().takeIf { hasPanY }
-                val request = WideCameraRequest(zoom = zoom, pan = pan, holdNative = holdNative, panY = panY)
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaWideCamera(scriptId, request))
-            }
-            EmulatorEventType.EventLuaBloom -> {
-                val scriptId = data.getInt()
-                val bloom = Bloom(
-                    strength = data.getFloat(),
-                    threshold = data.getFloat(),
-                    radius = data.getFloat(),
-                    vignette = data.getFloat(),
-                    vignetteSize = data.getFloat(),
-                    onlyThreeD = data.getInt() != 0,
-                    haze = data.getFloat(),
-                    hazeColor = data.getInt(),
-                    hazeStart = data.getFloat(),
-                    hazeFalloff = data.getFloat(),
-                    lights = data.getInt() != 0,
-                    lightThreshold = data.getFloat(),
-                    lightStrength = data.getFloat(),
-                )
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaBloom(scriptId, bloom))
-            }
-            EmulatorEventType.EventLuaDepthOfField -> {
-                val scriptId = data.getInt()
-                val depthOfField = DepthOfField(
-                    strength = data.getFloat(),
-                    radius = data.getFloat(),
-                    focusX = data.getFloat(),
-                    focusY = data.getFloat(),
-                    focusDepth = data.getFloat(),
-                    range = data.getFloat(),
-                    falloff = data.getFloat(),
-                )
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaDepthOfField(scriptId, depthOfField))
-            }
-            EmulatorEventType.EventLuaShade -> {
-                val scriptId = data.getInt()
-                val shade = Shade(
-                    strength = data.getFloat(),
-                    radius = data.getFloat(),
-                    range = data.getFloat(),
-                    color = data.getInt(),
-                )
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaShade(scriptId, shade))
-            }
-            EmulatorEventType.EventLuaSun -> {
-                val scriptId = data.getInt()
-                val sun = Sun(
-                    strength = data.getFloat(),
-                    directionX = data.getFloat(),
-                    directionY = data.getFloat(),
-                    directionZ = data.getFloat(),
-                    upX = data.getFloat(),
-                    upY = data.getFloat(),
-                    upZ = data.getFloat(),
-                    length = data.getFloat(),
-                    steps = data.getInt(),
-                    bias = data.getFloat(),
-                    softness = data.getFloat(),
-                    color = data.getInt(),
-                    near = data.getFloat(),
-                )
-                _emulatorEvents.tryEmit(EmulatorEvent.LuaSun(scriptId, sun))
-            }
+            else -> EmulatorEventDecoder.decodeEmulatorEvent(type, data)?.let { _emulatorEvents.tryEmit(it) }
         }
     }
 
@@ -797,15 +665,6 @@ class AndroidEmulatorManager(
         return originalConfiguration
     }
 
-    private fun getStopReason(internalReason: Int): EmulatorEvent.Stop.Reason? {
-        return when (internalReason) {
-            GBAModeNotSupported -> EmulatorEvent.Stop.Reason.GBAModeNotSupported
-            BadExceptionRegion -> EmulatorEvent.Stop.Reason.BadExceptionRegion
-            PowerOff -> EmulatorEvent.Stop.Reason.PowerOff
-            else -> null
-        }
-    }
-
     /** The session's Lua scripts: the ones sent at launch (their position is the native ID), then the unreadable ones. */
     private data class LuaScriptsState(
         val names: List<String>,
@@ -842,12 +701,5 @@ class AndroidEmulatorManager(
         companion object {
             val EMPTY = LuaScriptsState(emptyList(), 0, emptySet(), emptyMap(), emptyList(), emptyList())
         }
-    }
-
-    /** The stop reason values, as in the core's `melonDS::Platform::StopReason`. */
-    companion object InternalStopReason {
-        private const val GBAModeNotSupported = 2
-        private const val BadExceptionRegion = 3
-        private const val PowerOff = 4
     }
 }
