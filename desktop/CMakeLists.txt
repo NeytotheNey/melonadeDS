@@ -127,6 +127,8 @@ add_executable(melonade-desktop
     src/CommandLine.h
     src/Controls.cpp
     src/Controls.h
+    src/DebugDumps.cpp
+    src/DebugDumps.h
     src/DesktopEventMessenger.cpp
     src/DesktopEventMessenger.h
     src/DesktopLog.cpp
