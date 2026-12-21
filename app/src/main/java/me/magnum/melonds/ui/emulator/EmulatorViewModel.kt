@@ -152,6 +152,8 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private val sessionCoroutineScope = EmulatorSessionCoroutineScope()
+    // Whether the start gate let this session start; one that never started never touched the shared native emulator. Main thread only
+    private var hasGateStarted = false
     // Main thread only
     private var pauseMenuJob: Job? = null
     private var raSessionJob: Job? = null
@@ -272,6 +274,7 @@ class EmulatorViewModel @Inject constructor(
         val launchArgs = LaunchArgs.fromSavedStateHandle(savedStateHandle)
         // After an older session's onCleared(), which cleans the shared emulator: a game that gets a task of its own starts before the old screen is gone
         val isStarted = startGate.open(this) {
+            hasGateStarted = true
             if (launchArgs != null) {
                 launchEmulator(launchArgs)
             } else {
@@ -1594,11 +1597,15 @@ class EmulatorViewModel @Inject constructor(
             // Cancelled first, so a launch still running sees it and doesn't start the game
             sessionCoroutineScope.cancel()
             val manager = emulatorManager
+            val isNativeStopNeeded = hasGateStarted
             sessionEndScope.launch {
                 try {
                     // A screen that closed while the game loaded, or a task removed from Recents, never stopped it; a second stop is
-                    // harmless. Off the main thread, since a launch holds the session lock through the ROM load.
-                    withContext(Dispatchers.IO) { manager.stopEmulator() }
+                    // harmless. Off the main thread, since a launch holds the session lock through the ROM load. Skipped for a session
+                    // that waited at the gate: the native emulator is the older session's, which may still be launching or stopping it.
+                    if (isNativeStopNeeded) {
+                        withContext(Dispatchers.IO) { manager.stopEmulator() }
+                    }
                     // On the main thread: it releases the camera sources
                     manager.cleanEmulator()
                     DebugLog.event { "Emulator cleaned" }
