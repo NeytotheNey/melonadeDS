@@ -66,8 +66,7 @@ public:
     void SetInstance(MelonDSAndroid::MelonInstance* instance);
     // the game paused (a menu over it) or going again: paused, the callback fades out and plays silence; going again, it primes first
     void SetRunning(bool running);
-    // UI thread, each pass of the frame loop: the device paused once the callback faded out with no game or a paused one, so the
-    // sound server and the hardware can sleep; SetInstance with a game and SetRunning(true) start it again
+    // UI thread, each pass of the frame loop: pauses the device once the callback faded out, so the sound server and hardware can sleep
     void PauseWhenSilent();
     // fast forward on or off at [speed] (0 or less: unlimited), as the app's setAudioFastForwardActive
     void SetFastForward(bool active, float speed);

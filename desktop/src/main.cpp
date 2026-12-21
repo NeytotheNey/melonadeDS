@@ -2521,8 +2521,7 @@ int main(int argc, char** argv)
         float px = x * sx, py = y * sy;
         return r.W > 0 && r.H > 0 && px >= r.X && px < r.X + r.W && py >= r.Y && py < r.Y + r.H;
     };
-    // DSK-8: the passes the menus still draw after something changed (ImGui settles a frame after its input), and the last state of
-    // what other threads change for the menus, so the pass after it changes draws too
+    // draws left after a change (ImGui shows input a frame later), and the workers' last state, so the pass after it changes draws too
     int menuFrames = 0;
     bool menuWorkersBusy = false;
     uint64_t menuLibraryGeneration = 0;
@@ -2798,14 +2797,13 @@ int main(int argc, char** argv)
             }
             updateFastForward();
         }
-        // DSK-10: no game or a paused one, and the sound faded out: the audio device pauses
+        // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
 
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !emu || emuThread.IsParked();
-        // DSK-8 and DSK-9: the menus with no game or a parked one, and a minimized main window with no second one, draw only when
-        // something changed; --ui-script and --frames count UI frames, so they draw each pass as before
+        // idle menus and a minimized lone main window draw only on a change; --ui-script and --frames count UI frames, so they draw each pass
         bool scripted = opts.Frames || scriptRunner.WantsFrames();
         bool minimized = !scripted && !windows.IsDetached() && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED);
         bool waitIdle = minimized && gameIdle;
