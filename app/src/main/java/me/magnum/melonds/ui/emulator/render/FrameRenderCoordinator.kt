@@ -20,6 +20,9 @@ class FrameRenderCoordinator {
     private val glContext: GlContext
 
     private val frameRenderThread = FrameRenderThread()
+    // Started, stopped and called back on the render thread's looper, which then has its own Choreographer
+    private val vsyncRenderer: ChoreographerFrameRenderer
+    private val renderHandler: Handler
     private val presentFrameWrapper = PresentFrameWrapper()
     private val surfacesLock = Any()
     private val managedSurfaces = mutableListOf<EmulatorSurfaceView>()
@@ -39,6 +42,22 @@ class FrameRenderCoordinator {
     init {
         glContext = GlContext(MelonDSAndroidInterface.getEmulatorGlContext())
         frameRenderThread.start()
+        vsyncRenderer = ChoreographerFrameRendererFactory.createFrameRenderer(this)
+        // getLooper() waits until the thread has prepared it
+        renderHandler = Handler(frameRenderThread.looper) { message ->
+            frameRenderThread.handleMessage(message)
+            true
+        }
+    }
+
+    /** Starts presenting a frame on each vsync; any thread. */
+    fun startRendering() {
+        renderHandler.sendEmptyMessage(MSG_START_RENDERING)
+    }
+
+    /** Stops presenting until [startRendering]; any thread. */
+    fun stopRendering() {
+        renderHandler.sendEmptyMessage(MSG_STOP_RENDERING)
     }
 
     fun addSurface(surface: EmulatorSurfaceView) {
@@ -67,10 +86,11 @@ class FrameRenderCoordinator {
         }
     }
 
-    /** Called from the Choreographer callback (main thread) on every vsync with its timestamp and period (0 if unknown). */
+    /** Called from the Choreographer callback (render thread) on every vsync with its timestamp and period (0 if unknown). */
     fun renderFrame(frameDeadlineNanos: Long?, vsyncTimeNanos: Long, vsyncPeriodNanos: Long) {
+        // The only writer of the vsync tracker, so it keeps one thread
         MelonEmulator.onDisplayVsync(vsyncTimeNanos)
-        frameRenderThread.requestFrameRender(frameDeadlineNanos, vsyncTimeNanos, vsyncPeriodNanos)
+        frameRenderThread.renderFrame(frameDeadlineNanos ?: 0L, vsyncTimeNanos, vsyncPeriodNanos)
     }
 
     /** Asks the system for a 60 FPS-compatible refresh rate while frame pacing is on; main thread only. */
@@ -106,17 +126,10 @@ class FrameRenderCoordinator {
 
     private inner class FrameRenderThread : HandlerThread("FrameRenderThread") {
 
-        private var handler: Handler? = null
         @Volatile private var running = true
         private val renderStatistics = RenderStatistics()
 
-        // Latest frame render request, written by the main thread and taken here on MSG_RENDER_FRAME so no Bundle is allocated per vsync
-        private val renderRequestLock = Any()
-        private var hasPendingRenderRequest = false
-        private var pendingFrameDeadlineNanos = 0L
-        private var pendingVsyncTimeNanos = 0L
-        private var pendingVsyncPeriodNanos = 0L
-        // Vsync period of the request being rendered, for the display samples
+        // Vsync period of the frame being rendered, for the display samples
         private var renderingVsyncPeriodNanos = 0L
         // Last need passed to setOutputScaleNeed(); -1 so the first frame passes its own
         private var lastOutputScaleNeed = -1
@@ -270,60 +283,32 @@ class FrameRenderCoordinator {
             DebugLog.info(LogTags.DEBUG, "OUTCAP: frontend sends need $sent, max over $count surfaces: ${loggedSurfaceOutputScaleNeeds.joinToString()}")
         }
 
-        override fun onLooperPrepared() {
-            handler = object : Handler(looper) {
-                override fun handleMessage(msg: Message) {
-                    when (msg.what) {
-                        MSG_RENDER_FRAME -> renderPendingFrame()
-                        MSG_DESTROY_SURFACES -> destroySurfaces()
-                        MSG_STOP -> stopThread()
-                    }
-                }
+        // Render thread
+        fun handleMessage(msg: Message) {
+            when (msg.what) {
+                MSG_START_RENDERING -> if (running) vsyncRenderer.startRendering()
+                MSG_STOP_RENDERING -> vsyncRenderer.stopRendering()
+                MSG_DESTROY_SURFACES -> destroySurfaces()
+                MSG_STOP -> stopThread()
             }
-        }
-
-        fun requestFrameRender(frameDeadlineNanos: Long?, vsyncTimeNanos: Long, vsyncPeriodNanos: Long) {
-            val handler = handler ?: return
-            synchronized(renderRequestLock) {
-                hasPendingRenderRequest = true
-                pendingFrameDeadlineNanos = frameDeadlineNanos ?: 0L
-                pendingVsyncTimeNanos = vsyncTimeNanos
-                pendingVsyncPeriodNanos = vsyncPeriodNanos
-            }
-            handler.removeMessages(MSG_RENDER_FRAME)
-            handler.sendEmptyMessage(MSG_RENDER_FRAME)
         }
 
         fun requestSurfaceDestruction() {
-            handler?.removeMessages(MSG_DESTROY_SURFACES)
-            handler?.sendEmptyMessage(MSG_DESTROY_SURFACES)
+            renderHandler.removeMessages(MSG_DESTROY_SURFACES)
+            renderHandler.sendEmptyMessage(MSG_DESTROY_SURFACES)
         }
 
         fun requestStop() {
             running = false
-            handler?.sendEmptyMessage(MSG_STOP)
+            renderHandler.sendEmptyMessage(MSG_STOP)
         }
 
-        private fun renderPendingFrame() {
-            val frameDeadlineNanos: Long
-            val vsyncTimeNanos: Long
-            synchronized(renderRequestLock) {
-                // Already taken by an earlier message that was handled after the request was made
-                if (!hasPendingRenderRequest) {
-                    return
-                }
-                hasPendingRenderRequest = false
-                frameDeadlineNanos = pendingFrameDeadlineNanos
-                vsyncTimeNanos = pendingVsyncTimeNanos
-                renderingVsyncPeriodNanos = pendingVsyncPeriodNanos
-            }
-            renderFrame(frameDeadlineNanos, vsyncTimeNanos)
-        }
-
-        private fun renderFrame(frameDeadlineNanos: Long, vsyncTimeNanos: Long) {
+        // Render thread, from the vsync callback
+        fun renderFrame(frameDeadlineNanos: Long, vsyncTimeNanos: Long, vsyncPeriodNanos: Long) {
             if (!running)
                 return
 
+            renderingVsyncPeriodNanos = vsyncPeriodNanos
             synchronized(surfacesLock) {
                 val deadline = if (frameDeadlineNanos > 0) {
                     // Use 2x the average render time: only CPU time is measured, so the GPU work needs a large margin
@@ -349,6 +334,7 @@ class FrameRenderCoordinator {
         }
 
         private fun stopThread() {
+            vsyncRenderer.stopRendering()
             synchronized(surfacesLock) {
                 managedSurfaces.forEach {
                     it.stop(glContext)
@@ -389,8 +375,9 @@ class FrameRenderCoordinator {
     }
 
     private companion object {
-        const val MSG_RENDER_FRAME = 1
-        const val MSG_DESTROY_SURFACES = 2
-        const val MSG_STOP = 3
+        const val MSG_START_RENDERING = 1
+        const val MSG_STOP_RENDERING = 2
+        const val MSG_DESTROY_SURFACES = 3
+        const val MSG_STOP = 4
     }
 }

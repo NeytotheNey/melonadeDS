@@ -121,8 +121,6 @@ import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialog
 import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialogState
 import me.magnum.melonds.ui.emulator.ui.LuaScriptsDialog
 import me.magnum.melonds.ui.emulator.model.ToastEvent
-import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRenderer
-import me.magnum.melonds.ui.emulator.render.ChoreographerFrameRendererFactory
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
 import me.magnum.melonds.ui.emulator.pause.PauseMenuTouchBlocker
@@ -311,7 +309,6 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var emulatorMotionManager: EmulatorMotionManager
     private lateinit var audioFocusManager: EmulatorAudioFocusManager
     private lateinit var frameRenderCoordinator: FrameRenderCoordinator
-    private lateinit var choreographerFrameRenderer: ChoreographerFrameRenderer
     private lateinit var mainScreenRenderer: DSRenderer
     private lateinit var melonTouchHandler: MelonTouchHandler
     private lateinit var nativeInputListener: INativeInputListener
@@ -587,7 +584,6 @@ class EmulatorActivity : AppCompatActivity() {
         emulatorMotionManager = EmulatorMotionManager(this, lifecycleScope, connectedControllerManager)
         frameRenderCoordinator = FrameRenderCoordinator()
         frameRenderCoordinator.wideCameraController = wideCameraController
-        choreographerFrameRenderer = ChoreographerFrameRendererFactory.createFrameRenderer(frameRenderCoordinator)
         melonTouchHandler = MelonTouchHandler(wideCameraController)
         mainScreenRenderer = DSRenderer(this)
         binding.surfaceMain.apply {
@@ -900,7 +896,7 @@ class EmulatorActivity : AppCompatActivity() {
                 viewModel.uiEvent.collectLatest {
                     when (it) {
                         EmulatorUiEvent.CloseEmulator -> {
-                            choreographerFrameRenderer.stopRendering()
+                            frameRenderCoordinator.stopRendering()
                             presentation?.dismiss()
                             finish()
                         }
@@ -1360,7 +1356,7 @@ class EmulatorActivity : AppCompatActivity() {
         pauseMenuState.value?.palette = currentPixelPalette()
         performanceLogger.logEvent("activity_resume")
         performanceOverlay.setResumed(true)
-        choreographerFrameRenderer.startRendering()
+        frameRenderCoordinator.startRendering()
         emulatorMotionManager.resume()
 
         if (!activeOverlays.hasActiveOverlays()) {
@@ -1731,7 +1727,7 @@ class EmulatorActivity : AppCompatActivity() {
         performanceOverlay.setResumed(false)
         frontendInputHandler.releaseFastForwardHold()
         enableScreenTimeOut()
-        choreographerFrameRenderer.stopRendering()
+        frameRenderCoordinator.stopRendering()
         emulatorMotionManager.pause()
         viewModel.pauseEmulator(false)
         viewModel.onScreenPaused()
