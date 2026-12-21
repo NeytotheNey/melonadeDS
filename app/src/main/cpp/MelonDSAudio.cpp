@@ -441,6 +441,8 @@ namespace MelonDSAndroid
             cleanupMicInputStream();
         } else if (oldMicSource != 2 && audioSettings.micSource == 2) {
             setupMicInputStream();
+            // The start may have run before this change, so the new stream starts here if audio runs
+            applyMicState();
         }
 
         currentAudioSettings = audioSettings;
