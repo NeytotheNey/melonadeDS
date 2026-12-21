@@ -884,7 +884,7 @@ int LuaEngine::luaSetBoolRequest(lua_State* L)
 
 const LuaScript* LuaEngine::findNewestSun() const
 {
-    // The newest request wins, as in the app (LuaSunRequests); a stopped script's was set back to off.
+    // The newest request wins, as in the app (LuaEffectRequests); a stopped script's was set back to off.
     const LuaScript* newest = nullptr;
     for (const auto& script : scripts)
     {

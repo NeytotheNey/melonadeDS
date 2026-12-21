@@ -856,7 +856,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         fprintf(stderr, "--ra-user and --ra-token go together\n");
         return false;
     }
-    // as the app's LuaBloomRequests, which drops a request for none of them
+    // as the app's LuaEffectRequests for bloom, which drops a request for none of them
     opts.Bloom = bloom.IsOff() ? std::nullopt : std::optional<Frontend::Bloom>(bloom);
     // a --layout is the screens together, unless --detach asks for them detached
     if (layoutGiven && !detachGiven)

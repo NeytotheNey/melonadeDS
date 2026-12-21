@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import me.magnum.melonds.domain.model.render.TiltShift
+import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -16,7 +17,7 @@ class LuaTiltShiftRequestsTest {
 
     @Test
     fun theNewestRequestWinsAndStoppingFallsBack() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
 
         assertEquals(blurA, requests.onScriptRequest(0, blurA))
         assertEquals(blurB, requests.onScriptRequest(1, blurB))
@@ -27,7 +28,7 @@ class LuaTiltShiftRequestsTest {
 
     @Test
     fun stoppingAnOlderScriptKeepsTheNewestRequest() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         requests.onScriptRequest(0, blurA)
         requests.onScriptRequest(1, blurB)
 
@@ -36,7 +37,7 @@ class LuaTiltShiftRequestsTest {
 
     @Test
     fun aRepeatedRequestBecomesTheMostRecent() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         requests.onScriptRequest(0, blurA)
         requests.onScriptRequest(1, blurB)
 
@@ -45,7 +46,7 @@ class LuaTiltShiftRequestsTest {
 
     @Test
     fun askingForNoBlurDropsOnlyThatScriptsRequest() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         requests.onScriptRequest(0, blurA)
         requests.onScriptRequest(1, blurB)
 
@@ -55,7 +56,7 @@ class LuaTiltShiftRequestsTest {
 
     @Test
     fun aLateRequestFromAStoppedScriptIsIgnoredUntilItStartsAgain() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         requests.onScriptStopped(0)
 
         assertNull(requests.onScriptRequest(0, blurA))
@@ -66,12 +67,12 @@ class LuaTiltShiftRequestsTest {
 
     @Test
     fun sessionEndForgetsRequestsAndStoppedScripts() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         requests.onScriptRequest(0, blurA)
         requests.onScriptStopped(1)
 
         assertNull(requests.onSessionEnded())
-        assertNull(requests.tiltShift)
+        assertNull(requests.current)
         assertEquals(blurB, requests.onScriptRequest(1, blurB))
     }
 
@@ -124,7 +125,7 @@ class LuaTiltShiftRequestsTest {
         assertFalse(TiltShift(top = 1f, bottom = 1f, center = 0.5f, width = 1f, radius = 6f, saturation = 1.3f).isOff)
         assertFalse(TiltShift(top = 1f, bottom = 1f, center = 0.5f, width = 0.3f, radius = 0f, contrast = 1.1f).isOff)
 
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         val boostOnly = TiltShift(top = 1f, bottom = 1f, center = 0.5f, width = 0.3f, radius = 0f, saturation = 1.3f)
         assertEquals(boostOnly, requests.onScriptRequest(0, boostOnly))
     }
@@ -205,18 +206,18 @@ class LuaTiltShiftRequestsTest {
 
     @Test
     fun aColorOnlyRequestStaysUntilItsScriptStops() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         val colorOnly = colorOnly(color = 1f)
 
         assertEquals(colorOnly, requests.onScriptRequest(0, colorOnly))
-        assertEquals(colorOnly, requests.tiltShift)
+        assertEquals(colorOnly, requests.current)
         assertNull(requests.onScriptStopped(0))
-        assertNull(requests.tiltShift)
+        assertNull(requests.current)
     }
 
     @Test
     fun aColorOnlyRequestFollowsTheSameRulesAsABlur() {
-        val requests = LuaTiltShiftRequests()
+        val requests = LuaEffectRequests<TiltShift> { it.isOff }
         val colorOnly = colorOnly(color = 1f)
 
         requests.onScriptRequest(0, blurA)

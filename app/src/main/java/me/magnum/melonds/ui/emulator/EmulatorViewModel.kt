@@ -96,6 +96,7 @@ import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
 import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
+import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
 import me.magnum.melonds.ui.emulator.model.EmulatorScreenSettings
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 import me.magnum.melonds.ui.emulator.model.EmulatorUiEvent
@@ -232,27 +233,27 @@ class EmulatorViewModel @Inject constructor(
     private var luaExistingLayoutIds: Set<UUID>? = null
 
     // Blur scripts asked for with melon.screen.tilt_shift(), or null for none; main thread only
-    private val luaTiltShiftRequests = LuaTiltShiftRequests()
+    private val luaTiltShiftRequests = LuaEffectRequests<TiltShift> { it.isOff }
     private val _luaTiltShift = MutableStateFlow<TiltShift?>(null)
     val luaTiltShift = _luaTiltShift.asStateFlow()
 
     // Bloom and vignette scripts asked for with melon.screen.bloom() and vignette(), or null for neither; main thread only
-    private val luaBloomRequests = LuaBloomRequests()
+    private val luaBloomRequests = LuaEffectRequests<Bloom> { it.isOff }
     private val _luaBloom = MutableStateFlow<Bloom?>(null)
     val luaBloom = _luaBloom.asStateFlow()
 
     // The depth of field scripts asked for with melon.screen.depth_of_field(), or null for none; main thread only
-    private val luaDepthOfFieldRequests = LuaDepthOfFieldRequests()
+    private val luaDepthOfFieldRequests = LuaEffectRequests<DepthOfField> { it.isOff }
     private val _luaDepthOfField = MutableStateFlow<DepthOfField?>(null)
     val luaDepthOfField = _luaDepthOfField.asStateFlow()
 
     // The shading scripts asked for with melon.screen.shade(), or null for none; main thread only
-    private val luaShadeRequests = LuaShadeRequests()
+    private val luaShadeRequests = LuaEffectRequests<Shade> { it.isOff }
     private val _luaShade = MutableStateFlow<Shade?>(null)
     val luaShade = _luaShade.asStateFlow()
 
     // The sun shadows scripts asked for with melon.screen.sun(), or null for none; main thread only
-    private val luaSunRequests = LuaSunRequests()
+    private val luaSunRequests = LuaEffectRequests<Sun> { it.isOff }
     private val _luaSun = MutableStateFlow<Sun?>(null)
     val luaSun = _luaSun.asStateFlow()
 

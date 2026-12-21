@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import me.magnum.melonds.domain.model.render.Sun
+import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -19,7 +20,7 @@ class LuaSunRequestsTest {
 
     @Test
     fun theNewestRequestWinsAndStoppingFallsBack() {
-        val requests = LuaSunRequests()
+        val requests = LuaEffectRequests<Sun> { it.isOff }
 
         assertEquals(sunA, requests.onScriptRequest(0, sunA))
         assertEquals(sunB, requests.onScriptRequest(1, sunB))
@@ -30,7 +31,7 @@ class LuaSunRequestsTest {
 
     @Test
     fun stoppingAnOlderScriptKeepsTheNewestRequest() {
-        val requests = LuaSunRequests()
+        val requests = LuaEffectRequests<Sun> { it.isOff }
         requests.onScriptRequest(0, sunA)
         requests.onScriptRequest(1, sunB)
 
@@ -39,7 +40,7 @@ class LuaSunRequestsTest {
 
     @Test
     fun aRepeatedRequestBecomesTheMostRecent() {
-        val requests = LuaSunRequests()
+        val requests = LuaEffectRequests<Sun> { it.isOff }
         requests.onScriptRequest(0, sunA)
         requests.onScriptRequest(1, sunB)
 
@@ -48,7 +49,7 @@ class LuaSunRequestsTest {
 
     @Test
     fun askingForNoneDropsOnlyThatScriptsRequest() {
-        val requests = LuaSunRequests()
+        val requests = LuaEffectRequests<Sun> { it.isOff }
         requests.onScriptRequest(0, sunA)
         requests.onScriptRequest(1, sunB)
 
@@ -58,7 +59,7 @@ class LuaSunRequestsTest {
 
     @Test
     fun aLateRequestFromAStoppedScriptIsIgnoredUntilItStartsAgain() {
-        val requests = LuaSunRequests()
+        val requests = LuaEffectRequests<Sun> { it.isOff }
         requests.onScriptStopped(0)
 
         assertNull(requests.onScriptRequest(0, sunA))
@@ -69,12 +70,12 @@ class LuaSunRequestsTest {
 
     @Test
     fun sessionEndForgetsRequestsAndStoppedScripts() {
-        val requests = LuaSunRequests()
+        val requests = LuaEffectRequests<Sun> { it.isOff }
         requests.onScriptRequest(0, sunA)
         requests.onScriptStopped(1)
 
         assertNull(requests.onSessionEnded())
-        assertNull(requests.sun)
+        assertNull(requests.current)
         assertEquals(sunB, requests.onScriptRequest(1, sunB))
     }
 
@@ -86,7 +87,7 @@ class LuaSunRequestsTest {
         assertTrue(sunA.copy(length = 0f).isOff)
         assertTrue(off.isOff)
 
-        val requests = LuaSunRequests()
+        val requests = LuaEffectRequests<Sun> { it.isOff }
         assertNull(requests.onScriptRequest(0, off))
     }
 

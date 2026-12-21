@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import me.magnum.melonds.domain.model.render.Bloom
+import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -16,7 +17,7 @@ class LuaBloomRequestsTest {
 
     @Test
     fun theNewestRequestWinsAndStoppingFallsBack() {
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
 
         assertEquals(bloomA, requests.onScriptRequest(0, bloomA))
         assertEquals(bloomB, requests.onScriptRequest(1, bloomB))
@@ -27,7 +28,7 @@ class LuaBloomRequestsTest {
 
     @Test
     fun stoppingAnOlderScriptKeepsTheNewestRequest() {
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         requests.onScriptRequest(0, bloomA)
         requests.onScriptRequest(1, bloomB)
 
@@ -36,7 +37,7 @@ class LuaBloomRequestsTest {
 
     @Test
     fun aRepeatedRequestBecomesTheMostRecent() {
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         requests.onScriptRequest(0, bloomA)
         requests.onScriptRequest(1, bloomB)
 
@@ -45,7 +46,7 @@ class LuaBloomRequestsTest {
 
     @Test
     fun askingForNeitherDropsOnlyThatScriptsRequest() {
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         requests.onScriptRequest(0, bloomA)
         requests.onScriptRequest(1, bloomB)
 
@@ -55,7 +56,7 @@ class LuaBloomRequestsTest {
 
     @Test
     fun aLateRequestFromAStoppedScriptIsIgnoredUntilItStartsAgain() {
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         requests.onScriptStopped(0)
 
         assertNull(requests.onScriptRequest(0, bloomA))
@@ -66,12 +67,12 @@ class LuaBloomRequestsTest {
 
     @Test
     fun sessionEndForgetsRequestsAndStoppedScripts() {
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         requests.onScriptRequest(0, bloomA)
         requests.onScriptStopped(1)
 
         assertNull(requests.onSessionEnded())
-        assertNull(requests.bloom)
+        assertNull(requests.current)
         assertEquals(bloomB, requests.onScriptRequest(1, bloomB))
     }
 
@@ -92,7 +93,7 @@ class LuaBloomRequestsTest {
         assertTrue(vignetteOnly.hasVignette)
         assertFalse(vignetteOnly.isOff)
 
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         assertEquals(vignetteOnly, requests.onScriptRequest(0, vignetteOnly))
         assertNull(requests.onScriptStopped(0))
     }
@@ -107,7 +108,7 @@ class LuaBloomRequestsTest {
         assertFalse(hazeOnly.isOff)
         assertFalse(off.hasHaze)
 
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         assertEquals(hazeOnly, requests.onScriptRequest(0, hazeOnly))
         assertNull(requests.onScriptStopped(0))
     }
@@ -116,7 +117,7 @@ class LuaBloomRequestsTest {
     @Test
     fun theNewestRequestWinsForAllThreeTogether() {
         val hazeOnly = off.copy(haze = 0.8f, hazeColor = 0x102030)
-        val requests = LuaBloomRequests()
+        val requests = LuaEffectRequests<Bloom> { it.isOff }
         requests.onScriptRequest(0, bloomB.copy(haze = 0.3f))
 
         assertEquals(hazeOnly, requests.onScriptRequest(1, hazeOnly))
