@@ -25,6 +25,24 @@ The exe is a GUI program (no console window). The fonts, the icon, the version i
 `gl/pc_gl_loader.h/.cpp` are generated from `gl/khronos/GLES3/gl32.h` by `gl/gen_gl_loader.py`;
 run it again only if that header changes.
 
+### Build on Linux
+
+One script, from any folder:
+
+    ./desktop/build-linux.sh [option]
+
+It checks the tools and libraries first. When one is missing, it prints the install command for Arch, Debian/Ubuntu, Fedora or openSUSE and stops; it never runs sudo. [more](README-details.md#building-on-linux)
+
+| Option | What it does |
+|---|---|
+| (none) | Builds `build-desktop-linux/melonade-desktop` (Release). |
+| `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
+| `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. |
+| `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
+| `--help` | Prints the options. |
+
+On Linux one part of the Windows app is still missing: the window frame's size (the window manager draws the frame).
+
 ### Tests
 
 `build.sh` also builds `melonade-desktop-tests.exe` and runs it after the exe; a failing test stops the script before the
@@ -47,7 +65,7 @@ tests: `cmake --build build-desktop --target melonade-desktop-tests`.
 - It's a GUI program. Started from bash or cmd, test runs write to that console. In PowerShell, pipe the output: `& .\melonade-desktop.exe ... 2>&1 | Out-File out.txt`. [more](README-details.md#console-output)
 - FreeBIOS and a generated firmware are used unless `--bios DIR` points at the official files.
 - The save goes next to the ROM as `.sav` unless `--sav` says otherwise. [more](README-details.md#save-file-and-bios)
-- The Compute program cache and the log (`melonade.log`) go next to the exe.
+- The Compute program cache, the log (`melonade.log`) and F12's screenshots (`screenshots/`) go next to the exe. An installed Linux build (not portable) puts the log in the profile folder, the cache in `~/.cache/melonadeDS` and the screenshots in `~/Pictures/melonadeDS`. [more](README-details.md#building-on-linux)
 
 ### Command-line flags
 
@@ -187,7 +205,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--unthrottled`, `--hidden`, `--no-audio`, `--gpu-sync` | for benchmarks and scripted runs (both of the first two leave frame pacing off); with `--gpu-sync` the run's summary adds a `present` line, each game frame's present with its GPU work (the screen filters and the Lua passes) |
 | `--virtual-pad xbox\|switch\|ps\|generic` | an SDL virtual controller of that model (generic: a joystick SDL has no mapping for), the one controller a hidden run takes; `--ui-script`'s `pad` and `axis` steps drive it through SDL's own events, and its rumble is printed |
 | `--audio-log`, `--audio-wav F.wav`, `--audio-trace F.csv` | the sound: the ring's fill and ratio once a second, what the callback plays (before the volume), every callback's and frame's fill |
-| `--log FILE` | the core log file (default `melonade.log` next to the exe) |
+| `--log FILE` | the core log file (default `melonade.log` next to the exe; an installed Linux build's is in the profile folder) |
 | `--cache-dir DIR` | the Compute program cache folder |
 | `--verbose` | debug log lines on the console too |
 | `--help`, `-h` | list the options and the default keys, and quit |
@@ -251,7 +269,7 @@ F10 = fit of the focused detached window.
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
 | `desktop_fullscreen_mode` | `borderless`, `exclusive` | what F11 does to the main window |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
-| `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode |
+| `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
 | (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
 | `rom_list_view_mode` | `list`, `grid` | the library's view (the app's key; desktop default `grid`, the app's `list`) |
@@ -346,7 +364,7 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 
 - Art goes in the profile's `media` folder and stays until Clear downloaded art. [more](README-details.md#art-files)
 - The details screen lists RetroAchievements' publisher, developer, genre and release date, and where the details and art came from. [more](README-details.md#details-screen)
-- Settings > Library has the Web API key (stored encrypted with Windows' DPAPI), Test the key, Refresh metadata and Clear downloaded art. [more](README-details.md#settings--library)
+- Settings > Library has the Web API key (stored encrypted with Windows' DPAPI, on Linux in the desktop's keyring), Test the key, Refresh metadata and Clear downloaded art. [more](README-details.md#settings--library)
 
 ### RetroAchievements
 
@@ -355,7 +373,7 @@ The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client
 | Part | What it does |
 |---|---|
 | Server calls | A queue served by two worker threads. Only the request's `r=` value is ever logged. [more](README-details.md#server-calls) |
-| Login | With a password, or the saved token at the start. The token is stored DPAPI-encrypted. [more](README-details.md#login) |
+| Login | With a password, or the saved token at the start. The token is stored DPAPI-encrypted (on Linux, in the desktop's keyring). [more](README-details.md#login) |
 | Sessions | One per game, started as it boots. Hardcore is decided then and stays for the session. [more](README-details.md#a-session-per-game) |
 | Memory reads | `rc_client` reads main RAM and the ARM9's DTCM, only on the emulator thread. [more](README-details.md#emulator-thread-reads) |
 | Savestates | Keep `rc_client`'s progress in the app's `RCHV` section. [more](README-details.md#savestates) |
@@ -387,6 +405,7 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 | Wide camera zoom (`CAMERA_ZOOM`) | none | none (the right stick's click switches the stick, below) |
 
 - Controllers are SDL GameControllers, with the mappings in `gamecontrollerdb.txt`. Each pad's face layout says where the DS's A is. [more](README-details.md#controllers)
+- On Linux, DualSense and Switch Pro pads (rumble, gyro, their own layout) need read and write access to their `/dev/hidraw*` node, which a udev rules package gives: `steam-devices` on Arch (multilib; or `game-devices-udev` from the AUR), Debian, Ubuntu, Fedora and openSUSE. [more](README-details.md#controllers)
 - The right stick moves a touch cursor over the bottom screen. While the [WideMelon camera](#widemelon-camera) is on, it pans the camera, and R3 switches between the two. [more](README-details.md#right-stick-and-rumble)
 - Rumble goes to the pad that played last; `desktop_rumble` turns it off.
 
@@ -437,10 +456,10 @@ the display's vsync grid and carries the vsync it's due on, so frames reach the 
 
 | Part | What it does |
 |---|---|
-| The vsyncs | A thread of their own (`src/VsyncSource.cpp`) waits for each vertical blank of the main window's monitor. [more](README-details.md#the-vsyncs) |
+| The vsyncs | A thread of their own (`src/VsyncSource.cpp`) waits for each vertical blank of the main window's monitor: DXGI on Windows, DRM on Linux, where the main window's swaps take over when no DRM output can be used. [more](README-details.md#the-vsyncs) |
 | The emulator thread | At normal speed, with VSync on and a refresh near a multiple of 60 Hz, each frame starts on the grid. Otherwise the timer runs it at 60 fps. [more](README-details.md#the-emulator-thread) |
 | The UI thread | Presents once per vsync: the newest frame due on that vsync. [more](README-details.md#the-ui-thread) |
-| Force 60 Hz | Only in exclusive fullscreen: the monitor's lowest refresh rate that's a multiple of 60. Off by default. [more](README-details.md#force-60-hz) |
+| Force 60 Hz | Only in exclusive fullscreen: the monitor's lowest refresh rate that's a multiple of 60. Off by default. Not on Wayland, where the monitor keeps its mode. [more](README-details.md#force-60-hz) |
 | Frame interpolation | `frame_pacing_smooth_30fps`, `--smooth30`: the app's in-between 3D scenes for 30 fps games, OpenGL and Compute only (`--halfcam N` sets its debug mode). |
 | The pacing line | Hidden and unthrottled runs never pace. Otherwise the run's summary has a `pacing:` line. [more](README-details.md#the-pacing-line) |
 
@@ -527,6 +546,7 @@ screen's corner that's nearest a corner of the window in place; a dragged handle
 - Detached (F9, `--detach`), the top and bottom screens each get a window, each with its own place and layout or fit. Closing the second window goes back to together. [more](README-details.md#detached)
 - Only the main window waits for vsync, so detaching doesn't halve the frame rate. [more](README-details.md#one-context-two-windows)
 - `--hidden` runs never go fullscreen and save no window places unless `--save-window-places` asks.
+- With sdl2-compat (SDL3) the app uses Wayland when the session has it; SDL2 2.32 itself picks X11 (XWayland) unless `SDL_VIDEODRIVER=wayland`. On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. [more](README-details.md#wayland-and-x11)
 
 A scripted check, e.g. comparing renderers on the same frame:
 

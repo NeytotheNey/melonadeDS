@@ -1,4 +1,4 @@
-// The Linux paths of the library folders, the save slots' screenshot folder and the ROM file opener
+// The Linux paths of the library folders, the save slots' screenshot folder, the ROM file opener and the file dialog's URIs
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "Library.h"
+#include "Portal.h"
 #include "RomFile.h"
 #include "SaveSlots.h"
 #include "Test.h"
@@ -64,6 +65,49 @@ TEST(LinuxPaths, screenshotFolderOfANonAsciiNameHashesAsOnWindows)
     SaveSlots slots;
     slots.SetGame("/roms/Pok\xc3\xa9mon \xf0\x9f\x98\x80.nds", "/melonade-test-none/States", "/profile");
     CHECK(std::string("-349644554") == slots.ScreenshotPath(0).parent_path().filename().native());
+}
+
+// a 7z whose ROM's name has a character outside the BMP ("Game \U0001F600.nds", a surrogate pair in the 7z's UTF-16), which threw
+// converting the name before; made by 7-Zip 26 from a 512-byte file of zeros
+TEST(LinuxPaths, a7zEntryNameOutsideTheBmpIsReadAsUtf8)
+{
+    static const char archive[] =
+        "\x37\x7a\xbc\xaf\x27\x1c\x00\x04\x0e\xfd\xa8\x45\x10\x00\x00\x00\x00\x00\x00\x00\x62\x00\x00\x00\x00\x00\x00\x00\x04\x20\xba\x7b"
+        "\xe0\x01\xff\x00\x08\x5d\x00\x00\x6f\xfd\xfe\xb3\x5f\xa8\x00\x00\x01\x04\x06\x00\x01\x09\x10\x00\x07\x0b\x01\x00\x01\x21\x21\x01"
+        "\x00\x0c\x82\x00\x00\x08\x0a\x01\x78\x75\xaa\xb2\x00\x00\x05\x01\x19\x0b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x11\x19\x00"
+        "\x47\x00\x61\x00\x6d\x00\x65\x00\x20\x00\x3d\xd8\x00\xde\x2e\x00\x6e\x00\x64\x00\x73\x00\x00\x00\x19\x02\x00\x00\x14\x0a\x01\x00"
+        "\x00\x0b\xd1\x76\x97\x89\xdd\x01\x15\x06\x01\x00\x20\x80\xa4\x81\x00\x00";
+    std::error_code error;
+    fs::path file = fs::temp_directory_path(error) / "melonade-tests-emoji.7z";
+    {
+        std::ofstream out(file, std::ios::binary);
+        out.write(archive, sizeof(archive) - 1);
+    }
+    ArchiveEntry entry;
+    std::string message;
+    bool found = false;
+    try
+    {
+        found = FindRomInArchive(file, entry, message);
+    }
+    catch (const std::exception&)
+    {
+    }
+    fs::remove(file, error);
+    CHECK(found);
+    CHECK(std::string("Game \xf0\x9f\x98\x80.nds") == entry.Name);
+    CHECK(entry.Size == 512);
+}
+
+// the portal's file dialog answers with file:// URIs, percent-encoded as UTF-8
+TEST(LinuxPaths, aFileUriIsDecodedToItsPath)
+{
+    CHECK(std::string("/roms/Pok\xc3\xa9mon 100%.nds") == Portal::PathFromFileUri("file:///roms/Pok%C3%A9mon%20100%25.nds"));
+    CHECK(std::string("/a b") == Portal::PathFromFileUri("file://localhost/a%20b"));
+    CHECK(std::string("/50%x") == Portal::PathFromFileUri("file:///50%x"));
+    CHECK(Portal::PathFromFileUri("file://server/share/a.nds").empty());
+    CHECK(Portal::PathFromFileUri("https://example.com/a.nds").empty());
+    CHECK(Portal::PathFromFileUri("file:///a%00b").empty());
 }
 
 TEST(LinuxPaths, aFolderIsNoRomFile)

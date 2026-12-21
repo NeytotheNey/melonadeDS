@@ -34,6 +34,52 @@ version is the app's `versionName` from `buildSrc/src/main/kotlin/AppConfig.kt`,
 app's launcher icon by `tools/desktop-icon/make_icon.py`), and so are the app's shaders ([Screen filters](README.md#screen-filters)) and its
 built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-backgrounds)). It needs only system DLLs and `SDL2.dll`.
 
+### Building on Linux
+
+`desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
+through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
+built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts), `libwebp` with `libwebpdemux` (WebP
+art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux)), `x11` (the
+headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
+[The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
+`app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
+the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
+`app/src/main/cpp/enet`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
+MinGW release into `~/.cache/melonadeDS-deps/`, checked by its SHA-256. It builds but doesn't run the Windows tests. On Debian and
+Ubuntu it uses the `-posix` compilers (the win32 thread model's have no `std::condition_variable`). Ubuntu 24.04's MinGW-w64 11.0.1
+has no `libonecore.a`, which the core links for the JIT's memory mapping, so there the link fails.
+
+`--install [PREFIX]` runs `cmake --install` for the app's own files (`--component melonade`, so not the enet submodule's library and
+headers) into PREFIX, `~/.local` by default: `bin/melonade-desktop`; `share/melonadeDS/` with the menu fonts (`fonts/roboto/`,
+`fonts/material-symbols/`, each with its license) and `gamecontrollerdb.txt`; `share/icons/hicolor/256x256/apps/melonade-desktop.png`
+(`src/app.png`, the 256 x 256 image of `src/app.ico`); and `share/applications/melonade-desktop.desktop`, which starts the game library.
+The menu entry's `Exec=` is the installed binary's full path in quotes (`desktop/InstallDesktopEntry.cmake` writes it at install time
+from the prefix), so the menu starts it even when `~/.local/bin` isn't on the session's `PATH`; a prefix with `"`, `` ` ``, `$`, `\` or
+`%` stops the install, as the entry would need escapes for them.
+The binary finds the fonts and `gamecontrollerdb.txt` in `../share/melonadeDS/` from its own folder, else in the source tree's
+`desktop/third_party/` (the path is compiled in), so a build that isn't installed runs from `build-desktop-linux/` as before. On
+Linux the profile is `~/.config/melonadeDS` (or `$XDG_CONFIG_HOME/melonadeDS`).
+
+An installed build (one with that `../share/melonadeDS/`) doesn't write next to its binary, as `~/.local/bin` or `/usr/bin` isn't
+its own folder: the log (`melonade.log`) goes in the profile folder, the Compute program cache in `$XDG_CACHE_HOME/melonadeDS`
+(`~/.cache/melonadeDS`) and F12's screenshots in the pictures folder's `melonadeDS/` (`XDG_PICTURES_DIR` from `user-dirs.dirs`, else
+`~/Pictures`). A relative `XDG_CACHE_HOME` or `XDG_CONFIG_HOME` is ignored, as the XDG spec says. Without `HOME` there's no disk cache
+(the log says so, and the Compute programs are built at each start) and no F12 screenshots; a cache folder that can't be made is logged
+and the run goes on without one. With a `portable.txt` next to the binary all three stay there, as on Windows; `--log` and
+`--cache-dir` still win. A scripted run's temporary profile goes when the run ends, and an installed build's log with it: pass `--log` to keep it. A
+build that isn't installed keeps them next to the binary in `build-desktop-linux/`, so a scripted run's log is still there after
+the run, and each build folder keeps its own Compute cache.
+
+### The desktop portal on Linux
+
+The Linux build talks to the XDG desktop portal (`org.freedesktop.portal.Desktop` on the session bus, KDE's or GNOME's) through
+sd-bus (`src/Portal.cpp`) for three things. The file and folder dialogs are its `FileChooser.OpenFile`, with the Windows dialogs'
+titles, filters and start folder; the dialog's parent is the X11 window, and on Wayland it has none (SDL2 gives no xdg-foreign
+handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding; presses, text and
+motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait as cancelled. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
+slot's state goes through `Trash.TrashFile`. Without a portal the dialogs act as cancelled, the theme is light and a slot is deleted
+for good; the log says which.
+
 ## Tests
 
 It's a console program with the app's Kotlin tests ported for the desktop's pure logic: the WideMelon
@@ -292,7 +338,7 @@ this screen, so the press that opened it can't start the game (the app's `Carrie
 the mouse on a tile for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
 boots. Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows Settings >
 Emulation > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
-ROM with its file through the Windows file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
+ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
 in Settings), Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
@@ -338,7 +384,7 @@ the `.sav` on disk isn't touched until the game saves again. Each slot shows a s
 PNG, top over bottom, as the app's), kept in the profile's `ss_screenshots` folder like the app keeps
 them in its own files; they don't travel with the states. The screenshot is read from the frame the
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
-first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin with its screenshot.
+first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
 ### Settings screen
 
@@ -408,7 +454,9 @@ and read again at the next scan; an archive whose ROM claims more than 1 GB isn'
 folders for a run, the saved folders' rows stay in the database, only hidden. A zip's names without the UTF-8 flag are read as code page
 437, and a file whose name UTF-8 can't hold (a lone surrogate) is skipped. The header shows the progress ("Scanning 12 of 40"). Quitting
 stops a scan or an unpack at the next block it reads, a 7z decode included. Japanese, Korean and Chinese titles draw with Windows' own
-fonts, merged into Roboto.
+fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK first, else the system's choice for each language, at
+Roboto's weight); without a CJK font installed (`noto-fonts-cjk`, `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show
+as boxes.
 
 ### library.db
 
@@ -486,6 +534,8 @@ trailing dots and spaces dropped, so `.` and `..` have none and are skipped; a r
 `media\libretro`. An image over 4096 pixels a side or 4 megapixels in all doesn't count as an image (its size is read before it's
 decoded). WebP, which RetroAchievements allows and stb_image can't read, is decoded with Windows' WIC when Windows has a WebP decoder
 (Windows 11, and 10 with the WebP Image Extensions); without one, a WebP is skipped without counting as a failure or clearing its path.
+Linux decodes WebP with libwebp, and its HTTP requests go through libcurl with the same timeouts, size caps and redirect rules as
+WinHTTP's (at most 10 redirects, none from https to http).
 Requests have a two-minute deadline in all (ten for the DAT), so a server sending a byte at a time can't hold the sync. The menus key each image's texture to the file's save stamp, so art replaced on disk (a game whose image changed, or art cleared and
 downloaded again) shows the new image at once. A tile prefers RetroAchievements' box art, then its title screen, then libretro's box art and title screen,
 and the RetroAchievements icon last. The menus read images with stb_image on a worker thread, shrunk to at most 512 pixels a side, and
@@ -504,7 +554,7 @@ RetroAchievements Web API key set", "RetroAchievements metadata not downloaded y
 
 **Settings > Library** has the RetroAchievements Web API key (from retroachievements.org, under Settings; typed on the on-screen keyboard
 as dots, or pasted with Ctrl+V; X removes it), stored in `settings.json`'s `desktop_ra_web_api_key` encrypted with Windows' DPAPI for
-the Windows user, so the file alone gives it to no one; Test the key (one `API_GetGame` call for game 1); Use libretro thumbnails
+the Windows user, so the file alone gives it to no one (on Linux it's in the desktop's keyring, see [Login](#login)); Test the key (one `API_GetGame` call for game 1); Use libretro thumbnails
 (`desktop_libretro_thumbnails`); Refresh metadata (rows fetched over two weeks ago, or whose image failed, fetched again, and libretro
 images found missing that long ago asked for again); Clear downloaded art (the sync stops and the media folder is deleted; the next
 sync downloads the art again with no API calls); and a status line ("Art: 5 of 7 games, last synced Nov 21, 01:01 AM", and what it's
@@ -536,7 +586,11 @@ clause (`Achievements::USER_AGENT_PRODUCT`). Only the request's `r=` value is ev
 
 **The login**: with a password (its token is saved as `desktop_ra_token`, DPAPI-encrypted like the Web API key, and the name as
 `ra_username`), and with the saved token at the start. An expired or refused token logs out, keeps the name and forgets the token; a
-logout forgets it and unloads the game.
+logout forgets it and unloads the game. On Linux the token and the Web API key go into the Secret Service (KWallet, GNOME Keyring)
+through libsecret, as items keyed by the app, the profile folder and the settings key, so each `--profile` keeps its own;
+`settings.json` holds only the marker `secret-service`. Logging out or removing the key deletes the item, and a temporary profile's
+items go with it at exit. When no Secret Service answers, the login or key is kept for the run only, and the log says so once
+(`secret: the Secret Service didn't answer ...`).
 
 ### A session per game
 
@@ -689,6 +743,13 @@ X, north = Y, as an Xbox pad's labels say; the default for Xbox, PlayStation and
 has no mapping for gets a toast ("... has no controller mapping"), since it can't be bound. The input setup opens on the page of
 the device used last.
 
+SDL reads DualSense, DualShock 4 and Switch Pro pads through its HIDAPI drivers (on by default; the `joystick hints:` line shows
+any set outside), which give rumble, gyro and their own button layout. On Linux that needs read and write access to the pad's
+`/dev/hidraw*` node, which a udev rules package gives: `steam-devices` on Arch (multilib), Debian, Ubuntu, Fedora and openSUSE, or
+`game-devices-udev` (AUR) on Arch. A hidraw node that no rule matches is root's only (mode 600). The rules match these pads by their
+USB ids, so when one is plugged in, udev gives the person at the seat access to its new node; the root-only nodes there before any
+pad is plugged in belong to other devices. Without the rules SDL falls back to the kernel's joystick device, with fewer features.
+
 ### Right stick and rumble
 
 The right stick moves a touch cursor over the bottom screen, drawn in whichever window shows it, and the Touch binding taps where it
@@ -787,6 +848,31 @@ filtered fill, the ratio, underruns and overflows once a second.
 blank of the monitor the main window is on (DXGI's `IDXGIOutput::WaitForVBlank`), and picks the monitor again within a few vsyncs when
 the window moves to another one. Its times are on the app's clock (`monotonicNanos()`: MinGW's `CLOCK_MONOTONIC` reads
 QueryPerformanceCounter, as `std::chrono::steady_clock` does). Detached, the second window's monitor isn't followed.
+
+### The vsync source on Linux
+
+On Linux the thread waits for the DRM vblanks (`drmWaitVBlank`, libdrm) of the output that shows the main window, and hands on the
+kernel's time of each vblank (`CLOCK_MONOTONIC`), so a late wake doesn't move the grid. The compositor stays DRM master; any client
+that can open the card may wait for its vblanks, and the seat's user can (logind's ACL on `/dev/dri/card*`). A card opened while it
+had no master (the compositor switched away) gives the master role straight back. Only the cards that sysfs shows driving a display
+(`/sys/class/drm/card1-DP-4/status` and `enabled`) are opened, so a sleeping GPU stays asleep. Of their connected connectors on a
+running CRTC, the output is the only one whose kernel name (`DP-4`) is a word of SDL's display name (sdl2-compat's Wayland name
+`... DP-4-DP1080P60`, its X11 name `DP-4 22"`), else the only one at the display's mode. SDL2 on Xorg names a display by its monitor
+(`DELL U2720Q 27"`), so there the mode decides, and two monitors at the same mode find none. When the main window goes to another
+monitor (`SDL_WINDOWEVENT_DISPLAY_CHANGED`) the thread finds the output again within 16 vsyncs, and after a failed wait (the output off
+or gone) it opens the card again after a pause.
+
+While no output can be used (no card this user can open, as in a sandbox; the display on a GPU without DRM, as NVIDIA without
+`nvidia-drm.modeset=1`, unless another card's output has its mode; no single match), or after 3 failed waits in a row (simpledrm has no
+vblanks), the time each swap of the main window returns (swap interval 1) is the vsync instead, and the DRM vblanks take over again
+once a wait works; never both. Each change of source is one line: `vsync: DRM vblanks of /dev/dri/card1 DP-4 (1280x720 at 60 Hz)`, or
+`vsync: the main window's swaps (...)` with the reason. With VSync off, the timer runs the game, as on Windows without a vsync
+thread. The swaps are the weaker source: under a full CPU load their times scatter by up to 8 ms, and pacing locked 71% of frames
+where the DRM vblanks held 99%. The test switch `MELONADE_TEST_VSYNC_SOURCE` forces a source for a run: `swap` the swaps, `timer` the
+timer, `bad-crtc` DRM waits on a CRTC that isn't there, which fail, so the swaps take over.
+
+On Wayland the compositor keeps the monitor's mode: exclusive fullscreen is the monitor's own mode with the picture scaled, so Force
+60 Hz changes nothing there. An X11 run under XWayland doesn't change it either: XWayland can't set the monitor's mode.
 
 ### The emulator thread
 
@@ -994,7 +1080,7 @@ and vertically, swap places with the other screen, remove this screen (the menu 
 
 **The menu** (the app's): Properties (the name on the on-screen keyboard, and the orientation and buttons' opacity the phone uses),
 Background (the app's built-ins and the user's from `backgrounds.json`, None, the six modes, and Add an image file, which goes into
-`backgrounds.json` with its path; that's the Windows file dialog, after the frame, so it needs a mouse or keyboard and isn't offered in a
+`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard and isn't offered in a
 hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
 window (detached), Revert changes (to the layout as saved last), Reset to default (no variants of its own; detached, no detached pair),
 Save, Save and exit, Exit without saving (asked when there are unsaved changes). A layout without a name asks for one before it's saved,
@@ -1029,6 +1115,22 @@ keep the plain window scale. The main window remembers its size, position and mo
 fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
 [Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor.
+
+### Wayland and X11
+
+On Linux SDL picks Wayland or X11. sdl2-compat (SDL3), which new distros ship as their SDL2, uses Wayland when the session has
+it, and X11 (XWayland) with `SDL_VIDEODRIVER=x11`; SDL2 2.32 itself tries X11 first, so it runs on XWayland unless
+`SDL_VIDEODRIVER=wayland`. Wayland doesn't let an app set or
+read its windows' positions or switch a monitor's mode, and this is the protocol's rule, not a bug. So on Wayland each window remembers
+only its size: the compositor places it, and a position saved by an X11 or Windows session stays in `settings.json` for the next
+one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
+carry the app ID `melonade-desktop`, the menu entry's name, so the taskbar shows its icon and name. With sdl2-compat the windows
+are sized in pixels on a scaled monitor as on Windows (SDL scales them to the display); where the drawable is bigger than its
+window (`SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`, or SDL2 itself), the menus are scaled by the difference, so they fit the same, and
+the window sizes are held in SDL's points but saved in pixels (`windows: 1.50 pixels a window unit` in the log), so a profile opens at
+the same size with either.
+A known limit: started detached on KWin, F9 twice in one run can leave the main window at its together size when detached again,
+as the compositor sends back the size it had before.
 
 ### Detached
 

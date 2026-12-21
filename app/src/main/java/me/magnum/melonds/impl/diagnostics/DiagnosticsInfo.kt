@@ -42,6 +42,7 @@ internal object DiagnosticsInfo {
             "frame_pacing_smooth_30fps" to settingsRepository.isFramePacingSmooth30FpsEnabled().toString(),
             "fast_forward_multiplier" to settingsRepository.getFastForwardSpeedMultiplier().toString(),
             "adaptive_3d" to settingsRepository.getAdaptive3DMode().toString(),
+            "dynamic_res" to settingsRepository.isDynamicResEnabled().toString(),
             "default_console_type" to settingsRepository.getDefaultConsoleType().name,
             "sound_enabled" to settingsRepository.isSoundEnabled().toString(),
             "rewind_enabled" to settingsRepository.isRewindEnabled().toString(),

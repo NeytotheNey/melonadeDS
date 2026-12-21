@@ -30,6 +30,9 @@ struct Overrides
     int gpu2dAffine = 0;
     // 1 auto, 2 or 3 a forced divisor, over the setting; the desktop leaves it unset and sets GPU::Adaptive3D itself.
     int adaptive3d = -1;
+    // dynres, over the "Dynamic resolution (Experimental)" setting (0 off included): the OpenGL scale lowered and raised between frames
+    // (MelonInstance::updateDynamicRes), 1 auto, 2 flip; only while adaptive 3D is off
+    int dynres = -1;
 #ifndef __ANDROID__
     // The desktop's --no-wide-battles: 0 keeps WideMelon's Gen 4 battles at the edge, as in other games (MelonInstance::applyShadow2DMode)
     int wideBattles = -1;

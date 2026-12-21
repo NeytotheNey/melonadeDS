@@ -3,6 +3,9 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <wincodec.h>
+#else
+#include <webp/decode.h>
+#include <webp/demux.h>
 #endif
 
 #include <algorithm>
@@ -46,8 +49,37 @@ bool WithinCaps(int64_t w, int64_t h)
 }
 
 #ifndef _WIN32
-// no WebP decoder on Linux (WebpSupported is false, so this isn't called)
-bool DecodeWebp(const uint8_t* data, size_t size, int& w, int& h, std::vector<uint8_t>* rgba) { return false; }
+// a WebP through libwebp: its size (checked against the caps) and, with [rgba], its pixels (an animated one's first frame, as WIC's
+// GetFrame(0) gives)
+bool DecodeWebp(const uint8_t* data, size_t size, int& w, int& h, std::vector<uint8_t>* rgba)
+{
+    WebPBitstreamFeatures features;
+    if (WebPGetFeatures(data, size, &features) != VP8_STATUS_OK || !WithinCaps(features.width, features.height))
+        return false;
+    int fw = features.width, fh = features.height;
+    w = fw;
+    h = fh;
+    if (!rgba)
+        return true;
+    rgba->resize((size_t)fw * fh * 4);
+    if (!features.has_animation)
+        return WebPDecodeRGBAInto(data, size, rgba->data(), rgba->size(), fw * 4) != nullptr;
+    WebPData webp {data, size};
+    WebPAnimDecoderOptions options;
+    if (!WebPAnimDecoderOptionsInit(&options))
+        return false;
+    options.color_mode = MODE_RGBA;
+    WebPAnimDecoder* decoder = WebPAnimDecoderNew(&webp, &options);
+    WebPAnimInfo info;
+    uint8_t* frame = nullptr;
+    int timestamp = 0;
+    bool ok = decoder && WebPAnimDecoderGetInfo(decoder, &info) && (int)info.canvas_width == fw && (int)info.canvas_height == fh
+        && WebPAnimDecoderGetNext(decoder, &frame, &timestamp);
+    if (ok)
+        memcpy(rgba->data(), frame, rgba->size());
+    WebPAnimDecoderDelete(decoder);
+    return ok;
+}
 #else
 // COM for the calling thread while it's in scope (the threads here are workers; one already in COM keeps its own)
 struct ComScope
@@ -134,7 +166,8 @@ bool WebpSupported()
     std::call_once(once, []
     {
 #ifndef _WIN32
-        printf("art: no WebP decoder on Linux: WebP art is skipped\n");
+        supported = true;
+        printf("art: WebP images through libwebp\n");
         fflush(stdout);
 #else
         ComScope com;

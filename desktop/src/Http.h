@@ -1,4 +1,4 @@
-// Synchronous WinHTTP client for worker threads; it never logs URLs or bodies because they can hold keys.
+// Synchronous HTTP client for worker threads (WinHTTP on Windows, libcurl on Linux); it never logs URLs or bodies because they can hold keys.
 #pragma once
 
 #include <atomic>
@@ -30,7 +30,7 @@ struct Response
     int Status = 0;                // the HTTP status, 0 without a response
     std::string ContentType;       // as sent ("image/png", "text/html; charset=utf-8")
     std::vector<uint8_t> Body;
-    unsigned long SystemError = 0; // the WinHTTP error behind Network or Timeout, for the log
+    unsigned long SystemError = 0; // the WinHTTP error (Linux: the CURLcode) behind Network or Timeout, for the log
     bool Ok() const { return Err == Error::None && Status == 200; }
     std::string BodyText() const { return std::string(Body.begin(), Body.end()); }
 };
@@ -53,10 +53,14 @@ public:
     bool Cancelled() const { return Stopped.load(); }
 
 private:
+#ifdef _WIN32
     void* Session = nullptr; // HINTERNET
+#else
+    std::string UserAgent;
+#endif
     std::atomic<bool> Stopped = false;
     std::mutex Lock;
-    std::set<void*> Active;  // the requests in flight (HINTERNET), which Cancel closes
+    std::set<void*> Active;  // the requests in flight (HINTERNET, which Cancel closes; Linux: CURLM, which Cancel wakes)
 };
 
 // Percent-encodes [text] for a path segment or query value.

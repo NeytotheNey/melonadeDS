@@ -1,9 +1,7 @@
 # melonadeDS for PC: an SDL2 frontend around the same core and OpenGL/Compute renderers as the
 # Android app, and the app's own native code (MelonInstance and the rest of melonade-shared,
-# app/src/main/cpp/SharedNative.cmake). Built with MSYS2 MinGW-w64 (see desktop/README.md), or with the system's gcc and SDL2 on Linux:
-#
-#   cmake -G Ninja -S desktop -B build-desktop -DCMAKE_BUILD_TYPE=Release
-#   cmake --build build-desktop
+# app/src/main/cpp/SharedNative.cmake). Built by desktop/build.sh with MSYS2 MinGW-w64 on Windows, or by desktop/build-linux.sh on Linux
+# (see desktop/README.md).
 
 cmake_minimum_required(VERSION 3.16)
 
@@ -285,8 +283,24 @@ set_source_files_properties(src/resources.rc PROPERTIES OBJECT_DEPENDS
 if (WIN32)
     target_sources(melonade-desktop PRIVATE src/resources.rc)
 else()
-    # Linux has no resources in the executable: the menus' fonts are read from the source tree (ui/Ui.cpp)
-    target_compile_definitions(melonade-desktop PRIVATE "MELONADE_FONT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts\"")
+    # Linux has no resources in the executable: the menus' fonts and the controller mappings are files, found in the install's
+    # share/melonadeDS/ (the rules below) and else in third_party/, the path compiled in here (FindDataFile, Settings.cpp)
+    set_source_files_properties(src/Settings.cpp PROPERTIES COMPILE_DEFINITIONS "MELONADE_THIRD_PARTY_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/third_party\"")
+    # cmake --install --component melonade (build-linux.sh --install): the binary in bin/, its data in share/melonadeDS/ (each file
+    # with its license), the icon and the menu entry; the component leaves out enet's own rules (its library and headers)
+    install(TARGETS melonade-desktop RUNTIME DESTINATION bin COMPONENT melonade)
+    install(FILES third_party/gamecontrollerdb/gamecontrollerdb.txt DESTINATION share/melonadeDS COMPONENT melonade)
+    install(FILES third_party/fonts/roboto/Roboto-Regular.ttf third_party/fonts/roboto/Roboto-Medium.ttf third_party/fonts/roboto/OFL.txt
+        DESTINATION share/melonadeDS/fonts/roboto COMPONENT melonade)
+    install(FILES third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf third_party/fonts/material-symbols/LICENSE
+        DESTINATION share/melonadeDS/fonts/material-symbols COMPONENT melonade)
+    install(FILES third_party/gamecontrollerdb/LICENSE DESTINATION share/melonadeDS RENAME gamecontrollerdb-LICENSE COMPONENT melonade)
+    # src/app.png is app.ico's 256 x 256 image
+    install(FILES src/app.png DESTINATION share/icons/hicolor/256x256/apps RENAME melonade-desktop.png COMPONENT melonade)
+    # the menu entry with Exec= the installed binary's full path, which only the install knows (its --prefix)
+    install(CODE "set(MELONADE_DESKTOP_ENTRY \"${CMAKE_CURRENT_SOURCE_DIR}/src/melonade-desktop.desktop\")
+        set(MELONADE_DESKTOP_ENTRY_TEMP \"${CMAKE_CURRENT_BINARY_DIR}/desktop-entry\")
+        include(\"${CMAKE_CURRENT_SOURCE_DIR}/InstallDesktopEntry.cmake\")" COMPONENT melonade)
 endif()
 
 # third_party/: vendored libraries (third_party/README.md)
@@ -305,9 +319,21 @@ target_link_libraries(melonade-desktop PRIVATE rhash-rom melonade-shared core im
 if (WIN32)
     target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi)
 else()
-    # OpenSSL's libcrypto for the hashes bcrypt makes on Windows
+    # OpenSSL's libcrypto for the hashes bcrypt makes on Windows; through pkg-config, the system libraries for what Windows has built
+    # in: libcurl for HTTP (WinHTTP), libsecret for the saved secrets (DPAPI), fontconfig for the CJK fonts (the Windows font folder),
+    # libwebp and libwebpdemux (animated WebP) for WebP art (WIC), libdrm for the display's vblanks (DXGI)
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
+    pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
+    pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
+    pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
+    # sd-bus (libsystemd) for the desktop portal: the file dialog, the dark mode and the trash
+    pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+    pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
+    target_sources(melonade-desktop PRIVATE src/Portal.cpp src/Portal.h)
+    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2 OpenSSL::Crypto PkgConfig::CURL PkgConfig::LIBSECRET PkgConfig::FONTCONFIG
+        PkgConfig::WEBP PkgConfig::SYSTEMD PkgConfig::DRM)
 endif()
 
 if (MINGW)
@@ -440,14 +466,21 @@ if (NOT WIN32)
         src/Library.cpp
         src/LibraryDb.cpp
         src/MetadataSync.cpp
+        src/Portal.cpp
         src/RomFile.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         "${APP_CPP}/RomIconBuilder.cpp")
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
+    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()
 # after rhash-rom, whose hash.c must win over the one in rcheevos; the progress check tests need rcheevos' runtime and md5
 target_link_libraries(melonade-desktop-tests PRIVATE rcheevos)
+# the app's dynamic resolution controller (renderer/DynamicResController), plain logic with no GL or JNI
+target_sources(melonade-desktop-tests PRIVATE
+    tests/DynamicResControllerTests.cpp
+    tests/DynamicResReplayTraces.h
+    "${APP_CPP}/renderer/DynamicResController.cpp"
+    "${APP_CPP}/renderer/DynamicResController.h")
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)
     target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)

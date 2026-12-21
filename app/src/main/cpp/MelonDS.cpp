@@ -429,6 +429,13 @@ namespace MelonDSAndroid
             instance->updateAdaptive3D(workNs, budgetNs, isSteady);
     }
 
+    void updateDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady)
+    {
+        // Same as above
+        if (instance)
+            instance->updateDynamicRes(workNs, budgetNs, isSteady);
+    }
+
     int getAudioOutputBufferFill()
     {
         return core ? core->getAudioOutputBufferFill() : 0;

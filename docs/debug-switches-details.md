@@ -118,6 +118,34 @@ Setting it to 1-3 logs an `ADAPT3D` line once a second:
 
 `why` names: `line` not line 215 or a redraw; `targets`, `seams`, `needsdepth`, `sun` GL's new targets, seams toggle, missing depth and new sun shadows; `textures` new hidden, light, UI or focus textures; `depthwanted` the frontend wants depth; `keep` a color buffer kept for the Blit; `captured` the frame captured; `armed` the next capture is armed; `halfcam` HalfCamera busy; `old` the last render half a second old; `force` compute's forced render.
 
+## dynres
+
+OpenGL, a prototype (`notes/plans/plan-dynamic-res.md`). It lowers and raises the 3D internal resolution (the scale) between frames, between the setting's scale and its floor, half of it rounded up. The Settings > Performance > Dynamic resolution (Experimental) setting is hidden until the feature is finished, and it always reads as off. So it is off by default, and only this switch turns it on. Not on the desktop.
+
+`0` is off. `1` is auto:
+
+- It goes one step down the setting's scales (1 to 8, 12, 16) when 12 of the last 60 frames took the emulator thread over 16.7 ms.
+- It goes one step up after 10 quiet blocks in a row. A block is 60 paced frames. A block with at most 2 frames over 16.7 ms is quiet; a block with 3 or more starts the count over at 0.
+- A step up has the same 30-frame probe as adaptive 3D's auto mode. A failed probe doubles the wait (10, 20, 40, then 60 blocks at most). A step up that lasts its wait's length in blocks sets it back to 10.
+- A step, up or down, and a reset start a new block and a new count.
+- After each of auto's steps, a grace of 11 paced frames (the frame the new scale is applied in and the 10 after it) doesn't count toward the window, the probe or the blocks. A switch makes those frames slow (8x to 16x on a Pixel 8: 54-147 ms for the switch frame, then a few over 16.7 ms).
+
+`2` flips between the setting's scale and the floor every 300 paced frames, to measure a switch.
+
+Only frames paced at normal speed count; other frames leave the scale where it is. A change of the scale setting or of the renderer starts it over at the setting's scale. It is ignored, with one `DYNRES ignored` line, while adaptive 3D is on (setting or switch) or the renderer isn't OpenGL.
+
+`1` and `2` log a `DYNRES` line once a second:
+
+| Field | Meaning |
+|---|---|
+| `mode` | the mode in effect |
+| `scale` | the scale in effect |
+| `user` | the setting's scale |
+| `floor` | the lowest scale |
+| `over`, `maxwork_ms` | as on the `ADAPT3D` line. They include the grace frames, so a switch's cost shows there. |
+| `downs`, `ups` | the auto mode's steps (0 in flip mode) |
+| `switch_ms` | the longest scale change (the `updateRenderer` call that applied it) since the last line, 0 when none |
+
 ## widepolys
 
 `notes/plans/plan-widemelon-polylist.md`. Default 1 since 11-14; `0` is the code before it exactly. With the view wider than 256, the game sees the native view's polygon and vertex RAM counts and DISP3DCNT bit 13, and the scene is kept in a list twice the DS's size, half of it for polygons only the wings show. Latched at the next polygon RAM swap.

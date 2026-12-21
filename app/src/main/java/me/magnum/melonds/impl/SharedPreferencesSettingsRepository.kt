@@ -259,6 +259,7 @@ class SharedPreferencesSettingsRepository(
             pgoDumpDirectory = if (BuildConfig.PGO_GENERATE) (context.getExternalFilesDir(null) ?: context.filesDir).absolutePath else null,
             fastForwardSpeedMultiplier = getFastForwardSpeedMultiplier(),
             adaptive3DMode = getAdaptive3DMode(),
+            dynamicResEnabled = isDynamicResEnabled(),
             framePacingVsyncEnabled = isFramePacingVsyncEnabled(),
             framePacingBufferEnabled = isFramePacingBufferEnabled(),
             framePacingSmooth30FpsEnabled = isFramePacingSmooth30FpsEnabled(),
@@ -317,6 +318,12 @@ class SharedPreferencesSettingsRepository(
         val modePreference = preferences.getString(PreferenceKeys.ADAPTIVE_3D, "0")!!
         // A value from a restored backup or an older build that isn't one of the list's falls back to off
         return modePreference.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
+    }
+
+    // Hidden until the feature is finished: always off, so a value stored by an older build can't turn it on. debug.melonade.dynres
+    // still turns it on in debug builds (MelonInstance::updateRenderer)
+    override fun isDynamicResEnabled(): Boolean {
+        return false
     }
 
     override fun isRewindEnabled(): Boolean {
