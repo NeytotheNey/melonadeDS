@@ -142,6 +142,7 @@ add_executable(melonade-desktop
     src/Input.cpp
     src/Input.h
     src/InputInternal.h
+    src/InputLabels.cpp
     src/InputProfiles.cpp
     src/layout/LayoutEditing.cpp
     src/layout/LayoutEditing.h
