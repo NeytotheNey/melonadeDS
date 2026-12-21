@@ -619,7 +619,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     private fun getRewindWindow(): Int {
-        return preferences.getInt("rewind_window", 6) * 10
+        return preferences.getInt("rewind_window", 15) * 10
     }
 
     private fun getVolume(): Int {

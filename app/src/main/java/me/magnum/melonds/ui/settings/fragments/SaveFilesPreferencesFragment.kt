@@ -62,8 +62,8 @@ class SaveFilesPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
         val recommendedMaximumMemoryUsage = deviceMemory?.let { it * 0.2f }
 
         val maximumRewindStates = rewindWindow / rewindPeriod
-        // Assume 20MB per save state
-        val maximumMemoryUsage = SizeUnit.MB(20) * maximumRewindStates
+        // A DS-mode state is about 7.2 MB (White 2). A DSi-mode state holds 16 MB of main RAM, about 20 MB.
+        val maximumMemoryUsage = SizeUnit.MB(8) * maximumRewindStates
         val memoryUsageRepresentation = SizeUtils.getBestSizeStringRepresentation(requireContext(), maximumMemoryUsage, 2)
 
         val summaryStringBuilder = StringBuilder()

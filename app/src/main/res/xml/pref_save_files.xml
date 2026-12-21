@@ -76,14 +76,14 @@
                 android:defaultValue="10"
                 app:updatesContinuously="true" />
 
-        <!-- Each step represents 10 seconds. Min: 10 sec, max: 5 min. Default: 1 min -->
+        <!-- Each step represents 10 seconds. Min: 10 sec, max: 15 min. Default: 2 min 30 sec -->
         <me.magnum.melonds.ui.settings.preferences.SliderPreference
                 android:key="rewind_window"
                 android:title="@string/rewind_length"
                 android:dependency="enable_rewind"
                 app:min="1"
-                android:max="30"
-                android:defaultValue="6"
+                android:max="90"
+                android:defaultValue="15"
                 app:updatesContinuously="true" />
 
         <!--Only used to display information (max. memory usage) -->
