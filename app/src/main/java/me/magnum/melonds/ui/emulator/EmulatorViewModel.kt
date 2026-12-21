@@ -1579,14 +1579,15 @@ class EmulatorViewModel @Inject constructor(
         )
     }
 
-    private fun dispatchSessionUpdateActions(actions: List<EmulatorSessionUpdateAction>) {
+    private suspend fun dispatchSessionUpdateActions(actions: List<EmulatorSessionUpdateAction>) {
         actions.forEach {
             when (it) {
                 EmulatorSessionUpdateAction.DisableRetroAchievements -> {
                     _achievementsEvent.tryEmit(RAEventUi.Reset)
-                    emulatorManager.unloadRetroAchievementsData()
+                    // Cancelled first, so a set still queued to load is dropped and one already loading ends before the unload
                     raSessionJob?.cancel()
                     raSessionJob = null
+                    emulatorManager.unloadRetroAchievementsData()
                 }
                 EmulatorSessionUpdateAction.EnableRetroAchievements -> {
                     (emulatorSession.currentSessionType() as? EmulatorSession.SessionType.RomSession)?.rom?.let { currentRom ->

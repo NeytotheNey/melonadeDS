@@ -61,7 +61,8 @@ class AndroidEmulatorManager(
 
     private companion object {
         // One thread for the process, as the native emulator is one: pause, resume, reset, rewind load and stop run here in call order,
-        // since reset and rewind load wait for the emulator thread's frame and stop joins it, which takes seconds during a shader build
+        // since reset and rewind load wait for the emulator thread's frame and stop joins it, which takes seconds during a shader build.
+        // Configuration updates and the achievement set also run here: they wait for a present, and an audio change can reopen the stream.
         val controlDispatcher = Executors.newSingleThreadExecutor { Thread(it, "EmulatorControl") }.asCoroutineDispatcher()
     }
 
@@ -274,13 +275,13 @@ class AndroidEmulatorManager(
     override suspend fun updateRomEmulatorConfiguration(rom: Rom) {
         val configuration = getRomEmulatorConfiguration(rom)
         DebugLog.logConfiguration("configuration update", rom, configuration, null, settingsRepository)
-        MelonEmulator.updateEmulatorConfiguration(configuration)
+        withContext(controlDispatcher) { MelonEmulator.updateEmulatorConfiguration(configuration) }
     }
 
     override suspend fun updateFirmwareEmulatorConfiguration(consoleType: ConsoleType) {
         val configuration = getFirmwareEmulatorConfiguration(consoleType)
         DebugLog.logConfiguration("configuration update", null, configuration, null, settingsRepository)
-        MelonEmulator.updateEmulatorConfiguration(configuration)
+        withContext(controlDispatcher) { MelonEmulator.updateEmulatorConfiguration(configuration) }
     }
 
     // Off the main thread: it waits for the emulator thread to park if a pause was just asked for, which can take a long frame
@@ -346,14 +347,16 @@ class AndroidEmulatorManager(
             null
         }
 
-        MelonEmulator.setupAchievements(
-            achievements = achievementData.lockedAchievements.toTypedArray(),
-            leaderboards = achievementData.leaderboards.toTypedArray(),
-            richPresenceScript = richPresencePath,
-        )
+        withContext(controlDispatcher) {
+            MelonEmulator.setupAchievements(
+                achievements = achievementData.lockedAchievements.toTypedArray(),
+                leaderboards = achievementData.leaderboards.toTypedArray(),
+                richPresenceScript = richPresencePath,
+            )
+        }
     }
 
-    override fun unloadRetroAchievementsData() {
+    override suspend fun unloadRetroAchievementsData() = withContext(controlDispatcher) {
         MelonEmulator.unloadRetroAchievementsData()
     }
 

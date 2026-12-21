@@ -197,7 +197,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 
 ## Emulator control thread
 
-- `AndroidEmulatorManager` runs pause, resume, reset, rewind load and stop on one thread for the process (`EmulatorControl`). Each call is queued when its coroutine reaches the manager, so calls made one after the other on the main thread run in that order. A reset that waits for a long frame therefore ends before the pause of a later `onPause()`.
+- `AndroidEmulatorManager` runs pause, resume, reset, rewind load and stop on one thread for the process (`EmulatorControl`). Configuration updates and the RetroAchievements set load and unload run there too. Each call is queued when its coroutine reaches the manager, so calls made one after the other on the main thread run in that order. A reset that waits for a long frame therefore ends before the pause of a later `onPause()`.
 - A stop runs on that thread under `sessionLock`, so it can wait behind a launch's ROM load and delays the calls queued after it. `CloseEmulator` is sent after the stop has ended. A relaunch starts the next game only after its stop has ended.
 - A call whose session coroutine was cancelled before its turn does not run, so a pause or resume of an ended session never reaches the next one.
 - Native side: `emuThreadMutex` and `emuThreadCond` are static and never destroyed. Resume (`paused` to false), stop (`stop` and `started`) and the park (`isThreadReallyPaused` to true) change their flags under the mutex and broadcast, so the callers that wait for the park (`pauseAndWaitForEmulatorThread`, `getRewindWindow`) sleep on the condition. The emulator thread holds no other lock while it parks, and it never waits for the control thread.
