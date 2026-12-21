@@ -987,6 +987,10 @@ class EmulatorActivity : AppCompatActivity() {
                             // Focus losses while loading are ignored, so start paused if focus is already gone
                             if (audioFocusManager.isFocusLost && !activeOverlays.hasActiveOverlays()) {
                                 viewModel.pauseEmulator(true)
+                            } else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                // The native setup clears the pause onPause() set while the game loaded, so a game that starts behind
+                                // another app or a dark screen pauses here; onResume() resumes it
+                                viewModel.pauseEmulator(false)
                             }
                         }
                         is EmulatorState.RomLoadError -> {
