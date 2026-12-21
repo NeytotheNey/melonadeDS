@@ -55,7 +55,7 @@ private:
     std::string Path;
 
     std::atomic_bool Running;
-    // The writer thread sleeps on WakeCondition; CheckFlush() and the destructor notify it while they hold WakeLock.
+    // The writer thread sleeps on WakeCondition; CheckFlush() and the destructor take WakeLock before they notify it.
     std::mutex WakeLock;
     std::condition_variable WakeCondition;
 

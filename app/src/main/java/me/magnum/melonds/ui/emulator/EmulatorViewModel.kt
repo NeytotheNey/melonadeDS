@@ -1645,10 +1645,7 @@ class EmulatorViewModel @Inject constructor(
             val isNativeStopNeeded = hasGateStarted
             sessionEndScope.launch {
                 try {
-                    // A screen that closed while the game loaded, or a task removed from Recents, never stopped it; a second stop is
-                    // harmless. The manager stops off the main thread, since a launch holds the session lock through the ROM load. Skipped
-                    // for a session that waited at the gate: the native emulator is the older session's, which may still be launching or
-                    // stopping it.
+                    // A screen that closed while the game loaded, or a task removed from Recents, never stopped it; a second stop is harmless
                     if (isNativeStopNeeded) {
                         manager.stopEmulator()
                     }

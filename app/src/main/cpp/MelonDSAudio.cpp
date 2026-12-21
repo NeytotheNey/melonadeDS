@@ -25,8 +25,7 @@ static std::weak_ptr<MelonDSAndroid::EmulatorCore> activeInstance;
 
 // Guards the stream state shared by the audio control thread, setup, cleanup and Oboe's error thread; never taken in the data callback.
 static std::mutex audioOutputMutex;
-// Guards changes to the fast-forward state and its ring trims, so a fast-forward toggle never waits for a stream call.
-// Taken after audioOutputMutex and before audioControlMutex; never taken in the data callback.
+// Guards the fast-forward state and its ring trims, so a fast-forward toggle never waits for a stream call; never taken in the data callback.
 static std::mutex audioFastForwardMutex;
 static std::shared_ptr<oboe::AudioStream> audioStream;
 static std::shared_ptr<OboeCallback> outputCallback;

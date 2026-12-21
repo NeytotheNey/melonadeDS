@@ -152,8 +152,7 @@ class FrameRenderCoordinator {
 
         @Volatile private var running = true
         private val renderStatistics = RenderStatistics()
-        // Render thread only: whether the vsync callback should run (between startRendering and stopRendering), and whether it stopped
-        // while paused because no new frame can come and every surface skipped the last one (its sequence is idleFrameSequence)
+        // Render thread only: whether the vsync callback should run, and whether it stopped while paused with frame idleFrameSequence shown
         private var isRenderingStarted = false
         private var isIdle = false
         private var idleFrameSequence = 0L

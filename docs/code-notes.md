@@ -205,7 +205,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 
 ## Emulator control thread
 
-- `AndroidEmulatorManager` runs pause, resume, reset, rewind load, state save and load, and stop on one thread for the process (`EmulatorControl`). The screenshot capture stays on `Dispatchers.IO`: it waits for an emulated frame, which can need a resume from this thread. Configuration updates and the RetroAchievements set load and unload run there too. Each call is queued when its coroutine reaches the manager, so calls made one after the other on the main thread run in that order. A reset that waits for a long frame therefore ends before the pause of a later `onPause()`.
+- `AndroidEmulatorManager` runs pause, resume, reset, rewind load, state save and load, and stop on one thread for the process (`EmulatorControl`). The screenshot capture stays on `Dispatchers.IO`: it waits for an emulated frame, which can need a resume from this thread. Configuration updates and the RetroAchievements set load and unload run there too. These calls block: reset, rewind load and the state calls wait for the emulator thread's frame, a stop joins it (seconds during a shader build), a configuration update waits for a present, and an audio change can reopen the stream. Each call is queued when its coroutine reaches the manager, so calls made one after the other on the main thread run in that order. A reset that waits for a long frame therefore ends before the pause of a later `onPause()`.
 - A stop runs on that thread under `sessionLock`, so it can wait behind a launch's ROM load and delays the calls queued after it. `CloseEmulator` is sent after the stop has ended. A relaunch starts the next game only after its stop has ended.
 - A call whose session coroutine was cancelled before its turn does not run, so a pause or resume of an ended session never reaches the next one.
 - Native side: `emuThreadMutex` and `emuThreadCond` are static and never destroyed. Resume (`paused` to false), stop (`stop` and `started`) and the park (`isThreadReallyPaused` to true) change their flags under the mutex and broadcast, so the callers that wait for the park (`pauseAndWaitForEmulatorThread`, `getRewindWindow`) sleep on the condition. `pauseAndWaitForEmulatorThread` returns false when a stop or a resume ends its wait first. Its callers (reset, rewind load, state save and load) and every pause and resume run on `EmulatorControl`, so a parked emulator thread stays parked until the caller itself resumes it. The emulator thread holds no other lock while it parks, and it never waits for the control thread.
@@ -217,7 +217,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   - DS line y of the top screen is at row `(y + M) * Scale`. M = 0 is the old 386-row layout.
   - The desktop `Presenter.cpp` shows all of it except the sun's guard band (`Frame::topScreenGuard`) and draws with the app's shaders (`render/ScreenRenderer.cpp`).
 - `FrameQueue.cpp` clears new frame textures on the GPU (`clearTexture`) instead of uploading a zeroed image (100 MB at 16x), because storage is not guaranteed to start cleared and the padding rows are read by filtering. A frame can also be pushed without a compositor draw (one that resumes from sleep past line 192) and would show driver garbage. It happens only on a new size, which `GPU::OutputCap` causes on every fold and unfold. The upload is the fallback.
-- `FrameRenderCallback.presentFrame` arguments (all sizes and `frameSequence` are 0 for an invalid frame):
+- `FrameRenderCallback.renderFrame` arguments (all sizes and `frameSequence` are 0 for an invalid frame):
 
 | Argument | Meaning |
 |---|---|
@@ -234,7 +234,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `depthFocus` | focus on the focus textures (`melon.gpu.focus_textures`) as a depth 0-1 like `depthTextureId`, or `NO_DEPTH_FOCUS` |
 | `frameSequence` | increases by 1 for every frame the emulator produces |
 
-  The return value says whether every surface can draw a frame with screens at 1x, which the emulator only produces while it is true.
+  The return value holds two bits. `RESULT_HALVES_AT_1X` says every surface can draw a frame with screens at 1x, which the emulator only produces while it is set. `RESULT_ALL_SKIPPED` says every surface skipped its draw, so nothing read the frame texture.
 - `DSRenderer` keeps its GL objects (shaders, video filter, background texture, buffers) when the activity stops: only the EGL window surface goes. The present context lives as long as `FrameRenderCoordinator`, and `onSurfaceCreated` makes the objects again only in another context, as vertex arrays and timer queries are not shared.
 - `DSRenderer.kt` screen quad: six vertices as two triangles, 0 bottom-left, 1 top-left, 2 top-right, then 3 bottom-left, 4 top-right, 5 bottom-right. The texture is vertically flipped.
 

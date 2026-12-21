@@ -196,8 +196,7 @@ void SaveManager::run()
             continue;
         }
 
-        // We debounce for two seconds after last flush request to ensure that writing has finished.
-        // A new request during the wait moves TimeAtLastFlushRequest, and the next pass waits for the new time.
+        // Two seconds after the last flush request, so the game's write has ended; a request during the wait moves the time and the next pass waits on.
         if (difftime(time(nullptr), timeAtLastFlushRequest) < 2)
         {
             WakeCondition.wait_until(wakeLock, std::chrono::system_clock::from_time_t(timeAtLastFlushRequest + 2));

@@ -60,9 +60,7 @@ class AndroidEmulatorManager(
 ) : EmulatorManager {
 
     private companion object {
-        // One thread for the process, as the native emulator is one: pause, resume, reset, rewind load and stop run here in call order,
-        // since reset and rewind load wait for the emulator thread's frame and stop joins it, which takes seconds during a shader build.
-        // Configuration updates and the achievement set also run here: they wait for a present, and an audio change can reopen the stream.
+        // One thread for the process, as the native emulator is one; the calls that run here and why are in code-notes.md, "Emulator control thread"
         val controlDispatcher = Executors.newSingleThreadExecutor { Thread(it, "EmulatorControl") }.asCoroutineDispatcher()
     }
 
