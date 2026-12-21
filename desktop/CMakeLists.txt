@@ -239,6 +239,7 @@ add_executable(melonade-desktop
     src/ui/Theme.h
     src/ui/Ui.cpp
     src/ui/Ui.h
+    src/ui/UiTextures.cpp
     src/ui/Widgets.cpp
     src/ui/Widgets.h
     gl/pc_gl_loader.cpp
