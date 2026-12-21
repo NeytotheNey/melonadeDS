@@ -21,7 +21,6 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
-import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtKind
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner.ArtAction
@@ -146,21 +145,15 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         }
 
         val rows = gameMetadataDao.getAllMetadata().associateBy { it.gameId }
-        val gamesMissingArt = RomMetadataSyncPlanner.artToDownload(gameIds, rows, artStore::exists).mapTo(HashSet()) { it.gameId }
-        val gamesMissingTitle = RomMetadataSyncPlanner.titleArtToDownload(gameIds, rows, artStore::exists).mapTo(HashSet()) { it.gameId }
+        val gamesMissingArt = RomMetadataSyncPlanner.artToDownload(gameIds, rows, artStore::exists).map { it.gameId }
         val semaphore = Semaphore(MAX_CONCURRENT_ART_DOWNLOADS)
         coroutineScope {
             // Shuffled so images that always fail, which stay on the list from one run to the next, don't line up and stop every run.
-            (gamesMissingArt + gamesMissingTitle).shuffled().map { gameId ->
+            gamesMissingArt.shuffled().map { gameId ->
                 async {
                     semaphore.withPermit {
-                        // One at a time for a game, since each works from the row the last one left
-                        var row = rows.getValue(gameId)
-                        if (gameId in gamesMissingArt && !tracker.isStopped) {
-                            row = downloadArt(row, tracker)
-                        }
-                        if (gameId in gamesMissingTitle && !tracker.isStopped) {
-                            downloadTitleArt(row, tracker)
+                        if (!tracker.isStopped) {
+                            downloadArt(rows.getValue(gameId), tracker)
                         }
                     }
                 }
@@ -168,40 +161,25 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         }
     }
 
-    /** Gets the game's art, trying its images in order until one works; returns the game's row. */
-    private suspend fun downloadArt(firstRow: RAGameMetadataEntity, tracker: ArtDownloadTracker): RAGameMetadataEntity {
+    /** Gets the game's art, trying its images in order until one works. */
+    private suspend fun downloadArt(firstRow: RAGameMetadataEntity, tracker: ArtDownloadTracker) {
         var row = firstRow
         while (true) {
-            val art = RomMetadataSyncPlanner.chooseArt(row) ?: return row
+            val art = RomMetadataSyncPlanner.chooseArt(row) ?: return
             if (artStore.exists(art.gameId, art.kind)) {
-                return row
+                return
             }
 
             val clearCount = artStore.clearCount
             val result = raWebApi.downloadImage(art.imagePath)
             val saveResult = result.getOrNull()?.let { artStore.save(art.gameId, art.kind, it, clearCount) }
             when (tracker.actionFor(RomMetadataSyncPlanner.decideArtOutcome(result.exceptionOrNull(), saveResult))) {
-                ArtAction.DONE, ArtAction.STOP_DOWNLOADS -> return row
+                ArtAction.DONE, ArtAction.STOP_DOWNLOADS -> return
                 ArtAction.TRY_NEXT_KIND -> {
                     row = RomMetadataSyncPlanner.withoutImage(row, art.kind)
                     gameMetadataDao.upsertMetadata(row)
                 }
             }
-        }
-    }
-
-    /** Gets the title screen; if it fails for good only its own path goes, not the game's chosen art. */
-    private suspend fun downloadTitleArt(row: RAGameMetadataEntity, tracker: ArtDownloadTracker) {
-        val imagePath = row.imageTitle ?: return
-        if (artStore.exists(row.gameId, RetroAchievementsArtKind.TITLE)) {
-            return
-        }
-
-        val clearCount = artStore.clearCount
-        val result = raWebApi.downloadImage(imagePath)
-        val saveResult = result.getOrNull()?.let { artStore.save(row.gameId, RetroAchievementsArtKind.TITLE, it, clearCount) }
-        if (tracker.actionFor(RomMetadataSyncPlanner.decideArtOutcome(result.exceptionOrNull(), saveResult)) == ArtAction.TRY_NEXT_KIND) {
-            gameMetadataDao.upsertMetadata(RomMetadataSyncPlanner.withoutImage(row, RetroAchievementsArtKind.TITLE))
         }
     }
 }

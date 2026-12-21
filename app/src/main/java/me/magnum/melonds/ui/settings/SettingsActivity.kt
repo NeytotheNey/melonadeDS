@@ -52,10 +52,7 @@ import me.magnum.melonds.ui.settings.rows.afterRowsLaidOut
 import me.magnum.melonds.ui.settings.rows.cellPx
 import javax.inject.Inject
 
-/**
- * The settings pages under a pixel header. A wide window shows two sides: the main page on the left and the open
- * page on the right, where the pages it opens stack. A narrow window shows the main page or the open page.
- */
+/** The settings pages under a pixel header, as the main page beside the open one in a wide window and one page in a narrow window. */
 @AndroidEntryPoint
 class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
 
@@ -100,8 +97,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     private var valuePanel: ValuePanel? = null
 
-    // The list setting whose panel was open before a width change, while its page still loads its values.
-    // Dropped when another panel opens or the page changes.
+    // The list setting whose panel was open before a width change, until its page loads its values, another panel opens or the page changes
     private var pendingValuePanelKey: String? = null
 
     private var headerTitle by mutableStateOf("")
@@ -185,8 +181,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         updateSides()
         updateTitle()
         if (savedInstanceState == null) {
-            // Keys start on the main page, also when a page is open beside it, unless Settings was opened on a page.
-            // Posted, as the pages only have views once the activity has started.
+            // Keys start on the main page unless Settings was opened on a page, posted since the pages have no views before the activity starts
             binding.root.post {
                 if (isEntryPage) focusPage(pageFragment) else mainFragment?.focusPageRow(openPage)
             }
@@ -395,12 +390,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         panel.page.focusRow(panel.preference)
     }
 
-    /**
-     * Back closes the value panel first, then a page the open page opened, wherever the focus is: a page with nothing
-     * to focus leaves it on the main page. On two sides it then moves the keys from the open page to the main page,
-     * and from there leaves Settings. On one side it goes from the open page to the
-     * main page, unless Settings was started on that page.
-     */
+    /** Back steps out from the value panel to the pages and then out of Settings, in the order in docs/code-notes.md ("App screens"). */
     private fun goBack() {
         val fragmentManager = supportFragmentManager
         val focus = currentFocus

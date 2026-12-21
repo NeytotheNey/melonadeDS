@@ -8,7 +8,6 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.File
 
 class RomLibraryPresentationTest {
 
@@ -79,17 +78,9 @@ class RomLibraryPresentationTest {
     }
 
     @Test
-    fun theSectionLabelNamesTheRealSort() {
-        assertEquals(LibraryOrderLabel.RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = true))
-        assertEquals(LibraryOrderLabel.LEAST_RECENTLY_PLAYED, mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = true))
-        assertEquals(LibraryOrderLabel.A_TO_Z, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.ASCENDING, hasPlayedGames = true))
-        assertEquals(LibraryOrderLabel.Z_TO_A, mosaicSectionLabel(SortingMode.ALPHABETICALLY, SortingOrder.DESCENDING, hasPlayedGames = false))
-    }
-
-    @Test
-    fun nothingPlayedMeansNoRecentlyPlayedLabel() {
-        assertNull(mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.DESCENDING, hasPlayedGames = false))
-        assertNull(mosaicSectionLabel(SortingMode.RECENTLY_PLAYED, SortingOrder.ASCENDING, hasPlayedGames = false))
+    fun theHeaderNamesTheAlphabeticOrder() {
+        assertEquals(LibraryOrderLabel.A_TO_Z, libraryOrderLabel(SortingMode.ALPHABETICALLY, SortingOrder.ASCENDING))
+        assertEquals(LibraryOrderLabel.Z_TO_A, libraryOrderLabel(SortingMode.ALPHABETICALLY, SortingOrder.DESCENDING))
     }
 
     @Test
@@ -184,11 +175,5 @@ class RomLibraryPresentationTest {
         assertEquals(AppNameParts("melonade", "DS", " Dev"), splitAppName("melonadeDS Dev"))
         assertEquals(AppNameParts("melonade", "DS", " Nightly"), splitAppName("melonadeDS Nightly"))
         assertEquals(AppNameParts("Other", "", ""), splitAppName("Other"))
-    }
-
-    @Test
-    fun titleArtOnItsOwnDoesNotMakeATileLookLikeItHasArt() {
-        // A tile says whether it has art, since the art depends on the tile's size
-        assertEquals(RomTileStyle.NO_METADATA, style(metadata = RomLibraryMetadata(titleArtFile = File("1_title.png"))))
     }
 }

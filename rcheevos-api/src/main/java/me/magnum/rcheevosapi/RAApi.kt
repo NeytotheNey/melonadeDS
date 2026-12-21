@@ -268,7 +268,6 @@ class RAApi(
             }
 
             if (responseClass == Unit::class) {
-                // Ignore response. Don't parse anything
                 Unit as T
             } else {
                 json.decodeFromJsonElement(responseClass.serializer(), responseJson)
@@ -303,7 +302,6 @@ class RAApi(
             }
 
             if (responseClass == Unit::class) {
-                // Ignore response. Don't parse anything
                 Unit as T
             } else {
                 json.decodeFromJsonElement(responseClass.serializer(), responseJson)

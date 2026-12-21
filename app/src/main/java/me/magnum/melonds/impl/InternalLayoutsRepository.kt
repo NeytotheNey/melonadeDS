@@ -169,7 +169,6 @@ class InternalLayoutsRepository internal constructor(
 
         try {
             val customLayoutsDtos = layouts.value.mapNotNull {
-                // Exclude deleted and default layouts. They shouldn't be saved
                 if (it.isDeleted || it.data.type == LayoutConfiguration.LayoutType.DEFAULT || it.data.system != system) {
                     null
                 } else {

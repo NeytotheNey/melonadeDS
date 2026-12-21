@@ -33,7 +33,7 @@ class LayoutsViewModel @Inject constructor(
             layoutsRepository.getLayouts(system)
                 .onEach { layouts ->
                     val currentSelectedLayoutId = selectedLayoutId.value.layoutId
-                    // If the currently selected layout cannot be found in the layouts list, it was deleted. Fallback to the default layout
+                    // A selected layout missing from the list was deleted, so the default one applies
                     if (!layouts.any { it.id == currentSelectedLayoutId }) {
                         applyFallbackLayout()
                     }

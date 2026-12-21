@@ -4,8 +4,6 @@
 #include <cstring>
 #include <Platform.h>
 
-// messagePipes[0] -> read
-// messagePipes[1] -> write
 static int messagePipes[2] = { -1, -1 };
 // Must match DATA_SIZE_BYTES in EmulatorMessageQueue.kt, which checks it at startup
 static constexpr int MAX_DATA_LENGTH = 512;

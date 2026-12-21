@@ -8,10 +8,7 @@ import java.io.File
 import java.lang.reflect.Modifier
 import javax.xml.parsers.DocumentBuilderFactory
 
-/**
- * Checks the keys and defaults the preference screens keep as XML literals against [PreferenceKeys] and the defaults
- * SharedPreferencesSettingsRepository reads with
- */
+/** Checks the keys and defaults in the preference XML against [PreferenceKeys] and the defaults SharedPreferencesSettingsRepository reads with. */
 class PreferenceKeysTest {
 
     // Gradle runs unit tests from the module directory; the fallback is for a runner started from the project root

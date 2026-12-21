@@ -80,7 +80,7 @@ static int64_t getTargetFrameDurationNs()
     return 1000000000LL / coreTargetFps.load(std::memory_order_relaxed);
 }
 
-static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // 1ms. Used as frame time when fast-forward is enabled
+static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // Frame time while fast-forward is on
 ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
 // One sample per frame; field order and flags must match MelonEmulator.PERF_FRAME_*.
@@ -194,8 +194,7 @@ Java_me_magnum_melonds_MelonEmulator_setupCheats(JNIEnv* env, jobject thiz, jobj
         jstring code = (jstring) env->GetObjectField(cheat, codeField);
         const char* codeStringPtr = env->GetStringUTFChars(code, JNI_FALSE);
         std::string codeString = codeStringPtr;
-        // Since each part of a cheat code has 8 characters (4 bytes), we can add 1 to the length (to ensure that each part has a matching space separator) and divide by 9
-        // (part length + space separator) to calculate the total number of parts in the cheat
+        // Each part is 8 hex digits and a space, and the last part has no space, so this counts the parts
         size_t codeLength = (codeString.size() + 1) / 9;
 
         bool isBad = false;

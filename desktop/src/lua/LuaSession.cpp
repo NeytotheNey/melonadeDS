@@ -53,8 +53,7 @@ LuaScriptStorage::ImageDecoder MakeImageDecoder()
     return decoder;
 }
 
-// LuaScriptStorage's folder content as native takes it (LuaScriptingJNI.cpp's setupLuaScripts): modules by name, images by path with their
-// pixels premultiplied
+// Native takes images premultiplied, as LuaScriptingJNI.cpp's setupLuaScripts gives them
 std::shared_ptr<MelonDSAndroid::LuaFolderContent> ToNative(LuaScriptStorage::FolderContent content)
 {
     auto native = std::make_shared<MelonDSAndroid::LuaFolderContent>();
@@ -179,8 +178,7 @@ void LuaSession::SaveData()
 
 void LuaSession::Start(MelonDSAndroid::MelonInstance& instance, const LuaLaunch& launch, bool screensSwapped)
 {
-    // before the scripts run, so the player's swap is their first requests' baseline (the app's LuaUiEvent.SessionStarted); the windows
-    // show it already
+    // Before the scripts run, so the player's swap is their first requests' baseline (the app's LuaUiEvent.SessionStarted)
     UiOverrides.OnSessionStarted({{LuaUiSetting::SwapScreens, screensSwapped}});
     Instance = &instance;
     SavesOptions = launch.SavesOptions;
@@ -497,8 +495,7 @@ void LuaSession::ApplyUiSettings(const std::map<LuaUiSetting, bool>& values)
 // the app's applyLuaUiSetting: changed only if it differs from what the screen shows, without counting as the player's change
 void LuaSession::ApplyUiSetting(LuaUiSetting setting, bool value)
 {
-    // The desktop has no touch controls to show or hide, so show_controls changes nothing; its requests still go through the arbiter, which
-    // keeps the other settings' rules the same as the app's
+    // No touch controls here, but show_controls still goes through the arbiter so the other settings follow the app's rules
     if (setting == LuaUiSetting::ShowControls || !Hooks.ApplyUiSetting)
         return;
     if (Hooks.GetUiSetting && Hooks.GetUiSetting(setting) == value)

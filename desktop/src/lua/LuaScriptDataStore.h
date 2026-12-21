@@ -1,6 +1,4 @@
-// The blobs scripts save with melon.storage, ported from the app's impl/LuaScriptDataStore.kt: kept under
-// <profile>/lua-data/<game key>/<script>.bin, written atomically, and outliving the script leaving the folder. Thread-safe: the UI (the
-// saved data's size and Clear) and the emulator thread's storage snapshots share it behind its lock
+// melon.storage blobs under <profile>/lua-data/<game key>/<script>.bin (the app's LuaScriptDataStore.kt), locked for the UI and the snapshot writer
 #pragma once
 
 #include <cstdint>
@@ -22,8 +20,7 @@ public:
     // [profileDir] holds the lua-data folder; [warn] gets the lines the app logs as warnings (no logging when empty)
     explicit LuaScriptDataStore(std::filesystem::path profileDir, std::function<void(const std::string&)> warn = {});
 
-    // the game key of the session that's running scripts, or none when none is; its data can't be deleted meanwhile because native would
-    // write it back
+    // Its data can't be deleted while the session runs, because native would write it back
     void SetSessionGameKey(std::optional<std::string> gameKey);
 
     // the saved data of [scriptName], or none if there's none or it can't be read
@@ -35,12 +32,9 @@ public:
     // deletes [scriptName]'s data unless its game is running scripts (see SetSessionGameKey)
     void Delete(const std::string& gameKey, const std::string& scriptName);
 
-    // The folder key for a game: the real game code, or a hash of [romIdentity] for placeholder codes shared by homebrew; none when the
-    // header couldn't be read, so data stays session-only. [romIdentity] is what the game's own settings are kept by
-    // (Library::ConfigKey: the ROM's RetroAchievements hash, else its path), so the data survives the ROM being moved as they do
+    // The game code, or for homebrew placeholder codes a hash of [romIdentity] (Library::ConfigKey); none keeps data for the session only
     static std::optional<std::string> GetGameKey(const std::optional<std::string>& gameCode, const std::string& romIdentity);
-    // the script's file name plus .bin, or a hash when the name can't be a file name here (a path separator, a NUL, a character Windows
-    // doesn't take in names, . or .., or too long); empty only if the hash failed
+    // The script's name plus .bin, or a hash when that can't be a file name here; empty only if the hash failed
     static std::string GetFileName(const std::string& scriptName);
 
 private:

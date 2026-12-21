@@ -256,8 +256,7 @@ internal fun LibraryTabs(openTab: LibraryTab, onTabChange: (LibraryTab) -> Unit)
 @StringRes
 private fun RomListViewMode.label(): Int = when (this) {
     RomListViewMode.LIST -> R.string.rom_list_view_list
-    RomListViewMode.GRID -> R.string.rom_list_view_grid
-    RomListViewMode.MOSAIC -> R.string.rom_list_view_mosaic
+    RomListViewMode.GRID, RomListViewMode.MOSAIC -> R.string.rom_list_view_grid
 }
 
 private fun RomListViewMode.icon(): PixelIcon = if (this == RomListViewMode.LIST) PixelIcons.LIST_VIEW else PixelIcons.GRID_VIEW

@@ -255,44 +255,25 @@ class RomMetadataSyncPlannerTest {
     }
 
     @Test
-    fun aChangedTitleScreenMakesArtOutdatedButOneComingBackDoesNot() {
-        val previous = row(boxArt = "/b.png", title = "/t.png")
+    fun aTitleScreenMakesArtOutdatedOnlyWhenItIsTheChosenArt() {
+        val withBoxArt = row(boxArt = "/b.png", title = "/t.png")
+        val titleOnly = row(title = "/t.png")
 
-        assertFalse(RomMetadataSyncPlanner.isArtOutdated(previous, row(boxArt = "/b.png", title = "/t.png")))
-        assertTrue(RomMetadataSyncPlanner.isArtOutdated(previous, row(boxArt = "/b.png", title = "/new.png")))
-        assertTrue(RomMetadataSyncPlanner.isArtOutdated(previous, row(boxArt = "/b.png")))
-        // Cleared after failing, so there's nothing on disk for the new path to replace, and the box art stays
-        assertFalse(RomMetadataSyncPlanner.isArtOutdated(row(boxArt = "/b.png"), row(boxArt = "/b.png", title = "/t.png")))
+        assertFalse(RomMetadataSyncPlanner.isArtOutdated(withBoxArt, row(boxArt = "/b.png", title = "/new.png")))
+        assertFalse(RomMetadataSyncPlanner.isArtOutdated(withBoxArt, row(boxArt = "/b.png")))
+        assertTrue(RomMetadataSyncPlanner.isArtOutdated(titleOnly, row(title = "/new.png")))
+        assertFalse(RomMetadataSyncPlanner.isArtOutdated(titleOnly, row(title = "/t.png")))
     }
 
     @Test
-    fun titleScreensAreWantedOnTopOfTheChosenArt() {
-        val rows = mapOf(
-            1L to row(gameId = 1, boxArt = "/b.png", title = "/t1.png"),
-            2L to row(gameId = 2, boxArt = "/b.png"),
-            3L to row(gameId = 3, title = "/t3.png"),
-            4L to row(gameId = 4, boxArt = "/b.png", title = "/t4.png"),
-        )
-        val onDisk = setOf(4L)
-
-        val downloads = RomMetadataSyncPlanner.titleArtToDownload(listOf(1, 2, 3, 4, 5, 1), rows) { gameId, kind ->
-            gameId in onDisk && kind == RetroAchievementsArtKind.TITLE
-        }
-
-        assertEquals(listOf(1L, 3L), downloads.map { it.gameId })
-        assertEquals(listOf("/t1.png", "/t3.png"), downloads.map { it.imagePath })
-        assertTrue(downloads.all { it.kind == RetroAchievementsArtKind.TITLE })
-    }
-
-    @Test
-    fun aTitleScreenWithItsPathClearedIsNotAskedForAgainAndLeavesTheMainArtAlone() {
-        val row = row(boxArt = "/b.png", title = "/t.png")
+    fun clearingTheTitleScreenKeepsTheOtherImagePaths() {
+        val row = row(boxArt = "/b.png", title = "/t.png", icon = "/i.png")
 
         val cleared = RomMetadataSyncPlanner.withoutImage(row, RetroAchievementsArtKind.TITLE)
 
+        assertNull(cleared.imageTitle)
         assertEquals("/b.png", cleared.imageBoxArt)
-        assertEquals(RetroAchievementsArtKind.BOX_ART, RomMetadataSyncPlanner.chooseArt(cleared)?.kind)
-        assertTrue(RomMetadataSyncPlanner.titleArtToDownload(listOf(1), mapOf(1L to cleared)) { _, _ -> false }.isEmpty())
+        assertEquals("/i.png", cleared.imageIcon)
     }
 
     @Test

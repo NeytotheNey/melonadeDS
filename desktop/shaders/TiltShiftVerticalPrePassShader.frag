@@ -65,8 +65,7 @@ void main() {
         gl_FragColor = vec4(texture2D(tex, uv).rgb, 1.0);
         return;
     }
-    // Texels per DS pixel; the frame texture is frameLayout.w DS pixels high at any internal resolution. The band is placed on the
-    // top screen's SCREEN_HEIGHT rows, inside the WideMelon camera's margin (none: the old math exactly)
+    // Texels per DS pixel, as the texture is frameLayout.w DS pixels high at any scale, with the band on the top screen's rows inside the WideMelon margin
     float radius;
     if (frameLayout.w == 386.0) {
         radius = blurRadius(uv.y / topScreenEnd) * texSize.y / 386.0;

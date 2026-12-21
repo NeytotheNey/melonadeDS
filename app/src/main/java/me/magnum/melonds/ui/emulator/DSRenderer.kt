@@ -64,7 +64,7 @@ private const val VERTICES_PER_SCREEN = 6
 // Both screens and their Lua drawings
 private const val MAX_SCREEN_VERTEX_FLOATS = 4 * VERTICES_PER_SCREEN * FLOATS_PER_VERTEX
 
-// The screens' draw orders (DSRenderer.screenQuadScreens), shared so that building the quads allocates nothing
+// The screens' draw orders (DSRenderer.screenQuadScreens), shared so that picking one allocates nothing
 private val SCREENS_NONE = IntArray(0)
 private val SCREENS_TOP = intArrayOf(OVERLAY_SCREEN_TOP)
 private val SCREENS_BOTTOM = intArrayOf(OVERLAY_SCREEN_BOTTOM)
@@ -207,9 +207,6 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
     }
 
-    override fun setLeftRotationEnabled(enabled: Boolean) {
-    }
-
     fun updateScreenAreas(
         topScreenRect: Rect?,
         bottomScreenRect: Rect?,
@@ -260,7 +257,7 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
 
-        // Called again in the same GL context when the render mode or surface size changes, so free what the previous call created
+        // Called again in the same GL context, on each activity start for one, so free what the previous call created
         deleteGlObjects()
 
         // Setup textures

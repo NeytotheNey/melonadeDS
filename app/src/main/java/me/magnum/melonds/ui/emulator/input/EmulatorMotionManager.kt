@@ -153,7 +153,7 @@ class EmulatorMotionManager(
             return
         }
 
-        // Device doesn't support motion. Set sane default values
+        // The device has no motion sensor, so the values stay at their defaults
         resetMotionValues()
         pushMotionData()
     }

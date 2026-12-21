@@ -59,16 +59,6 @@ class RetroAchievementsArtStore(private val getRootDir: () -> File?) {
         }.toMap()
     }
 
-    /** The art of one [kind] for each game that has it. */
-    fun findArt(gameIds: Collection<Long>, kind: RetroAchievementsArtKind): Map<Long, File> {
-        val rootDir = getRootDir() ?: return emptyMap()
-        val fileNames = rootDir.list()?.toSet() ?: return emptyMap()
-
-        return gameIds.distinct()
-            .filter { fileName(it, kind) in fileNames }
-            .associateWith { File(rootDir, fileName(it, kind)) }
-    }
-
     /** Stores [bytes] if they look like an image; the file appears only when complete, so a partial write isn't a download. */
     fun save(gameId: Long, kind: RetroAchievementsArtKind, bytes: ByteArray, expectedClearCount: Int = clearCount): SaveResult {
         if (!looksLikeImage(bytes)) {

@@ -113,7 +113,7 @@ class NdsRomCache(private val context: Context, private val settingsRepository: 
 
     private fun freeCacheSpace(sizeToFree: SizeUnit) {
         val romCacheDir = context.externalCacheDir?.let { File(it, ROMS_CACHE_DIR) }
-        // Use the last modified timestamp to determine the last time the ROM was used. The timestamp must be updated whenever the ROM is requested for use
+        // The last change time counts as the last use, so every request for a ROM must touch its file
         val romFilesByCreationDate = romCacheDir?.listFiles()?.sortedBy { file: File -> file.lastModified() } ?: return
         var freedBytes = SizeUnit.Bytes(0)
 

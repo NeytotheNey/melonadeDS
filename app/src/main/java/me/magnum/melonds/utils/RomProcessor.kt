@@ -75,7 +75,7 @@ object RomProcessor {
 
 				val cartCategory = gameCode[0]
 				if (cartCategory == 'H' || cartCategory == 'K') {
-					// This is probably a DSi Ware game. But confirm in a later value processor
+					// Probably DSiWare, which the category at 0x234 confirms
 					registerValueProcessor(0x234) {
 						val categoryData = ByteArray(4)
 						stream.read(categoryData)
@@ -136,7 +136,7 @@ object RomProcessor {
 
 		val palette = UShortArray(16)
 		for (i in 0 until 16) {
-			// Each palette color is 16 bits. Join pairs of bytes to create the correct color
+			// Each palette color is 16 bits, low byte first
 			val lower = paletteData[i * 2]
 			val upper = paletteData[(i * 2) + 1]
 
@@ -244,7 +244,7 @@ object RomProcessor {
 		return (color.toInt().shr(offset) and 0x1F).toByte()
 	}
 
-	/** // Custom skip, because ZipInputStream and BufferedInputStream skipping fails on zipped files */
+	/** Custom skip, because ZipInputStream and BufferedInputStream skipping fails on zipped files */
 	private fun InputStream.skipStreamBytes(bytes: Long) {
 		val buffer = ByteArray(1024)
 		var remaining = bytes

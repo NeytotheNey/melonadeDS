@@ -115,7 +115,6 @@ interface SettingsRepository {
     fun observePixelPalette(): Flow<PixelPaletteChoice>
     fun observeDualScreenLayoutEnabled(): Flow<Boolean>
     fun observeDebugLogEnabled(): Flow<Boolean>
-    fun observeRomIconFiltering(): Flow<RomIconFiltering>
     fun observeRomListViewMode(): Flow<RomListViewMode>
     fun observeRomSearchDirectories(): Flow<Array<Uri>>
     fun observeSelectedLayoutId(system: RomSystem): Flow<UUID>

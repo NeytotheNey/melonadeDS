@@ -106,8 +106,7 @@ void AudioBufferTuner::onCallback(oboe::AudioStream& stream, int32_t numFrames)
         active = false;
 }
 
-OboeCallback::OboeCallback(int volume, void (*onErrorCallback)(oboe::AudioStream* stream), std::ostream* recordingStream) : _volume(volume), onErrorCallback(onErrorCallback), _recordingStream(recordingStream) {
-    audioSampleFrac = 0;
+OboeCallback::OboeCallback(int volume, void (*onErrorCallback)(oboe::AudioStream* stream)) : _volume(volume), onErrorCallback(onErrorCallback) {
 }
 
 void OboeCallback::setBurstFrames(int32_t burstFrames)
@@ -246,10 +245,7 @@ OboeCallback::onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t n
 
     int len = numFrames;
 
-    int len_in = getNumSamplesOut(len);
-    if (len_in > numFrames) len_in = numFrames;
-
-    int num_in = currentInstance->readAudioOutput((s16*) audioData, len_in);
+    int num_in = currentInstance->readAudioOutput((s16*) audioData, len);
     if (num_in < numFrames) [[unlikely]]
     {
         if (isDiagnosticsEnabled)
@@ -281,9 +277,6 @@ OboeCallback::onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t n
 
     // Fade in after silence and fade out into a short read's gap, so neither is a step in the waveform
     applyFades(samples, num_in, numFrames);
-
-    if (_recordingStream) [[unlikely]]
-        _recordingStream->write((char*) audioData, numFrames * sizeof(s16) * 2);
 
     return oboe::DataCallbackResult::Continue;
 }
@@ -320,14 +313,4 @@ void OboeCallback::applyFades(s16* samples, int numRead, int numFrames)
     }
     if (i < numFrames)
         memset(samples + i * 2, 0, (numFrames - i) * sizeof(s16) * 2);
-}
-
-int OboeCallback::getNumSamplesOut(int len)
-{
-    float f_len_in = len;
-    f_len_in += audioSampleFrac;
-    int len_in = (int) floor(f_len_in);
-    audioSampleFrac = f_len_in - len_in;
-
-    return len_in;
 }

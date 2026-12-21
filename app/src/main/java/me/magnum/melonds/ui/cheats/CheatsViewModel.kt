@@ -75,9 +75,9 @@ class CheatsViewModel @Inject constructor(
     private val modifiedCheatSet = MutableStateFlow(savedStateHandle.get<List<CheatParcelable>>(KEY_MODIFIED_CHEATS).orEmpty().map { it.toCheat() })
     // Closing the screen cancels viewModelScope, so the commit on Back waits for every write queued here, see launchCheatWrite
     private val cheatWriteMutex = Mutex()
-    // Folders deleted whose Undo is still to come. Changed only in the write queue
+    // Folders deleted whose Undo is still to come; changed only in the write queue
     private val deletedFolders = mutableListOf<DeletedFolder>()
-    // The new ID of each cheat and folder an Undo wrote back, by its old ID. Changed only in the write queue
+    // The new ID of each cheat and folder an Undo wrote back, by its old ID; changed only in the write queue
     private val restoredCheatIds = mutableMapOf<Long, Long>()
     private val restoredFolderIds = mutableMapOf<Long, Long>()
     private val gbaImportMutex = Mutex()
@@ -97,7 +97,7 @@ class CheatsViewModel @Inject constructor(
         selectedGame.flatMapLatest {
             flow {
                 if (it == null) {
-                    // No game is selected. Try to load it based on the ROM info
+                    // No game is selected, so it is found from the ROM info
                     if (romInfo == null) {
                         // Should never happen
                         emit(CheatsScreenUiState.Ready(emptyList()))
@@ -169,7 +169,7 @@ class CheatsViewModel @Inject constructor(
                 }
             }
 
-            // Update cheats as they are modified. Skip first event since we already have the up-to-date list at this point
+            // Updates the cheats as they change, skipping the first event, which is the list already loaded
             modifiedCheatSet.drop(1).map {
                 it.forEach { cheat ->
                     val originalCheatIndex = gameCheats.indexOfFirst { it.cheat.id == cheat.id }
@@ -307,7 +307,6 @@ class CheatsViewModel @Inject constructor(
 
     fun toggleCheat(cheat: Cheat) {
         if (committingCheatsChangesState.value) {
-            // Already commiting changes. Cannot modify cheats now
             return
         }
 
@@ -339,7 +338,6 @@ class CheatsViewModel @Inject constructor(
     fun updateCheat(originalCheat: Cheat, cheatSubmissionForm: CheatSubmissionForm) {
         if (!cheatSubmissionForm.isValid()) return
         if (originalCheat.name == cheatSubmissionForm.name && originalCheat.description == cheatSubmissionForm.description && originalCheat.code == cheatSubmissionForm.code) {
-            // No changes were made. Do nothing
             return
         }
 
@@ -353,10 +351,7 @@ class CheatsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Deletes the cheat in the write queue and returns its undo entry for the snackbar, or null while the changes are saved, as
-     * the screen closes then.
-     */
+    /** Deletes the cheat in the write queue and returns its undo entry, or null while the changes are saved, as the screen closes then. */
     fun deleteCheat(cheat: Cheat): DeletedCheat? {
         if (committingCheatsChangesState.value) return null
         val selectedFolder = savedStateHandle.get<CheatFolderParcelable>(KEY_SELECTED_FOLDER) ?: return null
@@ -410,7 +405,7 @@ class CheatsViewModel @Inject constructor(
                 null
             } ?: return@launchCheatWrite
 
-            // The copy takes this session's toggles, so an Undo writes the on or off state the screen showed. They go only with the folder
+            // The copy takes this session's toggles, which go only with the folder, so an Undo writes the on or off state the screen showed
             val folderCheatIds = storedFolder.cheats.map { it.id }.toSet()
             var folderToggles = emptyList<Cheat>()
             modifiedCheatSet.update { modifiedCheats ->
@@ -439,15 +434,12 @@ class CheatsViewModel @Inject constructor(
         }
     }
 
-    /** Drops the folder's Undo when its snackbar ends. In the queue, so a cheat Undo queued before still finds the folder. */
+    /** Drops the folder's Undo when its snackbar ends, in the queue so that a cheat Undo queued before still finds the folder. */
     fun forgetFolderDeletion(deletedFolder: DeletedFolder) {
         launchCheatWrite { deletedFolders.remove(deletedFolder) }
     }
 
-    /**
-     * Runs a cheat or folder delete or Undo restore in the write queue: one at a time, in tap order. viewModelScope starts the job
-     * at once and the mutex is fair, so the job takes its place in the queue on the tap. The commit on Back queues last.
-     */
+    /** Runs a cheat or folder delete or Undo restore in the write queue, one at a time in tap order (docs/code-notes.md, "App screens"). */
     private fun launchCheatWrite(block: suspend () -> Unit) {
         viewModelScope.launch { cheatWriteMutex.withLock { block() } }
     }
@@ -466,7 +458,6 @@ class CheatsViewModel @Inject constructor(
 
     fun commitCheatChanges() {
         if (committingCheatsChangesState.value) {
-            // Already commiting changes. Do nothing
             return
         }
 

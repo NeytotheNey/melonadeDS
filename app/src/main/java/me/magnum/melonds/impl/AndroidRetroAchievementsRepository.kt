@@ -205,7 +205,7 @@ class AndroidRetroAchievementsRepository(
 
     override suspend fun submitPendingAchievements(): Result<Unit> {
         retroAchievementsDao.getPendingAchievementSubmissions().forEach {
-            // Do not schedule resubmission if this fails. The current submission job should schedule another attempt
+            // No new retry on a failure, since the running submission job schedules the next attempt
             val submissionResult = submitAchievementAward(it.achievementId, RAGameId(it.gameId), it.forHardcoreMode)
             if (submissionResult.isFailure) {
                 return submissionResult.map { }
@@ -299,7 +299,7 @@ class AndroidRetroAchievementsRepository(
                     // Load DB data because we know that it was previously loaded
                     retroAchievementsDao.getGameWithSets(gameId.id)?.mapToModel()
                 } else {
-                    // The achievement data has never been downloaded for this game. Rethrow exception
+                    // No stored achievement data for this game to fall back on
                     throw exception
                 }
             }
@@ -332,7 +332,7 @@ class AndroidRetroAchievementsRepository(
                         it.achievementId
                     }
                 } else {
-                    // The user's achievement data has never been downloaded for this game. Rethrow exception
+                    // No stored user data for this game to fall back on
                     throw exception
                 }
             }

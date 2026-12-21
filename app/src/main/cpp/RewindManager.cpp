@@ -82,7 +82,7 @@ RewindSaveState* RewindManager::GetNextRewindSaveState(int currentFrame)
     }
     else
     {
-        // Window is already full. Reuse the oldest savestate and move it to the front
+        // The window is full, so the oldest state is reused as the newest
         auto oldestState = RewindWindow.back();
         oldestState.frame = currentFrame;
         RewindWindow.pop_back();

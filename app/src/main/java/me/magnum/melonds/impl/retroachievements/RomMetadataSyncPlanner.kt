@@ -212,23 +212,11 @@ object RomMetadataSyncPlanner {
             .filterNot { artExists(it.gameId, it.kind) }
     }
 
-    /** The title screens of [gameIds] not on disk, used by the mosaic's wide tiles; they cost no API calls. */
-    fun titleArtToDownload(
-        gameIds: Collection<Long>,
-        rows: Map<Long, RAGameMetadataEntity>,
-        artExists: (gameId: Long, kind: RetroAchievementsArtKind) -> Boolean,
-    ): List<ArtDownload> {
-        return gameIds.distinct()
-            .mapNotNull { gameId -> rows[gameId]?.imageTitle?.let { ArtDownload(gameId, RetroAchievementsArtKind.TITLE, it) } }
-            .filterNot { artExists(it.gameId, it.kind) }
-    }
-
-    /** Art on disk is skipped by file name, so a changed image would keep the old one; a cleared title screen says nothing else. */
+    /** Art on disk is skipped by file name, so a changed image would keep the old one. */
     fun isArtOutdated(previousRow: RAGameMetadataEntity?, newRow: RAGameMetadataEntity): Boolean {
         previousRow ?: return false
-        val isTitleOutdated = previousRow.imageTitle != null && previousRow.imageTitle != newRow.imageTitle
-        val previousArt = chooseArt(previousRow) ?: return isTitleOutdated
-        return isTitleOutdated || previousArt.imagePath != chooseArt(newRow)?.imagePath
+        val previousArt = chooseArt(previousRow) ?: return false
+        return previousArt.imagePath != chooseArt(newRow)?.imagePath
     }
 
     /** Rows fetched at or before this time refetch on a manual refresh; newer ones stay so repeated taps make no bulk calls. */

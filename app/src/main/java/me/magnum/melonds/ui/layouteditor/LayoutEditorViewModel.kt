@@ -132,7 +132,7 @@ class LayoutEditorViewModel @Inject constructor(
                 if (it != null) {
                     loadMainScreenBackgroundBackground(it.layout.mainScreenLayout.backgroundId, it.layout.mainScreenLayout.backgroundMode)
                 } else {
-                    // Unload the background. The background mode doesn't matter
+                    // Unloads the background; the mode doesn't matter
                     loadMainScreenBackgroundBackground(null, BackgroundMode.FIT_CENTER)
                 }
             }
@@ -142,7 +142,7 @@ class LayoutEditorViewModel @Inject constructor(
                 if (it != null) {
                     loadSecondaryScreenBackgroundBackground(it.layout.secondaryScreenLayout.backgroundId, it.layout.secondaryScreenLayout.backgroundMode)
                 } else {
-                    // Unload the background. The background mode doesn't matter
+                    // Unloads the background; the mode doesn't matter
                     loadSecondaryScreenBackgroundBackground(null, BackgroundMode.FIT_CENTER)
                 }
             }

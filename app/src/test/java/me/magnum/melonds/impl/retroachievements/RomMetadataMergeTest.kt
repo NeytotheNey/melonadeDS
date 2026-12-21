@@ -235,22 +235,6 @@ class RomMetadataMergeTest {
     }
 
     @Test
-    fun aSnapshotKeepsTitleArtApartFromTheTileArt() {
-        val snapshot = buildRomMetadataSnapshot(
-            gameHashes = listOf(RAGameHashEntity("hash", 1)),
-            games = listOf(game),
-            gameMetadata = emptyList(),
-            achievementCounts = emptyMap(),
-            artFiles = mapOf(1L to File("1_box_art.png")),
-            titleArtFiles = mapOf(1L to File("1_title.png")),
-        )
-
-        val metadata = snapshot.metadataFor("hash", "")
-        assertEquals(File("1_box_art.png"), metadata.artFile)
-        assertEquals(File("1_title.png"), metadata.titleArtFile)
-    }
-
-    @Test
     fun aSnapshotKnowsNothingOfOtherRomsBeyondTheirBanner() {
         assertEquals(RomLibraryMetadata(publisher = "Banner"), RomMetadataSnapshot.EMPTY.metadataFor("hash", "Banner"))
         assertEquals(RomLibraryMetadata(), RomMetadataSnapshot.EMPTY.metadataFor("", " "))

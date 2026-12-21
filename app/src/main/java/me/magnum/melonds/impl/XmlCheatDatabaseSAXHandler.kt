@@ -110,7 +110,7 @@ class XmlCheatDatabaseSAXHandler(private val listener: HandlerListener) : Defaul
     override fun endElement(uri: String?, localName: String?, qName: String?) {
         if (parsingDatabase) {
             if (parsingDatabaseName) {
-                // Remove everything between parenthesis. Most likely it contains the DB's version
+                // The parentheses usually hold the database's version
                 databaseName = textStringBuilder.toString().replace("\\(.*?\\)".toRegex(), "").trim()
                 parsingDatabaseName = false
                 emitCheatDatabaseName(databaseName!!)

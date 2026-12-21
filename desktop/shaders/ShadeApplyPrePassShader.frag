@@ -81,8 +81,7 @@ void main() {
     }
     // How much farther this pixel is than the blurred depth around it, in the depth's 24-bit steps
     highp float farther = -sum / weights;
-    // weights is the blur's coverage, as the bilinear weights add up to 1. Next to 2D or the screen's edge only the 3D on one
-    // side counts, which reads as farther wherever the depth slopes, so the shading fades out from full coverage to half
+    // Fades out from full blur coverage (weights) to half, since next to 2D or the edge only one side's 3D counts and a slope reads as farther
     float coverage = clamp(2.0 * weights - 1.0, 0.0, 1.0);
     float darkening = shade.x * coverage * clamp(farther / max(shade.z * 16777215.0, 1.0), 0.0, 1.0);
     // The frame texture's texels are BGR

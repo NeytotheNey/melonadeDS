@@ -1,6 +1,4 @@
-// What scripts ask of the UI's swap, controls and fast-forward settings, ported from the app's LuaUiOverrides.kt: per setting, a stack of
-// script requests over the player's baseline, where the newest running script wins and the player's own change clears them. One thread only
-// (the one the scripts' requests and the player's changes arrive on)
+// The app's LuaUiOverrides.kt: the newest running script wins over the player's baseline, and the player's own change clears them; one thread only
 #pragma once
 
 #include <array>
@@ -26,7 +24,7 @@ class LuaUiOverrides
 public:
     LuaUiOverrides();
 
-    // a script asked for [value]; [currentValue] becomes the baseline if no script holds the setting yet. Returns the value the UI should show
+    // [currentValue] becomes the baseline if no script holds the setting yet; returns the value the UI should show
     bool OnScriptRequest(LuaUiSetting setting, int scriptId, bool value, bool currentValue);
     // a script was switched off; returns the value the UI should show for each setting the script held
     std::map<LuaUiSetting, bool> OnScriptStopped(int scriptId);

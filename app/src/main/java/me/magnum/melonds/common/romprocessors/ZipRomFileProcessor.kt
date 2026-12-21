@@ -16,7 +16,7 @@ class ZipRomFileProcessor(context: Context, uriHandler: UriHandler, ndsRomCache:
         val zipStream = ZipInputStream(fileStream)
         return getNdsEntryInZipStream(zipStream)?.let { entry ->
             val system = getRomFileSystem(entry.name) ?: return null
-            // ZIP ROMs seem to require the stream to be buffered, otherwise data is not processed properly
+            // Buffered because RomProcessor expects each read to fill its array, which a raw ZipInputStream does not do
             RomFileStream(zipStream.buffered(), SizeUnit.Bytes(entry.size), system)
         }
     }

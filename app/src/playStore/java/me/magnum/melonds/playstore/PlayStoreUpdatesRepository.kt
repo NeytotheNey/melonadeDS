@@ -9,7 +9,7 @@ class PlayStoreUpdatesRepository : UpdatesRepository {
     }
 
     override fun skipUpdate(update: AppUpdate) {
-        // Do nothing. Update checking not supported in the Play Store version
+        // The Play Store version has no update checks
     }
 
     override fun notifyUpdateDownloaded(update: AppUpdate) {

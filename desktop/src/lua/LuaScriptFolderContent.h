@@ -1,7 +1,4 @@
-// Rules for which files in a linked folder are scripts, and for the modules (require) and PNG images (melon.image.load) it offers them,
-// ported from the app's impl/LuaScriptFolderContent.kt: the folder walk with its caps and name rules, kept apart from the file system (LuaScriptStorage.h lists
-// and reads the real folder) so the tests can walk a made-up one, and the budgets that leave out modules and images past the caps. Paths
-// and names are UTF-8, with `/` between a path's parts
+// The app's LuaScriptFolderContent.kt rules, kept apart from the file system so the tests can walk a made-up folder; paths are UTF-8
 #pragma once
 
 #include <algorithm>
@@ -51,8 +48,7 @@ constexpr const char* LUA_EXTENSION = ".lua";
 bool IsNamePartAllowed(std::string_view part);
 // whether [fileName] is a script or module file
 bool IsLuaScriptName(std::string_view fileName);
-// the module name require uses for [path] (lib/util.lua is lib.util, lib/init.lua is lib), or none for a top-level script or a path part
-// outside [A-Za-z0-9_-]
+// The require name for [path] (lib/util.lua is lib.util, lib/init.lua is lib), or none for a top-level script or a part outside [A-Za-z0-9_-]
 std::optional<std::string> GetModuleName(std::string_view path);
 // whether the file at [path] is an image scripts can load
 bool IsImagePath(std::string_view path);
@@ -92,9 +88,7 @@ struct Module
     FoundFile<T> File;
 };
 
-// What Walk found, each list in path order: the modules and images, the top-level .lua files (always scripts), and every .lua file in the
-// subfolders it listed (scripts only if their first line says so, see ListScripts). [GaveUp] is set when a cap stopped it early and
-// [SkippedFolder] when a subfolder couldn't be listed
+// Each list is in path order, and a subfolder .lua file is a script only if its first line says so (see ListScripts)
 template <class T>
 struct WalkResult
 {
@@ -140,9 +134,7 @@ std::vector<Module<T>> PickModules(std::vector<Module<T>> modules)
     return picked;
 }
 
-// Walks breadth first from [root], at most MAX_DEPTH deep and MAX_FOLDERS folders. [listChildren] takes a handle and gives its folder's
-// std::optional<std::vector<Child<T>>>: a folder it can't read (none) is skipped, an unreadable root returns none. A subfolder .lua file in
-// [scriptPaths] (the known scripts) isn't a module and doesn't count toward MAX_FOUND_FILES
+// An unreadable subfolder is skipped and an unreadable root gives none; [scriptPaths] count neither as modules nor toward MAX_FOUND_FILES
 template <class T, class ListChildren>
 std::optional<WalkResult<T>> Walk(const T& root, ListChildren&& listChildren, const std::set<std::string>& scriptPaths = {})
 {
@@ -240,10 +232,7 @@ std::optional<WalkResult<T>> Walk(const T& root, ListChildren&& listChildren, co
     return result;
 }
 
-// The folder's scripts, or none when the root can't be listed: every top-level .lua file, and each subfolder one whose first line is a
-// description (see LuaScriptHeaderParser::StartsWithDescription), read with [readStart] (a FoundFile<T> to std::optional<std::string>, none
-// when the file can't be read). At most MAX_SUBFOLDER_SCRIPT_CANDIDATES subfolder files are read, in path order. The listing is incomplete
-// when the walk gave up or skipped a folder, there were more subfolder files than that, or one of them couldn't be read
+// None if the root can't be listed; incomplete if the walk gave up or skipped a folder, or a subfolder candidate was past the cap or unreadable
 template <class T, class ListChildren, class ReadStart>
 std::optional<ScriptListing<T>> ListScripts(const T& root, ListChildren&& listChildren, ReadStart&& readStart)
 {
@@ -268,8 +257,7 @@ std::optional<ScriptListing<T>> ListScripts(const T& root, ListChildren&& listCh
     return listing;
 }
 
-// Takes modules in path order until a cap is hit; after the first one that doesn't fit, every later one is left out. The reasons are the
-// REASON_ constants, nullptr when the module is taken
+// After the first module that doesn't fit, every later one is left out too
 class ModuleBudget
 {
 public:

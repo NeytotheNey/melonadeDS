@@ -158,7 +158,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     DebugProperties::readLogAsError();
 #endif
 
-    // Software renderer is always used during initialisation. Actual renderer will be set of first frame run
+    // Setup always runs the software renderer, and the first frame switches to the chosen one
     currentRenderer = Renderer::Software;
     isRenderConfigurationDirty = true;
     inputMask = 0xFFF;

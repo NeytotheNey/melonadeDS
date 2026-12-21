@@ -604,7 +604,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         return variant
     }
 
-    /** Blurs the input by [depthOfField] with the depth texture on unit 1; only called for a new frame. */
+    /** Blurs the input by [depthOfField] with the depth texture on unit 1; a repeated frame runs it again when another effect changed, which ages the focus hold. */
     private fun renderDepthOfField(passes: DepthOfFieldPasses, depthOfField: DepthOfField, frame: PresentFrameWrapper, isBottomScreenWide: Boolean): Boolean {
         beginPasses()
         val outputWidth = inputWidth

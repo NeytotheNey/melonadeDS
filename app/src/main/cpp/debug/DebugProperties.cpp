@@ -258,8 +258,7 @@ Overrides apply(NDS& nds)
     int sporkRowBin = readBool("sporkrowbin");
     if (sporkRowBin >= 0)
         gpu.SporkRowBin = sporkRowBin;
-    // computefuse (notes/plans/plan-compute-fused.md): 0 off, 1 fused, 2 check, +4 a chunk every 128 polygons;
-    // unset is -1, the core's choice by GPU
+    // computefuse: 0 off, 1 fused, 2 check, +4 a chunk every 128 polygons; unset (-1) leaves the core's choice by GPU
     gpu.ComputeFuse = read("computefuse", value) ? std::clamp(atoi(value), -1, 7) : -1;
 
     if (read("vertexid", value))

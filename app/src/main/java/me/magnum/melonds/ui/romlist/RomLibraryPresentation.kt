@@ -88,16 +88,10 @@ fun libraryOrderLabel(sortingMode: SortingMode, sortingOrder: SortingOrder): Lib
     }
 }
 
-/** Names the order the mosaic's tiles are really in, or nothing when it is unrelated to playing; featured tiles carry their own labels. */
-fun mosaicSectionLabel(sortingMode: SortingMode, sortingOrder: SortingOrder, hasPlayedGames: Boolean): LibraryOrderLabel? {
-    if (sortingMode == SortingMode.RECENTLY_PLAYED && !hasPlayedGames) return null
-    return libraryOrderLabel(sortingMode, sortingOrder)
-}
-
-/** The views the library offers, in their order; the mosaic is hidden for now. */
+/** The views the library offers, in their order. */
 val LIBRARY_VIEWS = listOf(RomListViewMode.LIST, RomListViewMode.GRID)
 
-/** The view that opens for a stored view mode; a stored mosaic opens the grid, and stays stored until the player picks a view. */
+/** The view that opens for a stored view mode; a Mosaic choice from an older install opens the grid, and stays stored until the player picks a view. */
 fun RomListViewMode.shown(): RomListViewMode = if (this in LIBRARY_VIEWS) this else RomListViewMode.GRID
 
 enum class RomTileStyle {

@@ -2,7 +2,6 @@
 #define MELONDS_OBOECALLBACK_H
 
 #include <oboe/Oboe.h>
-#include <fstream>
 #include "EmulatorCore.h"
 #include "debug/AudioDiagnostics.h"
 
@@ -60,8 +59,6 @@ class OboeCallback : public oboe::AudioStreamCallback {
 private:
     int _volume;
     void (*onErrorCallback)(oboe::AudioStream* stream);
-    std::ostream* _recordingStream;
-    float audioSampleFrac;
     AudioDiagnostics::CallbackClock diagnosticsClock;
     AudioDriftController driftController;
     AudioBufferTuner bufferTuner;
@@ -108,8 +105,7 @@ public:
 
     std::weak_ptr<MelonDSAndroid::EmulatorCore> activeInstance;
 
-    OboeCallback(int volume, void (*onErrorCallback)(oboe::AudioStream* stream)) : OboeCallback(volume, onErrorCallback, nullptr) { };
-    OboeCallback(int volume, void (*onErrorCallback)(oboe::AudioStream* stream), std::ostream* recordingStream);
+    OboeCallback(int volume, void (*onErrorCallback)(oboe::AudioStream* stream));
     /** Turns on buffer growth for a low latency stream; call before the stream starts. */
     void enableBufferTuning(int32_t burstFrames, int32_t maxBufferFrames, int32_t xruns, int32_t sampleRate);
     /** Picks priming or plain mode from the burst size; call before the stream starts. */
@@ -118,7 +114,6 @@ public:
     void onErrorAfterClose(oboe::AudioStream* stream, oboe::Result result) override;
 
 private:
-    int getNumSamplesOut(int len);
     // Fades the [numRead] frames read in after silence, and fills the rest up to [numFrames] with a fade from the last frame read to silence
     void applyFades(int16_t* samples, int numRead, int numFrames);
     // [canSteer] is false while the callback is priming: the skew then stays at its base and the drift control restarts once it's primed

@@ -18,7 +18,6 @@ class Migration20to21(
     override fun migrate() {
         val romSearchDirectory = settingsRepository.getRomSearchDirectories().firstOrNull() ?: return
         if (directoryAccessValidator.getDirectoryAccessForPermission(romSearchDirectory, Permission.READ_WRITE) == DirectoryAccessValidator.DirectoryAccessResult.OK) {
-            // ROM search directory access has been validated. No action needed
             return
         }
 

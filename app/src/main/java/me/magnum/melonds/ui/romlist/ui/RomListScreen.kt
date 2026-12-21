@@ -78,7 +78,6 @@ import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.filterLibrary
-import me.magnum.melonds.ui.romlist.firstMosaicItem
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import me.magnum.melonds.ui.romlist.libraryEmptyReason
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
@@ -157,7 +156,7 @@ fun RomListScreen(
     val openPage = pages[state.tab.ordinal]
     val hasShowAll = offersShowAll(state.filter, openPage.hasRomsBeforeFilter, isRefreshing)
     val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
-        gamesForFocus(openPage.roms, isRefreshing)?.let { shownGames(it, shownView, hasShowAll) }
+        gamesForFocus(openPage.roms, isRefreshing)?.let { shownGames(it, hasShowAll) }
     }
     LibraryFocusEffects(state, shownView, shownGames)
     LaunchedEffect(endedGame) {
@@ -198,10 +197,7 @@ fun RomListScreen(
                 isSearching = state.searchQuery.isNotBlank(),
                 onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) },
                 resultsKey = listOf(state.searchQuery, state.filter, sortingMode, sortingOrder),
-                sortingMode = sortingMode,
-                sortingOrder = sortingOrder,
                 onRomClick = { rom -> state.openDetails(rom.focusKey) },
-                onRomPlay = playRom,
                 onRomConfigClick = onRomConfigClick,
                 retrieveRomIcon = retrieveRomIcon,
                 romMetadata = romMetadata,
@@ -278,9 +274,8 @@ private fun Modifier.onTouchDown(onDown: () -> Unit): Modifier = pointerInput(on
     }
 }
 
-private fun shownGames(roms: List<Rom>, viewMode: RomListViewMode, hasShowAll: Boolean): ShownGames {
-    val first = if (viewMode == RomListViewMode.MOSAIC) firstMosaicItem(roms) { it.lastPlayed?.time } else roms.firstOrNull()
-    return ShownGames(roms.mapTo(HashSet()) { it.focusKey }, first?.focusKey, hasShowAll)
+private fun shownGames(roms: List<Rom>, hasShowAll: Boolean): ShownGames {
+    return ShownGames(roms.mapTo(HashSet()) { it.focusKey }, roms.firstOrNull()?.focusKey, hasShowAll)
 }
 
 /** Carries out the focus's one request, and asks for the same game when the library resumes or shows a new view or order. */
@@ -419,10 +414,7 @@ private fun FocusRow(upFocusRequester: FocusRequester? = null, content: @Composa
     }
 }
 
-/**
- * The tabs' [pages] side by side in a pager, each in the view [viewMode]; a swipe to another page opens its tab as a tap on it would.
- * Up from the first row goes to the open tab, and left and right stop at the edges of the open page.
- */
+/** The tabs' [pages] side by side in a pager, each in [viewMode]; a swipe opens its tab as a tap would, and keys stop at the open page's edges. */
 @Composable
 private fun LibraryContent(
     modifier: Modifier,
@@ -437,10 +429,7 @@ private fun LibraryContent(
     isSearching: Boolean,
     onShowAll: () -> Unit,
     resultsKey: Any,
-    sortingMode: SortingMode,
-    sortingOrder: SortingOrder,
     onRomClick: (Rom) -> Unit,
-    onRomPlay: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
     romMetadata: StateFlow<RomMetadataSnapshot>,
@@ -540,10 +529,7 @@ private fun LibraryContent(
                             emptyMessage = stringResource(libraryEmptyReason(libraryPage.tab, libraryPage.hasRomsBeforeFilter, filter, isSearching).message()),
                             onShowAll = onShowAll.takeIf { offersShowAll(filter, libraryPage.hasRomsBeforeFilter, isRefreshing) },
                             resultsKey = resultsKey,
-                            sortingMode = sortingMode,
-                            sortingOrder = sortingOrder,
                             onRomClick = onRomClick,
-                            onRomPlay = onRomPlay,
                             onRomConfigClick = onRomConfigClick,
                             retrieveRomIcon = retrieveRomIcon,
                             romMetadata = romMetadata,
@@ -555,7 +541,7 @@ private fun LibraryContent(
     }
 }
 
-/** One view of the library; the mosaic is hidden for now, but still has its place here. */
+/** One view of the library. */
 @Composable
 private fun LibraryView(
     viewMode: RomListViewMode,
@@ -566,10 +552,7 @@ private fun LibraryView(
     emptyMessage: String,
     onShowAll: (() -> Unit)?,
     resultsKey: Any,
-    sortingMode: SortingMode,
-    sortingOrder: SortingOrder,
     onRomClick: (Rom) -> Unit,
-    onRomPlay: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
     romMetadata: StateFlow<RomMetadataSnapshot>,
@@ -577,24 +560,7 @@ private fun LibraryView(
     val fill = Modifier.fillMaxSize()
     when (viewMode) {
         RomListViewMode.LIST -> RomRows(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
-        RomListViewMode.GRID -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
-        RomListViewMode.MOSAIC -> RomMosaic(
-            modifier = fill,
-            roms = roms,
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            contentPadding = contentPadding,
-            emptyMessage = emptyMessage,
-            onShowAll = onShowAll,
-            resultsKey = resultsKey,
-            sortingMode = sortingMode,
-            sortingOrder = sortingOrder,
-            onRomClick = onRomClick,
-            onRomPlay = onRomPlay,
-            onRomConfigClick = onRomConfigClick,
-            retrieveRomIcon = retrieveRomIcon,
-            romMetadata = romMetadata,
-        )
+        RomListViewMode.GRID, RomListViewMode.MOSAIC -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
     }
 }
 

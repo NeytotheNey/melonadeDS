@@ -8,11 +8,7 @@ typedef struct {
 void DeferThreadDetach(JavaVM* vm) {
     static pthread_key_t thread_key;
 
-    // Set up a Thread Specific Data key, and a callback that
-    // will be executed when a thread is destroyed.
-    // This is only done once, across all threads, and the value
-    // associated with the key for any given thread will initially
-    // be NULL.
+    // Created once for all threads; its destructor detaches a thread from the JVM when the thread exits
     static auto runOnce = [] {
         const auto err = pthread_key_create(&thread_key, [] (void *threadSpecificContext) {
             if (threadSpecificContext) {
@@ -27,8 +23,7 @@ void DeferThreadDetach(JavaVM* vm) {
         return 0;
     }();
 
-    // For the callback to actually be executed when a thread exits
-    // we need to associate a non-NULL value with the key on that thread.
+    // The destructor runs only for a thread whose value isn't null
     const auto threadContext = pthread_getspecific(thread_key);
     if (!threadContext) {
         ThreadJniContext* threadJniContext = new ThreadJniContext {

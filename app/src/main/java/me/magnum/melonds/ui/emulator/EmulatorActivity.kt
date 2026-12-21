@@ -293,15 +293,11 @@ class EmulatorActivity : AppCompatActivity() {
     private val displayListener = object : DisplayManager.DisplayListener {
 
         override fun onDisplayAdded(displayId: Int) {
-            runOnUiThread {
-                updateDisplays()
-            }
+            updateDisplays()
         }
 
         override fun onDisplayRemoved(displayId: Int) {
-            runOnUiThread {
-                updateDisplays()
-            }
+            updateDisplays()
         }
 
         override fun onDisplayChanged(displayId: Int) {
@@ -1240,7 +1236,6 @@ class EmulatorActivity : AppCompatActivity() {
     /** A new start while this emulator is alive: asks to stop the running game, as for any second start. */
     fun handleLaunchRequest(intent: Intent) {
         val launchArgs = LaunchArgs.fromIntent(intent)
-        // Invalid arguments. Ignore completely
         if (launchArgs == null)
             return
 
@@ -1268,8 +1263,7 @@ class EmulatorActivity : AppCompatActivity() {
                         val launchIntent = pendingLaunchIntent ?: return@setPositiveButton
                         val launchIntentArgs = LaunchArgs.fromIntent(launchIntent) ?: return@setPositiveButton
                         endStopQuestion()
-                        // The new game must not run on top of our library: this game ends with its task, and the new screen starts its game
-                        // only after this view model's onCleared() (EmulatorStartGate); started now, while Android still lets this app start it
+                        // The new game gets a task of its own, not one over our library, and starts now while Android still allows it; EmulatorStartGate holds it until onCleared()
                         val leavesBottomPanel = leavesBottomPanel(launchIntent, launchIntentArgs)
                         val taskToLeave = findTaskToLeave(launchIntent) ?: if (leavesBottomPanel) findOwnTask() else null
                         if (taskToLeave != null || leavesBottomPanel) {
@@ -1408,7 +1402,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun setupFullscreen() {
         // Runs on every focus change, so a change made in the settings is picked up when returning to the game
-        window.setupGameSystemBars(viewModel.showStatusBar())
+        window.setupGameSystemBars(viewModel.isStatusBarShown())
     }
 
     private fun startMotionManagerIfNeeded(rom: Rom) {
@@ -1479,7 +1473,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         when (setting) {
-            LuaUiSetting.SWAP_SCREENS -> swapScreen()
+            LuaUiSetting.SWAP_SCREENS -> swapScreensEverywhere()
             LuaUiSetting.SHOW_CONTROLS -> frontendInputHandler.toggleSoftInputVisibility()
             LuaUiSetting.FAST_FORWARD -> frontendInputHandler.setFastForwardFromScript(value)
         }
@@ -1504,11 +1498,11 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
         viewModel.luaUiOverrides.onPlayerChanged(LuaUiSetting.SWAP_SCREENS)
-        swapScreen()
+        swapScreensEverywhere()
         viewModel.onPlayerSwappedScreens(binding.viewLayoutControls.areScreensSwapped())
     }
 
-    private fun swapScreen() {
+    private fun swapScreensEverywhere() {
         binding.viewLayoutControls.swapScreens()
         presentation?.swapScreens()
         viewModel.areScreensSwapped = binding.viewLayoutControls.areScreensSwapped()
@@ -1836,8 +1830,7 @@ class EmulatorActivity : AppCompatActivity() {
         val ownTaskIntent = Intent(launchIntent)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .putExtra(KEY_OWN_TASK_RESTART, true)
-        // Display 0 on a pair of built-in panels, as for a start from our UI: right after Android moved the task, this activity can still
-        // report the display the task left (a frontend's start through the library on display 2 ran on display 0)
+        // Display 0 on built-in panels, as from our UI, since right after a task move this activity can still report the display the task left
         val options = defaultDisplayLaunchOptions(this, deviceLayoutDisplayMapper)
             ?: ActivityOptions.makeBasic().setLaunchDisplayId(ContextCompat.getDisplayOrDefault(this).displayId).toBundle()
         try {

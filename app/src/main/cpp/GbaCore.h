@@ -34,7 +34,7 @@ public:
     GbaCore(melonDS::u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds, std::shared_ptr<MelonEventMessenger> eventMessenger);
     ~GbaCore() override;
 
-    /** Opens the ROM and its save through the app's file access; false if either fails. Before start(), not again. */
+    /** Opens the ROM and its save through the app's file access, once before start(); false if either fails. */
     bool loadRom(const std::string& romPath, const std::string& savePath);
 
     void start() override;

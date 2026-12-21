@@ -63,7 +63,6 @@ androidx-preference = { module = "androidx.preference:preference-ktx", version.r
 androidx-recyclerview = { module = "androidx.recyclerview:recyclerview", version.ref = "recyclerView" }
 androidx-room = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
-androidx-room-rxjava = { module = "androidx.room:room-rxjava2", version.ref = "room" }
 androidx-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 androidx-startup = { module = "androidx.startup:startup-runtime", version.ref = "startup" }
 androidx-window = { module = "androidx.window:window", version.ref = "window" }
@@ -90,7 +89,6 @@ androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidSvg
 compose-markdown = { module = "com.github.jeziellago:compose-markdown", version.ref = "composeMarkdown" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 hilt = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
-kotlinx-coroutines-rx = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-rx2", version.ref = "kotlinxCoroutines" }
 leakcanary = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakCanary" }
 picasso = { module = "com.squareup.picasso:picasso", version.ref = "picasso" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okHttp" }

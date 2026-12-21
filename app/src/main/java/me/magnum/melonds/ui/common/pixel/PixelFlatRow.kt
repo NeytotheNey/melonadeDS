@@ -42,10 +42,7 @@ internal val FlatTitleStyle = TextStyle(fontFamily = FontFamily.Default, fontWei
 /** The detail line under a flat title. */
 internal val FlatDetailStyle = FlatTitleStyle.copy(fontWeight = FontWeight.Normal)
 
-/**
- * The accent [band] that fills a flat item while it has the focus or is pressed, and the divider [line] at the bottom of the other rows,
- * made once per palette; [lineWithoutIcon] is the line of a row whose text starts where the icon would.
- */
+/** The focus [band] and the divider [line] of flat rows, made once per palette; [lineWithoutIcon] starts where the icon would. */
 internal class FlatRowBackgrounds(palette: PixelPalette, cache: PixelTileCache) {
     val band = Modifier.pixelFocusBand(palette.accent, cache)
     val line = palette.dividerColor.let { color -> Modifier.drawBehind { drawDivider(color, FLAT_ROW_PADDING + FLAT_ICON_SIZE + FLAT_ROW_GAP) } }
@@ -59,11 +56,7 @@ internal fun rememberFlatRowBackgrounds(): FlatRowBackgrounds {
     return remember(palette, cache) { FlatRowBackgrounds(palette, cache) }
 }
 
-/**
- * A flat menu item as in the library list: [icon], if any, a title and an optional [summary], and [trailing] at the end, given the color of the summary.
- * Focus or a press fills it with the accent band, else a line runs along its bottom when it has a [divider].
- * The caller tracks the focus and puts what reports it in [modifier], before the clickable.
- */
+/** A flat menu item as in the library list; the caller tracks the focus and puts what reports it in [modifier], before the clickable. */
 @Composable
 internal fun FlatMenuRow(
     icon: PixelIcon?,

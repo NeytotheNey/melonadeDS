@@ -122,20 +122,7 @@ class RoomCheatsRepository(private val context: Context, private val database: M
     }
 
     override suspend fun addCheatFolder(folderName: String, game: Game) {
-        val gameId = if (game.id == null) {
-            // It's a new game. Insert it first
-            val gameEntity = GameEntity(
-                id = null,
-                name = game.name,
-                gameCode = game.gameCode,
-                gameChecksum = game.gameChecksum
-            )
-            database.gameDao().insertGame(gameEntity)
-        } else {
-            game.id
-        }
-
-        val cheatFolderEntity = CheatFolderEntity(null, gameId, folderName)
+        val cheatFolderEntity = CheatFolderEntity(null, game.id!!, folderName)
         database.cheatFolderDao().insertCheatFolder(cheatFolderEntity)
     }
 

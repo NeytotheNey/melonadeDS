@@ -1,6 +1,4 @@
-// The layout scripts ask for with melon.screen.set_layout(optionKey), ported from the app's LuaLayoutRequests.kt: the same rules as
-// LuaUiOverrides, with no baseline because none means the player's layout. Layouts are named by their ids (Layouts.h's Id(), the app's UUID
-// text form). One thread only (the one the scripts' requests and the player's picks arrive on)
+// The app's LuaLayoutRequests.kt: LuaUiOverrides' rules with no baseline, as none means the player's layout; one thread only
 #pragma once
 
 #include <functional>
@@ -25,8 +23,7 @@ struct LuaLayoutRequest
         PlayerLayout,
         // the layout with the id [Id]
         Layout,
-        // nothing to switch to (the option is "Don't change", its layout was deleted, or the key isn't a layout option), so the earlier
-        // request stays
+        // Nothing to switch to ("Don't change", a deleted layout, or not a layout option), so the earlier request stays
         None,
     };
 
@@ -46,7 +43,7 @@ public:
     // the layout scripts want shown now, or none for the player's own
     std::optional<std::string> LayoutId() const;
 
-    // a script asked for a layout, or for the player's layout back; Kind::None keeps its earlier one. Returns the layout scripts want shown now
+    // Kind::None keeps the script's earlier request; returns the layout scripts want shown now
     std::optional<std::string> OnScriptRequest(int scriptId, const LuaLayoutRequest& request);
     std::optional<std::string> OnScriptStopped(int scriptId);
     void OnScriptStarted(int scriptId);
@@ -63,12 +60,10 @@ private:
     void Remove(int scriptId);
 };
 
-// the layout a layout option's stored value names (lowercase), or none for "Don't change" or anything that isn't a UUID
-// (LuaScriptOption.Layout.getLayoutId)
+// None for "Don't change" or anything that isn't a UUID (LuaScriptOption.Layout.getLayoutId)
 std::optional<std::string> GetLuaLayoutOptionLayoutId(const std::string* value);
 
-// the request a script's melon.screen.set_layout(optionKey) makes: the layout the player picked for that option in [options] and [values];
-// none for [optionKey] is set_layout(nil)
+// No [optionKey] is set_layout(nil)
 LuaLayoutRequest GetLuaLayoutRequest(const std::vector<LuaScriptOption>& options, const std::map<std::string, std::string>& values,
     const std::optional<std::string>& optionKey, const std::function<bool(const std::string&)>& layoutExists);
 

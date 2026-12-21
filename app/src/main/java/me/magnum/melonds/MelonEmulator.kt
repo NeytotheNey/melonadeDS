@@ -108,7 +108,7 @@ object MelonEmulator {
         screenshotBuffer: ByteBuffer,
     )
 
-    /** Sets up a GBA run with the game at [romUri] and its save at [sramUri] loaded; false if either fails to load. Instead of [setupEmulator] and [loadRom]. */
+    /** Sets up a GBA run in place of [setupEmulator] and [loadRom]; false if the ROM or the save fails to load. */
     fun setupGbaEmulator(emulatorConfiguration: EmulatorConfiguration, romUri: Uri, sramUri: Uri, screenshotBuffer: ByteBuffer): Boolean {
         return setupGbaEmulatorInternal(emulatorConfiguration, romUri.toString(), sramUri.toString(), screenshotBuffer)
     }

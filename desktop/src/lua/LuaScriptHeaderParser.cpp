@@ -300,8 +300,7 @@ std::optional<LuaScriptOption> ParseLayout(const OptionLine& line)
     return LuaScriptOption::Layout(LuaText::ToUtf8(line.Key), LuaText::ToUtf8(line.Label), ToUtf8(line.Section));
 }
 
-// Parses what follows `option:`, or returns none on any malformed part (a bad key, an unknown type or attribute, an attribute given twice,
-// an unclosed quote, or values the type doesn't allow)
+// None if any part of the option line is malformed, so the whole line is skipped
 std::optional<LuaScriptOption> ParseOption(View text, const std::optional<Text>& section)
 {
     size_t keyLength = 0;

@@ -434,8 +434,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "" +
                     "void main()\n" +
                     "{\n" +
-                    "    // In main(), since ES 1.00 globals can only start from constants. The frame's rows, the constant without the WideMelon\n" +
-                    "    // camera's margin as before it\n" +
+                    "    // In main(), since ES 1.00 globals can only start from constants\n" +
                     "    float frameRows = frameLayout.w == ${FRAME_TEXTURE_HEIGHT}.0 ? ${FRAME_TEXTURE_HEIGHT}.0 : frameLayout.w;\n" +
                     "    vec2 inputSize = vec2(topScreenWidth, frameRows);\n" +
                     "    vec2 outputSize = vec2(topScreenWidth, frameRows);\n" +
@@ -968,8 +967,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                         "        return;\n" +
                         "    }\n" +
                         "" +
-                        "    // Texels per DS pixel; the frame texture is frameLayout.w DS pixels high at any internal resolution. The band is placed on the\n" +
-                        "    // top screen's SCREEN_HEIGHT rows, inside the WideMelon camera's margin (none: the old math exactly)\n" +
+                        "    // Texels per DS pixel, as the texture is frameLayout.w DS pixels high at any scale, with the band on the top screen's rows inside the WideMelon margin\n" +
                         "    float radius;\n" +
                         "    if (frameLayout.w == ${FRAME_TEXTURE_HEIGHT}.0) {\n" +
                         "        radius = blurRadius(uv.y / topScreenEnd) * texSize.y / ${FRAME_TEXTURE_HEIGHT}.0;\n" +
@@ -1690,8 +1688,7 @@ class ShaderProgramSource private constructor(val textureFiltering: TextureFilte
                     "" +
                     "    // How much farther this pixel is than the blurred depth around it, in the depth's 24-bit steps\n" +
                     "    highp float farther = -sum / weights;\n" +
-                    "    // weights is the blur's coverage, as the bilinear weights add up to 1. Next to 2D or the screen's edge only the 3D on one\n" +
-                    "    // side counts, which reads as farther wherever the depth slopes, so the shading fades out from full coverage to half\n" +
+                    "    // Fades out from full blur coverage (weights) to half, since next to 2D or the edge only one side's 3D counts and a slope reads as farther\n" +
                     "    float coverage = clamp(2.0 * weights - 1.0, 0.0, 1.0);\n" +
                     "    float darkening = shade.x * coverage * clamp(farther / max(shade.z * 16777215.0, 1.0), 0.0, 1.0);\n" +
                     "    // The frame texture's texels are BGR\n" +

@@ -19,13 +19,6 @@ class LayoutComponentView(val view: View, val aspectRatio: Float, val component:
     /** See PositionedLayoutComponent.spacing; setting it does not redraw the view. */
     var spacing: Float = 0f
 
-    fun setPosition(position: Point) {
-        view.updateLayoutParams<FrameLayout.LayoutParams> {
-            leftMargin = position.x
-            topMargin = position.y
-        }
-    }
-
     fun setPositionAndSize(position: Point, width: Int, height: Int) {
         view.updateLayoutParams<FrameLayout.LayoutParams> {
             this.width = width

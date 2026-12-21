@@ -1,7 +1,4 @@
-// The options a script declares in its header and how their stored values become melon.options, ported from the app's
-// domain/model/emulator LuaScriptOption.kt (with resolveValues and sectionHeadingBefore), LuaScriptOptionType.kt, LuaScriptOptionValue.kt,
-// LuaScriptHeader.kt and LuaLayoutChoice.kt. Kotlin's sealed class is one struct here, its [Kind] saying which of the four it is and which
-// fields count. Strings are UTF-8
+// The app's LuaScriptOption.kt and its neighbors; Kotlin's sealed class is one struct whose [Kind] says which fields count
 #pragma once
 
 #include <cstdint>
@@ -106,8 +103,7 @@ std::map<std::string, std::string> ResolveValues(const std::vector<LuaScriptOpti
 // the section heading to show before the option at [index], or none when it's in the same section as the one before it (or in none)
 std::optional<std::string> SectionHeadingBefore(const std::vector<LuaScriptOption>& options, int index);
 
-// What a script says about itself in its leading comment block, read by LuaScriptHeaderParser: its description and the options that could
-// be read, in the order they're declared, with how many option lines broke the rules and were skipped
+// A script's header as LuaScriptHeaderParser reads it, with the number of option lines it skipped
 struct LuaScriptHeader
 {
     std::optional<std::string> Description;
@@ -115,8 +111,7 @@ struct LuaScriptHeader
     int UnreadableOptionCount = 0;
 };
 
-// A layout offered by a layout option: its name, or none, and a number that tells unnamed layouts apart (1, 2, ...), 0 when named or the
-// only unnamed one
+// [UnnamedNumber] tells unnamed layouts apart (1, 2, ...) and is 0 when named or the only unnamed one
 struct LuaLayoutChoice
 {
     std::string Id;

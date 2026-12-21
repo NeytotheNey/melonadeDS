@@ -7,6 +7,7 @@ Facts about the code that you can't easily see from reading it.
 | Section | What it covers |
 |---|---|
 | [Layout editor](#layout-editor) | Cover screen gestures, external displays, snapping and opacity in the layout editor. |
+| [App screens](#app-screens) | The order of the cheat write queue and of Back in Settings. |
 | [Video filters](#video-filters) | Frame texture layout, filter pre-passes and color correction. |
 | [Frame pacing](#frame-pacing) | Vsync pacing, GPU fences and the repeat skip. |
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
@@ -41,13 +42,18 @@ Facts about the code that you can't easily see from reading it.
 - Per-control opacity isn't applied in game (`RuntimeLayoutView.updateInputs()` overwrites it with the layout-wide opacity), which is why the opacity slider is screens only. A gamepad can't focus the pill or panel; the D-pad nudges instead.
 - GBA mode (`KEY_LAYOUT_SYSTEM`): the add menu offers what `LayoutComponent.isUsedBy(GBA)` allows; `TOP_SCREEN` is the one screen ("Screen"), with 3:2 or Free and scale steps of 240x160. The editor uses no second display, as a GBA game does (`GbaScreenPlacement.showsPresentation`), so the variant it saves is the one the game looks up.
 
+## App screens
+
+- Cheats: deletes and Undo restores run one at a time, in tap order, in a write queue (`CheatsViewModel.launchCheatWrite`). `viewModelScope` starts the job at once and the mutex is fair, so a job takes its place in the queue on the tap. The commit on Back queues last.
+- Settings Back (`SettingsActivity`): the value panel closes first, then a page the open page opened, wherever the focus is (a page with nothing to focus leaves it on the main page). On two sides Back then moves the keys from the open page to the main page, and from there leaves Settings. On one side it goes from the open page to the main page, unless Settings was started on that page.
+
 ## Video filters
 
 - The frame texture is 256N x 386N at N× upscale: top screen v in [0, 192/386], a 2-row gap (never written), bottom screen [194/386, 1]. `screenBandFunctions()` (`ShaderProgramSource.kt`) clamps samples to the fragment's own screen.
 - Every filter uses the real texture size except LCD and Scanlines, which stay on the 256x386 DS grid. (xBR2/Scale2x on the DS grid tore BW2's 3D-drawn overworld sprites at 2x.)
 - A `VideoFilter` is a screen shader plus optional pre-passes (`FilterPrePass(source, scale, nativeResolutionOnly)`), run into FBOs by `VideoFilterPipeline`. MMPX = a 2x native-only pre-pass + Sharp. DS screen colors inserts `#define COLOR_CORRECTION` into screen shaders only, and GBA screen colors `#define GBA_COLOR_CORRECTION`, for GBA games only (`ScreenColors`); screenshots and thumbnails stay uncorrected.
 - Phone screenshots are in Display P3 ("Vivid"), so measured colors won't match the color-correction formula exactly.
-- Left alone: an external display's `DSRenderer` never frees its GL objects. Scanlines isn't in the settings list (same upstream). Later candidates: xBR-lv2, SMAA, Lottes CRT (use the DS size for `res`).
+- Left alone: Scanlines isn't in the settings list (same upstream). Later candidates: xBR-lv2, SMAA, Lottes CRT (use the DS size for `res`).
 
 ## Frame pacing
 
@@ -59,7 +65,7 @@ Facts about the code that you can't easily see from reading it.
 ## Core
 
 - The TWEWY fix (core `2385ca5d`) came from WatermelonDS's core commit `845587e0`; we left out its SPI save rework, extra jump-cycle changes and DSi SCFG changes. Old savestates log "section NDCF not found" once.
-- Loading a save state rewrites the game's real `.sav` (`CartRetail::DoSavestate` calls `Platform::WriteNDSSave`). Back up the `.sav` before any test that loads a state.
+- Loading a save state does not write the state's save to the game's `.sav`: `CartRetail::DoSavestate` calls `Platform::SyncNDSSave`, and the `.sav` keeps its contents until the game saves again (see "A state load and the game's save").
 - Precise depth (`video_precise_depth`, `GPU::PreciseDepth`, desktop `--precise-depth`):
   - Z-buffered vertex depth is `(Z * 0x800000) / W + 0x7FFE00` instead of GBATEK's `((Z * 0x4000) / W + 0x3FFF) * 0x200`, computed once in `GPU3D::SubmitPolygon`, so soft and Compute get it through `Polygon::FinalZ`.
   - OpenGL packs depth into 16 bits plus a shift, which drops up to 8 low bits; with the setting on, `GLRenderer`'s `PackDepth` puts them in spare bits of the attribute word and `kRenderVS` adds them back.
@@ -106,6 +112,7 @@ Facts about the code that you can't easily see from reading it.
   - About 1 in 10 moves to display 0 leave the window without key focus (seen on the Duo), and a tap does not bring it back. Only key-up events and Back still arrive, so Back is no test for it. `repairLostFocus` sets `FLAG_NOT_FOCUSABLE` for 50 ms when none of our windows has the focus but Android counts the activity as the top resumed one. It runs 400 ms after a move and 400 ms after the activity becomes the top resumed one again. An app on the other screen that the player touched is the top resumed one, so it keeps the focus until the player returns to the game.
   - A DS game, the firmware or a ROM whose system is not known yet (a start by URI) that replaces a GBA game on the bottom panel starts in a task of its own on display 0 (`leavesBottomPanel`), because on display 2 it would get one panel only. `isReplacedByNewGame` keeps the controller from treating that finish as a game exit.
   - From the ROM list or ROM details, `RomLauncher` starts a GBA game on its screen with `KEY_FROM_LIBRARY`, after closing the library task (`finishAndRemoveTask` first, so the game gets a task of its own even on the library's display: a task whose base is the ROM list would make the app icon bring back only the game). A start from our UI while an emulator is alive (`RomLauncher`: ROM list, ROM details, firmware, the `ACTION_VIEW` trampoline) passes the live emulator's display, so it is not moved while it asks "Stop emulation?"; with no live emulator everything else gets `defaultDisplayLaunchOptions`, as before.
+  - A game start, DS or GBA, from outside our UI (a shortcut, a frontend) on a device with a second screen moves to a task of its own when it lands in a task the library started (`GameTaskPlacement.startsInOwnTask`). The emulator is singleTask with the app's affinity, so Android puts such a start into our task on the same display. That task keeps the library's base intent after the library is gone, and the launcher icon on the other display matches it and brings the whole task, game included, there. A start that this rule made (`KEY_OWN_TASK_RESTART`) does not move again, so a task that Android did not remove (screen pinning) cannot loop. A start that would need a read grant on its URI that the app does not hold stays where it is.
   - When a GBA session starts or its game changes display (`reportFreeScreen`, keyed by session and display, one frame later, only while started and not asking to stop), `DualScreenLayoutController` closes each menu task of ours visible on another display (not one with a layout editor in it, not one whose root is not ours, such as shortcut setup in the launcher's task). A library the player opens later stays: the app icon then adds `RomListActivity` over the game's task, which opens a library in its own task on the display beside the game (`openLibraryBesideGbaGame`, or brings forward a library already there) and finishes. While "Stop emulation?" is open, a further start replaces the start it answers instead of opening a second question.
   - When a GBA game started from the library exits with nothing of ours under it in its task and no library visible or on the game's own screen, the controller opens the library with the launcher's intent on display 0; with the dual-screen layout on, the usual focus step moves it to the lower panel. `isTaskRoot` can't be used: a finishing activity is never its task's root. A game from a shortcut or a frontend exits to whatever was there before.
   - `onStart()` sets its own flag first, since the lifecycle registry moves only after it returns. A task that Android moves to another display (another app's start there) can bring only a pause and a resume, so `onResume()` updates the displays one frame later.
@@ -325,6 +332,7 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
   - Every latency primes (the app's plain mode is for Bluetooth-sized bursts, which a PC's callbacks never are).
   - The emulator runs 60 frames a second, a little faster than the DS's 59.83 Hz, so the base ratio is 60 / 59.83. Fast forward is the app's: sped up (and pitched up), or silent when muted (the default) or unlimited.
   - Threads: UI thread, apart from the emulator thread's hooks (`BeforeFrame` / `AfterFrame`) and the callback.
+- Lua script folder sync (the app's `LuaScriptFolderSync.kt`, `desktop/src/lua/LuaScriptFolderSync.h`): an empty listing while scripts are known keeps the list. Android can hide a folder for a few minutes and list it as empty with no error flag, and dropping the list then would lose the switches and options for good. The cost: deleting every script by hand leaves their entries until a script is added back or the folder is unlinked.
 - `ui/Icons.h`: `third_party/fonts/material-symbols/subset.py` reads this file and cuts the vendored font to exactly these codepoints, so an icon added here needs that script run again (see `third_party/README.md`).
 - Library database (`LibraryDb.h`): `library.db` in the profile folder (SQLite, `third_party/sqlite`). One connection, used by the library's worker thread and, for last-played times, by the UI thread, so every call takes the lock. `PRAGMA user_version` is the schema version; a new entry in `kMigrations` (`LibraryDb.cpp`) runs once on open.
 

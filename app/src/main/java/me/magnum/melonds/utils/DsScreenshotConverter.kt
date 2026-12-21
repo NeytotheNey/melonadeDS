@@ -8,7 +8,7 @@ object DsScreenshotConverter {
     /** A [width] x [height] screenshot whose rows start at the buffer's start, as the core writes it. */
     fun fromByteBufferToBitmap(buffer: ByteBuffer, width: Int, height: Int): Bitmap {
         return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-            // Texture buffer is in BGR format. Convert to RGB
+            // The texture buffer is BGR
             for (x in 0 until width) {
                 for (y in 0 until height) {
                     val b = buffer[(y * width + x) * 4 + 0].toInt() and 0xFF

@@ -317,7 +317,7 @@ void RetroAchievementsManager::CheevosEventHandler(const rc_runtime_event_t* run
             unsigned int target;
 
             rc_runtime_get_achievement_measured(&activeInstance->rcheevosRuntime, runtime_event->id, &value, &target);
-            // Do not notify of achievements with no progress. Weird, but it happens
+            // rcheevos also reports measured achievements with no progress
             if (value > 0)
             {
                 char buffer[32];

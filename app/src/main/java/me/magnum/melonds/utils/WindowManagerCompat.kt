@@ -22,9 +22,7 @@ object WindowManagerCompat {
             val display = windowService.defaultDisplay
             val point = Point()
             display.getRealSize(point)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cutout = display.cutout
-            }
+            cutout = display.cutout
             point
         }
 
@@ -34,21 +32,17 @@ object WindowManagerCompat {
             screenWidth = sizePoint.x
             screenHeight = sizePoint.y
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cutout?.let {
-                    screenWidth -= it.safeInsetLeft + it.safeInsetRight
-                    screenHeight -= it.safeInsetTop + it.safeInsetBottom
-                }
+            cutout?.let {
+                screenWidth -= it.safeInsetLeft + it.safeInsetRight
+                screenHeight -= it.safeInsetTop + it.safeInsetBottom
             }
         } else {
             screenWidth = sizePoint.y
             screenHeight = sizePoint.x
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cutout?.let {
-                    screenWidth -= it.safeInsetTop + it.safeInsetBottom
-                    screenHeight -= it.safeInsetLeft + it.safeInsetRight
-                }
+            cutout?.let {
+                screenWidth -= it.safeInsetTop + it.safeInsetBottom
+                screenHeight -= it.safeInsetLeft + it.safeInsetRight
             }
         }
 

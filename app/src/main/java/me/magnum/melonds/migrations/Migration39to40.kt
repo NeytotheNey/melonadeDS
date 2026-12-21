@@ -183,10 +183,6 @@ class Migration39to40(private val context: Context) : Migration {
     }
 
     private fun getDisplayCutoutInsets(): Insets {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return Insets.Zero
-        }
-
         val windowManager = context.getSystemService<WindowManager>() ?: return Insets.Zero
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

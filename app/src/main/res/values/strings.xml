@@ -49,7 +49,6 @@
     <string name="action_more_options">More options</string>
     <string name="rom_list_view_list">List</string>
     <string name="rom_list_view_grid">Grid</string>
-    <string name="rom_list_view_mosaic">Mosaic</string>
     <string name="rom_library_sort">Sort</string>
     <string name="rom_library_filter">Filter</string>
     <string name="rom_library_sort_and_filter">Sort and filter</string>
@@ -88,8 +87,6 @@
     <string name="rom_system_ds" translatable="false">DS</string>
     <string name="rom_system_dsiware" translatable="false">DSiWare</string>
     <string name="rom_system_gba" translatable="false">GBA</string>
-    <string name="rom_tile_continue">Continue</string>
-    <string name="rom_tile_recent">Recent</string>
     <string name="rom_tile_has_achievements">Has RetroAchievements</string>
     <string name="rom_tile_settings">ROM settings</string>
     <string name="rom_sheet_fact_publisher">Publisher</string>

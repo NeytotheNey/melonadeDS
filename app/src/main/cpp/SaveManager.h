@@ -37,9 +37,6 @@ public:
     SaveManager(std::string path);
     ~SaveManager();
 
-    std::string GetPath();
-    void SetPath(std::string path, bool reload);
-
     void RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen);
     void CheckFlush();
 
@@ -74,8 +71,7 @@ private:
 
     time_t TimeAtLastFlushRequest;
 
-    // We keep versions in case the user closes the application before
-    // a flush cycle is finished.
+    // Kept in case the app closes before a flush cycle is finished
     u32 PreviousFlushVersion;
     u32 FlushVersion;
 };
