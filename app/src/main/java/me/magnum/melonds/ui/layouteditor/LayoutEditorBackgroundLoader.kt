@@ -72,14 +72,14 @@ class LayoutEditorBackgroundLoader(
     private var shownSvgBackground: ShownSvgBackground? = null
     // Size of the background view the SVG background was last rasterized for
     private var svgRenderedSize: Pair<Int, Int>? = null
-    // The raster background last shown, loaded again for each new size of the background view since its bitmap has the view's size
-    private var shownRasterBackground: RuntimeBackground? = null
+    // The raster background shown or loading, loaded again for each new size of the background view since its bitmap has the view's size
+    private var rasterBackground: RuntimeBackground? = null
 
     init {
         imageView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
                 renderSvgBackground()
-                shownRasterBackground?.let { loadRasterBackground(it, placeholder = imageView.drawable) }
+                rasterBackground?.let { loadRasterBackground(it, placeholder = imageView.drawable) }
             }
         }
     }
@@ -111,7 +111,7 @@ class LayoutEditorBackgroundLoader(
         svgRenderJob = null
         shownSvgBackground = null
         svgRenderedSize = null
-        shownRasterBackground = null
+        rasterBackground = null
 
         val uri = background.background?.uri
         if (uri == null) {
@@ -208,6 +208,8 @@ class LayoutEditorBackgroundLoader(
             return
         }
 
+        // Set before the load, so a size change while it runs loads it again at the new size
+        rasterBackground = background
         imageView.load(uri) {
             // A crossfade drawable reports the larger size of both images, which setBackgroundMode would read
             crossfade(false)
@@ -217,11 +219,13 @@ class LayoutEditorBackgroundLoader(
             listener(
                 onSuccess = { _, _ ->
                     onRasterLoadFinished(background)
-                    shownRasterBackground = background
                     imageView.setBackgroundMode(background.mode)
                 },
                 onError = { _, result ->
                     onRasterLoadFinished(background)
+                    if (rasterBackground === background) {
+                        rasterBackground = null
+                    }
                     result.throwable.printStackTrace()
                     Toast.makeText(context, R.string.layout_background_load_failed, Toast.LENGTH_LONG).show()
                 },
