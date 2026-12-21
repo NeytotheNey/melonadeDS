@@ -123,6 +123,8 @@ add_executable(melonade-desktop
     src/camera/WideCameraController.h
     src/camera/WidescreenLaunch.cpp
     src/camera/WidescreenLaunch.h
+    src/CommandLine.cpp
+    src/CommandLine.h
     src/Controls.cpp
     src/Controls.h
     src/DesktopEventMessenger.cpp
