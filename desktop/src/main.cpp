@@ -60,6 +60,7 @@
 #include "DesktopEventMessenger.h"
 #include "EmulatorThread.h"
 #include "FileDialog.h"
+#include "FileUtil.h"
 #include "Frontend.h"
 #include "ImageFile.h"
 #include "Input.h"
@@ -1468,19 +1469,8 @@ bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
         fprintf(stderr, "can't make a savestate\n");
         return false;
     }
-    fs::path temp = path;
-    temp += ".tmp";
-    bool ok;
+    if (!Frontend::WriteFileAtomically(path, state.Buffer(), state.Length()))
     {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        ok = out && out.write((const char*)state.Buffer(), state.Length()) && out.flush();
-    }
-    std::error_code ec;
-    if (ok)
-        fs::rename(temp, path, ec);
-    if (!ok || ec)
-    {
-        fs::remove(temp, ec);
         fprintf(stderr, "can't write savestate %s\n", Frontend::PathToUtf8(path).c_str());
         return false;
     }

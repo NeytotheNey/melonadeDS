@@ -133,6 +133,8 @@ add_executable(melonade-desktop
     src/EmulatorThread.h
     src/FileDialog.cpp
     src/FileDialog.h
+    src/FileUtil.cpp
+    src/FileUtil.h
     src/Http.cpp
     src/Http.h
     src/ImageFile.cpp
@@ -454,6 +456,11 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/scripting/LuaStorageApi.cpp"
     "${APP_CPP}/scripting/LuaWideApi.cpp")
 target_link_libraries(melonade-desktop-tests PRIVATE lua)
+# the atomic file write (FileUtil), which the Lua scripts' saved data uses too
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FileUtilTests.cpp
+    src/FileUtil.cpp
+    src/FileUtil.h)
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link

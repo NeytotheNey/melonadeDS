@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "ArtImage.h"
+#include "FileUtil.h"
 #include "Library.h"
 #include "LibraryDb.h"
 #include "PosixCompat.h"
@@ -278,33 +279,6 @@ private:
     DWORD Length = 0;
 };
 #endif
-
-bool WriteFileAtomically(const fs::path& file, const void* data, size_t size)
-{
-    std::error_code ec;
-    fs::create_directories(file.parent_path(), ec);
-    fs::path temp = file;
-    temp += ".part";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out)
-            return false;
-        out.write((const char*)data, (std::streamsize)size);
-        if (!out)
-        {
-            out.close();
-            fs::remove(temp, ec);
-            return false;
-        }
-    }
-    fs::rename(temp, file, ec);
-    if (ec)
-    {
-        fs::remove(temp, ec);
-        return false;
-    }
-    return true;
-}
 
 std::string JsonText(const picojson::object& o, const char* key, bool& malformed)
 {
@@ -1602,7 +1576,7 @@ MetadataSync::SaveResult MetadataSync::SaveArt(const fs::path& file, const std::
     // cleared while it downloaded: the art is meant to be gone
     if (ClearCount != clearCount)
         return SaveResult::Discarded;
-    return WriteFileAtomically(file, bytes.data(), bytes.size()) ? SaveResult::Saved : SaveResult::Failed;
+    return WriteFileAtomically(file, bytes.data(), bytes.size(), ".part") ? SaveResult::Saved : SaveResult::Failed;
 }
 
 void MetadataSync::DownloadMissingRaArt(const std::vector<int64_t>& gameIds, ArtTracker& tracker)
@@ -1817,7 +1791,7 @@ bool MetadataSync::DownloadDat()
     std::error_code ec;
     if (fs::exists(DatFile, ec))
         fs::rename(DatFile, keep, ec);
-    if (!WriteFileAtomically(DatFile, text.data(), text.size()) || !LoadDat())
+    if (!WriteFileAtomically(DatFile, text.data(), text.size(), ".part") || !LoadDat())
     {
         // a DAT this can't read: the old one back
         fs::remove(DatFile, ec);

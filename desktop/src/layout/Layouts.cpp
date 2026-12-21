@@ -11,6 +11,7 @@
 #include <random>
 #include <sstream>
 
+#include "FileUtil.h"
 #include "Settings.h"
 
 namespace fs = std::filesystem;
@@ -176,46 +177,11 @@ const LayoutChoice* Layouts::FindByName(const std::string& text) const
 bool Layouts::Write(const fs::path& file) const
 {
     std::string text = WriteLayouts(Custom);
-    std::error_code ec;
-    if (!file.parent_path().empty())
-        fs::create_directories(file.parent_path(), ec);
-    fs::path temp = file;
-    temp += ".tmp";
+    if (!WriteFileAtomically(file, text.data(), text.size()))
     {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out)
-        {
-            fprintf(stderr, "layouts: can't write %s\n", PathToUtf8(temp).c_str());
-            return false;
-        }
-        out << text;
-        // the last of it is only written when the file closes, so that's what's checked: a partial file never replaces the old one
-        out.close();
-        if (out.fail())
-        {
-            fprintf(stderr, "layouts: can't write %s\n", PathToUtf8(temp).c_str());
-            fs::remove(temp, ec);
-            return false;
-        }
-    }
-#ifdef _WIN32
-    // MoveFileEx replaces the old file in one step
-    if (!MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        fprintf(stderr, "layouts: can't replace %s (error %lu)\n", PathToUtf8(file).c_str(), GetLastError());
-        fs::remove(temp, ec);
+        fprintf(stderr, "layouts: can't write %s\n", PathToUtf8(file).c_str());
         return false;
     }
-#else
-    // rename replaces the old file in one step
-    fs::rename(temp, file, ec);
-    if (ec)
-    {
-        fprintf(stderr, "layouts: can't replace %s (%s)\n", PathToUtf8(file).c_str(), ec.message().c_str());
-        fs::remove(temp, ec);
-        return false;
-    }
-#endif
     return true;
 }
 

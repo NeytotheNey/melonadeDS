@@ -1,9 +1,9 @@
 #include "achievements/BadgeCache.h"
 
 #include <cstdio>
-#include <fstream>
 
 #include "ArtImage.h"
+#include "FileUtil.h"
 #include "Settings.h"
 #include "achievements/AchievementsLogic.h"
 
@@ -22,29 +22,8 @@ constexpr size_t MAX_IMAGE_BYTES = 4u << 20;
 // [bytes] to [file] through a temporary file of the worker's own ([index]), so a half-written image is never read
 bool WriteImage(const fs::path& file, const std::vector<uint8_t>& bytes, int index)
 {
-    std::error_code ec;
-    fs::create_directories(file.parent_path(), ec);
-    fs::path temp = file;
-    temp += ".part" + std::to_string(index);
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out)
-            return false;
-        out.write((const char*)bytes.data(), (std::streamsize)bytes.size());
-        if (!out)
-        {
-            out.close();
-            fs::remove(temp, ec);
-            return false;
-        }
-    }
-    fs::rename(temp, file, ec);
-    if (ec)
-    {
-        fs::remove(temp, ec);
-        return false;
-    }
-    return true;
+    std::string suffix = ".part" + std::to_string(index);
+    return WriteFileAtomically(file, bytes.data(), bytes.size(), suffix.c_str());
 }
 
 }
