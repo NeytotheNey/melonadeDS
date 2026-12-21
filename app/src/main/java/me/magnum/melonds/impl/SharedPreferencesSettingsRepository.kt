@@ -70,7 +70,6 @@ import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
 import me.magnum.melonds.impl.emulator.SaveBackupNames
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import me.magnum.melonds.ui.Theme
-import me.magnum.melonds.utils.enumValueOfIgnoreCase
 import me.magnum.melonds.utils.enumValueOfIgnoreCaseOrNull
 import me.magnum.melonds.utils.supportsJit
 import me.magnum.melonds.utils.writeFileAtomically
@@ -290,8 +289,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun getTheme(): Theme {
-        val themePreference = preferences.getString("theme", DEFAULT_THEME)!!
-        return Theme.valueOf(themePreference.uppercase())
+        return enumPreference("theme", Theme.SYSTEM)
     }
 
     override fun isDynamicColorsEnabled(): Boolean {
@@ -316,7 +314,8 @@ class SharedPreferencesSettingsRepository(
 
     override fun getFastForwardSpeedMultiplier(): Float {
         val speedMultiplierPreference = preferences.getString("fast_forward_speed_multiplier", "-1")!!
-        return speedMultiplierPreference.toFloat()
+        // A value from a restored backup or another build that isn't a number falls back to the default
+        return speedMultiplierPreference.toFloatOrNull() ?: -1f
     }
 
     override fun getAdaptive3DMode(): Int {
@@ -336,8 +335,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun getRewindWindowPosition(): RewindWindowPosition {
-        val positionPreference = preferences.getString("rewind_window_position", "bottom")!!
-        return RewindWindowPosition.valueOf(positionPreference.uppercase())
+        return enumPreference("rewind_window_position", RewindWindowPosition.BOTTOM)
     }
 
     override fun isSustainedPerformanceModeEnabled(): Boolean {
@@ -389,8 +387,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun getRomIconFiltering(): RomIconFiltering {
-        val romIconFilteringPreference = preferences.getString("rom_icon_filtering", "none")!!
-        return enumValueOfIgnoreCase(romIconFilteringPreference)
+        return enumPreference("rom_icon_filtering", RomIconFiltering.NONE)
     }
 
     override fun getRomCacheMaxSize(): SizeUnit {
@@ -400,8 +397,7 @@ class SharedPreferencesSettingsRepository(
         return SizeUnit.MB(128) * 2.toDouble().pow(cacheSizeStepPreference).toLong()
     }
     override fun getDefaultConsoleType(): ConsoleType {
-        val consoleTypePreference = preferences.getString("console_type", "ds")!!
-        return enumValueOfIgnoreCase(consoleTypePreference)
+        return enumPreference("console_type", ConsoleType.DS)
     }
 
     override fun getFirmwareConfiguration(): FirmwareConfiguration {
@@ -435,7 +431,8 @@ class SharedPreferencesSettingsRepository(
         return FirmwareConfiguration(
                 preferences.getString("firmware_settings_nickname", "Player")!!,
                 preferences.getString("firmware_settings_message", "Hello!")!!,
-                preferences.getString("firmware_settings_language", "1")!!.toInt(),
+                // A value from a restored backup or another build that isn't a number falls back to the default
+                preferences.getString("firmware_settings_language", "1")!!.toIntOrNull() ?: 1,
                 preferences.getInt("firmware_settings_colour", 0),
                 birthday.second,
                 birthday.first,
@@ -469,8 +466,7 @@ class SharedPreferencesSettingsRepository(
 
     override fun getVideoRenderer(): Flow<VideoRenderer> {
         return getOrCreatePreferenceSharedFlow("video_renderer") {
-            val videoRendererPreference = preferences.getString("video_renderer", "software")!!
-            VideoRenderer.valueOf(videoRendererPreference.uppercase())
+            enumPreference("video_renderer", VideoRenderer.SOFTWARE)
         }
     }
 
@@ -483,8 +479,7 @@ class SharedPreferencesSettingsRepository(
 
     override fun getVideoFiltering(): Flow<VideoFiltering> {
         return getOrCreatePreferenceSharedFlow("video_filtering") {
-            val filteringPreference = preferences.getString("video_filtering", "none")!!
-            VideoFiltering.valueOf(filteringPreference.uppercase())
+            enumPreference("video_filtering", VideoFiltering.NONE)
         }
     }
 
@@ -600,8 +595,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun getDSiCameraSource(): DSiCameraSourceType {
-        val dsiCameraSource = preferences.getString("dsi_camera_source", "physical_cameras")!!
-        return DSiCameraSourceType.valueOf(dsiCameraSource.uppercase())
+        return enumPreference("dsi_camera_source", DSiCameraSourceType.PHYSICAL_CAMERAS)
     }
 
     override fun getDSiCameraStaticImage(): Uri? {
@@ -630,28 +624,23 @@ class SharedPreferencesSettingsRepository(
     }
 
     private fun getAudioInterpolation(): AudioInterpolation {
-        val interpolationPreference = preferences.getString("audio_interpolation", "none")!!
-        return enumValueOfIgnoreCase(interpolationPreference)
+        return enumPreference("audio_interpolation", AudioInterpolation.NONE)
     }
 
     private fun getAudioBitrate(): AudioBitrate {
-        val bitratePreference = preferences.getString("audio_bitrate", "auto")!!
-        return enumValueOfIgnoreCase(bitratePreference)
+        return enumPreference("audio_bitrate", AudioBitrate.AUTO)
     }
 
     override fun getAudioLatency(): AudioLatency {
-        val audioLatencyPreference = preferences.getString("audio_latency", "medium")!!
-        return enumValueOfIgnoreCase(audioLatencyPreference)
+        return enumPreference("audio_latency", AudioLatency.MEDIUM)
     }
 
     override fun getMicSource(): MicSource {
-        val micSourcePreference = preferences.getString("mic_source", "blow")!!
-        return enumValueOfIgnoreCase(micSourcePreference)
+        return enumPreference("mic_source", MicSource.BLOW)
     }
 
     override fun getRomSortingMode(): SortingMode {
-        val sortingMode = preferences.getString("rom_sorting_mode", "alphabetically")!!
-        return SortingMode.valueOf(sortingMode.uppercase())
+        return enumPreference("rom_sorting_mode", SortingMode.ALPHABETICALLY)
     }
 
     override fun getRomListViewMode(): RomListViewMode {
@@ -660,11 +649,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun getRomSortingOrder(): SortingOrder {
-        val sortingOrder = preferences.getString("rom_sorting_order", null)
-        return if (sortingOrder == null)
-            getRomSortingMode().defaultOrder
-        else
-            SortingOrder.valueOf(sortingOrder.uppercase())
+        return enumValueOfIgnoreCaseOrNull<SortingOrder>(preferences.getString("rom_sorting_order", null)) ?: getRomSortingMode().defaultOrder
     }
 
     override fun saveNextToRomFile(): Boolean {
@@ -708,8 +693,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun getSaveStateLocation(rom: Rom): SaveStateLocation {
-        val locationPreference = preferences.getString("save_state_location", "save_dir")!!
-        return SaveStateLocation.valueOf(locationPreference.uppercase())
+        return enumPreference("save_state_location", SaveStateLocation.SAVE_DIR)
     }
 
     override fun getSaveStateDirectory(rom: Rom): Uri? {
@@ -944,6 +928,11 @@ class SharedPreferencesSettingsRepository(
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.ROM_LIST_VIEW_MODE) {
             getRomListViewMode()
         }
+    }
+
+    /** The stored entry of [key], or [default] when it's missing or a value from a restored backup or another build that this one doesn't know. */
+    private inline fun <reified T : Enum<T>> enumPreference(key: String, default: T): T {
+        return enumValueOfIgnoreCaseOrNull<T>(preferences.getString(key, null)) ?: default
     }
 
     private fun <T> getOrCreatePreferenceSharedFlow(preference: String, mapper: () -> T): Flow<T> {

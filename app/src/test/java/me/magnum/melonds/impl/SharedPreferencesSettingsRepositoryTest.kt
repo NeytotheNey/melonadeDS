@@ -11,6 +11,17 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.domain.model.AudioLatency
+import me.magnum.melonds.domain.model.ConsoleType
+import me.magnum.melonds.domain.model.MicSource
+import me.magnum.melonds.domain.model.RomIconFiltering
+import me.magnum.melonds.domain.model.SortingMode
+import me.magnum.melonds.domain.model.SortingOrder
+import me.magnum.melonds.domain.model.VideoFiltering
+import me.magnum.melonds.domain.model.VideoRenderer
+import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
+import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
+import me.magnum.melonds.ui.Theme
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.PerformanceMonitor
@@ -343,5 +354,43 @@ class SharedPreferencesSettingsRepositoryTest {
         assertEquals(gbaId.toString(), preferences.getString("gba_layout_id", null))
         assertEquals(dsId.toString(), preferences.getString("input_layout_id", null))
         assertEquals(dsId, repository.getSelectedLayoutId(RomSystem.DS))
+    }
+
+    // A restored backup or another build can store a value this build doesn't know; reading it must not throw
+    @Test
+    fun unknownStoredValuesReadAsTheirDefaults() = runBlocking {
+        val unknown = "from_a_newer_build"
+        val keys = listOf(
+            "theme", "rewind_window_position", "rom_icon_filtering", "console_type", "video_renderer", "video_filtering",
+            "dsi_camera_source", "audio_latency", "mic_source", "rom_sorting_mode", "rom_sorting_order", "save_state_location",
+            "fast_forward_speed_multiplier", "firmware_settings_language",
+        )
+        val repository = repository(FakeSharedPreferences(keys.associateWith { unknown }))
+
+        assertEquals(Theme.SYSTEM, repository.getTheme())
+        assertEquals(RewindWindowPosition.BOTTOM, repository.getRewindWindowPosition())
+        assertEquals(RomIconFiltering.NONE, repository.getRomIconFiltering())
+        assertEquals(ConsoleType.DS, repository.getDefaultConsoleType())
+        assertEquals(VideoRenderer.SOFTWARE, repository.getVideoRenderer().first())
+        assertEquals(VideoFiltering.NONE, repository.getVideoFiltering().first())
+        assertEquals(DSiCameraSourceType.PHYSICAL_CAMERAS, repository.getDSiCameraSource())
+        assertEquals(AudioLatency.MEDIUM, repository.getAudioLatency())
+        assertEquals(MicSource.BLOW, repository.getMicSource())
+        assertEquals(SortingMode.ALPHABETICALLY, repository.getRomSortingMode())
+        assertEquals(SortingOrder.ASCENDING, repository.getRomSortingOrder())
+        assertEquals(-1f, repository.getFastForwardSpeedMultiplier())
+        assertEquals(1, repository.getFirmwareConfiguration().language)
+    }
+
+    @Test
+    fun storedValuesReadInAnyCase() = runBlocking {
+        val repository = repository(
+            FakeSharedPreferences(mapOf("theme" to "dark", "video_renderer" to "COMPUTE", "console_type" to "dsi", "rom_sorting_order" to "descending"))
+        )
+
+        assertEquals(Theme.DARK, repository.getTheme())
+        assertEquals(VideoRenderer.COMPUTE, repository.getVideoRenderer().first())
+        assertEquals(ConsoleType.DSi, repository.getDefaultConsoleType())
+        assertEquals(SortingOrder.DESCENDING, repository.getRomSortingOrder())
     }
 }
