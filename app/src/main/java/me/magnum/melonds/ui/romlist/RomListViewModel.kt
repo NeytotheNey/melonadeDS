@@ -35,6 +35,13 @@ import me.magnum.melonds.utils.EventSharedFlow
 import me.magnum.melonds.utils.SubjectSharedFlow
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 
+private val NON_ASCII_PATTERN = Regex("[^\\p{ASCII}]")
+
+/** [text] without accents and other non-ASCII characters, as the library search compares names. */
+internal fun normalizeForSearch(text: String): String {
+    return Normalizer.normalize(text, Normalizer.Form.NFD).replace(NON_ASCII_PATTERN, "")
+}
+
 @HiltViewModel
 class RomListViewModel @Inject constructor(
     private val romsRepository: RomsRepository,
@@ -89,8 +96,8 @@ class RomListViewModel @Inject constructor(
                             return@withContext emptyList()
                         }
 
-                        val normalizedName = Normalizer.normalize(rom.name, Normalizer.Form.NFD).replace("[^\\p{ASCII}]", "")
-                        val normalizedPath = Normalizer.normalize(rom.fileName, Normalizer.Form.NFD).replace("[^\\p{ASCII}]", "")
+                        val normalizedName = normalizeForSearch(rom.name)
+                        val normalizedPath = normalizeForSearch(rom.fileName)
 
                         normalizedName.contains(query, true) || normalizedPath.contains(query, true)
                     }
@@ -124,7 +131,7 @@ class RomListViewModel @Inject constructor(
     }
 
     fun setRomSearchQuery(query: String?) {
-        _searchQuery.tryEmit(Normalizer.normalize(query ?: "", Normalizer.Form.NFD).replace("[^\\p{ASCII}]", ""))
+        _searchQuery.tryEmit(normalizeForSearch(query ?: ""))
     }
 
     fun setRomSorting(sortingMode: SortingMode) {
