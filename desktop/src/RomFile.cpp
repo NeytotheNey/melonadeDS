@@ -404,6 +404,14 @@ public:
     // the entry's block decoded into memory (the SDK decodes a block whole); false when that fails (out of memory, damaged, cancelled)
     bool Extract(uint32_t index, SevenZipBlock& out)
     {
+        // the SDK allocates the whole block, however small the entry: a block larger than a ROM can be is refused first
+        UInt32 folder = Db.FileToFolder[index];
+        UInt64 blockSize = folder != 0xFFFFFFFF ? SzAr_GetFolderUnpackSize(&Db.db, folder) : 0;
+        if (blockSize > kMaxRomSize)
+        {
+            fprintf(stderr, "7z: the entry's solid block unpacks to %llu bytes, more than a DS ROM can be\n", (unsigned long long)blockSize);
+            return false;
+        }
         UInt32 block = 0xFFFFFFFF;
         size_t bufferSize = 0;
         SRes res = SzArEx_Extract(&Db, &Look.vt, index, &block, &out.Buffer, &bufferSize, &out.Offset, &out.Size, &kSzAlloc, &kSzAlloc);
