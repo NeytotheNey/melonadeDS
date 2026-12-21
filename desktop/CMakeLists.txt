@@ -214,6 +214,7 @@ add_executable(melonade-desktop
     src/ui/Host.h
     src/ui/Icons.h
     src/ui/InputScreen.cpp
+    src/ui/Keyboard.cpp
     src/ui/KeyboardTestScreen.cpp
     src/ui/LayoutEditor.h
     src/ui/LayoutEditorMenus.cpp
