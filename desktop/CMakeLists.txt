@@ -209,6 +209,8 @@ add_executable(melonade-desktop
     src/VsyncSource.cpp
     src/VsyncSource.h
     src/ui/AchievementsScreen.cpp
+    src/ui/Fonts.cpp
+    src/ui/Fonts.h
     src/ui/GameDetailsScreen.cpp
     src/ui/GameSettingsScreen.cpp
     src/ui/Host.h
