@@ -8,6 +8,7 @@ import androidx.preference.SeekBarPreference
 import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.common.DirectoryAccessValidator
+import me.magnum.melonds.common.defaultRewindWindowSteps
 import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.domain.model.SizeUnit
 import me.magnum.melonds.ui.settings.PreferenceFragmentHelper
@@ -34,6 +35,11 @@ class SaveFilesPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
         val rewindPeriodPreference = findPreference<SeekBarPreference>("rewind_period")!!
         val rewindWindowPreference = findPreference<SeekBarPreference>("rewind_window")!!
         val rewindInfoPreference = findPreference<Preference>("rewind_info")!!
+
+        // The default depends on the device's memory, so the XML cannot hold it
+        if (rewindWindowPreference.sharedPreferences?.contains(rewindWindowPreference.key) == false) {
+            rewindWindowPreference.value = defaultRewindWindowSteps(requireContext())
+        }
 
         val deviceMemory = requireContext().getSystemService<ActivityManager>()?.let {
             val memoryInfo = ActivityManager.MemoryInfo()
