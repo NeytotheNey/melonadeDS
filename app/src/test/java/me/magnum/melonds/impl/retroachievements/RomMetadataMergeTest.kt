@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -232,6 +233,22 @@ class RomMetadataMergeTest {
         assertTrue(snapshot.isUnmatched("unknown"))
         assertFalse(snapshot.isUnmatched("anything else"))
         assertFalse(RomMetadataSnapshot.EMPTY.isUnmatched("unknown"))
+    }
+
+    @Test
+    fun aSnapshotGivesTheSameInstanceForTheSameGame() {
+        val snapshot = buildRomMetadataSnapshot(
+            gameHashes = listOf(RAGameHashEntity("hash", 1), RAGameHashEntity("no-publisher", 2)),
+            games = listOf(game),
+            gameMetadata = listOf(row(), row(publisher = " ", developer = null, genre = null, released = null).copy(gameId = 2)),
+            achievementCounts = emptyMap(),
+            artFiles = emptyMap(),
+        )
+
+        assertSame(snapshot.metadataFor("hash", "Banner"), snapshot.metadataFor("hash", "Banner"))
+        assertSame(snapshot.metadataFor("no-publisher", "Banner"), snapshot.metadataFor("no-publisher", "Banner"))
+        assertSame(snapshot.metadataFor("unknown", "Banner"), snapshot.metadataFor("unknown", "Banner"))
+        assertEquals("Other", snapshot.metadataFor("unknown", "Other").publisher)
     }
 
     @Test
