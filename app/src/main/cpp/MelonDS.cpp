@@ -143,6 +143,8 @@ namespace MelonDSAndroid
 
     void setCodeList(std::list<Cheat> cheats)
     {
+        // Held for the whole call, so destroyInstance() cannot free the instance under it
+        std::lock_guard lock(presentationMutex);
         // Cheats can be updated from a coroutine that runs after the emulator was stopped
         if (instance)
             instance->loadCheats(std::move(cheats));
