@@ -53,7 +53,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
@@ -465,6 +468,8 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private val rewindWindowState = mutableStateOf<RewindWindowState>(RewindWindowState.Hidden)
+    // Whether an overlay is open, which keeps the game paused
+    private val isGamePausedByOverlay = MutableStateFlow(false)
     private val showAchievementList = mutableStateOf(false)
     private val luaScriptsDialogState = mutableStateOf<List<LuaScriptStatus>?>(null)
     private val luaScriptOptionsDialogState = mutableStateOf<LuaScriptOptionsDialogState?>(null)
@@ -495,6 +500,7 @@ class EmulatorActivity : AppCompatActivity() {
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
             frameRenderCoordinator.setPausedByOverlay(false)
+            isGamePausedByOverlay.value = false
             disableScreenTimeOut()
             performanceOverlay.setMenusOpen(false)
             presentation?.setPauseOverlayVisibility(false)
@@ -512,6 +518,7 @@ class EmulatorActivity : AppCompatActivity() {
             presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
             frameRenderCoordinator.setPausedByOverlay(true)
+            isGamePausedByOverlay.value = true
         }
     )
 
@@ -829,14 +836,22 @@ class EmulatorActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // The emulator thread is blocked while a batch builds, so the UI thread reads its progress instead
-                while (true) {
-                    val shaderBuild = MelonEmulator.getShownShaderBuild()
-                    binding.textShaderBuild.isVisible = shaderBuild != 0
-                    if (shaderBuild != 0) {
-                        binding.textShaderBuild.text = getString(R.string.info_building_shaders, shaderBuild ushr 16, shaderBuild and 0xFFFF)
+                // The emulator thread is blocked while a batch builds, so the UI thread reads its progress instead, while one can build
+                combine(viewModel.emulatorState, isGamePausedByOverlay) { state, isPaused ->
+                    (state == EmulatorState.LoadingRom || state == EmulatorState.LoadingFirmware || state.isRunning()) && !isPaused
+                }.distinctUntilChanged().collectLatest { canBuildShaders ->
+                    // A game that stopped shows no build; a paused one keeps its last line until the poll reads it again on the resume
+                    if (!canBuildShaders && !isGamePausedByOverlay.value) {
+                        binding.textShaderBuild.isVisible = false
                     }
-                    delay(SHADER_BUILD_POLL_MS)
+                    while (canBuildShaders) {
+                        val shaderBuild = MelonEmulator.getShownShaderBuild()
+                        binding.textShaderBuild.isVisible = shaderBuild != 0
+                        if (shaderBuild != 0) {
+                            binding.textShaderBuild.text = getString(R.string.info_building_shaders, shaderBuild ushr 16, shaderBuild and 0xFFFF)
+                        }
+                        delay(SHADER_BUILD_POLL_MS)
+                    }
                 }
             }
         }
