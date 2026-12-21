@@ -2346,7 +2346,7 @@ int main(int argc, char** argv)
         refreshTouchRect();
     };
 
-    // Hotkeys come from the input mapping; the defaults are in Input.cpp.
+    // Hotkeys come from the input mapping; the defaults are in InputProfiles.cpp.
     bool quickBusy = false;
     input.OnAction = [&](Frontend::Action action, bool down, SDL_JoystickID source)
     {
