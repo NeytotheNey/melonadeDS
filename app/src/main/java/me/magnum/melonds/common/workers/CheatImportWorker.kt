@@ -17,6 +17,8 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonDSApplication
@@ -126,6 +128,8 @@ class CheatImportWorker @AssistedInject constructor(
 
             val importedDatabaseId = newDatabase?.id
             if (isParsed && importedDatabaseId != null) {
+                // A cancel doesn't stop the blocking parse, so it's checked here; it then rolls back below and keeps the old databases
+                currentCoroutineContext().ensureActive()
                 // Not cancellable, so a cancel can't come between the committed delete and the flag, which would delete both
                 withContext(NonCancellable) {
                     cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = listOf(importedDatabaseId))
