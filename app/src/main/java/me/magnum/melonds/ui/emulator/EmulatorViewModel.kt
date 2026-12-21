@@ -147,6 +147,8 @@ class EmulatorViewModel @Inject constructor(
     private companion object {
         // One for the process, since all sessions share the emulator
         val startGate = EmulatorStartGate()
+        // Outlives the view models, so a session's stop and clean finish after onCleared() returns
+        val sessionEndScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     }
 
     private val sessionCoroutineScope = EmulatorSessionCoroutineScope()
@@ -1586,18 +1588,32 @@ class EmulatorViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        var isCleanupStarted = false
         try {
             performanceLogger.stopSession()
             // Cancelled first, so a launch still running sees it and doesn't start the game
             sessionCoroutineScope.cancel()
-            // A screen that closed while the game loaded, or a task removed from Recents, never stopped it; a second stop is harmless
-            emulatorManager.stopEmulator()
-            emulatorManager.cleanEmulator()
-            DebugLog.event { "Emulator cleaned" }
-            romMetadataSyncScheduler.onGameEnded()
+            val manager = emulatorManager
+            sessionEndScope.launch {
+                try {
+                    // A screen that closed while the game loaded, or a task removed from Recents, never stopped it; a second stop is
+                    // harmless. Off the main thread, since a launch holds the session lock through the ROM load.
+                    withContext(Dispatchers.IO) { manager.stopEmulator() }
+                    // On the main thread: it releases the camera sources
+                    manager.cleanEmulator()
+                    DebugLog.event { "Emulator cleaned" }
+                    romMetadataSyncScheduler.onGameEnded()
+                } finally {
+                    // Last, so a waiting session starts after all of this session's cleanup; also after a failed cleanup, or every later
+                    // game would wait
+                    startGate.release(this@EmulatorViewModel)
+                }
+            }
+            isCleanupStarted = true
         } finally {
-            // Last, so a waiting session starts after all of this session's cleanup; also after a failed cleanup, or every later game would wait
-            startGate.release(this)
+            if (!isCleanupStarted) {
+                startGate.release(this)
+            }
         }
     }
 
