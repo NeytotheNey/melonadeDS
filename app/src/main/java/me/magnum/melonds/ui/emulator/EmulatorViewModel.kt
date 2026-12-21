@@ -839,26 +839,31 @@ class EmulatorViewModel @Inject constructor(
     }
 
     /** Pauses the game, saves the slot's state, resumes, then stores the next frame as its screenshot, all under [saveStateMutex]. */
-    private suspend fun saveRomStateAndResume(rom: Rom, getSlot: suspend () -> SaveStateSlot): Boolean = saveStateMutex.withLock {
+    private suspend fun saveRomStateAndResume(rom: Rom, getSlot: suspend () -> SaveStateSlot): Boolean {
+        // Read before the wait for the mutex, so a pause asked during that wait also counts
         val pauseRequestCountAtStart = pauseRequestCount
-        emulatorManager.pauseEmulator()
-        val slot = getSlot()
-        val isSaved = saveRomState(rom, slot)
-        resumeUnlessPausedMeanwhile(pauseRequestCountAtStart)
-        if (isSaved) {
-            saveRomStateScreenshot(rom, slot)
+        return saveStateMutex.withLock {
+            emulatorManager.pauseEmulator()
+            val slot = getSlot()
+            val isSaved = saveRomState(rom, slot)
+            resumeUnlessPausedMeanwhile(pauseRequestCountAtStart)
+            if (isSaved) {
+                saveRomStateScreenshot(rom, slot)
+            }
+            isSaved
         }
-        isSaved
     }
 
     /** Pauses the game, loads the slot's state and resumes, all under [saveStateMutex]; returns whether it loaded, and the slot. */
-    private suspend fun loadRomStateAndResume(rom: Rom, getSlot: suspend () -> SaveStateSlot): Pair<Boolean, SaveStateSlot> = saveStateMutex.withLock {
+    private suspend fun loadRomStateAndResume(rom: Rom, getSlot: suspend () -> SaveStateSlot): Pair<Boolean, SaveStateSlot> {
         val pauseRequestCountAtStart = pauseRequestCount
-        emulatorManager.pauseEmulator()
-        val slot = getSlot()
-        val isLoaded = loadRomState(rom, slot)
-        resumeUnlessPausedMeanwhile(pauseRequestCountAtStart)
-        isLoaded to slot
+        return saveStateMutex.withLock {
+            emulatorManager.pauseEmulator()
+            val slot = getSlot()
+            val isLoaded = loadRomState(rom, slot)
+            resumeUnlessPausedMeanwhile(pauseRequestCountAtStart)
+            isLoaded to slot
+        }
     }
 
     // On the main thread like every pause request, so either this resume is queued before that pause or it sees the count and leaves the pause to its owner
