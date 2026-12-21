@@ -232,6 +232,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `frameSequence` | increases by 1 for every frame the emulator produces |
 
   The return value says whether every surface can draw a frame with screens at 1x, which the emulator only produces while it is true.
+- `DSRenderer` keeps its GL objects (shaders, video filter, background texture, buffers) when the activity stops: only the EGL window surface goes. The present context lives as long as `FrameRenderCoordinator`, and `onSurfaceCreated` makes the objects again only in another context, as vertex arrays and timer queries are not shared.
 - `DSRenderer.kt` screen quad: six vertices as two triangles, 0 bottom-left, 1 top-left, 2 top-right, then 3 bottom-left, 4 top-right, 5 bottom-right. The texture is vertically flipped.
 
 ## Pokemon game state

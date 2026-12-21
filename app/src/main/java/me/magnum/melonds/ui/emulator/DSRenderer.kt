@@ -110,6 +110,8 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private lateinit var overlayShader: Shader
     // Whether the shaders above exist; program names are shared with the emulator's context, so deleting one twice could free a reused name
     private var areShadersCreated = false
+    // The context the GL objects were made in, as the vertex arrays and timer queries aren't shared; GL thread only
+    private var glObjectsContext: EGLContext? = null
 
     private var screensVbo = 0
     private var screensVao = 0
@@ -232,6 +234,10 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
 
     fun setBackground(background: RuntimeBackground) {
         synchronized(backgroundLock) {
+            // Set again on each activity start, when the texture still holds it
+            if (background == this.background && (isBackgroundLoaded || mustLoadBackground)) {
+                return
+            }
             // The SVG parse is only kept across resizes and context changes of the same background
             val previousBackground = this.background?.background
             if (previousBackground?.id != background.background?.id || previousBackground?.uri != background.background?.uri) {
@@ -257,8 +263,14 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
 
-        // Called again in the same GL context, on each activity start for one, so free what the previous call created
+        // Called again for each new window surface (each activity start); the objects outlive the surface, and onSurfaceChanged() follows
+        if (areShadersCreated && EGL14.eglGetCurrentContext() == glObjectsContext) {
+            return
+        }
+
+        // Another context's objects (or none): free what an earlier call created
         deleteGlObjects()
+        glObjectsContext = EGL14.eglGetCurrentContext()
 
         // Setup textures
         val textures = IntArray(1)
