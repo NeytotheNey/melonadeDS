@@ -165,6 +165,7 @@ add_executable(melonade-desktop
     src/Metadata.h
     src/MetadataArtRules.cpp
     src/MetadataArtRules.h
+    src/MetadataRa.cpp
     src/MetadataSync.cpp
     src/MetadataSync.h
     src/MetadataSyncInternal.h
@@ -478,6 +479,7 @@ if (NOT WIN32)
         src/Library.cpp
         src/LibraryDb.cpp
         src/MetadataArtRules.cpp
+        src/MetadataRa.cpp
         src/MetadataSync.cpp
         src/Portal.cpp
         src/RomFile.cpp
