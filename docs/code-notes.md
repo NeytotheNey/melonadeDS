@@ -274,7 +274,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 - The stick speed, dead zone, touch drag, pinch and script requests are ours; the scene logic is PokeDaisy's.
 - Dual-screen 3D games are not held: the core counts the wing hold's held lines, so their top screen has wings every frame. Holds end within 2 frames of a game dropping 3D. In a known game the scene takes the wing lines' place (`UpdateForScene`).
 - `WideCameraController` (Kotlin): `onRenderZoomNeeded` follows the player's zoom (`WideCamera.getRenderZoom`, so a hotkey step), not the shown zoom, so a pull-in never resizes the core. A wider render is requested at once. A narrower one waits until no finger is down, the shown zoom has eased all the way in (so the narrower frame doesn't cut the ease short) and it has held for `SHRINK_FRAMES` frames. A pinch out and back resizes at most once per step, and a script's zoom wobble across a step doesn't resize every frame.
-- Sun guard band (`MelonInstance.cpp`, `SunGuard.h`). With no guard band the renderer gets the shown view as asked.
+- Sun guard band (`MelonInstanceRender.cpp`, `SunGuard.h`). With no guard band the renderer gets the shown view as asked.
   - With one, the band goes around the sanitized shown view, through `sunGuardStep`: when some columns or rows grow while others shrink, the renderer gets the per-side larger of the drawn view and the new view, so its targets always match a view that was asked for.
   - The drawn view is the one the polygons being drawn were built for. It lags new geometry by a frame or two (a 30 fps game builds every other frame), or much more in a scene it doesn't redraw.
   - The geometry being built now has the view it started with, which the targets take on once it is drawn.

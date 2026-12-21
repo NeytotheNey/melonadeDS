@@ -1,4 +1,4 @@
-// What the MetadataSync*.cpp files share: the limits, small text helpers and the download loop; private to those files.
+// What the Metadata*.cpp files share: the limits, small text helpers and the download loop; private to those files.
 #pragma once
 
 #include <atomic>

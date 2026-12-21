@@ -155,7 +155,7 @@ void DesktopEventMessenger::onLuaSun(int scriptId, float strength, const std::ar
 
 void DesktopEventMessenger::onLuaWideCamera(int scriptId, float zoom, bool hasPan, float pan, bool holdNative, bool hasPanY, float panY)
 {
-    // as AndroidEmulatorManager reads EventLuaWideCamera: a zoom of 0 or less is none, and each pan only when the script gave it
+    // as EmulatorEventDecoder reads EventLuaWideCamera: a zoom of 0 or less is none, and each pan only when the script gave it
     WideCameraRequest request;
     if (zoom > 0.f)
         request.Zoom = zoom;
