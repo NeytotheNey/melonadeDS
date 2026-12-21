@@ -158,7 +158,7 @@ fun RomListScreen(
                 filter = state.filter,
                 isSearching = state.searchQuery.isNotBlank(),
                 onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) },
-                resultsKey = listOf(state.searchQuery, state.filter, sortingMode, sortingOrder),
+                resultsKey = remember(state.searchQuery, state.filter, sortingMode, sortingOrder) { listOf(state.searchQuery, state.filter, sortingMode, sortingOrder) },
                 onRomClick = { rom -> state.openDetails(rom.focusKey) },
                 onRomConfigClick = onRomConfigClick,
                 retrieveRomIcon = retrieveRomIcon,
