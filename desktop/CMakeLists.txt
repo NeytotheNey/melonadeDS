@@ -208,6 +208,8 @@ add_executable(melonade-desktop
     src/UiScript.h
     src/VsyncSource.cpp
     src/VsyncSource.h
+    src/WindowPlaces.cpp
+    src/WindowPlaces.h
     src/ui/AchievementsScreen.cpp
     src/ui/Fonts.cpp
     src/ui/Fonts.h
