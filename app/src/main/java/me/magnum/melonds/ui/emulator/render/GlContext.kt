@@ -5,7 +5,6 @@ import android.opengl.EGLConfig
 import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
-import android.util.Log
 import android.view.Surface
 
 class GlContext(sharedEglContext: Long? = null) {
@@ -14,6 +13,8 @@ class GlContext(sharedEglContext: Long? = null) {
     private var config: EGLConfig
     private var context: Long
     private var pbufferSurface: EGLSurface
+    /** The window config picked, as a GLCONFIG log line; logged by the caller once debug switches such as logaserror are read. */
+    val windowConfigDescription: String
 
     init {
         display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -32,10 +33,11 @@ class GlContext(sharedEglContext: Long? = null) {
         if (noDepthConfig != null && noDepthContext != 0L) {
             config = noDepthConfig
             context = noDepthContext
-            Log.i(TAG, "Window surfaces have no depth or stencil buffer")
+            windowConfigDescription = "GLCONFIG: window surfaces have no depth or stencil buffer"
         } else {
             // A driver that won't share with a context of another depth gets the config this context had before
-            Log.w(TAG, "No context without a depth buffer (EGL error ${EGL14.eglGetError()}), so window surfaces get one")
+            windowConfigDescription = "GLCONFIG: no context without a depth buffer (config found ${noDepthConfig != null}, EGL error " +
+                "0x${Integer.toHexString(EGL14.eglGetError())}), so window surfaces have depth 24 and stencil 8"
             config = chooseDepthConfig()
             context = createContext(display.nativeHandle, config.nativeHandle, sharedEglContext ?: 0)
             if (context == 0L) {
@@ -172,7 +174,6 @@ class GlContext(sharedEglContext: Long? = null) {
     class GlContextException(message: String) : Exception(message)
 
     private companion object {
-        const val TAG = "GlContext"
         const val MAX_CONFIGS = 32
     }
 }

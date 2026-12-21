@@ -157,6 +157,8 @@ class FrameRenderCoordinator {
         private var isIdle = false
         private var idleFrameSequence = 0L
         private var isLastRenderEverySurfaceSkipped = false
+        // The window config line waits for the first frame, when the game's debug switches (logaserror) are read
+        private var isWindowConfigLogged = false
 
         // Vsync period of the frame being rendered, for the display samples
         private var renderingVsyncPeriodNanos = 0L
@@ -196,6 +198,10 @@ class FrameRenderCoordinator {
                 frameSequence: Long,
             ): Int {
                 val renderStart = System.nanoTime()
+                if (!isWindowConfigLogged && isValidFrame) {
+                    isWindowConfigLogged = true
+                    DebugLog.info(LogTags.DEBUG, glContext.windowConfigDescription)
+                }
 
                 presentFrameWrapper.apply {
                     this.isValidFrame = isValidFrame
