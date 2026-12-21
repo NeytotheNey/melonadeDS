@@ -6,7 +6,9 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 import kotlin.time.Duration.Companion.minutes
@@ -49,5 +51,39 @@ class RomScanRulesTest {
         assertEquals(playedRom.config, merged.config)
         assertEquals(playedRom.lastPlayed, merged.lastPlayed)
         assertEquals(playedRom.totalPlayTime, merged.totalPlayTime)
+    }
+
+    @Test
+    fun aNewSizeOrTimeIsKeptForTheNextScan() {
+        val merged = mergeScannedRom(playedRom, scannedRom().copy(fileSize = 100, fileLastModified = 200))!!
+
+        assertEquals(100L, merged.fileSize)
+        assertEquals(200L, merged.fileLastModified)
+        assertEquals(playedRom.config, merged.config)
+    }
+
+    @Test
+    fun aFileWithTheCachedSizeAndTimeIsNotReadAgain() {
+        val cached = scannedRom().copy(fileSize = 100, fileLastModified = 200)
+
+        assertTrue(isRomFileUnchanged(cached, 100, 200))
+    }
+
+    @Test
+    fun aNewOrChangedFileIsRead() {
+        val cached = scannedRom().copy(fileSize = 100, fileLastModified = 200)
+
+        assertFalse(isRomFileUnchanged(null, 100, 200))
+        assertFalse(isRomFileUnchanged(cached, 101, 200))
+        assertFalse(isRomFileUnchanged(cached, 100, 201))
+    }
+
+    @Test
+    fun anUnknownOrZeroSizeOrTimeIsRead() {
+        // An entry saved before the scan kept these, and providers that give no size or time
+        assertFalse(isRomFileUnchanged(scannedRom(), 100, 200))
+        assertFalse(isRomFileUnchanged(scannedRom().copy(fileSize = 0, fileLastModified = 0), 0, 0))
+        assertFalse(isRomFileUnchanged(scannedRom().copy(fileSize = 100, fileLastModified = 200), null, 200))
+        assertFalse(isRomFileUnchanged(scannedRom().copy(fileSize = 100, fileLastModified = 200), 100, null))
     }
 }

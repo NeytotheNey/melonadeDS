@@ -46,6 +46,7 @@ Facts about the code that you can't easily see from reading it.
 ## App screens
 
 - Cheats: deletes and Undo restores run one at a time, in tap order, in a write queue (`CheatsViewModel.launchCheatWrite`). `viewModelScope` starts the job at once and the mutex is fair, so a job takes its place in the queue on the tap. The commit on Back queues last.
+- ROM library scan (`FileSystemRomsRepository`): a file is read again only when its size or last change differs from its `rom_data.json` entry, or one of them is unknown or 0. A change to what the scan reads from a ROM (name, hash, system) reaches unchanged files only after the file changes or the cache is cleared. A ROM the listing left out is checked with `exists()` before it is dropped, since a provider can list a folder as empty or in part.
 - Settings Back (`SettingsActivity`): the value panel closes first, then a page the open page opened, wherever the focus is (a page with nothing to focus leaves it on the main page). On two sides Back then moves the keys from the open page to the main page, and from there leaves Settings. On one side it goes from the open page to the main page, unless Settings was started on that page.
 
 ## Video filters

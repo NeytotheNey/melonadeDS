@@ -29,7 +29,9 @@ class RomParcelable : Parcelable {
         val retroAchievementsHash = parcel.readString()!!
         val totalPlayTime = parcel.readLong().milliseconds
         val system = RomSystem.entries[parcel.readInt()]
-        rom = Rom(name!!, developerName, fileName!!, uri, parentTreeUri, romConfig!!.romConfig, lastPlayed, isDsiWareTitle, retroAchievementsHash, totalPlayTime, system)
+        val fileSize = parcel.readLong().takeIf { it >= 0 }
+        val fileLastModified = parcel.readLong().takeIf { it >= 0 }
+        rom = Rom(name!!, developerName, fileName!!, uri, parentTreeUri, romConfig!!.romConfig, lastPlayed, isDsiWareTitle, retroAchievementsHash, totalPlayTime, system, fileSize, fileLastModified)
     }
 
     override fun writeToParcel(dest: Parcel, flags: Int) {
@@ -44,6 +46,8 @@ class RomParcelable : Parcelable {
         dest.writeString(rom.retroAchievementsHash)
         dest.writeLong(rom.totalPlayTime.inWholeMilliseconds)
         dest.writeInt(rom.system.ordinal)
+        dest.writeLong(rom.fileSize ?: -1)
+        dest.writeLong(rom.fileLastModified ?: -1)
     }
 
     override fun describeContents(): Int {

@@ -64,7 +64,7 @@ class NdsRomFileProcessor(private val context: Context, private val uriHandler: 
     }
 
     private fun getRomMetadata(uri: Uri): RomMetadata? {
-        return context.contentResolver.openInputStream(uri)?.use { inputStream ->
+        return context.contentResolver.openInputStream(uri)?.buffered()?.use { inputStream ->
             RomProcessor.getRomMetadata(inputStream)
         }
     }

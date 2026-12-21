@@ -31,6 +31,11 @@ data class RomDto(
     // Null in entries saved before GBA support, which are all DS ROMs
     @SerializedName("system")
     val system: RomSystem? = null,
+    // Null in entries saved before the scan kept them, which the next scan then reads once
+    @SerializedName("fileSize")
+    val fileSize: Long? = null,
+    @SerializedName("fileLastModified")
+    val fileLastModified: Long? = null,
 ) {
 
     companion object {
@@ -47,6 +52,8 @@ data class RomDto(
                 rom.retroAchievementsHash,
                 rom.totalPlayTime.inWholeMilliseconds,
                 rom.system,
+                rom.fileSize,
+                rom.fileLastModified,
             )
         }
     }
@@ -64,6 +71,8 @@ data class RomDto(
             retroAchievementsHash,
             totalPlayTime.milliseconds,
             romSystem(),
+            fileSize,
+            fileLastModified,
         )
     }
 

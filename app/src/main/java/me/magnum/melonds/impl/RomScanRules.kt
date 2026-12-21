@@ -8,7 +8,9 @@ fun mergeScannedRom(existing: Rom, scanned: Rom): Rom? {
         existing.developerName == scanned.developerName &&
         existing.isDsiWareTitle == scanned.isDsiWareTitle &&
         existing.retroAchievementsHash == scanned.retroAchievementsHash &&
-        existing.system == scanned.system
+        existing.system == scanned.system &&
+        existing.fileSize == scanned.fileSize &&
+        existing.fileLastModified == scanned.fileLastModified
     if (isUnchanged) {
         return null
     }
@@ -19,5 +21,15 @@ fun mergeScannedRom(existing: Rom, scanned: Rom): Rom? {
         isDsiWareTitle = scanned.isDsiWareTitle,
         retroAchievementsHash = scanned.retroAchievementsHash,
         system = scanned.system,
+        fileSize = scanned.fileSize,
+        fileLastModified = scanned.fileLastModified,
     )
+}
+
+/** Whether a listed file of this [size] and [lastModified] is the one [cached] was read from; an unknown or zero value never matches. */
+fun isRomFileUnchanged(cached: Rom?, size: Long?, lastModified: Long?): Boolean {
+    if (cached == null || size == null || lastModified == null || size <= 0L || lastModified <= 0L) {
+        return false
+    }
+    return cached.fileSize == size && cached.fileLastModified == lastModified
 }

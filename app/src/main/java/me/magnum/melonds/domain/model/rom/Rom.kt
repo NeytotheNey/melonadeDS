@@ -17,6 +17,9 @@ data class Rom(
     val retroAchievementsHash: String,
     val totalPlayTime: Duration = Duration.ZERO,
     val system: RomSystem = RomSystem.DS,
+    // The file's size and last change when the scan last read it, null when unknown; a scan reads a file again unless both match
+    val fileSize: Long? = null,
+    val fileLastModified: Long? = null,
 ) {
 
     fun hasSameFileAsRom(other: Rom): Boolean {
