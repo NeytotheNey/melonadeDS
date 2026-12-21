@@ -218,6 +218,8 @@ add_executable(melonade-desktop
     src/StateFiles.h
     src/UiScript.cpp
     src/UiScript.h
+    src/UiScriptRunner.cpp
+    src/UiScriptRunner.h
     src/VsyncSource.cpp
     src/VsyncSource.h
     src/WindowPlaces.cpp

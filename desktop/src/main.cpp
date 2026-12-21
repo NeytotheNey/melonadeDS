@@ -81,6 +81,7 @@
 #include "Settings.h"
 #include "StateFiles.h"
 #include "UiScript.h"
+#include "UiScriptRunner.h"
 #include "VsyncSource.h"
 #include "camera/WideCameraController.h"
 #include "camera/WidescreenLaunch.h"
@@ -2186,21 +2187,6 @@ int main(int argc, char** argv)
     // --open: with a game once its first frame is shown, like the script
     std::string pendingOpen = openLibrary ? "" : opts.OpenScreen;
 
-    // --ui-script's state
-    size_t scriptPos = 0;
-    bool scriptStarted = false, scriptEnded = false;
-    int scriptDelay = 0;
-    // a sleep step's end (real time)
-    std::chrono::steady_clock::time_point scriptSleepUntil {};
-    bool scriptWaitFrame = false;
-    bool scriptWaitScan = false;
-    bool scriptWaitSync = false;
-    int scriptSyncQuiet = 0;
-    u32 scriptFrame = 0;
-    std::function<void()> scriptRelease;
-    // the left button held by a mouse-down step, for the mouse-move steps of a drag
-    bool scriptMouseHeld = false;
-
     // UI thread: the window as drawn now (the game's newest frame, then the menus' last frame), into [path] (_top/_bottom when detached)
     auto windowShot = [&](const std::string& path)
     {
@@ -2464,281 +2450,9 @@ int main(int argc, char** argv)
         refreshTouchRect();
     };
 
-    // one step of --ui-script, after each UI frame drawn
-    auto scriptTick = [&]
-    {
-        if (script.empty() || scriptEnded)
-            return;
-        // on the library right away, with a game once its first frame is shown
-        if (!scriptStarted)
-        {
-            if (emu && presentedThisGame == 0)
-                return;
-            scriptStarted = true;
-        }
-        if (scriptDelay > 0)
-        {
-            scriptDelay--;
-            return;
-        }
-        if (std::chrono::steady_clock::now() < scriptSleepUntil)
-            return;
-        // a save or load from the menus finishes first (the menus close when it's done)
-        if (ui.Busy)
-            return;
-        if (scriptRelease)
-        {
-            std::function<void()> release = std::move(scriptRelease);
-            scriptRelease = nullptr;
-            release();
-            scriptDelay = 1;
-            return;
-        }
-        if (scriptWaitScan)
-        {
-            if (library.Busy())
-                return;
-            scriptWaitScan = false;
-            printf("script: the library's scan is done (%zu games)\n", library.Entries()->size());
-            scriptDelay = 1;
-            return;
-        }
-        if (scriptWaitSync)
-        {
-            // idle, with its art drawn, for a few passes in a row (a publish lands a frame before the art is asked for)
-            bool quiet = !metadata.Busy() && !ui.ArtPending();
-            scriptSyncQuiet = quiet ? scriptSyncQuiet + 1 : 0;
-            if (scriptSyncQuiet < 4)
-                return;
-            scriptWaitSync = false;
-            printf("script: the metadata sync is idle (requests: %s)\n", metadata.RequestCounts().c_str());
-            scriptDelay = 1;
-            return;
-        }
-        if (scriptWaitFrame)
-        {
-            if (emu && emuThread.HeldAt() != scriptFrame && !emuThread.IsFinished())
-                return;
-            scriptWaitFrame = false;
-            printf("script: held at frame %u\n", scriptFrame);
-        }
-        if (scriptPos >= script.size())
-        {
-            scriptEnded = true;
-            running = false;
-            return;
-        }
-        const Frontend::UiStep& step = script[scriptPos++];
-        printf("script %d: %s\n", step.Line, step.Text.c_str());
-        fflush(stdout);
-        using Kind = Frontend::UiStep::Kind;
-        switch (step.Type)
-        {
-        case Kind::Action:
-        {
-            using Frontend::MenuAction;
-            const std::string& a = step.Arg;
-            MenuAction action = a == "up" ? MenuAction::Up : a == "down" ? MenuAction::Down : a == "left" ? MenuAction::Left
-                : a == "right" ? MenuAction::Right : a == "confirm" ? MenuAction::Confirm : a == "back" ? MenuAction::Back
-                : a == "tab-next" ? MenuAction::TabNext : a == "tab-prev" ? MenuAction::TabPrev : a == "clear" ? MenuAction::Clear : MenuAction::Menu;
-            ui.Inject(action);
-            scriptDelay = 1;
-            break;
-        }
-        case Kind::Text:
-            ui.InjectText(step.Arg);
-            scriptDelay = 1;
-            break;
-        case Kind::Key:
-        {
-            SDL_Keycode key = SDL_GetKeyFromName(step.Arg.c_str());
-            if (key == SDLK_UNKNOWN)
-            {
-                fprintf(stderr, "script %d: unknown key %s\n", step.Line, step.Arg.c_str());
-                break;
-            }
-            SDL_Event event {};
-            event.type = SDL_KEYDOWN;
-            event.key.windowID = SDL_GetWindowID(window);
-            event.key.state = SDL_PRESSED;
-            event.key.keysym.sym = key;
-            event.key.keysym.scancode = SDL_GetScancodeFromKey(key);
-            SDL_PushEvent(&event);
-            event.type = SDL_KEYUP;
-            event.key.state = SDL_RELEASED;
-            scriptRelease = [event]() mutable { SDL_PushEvent(&event); };
-            break;
-        }
-        case Kind::KeyDown:
-        case Kind::KeyUp:
-        case Kind::KeyRepeat:
-        {
-            SDL_Keycode key = SDL_GetKeyFromName(step.Arg.c_str());
-            if (key == SDLK_UNKNOWN)
-            {
-                fprintf(stderr, "script %d: unknown key %s\n", step.Line, step.Arg.c_str());
-                break;
-            }
-            SDL_Event event {};
-            bool down = step.Type != Kind::KeyUp;
-            event.type = down ? SDL_KEYDOWN : SDL_KEYUP;
-            event.key.windowID = SDL_GetWindowID(window);
-            event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
-            event.key.keysym.sym = key;
-            event.key.keysym.scancode = SDL_GetScancodeFromKey(key);
-            // key-repeat: the KEYDOWNs a held key sends after its first one
-            event.key.repeat = step.Type == Kind::KeyRepeat ? 1 : 0;
-            SDL_PushEvent(&event);
-            scriptDelay = 1;
-            break;
-        }
-        case Kind::Pad:
-        case Kind::PadDown:
-        case Kind::PadUp:
-        {
-            SDL_GameControllerButton button = SDL_GameControllerGetButtonFromString(step.Arg.c_str());
-            if (button == SDL_CONTROLLER_BUTTON_INVALID)
-            {
-                fprintf(stderr, "script %d: unknown controller button %s\n", step.Line, step.Arg.c_str());
-                break;
-            }
-            bool press = step.Type != Kind::PadUp, release = step.Type != Kind::PadDown;
-            // the virtual pad's button, through SDL's events, or else an event as a pad with no id (-1) would send it
-            auto set = [&input, button](bool down)
-            {
-                if (input.HasVirtualPad())
-                {
-                    input.SetVirtualButton(button, down);
-                    return;
-                }
-                SDL_Event event {};
-                event.type = down ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP;
-                event.cbutton.which = -1;
-                event.cbutton.button = (Uint8)button;
-                event.cbutton.state = down ? SDL_PRESSED : SDL_RELEASED;
-                SDL_PushEvent(&event);
-            };
-            if (press && release)
-            {
-                set(true);
-                scriptRelease = [set] { set(false); };
-            }
-            else
-            {
-                set(press);
-                scriptDelay = 1;
-            }
-            break;
-        }
-        case Kind::MouseDown:
-        case Kind::MouseUp:
-        {
-            // Move the pointer first: ImGui takes a click where the mouse last moved.
-            SDL_Event motion {};
-            motion.type = SDL_MOUSEMOTION;
-            motion.motion.windowID = SDL_GetWindowID(window);
-            motion.motion.x = step.Value;
-            motion.motion.y = (int)step.Number;
-            motion.motion.state = step.Type == Kind::MouseUp ? SDL_BUTTON_LMASK : 0;
-            SDL_PushEvent(&motion);
-            SDL_Event event {};
-            bool down = step.Type == Kind::MouseDown;
-            event.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-            event.button.windowID = SDL_GetWindowID(window);
-            event.button.button = SDL_BUTTON_LEFT;
-            event.button.state = down ? SDL_PRESSED : SDL_RELEASED;
-            event.button.clicks = 1;
-            event.button.x = step.Value;
-            event.button.y = (int)step.Number;
-            SDL_PushEvent(&event);
-            scriptMouseHeld = down;
-            scriptDelay = 1;
-            break;
-        }
-        case Kind::MouseMove:
-        {
-            // a drag's move: the button held since the last mouse-down
-            SDL_Event motion {};
-            motion.type = SDL_MOUSEMOTION;
-            motion.motion.windowID = SDL_GetWindowID(window);
-            motion.motion.x = step.Value;
-            motion.motion.y = (int)step.Number;
-            motion.motion.state = scriptMouseHeld ? SDL_BUTTON_LMASK : 0;
-            SDL_PushEvent(&motion);
-            scriptDelay = 1;
-            break;
-        }
-        case Kind::Wheel:
-        {
-            SDL_Event wheel {};
-            wheel.type = SDL_MOUSEWHEEL;
-            wheel.wheel.windowID = SDL_GetWindowID(window);
-            wheel.wheel.y = step.Value;
-            wheel.wheel.preciseY = (float)step.Value;
-            wheel.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
-            SDL_PushEvent(&wheel);
-            scriptDelay = 1;
-            break;
-        }
-        case Kind::Axis:
-        {
-            SDL_GameControllerAxis axis = SDL_GameControllerGetAxisFromString(step.Arg.c_str());
-            if (axis == SDL_CONTROLLER_AXIS_INVALID || !input.HasVirtualPad())
-            {
-                fprintf(stderr, "script %d: axis %s needs --virtual-pad and an SDL axis name\n", step.Line, step.Arg.c_str());
-                break;
-            }
-            input.SetVirtualAxis(axis, step.Value);
-            scriptDelay = 1;
-            break;
-        }
-        case Kind::Wait:
-            scriptDelay = (int)step.Number;
-            break;
-        case Kind::Sleep:
-            scriptSleepUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(step.Number);
-            break;
-        case Kind::Frame:
-            if (!emu)
-                fprintf(stderr, "script %d: frame %u: no game is running\n", step.Line, step.Number);
-            else if (ui.IsOpen())
-                fprintf(stderr, "script %d: frame %u: a menu is open, close it first\n", step.Line, step.Number);
-            else if (emuThread.HeldAt() == step.Number)
-                break;
-            else if (currentFrame > step.Number)
-                fprintf(stderr, "script %d: frame %u: the game is past it (frame %u)\n", step.Line, step.Number, currentFrame.load());
-            else
-            {
-                // held there, from wherever it is now (running, or held at an earlier frame)
-                emuThread.HoldAt(step.Number);
-                if (emuThread.IsPaused())
-                {
-                    paused = false;
-                    emuThread.Resume();
-                }
-                scriptFrame = step.Number;
-                scriptWaitFrame = true;
-            }
-            break;
-        case Kind::Shot:
-            windowShot(step.Arg);
-            break;
-        case Kind::Screenshot:
-            screenshot(step.Arg);
-            break;
-        case Kind::WaitScan:
-            scriptWaitScan = true;
-            break;
-        case Kind::WaitSync:
-            scriptWaitSync = true;
-            scriptSyncQuiet = 0;
-            break;
-        case Kind::Quit:
-            scriptEnded = true;
-            running = false;
-            break;
-        }
-    };
+    // --ui-script's steps, one after each UI frame drawn
+    Frontend::UiScriptRunner scriptRunner(std::move(script), emu, presentedThisGame, ui, library, metadata, emuThread, running, window, input,
+        currentFrame, paused, windowShot, screenshot);
 
     // the menus over a running game pause it and take its input; closing them resumes it
     bool menuOverGame = false;
@@ -3135,7 +2849,7 @@ int main(int argc, char** argv)
         else if (!emu && !vsync.On)
             SDL_Delay(5);
         // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
-        scriptTick();
+        scriptRunner.Tick();
 
         auto now = std::chrono::steady_clock::now();
         double secs = std::chrono::duration<double>(now - secondStart).count();
@@ -3178,9 +2892,9 @@ int main(int argc, char** argv)
 
     // --frames or the UI script ended the run: the window as it was last drawn, menus included
     bool reachedFrames = opts.Frames && currentFrame + uiFrames >= opts.Frames;
-    if ((reachedFrames || scriptEnded) && !opts.WindowShotPath.empty())
+    if ((reachedFrames || scriptRunner.Ended()) && !opts.WindowShotPath.empty())
         windowShot(opts.WindowShotPath);
-    if ((reachedFrames || scriptEnded) && (!opts.DepthShotPath.empty() || !opts.DepthRawPath.empty()))
+    if ((reachedFrames || scriptRunner.Ended()) && (!opts.DepthShotPath.empty() || !opts.DepthRawPath.empty()))
     {
         Frame* frame = emu ? AcquireFrame(*emu, std::nullopt) : nullptr;
         if (frame)
