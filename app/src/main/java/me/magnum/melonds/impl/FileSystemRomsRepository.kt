@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -67,9 +69,16 @@ class FileSystemRomsRepository(
         }
 
         coroutineScope.launch {
-            settingsRepository.observeRomSearchDirectories().collectLatest { directories ->
-                onRomSearchDirectoriesChanged(directories)
-            }
+            // The flow first replays the directories the library was loaded from, which is no change
+            settingsRepository.observeRomSearchDirectories()
+                .distinctUntilChanged { old, new -> old.contentEquals(new) }
+                .drop(1)
+                .collectLatest { directories ->
+                    // On the scan's thread, so the clear and the new scan come after a scan that runs
+                    withContext(fileAccessDispatcher) {
+                        onRomSearchDirectoriesChanged(directories)
+                    }
+                }
         }
     }
 
