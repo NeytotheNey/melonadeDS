@@ -157,6 +157,8 @@ class EmulatorViewModel @Inject constructor(
     // Main thread only
     private var pauseMenuJob: Job? = null
     private var raSessionJob: Job? = null
+    // True from the screen's onPause() to its onResume(), so the RetroAchievements heartbeat doesn't wake the network in the background
+    private val isScreenPaused = MutableStateFlow(false)
     // Main thread only; a relaunch waits for the one before it, so its stop can't land after the earlier relaunch started a game
     private var relaunchJob: Job? = null
     private val cheatUpdateMutex = Mutex()
@@ -577,6 +579,14 @@ class EmulatorViewModel @Inject constructor(
     /** Switches the performance overlay on or off from the pause menu; the caller reapplies the overlay's settings. */
     fun setPerformanceOverlayEnabled(enabled: Boolean) {
         settingsRepository.setPerformanceOverlayEnabled(enabled)
+    }
+
+    fun onScreenPaused() {
+        isScreenPaused.value = true
+    }
+
+    fun onScreenResumed() {
+        isScreenPaused.value = false
     }
 
     fun resumeEmulator() {
@@ -1528,7 +1538,8 @@ class EmulatorViewModel @Inject constructor(
 
                     delay(30.seconds)
                     while (isActive) {
-                        // TODO: Should we pause the session if the app goes to background? If so, how?
+                        // No ping while the screen is paused; one that came due meanwhile goes out when it resumes
+                        isScreenPaused.first { !it }
                         val richPresenceDescription = MelonEmulator.getRichPresenceStatus()
                         retroAchievementsRepository.sendSessionHeartbeat(rom.retroAchievementsHash, isHardcoreModeEnabled, richPresenceDescription)
                         delay(2.minutes)

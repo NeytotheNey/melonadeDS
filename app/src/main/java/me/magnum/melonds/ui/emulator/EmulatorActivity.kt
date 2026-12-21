@@ -1370,6 +1370,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         handler.removeCallbacks(refreshAfterResume)
         handler.post(refreshAfterResume)
+        viewModel.onScreenResumed()
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
@@ -1733,6 +1734,7 @@ class EmulatorActivity : AppCompatActivity() {
         choreographerFrameRenderer.stopRendering()
         emulatorMotionManager.pause()
         viewModel.pauseEmulator(false)
+        viewModel.onScreenPaused()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
