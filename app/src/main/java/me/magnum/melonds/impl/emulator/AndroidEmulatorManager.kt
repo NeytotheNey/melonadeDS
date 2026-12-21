@@ -514,7 +514,8 @@ class AndroidEmulatorManager(
     override suspend fun updateCheats(cheats: List<Cheat>, romInfo: RomInfo) {
         DebugLog.event { "Cheats updated: ${cheats.size} active" }
         if (romInfo.system != RomSystem.GBA) {
-            MelonEmulator.setupCheats(cheats.toTypedArray())
+            // Off the main thread, as for GBA below: setCodeList takes the lock a frame presentation holds
+            withContext(Dispatchers.IO) { MelonEmulator.setupCheats(cheats.toTypedArray()) }
             return
         }
 
