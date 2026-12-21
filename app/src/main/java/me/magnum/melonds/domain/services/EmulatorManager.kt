@@ -84,7 +84,8 @@ interface EmulatorManager {
 
     suspend fun takeScreenshot(): Boolean
 
-    fun stopEmulator()
+    /** Stops the game and returns when the emulator thread has ended; pause, resume, reset, rewind load and stop run in call order. */
+    suspend fun stopEmulator()
 
     fun cleanEmulator()
 

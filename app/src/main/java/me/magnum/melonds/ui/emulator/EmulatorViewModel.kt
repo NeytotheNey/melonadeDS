@@ -157,6 +157,8 @@ class EmulatorViewModel @Inject constructor(
     // Main thread only
     private var pauseMenuJob: Job? = null
     private var raSessionJob: Job? = null
+    // Main thread only; a relaunch waits for the one before it, so its stop can't land after the earlier relaunch started a game
+    private var relaunchJob: Job? = null
     private val cheatUpdateMutex = Mutex()
 
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
@@ -289,15 +291,21 @@ class EmulatorViewModel @Inject constructor(
     /** Stops the running game as a switch does, when the screen closes and a new screen starts the next game. */
     fun stopGame() {
         if (_emulatorState.value.isRunning()) {
-            stopEmulator()
+            // The screen finishes now, so the stop runs in a scope that outlives this view model
+            sessionEndScope.launch { stopEmulator() }
         }
     }
 
     fun relaunchWithNewArgs(args: LaunchArgs) {
-        if (_emulatorState.value.isRunning()) {
-            stopEmulator()
+        val previousRelaunch = relaunchJob
+        relaunchJob = viewModelScope.launch {
+            previousRelaunch?.join()
+            if (_emulatorState.value.isRunning()) {
+                stopEmulator()
+            }
+            // After the stop has ended, so the old session's stop can't stop the new game
+            launchEmulator(args)
         }
-        launchEmulator(args)
     }
 
     fun onRomLaunchValidated(rom: Rom) {
@@ -595,7 +603,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    private fun stopEmulator() {
+    private suspend fun stopEmulator() {
         endSession()
         viewModelScope.launch {
             _achievementsEvent.emit(RAEventUi.Reset)
@@ -604,12 +612,15 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private fun stopEmulatorAndExit() {
-        endSession()
-        _uiEvent.tryEmit(EmulatorUiEvent.CloseEmulator)
+        // The screen stays until the stop has ended, so the next game can't start before it
+        sessionEndScope.launch {
+            endSession()
+            _uiEvent.tryEmit(EmulatorUiEvent.CloseEmulator)
+        }
     }
 
-    /** Ends the session's Lua UI events and performance log, then stops its jobs and the native instance. */
-    private fun endSession() {
+    /** Ends the session's Lua UI events and performance log, then stops its jobs and, off the main thread, the native instance. */
+    private suspend fun endSession() {
         endSessionTracking()
         // Stop session jobs (RA heartbeat, FPS) so they don't outlive the native instance
         sessionCoroutineScope.cancel()
@@ -1601,10 +1612,11 @@ class EmulatorViewModel @Inject constructor(
             sessionEndScope.launch {
                 try {
                     // A screen that closed while the game loaded, or a task removed from Recents, never stopped it; a second stop is
-                    // harmless. Off the main thread, since a launch holds the session lock through the ROM load. Skipped for a session
-                    // that waited at the gate: the native emulator is the older session's, which may still be launching or stopping it.
+                    // harmless. The manager stops off the main thread, since a launch holds the session lock through the ROM load. Skipped
+                    // for a session that waited at the gate: the native emulator is the older session's, which may still be launching or
+                    // stopping it.
                     if (isNativeStopNeeded) {
-                        withContext(Dispatchers.IO) { manager.stopEmulator() }
+                        manager.stopEmulator()
                     }
                     // On the main thread: it releases the camera sources
                     manager.cleanEmulator()

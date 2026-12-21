@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -43,6 +44,7 @@ import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState
 import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
 import me.magnum.melonds.utils.GbaCheatCode
+import java.util.concurrent.Executors
 
 class AndroidEmulatorManager(
     private val context: Context,
@@ -56,6 +58,12 @@ class AndroidEmulatorManager(
     private val luaScriptStorage: LuaScriptStorage,
     private val luaScriptDataStore: LuaScriptDataStore,
 ) : EmulatorManager {
+
+    private companion object {
+        // One thread for the process, as the native emulator is one: pause, resume, reset, rewind load and stop run here in call order,
+        // since reset and rewind load wait for the emulator thread's frame and stop joins it, which takes seconds during a shader build
+        val controlDispatcher = Executors.newSingleThreadExecutor { Thread(it, "EmulatorControl") }.asCoroutineDispatcher()
+    }
 
     private val _emulatorEvents = MutableSharedFlow<EmulatorEvent>(extraBufferCapacity = Int.MAX_VALUE)
     override val emulatorEvents: Flow<EmulatorEvent> = _emulatorEvents.asSharedFlow()
@@ -298,17 +306,17 @@ class AndroidEmulatorManager(
         return MelonEmulator.getFPS()
     }
 
-    override suspend fun pauseEmulator() {
+    override suspend fun pauseEmulator() = withContext(controlDispatcher) {
         DebugLog.event { "Pause" }
         MelonEmulator.pauseEmulation()
     }
 
-    override suspend fun resumeEmulator() {
+    override suspend fun resumeEmulator() = withContext(controlDispatcher) {
         DebugLog.event { "Resume" }
         MelonEmulator.resumeEmulation()
     }
 
-    override suspend fun resetEmulator() {
+    override suspend fun resetEmulator() = withContext(controlDispatcher) {
         DebugLog.event { "Reset" }
         MelonEmulator.resetEmulation()
     }
@@ -349,8 +357,8 @@ class AndroidEmulatorManager(
         MelonEmulator.unloadRetroAchievementsData()
     }
 
-    override suspend fun loadRewindState(rewindSaveState: RewindSaveState): Boolean {
-        return MelonEmulator.loadRewindState(rewindSaveState).also {
+    override suspend fun loadRewindState(rewindSaveState: RewindSaveState): Boolean = withContext(controlDispatcher) {
+        MelonEmulator.loadRewindState(rewindSaveState).also {
             DebugLog.event { "Rewind state loaded (success=$it)" }
         }
     }
@@ -404,15 +412,17 @@ class AndroidEmulatorManager(
         }
     }
 
-    override fun stopEmulator() = synchronized(sessionLock) {
-        DebugLog.event { "Stop" }
-        MelonEmulator.stopEmulation()
-        endSramSession()
-        // Written before this returns, so the ROM details screen sees the newest data and a Clear can't be undone by a late write.
-        luaScriptSession.saveLuaData()
-        luaScriptSession.clearLuaScripts()
-        cameraManager.stopCurrentCameraSource()
-        messageQueue.stop()
+    override suspend fun stopEmulator() = withContext(controlDispatcher) {
+        synchronized(sessionLock) {
+            DebugLog.event { "Stop" }
+            MelonEmulator.stopEmulation()
+            endSramSession()
+            // Written before this returns, so the ROM details screen sees the newest data and a Clear can't be undone by a late write.
+            luaScriptSession.saveLuaData()
+            luaScriptSession.clearLuaScripts()
+            cameraManager.stopCurrentCameraSource()
+            messageQueue.stop()
+        }
     }
 
     override fun cleanEmulator() {
