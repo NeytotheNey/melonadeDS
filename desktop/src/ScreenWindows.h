@@ -194,6 +194,8 @@ private:
     mutable SurfacePlan Plans[2];
     Fit FitTop = Fit::Aspect, FitBottom = Fit::Aspect;
     WindowPlace MainTogetherPlace, MainDetachedPlace, SecondPlace;
+    // drawable pixels per window size unit, from the main window when it opens: 1 unless SDL sizes windows in points (CreateMain)
+    float PixelsPerUnit = 1;
     // what each window's fullscreen is (a hidden run keeps track without applying it)
     Fullscreen MainFull = Fullscreen::Off;
     bool SecondFull = false;

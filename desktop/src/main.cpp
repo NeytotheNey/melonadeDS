@@ -444,7 +444,8 @@ void Usage()
         "  --focus-textures HASH,...   --dof focuses on the biggest polygon of these textures (hex content hashes)\n"
         "  --hidden                   no visible window (with --frames); never fullscreen, saves no window places\n"
         "  --save-window-places        save the window places with --hidden too (tests)\n"
-        "  --log FILE                  core log file (default melonade.log next to the exe)\n"
+        "  --log FILE                  core log file (default melonade.log next to the exe; an installed Linux build's\n"
+        "                              is in the profile folder)\n"
         "  --cache-dir DIR             Compute program cache directory\n"
         "  --verbose                   debug log lines on the console too\n"
         "\n"
@@ -1877,6 +1878,11 @@ int main(int argc, char** argv)
     // a hidden window never has the focus, and its virtual pad (--virtual-pad) has to be heard anyway
     if (opts.Hidden)
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+#ifndef _WIN32
+    // the Wayland app ID and the X11 window class are the menu entry's name (melonade-desktop.desktop), so the taskbar shows its icon
+    // and name whatever the binary is called; SDL2 reads it from the environment (sdl2-compat makes it SDL3's SDL_APP_ID), one set outside wins
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS", "melonade-desktop", 0);
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0)
     {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
@@ -1884,7 +1890,6 @@ int main(int argc, char** argv)
     }
 
     std::string exeDir = ExeDir();
-    Frontend::LogFile = fopen((opts.LogPath.empty() ? exeDir + "melonade.log" : opts.LogPath).c_str(), "w");
 
     // the profile and its settings, with the command line's settings on top for this run
     bool temporaryProfile = false;
@@ -1900,8 +1905,44 @@ int main(int argc, char** argv)
         fs::path Dir;
         ~ProfileCleanup() { std::error_code ec; if (!Dir.empty()) fs::remove_all(Dir, ec); }
     } profileCleanup {temporaryProfile ? profileDir : fs::path()};
+    // the log, the Compute program cache and F12's screenshots next to the exe; an installed Linux build's folder isn't its own
+    // (~/.local/bin, /usr/bin), so unless it's portable its log goes in the profile, its cache in the XDG cache folder and its
+    // screenshots in the XDG pictures folder (without HOME, no cache and no screenshots). A build run from its build folder keeps
+    // them there: a scripted run's temporary profile goes when the run ends, and its log with it.
+    std::string logPath = opts.LogPath.empty() ? exeDir + "melonade.log" : opts.LogPath;
+    std::string cacheDir = opts.CacheDir.empty() ? exeDir + "cache" : opts.CacheDir;
+    std::string screenshotDir = exeDir + "screenshots";
+#ifndef _WIN32
+    std::error_code portableEc;
+    if (!Frontend::InstalledDataDir().empty() && !fs::exists(Frontend::PathFromUtf8(exeDir) / "portable.txt", portableEc))
+    {
+        if (opts.LogPath.empty())
+            logPath = Frontend::PathToUtf8(profileDir / "melonade.log");
+        if (opts.CacheDir.empty())
+            cacheDir = Frontend::PathToUtf8(Frontend::XdgCacheDir());
+        screenshotDir = Frontend::PathToUtf8(Frontend::XdgPicturesDir());
+    }
+#endif
+    Frontend::LogFile = fopen(logPath.c_str(), "w");
     Frontend::Settings settings;
     settings.Load(profileDir);
+#ifndef _WIN32
+    // Linux keeps a profile's saved secrets in the keyring, outside its folder: a temporary profile's go with it, as on Windows
+    struct TemporarySecrets
+    {
+        const fs::path& Dir;
+        Frontend::Settings& Stored;
+        bool Temporary;
+        ~TemporarySecrets()
+        {
+            for (const char* key : {"desktop_ra_token", "desktop_ra_web_api_key"})
+            {
+                if (Temporary && !Stored.GetString(key, "").empty())
+                    Frontend::ForgetSecret(Dir, key);
+            }
+        }
+    } temporarySecrets {profileDir, settings, temporaryProfile};
+#endif
     // the main window's vsync is the app's frame pacing switch now
     settings.RenameStored("desktop_vsync", "frame_pacing_vsync");
     for (const auto& [key, value] : opts.SettingOverrides)
@@ -1982,7 +2023,13 @@ int main(int argc, char** argv)
     // the input mapping (input.json), with the controller mappings shipped next to the exe and the profile's own on top
     Frontend::Input input;
     input.Load(profileDir, opts.Hidden);
-    for (const fs::path& db : {Frontend::PathFromUtf8(exeDir) / "gamecontrollerdb.txt", profileDir / "gamecontrollerdb.txt"})
+#ifdef _WIN32
+    fs::path shippedDb = Frontend::PathFromUtf8(exeDir) / "gamecontrollerdb.txt";
+#else
+    // Linux: the install's share/melonadeDS/, else the source tree's
+    fs::path shippedDb = Frontend::FindDataFile("gamecontrollerdb.txt", "gamecontrollerdb/gamecontrollerdb.txt");
+#endif
+    for (const fs::path& db : {shippedDb, profileDir / "gamecontrollerdb.txt"})
     {
         std::error_code dbError;
         if (!fs::exists(db, dbError))
@@ -2075,10 +2122,17 @@ int main(int argc, char** argv)
     presenter.SetSun(opts.Sun);
     presenter.SetBackgrounds(&backgrounds);
 
-    std::string cacheDir = opts.CacheDir.empty() ? exeDir + "cache" : opts.CacheDir;
     std::error_code ec;
-    fs::create_directories(cacheDir, ec);
-    OpenGL::SetShaderCachePath(cacheDir + "/compute_programs.bin");
+    if (!cacheDir.empty())
+        fs::create_directories(Frontend::PathFromUtf8(cacheDir), ec);
+    if (ec)
+    {
+        fprintf(stderr, "compute cache: can't make %s (%s)\n", cacheDir.c_str(), ec.message().c_str());
+        cacheDir.clear();
+    }
+    if (cacheDir.empty())
+        printf("compute cache: none on disk this run, the Compute programs are built at each start\n");
+    OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + "/compute_programs.bin");
 
     // What the shared code needs from this frontend (FrontendContext.h), before an instance is made
     auto messenger = std::make_shared<Frontend::DesktopEventMessenger>();
@@ -2117,13 +2171,13 @@ int main(int argc, char** argv)
             config.DatUrl = opts.DatUrl;
         // a generic User-Agent: the app and its version, nothing about the user
         config.UserAgent = "melonadeDS-desktop/" MELONADE_VERSION_NAME;
-        // the key: the command line's for the run, else the one saved (DPAPI, settings.json's desktop_ra_web_api_key)
+        // the key: the command line's for the run, else the one saved (settings.json's desktop_ra_web_api_key: DPAPI, or the keyring on Linux)
         std::string key = opts.RaWebApiKey;
         if (key.empty())
         {
             std::string stored = settings.GetString("desktop_ra_web_api_key", "");
-            if (!stored.empty() && !Frontend::UnprotectSecret(stored, key))
-                fprintf(stderr, "metadata: the saved Web API key can't be read (another Windows account's?); it's ignored\n");
+            if (!stored.empty() && !Frontend::UnprotectSecret(profileDir, "desktop_ra_web_api_key", stored, key))
+                fprintf(stderr, "metadata: the saved Web API key can't be read (another account's, or no keyring?); it's ignored\n");
         }
         metadata.Open(library, config, key, settings.GetBool("desktop_libretro_thumbnails", true));
         // --sync-now: the scan now (its end asks for the sync), whatever screen opens
@@ -2395,8 +2449,8 @@ int main(int argc, char** argv)
         config.Host = opts.RaHost;
         config.UserName = settings.GetString("ra_username", "");
         std::string stored = settings.GetString("desktop_ra_token", "");
-        if (!stored.empty() && !Frontend::UnprotectSecret(stored, config.Token))
-            fprintf(stderr, "ra: the saved login can't be read (another Windows account's?); logged out\n");
+        if (!stored.empty() && !Frontend::UnprotectSecret(profileDir, "desktop_ra_token", stored, config.Token))
+            fprintf(stderr, "ra: the saved login can't be read (another account's, or no keyring?); logged out\n");
         config.RunUserName = opts.RaUser;
         config.RunToken = opts.RaToken;
         config.HardcoreRun = opts.RaHardcore;
@@ -2406,10 +2460,10 @@ int main(int argc, char** argv)
         hooks.PostToEmulator = [&](std::function<void()> task) { emuThread.Post([task](MelonDSAndroid::MelonInstance&) { task(); }); };
         hooks.SaveToken = [&](const std::string& userName, const std::string& token)
         {
-            std::string protectedToken = Frontend::ProtectSecret(token);
+            std::string protectedToken = Frontend::ProtectSecret(profileDir, "desktop_ra_token", token);
             settings.SetStored("ra_username", picojson::value(userName));
             if (protectedToken.empty())
-                fprintf(stderr, "ra: Windows couldn't encrypt the login; it's kept for this run only\n");
+                fprintf(stderr, "ra: the login couldn't be stored safely; it's kept for this run only\n");
             else
                 settings.SetStored("desktop_ra_token", picojson::value(protectedToken));
             settings.Save();
@@ -2417,6 +2471,7 @@ int main(int argc, char** argv)
         };
         hooks.ClearToken = [&]
         {
+            Frontend::ForgetSecret(profileDir, "desktop_ra_token");
             settings.SetStored("desktop_ra_token", picojson::value(std::string()));
             settings.Save();
             printf("settings: desktop_ra_token removed\n");
@@ -3215,10 +3270,10 @@ int main(int argc, char** argv)
     host.SaveRaKey = [&](const std::string& key) -> bool
     {
         bool kept = true;
-        std::string stored = Frontend::ProtectSecret(key);
+        std::string stored = Frontend::ProtectSecret(profileDir, "desktop_ra_web_api_key", key);
         if (stored.empty())
         {
-            ui.Toast("Windows couldn't encrypt the key; it's used for this run only");
+            ui.Toast("The key couldn't be stored safely; it's used for this run only");
             raKeySource = "command line";
             kept = false;
         }
@@ -3236,6 +3291,7 @@ int main(int argc, char** argv)
     };
     host.RemoveRaKey = [&]
     {
+        Frontend::ForgetSecret(profileDir, "desktop_ra_web_api_key");
         settings.SetStored("desktop_ra_web_api_key", picojson::value(std::string()));
         settings.Save();
         raKeySource.clear();
@@ -3736,6 +3792,8 @@ int main(int argc, char** argv)
         }
         else
             windows.Present(presenter, Frontend::FrameView(), [] {});
+        // the main window's swap has returned: the vsync when no DRM output was found (Linux)
+        vsyncSource.OnSwap(monotonicNanos());
         sendPresentation();
         presented++;
         refreshTouchRect();
@@ -3901,10 +3959,15 @@ int main(int argc, char** argv)
         {
             if (!emu)
                 break;
-            fs::create_directories(exeDir + "screenshots", ec);
+            if (screenshotDir.empty())
+            {
+                fprintf(stderr, "screenshot: no folder for it (no HOME)\n");
+                break;
+            }
+            fs::create_directories(Frontend::PathFromUtf8(screenshotDir), ec);
             char name[64];
-            snprintf(name, sizeof(name), "screenshots/frame%06u.bmp", currentFrame.load());
-            screenshot(exeDir + name);
+            snprintf(name, sizeof(name), "/frame%06u.bmp", currentFrame.load());
+            screenshot(screenshotDir + name);
             break;
         }
         case Action::Rewind:
@@ -4303,6 +4366,9 @@ int main(int argc, char** argv)
                     camera.ReleaseHeldInput();
                     cameraDragging = false;
                 }
+                // the main window on another monitor: the vsync thread waits on that one's output (Linux)
+                if (ev.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && ev.window.windowID == SDL_GetWindowID(window))
+                    vsyncSource.OnDisplayChanged(window);
                 if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev.window.event == SDL_WINDOWEVENT_EXPOSED
                     || ev.window.event == SDL_WINDOWEVENT_CLOSE)
                 {

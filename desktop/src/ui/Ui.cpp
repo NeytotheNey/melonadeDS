@@ -3,8 +3,16 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <fontconfig/fontconfig.h>
+
 #include <fstream>
 #include <iterator>
+#include <map>
 #endif
 
 #include <algorithm>
@@ -36,17 +44,21 @@ namespace
 {
 
 #ifndef _WIN32
-// Linux has no resources in the executable: the same files, read from the source tree (MELONADE_FONT_DIR, CMakeLists.txt)
+// Linux has no resources in the executable: the same files, from the install's share/melonadeDS/fonts or the source tree (FindDataFile)
 bool LoadResource(int id, std::vector<unsigned char>& out)
 {
-    const char* file = id == IDR_FONT_REGULAR ? "roboto/Roboto-Regular.ttf"
-        : id == IDR_FONT_MEDIUM ? "roboto/Roboto-Medium.ttf"
-        : id == IDR_FONT_ICONS ? "material-symbols/MaterialSymbolsOutlined-subset.ttf" : nullptr;
+    const char* file = id == IDR_FONT_REGULAR ? "fonts/roboto/Roboto-Regular.ttf"
+        : id == IDR_FONT_MEDIUM ? "fonts/roboto/Roboto-Medium.ttf"
+        : id == IDR_FONT_ICONS ? "fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf" : nullptr;
     if (!file)
         return false;
-    std::ifstream in(std::string(MELONADE_FONT_DIR) + "/" + file, std::ios::binary);
+    std::filesystem::path path = Frontend::FindDataFile(file, file);
+    std::ifstream in(path, std::ios::binary);
     if (!in)
+    {
+        fprintf(stderr, "ui: can't read %s\n", path.c_str());
         return false;
+    }
     out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     return !out.empty();
 }
@@ -104,6 +116,89 @@ void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pai
         snprintf(config.Name, sizeof(config.Name), "%ls", file);
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<void*>(view), (int)size.QuadPart, 18.0f, &config);
     }
+}
+#else
+// Linux: fontconfig's font for Japanese, Korean and Simplified Chinese in that order (as the Windows files above), at [weight]
+// (FC_WEIGHT_REGULAR, FC_WEIGHT_MEDIUM), Noto Sans CJK first, merged and mapped as on Windows. fontconfig's best first, and the first
+// one with the language that ImGui's stb_truetype reads: a static outline face (no bitmap font, no variable font, whose CFF2 it can't
+// read, and no named instance of one, whose FC_INDEX holds the instance above bit 16)
+void AddFallbacks(int weight, const char* label, std::vector<std::pair<void*, size_t>>& mapped)
+{
+    if (!FcInit())
+        return;
+    const char* const langs[][2] = {{"ja", "Noto Sans CJK JP"}, {"ko", "Noto Sans CJK KR"}, {"zh-cn", "Noto Sans CJK SC"}};
+    std::map<std::string, std::pair<void*, size_t>> files;
+    std::string added;
+    for (const auto& [lang, preferred] : langs)
+    {
+        FcPattern* pattern = FcPatternCreate();
+        FcPatternAddString(pattern, FC_FAMILY, (const FcChar8*)preferred);
+        FcPatternAddString(pattern, FC_FAMILY, (const FcChar8*)"sans-serif");
+        FcPatternAddString(pattern, FC_LANG, (const FcChar8*)lang);
+        FcPatternAddInteger(pattern, FC_WEIGHT, weight);
+        FcConfigSubstitute(nullptr, pattern, FcMatchPattern);
+        FcDefaultSubstitute(pattern);
+        FcResult result;
+        FcFontSet* fonts = FcFontSort(nullptr, pattern, FcFalse, nullptr, &result);
+        FcPatternDestroy(pattern);
+        for (int i = 0; fonts && i < fonts->nfont; i++)
+        {
+            FcPattern* font = fonts->fonts[i];
+            FcChar8* file = nullptr;
+            FcLangSet* langSet = nullptr;
+            int index = 0;
+            FcBool outline = FcFalse, variable = FcFalse;
+            if (FcPatternGetString(font, FC_FILE, 0, &file) != FcResultMatch || FcPatternGetLangSet(font, FC_LANG, 0, &langSet) != FcResultMatch
+                || FcLangSetHasLang(langSet, (const FcChar8*)lang) == FcLangDifferentLang
+                || FcPatternGetBool(font, FC_OUTLINE, 0, &outline) != FcResultMatch || !outline
+                || FcPatternGetInteger(font, FC_INDEX, 0, &index) != FcResultMatch || (index >> 16) != 0)
+                continue;
+            FcPatternGetBool(font, FC_VARIABLE, 0, &variable);
+            if (variable)
+                continue;
+            std::string path = (const char*)file;
+            auto it = files.find(path);
+            if (it == files.end())
+            {
+                std::pair<void*, size_t> view {nullptr, 0};
+                int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+                struct stat st {};
+                if (fd >= 0 && fstat(fd, &st) == 0 && st.st_size > 0)
+                {
+                    void* at = mmap(nullptr, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+                    if (at != MAP_FAILED)
+                    {
+                        view = {at, (size_t)st.st_size};
+                        mapped.push_back(view);
+                    }
+                }
+                if (fd >= 0)
+                    close(fd);
+                it = files.emplace(path, view).first;
+            }
+            if (!it->second.first)
+                continue;
+            ImFontConfig config;
+            config.FontDataOwnedByAtlas = false;
+            config.MergeMode = true;
+            config.FontNo = index;
+            snprintf(config.Name, sizeof(config.Name), "%s %s", lang, path.substr(path.rfind('/') + 1).c_str());
+            // one stb_truetype still can't read (a variable font's default instance in CFF2 passes the checks above) is left out and the
+            // next one tried; ImGui logs it as an error instead of asserting
+            ImGuiIO& io = ImGui::GetIO();
+            bool assertOn = io.ConfigErrorRecoveryEnableAssert;
+            io.ConfigErrorRecoveryEnableAssert = false;
+            ImFont* merged = io.Fonts->AddFontFromMemoryTTF(it->second.first, (int)it->second.second, 18.0f, &config);
+            io.ConfigErrorRecoveryEnableAssert = assertOn;
+            if (!merged)
+                continue;
+            added += std::string(added.empty() ? "" : ", ") + lang + " " + path + ":" + std::to_string(index);
+            break;
+        }
+        if (fonts)
+            FcFontSetDestroy(fonts);
+    }
+    printf("ui: CJK fallback fonts (%s): %s\n", label, added.empty() ? "none found" : added.c_str());
 }
 #endif
 
@@ -165,10 +260,14 @@ bool App::Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidde
     Regular = AddFont(FontData[0], "Roboto Regular");
 #ifdef _WIN32
     AddFallbacks({L"YuGothR.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
+#else
+    AddFallbacks(FC_WEIGHT_REGULAR, "regular", MappedFiles);
 #endif
     Medium = AddFont(FontData[1], "Roboto Medium");
 #ifdef _WIN32
     AddFallbacks({L"YuGothM.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
+#else
+    AddFallbacks(FC_WEIGHT_MEDIUM, "medium", MappedFiles);
 #endif
     Icons = AddFont(FontData[2], "Material Symbols Outlined");
     if (!Regular || !Medium || !Icons)
@@ -207,6 +306,10 @@ void App::Shutdown()
         UnmapViewOfFile(view);
         CloseHandle(mapping);
     }
+#else
+    for (auto& [view, size] : MappedFiles)
+        munmap(view, size);
+    MappedFiles.clear();
 #endif
     MappedFonts.clear();
     Initialized = false;
@@ -239,7 +342,7 @@ bool App::HasScreen(const char* id) const
     return false;
 }
 
-void App::ApplyScale(int w, int h)
+void App::ApplyScale(int w, int h, float framebufferScale)
 {
     if (!Hidden)
     {
@@ -252,6 +355,9 @@ void App::ApplyScale(int w, int h)
     s = std::max(s, DpiScale * std::clamp(h / (720.f * DpiScale), 0.75f, 1.f));
     s = std::min(s, w / 440.f);
     s = std::max(s, 0.5f);
+    // that's in pixels, and ImGui's sizes are in window points: a drawable bigger than its window (Wayland's own fractional
+    // scaling, with SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0 or SDL2 itself) has more than one pixel a point, and ImGui draws them bigger
+    s /= framebufferScale;
     s = std::round(s * 20.f) / 20.f;
     if (s != Scale || StyleDirty)
     {
@@ -269,7 +375,7 @@ void App::BuildFrame()
     // the controller's input is fed in by Feed*(), whether or not the backend sees a pad
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     int w = (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x), h = (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y);
-    ApplyScale(std::max(w, 1), std::max(h, 1));
+    ApplyScale(std::max(w, 1), std::max(h, 1), std::max(io.DisplayFramebufferScale.x, 0.01f));
     FrameNumber++;
     UploadArt();
     ImGui::NewFrame();
