@@ -27,7 +27,6 @@ add_library(
 
         STATIC
 
-        "${MELONADE_SHARED_DIR}/CartLoader.cpp"
         "${MELONADE_SHARED_DIR}/DSiSupport.cpp"
         "${MELONADE_SHARED_DIR}/EmulatorArgsBuilder.cpp"
         "${MELONADE_SHARED_DIR}/FrontendContext.cpp"

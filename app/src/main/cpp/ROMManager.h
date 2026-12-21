@@ -19,16 +19,10 @@
 #ifndef ROMMANAGER_H
 #define ROMMANAGER_H
 
-#include "types.h"
-#include "SaveManager.h"
-#include "AREngine.h"
-
-#include <string>
-#include <vector>
-
 namespace ROMManager
 {
 
+// MelonEmulator.FirmwareLoadResult reads this by ordinal, so the order is part of the JNI contract.
 enum SetupResult {
     SUCCESS = 0,
     BIOS9_MISSING,

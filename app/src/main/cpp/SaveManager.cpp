@@ -79,34 +79,6 @@ SaveManager::~SaveManager()
     Buffer = nullptr;
 }
 
-std::string SaveManager::GetPath()
-{
-    return Path;
-}
-
-void SaveManager::SetPath(std::string path, bool reload)
-{
-    Path = path;
-
-    if (reload)
-    {
-        FileHandle* f = Platform::OpenFile(Path, FileMode::Read);
-        if (f)
-        {
-            if (u32 length = Platform::FileLength(f); length != Length)
-            { // If the new file is a different size, we need to re-allocate the buffer.
-                Length = length;
-                Buffer = std::make_unique<u8[]>(Length);
-            }
-
-            FileRead(Buffer.get(), 1, Length, f);
-            CloseFile(f);
-        }
-    }
-    else
-        FlushRequested = true;
-}
-
 void SaveManager::RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen)
 {
     if (Length != savelen)

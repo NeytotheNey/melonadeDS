@@ -31,7 +31,6 @@
 #include "Platform.h"
 #include "MelonDS.h"
 #include "MelonDSAudio.h"
-#include "ROMManager.h"
 #include "PlatformAndroid.h"
 #include "MelonInstance.h"
 #include "MelonLog.h"

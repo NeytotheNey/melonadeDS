@@ -4,7 +4,6 @@
 #include <string>
 #include <string_view>
 #include "DSi_NAND.h"
-#include "ROMManager.h"
 #include "Platform.h"
 #include "MelonDSAndroidConfiguration.h"
 #include "MelonDS.h"
