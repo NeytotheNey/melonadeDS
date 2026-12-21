@@ -89,6 +89,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | `computepace` | 2 | Compute. `0` off. `1` waits before a render until at most one is unfinished. `2` skips the render instead and keeps the last 3D image. Setting it logs a `COMPPACE` line. [more](debug-switches-details.md#computepace) |
 | `capspin` | -1 | Compute. `-1` picks by GPU (`0` on Tegra, `6000` elsewhere). `0` sleeps in the capture readback's map. `1`-`20000` polls a fence for up to that many µs first. |
 | `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `notes/plans/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
+| `dynres` | setting | Prototype, OpenGL. Lowers and raises the 3D scale between frames, between the setting's scale and half of it rounded up. `0` off, `1` auto, `2` flips every 300 paced frames. Ignored while adaptive 3D is on. `1` and `2` log a `DYNRES` line. See `notes/plans/plan-dynamic-res.md`. Not on the desktop. [more](debug-switches-details.md#dynres) |
 
 ## 2D
 

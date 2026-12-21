@@ -27,6 +27,7 @@ interface SettingsRepository {
     fun getCompanionApp(): String?
     fun getFastForwardSpeedMultiplier(): Float
     fun getAdaptive3DMode(): Int
+    fun isDynamicResEnabled(): Boolean
     fun isRewindEnabled(): Boolean
     fun getRewindWindowPosition(): RewindWindowPosition
     fun isSustainedPerformanceModeEnabled(): Boolean

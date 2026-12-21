@@ -475,6 +475,12 @@ if (NOT WIN32)
 endif()
 # after rhash-rom, whose hash.c must win over the one in rcheevos; the progress check tests need rcheevos' runtime and md5
 target_link_libraries(melonade-desktop-tests PRIVATE rcheevos)
+# the app's dynamic resolution controller (renderer/DynamicResController), plain logic with no GL or JNI
+target_sources(melonade-desktop-tests PRIVATE
+    tests/DynamicResControllerTests.cpp
+    tests/DynamicResReplayTraces.h
+    "${APP_CPP}/renderer/DynamicResController.cpp"
+    "${APP_CPP}/renderer/DynamicResController.h")
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)
     target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)

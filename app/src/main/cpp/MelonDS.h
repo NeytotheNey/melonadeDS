@@ -101,6 +101,8 @@ namespace MelonDSAndroid {
 #endif
     /** Adaptive 3D input: frame work vs budget and whether paced at normal speed; emulator thread only. */
     extern void updateAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
+    /** Dynamic resolution input: the same frame's work, budget and pacing (MelonInstance::updateDynamicRes); emulator thread only. */
+    extern void updateDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady);
     /** Frames waiting in the SPU output ring for the audio diagnostics; emulator thread only. */
     extern int getAudioOutputBufferFill();
     extern Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs);

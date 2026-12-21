@@ -1287,9 +1287,10 @@ void* emulate(void*)
         }
 #endif
 
-        // Adaptive 3D's auto mode only follows frames paced at normal speed
+        // Adaptive 3D's auto mode and dynamic resolution only follow frames paced at normal speed
         bool isSteadyFrame = limitFps.load(std::memory_order_relaxed) && !isFastForwardEnabled.load(std::memory_order_relaxed) && !isFirstFrameAfterPause;
         MelonDSAndroid::updateAdaptive3D(workNs, getTargetFrameDurationNs(), isSteadyFrame);
+        MelonDSAndroid::updateDynamicRes(workNs, getTargetFrameDurationNs(), isSteadyFrame);
 
         double currentTick = getCurrentMillis();
         double delay = currentTick - lastTick;
