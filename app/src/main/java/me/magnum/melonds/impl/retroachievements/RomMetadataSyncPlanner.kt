@@ -212,12 +212,11 @@ object RomMetadataSyncPlanner {
             .filterNot { artExists(it.gameId, it.kind) }
     }
 
-    /** Art on disk is skipped by file name, so a changed image would keep the old one; a cleared title screen says nothing else. */
+    /** Art on disk is skipped by file name, so a changed image would keep the old one. */
     fun isArtOutdated(previousRow: RAGameMetadataEntity?, newRow: RAGameMetadataEntity): Boolean {
         previousRow ?: return false
-        val isTitleOutdated = previousRow.imageTitle != null && previousRow.imageTitle != newRow.imageTitle
-        val previousArt = chooseArt(previousRow) ?: return isTitleOutdated
-        return isTitleOutdated || previousArt.imagePath != chooseArt(newRow)?.imagePath
+        val previousArt = chooseArt(previousRow) ?: return false
+        return previousArt.imagePath != chooseArt(newRow)?.imagePath
     }
 
     /** Rows fetched at or before this time refetch on a manual refresh; newer ones stay so repeated taps make no bulk calls. */

@@ -255,24 +255,25 @@ class RomMetadataSyncPlannerTest {
     }
 
     @Test
-    fun aChangedTitleScreenMakesArtOutdatedButOneComingBackDoesNot() {
-        val previous = row(boxArt = "/b.png", title = "/t.png")
+    fun aTitleScreenMakesArtOutdatedOnlyWhenItIsTheChosenArt() {
+        val withBoxArt = row(boxArt = "/b.png", title = "/t.png")
+        val titleOnly = row(title = "/t.png")
 
-        assertFalse(RomMetadataSyncPlanner.isArtOutdated(previous, row(boxArt = "/b.png", title = "/t.png")))
-        assertTrue(RomMetadataSyncPlanner.isArtOutdated(previous, row(boxArt = "/b.png", title = "/new.png")))
-        assertTrue(RomMetadataSyncPlanner.isArtOutdated(previous, row(boxArt = "/b.png")))
-        // Cleared after failing, so there's nothing on disk for the new path to replace, and the box art stays
-        assertFalse(RomMetadataSyncPlanner.isArtOutdated(row(boxArt = "/b.png"), row(boxArt = "/b.png", title = "/t.png")))
+        assertFalse(RomMetadataSyncPlanner.isArtOutdated(withBoxArt, row(boxArt = "/b.png", title = "/new.png")))
+        assertFalse(RomMetadataSyncPlanner.isArtOutdated(withBoxArt, row(boxArt = "/b.png")))
+        assertTrue(RomMetadataSyncPlanner.isArtOutdated(titleOnly, row(title = "/new.png")))
+        assertFalse(RomMetadataSyncPlanner.isArtOutdated(titleOnly, row(title = "/t.png")))
     }
 
     @Test
-    fun aTitleScreenWithItsPathClearedIsNotAskedForAgainAndLeavesTheMainArtAlone() {
-        val row = row(boxArt = "/b.png", title = "/t.png")
+    fun clearingTheTitleScreenKeepsTheOtherImagePaths() {
+        val row = row(boxArt = "/b.png", title = "/t.png", icon = "/i.png")
 
         val cleared = RomMetadataSyncPlanner.withoutImage(row, RetroAchievementsArtKind.TITLE)
 
+        assertNull(cleared.imageTitle)
         assertEquals("/b.png", cleared.imageBoxArt)
-        assertEquals(RetroAchievementsArtKind.BOX_ART, RomMetadataSyncPlanner.chooseArt(cleared)?.kind)
+        assertEquals("/i.png", cleared.imageIcon)
     }
 
     @Test

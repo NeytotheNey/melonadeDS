@@ -19,10 +19,6 @@ import java.util.Date
 /** Fictional games for the launcher previews, mirroring RetroAchievements metadata from full to unknown. */
 object PreviewRomLibrary {
 
-    // Which games are wide goes by the hash, and these two are the ones with title art below.
-    private const val WIDE_TILE_HASH_1 = "preview-3-5"
-    private const val WIDE_TILE_HASH_2 = "preview-5-3"
-
     // A little symmetric glyph, so that the banner icon reads as one
     private val bitmap = createBitmap(8, 8).apply {
         val pattern = listOf("00111100", "01222210", "12211221", "12111121", "12222221", "01211210", "00122100", "00011000")
@@ -43,9 +39,9 @@ object PreviewRomLibrary {
     val roms: List<Rom> = listOf(
         rom(1, "Highway 4: Mediocre Racing", "Nontendo", "Highway_4.nds", lastPlayedMinutesAgo = 20),
         rom(2, "Super Plumber Bros", "Nontendo", "plumber_bros.nds", lastPlayedMinutesAgo = 60 * 30),
-        rom(3, "Pocket Beasts: Emerald Dusk", "Freak Games", "pocket_beasts_ed.nds", hash = WIDE_TILE_HASH_1),
+        rom(3, "Pocket Beasts: Emerald Dusk", "Freak Games", "pocket_beasts_ed.nds"),
         rom(4, "Brain Gym Daily", "Nontendo", "brain_gym.nds"),
-        rom(5, "Castle of Echoes", "Monami", "castle_echoes.nds", lastPlayedMinutesAgo = 60 * 24 * 9, hash = WIDE_TILE_HASH_2),
+        rom(5, "Castle of Echoes", "Monami", "castle_echoes.nds", lastPlayedMinutesAgo = 60 * 24 * 9),
         rom(6, "Rhythm Carnival DS", "Tempo Soft", "rhythm_carnival.nds"),
         rom(7, "DSiWare Puzzle Pop", "Someware", "puzzle_pop.nds", isDsiWare = true),
         rom(8, "demo_final_v2", "", "demo_final_v2.nds"),
@@ -97,7 +93,7 @@ object PreviewRomLibrary {
         )
     }
 
-    private fun rom(id: Int, name: String, publisher: String, fileName: String, lastPlayedMinutesAgo: Long? = null, isDsiWare: Boolean = false, hash: String = "preview-$id"): Rom {
+    private fun rom(id: Int, name: String, publisher: String, fileName: String, lastPlayedMinutesAgo: Long? = null, isDsiWare: Boolean = false): Rom {
         return Rom(
             name = name,
             developerName = publisher,
@@ -107,7 +103,7 @@ object PreviewRomLibrary {
             config = RomConfig(),
             lastPlayed = lastPlayedMinutesAgo?.let { Date(now - it * 60_000) },
             isDsiWareTitle = isDsiWare,
-            retroAchievementsHash = hash,
+            retroAchievementsHash = "preview-$id",
         )
     }
 
