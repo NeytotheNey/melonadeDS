@@ -57,7 +57,7 @@ pthread_t emuThread;
 pthread_mutex_t emuThreadMutex = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t emuThreadCond = PTHREAD_COND_INITIALIZER;
 
-// Atomic because the UI writes it and other threads read it; paused and stop change only under emuThreadMutex.
+// Atomic because a launch or a stop writes it and other threads read it; paused and stop change only under emuThreadMutex.
 std::atomic_bool started = false;
 bool stop;
 std::atomic_bool paused = false;
@@ -157,7 +157,9 @@ Java_me_magnum_melonds_MelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jo
     MelonDSAndroid::setup(std::move(finalEmulatorConfiguration), androidCameraHandler, std::move(androidEventMessenger), screenshotBufferPointer, 0);
     // After setup(), which sets the internal files dir it reads; called in every build so this function matches the profile (perf/PgoDump.h)
     PgoDump::onSetup(env, emulatorConfiguration);
+    pthread_mutex_lock(&emuThreadMutex);
     paused = false;
+    pthread_mutex_unlock(&emuThreadMutex);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -178,7 +180,9 @@ Java_me_magnum_melonds_MelonEmulator_setupGbaEmulatorInternal(JNIEnv* env, jobje
     env->ReleaseStringUTFChars(romPath, rom);
     env->ReleaseStringUTFChars(savePath, save);
 
+    pthread_mutex_lock(&emuThreadMutex);
     paused = false;
+    pthread_mutex_unlock(&emuThreadMutex);
     return isLoaded;
 }
 
@@ -346,8 +350,10 @@ Java_me_magnum_melonds_MelonEmulator_bootFirmwareInternal(JNIEnv* env, jobject t
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
 {
+    pthread_mutex_lock(&emuThreadMutex);
     stop = false;
     isThreadReallyPaused = false;
+    pthread_mutex_unlock(&emuThreadMutex);
     limitFps = true;
     coreTargetFps = MelonDSAndroid::getTargetFps();
     targetFps = coreTargetFps.load();
