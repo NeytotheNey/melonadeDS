@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.DocumentsContract
 import androidx.activity.result.contract.ActivityResultContract
 import me.magnum.melonds.impl.system.DualScreenLayoutController
@@ -22,7 +21,7 @@ class DirectoryPickerContract(private val permissions: Permission) : ActivityRes
             Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && input != null) {
+        if (input != null) {
             intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, input)
         }
 

@@ -2,7 +2,6 @@ package me.magnum.melonds.impl.diagnostics
 
 import android.content.Context
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
 import android.system.Os
@@ -505,11 +504,7 @@ class PerformanceLogger(
         }
 
         private fun getThermalStatus(): Int {
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                powerManager?.currentThermalStatus ?: -1
-            } else {
-                -1
-            }
+            return powerManager?.currentThermalStatus ?: -1
         }
 
         private fun flushWriters() {

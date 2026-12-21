@@ -30,10 +30,6 @@ class NoCacheRetroAchievementsDao(private val actualAchievementsDao: RetroAchiev
     override suspend fun deleteGameSets(gameId: Long) {
     }
 
-    override suspend fun getGameAchievements(gameId: Long): List<RAAchievementEntity> {
-        return actualAchievementsDao.getGameAchievements(gameId)
-    }
-
     override suspend fun getAchievement(achievementId: Long): RAAchievementEntity? {
         return actualAchievementsDao.getAchievement(achievementId)
     }
@@ -46,10 +42,6 @@ class NoCacheRetroAchievementsDao(private val actualAchievementsDao: RetroAchiev
 
     override suspend fun getLeaderboard(leaderboardId: Long): RALeaderboardEntity? {
         return actualAchievementsDao.getLeaderboard(leaderboardId)
-    }
-
-    override suspend fun getGameLeaderboards(gameId: Long): List<RALeaderboardEntity> {
-        return actualAchievementsDao.getGameLeaderboards(gameId)
     }
 
     override suspend fun deleteGameLeaderboards(gameId: Long) {

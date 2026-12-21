@@ -18,7 +18,6 @@ import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.common.vibration.Api26VibratorDelegate
-import me.magnum.melonds.common.vibration.OldVibratorDelegate
 import me.magnum.melonds.common.vibration.TouchVibrator
 import me.magnum.melonds.database.MelonDatabase
 import me.magnum.melonds.database.daos.RAGameMetadataDao
@@ -201,12 +200,7 @@ object MelonModule {
     @Singleton
     fun provideTouchVibrator(@ApplicationContext context: Context, settingsRepository: SettingsRepository): TouchVibrator {
         val vibrator = context.getSystemService<Vibrator>()!!
-        val delegate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Api26VibratorDelegate(vibrator)
-        } else {
-            OldVibratorDelegate(vibrator)
-        }
-        return TouchVibrator(delegate, settingsRepository)
+        return TouchVibrator(Api26VibratorDelegate(vibrator), settingsRepository)
     }
 
     @Provides

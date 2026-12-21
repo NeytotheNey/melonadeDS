@@ -21,9 +21,6 @@ abstract class RetroAchievementsDao {
     @Query("DELETE FROM ra_achievement_set WHERE game_id = :gameId")
     protected abstract suspend fun deleteGameSets(gameId: Long)
 
-    @Query("SELECT * FROM ra_achievement WHERE game_id = :gameId")
-    abstract suspend fun getGameAchievements(gameId: Long): List<RAAchievementEntity>
-
     @Query("SELECT * FROM ra_achievement WHERE id = :achievementId")
     abstract suspend fun getAchievement(achievementId: Long): RAAchievementEntity?
 
@@ -35,9 +32,6 @@ abstract class RetroAchievementsDao {
 
     @Query("SELECT * FROM ra_leaderboard WHERE id = :leaderboardId")
     abstract suspend fun getLeaderboard(leaderboardId: Long): RALeaderboardEntity?
-
-    @Query("SELECT * FROM ra_leaderboard WHERE game_id = :gameId")
-    abstract suspend fun getGameLeaderboards(gameId: Long): List<RALeaderboardEntity>
 
     @Query("DELETE FROM ra_leaderboard WHERE game_id = :gameId")
     protected abstract suspend fun deleteGameLeaderboards(gameId: Long)

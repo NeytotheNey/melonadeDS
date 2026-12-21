@@ -1,7 +1,6 @@
 package me.magnum.melonds.di
 
 import android.content.Context
-import android.os.Build
 import dagger.MapKey
 import dagger.Module
 import dagger.Provides
@@ -28,7 +27,6 @@ import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.emulator.LifecycleOwnerProvider
 import me.magnum.melonds.impl.emulator.SaveBackupManager
 import me.magnum.melonds.impl.emulator.SramProvider
-import me.magnum.melonds.impl.image.BitmapFactoryBitmapLoader
 import me.magnum.melonds.impl.image.BitmapLoader
 import me.magnum.melonds.impl.image.ImageDecoderBitmapLoader
 
@@ -55,11 +53,7 @@ object EmulatorRuntimeModule {
     @Provides
     @ActivityRetainedScoped
     fun provideBitmapLoader(@ApplicationContext context: Context): BitmapLoader {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ImageDecoderBitmapLoader(context)
-        } else {
-            BitmapFactoryBitmapLoader(context)
-        }
+        return ImageDecoderBitmapLoader(context)
     }
 
     @Provides
