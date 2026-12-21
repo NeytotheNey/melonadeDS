@@ -1,6 +1,6 @@
 package me.magnum.melonds.ui.common.pixel
 
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -41,8 +41,6 @@ internal fun PixelTileButton(
     alpha: Float,
     contentAlignment: Alignment,
     enabled: Boolean = true,
-    onLongClick: (() -> Unit)? = null,
-    onLongClickLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -56,7 +54,7 @@ internal fun PixelTileButton(
         modifier
             .then(ring)
             .then(fade)
-            .combinedClickable(interactionSource, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
+            .clickable(interactionSource, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .then(tile),
         contentAlignment = rememberCellAlignment(contentAlignment),
     ) {

@@ -918,12 +918,6 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override fun observeRomIconFiltering(): Flow<RomIconFiltering> {
-        return getOrCreatePreferenceSharedFlow("rom_icon_filtering") {
-            getRomIconFiltering()
-        }
-    }
-
     override fun observeRomListViewMode(): Flow<RomListViewMode> {
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.ROM_LIST_VIEW_MODE) {
             getRomListViewMode()
