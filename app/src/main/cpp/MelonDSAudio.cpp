@@ -20,10 +20,14 @@ static constexpr int32_t MAX_OUTPUT_BUFFER_FRAMES = 2048;
 // Where a low latency output buffer starts, in bursts: a bit over the worst callback gap measured on the Fold (4.7 ms, with 2 ms bursts)
 static constexpr int32_t INITIAL_LOW_LATENCY_BUFFER_BURSTS = 3;
 
+// Written with both audioOutputMutex and audioFastForwardMutex held, so either one is enough to read it
 static std::weak_ptr<MelonDSAndroid::EmulatorCore> activeInstance;
 
-// Guards the stream state shared by the JNI thread and Oboe's error thread; never taken in the data callback.
+// Guards the stream state shared by the audio control thread, setup, cleanup and Oboe's error thread; never taken in the data callback.
 static std::mutex audioOutputMutex;
+// Guards changes to the fast-forward state and its ring trims, so a fast-forward toggle never waits for a stream call.
+// Taken after audioOutputMutex and before audioControlMutex; never taken in the data callback.
+static std::mutex audioFastForwardMutex;
 static std::shared_ptr<oboe::AudioStream> audioStream;
 static std::shared_ptr<OboeCallback> outputCallback;
 // Whether the app wants audio playing, so a stream reset after a device disconnect doesn't start playback while the emulator is paused
@@ -37,6 +41,9 @@ static bool isAudioRunRequested = false;
 static bool isAudioRunPending = false;
 static uint32_t requestedAudioSessionGeneration = 0;
 static bool isMicUpdatePending = false;
+static bool isAudioSettingsPending = false;
+static MelonDSAndroid::AudioSettings requestedAudioSettings;
+static uint32_t requestedAudioSettingsGeneration = 0;
 // Changed by setupAudio() and cleanupAudio() under audioOutputMutex, read lock-free by callers: a request from an ended session is never applied
 static std::atomic<uint32_t> audioSessionGeneration = 0;
 
@@ -72,7 +79,7 @@ namespace MelonDSAndroid
 
     void resetAudioOutputStream(oboe::AudioStream* erroredStream);
 
-    // Call with audioOutputMutex held; it takes the SPU audio lock inside, so never take the mutex while holding that.
+    // Call with audioFastForwardMutex held; it takes the SPU audio lock inside, so never take the mutex while holding that.
     static int trimOutput(EmulatorCore& instance)
     {
         if (!areAudioOutputTrimsEnabled.load(std::memory_order_relaxed))
@@ -385,11 +392,14 @@ namespace MelonDSAndroid
         audioSessionGeneration++;
         isAudioRunning = false;
         isMicOn = false;
-        isAudioFastForwardActive = false;
-        audioFastForwardSpeed = 0;
-        audioRateGeneration++;
+        {
+            std::lock_guard<std::mutex> fastForwardLock(audioFastForwardMutex);
+            isAudioFastForwardActive = false;
+            audioFastForwardSpeed = 0;
+            audioRateGeneration++;
+            muteFastForwardAudio = audioSettings.muteFastForwardAudio;
+        }
         AudioDiagnostics::onAudioSessionStart();
-        muteFastForwardAudio = audioSettings.muteFastForwardAudio;
         actualMicSource = audioSettings.micSource;
         currentAudioSettings = audioSettings;
 
@@ -400,18 +410,13 @@ namespace MelonDSAndroid
             setupMicInputStream();
     }
 
-    void updateAudioSettings(AudioSettings audioSettings)
+    // Audio control thread: applies the stream part of a settings change, unless the session ended since the request.
+    static void applyAudioSettings(const AudioSettings& audioSettings, uint32_t sessionGeneration)
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
-        // Unmuted mid fast-forward (from the pause menu): trim the ring muted fast-forward filled before unmuting
-        if (isAudioFastForwardActive && muteFastForwardAudio && !audioSettings.muteFastForwardAudio) {
-            trimActiveOutput();
-            muteFastForwardAudio = false;
-            audioRateGeneration++;
-        } else {
-            muteFastForwardAudio = audioSettings.muteFastForwardAudio;
-        }
+        if (sessionGeneration != audioSessionGeneration)
+            return;
 
         if (audioSettings.soundEnabled && audioSettings.volume > 0) {
             if (!audioStream) {
@@ -441,10 +446,35 @@ namespace MelonDSAndroid
         currentAudioSettings = audioSettings;
     }
 
+    static void startAudioControlThreadOnce();
+
+    void updateAudioSettings(AudioSettings audioSettings)
+    {
+        startAudioControlThreadOnce();
+        // Held over the request too, so two racing callers can't leave the mute of one and the stream settings of the other
+        std::lock_guard<std::mutex> fastForwardLock(audioFastForwardMutex);
+
+        // Unmuted mid fast-forward (from the pause menu): trim the ring muted fast-forward filled before unmuting
+        if (isAudioFastForwardActive && muteFastForwardAudio && !audioSettings.muteFastForwardAudio) {
+            trimActiveOutput();
+            muteFastForwardAudio = false;
+            audioRateGeneration++;
+        } else {
+            muteFastForwardAudio = audioSettings.muteFastForwardAudio;
+        }
+
+        // The stream calls can block, so the audio control thread makes them; the latest request wins.
+        std::lock_guard<std::mutex> lock(audioControlMutex);
+        requestedAudioSettings = audioSettings;
+        requestedAudioSettingsGeneration = audioSessionGeneration;
+        isAudioSettingsPending = true;
+        audioControlCondition.notify_one();
+    }
+
     void setAudioFastForwardActive(bool active, float speedMultiplier)
     {
         // Runs on the JNI thread, never in the output callback
-        std::lock_guard<std::mutex> lock(audioOutputMutex);
+        std::lock_guard<std::mutex> lock(audioFastForwardMutex);
 
         // Unlimited fast-forward is stored as 0, whatever the caller passed
         float speed = active && speedMultiplier > 0 ? speedMultiplier : 0;
@@ -543,7 +573,10 @@ namespace MelonDSAndroid
     {
         std::lock_guard<std::mutex> lock(audioOutputMutex);
 
-        activeInstance = instance;
+        {
+            std::lock_guard<std::mutex> fastForwardLock(audioFastForwardMutex);
+            activeInstance = instance;
+        }
         if (outputCallback)
             outputCallback->activeInstance = activeInstance;
     }
@@ -554,15 +587,19 @@ namespace MelonDSAndroid
 
         audioSessionGeneration++;
         isAudioRunning = false;
-        isAudioFastForwardActive = false;
-        audioFastForwardSpeed = 0;
-        audioRateGeneration++;
-        muteFastForwardAudio = false;
+        {
+            std::lock_guard<std::mutex> fastForwardLock(audioFastForwardMutex);
+            isAudioFastForwardActive = false;
+            audioFastForwardSpeed = 0;
+            audioRateGeneration++;
+            muteFastForwardAudio = false;
+        }
         // Forget the settings so that startAudio() doesn't reopen a stream with no emulator to feed it
         currentAudioSettings = { };
         cleanupAudioOutputStream();
         cleanupMicInputStream();
         // Drop the instance reference so a late trim cannot destroy it on the wrong thread.
+        std::lock_guard<std::mutex> fastForwardLock(audioFastForwardMutex);
         activeInstance.reset();
     }
 
@@ -609,23 +646,30 @@ namespace MelonDSAndroid
         applyMicState();
     }
 
-    // Applies the latest run request; never returns, so the thread is detached.
+    // Applies the latest run, settings and mic requests; never returns, so the thread is detached.
     [[noreturn]] static void runAudioControlThread()
     {
         std::unique_lock<std::mutex> lock(audioControlMutex);
         while (true) {
-            audioControlCondition.wait(lock, [] { return isAudioRunPending || isMicUpdatePending; });
+            audioControlCondition.wait(lock, [] { return isAudioRunPending || isMicUpdatePending || isAudioSettingsPending; });
             bool isRunChanged = isAudioRunPending;
             bool isMicChanged = isMicUpdatePending;
+            bool isSettingsChanged = isAudioSettingsPending;
             isAudioRunPending = false;
             isMicUpdatePending = false;
+            isAudioSettingsPending = false;
             bool shouldRun = isAudioRunRequested;
             uint32_t sessionGeneration = requestedAudioSessionGeneration;
+            AudioSettings audioSettings = requestedAudioSettings;
+            uint32_t settingsSessionGeneration = requestedAudioSettingsGeneration;
             lock.unlock();
+            // Pause before and start after the settings, so a stream the settings recreate is never started only to be paused
+            if (isRunChanged && !shouldRun)
+                pauseAudio(sessionGeneration);
+            if (isSettingsChanged)
+                applyAudioSettings(audioSettings, settingsSessionGeneration);
             if (isRunChanged && shouldRun)
                 startAudio(sessionGeneration);
-            else if (isRunChanged)
-                pauseAudio(sessionGeneration);
             if (isMicChanged)
                 updateMicStream();
             lock.lock();
