@@ -18,6 +18,7 @@
 #include "FileUtil.h"
 #include "Library.h"
 #include "LibraryDb.h"
+#include "MetadataSyncInternal.h"
 #include "PosixCompat.h"
 #include "RomFile.h"
 #include "Settings.h"
@@ -28,23 +29,6 @@ namespace fs = std::filesystem;
 
 namespace Frontend
 {
-
-namespace
-{
-
-constexpr int kConsoleDs = 18, kConsoleDsi = 78;
-constexpr int64_t kDayMs = 24ll * 60 * 60 * 1000;
-// the app's MIN_AGE_TO_REFETCH: a manual refresh fetches again what's older than this
-constexpr int64_t kRefreshAgeMs = 14 * kDayMs;
-constexpr int kGamesPerBatch = 20;
-constexpr int kMaxConcurrentDownloads = 2;
-constexpr int kMaxConsecutiveArtFailures = 3;
-constexpr int kMaxConsecutiveNotFounds = 3;
-// libretro: this many missing images in a row with none found this run, and it stops (a blanket 404 mustn't mark the whole library)
-constexpr int kMaxLibretroMissingInARow = 10;
-// Retry after 15, 30, 60 minutes; at most 5 runs, as the app's MAX_RUN_ATTEMPTS.
-constexpr int kMaxRunAttempts = 5;
-constexpr int64_t kControlGameId = 1;
 
 int64_t NowMs()
 {
@@ -63,6 +47,9 @@ std::string Trim(const std::string& text)
     size_t a = text.find_first_not_of(" \t\r\n"), b = text.find_last_not_of(" \t\r\n");
     return a == std::string::npos ? std::string() : text.substr(a, b - a + 1);
 }
+
+namespace
+{
 
 // libretro's thumbnail names: the No-Intro name with each of &*/:`<>?\|" made a _
 std::string LibretroFileName(const std::string& name)
@@ -83,9 +70,6 @@ uint32_t Fnv32(const std::string& text)
         h = (h ^ c) * 16777619u;
     return h;
 }
-
-const char* const kLibretroKinds[] = {"box", "title"};
-const char* const kLibretroFolders[] = {"Named_Boxarts", "Named_Titles"};
 
 // "/Images/012345.png" -> "012345.png"; empty for anything but a plain image name, so it can't point elsewhere (the app's IMAGE_PATH)
 std::string ImageName(const std::string& path)
@@ -294,32 +278,6 @@ std::string JsonText(const picojson::object& o, const char* key, bool& malformed
     return "";
 }
 
-// runs [work] on each of [items], two at a time
-template <typename T, typename F> void TwoAtATime(const std::vector<T>& items, F work)
-{
-    std::atomic<size_t> next = 0;
-    auto loop = [&]
-    {
-        for (size_t i; (i = next++) < items.size();)
-        {
-            try
-            {
-                work(items[i]);
-            }
-            catch (const std::exception& e)
-            {
-                fprintf(stderr, "metadata: a download failed: %s\n", e.what());
-            }
-        }
-    };
-    std::vector<std::thread> threads;
-    for (int t = 1; t < kMaxConcurrentDownloads; t++)
-        threads.emplace_back(loop);
-    loop();
-    for (std::thread& t : threads)
-        t.join();
-}
-
 }
 
 // what a download attempt says about the image and about the host (the app's ArtOutcome)
@@ -390,14 +348,6 @@ struct MetadataSync::NotFoundHoldBack
             r.FetchStatus = RaGameRow::kFailed;
         return rows;
     }
-};
-
-// API_GetGame's answer, as the app's RAWebApi gives it
-struct MetadataSync::GameResult
-{
-    enum Kind { Ok, NotFound, InvalidKey, RateLimited, Network, Unexpected, Malformed, HttpError, Cancelled } Type = Network;
-    int Code = 0;
-    RaGameRow Row;
 };
 
 std::string MetadataSync::LibretroFolderName(const std::string& name)

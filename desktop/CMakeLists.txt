@@ -165,6 +165,7 @@ add_executable(melonade-desktop
     src/Metadata.h
     src/MetadataSync.cpp
     src/MetadataSync.h
+    src/MetadataSyncInternal.h
     src/PlatformBase.cpp
     src/Frontend.h
     src/Presenter.cpp
