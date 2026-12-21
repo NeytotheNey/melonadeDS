@@ -66,6 +66,9 @@ public:
     void SetInstance(MelonDSAndroid::MelonInstance* instance);
     // the game paused (a menu over it) or going again: paused, the callback fades out and plays silence; going again, it primes first
     void SetRunning(bool running);
+    // UI thread, each pass of the frame loop: the device paused once the callback faded out with no game or a paused one, so the
+    // sound server and the hardware can sleep; SetInstance with a game and SetRunning(true) start it again
+    void PauseWhenSilent();
     // fast forward on or off at [speed] (0 or less: unlimited), as the app's setAudioFastForwardActive
     void SetFastForward(bool active, float speed);
 
@@ -93,10 +96,13 @@ private:
     void RequestTrim(int threshold, int keep);
     void CloseDevice();
     void CloseWav();
+    void Unpause();
 
     // written by Apply() on the UI thread, read by the emulator thread too (IsOpen, the trims after a frame)
     std::atomic<SDL_AudioDeviceID> Device = 0;
     Config Current;
+    // the device paused by PauseWhenSilent; UI thread
+    bool DevicePaused = false;
     int SampleRate = 48000;
     std::atomic<int> Target = 2000;
 
@@ -116,6 +122,8 @@ private:
     std::atomic<uint32_t> StartGeneration = 0;
     std::atomic<uint64_t> TrimRequest = 0;
     std::atomic_bool TrimAfterFramePending = false;
+    // the callback's last call had no game or a paused one and had faded out to silence
+    std::atomic_bool FadedOut = false;
 
     // the callback's own
     AudioDriftController Drift;

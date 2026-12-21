@@ -2798,6 +2798,8 @@ int main(int argc, char** argv)
             }
             updateFastForward();
         }
+        // DSK-10: no game or a paused one, and the sound faded out: the audio device pauses
+        audio.PauseWhenSilent();
 
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
