@@ -73,6 +73,7 @@ fun RomListScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToDsiWareManager: () -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
+    cachedRomIcon: (Rom) -> RomIcon?,
     romMetadata: StateFlow<RomMetadataSnapshot>,
     hasRetroAchievementsWebApiKey: () -> Boolean,
     onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
@@ -161,6 +162,7 @@ fun RomListScreen(
                 onRomClick = { rom -> state.openDetails(rom.focusKey) },
                 onRomConfigClick = onRomConfigClick,
                 retrieveRomIcon = retrieveRomIcon,
+                cachedRomIcon = cachedRomIcon,
                 romMetadata = romMetadata,
             )
         }
@@ -322,6 +324,7 @@ private fun PreviewScreen(viewMode: RomListViewMode) {
             onNavigateToSettings = { },
             onNavigateToDsiWareManager = { },
             retrieveRomIcon = { PreviewRomLibrary.icon },
+            cachedRomIcon = { null },
             romMetadata = PreviewRomLibrary.metadataSnapshot,
             hasRetroAchievementsWebApiKey = { true },
             onFixMatch = { _, _ -> },

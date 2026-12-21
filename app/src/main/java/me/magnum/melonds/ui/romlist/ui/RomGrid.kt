@@ -56,6 +56,7 @@ fun RomGrid(
     onRomClick: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
+    cachedRomIcon: (Rom) -> RomIcon?,
     romMetadata: StateFlow<RomMetadataSnapshot>,
 ) {
     RomLibraryContainer(
@@ -114,6 +115,7 @@ fun RomGrid(
                         onLongClick = { onRomConfigClick(rom) },
                         retrieveTitleIcon = { retrieveRomIcon(rom) },
                         metadata = metadataSnapshot.metadataFor(rom),
+                        cachedTitleIcon = { cachedRomIcon(rom) },
                     )
                 }
             }
@@ -133,6 +135,7 @@ private fun PreviewRomGrid() {
             onRomClick = { },
             onRomConfigClick = { },
             retrieveRomIcon = { PreviewRomLibrary.icon },
+            cachedRomIcon = { null },
             romMetadata = PreviewRomLibrary.metadataSnapshot,
         )
     }

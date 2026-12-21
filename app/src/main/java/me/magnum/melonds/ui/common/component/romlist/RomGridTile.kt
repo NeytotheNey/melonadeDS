@@ -70,8 +70,9 @@ fun RomGridTile(
     onLongClick: () -> Unit,
     retrieveTitleIcon: suspend () -> RomIcon,
     metadata: RomLibraryMetadata,
+    cachedTitleIcon: () -> RomIcon? = { null },
 ) {
-    val romIcon by rememberRomIcon(rom, retrieveTitleIcon)
+    val romIcon by rememberRomIcon(rom, retrieveTitleIcon, cachedTitleIcon)
     val tileImage = rememberTileImage(metadata, metadata.tileImage)
     val style = romTileStyle(rom.config.customName, rom.name, rom.fileName, metadata, hasArt = tileImage.image != null)
     val focus = rememberPixelFocus()

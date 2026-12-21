@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -160,11 +160,16 @@ internal fun wholePixelFit(box: IntSize, picture: IntSize): IntSize {
     return IntSize((picture.width * shrink).toInt(), (picture.height * shrink).toInt())
 }
 
+/** The ROM's icon: one already in memory shows in the first frame, and only a miss starts a load. */
 @Composable
-internal fun rememberRomIcon(rom: Rom, retrieveTitleIcon: suspend () -> RomIcon): State<RomIcon?> {
+internal fun rememberRomIcon(rom: Rom, retrieveTitleIcon: suspend () -> RomIcon, cachedTitleIcon: () -> RomIcon? = { null }): State<RomIcon?> {
     // Effects don't run in a preview
-    val initialIcon = if (LocalInspectionMode.current) PreviewRomLibrary.icon else null
-    return produceState(initialValue = initialIcon, key1 = rom.uri) {
-        value = retrieveTitleIcon()
+    val isPreview = LocalInspectionMode.current
+    val romIcon = remember(rom.uri) { mutableStateOf(if (isPreview) PreviewRomLibrary.icon else cachedTitleIcon()) }
+    if (romIcon.value == null) {
+        LaunchedEffect(rom.uri) {
+            romIcon.value = retrieveTitleIcon()
+        }
     }
+    return romIcon
 }

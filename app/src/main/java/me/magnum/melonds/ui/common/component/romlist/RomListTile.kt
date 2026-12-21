@@ -66,8 +66,9 @@ fun RomListTile(
     onClick: () -> Unit,
     onConfigClick: () -> Unit,
     retrieveTitleIcon: suspend () -> RomIcon,
+    cachedTitleIcon: () -> RomIcon? = { null },
 ) {
-    val romIcon by rememberRomIcon(rom, retrieveTitleIcon)
+    val romIcon by rememberRomIcon(rom, retrieveTitleIcon, cachedTitleIcon)
     val mainFocusRequester = rememberReturningFocusRequester(rom)
     val settingsFocusRequester = remember { FocusRequester() }
     val focus = rememberPixelFocus()

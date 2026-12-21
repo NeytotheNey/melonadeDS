@@ -176,13 +176,16 @@ class RomListViewModel @Inject constructor(
     }
 
     suspend fun getRomIcon(rom: Rom): RomIcon {
-        val romIconBitmap = romIconProvider.getRomIcon(rom)?.takeUnless { bitmap ->
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            pixels.isEmpty() || isBlankIcon(pixels)
-        }
-        val iconFiltering = settingsRepository.getRomIconFiltering()
-        return RomIcon(romIconBitmap, iconFiltering)
+        return toRomIcon(romIconProvider.loadRomIcon(rom))
+    }
+
+    /** The icon if the provider has it in memory, without a wait; null when [getRomIcon] must load it. */
+    fun getCachedRomIcon(rom: Rom): RomIcon? {
+        return romIconProvider.getCachedRomIcon(rom)?.let(::toRomIcon)
+    }
+
+    private fun toRomIcon(icon: RomIconProvider.CachedRomIcon): RomIcon {
+        return RomIcon(icon.bitmap?.takeUnless { icon.isBlank }, settingsRepository.getRomIconFiltering())
     }
 
     private fun buildAlphabeticalRomComparator(sortingOrder: SortingOrder): Comparator<Rom> {

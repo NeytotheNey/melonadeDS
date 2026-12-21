@@ -60,6 +60,7 @@ internal fun LibraryContent(
     onRomClick: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
+    cachedRomIcon: (Rom) -> RomIcon?,
     romMetadata: StateFlow<RomMetadataSnapshot>,
 ) {
     val libraryFocus = LocalLibraryFocus.current
@@ -160,6 +161,7 @@ internal fun LibraryContent(
                             onRomClick = onRomClick,
                             onRomConfigClick = onRomConfigClick,
                             retrieveRomIcon = retrieveRomIcon,
+                            cachedRomIcon = cachedRomIcon,
                             romMetadata = romMetadata,
                         )
                     }
@@ -183,11 +185,12 @@ private fun LibraryView(
     onRomClick: (Rom) -> Unit,
     onRomConfigClick: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
+    cachedRomIcon: (Rom) -> RomIcon?,
     romMetadata: StateFlow<RomMetadataSnapshot>,
 ) {
     val fill = Modifier.fillMaxSize()
     when (viewMode) {
-        RomListViewMode.LIST -> RomRows(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
-        RomListViewMode.GRID, RomListViewMode.MOSAIC -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, romMetadata)
+        RomListViewMode.LIST -> RomRows(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, cachedRomIcon, romMetadata)
+        RomListViewMode.GRID, RomListViewMode.MOSAIC -> RomGrid(fill, roms, isRefreshing, onRefresh, contentPadding, emptyMessage, onShowAll, resultsKey, onRomClick, onRomConfigClick, retrieveRomIcon, cachedRomIcon, romMetadata)
     }
 }
