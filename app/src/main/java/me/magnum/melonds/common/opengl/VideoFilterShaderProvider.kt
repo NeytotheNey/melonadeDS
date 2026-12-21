@@ -1,5 +1,6 @@
 package me.magnum.melonds.common.opengl
 
+import me.magnum.melonds.common.opengl.shaders.PixelArtFilterShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.domain.model.VideoFiltering
@@ -11,20 +12,20 @@ object VideoFilterShaderProvider {
         VideoFiltering.NONE to NO_FILTER,
         // Sharp and Linear take one LINEAR sample per pixel with no pre-pass, so they can deband in the shader.
         VideoFiltering.LINEAR to VideoFilter(SmoothFilterShaders.LinearShader, canFoldDeband = true),
-        VideoFiltering.XBR2 to VideoFilter(ShaderProgramSource.XbrShader),
-        VideoFiltering.HQ2X to VideoFilter(ShaderProgramSource.Hq2xShader),
-        VideoFiltering.HQ4X to VideoFilter(ShaderProgramSource.Hq4xShader),
+        VideoFiltering.XBR2 to VideoFilter(PixelArtFilterShaders.XbrShader),
+        VideoFiltering.HQ2X to VideoFilter(PixelArtFilterShaders.Hq2xShader),
+        VideoFiltering.HQ4X to VideoFilter(PixelArtFilterShaders.Hq4xShader),
         VideoFiltering.QUILEZ to VideoFilter(SmoothFilterShaders.QuilezShader),
         VideoFiltering.LCD to VideoFilter(SmoothFilterShaders.LcdShader),
         VideoFiltering.SCANLINES to VideoFilter(SmoothFilterShaders.ScanlinesShader),
-        VideoFiltering.SCALE2X to VideoFilter(ShaderProgramSource.Scale2xShader),
+        VideoFiltering.SCALE2X to VideoFilter(PixelArtFilterShaders.Scale2xShader),
         // FXAA runs once per frame texel as a pre-pass, then Quilez scales the result up smoothly
         VideoFiltering.FXAA to VideoFilter(SmoothFilterShaders.QuilezShader, listOf(FilterPrePass(SmoothFilterShaders.FxaaPrePassShader))),
         VideoFiltering.SHARP to VideoFilter(SmoothFilterShaders.SharpShader, canFoldDeband = true),
         // MMPX doubles the frame texture, then Sharp scales that to the screen with every pixel the same size.
         VideoFiltering.MMPX to VideoFilter(
             SmoothFilterShaders.SharpShader,
-            listOf(FilterPrePass(ShaderProgramSource.MmpxPrePassShader, scale = 2, nativeResolutionOnly = true)),
+            listOf(FilterPrePass(PixelArtFilterShaders.MmpxPrePassShader, scale = 2, nativeResolutionOnly = true)),
         ),
     )
 
