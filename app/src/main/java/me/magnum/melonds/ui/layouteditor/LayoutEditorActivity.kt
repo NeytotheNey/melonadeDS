@@ -22,7 +22,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
-import com.squareup.picasso.Picasso
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -76,8 +75,6 @@ class LayoutEditorActivity : AppCompatActivity() {
     lateinit var secondaryDisplaySelector: SecondaryDisplaySelector
     @Inject
     lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
-    @Inject
-    lateinit var picasso: Picasso
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
@@ -177,7 +174,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         val container = RelativeLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
-        layoutEditorManager = LayoutEditorManagerView(LayoutTarget.MAIN_SCREEN, viewModel.layoutSystem, picasso, null, this).apply {
+        layoutEditorManager = LayoutEditorManagerView(LayoutTarget.MAIN_SCREEN, viewModel.layoutSystem, null, this).apply {
             listener = layoutEditorManagerListener
         }
         container.addView(layoutEditorManager, RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT)
@@ -366,7 +363,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         externalLayoutEditorPresentation = null
 
         if (secondaryDisplay != null) {
-            externalLayoutEditorPresentation = ExternalLayoutEditorPresentation(picasso, this, secondaryDisplay, layoutEditorManagerListener, savedExternalEditorState).apply {
+            externalLayoutEditorPresentation = ExternalLayoutEditorPresentation(this, secondaryDisplay, layoutEditorManagerListener, savedExternalEditorState).apply {
                 setOnShowListener {
                     val currentConfiguration = viewModel.currentLayout.value
                     if (currentConfiguration != null) {
@@ -416,14 +413,6 @@ class LayoutEditorActivity : AppCompatActivity() {
             it.dismiss()
         }
         externalLayoutEditorPresentation = null
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        picasso.cancelRequest(layoutEditorManager.imageBackground)
-        externalLayoutEditorPresentation?.layoutEditorManager?.imageBackground?.let {
-            picasso.cancelRequest(it)
-        }
     }
 }
 

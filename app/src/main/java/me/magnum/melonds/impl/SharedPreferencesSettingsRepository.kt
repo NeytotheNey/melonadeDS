@@ -33,6 +33,7 @@ import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.common.PreferenceKeys
+import me.magnum.melonds.common.defaultRewindWindowSteps
 import me.magnum.melonds.common.uridelegates.ChildDocument
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.AudioBitrate
@@ -619,7 +620,8 @@ class SharedPreferencesSettingsRepository(
     }
 
     private fun getRewindWindow(): Int {
-        return preferences.getInt("rewind_window", 6) * 10
+        val steps = if (preferences.contains("rewind_window")) preferences.getInt("rewind_window", 0) else defaultRewindWindowSteps(context)
+        return steps * 10
     }
 
     private fun getVolume(): Int {

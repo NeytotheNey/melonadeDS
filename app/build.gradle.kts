@@ -275,7 +275,6 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.hilt)
     implementation(libs.kotlin.serialization)
-    implementation(libs.picasso)
     implementation(libs.commons.compress)
     implementation(libs.xz)
 

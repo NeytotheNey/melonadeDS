@@ -1,12 +1,9 @@
 package me.magnum.melonds.ui.layouteditor
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.util.AttributeSet
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -21,8 +18,6 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
@@ -31,27 +26,18 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.lifecycle.get
 import androidx.lifecycle.lifecycleScope
-import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.squareup.picasso.Callback
-import com.squareup.picasso.Picasso
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
-import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.databinding.DialogLayoutEditorGridBinding
 import me.magnum.melonds.databinding.ViewLayoutEditorManagerBinding
 import me.magnum.melonds.domain.model.RuntimeBackground
-import me.magnum.melonds.domain.model.layout.BackgroundMode
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.domain.model.rom.RomSystem
-import me.magnum.melonds.extensions.setBackgroundMode
-import me.magnum.melonds.impl.diagnostics.SvgTimingLog
 import me.magnum.melonds.ui.common.component.dialog.TextInputDialog
 import me.magnum.melonds.ui.common.component.dialog.TextInputDialogState
 import me.magnum.melonds.ui.layouteditor.LayoutEditorActivity.MenuOption
@@ -62,19 +48,13 @@ import me.magnum.melonds.ui.layouteditor.ui.LayoutBackgroundDialog
 import me.magnum.melonds.ui.layouteditor.ui.LayoutComponentPropertyValueDialog
 import me.magnum.melonds.ui.layouteditor.ui.LayoutPropertiesDialog
 import me.magnum.melonds.ui.theme.MelonTheme
-import me.magnum.melonds.utils.BackgroundDecoder
-import me.magnum.melonds.utils.SvgBackground
 import me.magnum.melonds.utils.getLayoutComponentName
 import java.util.UUID
-import kotlin.math.max
-
-private const val FLOATING_MENU_BUTTON_IDLE_ALPHA = 0.6f
 
 class LayoutEditorManagerView(
     private val layoutTarget: LayoutTarget,
     // The system of the edited layout, which decides the items and the screen's ratios
     private val system: RomSystem,
-    private val picasso: Picasso,
     initialEditorState: ScreenEditorState? = null,
     context: Context,
     attrs: AttributeSet? = null
@@ -94,41 +74,6 @@ class LayoutEditorManagerView(
     // The item the value dialog was opened for, and the ratio its size was locked to then
     private class EditablePropertyTarget(val component: LayoutComponent, val screenAspectRatio: Float?)
 
-    // An SVG background being shown, kept parsed so it can be rasterized again at each new size of the background view
-    private class ShownSvgBackground(
-        val svg: SvgBackground,
-        val mode: BackgroundMode,
-        private val name: String?,
-        private var isSvgNanos: Long,
-        private var parseNanos: Long?,
-    ) {
-        private var lastRenderedWidth = 0
-        private var lastRenderedHeight = 0
-
-        /** Logs the timing of a finished render; the first also reports the file read time; old-size renders can overlap newer ones. */
-        @Synchronized
-        fun logRender(width: Int, height: Int, rasterNanos: Long) {
-            SvgTimingLog.log(
-                source = SvgTimingLog.SOURCE_EDITOR,
-                backgroundName = name,
-                lastWidth = lastRenderedWidth,
-                lastHeight = lastRenderedHeight,
-                width = width,
-                height = height,
-                isSvgNanos = isSvgNanos,
-                parseNanos = parseNanos,
-                rasterNanos = rasterNanos,
-            )
-            isSvgNanos = 0L
-            parseNanos = null
-            lastRenderedWidth = width
-            lastRenderedHeight = height
-        }
-    }
-
-    // What was found out from a background's file, and how long each part took
-    private class BackgroundFileLoad(val isSvg: Boolean, val svg: SvgBackground?, val isSvgNanos: Long, val parseNanos: Long)
-
     private val binding: ViewLayoutEditorManagerBinding
     private val viewModel: LayoutEditorViewModel by lazy {
         val owner = findViewTreeViewModelStoreOwner() ?: error("No view-model store owner found")
@@ -137,21 +82,11 @@ class LayoutEditorManagerView(
 
     var listener: LayoutEditorManagerListener? = null
     private val itemControls: LayoutEditorItemControls
-    private var topControlInset = 0
-    private var isDraggingFloatingMenuButton = false
-    private val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+    private val backgroundLoader: LayoutEditorBackgroundLoader
+    private val menuButton: LayoutEditorMenuButton
     // Runs after every layout pass, so the item controls follow the selected item however it was moved or resized
     private val globalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener { itemControls.onLayout() }
     private var wideAspectJob: Job? = null
-    // Finds out whether the background is an SVG and parses it
-    private var backgroundLoadJob: Job? = null
-    // The background whose load has not finished, started again on attach since detaching cancels it; SVG rendering is not part of this
-    private var unfinishedBackground: RuntimeBackground? = null
-    private var svgRenderJob: Job? = null
-    // Null while a raster background, or none, is shown
-    private var shownSvgBackground: ShownSvgBackground? = null
-    // Size of the background view the SVG background was last rasterized for
-    private var svgRenderedSize: Pair<Int, Int>? = null
 
     private var showLayoutPropertiesDialog by mutableStateOf(initialEditorState?.isPropertiesDialogShown ?: false)
     private var showBackgroundPropertiesDialog by mutableStateOf(initialEditorState?.isBackgroundPropertiesDialogShown ?: false)
@@ -162,13 +97,13 @@ class LayoutEditorManagerView(
     private val nameInputDialogState = TextInputDialogState()
 
     val layoutEditorView get() = binding.viewLayoutEditor
-    val imageBackground get() = binding.imageBackground
 
     init {
         val layoutInflater = LayoutInflater.from(context)
         isFocusable = true
         isFocusableInTouchMode = true
         binding = ViewLayoutEditorManagerBinding.inflate(layoutInflater)
+        backgroundLoader = LayoutEditorBackgroundLoader(this, binding.imageBackground)
         val composeView = ComposeView(context).apply {
             setContent {
                 MelonTheme {
@@ -289,27 +224,25 @@ class LayoutEditorManagerView(
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             // Includes the status bar so the editor's own controls, not the layouts, stay clear of it
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())
-            if (insets.top != topControlInset) {
-                topControlInset = insets.top
-                positionFloatingMenuButton()
-            }
+            menuButton.setTopInset(insets.top)
             itemControls.setControlInsets(insets)
 
             WindowInsetsCompat.CONSUMED
         }
 
-        setupFloatingMenuButton()
+        menuButton = LayoutEditorMenuButton(
+            button = binding.buttonFloatingMenu,
+            root = binding.root,
+            layoutTarget = layoutTarget,
+            onClick = ::openMenu,
+            onMoved = { itemControls.onMenuButtonMoved() },
+        )
         binding.viewLayoutEditor.setLayoutComponentViewBuilderFactory(EditorLayoutComponentViewBuilderFactory(system))
         binding.viewLayoutEditor.setOnViewSelectedListener { view ->
             itemControls.show(view)
         }
         binding.viewLayoutEditor.setOnViewDeselectedListener {
             itemControls.hide()
-        }
-        binding.imageBackground.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                renderSvgBackground()
-            }
         }
     }
 
@@ -322,25 +255,14 @@ class LayoutEditorManagerView(
                 itemControls.refresh()
             }
         }
-        val backgroundToReload = unfinishedBackground
-        if (backgroundToReload != null) {
-            updateBackground(backgroundToReload)
-        } else {
-            // Detaching cancels a render that may not have finished; does nothing until the view has a size
-            renderSvgBackground()
-        }
+        backgroundLoader.onAttached()
     }
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnGlobalLayoutListener(globalLayoutListener)
         wideAspectJob?.cancel()
         wideAspectJob = null
-        backgroundLoadJob?.cancel()
-        backgroundLoadJob = null
-        svgRenderJob?.cancel()
-        svgRenderJob = null
-        // Not rendered for any size anymore, so a shown SVG background is rendered again if the view is laid out again
-        svgRenderedSize = null
+        backgroundLoader.onDetached()
         super.onDetachedFromWindow()
     }
 
@@ -374,121 +296,7 @@ class LayoutEditorManagerView(
     }
 
     fun updateBackground(background: RuntimeBackground) {
-        // Drops whatever is still loading or rendering for the previous background, so it can't replace this one
-        backgroundLoadJob?.cancel()
-        backgroundLoadJob = null
-        svgRenderJob?.cancel()
-        svgRenderJob = null
-        shownSvgBackground = null
-        svgRenderedSize = null
-
-        val uri = background.background?.uri
-        if (uri == null) {
-            unfinishedBackground = null
-            loadRasterBackground(background)
-            return
-        }
-
-        unfinishedBackground = background
-        val scope = findViewTreeLifecycleOwner()?.lifecycleScope
-        if (scope == null) {
-            // Without a window it may just not have found its owner yet, so attaching loads it
-            if (isAttachedToWindow) {
-                loadRasterBackground(background)
-            }
-            return
-        }
-
-        // Finding out whether it's an SVG reads the file, so do it off the main thread and keep an older raster load from landing meanwhile
-        picasso.cancelRequest(binding.imageBackground)
-        backgroundLoadJob = scope.launch {
-            val load = withContext(Dispatchers.IO) {
-                val isSvgStartNanos = System.nanoTime()
-                val isSvg = BackgroundDecoder.isSvg(context, uri)
-                val isSvgEndNanos = System.nanoTime()
-                val svg = if (isSvg) BackgroundDecoder.parseSvg(context, uri) else null
-                BackgroundFileLoad(isSvg, svg, isSvgEndNanos - isSvgStartNanos, System.nanoTime() - isSvgEndNanos)
-            }
-            val svg = load.svg
-
-            when {
-                !load.isSvg -> loadRasterBackground(background)
-                svg == null -> {
-                    unfinishedBackground = null
-                    binding.imageBackground.setImageDrawable(null)
-                    Toast.makeText(context, R.string.layout_background_load_failed, Toast.LENGTH_LONG).show()
-                }
-                else -> {
-                    unfinishedBackground = null
-                    shownSvgBackground = ShownSvgBackground(svg, background.mode, background.background.name, load.isSvgNanos, load.parseNanos)
-                    renderSvgBackground()
-                }
-            }
-        }
-    }
-
-    /** Rasterizes the SVG background at the view's current size unless already done; called on each size change to stay sharp. */
-    private fun renderSvgBackground() {
-        val shownBackground = shownSvgBackground ?: return
-        val imageView = binding.imageBackground
-        val width = imageView.width - imageView.paddingLeft - imageView.paddingRight
-        val height = imageView.height - imageView.paddingTop - imageView.paddingBottom
-        // Not laid out yet; the layout change listener calls this again once it is
-        if (width <= 0 || height <= 0) {
-            return
-        }
-
-        val size = width to height
-        if (svgRenderedSize == size) {
-            return
-        }
-        val scope = findViewTreeLifecycleOwner()?.lifecycleScope ?: return
-
-        svgRenderedSize = size
-        svgRenderJob?.cancel()
-        svgRenderJob = scope.launch {
-            val bitmap = withContext(Dispatchers.Default) {
-                val rasterStartNanos = System.nanoTime()
-                shownBackground.svg.rasterize(width, height, shownBackground.mode)?.also {
-                    shownBackground.logRender(width, height, System.nanoTime() - rasterStartNanos)
-                }
-            }
-
-            // A newer background or size took over while this one was rendering
-            if (shownSvgBackground !== shownBackground || svgRenderedSize != size) {
-                bitmap?.recycle()
-                return@launch
-            }
-
-            if (bitmap == null) {
-                Toast.makeText(context, R.string.layout_background_load_failed, Toast.LENGTH_LONG).show()
-                return@launch
-            }
-
-            imageView.setImageBitmap(bitmap)
-            imageView.setBackgroundMode(shownBackground.mode)
-        }
-    }
-
-    private fun loadRasterBackground(background: RuntimeBackground) {
-        picasso.load(background.background?.uri).into(binding.imageBackground, object : Callback {
-            override fun onSuccess() {
-                onRasterLoadFinished(background)
-                binding.imageBackground.setBackgroundMode(background.mode)
-            }
-
-            override fun onError(e: Exception?) {
-                onRasterLoadFinished(background)
-                e?.printStackTrace()
-                Toast.makeText(context, R.string.layout_background_load_failed, Toast.LENGTH_LONG).show()
-            }
-        })
-    }
-
-    private fun onRasterLoadFinished(background: RuntimeBackground) {
-        if (unfinishedBackground === background) {
-            unfinishedBackground = null
-        }
+        backgroundLoader.update(background)
     }
 
     private fun openButtonsMenu() {
@@ -511,126 +319,6 @@ class LayoutEditorManagerView(
         }
 
         dialogBuilder.showInCurrentWindow()
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupFloatingMenuButton() {
-        val button = binding.buttonFloatingMenu
-        var downRawX = 0f
-        var downRawY = 0f
-        var downX = 0f
-        var downY = 0f
-        var isTouchActive = false
-
-        // Set in code because app:tint isn't applied when inflated in the external display presentation (no AppCompat inflater there)
-        button.imageTintList = ContextCompat.getColorStateList(context, R.color.textLayoutEditor)
-        button.alpha = FLOATING_MENU_BUTTON_IDLE_ALPHA
-        button.setOnClickListener {
-            openMenu()
-        }
-        button.setOnLongClickListener {
-            // Only start dragging from a touch long press, leaving gamepad and accessibility long presses to the default handling
-            if (!isTouchActive) {
-                return@setOnLongClickListener false
-            }
-            isDraggingFloatingMenuButton = true
-            button.alpha = 1f
-            button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            true
-        }
-        // Only handles dragging after a long press, so clicks and long presses still reach the button
-        button.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    isTouchActive = true
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    downX = button.x
-                    downY = button.y
-                    false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (isDraggingFloatingMenuButton) {
-                        moveFloatingMenuButton(downX + event.rawX - downRawX, downY + event.rawY - downRawY)
-                        itemControls.onMenuButtonMoved()
-                        true
-                    } else {
-                        false
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (isDraggingFloatingMenuButton) {
-                        if (event.actionMasked == MotionEvent.ACTION_UP) {
-                            saveFloatingMenuButtonPosition()
-                        } else {
-                            // The gesture was taken away, so put the button back where it was
-                            moveFloatingMenuButton(downX, downY)
-                        }
-                        itemControls.onMenuButtonMoved()
-                        button.alpha = FLOATING_MENU_BUTTON_IDLE_ALPHA
-                    }
-                    isTouchActive = false
-                    isDraggingFloatingMenuButton = false
-                    false
-                }
-                else -> false
-            }
-        }
-
-        binding.root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                positionFloatingMenuButton()
-            }
-        }
-    }
-
-    /** Places the floating menu button at its saved position for the orientation, or top center if never moved. */
-    private fun positionFloatingMenuButton() {
-        val button = binding.buttonFloatingMenu
-        val parentWidth = binding.root.width
-        val parentHeight = binding.root.height
-        if (parentWidth == 0 || parentHeight == 0 || isDraggingFloatingMenuButton) {
-            return
-        }
-
-        val keyPrefix = getFloatingMenuButtonKeyPrefix()
-        val savedCenterX = preferences.getFloat("${keyPrefix}_x", -1f)
-        val savedCenterY = preferences.getFloat("${keyPrefix}_y", -1f)
-
-        val centerX = if (savedCenterX >= 0f) savedCenterX * parentWidth else parentWidth / 2f
-        val centerY = if (savedCenterY >= 0f) {
-            savedCenterY * parentHeight
-        } else {
-            topControlInset + resources.getDimension(R.dimen.layout_editor_margin) + button.height / 2f
-        }
-        moveFloatingMenuButton(centerX - button.width / 2f, centerY - button.height / 2f)
-    }
-
-    private fun moveFloatingMenuButton(x: Float, y: Float) {
-        val button = binding.buttonFloatingMenu
-        button.x = x.coerceIn(0f, max(0, binding.root.width - button.width).toFloat())
-        button.y = y.coerceIn(0f, max(0, binding.root.height - button.height).toFloat())
-    }
-
-    private fun saveFloatingMenuButtonPosition() {
-        val button = binding.buttonFloatingMenu
-        val parentWidth = binding.root.width
-        val parentHeight = binding.root.height
-        if (parentWidth == 0 || parentHeight == 0) {
-            return
-        }
-
-        val keyPrefix = getFloatingMenuButtonKeyPrefix()
-        preferences.edit {
-            putFloat("${keyPrefix}_x", (button.x + button.width / 2f) / parentWidth)
-            putFloat("${keyPrefix}_y", (button.y + button.height / 2f) / parentHeight)
-        }
-    }
-
-    private fun getFloatingMenuButtonKeyPrefix(): String {
-        val orientation = if (binding.root.width > binding.root.height) "landscape" else "portrait"
-        val target = if (layoutTarget == LayoutTarget.SECONDARY_SCREEN) "_external" else ""
-        return "${PreferenceKeys.LAYOUT_EDITOR_MENU_BUTTON_PREFIX}${target}_$orientation"
     }
 
     private fun openMenu() {

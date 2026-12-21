@@ -41,6 +41,7 @@ Facts about the code that you can't easily see from reading it.
 - `LayoutEditorManagerView` is also used on external displays (`ExternalLayoutEditorPresentation`), so dialogs go through `showInCurrentWindow()` and icon tints are set in code, not `app:tint`.
 - Snapping maths is in `LayoutEditorSnapping.kt` (pure functions). The grid origin is the editor's center. Revert goes back to the last Save, not to when the editor opened.
 - Per-control opacity isn't applied in game (`RuntimeLayoutView.updateInputs()` overwrites it with the layout-wide opacity), which is why the opacity slider is screens only. A gamepad can't focus the pill or panel; the D-pad nudges instead.
+- Backgrounds (`LayoutEditorBackgroundLoader`): Coil decodes a raster background at the background view's size, so the loader loads it again at each new view size, as it rasterizes an SVG one again. Coil keeps an `ImageView`'s last request and runs it again when the view is attached again, so the loader calls `dispose()` before it shows an SVG background or none.
 - GBA mode (`KEY_LAYOUT_SYSTEM`): the add menu offers what `LayoutComponent.isUsedBy(GBA)` allows; `TOP_SCREEN` is the one screen ("Screen"), with 3:2 or Free and scale steps of 240x160. The editor uses no second display, as a GBA game does (`GbaScreenPlacement.showsPresentation`), so the variant it saves is the one the game looks up.
 
 ## App screens
@@ -72,6 +73,11 @@ Facts about the code that you can't easily see from reading it.
 ## Core
 
 - The TWEWY fix (core `2385ca5d`) came from WatermelonDS's core commit `845587e0`; we left out its SPI save rework, extra jump-cycle changes and DSi SCFG changes. Old savestates log "section NDCF not found" once.
+- Savestate 14.1: a DS-mode state holds 4 MB of main RAM (`MainRAMMask + 1`); a 14.0 state or a DSi-mode state holds 16 MB. The size follows the version in the state header, not the live RAM mask. In DS mode nothing reads or writes main RAM above `MainRAMMask`, so those 12 MB stay zero and need no copy. An older build refuses a 14.1 state ("state from the future").
+- `NDS::NextEventTimestamp` caches the lowest timestamp of the scheduled events. It is not in the savestate: `DoSavestate` (on load) and `Reset` set it again. Code that changes `SchedList[i].Timestamp` or `SchedListMask` without `ScheduleEvent` or `CancelEvent` must call `UpdateNextEventTimestamp()`.
+- `NDS::SkipHaltedSlices` (in `RunFrame`) jumps over 64-cycle slices while both CPUs are halted. It skips only slices whose edges stay where they were, and none in which a running timer would overflow, so IRQ times do not change. A GX engine with `FlushRequest` set counts as idle: it waits for VBlank after SwapBuffers.
+- JIT code memory is a static array with 4 slices of 32 MB (`ARMJIT_Global`), reused across NDS objects. `Compiler::Reset` fills only the code written since the last reset; `~ARMJIT` resets too, so a reused slice holds the fill or zero (`UDF #0` on ARM64).
+- Every write to a JIT block lookup table goes through `ARMJIT::SetLookupEntry`, so `ResetBlockCache` clears only the listed entries. A direct write to a table would survive a reset and could jump into new code. In DS mode the tables cover 4 MB of main RAM and have no DSi BIOS or NWRAM tables.
 - Loading a save state does not write the state's save to the game's `.sav`: `CartRetail::DoSavestate` calls `Platform::SyncNDSSave`, and the `.sav` keeps its contents until the game saves again (see "A state load and the game's save").
 - Precise depth (`video_precise_depth`, `GPU::PreciseDepth`, desktop `--precise-depth`):
   - Z-buffered vertex depth is `(Z * 0x800000) / W + 0x7FFE00` instead of GBATEK's `((Z * 0x4000) / W + 0x3FFF) * 0x200`, computed once in `GPU3D::SubmitPolygon`, so soft and Compute get it through `Polygon::FinalZ`.

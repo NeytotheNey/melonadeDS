@@ -2,12 +2,14 @@ package me.magnum.melonds.ui.settings.fragments
 
 import android.app.ActivityManager
 import android.os.Bundle
+import androidx.core.content.edit
 import androidx.core.content.getSystemService
 import androidx.preference.Preference
 import androidx.preference.SeekBarPreference
 import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.common.DirectoryAccessValidator
+import me.magnum.melonds.common.defaultRewindWindowSteps
 import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.domain.model.SizeUnit
 import me.magnum.melonds.ui.settings.PreferenceFragmentHelper
@@ -25,6 +27,13 @@ class SaveFilesPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
     override fun getTitle() = getString(R.string.settings_saves_and_rewind)
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        // The default rewind length depends on the device's memory, so the XML cannot hold it. A slider stores its
+        // XML default when it is inflated, so the value must be stored before that.
+        preferenceManager.sharedPreferences?.let {
+            if (!it.contains("rewind_window")) {
+                it.edit { putInt("rewind_window", defaultRewindWindowSteps(requireContext())) }
+            }
+        }
         setPreferencesFromResource(R.xml.pref_save_files, rootKey)
         helper.setupStoragePickerPreference(findPreference("sram_dir")!!)
         setupRewindPreferences()
@@ -62,8 +71,8 @@ class SaveFilesPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
         val recommendedMaximumMemoryUsage = deviceMemory?.let { it * 0.2f }
 
         val maximumRewindStates = rewindWindow / rewindPeriod
-        // Assume 20MB per save state
-        val maximumMemoryUsage = SizeUnit.MB(20) * maximumRewindStates
+        // A DS-mode state is about 7.2 MB (White 2). A DSi-mode state holds 16 MB of main RAM, about 20 MB.
+        val maximumMemoryUsage = SizeUnit.MB(8) * maximumRewindStates
         val memoryUsageRepresentation = SizeUtils.getBestSizeStringRepresentation(requireContext(), maximumMemoryUsage, 2)
 
         val summaryStringBuilder = StringBuilder()
