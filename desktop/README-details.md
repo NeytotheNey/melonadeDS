@@ -731,7 +731,7 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 were held for half a second, so a game's own combos (Select + Start, Pokemon's L + R + Start + Select reset) still reach it; keyboard
 combos fire at once. While a combo is on, its parts don't reach the game. They live in `input.json` in the profile folder, with the app's
 `Input` names (`A`, `START`, `PAUSE`, `FAST_FORWARD_HOLD`, `QUICK_SAVE`, ...) and the desktop's own (`TOUCH_TAP`, `DETACH_SCREENS`,
-`SCREENSHOT`, `FULLSCREEN`); `Input.cpp` has the default tables.
+`SCREENSHOT`, `FULLSCREEN`); `InputProfiles.cpp` has the default tables.
 
 ### Controllers
 
