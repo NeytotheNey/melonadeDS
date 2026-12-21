@@ -2030,7 +2030,8 @@ bool MelonInstance::runLuaFrame()
 void MelonInstance::saveRewindState(RewindSaveState* rewindSaveState)
 {
     Savestate* savestate = new Savestate(rewindSaveState->buffer, rewindSaveState->bufferSize, true);
-    if (saveState(savestate))
+    // The core reports success for a state that didn't fit its buffer, with Error set and no length written
+    if (saveState(savestate) && !savestate->Error)
     {
         rewindSaveState->bufferContentSize = savestate->Length();
         // The GL renderers' screenshot is still on its way (see finishRewindScreenshot())
@@ -2038,6 +2039,12 @@ void MelonInstance::saveRewindState(RewindSaveState* rewindSaveState)
             pendingRewindScreenshotFrame = rewindSaveState->frame;
         else
             memcpy(rewindSaveState->screenshot, screenshotRenderer->getScreenshot(), rewindSaveState->screenshotSize);
+    }
+    else
+    {
+        // 0, as GbaCore::captureRewindState() does, so a load refuses the entry rather than reading a partial state or the buffer's
+        // older contents
+        rewindSaveState->bufferContentSize = 0;
     }
 
     delete savestate;
