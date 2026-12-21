@@ -6,6 +6,7 @@ import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.BloomShaders
 import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
+import me.magnum.melonds.common.opengl.shaders.ShadeShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.render.Bloom
@@ -755,10 +756,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getShadePasses(): ShadePasses? {
         if (!isShadeBuilt) {
             isShadeBuilt = true
-            val downsample = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeDownsamplePrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeBlurVerticalPrePassShader)
-            val apply = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeApplyPrePassShader)
+            val downsample = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeDownsamplePrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurVerticalPrePassShader)
+            val apply = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader)
             if (downsample != null && horizontal != null && vertical != null && apply != null) {
                 shadePasses = ShadePasses(
                     PrePass(downsample, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(apply, 1, false),
@@ -778,7 +779,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getShadeLightsApplyPass(): PrePass? {
         if (!isShadeLightsApplyBuilt) {
             isShadeLightsApplyBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
+            val shader = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
             if (shader != null) {
                 shadeLightsApplyPass = PrePass(shader, 1, false)
             } else {
