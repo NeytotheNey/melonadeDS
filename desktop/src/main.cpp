@@ -193,7 +193,8 @@ struct Options
     // the files of a DSi boot (console_type dsi), which the configuration points at while the game runs
     struct DsiFiles { std::string Bios9, Bios7, Firmware, Nand, DsBios9, DsBios7; } Dsi;
     int ConsoleType = 0;       // console_type: 0 DS, 1 DSi
-    float FastForwardSpeed = 0; // fast_forward_speed_multiplier, 0 for unlimited
+    // fast_forward_speed_multiplier, 0 for unlimited; the UI thread writes it while the emulator thread reads it (MakeConfiguration)
+    std::atomic<float> FastForwardSpeed = 0;
     bool FixedTime = false;    // the RTC starts at FixedDateTime instead of now
     // --fixed-time's start: year, month, day, hour, minute, second
     std::array<int, 6> FixedDateTime = {2026, 1, 1, 12, 0, 0};
@@ -1243,7 +1244,8 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     config->dsBios7Path = config->dsBios9Path = config->dsFirmwarePath = empty;
     config->dsiBios7Path = config->dsiBios9Path = config->dsiFirmwarePath = config->dsiNandPath = empty;
     config->internalFilesDir = empty;
-    config->fastForwardSpeedMultiplier = opts.FastForwardSpeed > 0 ? opts.FastForwardSpeed : -1.0f;
+    float fastForward = opts.FastForwardSpeed.load();
+    config->fastForwardSpeedMultiplier = fastForward > 0 ? fastForward : -1.0f;
     // only the app's JNI reads the pacing switches here; the desktop's emulator thread gets them itself (EmulatorThread::SetFramePacing)
     config->framePacingVsync = false;
     config->framePacingBuffer = false;
