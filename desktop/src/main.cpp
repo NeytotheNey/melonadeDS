@@ -179,27 +179,6 @@ bool LoadStateFile(const Options& opts, MelonDSAndroid::MelonInstance& emu, cons
     return LoadStateBytes(opts, emu, data, path);
 }
 
-bool SaveStateFile(MelonDSAndroid::MelonInstance& emu, const std::string& path)
-{
-    Savestate state;
-    if (state.Error || !emu.saveState(&state) || state.Error)
-    {
-        fprintf(stderr, "can't make a savestate\n");
-        return false;
-    }
-    FILE* f = fopen(path.c_str(), "wb");
-    bool ok = f && fwrite(state.Buffer(), 1, state.Length(), f) == state.Length();
-    if (f)
-        fclose(f);
-    if (!ok)
-    {
-        fprintf(stderr, "can't write savestate %s\n", path.c_str());
-        return false;
-    }
-    printf("saved state: %s (%u bytes)\n", path.c_str(), state.Length());
-    return true;
-}
-
 // Open the slot file only after the state is made, through a temp file, so a failed save keeps the old state.
 bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
 {
@@ -1339,7 +1318,7 @@ int main(int argc, char** argv)
                 }
             }
             else if (at.Action.rfind("save=", 0) == 0)
-                SaveStateFile(instance, at.Action.substr(5));
+                SaveStateToPath(instance, Frontend::PathFromUtf8(at.Action.substr(5)));
             else if (at.Action.rfind("scale=", 0) == 0)
             {
                 scale = std::clamp(atoi(at.Action.c_str() + 6), 1, 16);
