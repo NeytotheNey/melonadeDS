@@ -1,15 +1,12 @@
 #include "Input.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
 
+#include "FileUtil.h"
 #include "Settings.h"
 #include "picojson/picojson.h"
 
@@ -447,23 +444,8 @@ bool Input::Save()
     picojson::object root;
     root["version"] = picojson::value(1.0);
     root["devices"] = picojson::value(devices);
-    fs::path temp = File;
-    temp += ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out)
-            return false;
-        out << picojson::value(root).serialize(true);
-        if (!out.good())
-            return false;
-    }
-#ifdef _WIN32
-    if (!MoveFileExW(temp.c_str(), File.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-#else
-    std::error_code ec;
-    fs::rename(temp, File, ec);
-    if (ec)
-#endif
+    std::string text = picojson::value(root).serialize(true);
+    if (!WriteFileAtomically(File, text.data(), text.size()))
     {
         fprintf(stderr, "input: can't write %s\n", File.string().c_str());
         return false;

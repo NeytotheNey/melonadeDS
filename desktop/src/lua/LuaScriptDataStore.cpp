@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 
+#include "FileUtil.h"
 #include "lua/LuaText.h"
 
 namespace fs = std::filesystem;
@@ -164,27 +165,9 @@ void LuaScriptDataStore::Write(const std::string& gameKey, const std::string& sc
         return;
     }
 
-    fs::create_directories(file->parent_path(), error);
-    // next to the file, so the rename stays on one volume and replaces it whole; the lock keeps two writes from sharing it
-    fs::path tempFile = *file;
-    tempFile += TEMP_SUFFIX;
-    bool isWritten = false;
-    if (!error)
-    {
-        std::ofstream out(tempFile, std::ios::binary | std::ios::trunc);
-        out.write(data.data(), (std::streamsize)data.size());
-        out.close();
-        isWritten = !out.fail();
-    }
-    if (isWritten)
-        fs::rename(tempFile, *file, error);
-    if (!isWritten || error)
-    {
+    // the lock keeps two writes from sharing the temp file
+    if (!WriteFileAtomically(*file, data.data(), data.size(), TEMP_SUFFIX))
         Warn("Could not save the data of " + scriptName);
-        std::error_code ignored;
-        // a leftover temp file is only wasted space, and the next write replaces it
-        fs::remove(tempFile, ignored);
-    }
 }
 
 int64_t LuaScriptDataStore::GetSize(const std::string& gameKey, const std::string& scriptName)

@@ -60,6 +60,7 @@
 #include "DesktopEventMessenger.h"
 #include "EmulatorThread.h"
 #include "FileDialog.h"
+#include "FileUtil.h"
 #include "Frontend.h"
 #include "ImageFile.h"
 #include "Input.h"
@@ -193,7 +194,8 @@ struct Options
     // the files of a DSi boot (console_type dsi), which the configuration points at while the game runs
     struct DsiFiles { std::string Bios9, Bios7, Firmware, Nand, DsBios9, DsBios7; } Dsi;
     int ConsoleType = 0;       // console_type: 0 DS, 1 DSi
-    float FastForwardSpeed = 0; // fast_forward_speed_multiplier, 0 for unlimited
+    // fast_forward_speed_multiplier, 0 for unlimited; the UI thread writes it while the emulator thread reads it (MakeConfiguration)
+    std::atomic<float> FastForwardSpeed = 0;
     bool FixedTime = false;    // the RTC starts at FixedDateTime instead of now
     // --fixed-time's start: year, month, day, hour, minute, second
     std::array<int, 6> FixedDateTime = {2026, 1, 1, 12, 0, 0};
@@ -1243,7 +1245,8 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     config->dsBios7Path = config->dsBios9Path = config->dsFirmwarePath = empty;
     config->dsiBios7Path = config->dsiBios9Path = config->dsiFirmwarePath = config->dsiNandPath = empty;
     config->internalFilesDir = empty;
-    config->fastForwardSpeedMultiplier = opts.FastForwardSpeed > 0 ? opts.FastForwardSpeed : -1.0f;
+    float fastForward = opts.FastForwardSpeed.load();
+    config->fastForwardSpeedMultiplier = fastForward > 0 ? fastForward : -1.0f;
     // only the app's JNI reads the pacing switches here; the desktop's emulator thread gets them itself (EmulatorThread::SetFramePacing)
     config->framePacingVsync = false;
     config->framePacingBuffer = false;
@@ -1466,19 +1469,8 @@ bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
         fprintf(stderr, "can't make a savestate\n");
         return false;
     }
-    fs::path temp = path;
-    temp += ".tmp";
-    bool ok;
+    if (!Frontend::WriteFileAtomically(path, state.Buffer(), state.Length()))
     {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        ok = out && out.write((const char*)state.Buffer(), state.Length()) && out.flush();
-    }
-    std::error_code ec;
-    if (ok)
-        fs::rename(temp, path, ec);
-    if (!ok || ec)
-    {
-        fs::remove(temp, ec);
         fprintf(stderr, "can't write savestate %s\n", Frontend::PathToUtf8(path).c_str());
         return false;
     }
@@ -2365,10 +2357,14 @@ int main(int argc, char** argv)
                 wideStartZoom, wideRenderWidth, wideRenderMargin);
     };
 
-    messenger->OnStop = [&](Platform::StopReason)
+    // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
+    Platform::StopReason stopReason = Platform::StopReason::Unknown;
+    messenger->OnStop = [&](Platform::StopReason reason)
     {
         stopRequested = true;
-        running = false;
+        stopReason = reason;
+        if (commandLineGame || opts.Hidden || opts.Frames != 0)
+            running = false;
     };
 
     // UI thread: saves the newest frame (the last one the emulator pushed) at the internal resolution
@@ -2858,6 +2854,19 @@ int main(int argc, char** argv)
         return launch;
     };
 
+    // The game's camera and layout undone: when it stops, or when its boot fails after it set them.
+    auto resetGameView = [&]
+    {
+        // the camera off, its session over (a pick or a resize still on its way is dropped), and the scripts' requests with it
+        wideSession++;
+        camera.SetState({wideSession, std::nullopt, 1.f});
+        lastWideWindow.reset();
+        cameraDragging = false;
+        input.RightStickMovesCursor = true;
+        gameLayoutId.clear();
+        gameRunLayoutId.reset();
+        applyLayout();
+    };
     // Boots [path] (UTF-8); the command line's game also gets --gba, --state, --at, --press, --touch; false on failure.
     auto stopGame = [&]
     {
@@ -2891,16 +2900,8 @@ int main(int argc, char** argv)
         padTouching = false;
         ffToggle = false;
         updateFastForward();
-        // the camera off, its session over (a pick or a resize still on its way is dropped), and the scripts' requests with it
-        wideSession++;
-        camera.SetState({wideSession, std::nullopt, 1.f});
-        lastWideWindow.reset();
-        cameraDragging = false;
-        input.RightStickMovesCursor = true;
         windows.UpdateTitles("");
-        gameLayoutId.clear();
-        gameRunLayoutId.reset();
-        applyLayout();
+        resetGameView();
         // back to the library: the sync that was held off, or asked for meanwhile
         metadata.GameEnded();
         // with the process's handle count, so a leak over many boots shows
@@ -2982,6 +2983,12 @@ int main(int argc, char** argv)
             printf("game settings: its layout %s isn't in layouts.json, so the global one shows\n", gameLayoutId.c_str());
         applyLayout();
         startWidescreen(game);
+        // from here a failed boot undoes the game's layout and camera, as a stop does
+        auto bootFailed = [&]
+        {
+            resetGameView();
+            return false;
+        };
 
         // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise
         std::unique_ptr<NDSArgs> args;
@@ -2993,7 +3000,7 @@ int main(int argc, char** argv)
                 fprintf(stderr, "DSi mode needs the custom BIOS on, with the DS BIOS folder and the DSi BIOS folder (bios9.bin, bios7.bin, "
                     "firmware.bin, nand.bin) set\n");
                 bootError = "DSi mode needs the custom BIOS and the DSi BIOS folder (Settings > Emulation)";
-                return false;
+                return bootFailed();
             }
             std::string ds = settings.GetString("bios_dir", ""), dsi = opts.DsiBiosDir;
             opts.Dsi = {dsi + "/bios9.bin", dsi + "/bios7.bin", dsi + "/firmware.bin", dsi + "/nand.bin", ds + "/bios9.bin", ds + "/bios7.bin"};
@@ -3004,7 +3011,7 @@ int main(int argc, char** argv)
             {
                 fprintf(stderr, "the DSi BIOS, firmware or NAND in %s didn't load\n", dsi.c_str());
                 bootError = "The DSi BIOS, firmware or NAND didn't load";
-                return false;
+                return bootFailed();
             }
             args = std::move(*built);
         }
@@ -3025,7 +3032,7 @@ int main(int argc, char** argv)
         args->OutputSampleRate = 48000.0;
         bool haveFirmware = opts.ConsoleType == 1;
         if (opts.ConsoleType == 0 && !Frontend::LoadBiosDir(opts.BiosDir, *args, haveFirmware))
-            return false;
+            return bootFailed();
         if (!haveFirmware)
             args->Firmware = Firmware(0);
         if (!haveFirmware && opts.BootScreen)
@@ -3060,7 +3067,7 @@ int main(int argc, char** argv)
         {
             fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
                 romFile.c_str(), savePath.c_str());
-            return false;
+            return bootFailed();
         }
         // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
         using Slot = Frontend::RomConfig::GbaSlot;
@@ -4544,6 +4551,18 @@ int main(int argc, char** argv)
         }
         if (!achievementEvents.empty())
             fflush(stdout);
+        // a game from the menus that the core stopped: back to the library, with the app's toast for the reason
+        if (running && emu && stopRequested && emuThread.IsFinished())
+        {
+            printf("the core stopped the game (reason %d)\n", (int)stopReason);
+            stopGame();
+            if (ui.TopId() != "library")
+                ui.ShowStart();
+            if (stopReason == Platform::StopReason::GBAModeNotSupported)
+                ui.Toast("GBA mode is not supported");
+            else if (stopReason == Platform::StopReason::BadExceptionRegion)
+                ui.Toast("An error was encountered during the ROM's execution");
+        }
         if (!running || (emu && emuThread.IsFinished()))
             break;
 

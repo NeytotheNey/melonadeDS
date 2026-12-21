@@ -7,6 +7,7 @@
 #include <iterator>
 #include <system_error>
 
+#include "FileUtil.h"
 #include "miniz/miniz.h"
 #include "stb/stb_image.h"
 
@@ -39,26 +40,9 @@ bool WritePng(const std::filesystem::path& path, const std::vector<u8>& rgba, in
     void* png = tdefl_write_image_to_png_file_in_memory(rgba.data(), width, height, 4, &size);
     if (!png)
         return false;
-    // written next to it first, so a failed write never leaves half a file in its place
-    std::filesystem::path temp = path;
-    temp += ".tmp";
-    bool ok = false;
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        out.write((const char*)png, (std::streamsize)size);
-        out.close();
-        ok = !out.fail();
-    }
+    bool ok = WriteFileAtomically(path, png, size);
     mz_free(png);
-    std::error_code ec;
-    if (ok)
-        std::filesystem::rename(temp, path, ec);
-    if (!ok || ec)
-    {
-        std::filesystem::remove(temp, ec);
-        return false;
-    }
-    return true;
+    return ok;
 }
 
 bool ReadImageSize(const std::filesystem::path& path, int& width, int& height)

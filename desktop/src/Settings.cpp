@@ -14,6 +14,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "FileUtil.h"
+
 namespace fs = std::filesystem;
 
 namespace Frontend
@@ -243,34 +245,12 @@ bool Settings::Save()
         fs::rename(File(), ProfileDir / "settings.json.bad", ec);
         KeepBadFile = false;
     }
-    fs::path temp = ProfileDir / "settings.json.tmp";
+    std::string text = picojson::value(Stored).serialize(true);
+    if (!WriteFileAtomically(File(), text.data(), text.size()))
     {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out)
-        {
-            fprintf(stderr, "settings: can't write %s\n", PathToUtf8(temp).c_str());
-            return false;
-        }
-        out << picojson::value(Stored).serialize(true);
-        if (!out.good())
-            return false;
-    }
-#ifdef _WIN32
-    // MoveFileEx replaces the old file in one step
-    if (!MoveFileExW(temp.c_str(), File().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        fprintf(stderr, "settings: can't replace %s (error %lu)\n", PathToUtf8(File()).c_str(), GetLastError());
+        fprintf(stderr, "settings: can't write %s\n", PathToUtf8(File()).c_str());
         return false;
     }
-#else
-    // rename replaces the old file in one step
-    fs::rename(temp, File(), ec);
-    if (ec)
-    {
-        fprintf(stderr, "settings: can't replace %s (%s)\n", PathToUtf8(File()).c_str(), ec.message().c_str());
-        return false;
-    }
-#endif
     Unsaved = false;
     return true;
 }
