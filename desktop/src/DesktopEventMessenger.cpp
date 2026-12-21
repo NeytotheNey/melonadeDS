@@ -23,7 +23,7 @@ void DesktopEventMessenger::PostLua(std::function<void()> task)
     });
 }
 
-void DesktopEventMessenger::Drain()
+bool DesktopEventMessenger::Drain()
 {
     std::vector<std::function<void()>> tasks;
     {
@@ -32,6 +32,7 @@ void DesktopEventMessenger::Drain()
     }
     for (auto& task : tasks)
         task();
+    return !tasks.empty();
 }
 
 // what's only logged for now, on the UI thread like the rest

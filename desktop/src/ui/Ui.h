@@ -44,6 +44,9 @@ public:
     bool IsOpen() const { return !Stack.empty(); }
     // there's something to draw (a screen, a toast, the keyboard or a RetroAchievements popup), so the window is drawn every frame
     bool Active() const;
+    // the open menus change on their own in the next frames (a toast, a popup, a cursor blink, held input ImGui repeats, input
+    // ImGui has queued, a focus or a save still to come), so the main loop draws them each pass instead of waiting for an event
+    bool NeedsFrames() const;
     std::string TopId() const;
     // a screen called [id] is open, anywhere on the stack
     bool HasScreen(const char* id) const;

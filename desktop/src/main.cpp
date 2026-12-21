@@ -2521,11 +2521,18 @@ int main(int argc, char** argv)
         float px = x * sx, py = y * sy;
         return r.W > 0 && r.H > 0 && px >= r.X && px < r.X + r.W && py >= r.Y && py < r.Y + r.H;
     };
+    // DSK-8: the passes the menus still draw after something changed (ImGui settles a frame after its input), and the last state of
+    // what other threads change for the menus, so the pass after it changes draws too
+    int menuFrames = 0;
+    bool menuWorkersBusy = false;
+    uint64_t menuLibraryGeneration = 0;
     while (running)
     {
         SDL_Event ev;
+        int events = 0;
         while (SDL_PollEvent(&ev))
         {
+            events++;
             // The device each press comes from, for the input setup's first page.
             if (ev.type == SDL_KEYDOWN && !ev.key.repeat)
                 input.NoteDevice(Frontend::Input::kKeyboard);
@@ -2719,7 +2726,7 @@ int main(int argc, char** argv)
         }
 
         // Drain emulator events, emulator-thread waits and the menus' queued actions.
-        messenger->Drain();
+        bool drained = messenger->Drain();
         // the achievements' events, printed (a tracker's every change left out) and shown by the menus (popups, indicators, the list)
         achievements.DrainEvents(achievementEvents);
         for (const Frontend::AchievementEvent& event : achievementEvents)
@@ -2795,7 +2802,27 @@ int main(int argc, char** argv)
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !emu || emuThread.IsParked();
-        PresentVsync vsync = waitForPresentVsync();
+        // DSK-8: the menus with no game or a parked one draw only when something changed; --ui-script and --frames count UI
+        // frames, so they draw each pass as before
+        bool scripted = opts.Frames || scriptRunner.WantsFrames();
+        bool waitIdle = false;
+        if (!scripted && gameIdle && ui.IsOpen())
+        {
+            // what other threads change for the menus, polled; the pass after it stops draws its last result too
+            bool workersBusy = library.Busy() || metadata.Busy() || badges.Pending() || ui.ArtPending() || input.Capturing();
+            uint64_t libraryGeneration = library.Generation();
+            Frame* shown = emu ? AcquireFrame(*emu, std::nullopt) : nullptr;
+            // and every 10 s for the text that follows the clock ("Played 5 minutes ago")
+            bool changed = events > 0 || redraw || drained || !achievementEvents.empty() || ui.NeedsFrames() || workersBusy
+                || menuWorkersBusy || libraryGeneration != menuLibraryGeneration || (shown && shown->sequence != lastSequence)
+                || std::chrono::steady_clock::now() - lastPresent >= std::chrono::seconds(10);
+            menuWorkersBusy = workersBusy;
+            menuLibraryGeneration = libraryGeneration;
+            if (changed)
+                menuFrames = 2;
+            waitIdle = menuFrames == 0;
+        }
+        PresentVsync vsync = waitIdle ? PresentVsync() : waitForPresentVsync();
         Frame* frame = nullptr;
         if (emu && vsync.On)
         {
@@ -2807,7 +2834,7 @@ int main(int argc, char** argv)
                 && IsDueOn(emuThread.UpcomingFrameDueNs(), vsync.Ns, toleranceNs) && emuThread.WaitForFrame(deadlineNs))
                 frame = AcquireFrame(*emu, std::nullopt, vsync.Ns, toleranceNs);
         }
-        else if (emu)
+        else if (emu && !waitIdle)
             frame = AcquireFrame(*emu, std::chrono::steady_clock::now() + std::chrono::milliseconds(8));
         if (frame)
             acquiredSequence = frame->sequence;
@@ -2817,7 +2844,7 @@ int main(int argc, char** argv)
         // Draw menus at about 60 fps when nothing else paces the loop.
         bool idleUi = uiActive && gameIdle && !opts.Unthrottled;
         bool skipVsync = idleUi && vsync.On && vsync.Ns - lastPresentVsyncNs < UI_FRAME_NS - vsync.PeriodNs / 2;
-        if (!skipVsync && (newFrame || redraw || uiActive || again))
+        if (!waitIdle && !skipVsync && (newFrame || redraw || uiActive || again))
         {
             if (idleUi && !vsync.On && !FramePacingOn(opts))
             {
@@ -2839,12 +2866,22 @@ int main(int argc, char** argv)
             if (frame)
                 lastSequence = frame->sequence;
             redraw = false;
+            if (menuFrames > 0)
+                menuFrames--;
             if (gameIdle)
             {
                 uiFrames++;
                 if (opts.Frames && currentFrame + uiFrames >= opts.Frames)
                     running = false;
             }
+        }
+        else if (waitIdle)
+        {
+            // nothing to draw: wait for an event, or poll the rest again in 100 ms
+            SDL_WaitEventTimeout(nullptr, 100);
+            // the vsyncs passed meanwhile do not count as missed presents
+            if (vsyncSource.IsRunning())
+                presentVsyncCount = vsyncSource.Count();
         }
         else if (!emu && !vsync.On)
             SDL_Delay(5);
