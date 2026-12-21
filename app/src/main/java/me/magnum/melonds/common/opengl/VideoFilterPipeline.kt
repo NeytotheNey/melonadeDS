@@ -3,6 +3,7 @@ package me.magnum.melonds.common.opengl
 import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
+import me.magnum.melonds.common.opengl.shaders.BloomShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
@@ -44,7 +45,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private companion object {
         const val TAG = "VideoFilterPipeline"
         const val DEBAND_DEFINE = "DEBAND"
-        // The bloom's last pass without the glow, and with the haze (ShaderProgramSource.BloomCombinePrePassShader)
+        // The bloom's last pass without the glow, and with the haze (BloomShaders.BloomCombinePrePassShader)
         const val NO_GLOW_DEFINE = "NO_GLOW"
         const val HAZE_DEFINE = "HAZE"
         // Bloom bright passes for 3D-only pixels and for light textures.
@@ -882,9 +883,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getBloomPasses(): BloomPasses? {
         if (!isBloomBuilt) {
             isBloomBuilt = true
-            val bright = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBrightPrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBlurVerticalPrePassShader)
+            val bright = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurVerticalPrePassShader)
             if (bright != null && horizontal != null && vertical != null) {
                 bloomPasses = BloomPasses(PrePass(bright, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false))
             } else {
@@ -910,7 +911,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                     add(LIGHTS_DEFINE)
                 }
             }
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBrightPrePassShader, extraDefines = defines)
+            val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader, extraDefines = defines)
             if (shader != null) {
                 depthBrightPasses[variant] = PrePass(shader, 1, false)
             } else {
@@ -936,7 +937,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                     add(HAZE_DEFINE)
                 }
             }
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomCombinePrePassShader, extraDefines = defines)
+            val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomCombinePrePassShader, extraDefines = defines)
             if (shader != null) {
                 combinePasses[variant] = PrePass(shader, 1, false)
             } else {
