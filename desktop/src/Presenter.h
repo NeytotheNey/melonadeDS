@@ -57,13 +57,13 @@ public:
             surface.SetBackgroundStore(backgrounds);
     }
 
-    // a window's background decode ended, and its next Draw uploads the image
-    bool BackgroundDecoded() const
+    // true once per window background decode that ended, so the next Draw can upload it
+    bool TakeBackgroundDecoded()
     {
-        for (const ScreenRenderer& surface : Surfaces)
-            if (surface.BackgroundDecoded())
-                return true;
-        return false;
+        bool taken = false;
+        for (ScreenRenderer& surface : Surfaces)
+            taken |= surface.TakeBackgroundDecoded();
+        return taken;
     }
 
     // Clears the window to black and draws [frame] through [surface]'s ScreenRenderer.

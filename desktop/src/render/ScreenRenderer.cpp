@@ -748,6 +748,14 @@ const Shader* ScreenRenderer::GetOverlayShader()
     return OverlayShader.get();
 }
 
+bool ScreenRenderer::TakeBackgroundDecoded()
+{
+    if (!Loading || Loading->Taken || !Loading->Job->Done.load(std::memory_order_acquire))
+        return false;
+    Loading->Taken = true;
+    return true;
+}
+
 void ScreenRenderer::LoadBackgroundIfNeeded(bool wait)
 {
     // a decode that finished (or, for a window shot, the one running, waited for): its image shown if it's still the background asked for
