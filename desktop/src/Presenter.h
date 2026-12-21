@@ -57,6 +57,15 @@ public:
             surface.SetBackgroundStore(backgrounds);
     }
 
+    // a window's background decode ended, and its next Draw uploads the image
+    bool BackgroundDecoded() const
+    {
+        for (const ScreenRenderer& surface : Surfaces)
+            if (surface.BackgroundDecoded())
+                return true;
+        return false;
+    }
+
     // Clears the window to black and draws [frame] through [surface]'s ScreenRenderer.
     ScreenRects Draw(const FrameView& frame, int windowW, int windowH, const SurfaceScreens& screens, const SurfaceBackground& background,
         int surface = 0, bool waitForBackground = false);

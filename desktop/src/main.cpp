@@ -2818,7 +2818,7 @@ int main(int argc, char** argv)
             // and every 10 s for the text that follows the clock ("Played 5 minutes ago")
             bool changed = events > 0 || redraw || drained || !achievementEvents.empty() || ui.NeedsFrames() || workersBusy
                 || menuWorkersBusy || libraryGeneration != menuLibraryGeneration || (shown && shown->sequence != lastSequence)
-                || std::chrono::steady_clock::now() - lastPresent >= std::chrono::seconds(10);
+                || presenter.BackgroundDecoded() || std::chrono::steady_clock::now() - lastPresent >= std::chrono::seconds(10);
             menuWorkersBusy = workersBusy;
             menuLibraryGeneration = libraryGeneration;
             if (changed)
