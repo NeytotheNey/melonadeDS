@@ -1,6 +1,5 @@
 package me.magnum.melonds.ui.layouteditor
 
-import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.ImageView
 import android.widget.Toast
@@ -8,6 +7,9 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import coil.dispose
 import coil.load
+import coil.memory.MemoryCache
+import coil.request.SuccessResult
+import coil.result
 import coil.size.Scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -79,7 +81,8 @@ class LayoutEditorBackgroundLoader(
         imageView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
                 renderSvgBackground()
-                rasterBackground?.let { loadRasterBackground(it, placeholder = imageView.drawable) }
+                // The request keeps only the cache key of the shown bitmap, not the bitmap, so it is freed once the new one replaces it in the cache
+                rasterBackground?.let { loadRasterBackground(it, placeholderKey = (imageView.result as? SuccessResult)?.memoryCacheKey) }
             }
         }
     }
@@ -200,7 +203,7 @@ class LayoutEditorBackgroundLoader(
         }
     }
 
-    private fun loadRasterBackground(background: RuntimeBackground, placeholder: Drawable? = null) {
+    private fun loadRasterBackground(background: RuntimeBackground, placeholderKey: MemoryCache.Key? = null) {
         val uri = background.background?.uri
         if (uri == null) {
             imageView.dispose()
@@ -215,7 +218,7 @@ class LayoutEditorBackgroundLoader(
             crossfade(false)
             // Stretch covers the view on both sides, so its bitmap must be at least the view's size; the other modes fit inside it
             scale(if (background.mode == BackgroundMode.STRETCH) Scale.FILL else Scale.FIT)
-            placeholder(placeholder)
+            placeholderMemoryCacheKey(placeholderKey)
             listener(
                 onSuccess = { _, _ ->
                     onRasterLoadFinished(background)
