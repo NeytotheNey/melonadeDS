@@ -1642,17 +1642,6 @@
     </issue>
 
     <issue
-        id="Autofill"
-        message="Missing `autofillHints` attribute"
-        errorLine1="    &lt;EditText"
-        errorLine2="     ~~~~~~~~">
-        <location
-            file="src/main/res/layout/dialog_text_input.xml"
-            line="10"
-            column="6"/>
-    </issue>
-
-    <issue
         id="ViewConstructor"
         message="Custom view `LayoutEditorManagerView` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`"
         errorLine1="class LayoutEditorManagerView("
@@ -1836,17 +1825,6 @@
         <location
             file="src/main/res/layout/preference_directory_picker_status.xml"
             line="8"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="LabelFor"
-        message="Missing accessibility label: provide either a view with an `android:labelFor` that references this view or provide an `android:hint`"
-        errorLine1="    &lt;EditText"
-        errorLine2="     ~~~~~~~~">
-        <location
-            file="src/main/res/layout/dialog_text_input.xml"
-            line="10"
             column="6"/>
     </issue>
 

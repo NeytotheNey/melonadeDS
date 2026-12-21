@@ -293,15 +293,11 @@ class EmulatorActivity : AppCompatActivity() {
     private val displayListener = object : DisplayManager.DisplayListener {
 
         override fun onDisplayAdded(displayId: Int) {
-            runOnUiThread {
-                updateDisplays()
-            }
+            updateDisplays()
         }
 
         override fun onDisplayRemoved(displayId: Int) {
-            runOnUiThread {
-                updateDisplays()
-            }
+            updateDisplays()
         }
 
         override fun onDisplayChanged(displayId: Int) {

@@ -5,7 +5,6 @@ import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
 
 interface EmulatorRenderer {
     fun updateRendererConfiguration(newRendererConfiguration: RuntimeRendererConfiguration?)
-    fun setLeftRotationEnabled(enabled: Boolean)
     fun onSurfaceCreated()
     fun onSurfaceChanged(width: Int, height: Int)
     /** Draws the frame, or skips it as a repeat when [mayKeepLastDraw] and skiprepeat allow; returns true if skipped. */

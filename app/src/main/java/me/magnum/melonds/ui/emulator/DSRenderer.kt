@@ -207,9 +207,6 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
         }
     }
 
-    override fun setLeftRotationEnabled(enabled: Boolean) {
-    }
-
     fun updateScreenAreas(
         topScreenRect: Rect?,
         bottomScreenRect: Rect?,

@@ -68,8 +68,6 @@ class RomListViewModel @Inject constructor(
     private val _roms = MutableStateFlow<List<Rom>?>(null)
     val roms = _roms.asStateFlow()
 
-    val onRomIconFilteringChanged = settingsRepository.observeRomIconFiltering()
-
     val viewMode: StateFlow<RomListViewMode> = settingsRepository.observeRomListViewMode()
         .stateIn(viewModelScope, SharingStarted.Eagerly, settingsRepository.getRomListViewMode())
 

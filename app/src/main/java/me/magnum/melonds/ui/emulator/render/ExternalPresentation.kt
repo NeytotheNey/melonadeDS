@@ -51,8 +51,6 @@ class ExternalPresentation(
     private val menuContent = mutableStateOf<(@Composable () -> Unit)?>(null)
     private val emulatorRenderer: DSRenderer
     private val surfaceView: EmulatorSurfaceView
-    private var currentBackground: RuntimeBackground? = null
-    private var currentRendererConfiguration: RuntimeRendererConfiguration? = null
 
     init {
         window?.setFlags(
@@ -71,7 +69,6 @@ class ExternalPresentation(
         // Touches on this display go where its own renderer draws the bottom screen
         layoutView.setFrameWidthProvider { emulatorRenderer.frameShownTopScreenWidth }
         layoutView.setWideWindowProvider { emulatorRenderer.frameWideWindow }
-        surfaceView.updateRendererConfiguration(currentRendererConfiguration)
 
         container.addView(surfaceView)
         container.addView(layoutView)
@@ -151,7 +148,6 @@ class ExternalPresentation(
     }
 
     fun updateRendererConfiguration(newRendererConfiguration: RuntimeRendererConfiguration?) {
-        currentRendererConfiguration = newRendererConfiguration
         surfaceView.updateRendererConfiguration(newRendererConfiguration)
     }
 
@@ -182,7 +178,6 @@ class ExternalPresentation(
     }
 
     fun updateBackground(background: RuntimeBackground) {
-        currentBackground = background
         emulatorRenderer.setBackground(background)
     }
 }
