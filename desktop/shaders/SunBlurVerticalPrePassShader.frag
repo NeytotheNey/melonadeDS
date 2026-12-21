@@ -40,9 +40,7 @@ highp vec2 sunScreen(highp vec4 clip) {
     highp vec2 ndc = clip.xy / clip.w;
     return vec2(sunViewport.x + (ndc.x + 1.0) * 0.5 * sunViewport.z, sunViewport.y + (1.0 - ndc.y) * 0.5 * sunViewport.w);
 }
-// How far apart two depths of one surface can be, in view-space units, at [dist] and [pixels] DS pixels apart: about what
-// a surface 16 degrees off the line of sight changes by over a DS pixel of White's camera, plus a pixel's worth for the DS's
-// rounding
+// The view-space depth gap of one surface at dist over pixels DS pixels: a 16 degree slope in White's camera plus DS rounding
 highp float sunSurfaceTolerance(highp float dist, float pixels) {
     return 0.0125 * dist * (pixels + 1.0);
 }

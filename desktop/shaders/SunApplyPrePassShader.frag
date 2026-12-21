@@ -44,9 +44,7 @@ highp vec2 sunScreen(highp vec4 clip) {
     highp vec2 ndc = clip.xy / clip.w;
     return vec2(sunViewport.x + (ndc.x + 1.0) * 0.5 * sunViewport.z, sunViewport.y + (1.0 - ndc.y) * 0.5 * sunViewport.w);
 }
-// How far apart two depths of one surface can be, in view-space units, at [dist] and [pixels] DS pixels apart: about what
-// a surface 16 degrees off the line of sight changes by over a DS pixel of White's camera, plus a pixel's worth for the DS's
-// rounding
+// The view-space depth gap of one surface at dist over pixels DS pixels: a 16 degree slope in White's camera plus DS rounding
 highp float sunSurfaceTolerance(highp float dist, float pixels) {
     return 0.0125 * dist * (pixels + 1.0);
 }
@@ -57,8 +55,7 @@ bool isLitLight(highp vec4 depthTexel, vec3 color) {
     return mod(floor(flags / 32.0), 2.0) == 1.0 && max(color.r, max(color.g, color.b)) >= bloomLights.x;
 }
 #endif
-// Counts the shadow texel t (clamped onto its target of dsSize texels) by bilinear times how near its depth is to dist, and
-// keeps the nearest one's shadow in closest (x the shadow, y how far apart)
+// Adds shadow texel t (clamped to dsSize) by bilinear times its depth's nearness to dist, with the nearest in closest
 void addTap(highp vec2 t, highp vec2 p, highp vec2 dsSize, float bilinear, highp float dist, inout float sum,
         inout float weights, inout highp vec2 closest) {
     t = clamp(t, vec2(0.0), dsSize - 1.0);

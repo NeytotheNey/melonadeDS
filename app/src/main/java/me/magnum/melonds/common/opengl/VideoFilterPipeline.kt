@@ -3,6 +3,13 @@ package me.magnum.melonds.common.opengl
 import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
+import me.magnum.melonds.common.opengl.shaders.BloomShaders
+import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
+import me.magnum.melonds.common.opengl.shaders.ScreenShaders
+import me.magnum.melonds.common.opengl.shaders.ShadeShaders
+import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
+import me.magnum.melonds.common.opengl.shaders.SunShaders
+import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
@@ -41,7 +48,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private companion object {
         const val TAG = "VideoFilterPipeline"
         const val DEBAND_DEFINE = "DEBAND"
-        // The bloom's last pass without the glow, and with the haze (ShaderProgramSource.BloomCombinePrePassShader)
+        // The bloom's last pass without the glow, and with the haze (BloomShaders.BloomCombinePrePassShader)
         const val NO_GLOW_DEFINE = "NO_GLOW"
         const val HAZE_DEFINE = "HAZE"
         // Bloom bright passes for 3D-only pixels and for light textures.
@@ -66,7 +73,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, screenColors) { isScreenShaderFallback = true }
     // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless the screen shader does it.
     private val debandPass = if (filter.deband) {
-        ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DebandPrePassShader)?.let { PrePass(it, 1, false) }
+        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader)?.let { PrePass(it, 1, false) }
     } else {
         null
     }
@@ -95,7 +102,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     }
 
     // comp1x frames use the 1x shader for the no-filter case, else the expand pass; both are built on demand.
-    private val isNoFilter = filter.screenShader === ShaderProgramSource.NoFilterShader && debandPass == null && prePasses.isEmpty()
+    private val isNoFilter = filter.screenShader === ScreenShaders.NoFilterShader && debandPass == null && prePasses.isEmpty()
     private var halvesAt1xShader: Shader? = null
     private var isHalvesAt1xShaderBuilt = false
     private var expandPass: PrePass? = null
@@ -164,7 +171,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     fun getHalvesAt1xShader(): Shader? {
         if (!isHalvesAt1xShaderBuilt) {
             isHalvesAt1xShaderBuilt = true
-            halvesAt1xShader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.NoFilterHalvesAt1xShader, screenColors)
+            halvesAt1xShader = ShaderFactory.createShaderProgramOrNull(ScreenShaders.NoFilterHalvesAt1xShader, screenColors)
             if (halvesAt1xShader == null) {
                 Log.e(TAG, "The 1x screen shader failed to build")
             }
@@ -175,7 +182,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getExpandPass(): PrePass? {
         if (!isExpandPassBuilt) {
             isExpandPassBuilt = true
-            expandPass = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false) }
+            expandPass = ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false) }
             if (expandPass == null) {
                 Log.e(TAG, "The 1x expand shader failed to build")
             }
@@ -684,11 +691,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getDepthOfFieldPasses(): DepthOfFieldPasses? {
         if (!isDepthOfFieldBuilt) {
             isDepthOfFieldBuilt = true
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldVerticalPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldVerticalPrePassShader)
             // Two of the focus pass, since each frame's reads the last one's
-            val focusA = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldFocusShader)
-            val focusB = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldFocusShader)
+            val focusA = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
+            val focusB = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
             if (horizontal != null && vertical != null && focusA != null && focusB != null) {
                 depthOfFieldPasses = DepthOfFieldPasses(
                     PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(focusA, 1, false), PrePass(focusB, 1, false),
@@ -750,10 +757,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getShadePasses(): ShadePasses? {
         if (!isShadeBuilt) {
             isShadeBuilt = true
-            val downsample = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeDownsamplePrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeBlurVerticalPrePassShader)
-            val apply = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeApplyPrePassShader)
+            val downsample = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeDownsamplePrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurVerticalPrePassShader)
+            val apply = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader)
             if (downsample != null && horizontal != null && vertical != null && apply != null) {
                 shadePasses = ShadePasses(
                     PrePass(downsample, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(apply, 1, false),
@@ -773,7 +780,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getShadeLightsApplyPass(): PrePass? {
         if (!isShadeLightsApplyBuilt) {
             isShadeLightsApplyBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
+            val shader = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
             if (shader != null) {
                 shadeLightsApplyPass = PrePass(shader, 1, false)
             } else {
@@ -835,10 +842,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getSunPasses(): SunPasses? {
         if (!isSunBuilt) {
             isSunBuilt = true
-            val march = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunMarchPrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunBlurVerticalPrePassShader)
-            val apply = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunApplyPrePassShader)
+            val march = ShaderFactory.createShaderProgramOrNull(SunShaders.SunMarchPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurVerticalPrePassShader)
+            val apply = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader)
             if (march != null && horizontal != null && vertical != null && apply != null) {
                 sunPasses = SunPasses(
                     PrePass(march, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(apply, 1, false),
@@ -858,7 +865,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getSunLightsApplyPass(): PrePass? {
         if (!isSunLightsApplyBuilt) {
             isSunLightsApplyBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
+            val shader = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
             if (shader != null) {
                 sunLightsApplyPass = PrePass(shader, 1, false)
             } else {
@@ -879,9 +886,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getBloomPasses(): BloomPasses? {
         if (!isBloomBuilt) {
             isBloomBuilt = true
-            val bright = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBrightPrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBlurVerticalPrePassShader)
+            val bright = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurVerticalPrePassShader)
             if (bright != null && horizontal != null && vertical != null) {
                 bloomPasses = BloomPasses(PrePass(bright, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false))
             } else {
@@ -907,7 +914,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                     add(LIGHTS_DEFINE)
                 }
             }
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomBrightPrePassShader, extraDefines = defines)
+            val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader, extraDefines = defines)
             if (shader != null) {
                 depthBrightPasses[variant] = PrePass(shader, 1, false)
             } else {
@@ -933,7 +940,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                     add(HAZE_DEFINE)
                 }
             }
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.BloomCombinePrePassShader, extraDefines = defines)
+            val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomCombinePrePassShader, extraDefines = defines)
             if (shader != null) {
                 combinePasses[variant] = PrePass(shader, 1, false)
             } else {
@@ -947,8 +954,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getTiltShiftPasses(): TiltShiftPasses? {
         if (!isTiltShiftBuilt) {
             isTiltShiftBuilt = true
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.TiltShiftHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.TiltShiftVerticalPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftVerticalPrePassShader)
             if (horizontal != null && vertical != null) {
                 tiltShiftPasses = TiltShiftPasses(PrePass(horizontal, 1, false), PrePass(vertical, 1, false))
             } else {
@@ -964,7 +971,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getTiltShiftColorPass(): PrePass? {
         if (!isTiltShiftColorBuilt) {
             isTiltShiftColorBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.TiltShiftColorPrePassShader)
+            val shader = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftColorPrePassShader)
             if (shader != null) {
                 tiltShiftColorPass = PrePass(shader, 1, false)
             } else {

@@ -51,9 +51,7 @@ vec3 finishColor(vec3 rgb) {
 void main() {
     vec2 ps = 1.0 / texSize;
     vec4 band = screenBand(uv);
-    //   A
-    // C P B
-    //   D
+    // P's neighbors: A above, B right, C left and D below
     vec3 P = sampleScreen(uv, band);
     vec3 A = sampleScreen(uv - vec2(0.0, ps.y), band);
     vec3 B = sampleScreen(uv + vec2(ps.x, 0.0), band);

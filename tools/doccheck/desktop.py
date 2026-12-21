@@ -18,7 +18,7 @@ from markdown import broken_links, tables
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOC = ROOT / "desktop/README.md"
 DETAILS = ROOT / "desktop/README-details.md"
-PARSER = ROOT / "desktop/src/main.cpp"
+PARSER = ROOT / "desktop/src/CommandLine.cpp"
 MAX_CELL = 350
 
 

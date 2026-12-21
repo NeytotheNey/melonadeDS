@@ -2,6 +2,7 @@ package me.magnum.melonds.common.opengl
 
 import android.opengl.GLES30
 import android.util.Log
+import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 
 object ShaderFactory {
     private const val TAG = "ShaderFactory"
@@ -18,14 +19,14 @@ object ShaderFactory {
 
     /** Like [createShaderProgram] for the screen shader, falling back to the no-filter shader. */
     fun createScreenShaderProgram(source: ShaderProgramSource, screenColors: ScreenColors = ScreenColors.NONE, onFallback: (() -> Unit)? = null): Shader {
-        if (source === ShaderProgramSource.NoFilterShader) {
+        if (source === ScreenShaders.NoFilterShader) {
             return createShaderProgram(source, screenColors)
         }
 
         return createShaderProgramOrNull(source, screenColors) ?: run {
             Log.e(TAG, "Screen shader failed to build. Falling back to no filter")
             onFallback?.invoke()
-            createShaderProgram(ShaderProgramSource.NoFilterShader, screenColors)
+            createShaderProgram(ScreenShaders.NoFilterShader, screenColors)
         }
     }
 

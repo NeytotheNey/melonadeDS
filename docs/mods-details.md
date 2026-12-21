@@ -222,7 +222,7 @@ A width W (even, 256..768; anything else counts as off, `WideMelon::SanitizeWidt
 
 ### Code
 
-core `WideMelon.h`, `GPU3D.*`, `GPU3D_OpenGL.*`, `GPU3D_Compute.*` and `GPU3D_Compute_shaders.h`, `GPU_OpenGL.*` (compositor, wing hold), `GPU_OpenGL_shaders.h`, `GPU2D_Soft.cpp` (per-line flags), `GPU.cpp`. App: width through `EmulatorConfiguration` → JNI → `Configuration.h` → `MelonInstance` (kept there and re-applied on every `updateRenderer()`, which can build a fresh renderer); `Frame` carries `topWidth` to Kotlin; `DSRenderer.kt` (UVs, top rect via `getTopScreenDrawRect`); `VideoFilterPipeline.kt` and `ShaderProgramSource.kt` (filters clamp horizontally only when needed and use a logical width); `ScreenshotRenderer` crops to 256×384 so savestate/rewind pictures are unchanged. Width is applied on OpenGL and Compute; Software uses 256.
+core `WideMelon.h`, `GPU3D.*`, `GPU3D_OpenGL.*`, `GPU3D_Compute.*` and `GPU3D_Compute_shaders.h`, `GPU_OpenGL.*` (compositor, wing hold), `GPU_OpenGL_shaders.h`, `GPU2D_Soft.cpp` (per-line flags), `GPU.cpp`. App: width through `EmulatorConfiguration` → JNI → `Configuration.h` → `MelonInstance` (kept there and re-applied on every `updateRenderer()`, which can build a fresh renderer); `Frame` carries `topWidth` to Kotlin; `DSRenderer.kt` (UVs, top rect via `getTopScreenDrawRect`); `VideoFilterPipeline.kt` and `ShaderChunks.kt` (filters clamp horizontally only when needed and use a logical width); `ScreenshotRenderer` crops to 256×384 so savestate/rewind pictures are unchanged. Width is applied on OpenGL and Compute; Software uses 256.
 
 ### Wings rule, per line
 

@@ -44,17 +44,13 @@ highp vec2 sunScreen(highp vec4 clip) {
     highp vec2 ndc = clip.xy / clip.w;
     return vec2(sunViewport.x + (ndc.x + 1.0) * 0.5 * sunViewport.z, sunViewport.y + (1.0 - ndc.y) * 0.5 * sunViewport.w);
 }
-// How far apart two depths of one surface can be, in view-space units, at [dist] and [pixels] DS pixels apart: about what
-// a surface 16 degrees off the line of sight changes by over a DS pixel of White's camera, plus a pixel's worth for the DS's
-// rounding
+// The view-space depth gap of one surface at dist over pixels DS pixels: a 16 degree slope in White's camera plus DS rounding
 highp float sunSurfaceTolerance(highp float dist, float pixels) {
     return 0.0125 * dist * (pixels + 1.0);
 }
 const int SUN_MAX_STEPS = 128;
 const float SUN_EDGE_FADE = 32.0;
-// Whether depth texel t shades a step dist units in front of the camera: it's 3D, not under another camera, nearer than
-// dist - bias, and not nearer the camera than sunNear when that's over 0, which keeps what a game draws right in front of
-// the camera (Pokemon White's speech bubble tails) from casting across the scene
+// Whether depth texel t shades a march step dist units from the camera: 3D, not under another camera, and nearer than dist - bias
 bool isOccluder(highp vec2 t, highp vec2 scale, highp float dist) {
     highp vec4 depth = texture2D(tex, (t + 0.5) / texSize);
     highp float value = depthValue(depth);
@@ -62,6 +58,7 @@ bool isOccluder(highp vec2 t, highp vec2 scale, highp float dist) {
         return false;
     }
     highp float occluderDistance = sunViewDistance((t + 0.5) / scale, value);
+    // sunNear keeps what a game draws right in front of the camera (Pokemon White's speech bubble tails) from casting shadows
     return occluderDistance < dist - sun.w && (sunNear <= 0.0 || occluderDistance >= sunNear);
 }
 // How far from p (DS pixels) along dir the march leaves the dsSize rect
@@ -114,8 +111,7 @@ void main() {
             break;
         }
     }
-    // The fade, over SUN_EDGE_FADE or the march's own length on screen if that's shorter, so a march that stays on screen
-    // doesn't fade
+    // The fade runs over SUN_EDGE_FADE, or the march's length on screen if shorter, so a march that stays on screen doesn't fade
     highp vec4 clipFirst = clipOrigin + clipStep;
     highp vec2 first = clipFirst.w > 0.0 ? sunScreen(clipFirst) - p : vec2(0.0);
     highp vec4 clipEnd = clipOrigin + clipStep * sun.z;

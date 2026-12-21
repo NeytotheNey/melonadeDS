@@ -26,14 +26,14 @@ class Shader(
     val uniformTex: Int
     // Only declared by the filters that need to know the real size of the frame texture
     private val uniformTexSize: Int
-    // Only declared by the filters that need to know the frame's width in DS pixels (see ShaderProgramSource)
+    // Only declared by the filters that need to know the frame's width in DS pixels (see ShaderChunks' SCREEN_UNIFORMS)
     private val uniformTopScreenWidth: Int
-    // Declared by the filters that need the frame's rows (ShaderProgramSource's frameLayout): where the screens' halves start and end
+    // Declared by the filters that need the frame's rows (ShaderChunks' frameLayout): where the screens' halves start and end
     private val uniformFrameLayout: Int
-    // Only declared by the filters that keep their samples off the parts beside a screen's middle (see ShaderProgramSource.screenColumns)
+    // Only declared by the filters that keep their samples off the parts beside a screen's middle (see ShaderChunks' screenColumns)
     private val uniformBottomScreenWide: Int
     private val uniformTopScreenGuard: Int
-    // Only declared by the tilt-shift pre-passes (see ShaderProgramSource.tiltShiftPrePassShader)
+    // Only declared by the tilt-shift pre-passes (see TiltShiftShaders.tiltShiftPrePassShader)
     private val uniformTiltShift: Int
     // Only declared by the tilt-shift pre-passes that apply the color boost: the blur's last one and the color-only one
     private val uniformTiltShiftBoost: Int
@@ -63,7 +63,7 @@ class Shader(
     private val uniformSunViewport: Int
     private val uniformSunDepthTex: Int
     private val uniformSunMaskTex: Int
-    // Only declared by ShaderProgramSource.NoFilterHalvesAt1xShader, with its coordinate textures.
+    // Only declared by ScreenShaders.NoFilterHalvesAt1xShader, with its coordinate textures.
     private val uniformHalvesAt1x: Int
     private val uniformCoordXTex: Int
     private val uniformCoordYTex: Int

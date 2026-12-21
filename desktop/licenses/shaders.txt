@@ -1,7 +1,7 @@
 Screen filter shaders
 
-melonadeDS for PC draws its screens with the Android app's shaders (app/src/main/java/me/magnum/melonds/common/opengl/ShaderProgramSource.kt),
-embedded in the exe. These notices are the ones that file's comments carry, and the app lists the same in its open source licenses
+melonadeDS for PC draws its screens with the Android app's shaders (app/src/main/java/me/magnum/melonds/common/opengl/shaders/),
+embedded in the exe. These notices are the ones those files' comments carry, and the app lists the same in its open source licenses
 (app/config/libraries/shader-*.json).
 
 

@@ -731,7 +731,7 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 were held for half a second, so a game's own combos (Select + Start, Pokemon's L + R + Start + Select reset) still reach it; keyboard
 combos fire at once. While a combo is on, its parts don't reach the game. They live in `input.json` in the profile folder, with the app's
 `Input` names (`A`, `START`, `PAUSE`, `FAST_FORWARD_HOLD`, `QUICK_SAVE`, ...) and the desktop's own (`TOUCH_TAP`, `DETACH_SCREENS`,
-`SCREENSHOT`, `FULLSCREEN`); `Input.cpp` has the default tables.
+`SCREENSHOT`, `FULLSCREEN`); `InputProfiles.cpp` has the default tables.
 
 ### Controllers
 
@@ -932,7 +932,7 @@ pictures blend them over the frame only with `video_lua_drawings_in_state_pictur
 
 ### Shader files
 
-The shaders aren't copied by hand. `shaders/` holds what `ShaderProgramSource.kt` and `VideoFilterShaderProvider.kt` give: a `.vert`
+The shaders aren't copied by hand. `shaders/` holds what the app's `common/opengl/shaders/*.kt` and `VideoFilterShaderProvider.kt` give: a `.vert`
 and a `.frag` for every shader (the tilt-shift and bloom ones built on each `get()` too), and `shaders.json` with each shader's texture filtering
 and the filter table (each filter's screen shader, its pre-passes with their scale and `nativeResolutionOnly`, and whether it can fold
 deband in). The build embeds the folder in the exe (`EmbedShaders.cmake` makes `generated/shader_files.inc`). The app's JVM unit test

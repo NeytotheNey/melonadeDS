@@ -123,8 +123,12 @@ add_executable(melonade-desktop
     src/camera/WideCameraController.h
     src/camera/WidescreenLaunch.cpp
     src/camera/WidescreenLaunch.h
+    src/CommandLine.cpp
+    src/CommandLine.h
     src/Controls.cpp
     src/Controls.h
+    src/DebugDumps.cpp
+    src/DebugDumps.h
     src/DesktopEventMessenger.cpp
     src/DesktopEventMessenger.h
     src/DesktopLog.cpp
@@ -141,6 +145,10 @@ add_executable(melonade-desktop
     src/ImageFile.h
     src/Input.cpp
     src/Input.h
+    src/InputCapture.cpp
+    src/InputInternal.h
+    src/InputLabels.cpp
+    src/InputProfiles.cpp
     src/layout/LayoutEditing.cpp
     src/layout/LayoutEditing.h
     src/layout/LayoutEditSession.cpp
@@ -163,8 +171,13 @@ add_executable(melonade-desktop
     src/lua/requests/LuaUiOverrides.cpp
     src/lua/requests/LuaUiOverrides.h
     src/Metadata.h
+    src/MetadataArtRules.cpp
+    src/MetadataArtRules.h
+    src/MetadataLibretro.cpp
+    src/MetadataRa.cpp
     src/MetadataSync.cpp
     src/MetadataSync.h
+    src/MetadataSyncInternal.h
     src/PlatformBase.cpp
     src/Frontend.h
     src/Presenter.cpp
@@ -187,8 +200,11 @@ add_executable(melonade-desktop
     src/Resources.h
     src/RomFile.cpp
     src/RomFile.h
+    src/RomHashes.cpp
     src/RomConfig.cpp
     src/RomConfig.h
+    src/RunConfig.cpp
+    src/RunConfig.h
     src/RunOptions.h
     src/SaveSlots.cpp
     src/SaveSlots.h
@@ -198,16 +214,25 @@ add_executable(melonade-desktop
     src/Secret.h
     src/Settings.cpp
     src/Settings.h
+    src/StateFiles.cpp
+    src/StateFiles.h
     src/UiScript.cpp
     src/UiScript.h
+    src/UiScriptRunner.cpp
+    src/UiScriptRunner.h
     src/VsyncSource.cpp
     src/VsyncSource.h
+    src/WindowPlaces.cpp
+    src/WindowPlaces.h
     src/ui/AchievementsScreen.cpp
+    src/ui/Fonts.cpp
+    src/ui/Fonts.h
     src/ui/GameDetailsScreen.cpp
     src/ui/GameSettingsScreen.cpp
     src/ui/Host.h
     src/ui/Icons.h
     src/ui/InputScreen.cpp
+    src/ui/Keyboard.cpp
     src/ui/KeyboardTestScreen.cpp
     src/ui/LayoutEditor.h
     src/ui/LayoutEditorMenus.cpp
@@ -233,6 +258,7 @@ add_executable(melonade-desktop
     src/ui/Theme.h
     src/ui/Ui.cpp
     src/ui/Ui.h
+    src/ui/UiTextures.cpp
     src/ui/Widgets.cpp
     src/ui/Widgets.h
     gl/pc_gl_loader.cpp
@@ -258,7 +284,7 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/version.h" CONTENT
 ")
 message(STATUS "melonadeDS ${MELONADE_VERSION_NAME} (${MELONADE_VERSION_CODE})")
 
-# the app's shaders as desktop/shaders has them (exported from ShaderProgramSource.kt by DesktopShaderExportTest, README.md), embedded so the
+# the app's shaders as desktop/shaders has them (exported from the app's opengl/shaders/*.kt by DesktopShaderExportTest, README.md), embedded so the
 # exe needs no files next to it: generated/shader_files.inc, made again when a file there changes
 file(GLOB SHADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shaders.json")
@@ -451,6 +477,7 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/scripting/LuaGameApi.cpp"
     "${APP_CPP}/scripting/LuaMemoryApi.cpp"
     "${APP_CPP}/scripting/LuaSandbox.cpp"
+    "${APP_CPP}/scripting/LuaScreenApi.cpp"
     "${APP_CPP}/scripting/LuaStateApi.cpp"
     "${APP_CPP}/scripting/LuaStorage.cpp"
     "${APP_CPP}/scripting/LuaStorageApi.cpp"
@@ -472,9 +499,13 @@ if (NOT WIN32)
         src/ImageFile.cpp
         src/Library.cpp
         src/LibraryDb.cpp
+        src/MetadataArtRules.cpp
+        src/MetadataLibretro.cpp
+        src/MetadataRa.cpp
         src/MetadataSync.cpp
         src/Portal.cpp
         src/RomFile.cpp
+        src/RomHashes.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         "${APP_CPP}/RomIconBuilder.cpp")

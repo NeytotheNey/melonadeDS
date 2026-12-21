@@ -28,8 +28,7 @@ highp float decodeDepth(highp vec4 texel) {
 #endif
 // The vignette's strength (x) and where it starts (y)
 uniform vec2 vignette;
-// The sun shadows' guard band: the columns on each side of the top screen and rows above and below it that are filtered but
-// not shown
+// The sun shadows' guard band: the columns beside the top screen and the rows above and below it, filtered but not shown
 uniform vec4 topScreenGuard;
 uniform float bottomScreenWide;
 uniform vec4 frameLayout;

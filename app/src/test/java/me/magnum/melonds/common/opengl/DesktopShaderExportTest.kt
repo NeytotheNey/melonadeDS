@@ -1,5 +1,13 @@
 package me.magnum.melonds.common.opengl
 
+import me.magnum.melonds.common.opengl.shaders.BloomShaders
+import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
+import me.magnum.melonds.common.opengl.shaders.PixelArtFilterShaders
+import me.magnum.melonds.common.opengl.shaders.ScreenShaders
+import me.magnum.melonds.common.opengl.shaders.ShadeShaders
+import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
+import me.magnum.melonds.common.opengl.shaders.SunShaders
+import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.VideoFiltering
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,7 +16,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Fails when the desktop's committed shader copies differ from ShaderProgramSource; -Pmelonade.exportShaders rewrites them. */
+/** Fails when the desktop's committed shader copies differ from the shader objects in opengl/shaders; -Pmelonade.exportShaders rewrites them. */
 class DesktopShaderExportTest {
 
     private class Export(val files: Map<String, String>)
@@ -40,7 +48,7 @@ class DesktopShaderExportTest {
         val stale = exportedFiles(dir).map { it.name }.filter { it !in export.files }
         stale.forEach { problems += "$it isn't a shader any more" }
         if (problems.isNotEmpty()) {
-            fail("desktop/shaders doesn't match ShaderProgramSource and VideoFilterShaderProvider (export them again with " +
+            fail("desktop/shaders doesn't match the shader objects and VideoFilterShaderProvider (export them again with " +
                 "-Pmelonade.exportShaders, see desktop/README.md):\n" + problems.joinToString("\n"))
         }
     }
@@ -66,13 +74,14 @@ class DesktopShaderExportTest {
         assertEquals(shaders.size, names.size)
     }
 
-    // Every ShaderProgramSource the companion has, by its property's name; the get() ones are built once here
+    // Every ShaderProgramSource the shader objects have, by its property's name; the get() ones are built once here
     private fun allShaders(): Map<String, ShaderProgramSource> {
-        val companion = ShaderProgramSource.Companion
-        return companion.javaClass.methods
-            .filter { it.parameterCount == 0 && it.returnType == ShaderProgramSource::class.java && it.name.startsWith("get") }
-            .associate { it.name.removePrefix("get") to it.invoke(companion) as ShaderProgramSource }
-            .toSortedMap()
+        val holders = listOf(ScreenShaders, SmoothFilterShaders, PixelArtFilterShaders, TiltShiftShaders, BloomShaders, DepthOfFieldShaders, ShadeShaders, SunShaders)
+        return holders.flatMap { holder ->
+            holder.javaClass.methods
+                .filter { it.parameterCount == 0 && it.returnType == ShaderProgramSource::class.java && it.name.startsWith("get") }
+                .map { it.name.removePrefix("get") to it.invoke(holder) as ShaderProgramSource }
+        }.toMap().toSortedMap()
     }
 
     private fun buildExport(): Export {
