@@ -124,7 +124,6 @@ import me.magnum.melonds.ui.emulator.model.LuaUiSetting
 import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialog
 import me.magnum.melonds.ui.emulator.ui.LuaScriptOptionsDialogState
 import me.magnum.melonds.ui.emulator.ui.LuaScriptsDialog
-import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuActions
 import me.magnum.melonds.ui.emulator.pause.PauseMenuTouchBlocker
@@ -798,24 +797,7 @@ class EmulatorActivity : AppCompatActivity() {
             }
         }
         collectLatestWhile(Lifecycle.State.STARTED, viewModel.toastEvent) {
-            val (message, duration) = when (it) {
-                ToastEvent.GbaLoadFailed -> R.string.error_load_gba_rom to Toast.LENGTH_SHORT
-                ToastEvent.QuickSaveSuccessful -> R.string.saved to Toast.LENGTH_SHORT
-                ToastEvent.QuickLoadSuccessful -> R.string.loaded to Toast.LENGTH_SHORT
-                ToastEvent.RewindNotEnabled -> R.string.rewind_not_enabled to Toast.LENGTH_SHORT
-                ToastEvent.RewindNotAvailableWhileRAHardcoreModeEnabled -> R.string.rewind_unavailable_ra_hardcore_enabled to Toast.LENGTH_LONG
-                ToastEvent.StateLoadFailed -> R.string.failed_load_state to Toast.LENGTH_SHORT
-                ToastEvent.StateSaveFailed -> R.string.failed_save_state to Toast.LENGTH_SHORT
-                ToastEvent.StateStateDoesNotExist -> R.string.cant_load_empty_slot to Toast.LENGTH_SHORT
-                ToastEvent.CannotUseSaveStatesWhenRAHardcoreIsEnabled -> R.string.save_states_unavailable_ra_hardcore_enabled to Toast.LENGTH_LONG
-                ToastEvent.CannotLoadStateWhenRunningFirmware,
-                ToastEvent.CannotSaveStateWhenRunningFirmware -> R.string.save_states_not_supported to Toast.LENGTH_LONG
-                ToastEvent.CannotSwitchRetroAchievementsMode -> R.string.retro_achievements_relaunch_to_apply_settings to Toast.LENGTH_LONG
-                ToastEvent.GbaModeNotSupported -> R.string.emulator_stop_gba_mode_unsupported to Toast.LENGTH_SHORT
-                ToastEvent.InternalError -> R.string.emulator_stop_internal_error to Toast.LENGTH_LONG
-            }
-
-            Toast.makeText(this@EmulatorActivity, message, duration).show()
+            Toast.makeText(this@EmulatorActivity, it.message, it.duration).show()
         }
         collectWhile(Lifecycle.State.CREATED, viewModel.luaUiEvent) {
             when (it) {
