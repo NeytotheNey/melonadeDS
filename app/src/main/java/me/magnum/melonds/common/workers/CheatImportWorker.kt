@@ -84,7 +84,9 @@ class CheatImportWorker @AssistedInject constructor(
     private suspend fun parseCheatDatabase(uri: Uri, parser: CheatDatabaseParser, totalFileSize: Long?): Result {
         val oldDatabaseIds = cheatsRepository.getImportedCheatDatabaseIds()
         var newDatabase: CheatDatabase? = null
-        var isComplete = false
+        var isParsed = false
+        // Set only once the old databases are deleted, so anything before that, a cancel too, deletes the new one instead
+        var isReplaced = false
 
         try {
             val inputStream = applicationContext.contentResolver.openInputStream(uri) ?: return Result.failure()
@@ -115,18 +117,23 @@ class CheatImportWorker @AssistedInject constructor(
                     }
 
                     override fun onParseComplete() {
-                        isComplete = true
+                        isParsed = true
                     }
                 })
             }
 
             val importedDatabaseId = newDatabase?.id
-            if (isComplete && importedDatabaseId != null) {
-                cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = listOf(importedDatabaseId))
+            if (isParsed && importedDatabaseId != null) {
+                // Not cancellable, so a cancel can't come between the committed delete and the flag, which would delete both
+                withContext(NonCancellable) {
+                    cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = listOf(importedDatabaseId))
+                    isReplaced = true
+                }
                 return Result.success()
             }
         } finally {
-            if (!isComplete && newDatabase != null) {
+            // Also when the delete above failed: its transaction left the old databases as they were
+            if (!isReplaced && newDatabase != null) {
                 withContext(NonCancellable) {
                     cheatsRepository.deleteImportedCheatDatabases(keptDatabaseIds = oldDatabaseIds)
                 }
