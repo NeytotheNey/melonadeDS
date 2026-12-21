@@ -5,6 +5,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -46,6 +47,7 @@ class CheatImportWorker @AssistedInject constructor(
         const val KEY_PROGRESS_ITEM = "progress_item"
 
         private const val NOTIFICATION_ID_CHEATS_IMPORT = 100
+        private const val TAG = "CheatImportWorker"
     }
 
     override suspend fun doWork(): Result {
@@ -79,6 +81,7 @@ class CheatImportWorker @AssistedInject constructor(
 
             return parseCheatDatabase(uri, parser, totalFileSize)
         } catch (e: Exception) {
+            Log.e(TAG, "Cheat import failed", e)
             return Result.failure()
         }
     }
