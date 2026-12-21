@@ -5,6 +5,7 @@ import android.opengl.Matrix
 import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
+import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
@@ -949,8 +950,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getTiltShiftPasses(): TiltShiftPasses? {
         if (!isTiltShiftBuilt) {
             isTiltShiftBuilt = true
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.TiltShiftHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.TiltShiftVerticalPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftVerticalPrePassShader)
             if (horizontal != null && vertical != null) {
                 tiltShiftPasses = TiltShiftPasses(PrePass(horizontal, 1, false), PrePass(vertical, 1, false))
             } else {
@@ -966,7 +967,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getTiltShiftColorPass(): PrePass? {
         if (!isTiltShiftColorBuilt) {
             isTiltShiftColorBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.TiltShiftColorPrePassShader)
+            val shader = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftColorPrePassShader)
             if (shader != null) {
                 tiltShiftColorPass = PrePass(shader, 1, false)
             } else {

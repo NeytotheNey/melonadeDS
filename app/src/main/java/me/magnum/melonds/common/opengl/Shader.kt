@@ -33,7 +33,7 @@ class Shader(
     // Only declared by the filters that keep their samples off the parts beside a screen's middle (see ShaderProgramSource.screenColumns)
     private val uniformBottomScreenWide: Int
     private val uniformTopScreenGuard: Int
-    // Only declared by the tilt-shift pre-passes (see ShaderProgramSource.tiltShiftPrePassShader)
+    // Only declared by the tilt-shift pre-passes (see TiltShiftShaders.tiltShiftPrePassShader)
     private val uniformTiltShift: Int
     // Only declared by the tilt-shift pre-passes that apply the color boost: the blur's last one and the color-only one
     private val uniformTiltShiftBoost: Int
