@@ -1588,7 +1588,10 @@ class EmulatorViewModel @Inject constructor(
         super.onCleared()
         try {
             performanceLogger.stopSession()
+            // Cancelled first, so a launch still running sees it and doesn't start the game
             sessionCoroutineScope.cancel()
+            // A screen that closed while the game loaded, or a task removed from Recents, never stopped it; a second stop is harmless
+            emulatorManager.stopEmulator()
             emulatorManager.cleanEmulator()
             DebugLog.event { "Emulator cleaned" }
             romMetadataSyncScheduler.onGameEnded()
