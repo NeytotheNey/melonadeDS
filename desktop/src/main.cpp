@@ -2365,10 +2365,14 @@ int main(int argc, char** argv)
                 wideStartZoom, wideRenderWidth, wideRenderMargin);
     };
 
-    messenger->OnStop = [&](Platform::StopReason)
+    // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
+    Platform::StopReason stopReason = Platform::StopReason::Unknown;
+    messenger->OnStop = [&](Platform::StopReason reason)
     {
         stopRequested = true;
-        running = false;
+        stopReason = reason;
+        if (commandLineGame || opts.Hidden || opts.Frames != 0)
+            running = false;
     };
 
     // UI thread: saves the newest frame (the last one the emulator pushed) at the internal resolution
@@ -4544,6 +4548,18 @@ int main(int argc, char** argv)
         }
         if (!achievementEvents.empty())
             fflush(stdout);
+        // a game from the menus that the core stopped: back to the library, with the app's toast for the reason
+        if (running && emu && stopRequested && emuThread.IsFinished())
+        {
+            printf("the core stopped the game (reason %d)\n", (int)stopReason);
+            stopGame();
+            if (ui.TopId() != "library")
+                ui.ShowStart();
+            if (stopReason == Platform::StopReason::GBAModeNotSupported)
+                ui.Toast("GBA mode is not supported");
+            else if (stopReason == Platform::StopReason::BadExceptionRegion)
+                ui.Toast("An error was encountered during the ROM's execution");
+        }
         if (!running || (emu && emuThread.IsFinished()))
             break;
 
