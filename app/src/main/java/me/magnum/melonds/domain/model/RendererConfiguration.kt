@@ -7,7 +7,7 @@ data class RendererConfiguration(
     val deband: Boolean,
     // Always false: the "DS screen colors" switch is gone from the settings (SharedPreferencesSettingsRepository.isDsScreenColorsEnabled)
     val dsScreenColors: Boolean,
-    // The setting only; EmulatorViewModel applies it to GBA games alone
+    // The setting only; SessionLayouts applies it to GBA games alone
     val gbaScreenColors: Boolean,
     val screenShadow: Boolean,
     val threadedRendering: Boolean,

@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -18,21 +17,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,13 +32,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonEmulator
-import me.magnum.melonds.common.opengl.ScreenColors
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.RomInfo
-import me.magnum.melonds.domain.model.RuntimeBackground
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.EmulatorSessionUpdateAction
@@ -54,9 +44,7 @@ import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaLayoutChoice
 import me.magnum.melonds.domain.model.emulator.RomLaunchResult
 import me.magnum.melonds.domain.model.emulator.toLuaLayoutChoices
-import me.magnum.melonds.domain.model.layout.BackgroundMode
 import me.magnum.melonds.domain.model.layout.Insets
-import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.LayoutDisplayPair
 import me.magnum.melonds.domain.model.layout.ScreenFold
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
@@ -97,22 +85,18 @@ import me.magnum.melonds.ui.emulator.model.PauseMenu
 import me.magnum.melonds.ui.emulator.model.RAEventUi
 import me.magnum.melonds.ui.emulator.model.RAIntegrationEvent
 import me.magnum.melonds.ui.emulator.model.RumbleEvent
-import me.magnum.melonds.ui.emulator.model.RuntimeInputLayoutConfiguration
-import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
 import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState
 import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
 import me.magnum.melonds.utils.EventSharedFlow
 import me.magnum.rcheevosapi.exception.UserTokenExpiredException
 import me.magnum.rcheevosapi.model.RAUserAuth
-import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class EmulatorViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
@@ -157,23 +141,7 @@ class EmulatorViewModel @Inject constructor(
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
     val emulatorState = _emulatorState.asStateFlow()
 
-    private val _layout = MutableStateFlow<LayoutConfiguration?>(null)
-
-    private val _currentLayout = uiLayoutProvider.currentLayout.shareIn(viewModelScope, SharingStarted.Lazily)
-
-    private val _runtimeLayout = MutableStateFlow<RuntimeInputLayoutConfiguration?>(null)
-    val runtimeLayout = _runtimeLayout.asStateFlow()
-
     val controllerConfiguration = settingsRepository.observeControllerConfiguration()
-
-    private val _runtimeRendererConfiguration = MutableStateFlow<RuntimeRendererConfiguration?>(null)
-    val runtimeRendererConfiguration = _runtimeRendererConfiguration.asStateFlow()
-
-    private val _mainScreenBackground = MutableStateFlow(RuntimeBackground.None)
-    val mainScreenBackground = _mainScreenBackground.asStateFlow()
-
-    private val _secondaryScreenBackground = MutableStateFlow(RuntimeBackground.None)
-    val secondaryScreenBackground = _secondaryScreenBackground.asStateFlow()
 
     private val _rumbleEvent = MutableSharedFlow<RumbleEvent>(extraBufferCapacity = 100, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val rumbleEvent = _rumbleEvent.asSharedFlow()
@@ -215,9 +183,6 @@ class EmulatorViewModel @Inject constructor(
     /** The GBA session whose screen was checked against the setting, kept here so that a recreated activity does not undo the player's own move. */
     var screenCheckedSession: EmulatorState.RunningRom? = null
 
-    // The running ROM's own layout, or null for the global one; Game settings can change it mid-session
-    private val romLayoutId = MutableStateFlow<UUID?>(null)
-
     val luaTiltShift = luaSessionRequests.tiltShift
     val luaBloom = luaSessionRequests.bloom
     val luaDepthOfField = luaSessionRequests.depthOfField
@@ -225,13 +190,29 @@ class EmulatorViewModel @Inject constructor(
     val luaSun = luaSessionRequests.sun
     val luaWideCamera = luaSessionRequests.wideCamera
 
+    private val sessionLayouts = SessionLayouts(
+        settingsRepository,
+        layoutsRepository,
+        backgroundsRepository,
+        uiLayoutProvider,
+        emulatorSession,
+        luaSessionRequests,
+        viewModelScope,
+        sessionCoroutineScope,
+        ::ensureEmulatorIsRunning,
+    )
+    val runtimeLayout = sessionLayouts.runtimeLayout
+    val runtimeRendererConfiguration = sessionLayouts.runtimeRendererConfiguration
+    val mainScreenBackground = sessionLayouts.mainScreenBackground
+    val secondaryScreenBackground = sessionLayouts.secondaryScreenBackground
+
     private val wideViewSession = WideViewSession(
         settingsRepository,
         layoutsRepository,
         romsRepository,
         uiLayoutProvider,
         emulatorManager,
-        _layout,
+        sessionLayouts.layout,
         viewModelScope,
         sessionCoroutineScope,
         ::getLibraryRom,
@@ -243,7 +224,7 @@ class EmulatorViewModel @Inject constructor(
         romMetadataSyncScheduler.onGameStarted()
 
         viewModelScope.launch {
-            _layout.filterNotNull().collect {
+            sessionLayouts.layout.filterNotNull().collect {
                 uiLayoutProvider.setCurrentLayoutConfiguration(it)
             }
         }
@@ -344,17 +325,17 @@ class EmulatorViewModel @Inject constructor(
 
     private suspend fun launchRom(rom: Rom) = coroutineScope {
         startEmulatorSession(EmulatorSession.SessionType.RomSession(rom))
-        startObservingMainScreenBackground()
-        startObservingSecondaryScreenBackground()
-        startObservingRuntimeInputLayoutConfiguration()
-        startObservingRendererConfiguration()
+        sessionLayouts.startObservingMainScreenBackground()
+        sessionLayouts.startObservingSecondaryScreenBackground()
+        sessionLayouts.startObservingRuntimeInputLayoutConfiguration()
+        sessionLayouts.startObservingRendererConfiguration()
         startObservingEmulatorEvents()
         startObservingAchievementEvents()
         // A GBA game has no wide view
         val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else wideViewSession.getWidescreenLaunch(rom)
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideViewSession.renderZoom
-        startObservingLayoutForRom(rom, widescreenLaunch.wideLayoutId)
+        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch.wideLayoutId)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         startRetroAchievementsSession(rom)
 
@@ -406,11 +387,11 @@ class EmulatorViewModel @Inject constructor(
             // The firmware has no saved swap, so it starts unswapped instead of keeping the last game's
             luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped = false))
             sessionCoroutineScope.launch {
-                startObservingMainScreenBackground()
-                startObservingSecondaryScreenBackground()
-                startObservingRuntimeInputLayoutConfiguration()
-                startObservingRendererConfiguration()
-                startObservingLayoutForFirmware()
+                sessionLayouts.startObservingMainScreenBackground()
+                sessionLayouts.startObservingSecondaryScreenBackground()
+                sessionLayouts.startObservingRuntimeInputLayoutConfiguration()
+                sessionLayouts.startObservingRendererConfiguration()
+                sessionLayouts.startObservingLayoutForFirmware()
                 startObservingEmulatorEvents()
 
                 val result = emulatorManager.loadFirmware(consoleType)
@@ -465,7 +446,7 @@ class EmulatorViewModel @Inject constructor(
                     val launchedRom = currentState.rom
                     val newestConfig = (getLibraryRom(launchedRom) ?: launchedRom).config
                     val liveConfig = launchedRom.config.withLiveSettingsOf(newestConfig)
-                    romLayoutId.value = liveConfig.layoutId
+                    sessionLayouts.setRomLayoutId(liveConfig.layoutId)
                     emulatorManager.updateRomEmulatorConfiguration(launchedRom.copy(config = liveConfig))
                 }
                 is EmulatorState.RunningFirmware -> emulatorManager.updateFirmwareEmulatorConfiguration(currentState.console)
@@ -725,48 +706,13 @@ class EmulatorViewModel @Inject constructor(
     /** Deletes the slot's save state and screenshot off the main thread; returns the slots after it (empty if they couldn't be listed), or null when the delete failed. */
     suspend fun deleteSaveStateSlot(slot: SaveStateSlot): List<SaveStateSlot>? = saveStateActions.deleteSaveStateSlot(slot)
 
-    private fun startObservingRuntimeInputLayoutConfiguration() {
-        sessionCoroutineScope.launch {
-            combine(
-                _layout,
-                _currentLayout,
-                combine(settingsRepository.getSoftInputBehaviour(), settingsRepository.getControllerStyle(), ::Pair),
-                settingsRepository.isTouchHapticFeedbackEnabled(),
-                settingsRepository.getSoftInputOpacity(),
-            ) { layoutConfiguration, variant, (softInputBehaviour, controllerStyle), isHapticFeedbackEnabled, inputOpacity ->
-                val layout = variant?.second
-                if (layoutConfiguration == null || layout == null) {
-                    null
-                } else {
-                    val opacity = if (layoutConfiguration.useCustomOpacity) {
-                        layoutConfiguration.opacity
-                    } else {
-                        inputOpacity
-                    }
-
-                    RuntimeInputLayoutConfiguration(
-                        softInputBehaviour = softInputBehaviour,
-                        controllerStyle = controllerStyle,
-                        softInputOpacity = opacity,
-                        isHapticFeedbackEnabled = isHapticFeedbackEnabled,
-                        layoutOrientation = layoutConfiguration.orientation,
-                        layout = layout,
-                        isWideLayout = layoutConfiguration.isWide,
-                    )
-                }
-            }.collect(_runtimeLayout)
-        }
-    }
-
     private fun resetEmulatorState(newState: EmulatorState) {
         endSessionTracking()
         sessionCoroutineScope.notifyNewSessionStarted()
         emulatorSession.reset()
         raSessionJob = null
         _emulatorState.value = newState
-        _mainScreenBackground.value = RuntimeBackground.None
-        _secondaryScreenBackground.value = RuntimeBackground.None
-        _layout.value = null
+        sessionLayouts.reset()
         wideViewSession.reset()
     }
 
@@ -819,133 +765,11 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    private fun startObservingMainScreenBackground() {
-        sessionCoroutineScope.launch {
-            combine(_currentLayout, ensureEmulatorIsRunning()) { variant, _ ->
-                val layout = variant?.second
-                if (layout == null) {
-                    RuntimeBackground.None
-                } else {
-                    loadBackground(layout.mainScreenLayout.backgroundId, layout.mainScreenLayout.backgroundMode)
-                }
-            }.collect(_mainScreenBackground)
-        }
-    }
-
-    private fun startObservingSecondaryScreenBackground() {
-        sessionCoroutineScope.launch {
-            combine(_currentLayout, ensureEmulatorIsRunning()) { variant, _ ->
-                val layout = variant?.second
-                if (layout == null) {
-                    RuntimeBackground.None
-                } else {
-                    loadBackground(layout.secondaryScreenLayout.backgroundId, layout.secondaryScreenLayout.backgroundMode)
-                }
-            }.collect(_secondaryScreenBackground)
-        }
-    }
-
-    /** [wideLayoutId]: The wide layout used in place of the ROM's own while widescreen is on. */
-    private fun startObservingLayoutForRom(rom: Rom, wideLayoutId: UUID?) {
-        romLayoutId.value = rom.config.layoutId
-        val wideLayoutFlow = wideLayoutId?.let { observeLayout(it, rom.system) }
-        val romLayoutFlows = romLayoutId.map { id -> id?.let { observeLayout(it, rom.system) } }
-        val playerLayoutFlow = getPlayerLayout(wideLayoutFlow, romLayoutFlows, getGlobalLayoutFlow(rom.system))
-
-        // The player picking another layout by hand wins over the scripts, like a screen swap does
-        sessionCoroutineScope.launch {
-            getPlayerLayoutPicks(wideLayoutFlow, romLayoutFlows, settingsRepository.observeSelectedLayoutId(rom.system)).collect {
-                luaSessionRequests.onPlayerChangedLayout()
-            }
-        }
-
-        // The layouts that exist, so a script asking for a deleted one changes nothing
-        luaSessionRequests.existingLayoutIds = null
-        sessionCoroutineScope.launch {
-            layoutsRepository.getLayouts(rom.system).collect { layouts ->
-                luaSessionRequests.existingLayoutIds = layouts.mapNotNull { it.id }.toSet()
-            }
-        }
-
-        // A script's layout while one holds it, or the player's if it doesn't exist
-        val layoutFlow = luaSessionRequests.layoutId.flatMapLatest { scriptLayoutId ->
-            if (scriptLayoutId == null) {
-                playerLayoutFlow
-            } else {
-                observeLayout(scriptLayoutId, rom.system)
-                    .onCompletion { cause ->
-                        if (cause == null) {
-                            emitAll(playerLayoutFlow)
-                        }
-                    }
-            }
-        }
-
-        sessionCoroutineScope.launch {
-            combine(layoutFlow, ensureEmulatorIsRunning()) { layout, _ ->
-                layout
-            }.collect(_layout)
-        }
-    }
-
-    private fun startObservingRendererConfiguration() {
-        sessionCoroutineScope.launch {
-            settingsRepository.observeRenderConfiguration().collectLatest {
-                _runtimeRendererConfiguration.value = RuntimeRendererConfiguration(
-                    it.videoFiltering,
-                    // Deband smooths the DS's 6-bit 3D colour steps; on GBA pixel art it erases close-coloured tile detail
-                    it.deband && !emulatorSession.isGbaSession(),
-                    when {
-                        it.gbaScreenColors && emulatorSession.isGbaSession() -> ScreenColors.GBA
-                        it.dsScreenColors -> ScreenColors.DS
-                        else -> ScreenColors.NONE
-                    },
-                    it.screenShadow,
-                    it.resolutionScaling,
-                )
-            }
-        }
-    }
-
-    private fun startObservingLayoutForFirmware() {
-        _layout.value = null
-
-        sessionCoroutineScope.launch {
-            combine(getGlobalLayoutFlow(RomSystem.DS), ensureEmulatorIsRunning()) { layout, _ ->
-                layout
-            }.collect(_layout)
-        }
-    }
-
-    private suspend fun loadBackground(backgroundId: UUID?, mode: BackgroundMode): RuntimeBackground {
-        return if (backgroundId == null) {
-            RuntimeBackground(null, mode)
-        } else {
-            val background = backgroundsRepository.getBackground(backgroundId)
-            RuntimeBackground(background, mode)
-        }
-    }
-
     /** The camera in [session] needs the core rendered for [zoom]; one from an earlier session is dropped. */
     fun onWideCameraRenderZoomNeeded(session: Int, zoom: Float) = wideViewSession.onWideCameraRenderZoomNeeded(session, zoom)
 
     /** The player picked [zoom] in [session]; the camera starts there next time; one from an earlier session is dropped. */
     fun onWideCameraZoomPicked(session: Int, zoom: Float) = wideViewSession.onWideCameraZoomPicked(session, zoom)
-
-    private fun getGlobalLayoutFlow(system: RomSystem): Flow<LayoutConfiguration> {
-        return settingsRepository.observeSelectedLayoutId(system)
-            .flatMapLatest {
-                observeLayout(it, system)
-                    .onCompletion {
-                        emitAll(layoutsRepository.observeLayout(LayoutConfiguration.defaultId(system)))
-                    }
-            }
-    }
-
-    // A stored id can name a layout of the other system, which counts as missing so the fallback applies
-    private fun observeLayout(id: UUID, system: RomSystem): Flow<LayoutConfiguration> {
-        return layoutsRepository.observeLayout(id).whileOfSystem(system)
-    }
 
     /** The ROM's script list synced with its linked folder, saved to the ROM config if it changed. */
     private suspend fun getSyncedLuaScripts(rom: Rom): List<RomLuaScript> {
