@@ -54,8 +54,9 @@ void* emulate(void*);
 MelonDSAndroid::RomGbaSlotConfig* buildGbaSlotConfig(GbaSlotType slotType, const char* romPath, const char* savePath);
 
 pthread_t emuThread;
-pthread_mutex_t emuThreadMutex;
-pthread_cond_t emuThreadCond;
+// Static and never destroyed, so a thread that locks them while a stop runs never finds them gone
+pthread_mutex_t emuThreadMutex = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t emuThreadCond = PTHREAD_COND_INITIALIZER;
 
 // Atomic because the UI writes it and other threads read it; paused and stop change only under emuThreadMutex.
 std::atomic_bool started = false;
@@ -347,8 +348,6 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
     isFastForwardEnabled = false;
     MelonDSAndroid::setAudioFastForwardActive(false);
 
-    pthread_mutex_init(&emuThreadMutex, NULL);
-    pthread_cond_init(&emuThreadCond, NULL);
     pthread_create(&emuThread, NULL, emulate, NULL);
     pthread_setname_np(emuThread, "EmulatorThread");
 
@@ -601,17 +600,11 @@ Java_me_magnum_melonds_MelonEmulator_getPerformanceEmulationStateFlags(JNIEnv* e
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_pauseEmulation(JNIEnv* env, jobject thiz)
 {
-    if (started) {
-        pthread_mutex_lock(&emuThreadMutex);
-    }
-
+    pthread_mutex_lock(&emuThreadMutex);
     if (!stop) {
         paused = true;
     }
-
-    if (started) {
-        pthread_mutex_unlock(&emuThreadMutex);
-    }
+    pthread_mutex_unlock(&emuThreadMutex);
 
     MelonDSAndroid::pause();
 }
@@ -619,10 +612,7 @@ Java_me_magnum_melonds_MelonEmulator_pauseEmulation(JNIEnv* env, jobject thiz)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
 {
-    if (started) {
-        pthread_mutex_lock(&emuThreadMutex);
-    }
-
+    pthread_mutex_lock(&emuThreadMutex);
     if (!stop) {
         // Safe only while the emulator thread is parked in its pause wait, which it cannot leave while we hold the mutex.
         if (started && paused && isThreadReallyPaused) {
@@ -630,14 +620,9 @@ Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
         }
 
         paused = false;
-        if (started) {
-            pthread_cond_broadcast(&emuThreadCond);
-        }
+        pthread_cond_broadcast(&emuThreadCond);
     }
-
-    if (started) {
-        pthread_mutex_unlock(&emuThreadMutex);
-    }
+    pthread_mutex_unlock(&emuThreadMutex);
 
     MelonDSAndroid::resume();
 }
@@ -819,8 +804,6 @@ Java_me_magnum_melonds_MelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
         pthread_mutex_unlock(&emuThreadMutex);
 
         pthread_join(emuThread, NULL);
-        pthread_mutex_destroy(&emuThreadMutex);
-        pthread_cond_destroy(&emuThreadCond);
     }
 
     MelonDSAndroid::cleanup();
