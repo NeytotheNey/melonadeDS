@@ -201,6 +201,8 @@ add_executable(melonade-desktop
     src/RomHashes.cpp
     src/RomConfig.cpp
     src/RomConfig.h
+    src/RunConfig.cpp
+    src/RunConfig.h
     src/RunOptions.h
     src/SaveSlots.cpp
     src/SaveSlots.h
