@@ -3,13 +3,24 @@
     <bool name="lightNavigationBar">true</bool>
     <integer name="fragment_translate_duration">250</integer>
 
-    <!-- Settings rows drawn as grouped cards -->
-    <dimen name="preference_card_margin_horizontal">16dp</dimen>
+    <!-- The About page's grouped cards -->
     <dimen name="preference_card_gap">2dp</dimen>
     <dimen name="preference_card_corner_radius_outer">24dp</dimen>
     <dimen name="preference_card_corner_radius_inner">4dp</dimen>
-    <dimen name="preference_list_padding_bottom">24dp</dimen>
-    <item name="preference_card_background" type="id" />
+
+    <!-- Flat pixel settings rows, after the pixel UI mockup (section 13) -->
+    <dimen name="pixel_row_min_height">40dp</dimen>
+    <dimen name="pixel_page_row_min_height">48dp</dimen>
+    <dimen name="pixel_row_padding">10dp</dimen>
+    <dimen name="pixel_row_gap">12dp</dimen>
+    <dimen name="pixel_row_text_padding">7dp</dimen>
+    <dimen name="pixel_row_icon_size">40dp</dimen>
+    <dimen name="pixel_row_icon_gap">14dp</dimen>
+    <dimen name="pixel_row_value_max_width">160dp</dimen>
+    <dimen name="pixel_group_label_padding_top">10dp</dimen>
+    <dimen name="pixel_group_label_padding_bottom">2dp</dimen>
+    <!-- Tag of a row whose value Left and Right step: a list value or a slider -->
+    <item name="pixel_row_adjustable" type="id" />
 
     <!-- Gap the layout editor keeps between its controls (pill, panel and menu button), the selected item and the screen edges -->
     <dimen name="layout_editor_margin">8dp</dimen>

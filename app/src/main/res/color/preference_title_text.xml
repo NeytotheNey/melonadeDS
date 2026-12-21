@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Settings row title color, dimmed to 38% like the platform text colors when disabled -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_enabled="false" android:alpha="0.38" android:color="?attr/colorOnSurface" />
-    <item android:color="?attr/colorOnSurface" />
-</selector>

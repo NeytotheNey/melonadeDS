@@ -1,6 +1,5 @@
 package me.magnum.melonds.ui.emulator.pause
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,10 +34,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
-import me.magnum.melonds.ui.common.pixel.FLAT_ICON_SIZE
-import me.magnum.melonds.ui.common.pixel.FLAT_ROW_GAP
-import me.magnum.melonds.ui.common.pixel.FLAT_ROW_PADDING
 import me.magnum.melonds.ui.common.pixel.FlatDetailStyle
+import me.magnum.melonds.ui.common.pixel.FlatMenuRow
 import me.magnum.melonds.ui.common.pixel.FlatTitleStyle
 import me.magnum.melonds.ui.common.pixel.LocalPixelInk
 import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
@@ -54,7 +51,6 @@ import me.magnum.melonds.ui.common.pixel.cellsDp
 import me.magnum.melonds.ui.common.pixel.pixelFocusOutline
 import me.magnum.melonds.ui.common.pixel.pixelTileCells
 import me.magnum.melonds.ui.common.pixel.rememberFlatRowBackgrounds
-import me.magnum.melonds.ui.common.pixel.toInk
 import me.magnum.melonds.ui.common.view.PixelIcon
 import me.magnum.melonds.ui.common.view.PixelIcons
 
@@ -126,15 +122,16 @@ private fun ResumeButton(actions: PauseMenuActions, modifier: Modifier) {
 private fun GameActionList(buttons: List<GameButton>, modifier: Modifier) {
     Column(modifier) {
         buttons.forEachIndexed { index, button ->
+            val item = rememberMenuItem(button.tag, button.onClick)
             FlatMenuRow(
-                tag = button.tag,
                 icon = button.icon,
                 title = stringResource(button.text),
                 summary = null,
-                modifier = Modifier.heightIn(min = cellsDp(ACTION_ROW_HEIGHT)),
+                focused = item.focused,
+                onClick = item.onClick,
+                modifier = item.modifier.heightIn(min = cellsDp(ACTION_ROW_HEIGHT)),
                 danger = button.danger,
                 divider = index < buttons.lastIndex,
-                onClick = button.onClick,
             )
         }
     }
@@ -355,54 +352,6 @@ private fun MenuRow(
     trailing: (@Composable (detailColor: Color) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    FlatMenuRow(tag, icon, title, summary, modifier.heightIn(min = cellsDp(MENU_ROW_HEIGHT)), danger, trailing = trailing, onClick = onClick)
-}
-
-/** A flat menu item as in the library list: icon, title and optional [summary]; focus or a press fills it with the accent band, else a line runs along its bottom when it has a [divider]. */
-@Composable
-private fun FlatMenuRow(
-    tag: String,
-    icon: PixelIcon,
-    title: String,
-    summary: String?,
-    modifier: Modifier,
-    danger: Boolean,
-    divider: Boolean = true,
-    trailing: (@Composable (detailColor: Color) -> Unit)? = null,
-    onClick: () -> Unit,
-) {
     val item = rememberMenuItem(tag, onClick)
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val banded = item.focused || pressed
-    val palette = PixelTheme.palette
-    val colors = if (banded) palette.accent else palette.tiles
-    val ink = Color(colors.ink)
-    val detailColor = if (banded) ink else palette.muted
-    val backgrounds = rememberFlatRowBackgrounds()
-    val background = when {
-        banded -> backgrounds.band
-        divider -> backgrounds.line
-        else -> Modifier
-    }
-    val iconInk = if (danger && !banded) PixelInk(palette.danger, Color(colors.inkShadow)) else colors.toInk()
-    Row(
-        item.modifier
-            .then(modifier)
-            .fillMaxWidth()
-            .then(background)
-            .clickable(interactionSource, indication = null, role = Role.Button, onClick = item.onClick)
-            .padding(horizontal = cellsDp(FLAT_ROW_PADDING)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(cellsDp(FLAT_ROW_GAP)),
-    ) {
-        Box(Modifier.width(cellsDp(FLAT_ICON_SIZE)), contentAlignment = Alignment.Center) {
-            PixelIconImage(icon, ink = iconInk)
-        }
-        Column(Modifier.weight(1f)) {
-            BasicText(title, style = FlatTitleStyle.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            summary?.let { BasicText(it, style = FlatDetailStyle.copy(color = detailColor), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-        trailing?.invoke(detailColor)
-    }
+    FlatMenuRow(icon, title, summary, item.focused, item.onClick, item.modifier.then(modifier).heightIn(min = cellsDp(MENU_ROW_HEIGHT)), danger, trailing = trailing)
 }

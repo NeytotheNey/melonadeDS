@@ -18,6 +18,7 @@ import me.magnum.melonds.impl.SettingsBackupManager
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.system.CompanionApps
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
+import me.magnum.melonds.ui.settings.SettingsActivity
 import me.magnum.melonds.ui.settings.SettingsBackupLauncher
 import javax.inject.Inject
 
@@ -89,5 +90,6 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
         }
         preference.summary = getString(R.string.companion_app_summary)
         preference.isEnabled = true
+        (requireActivity() as SettingsActivity).onValuesLoaded(preference, this)
     }
 }

@@ -4,20 +4,13 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/preference_card_background"
-    android:padding="12dp">
+    android:layout_margin="12dp"
+    android:minHeight="120dp"
+    android:background="@drawable/bg_perf_overlay_preview"
+    android:padding="6dp">
 
-    <FrameLayout
-        android:id="@+id/perf_overlay_preview_picture"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="120dp"
-        android:background="@drawable/bg_perf_overlay_preview"
-        android:padding="6dp">
-
-        <me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayView
-            android:id="@+id/perf_overlay_preview_overlay"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
-    </FrameLayout>
+    <me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayView
+        android:id="@+id/perf_overlay_preview_overlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
 </FrameLayout>

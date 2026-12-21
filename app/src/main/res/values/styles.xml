@@ -75,16 +75,9 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
-    <!-- Matches the Compose M3 TopAppBar: surface colored, no elevation -->
-    <style name="Toolbar" parent="Widget.Material3.Toolbar.Surface">
-        <item name="titleTextAppearance">@style/Toolbar.TitleText</item>
-    </style>
-
     <style name="Toolbar.Button.Navigation" parent="Widget.AppCompat.Toolbar.Button.Navigation">
         <item name="tint">?attr/colorOnSurface</item>
     </style>
-
-    <style name="Toolbar.TitleText" parent="TextAppearance.Material3.TitleLarge" />
 
     <style name="FullscreenDialog">
         <item name="android:windowEnterAnimation">@anim/dialog_slide_in</item>
@@ -97,58 +90,63 @@
 
     <!-- Not named "Preference", which would replace the base style of the preference library's own Preference.* styles -->
     <style name="ThemeOverlay.MelonDS.Preference" parent="@style/PreferenceThemeOverlay">
-        <item name="preferenceStyle">@style/PreferenceCard</item>
-        <item name="preferenceCategoryStyle">@style/PreferenceCard.Category</item>
-        <item name="dialogPreferenceStyle">@style/PreferenceCard.Dialog</item>
-        <item name="editTextPreferenceStyle">@style/PreferenceCard.EditText</item>
-        <item name="switchPreferenceStyle">@style/Preference.SwitchPreference.MaterialSwitch</item>
-        <item name="checkBoxPreferenceStyle">@style/PreferenceCard.CheckBox</item>
+        <item name="preferenceStyle">@style/PixelPreference</item>
+        <item name="preferenceCategoryStyle">@style/PixelPreference.Category</item>
+        <item name="dialogPreferenceStyle">@style/PixelPreference.Dialog</item>
+        <item name="editTextPreferenceStyle">@style/PixelPreference.EditText</item>
+        <item name="switchPreferenceStyle">@style/PixelPreference.Switch</item>
+        <item name="checkBoxPreferenceStyle">@style/PixelPreference.CheckBox</item>
     </style>
 
-    <!-- Settings rows as grouped cards; the row layouts set the background and PreferenceCardDecoration rounds the corners -->
-    <style name="PreferenceCard" parent="@style/Preference.Material">
-        <item name="android:layout">@layout/preference_card</item>
+    <!-- Settings rows as flat pixel rows; the palette's colors are set when a row is bound -->
+    <style name="PixelPreference" parent="@style/Preference.Material">
+        <item name="android:layout">@layout/preference_row</item>
         <item name="iconSpaceReserved">false</item>
     </style>
 
-    <style name="PreferenceCard.Category" parent="@style/Preference.Category.Material">
-        <item name="android:layout">@layout/preference_category_card</item>
+    <style name="PixelPreference.Category" parent="@style/Preference.Category.Material">
+        <item name="android:layout">@layout/preference_group_label</item>
         <item name="allowDividerAbove">false</item>
         <item name="allowDividerBelow">false</item>
     </style>
 
-    <style name="PreferenceCard.Dialog" parent="@style/Preference.DialogPreference.Material">
-        <item name="android:layout">@layout/preference_card</item>
+    <style name="PixelPreference.Dialog" parent="@style/Preference.DialogPreference.Material">
+        <item name="android:layout">@layout/preference_row</item>
         <item name="iconSpaceReserved">false</item>
     </style>
 
-    <style name="PreferenceCard.EditText" parent="@style/Preference.DialogPreference.EditTextPreference.Material">
-        <item name="android:layout">@layout/preference_card</item>
+    <style name="PixelPreference.EditText" parent="@style/Preference.DialogPreference.EditTextPreference.Material">
+        <item name="android:layout">@layout/preference_row</item>
         <item name="iconSpaceReserved">false</item>
     </style>
 
-    <style name="PreferenceCard.CheckBox" parent="@style/Preference.CheckBoxPreference.Material">
-        <item name="android:layout">@layout/preference_card</item>
+    <!-- Check boxes get the same pixel switch as switches -->
+    <style name="PixelPreference.CheckBox" parent="@style/Preference.CheckBoxPreference.Material">
+        <item name="android:layout">@layout/preference_row</item>
+        <item name="android:widgetLayout">@layout/preference_widget_pixel_checkbox</item>
         <item name="iconSpaceReserved">false</item>
     </style>
 
-    <!-- M3 switch for SwitchPreference -->
-    <style name="Preference.SwitchPreference.MaterialSwitch" parent="@style/Preference.SwitchPreference.Material">
-        <item name="android:layout">@layout/preference_card</item>
-        <item name="android:widgetLayout">@layout/preference_widget_material_switch</item>
+    <style name="PixelPreference.Switch" parent="@style/Preference.SwitchPreference.Material">
+        <item name="android:layout">@layout/preference_row</item>
+        <item name="android:widgetLayout">@layout/preference_widget_pixel_switch</item>
         <item name="iconSpaceReserved">false</item>
     </style>
 
-    <!-- Title and summary text of the settings row layouts -->
-    <style name="PreferenceRowTitle">
+    <!-- Title and detail text of the flat settings rows, the sans-serif lines of the pixel UI's flat rows; colored in code -->
+    <style name="PixelRowTitle">
         <item name="android:textAlignment">viewStart</item>
-        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
-        <item name="android:textColor">@color/preference_title_text</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineHeight">20sp</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
-    <style name="PreferenceRowSummary">
-        <item name="android:textAppearance">?attr/textAppearanceBodyMedium</item>
-        <item name="android:textColor">@color/preference_summary_text</item>
+    <style name="PixelRowDetail">
+        <item name="android:textAlignment">viewStart</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineHeight">20sp</item>
     </style>
 
     <!-- Layout editor icon buttons; tinted in code -->

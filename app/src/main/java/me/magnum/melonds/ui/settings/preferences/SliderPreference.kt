@@ -8,10 +8,10 @@ import android.widget.TextView
 import androidx.core.content.withStyledAttributes
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SeekBarPreference
-import com.google.android.material.slider.Slider
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.settings.rows.PixelSliderView
 
-/** SeekBarPreference drawn with an M3 Slider; every change goes through [setValue] so both always show the stored value. */
+/** SeekBarPreference drawn with a pixel slider; every change goes through [setValue] so both always show the stored value. */
 class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreference(context, attrs) {
 
     private var isTrackingTouch = false
@@ -28,58 +28,45 @@ class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreferen
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
 
-        val slider = holder.findViewById(R.id.slider) as Slider
+        val slider = holder.findViewById(R.id.slider) as PixelSliderView
         val summaryView = holder.findViewById(android.R.id.summary) as TextView?
 
         // SeekBarPreference saves D-pad changes on its hidden SeekBar without notifying, so the keys are handled here
         holder.itemView.setOnKeyListener { view, keyCode, event -> onRowKey(view, keyCode, event) }
-        // The row is the only focus stop, like the platform SeekBarPreference, and left/right on it moves the slider
-        slider.isFocusable = false
-
-        // Clear listeners first since the view can be bound again while the user is dragging the slider
-        slider.clearOnChangeListeners()
-        slider.clearOnSliderTouchListeners()
 
         val sliderMax = if (max > min) max else min + 1
-        // The Slider needs the range to be a whole number of steps
+        // The slider moves in whole steps over the range
         val step = sliderStep.takeIf { it > 1 && (sliderMax - min) % it == 0 } ?: 1
-        slider.stepSize = step.toFloat()
-        slider.valueFrom = min.toFloat()
-        slider.valueTo = sliderMax.toFloat()
+        slider.setRange(min, sliderMax, step)
         val shownValue = value.coerceIn(min, sliderMax)
-        slider.value = (min + (shownValue - min + step / 2) / step * step).toFloat()
-        slider.isEnabled = isEnabled
+        slider.value = min + (shownValue - min + step / 2) / step * step
 
         if (summary.isNullOrEmpty()) {
             summaryView?.text = value.toString()
             summaryView?.visibility = View.VISIBLE
         }
 
-        slider.addOnChangeListener { _, newValue, fromUser ->
+        // Set again on each bind, since the view can be bound again while the player drags the slider
+        slider.onValueChange = { newValue ->
             if (summary.isNullOrEmpty()) {
-                summaryView?.text = newValue.toInt().toString()
+                summaryView?.text = newValue.toString()
             }
-            if (fromUser && (updatesContinuously || !isTrackingTouch)) {
-                commitValue(newValue.toInt())
+            if (updatesContinuously || !isTrackingTouch) {
+                commitValue(newValue)
             }
         }
-        slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(slider: Slider) {
-                isTrackingTouch = true
-            }
-
-            override fun onStopTrackingTouch(slider: Slider) {
-                isTrackingTouch = false
-                val newValue = slider.value.toInt()
-                if (newValue != value) {
-                    commitValue(newValue)
+        slider.onTrackingChange = { tracking ->
+            isTrackingTouch = tracking
+            if (!tracking) {
+                if (slider.value != value) {
+                    commitValue(slider.value)
                 }
                 // Move the slider back if the change listener rejected the new value
-                if (slider.value.toInt() != value) {
-                    slider.value = value.toFloat()
+                if (slider.value != value) {
+                    slider.value = value
                 }
             }
-        })
+        }
     }
 
     private fun onRowKey(view: View, keyCode: Int, event: KeyEvent): Boolean {

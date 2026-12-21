@@ -111,8 +111,10 @@ fun GameDetails(
     ) { modifier ->
         Column(modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP))) {
             PlayButton(onPlay, Modifier.focusRequester(playFocusRequester).onFocusChanged { if (it.isFocused) keys.focusedAction = 0 })
-            DetailsRows(onSettings, matchActions) { index ->
-                Modifier.focusRequester(rowFocusRequesters[index]).onFocusChanged { if (it.isFocused) keys.focusedAction = index + 1 }
+            Column {
+                DetailsRows(onSettings, matchActions) { index ->
+                    Modifier.focusRequester(rowFocusRequesters[index]).onFocusChanged { if (it.isFocused) keys.focusedAction = index + 1 }
+                }
             }
             DetailsFacts(content)
         }
@@ -219,6 +221,7 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
         modifier = rowModifier(0),
         icon = PixelIcons.GAME_SETTINGS,
         summary = stringResource(R.string.pause_menu_game_settings_summary),
+        divider = matchActions != null,
     )
     if (matchActions == null) return
     PanelRow(
@@ -227,9 +230,10 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
         onClick = matchActions.onFixOrChange,
         modifier = rowModifier(1),
         icon = PixelIcons.SEARCH,
+        divider = matchActions.onRemove != null,
     )
     matchActions.onRemove?.let {
-        PanelRow("library_match_remove", stringResource(R.string.rom_match_remove), onClick = it, modifier = rowModifier(2), icon = PixelIcons.CLOSE)
+        PanelRow("library_match_remove", stringResource(R.string.rom_match_remove), onClick = it, modifier = rowModifier(2), icon = PixelIcons.CLOSE, divider = false)
     }
 }
 

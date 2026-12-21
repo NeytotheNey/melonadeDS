@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -36,6 +38,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
+import me.magnum.melonds.ui.common.pixel.FlatMenuRow
 import me.magnum.melonds.ui.common.pixel.PixelButton
 import me.magnum.melonds.ui.common.pixel.PixelButtonBadge
 import me.magnum.melonds.ui.common.pixel.PixelButtonColors
@@ -43,7 +46,6 @@ import me.magnum.melonds.ui.common.pixel.PixelHint
 import me.magnum.melonds.ui.common.pixel.PixelHintRow
 import me.magnum.melonds.ui.common.pixel.PixelIconImage
 import me.magnum.melonds.ui.common.pixel.PixelInk
-import me.magnum.melonds.ui.common.pixel.PixelMenuRow
 import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.blockTouchesBehind
@@ -61,6 +63,7 @@ private val TwoColumnsMinWidth = 440.dp
 private const val PAGE_PADDING = 8
 private const val SECTION_GAP = 6
 private const val ROW_GAP = 4
+private const val ROW_HEIGHT = 28
 
 /** A panel that covers the library until it's closed. */
 enum class LibraryPanel {
@@ -133,7 +136,7 @@ internal fun SortFilterPanel(
     val sortRows = @Composable {
         PanelSection(stringResource(R.string.rom_library_sort)) {
             SortingMode.entries.forEach { mode ->
-                SortRow(mode, sortingOrder.takeIf { mode == sortingMode }, if (mode == sortingMode) Modifier.focusRequester(firstFocusRequester) else Modifier) {
+                SortRow(mode, sortingOrder.takeIf { mode == sortingMode }, mode != SortingMode.entries.last(), if (mode == sortingMode) Modifier.focusRequester(firstFocusRequester) else Modifier) {
                     onSortChange(mode)
                 }
             }
@@ -142,7 +145,7 @@ internal fun SortFilterPanel(
     val filterRows = @Composable {
         PanelSection(stringResource(R.string.rom_library_filter)) {
             RomLibraryFilter.entries.forEach { option ->
-                FilterRow(option, option == filter) {
+                FilterRow(option, option == filter, option != RomLibraryFilter.entries.last()) {
                     onFilterChange(option)
                 }
             }
@@ -169,13 +172,13 @@ internal fun SortFilterPanel(
 private fun PanelSection(label: String, rows: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP))) {
         PixelText(label.uppercase(), style = PixelTheme.typography.caps, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
-        rows()
+        Column { rows() }
     }
 }
 
 // [order] is null for the mode that isn't in use
 @Composable
-private fun SortRow(mode: SortingMode, order: SortingOrder?, modifier: Modifier, onClick: () -> Unit) {
+private fun SortRow(mode: SortingMode, order: SortingOrder?, divider: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val orderText = order?.let { stringResource(if (it == SortingOrder.ASCENDING) R.string.rom_library_ascending else R.string.rom_library_descending) }
     PanelRow(
         tag = "library_sort_${mode.name.lowercase()}",
@@ -185,6 +188,7 @@ private fun SortRow(mode: SortingMode, order: SortingOrder?, modifier: Modifier,
             selected = order != null
             orderText?.let { stateDescription = it }
         },
+        divider = divider,
     ) {
         if (order != null) {
             PixelIconImage(if (order == SortingOrder.ASCENDING) PixelIcons.ARROW_UP else PixelIcons.ARROW_DOWN)
@@ -194,8 +198,8 @@ private fun SortRow(mode: SortingMode, order: SortingOrder?, modifier: Modifier,
 }
 
 @Composable
-private fun FilterRow(option: RomLibraryFilter, isSelected: Boolean, onClick: () -> Unit) {
-    PanelRow("library_filter_${option.name.lowercase()}", stringResource(option.label()), onClick = onClick, modifier = Modifier.semantics { selected = isSelected }) {
+private fun FilterRow(option: RomLibraryFilter, isSelected: Boolean, divider: Boolean, onClick: () -> Unit) {
+    PanelRow("library_filter_${option.name.lowercase()}", stringResource(option.label()), onClick = onClick, modifier = Modifier.semantics { selected = isSelected }, divider = divider) {
         if (isSelected) {
             PixelIconImage(PixelIcons.CHECK)
         }
@@ -220,17 +224,17 @@ internal fun MorePanel(
         }
     }
     LibraryPage(title, "library_more_panel", onClose, header = { PanelTitle(title, it) }) { modifier ->
-        Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP))) {
+        Column(modifier.verticalScroll(rememberScrollState())) {
             PanelRow("library_settings", stringResource(R.string.settings), closeAnd(onNavigateToSettings), Modifier.focusRequester(firstFocusRequester), PixelIcons.GEAR, stringResource(R.string.pause_menu_settings_summary))
             PanelRow("library_dsiware_manager", stringResource(R.string.dsiware_manager), closeAnd(onNavigateToDsiWareManager), icon = PixelIcons.CARTRIDGE, summary = stringResource(R.string.rom_library_dsiware_summary))
             PanelRow("library_refresh", stringResource(R.string.action_refresh_rom_list), closeAnd(onRefresh), icon = PixelIcons.REFRESH, summary = stringResource(R.string.rom_library_refresh_summary))
             PanelRow("library_boot_ds", stringResource(R.string.action_boot_ds_firmware), closeAnd { onFirmwareBoot(ConsoleType.DS) }, icon = PixelIcons.CONSOLE, summary = stringResource(R.string.rom_library_boot_ds_summary))
-            PanelRow("library_boot_dsi", stringResource(R.string.action_boot_dsi_firmware), closeAnd { onFirmwareBoot(ConsoleType.DSi) }, icon = PixelIcons.CONSOLE, summary = stringResource(R.string.rom_library_boot_dsi_summary))
+            PanelRow("library_boot_dsi", stringResource(R.string.action_boot_dsi_firmware), closeAnd { onFirmwareBoot(ConsoleType.DSi) }, icon = PixelIcons.CONSOLE, summary = stringResource(R.string.rom_library_boot_dsi_summary), divider = false)
         }
     }
 }
 
-/** A menu row that takes the focus of D-pads. */
+/** A flat menu row that takes the focus of D-pads, with a line under it if it has a [divider]; [trailing] gets the color of the summary. */
 @Composable
 internal fun PanelRow(
     tag: String,
@@ -239,8 +243,18 @@ internal fun PanelRow(
     modifier: Modifier = Modifier,
     icon: PixelIcon? = null,
     summary: String? = null,
-    trailing: @Composable () -> Unit = { PixelIconImage(PixelIcons.ARROW_RIGHT) },
+    divider: Boolean = true,
+    trailing: (@Composable (detailColor: Color) -> Unit)? = null,
 ) {
     val focus = rememberPixelFocus()
-    PixelMenuRow(icon, title, summary, onClick, modifier.testTag(tag).then(focus.modifier), focused = focus.showsRing, trailing = trailing)
+    FlatMenuRow(
+        icon = icon,
+        title = title,
+        summary = summary,
+        focused = focus.showsRing,
+        onClick = onClick,
+        modifier = modifier.testTag(tag).then(focus.modifier).heightIn(min = cellsDp(ROW_HEIGHT)),
+        divider = divider,
+        trailing = trailing,
+    )
 }
