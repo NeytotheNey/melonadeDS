@@ -17,7 +17,6 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.squareup.picasso.Picasso
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.layout.UILayout
@@ -26,7 +25,6 @@ import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import me.magnum.melonds.ui.layouteditor.model.ScreenEditorState
 
 class ExternalLayoutEditorPresentation(
-    picasso: Picasso,
     context: Context,
     display: Display,
     private val layoutEditorManagerListener: LayoutEditorManagerView.LayoutEditorManagerListener,
@@ -54,7 +52,6 @@ class ExternalLayoutEditorPresentation(
         layoutTarget = LayoutTarget.SECONDARY_SCREEN,
         // A GBA layout has no second display
         system = RomSystem.DS,
-        picasso = picasso,
         initialEditorState = savedState,
         context = PresentationContextWrapper(context, this.context),
         attrs = null,

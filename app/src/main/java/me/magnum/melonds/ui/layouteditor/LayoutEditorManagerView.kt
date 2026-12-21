@@ -33,7 +33,6 @@ import androidx.lifecycle.get
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.squareup.picasso.Picasso
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -66,7 +65,6 @@ class LayoutEditorManagerView(
     private val layoutTarget: LayoutTarget,
     // The system of the edited layout, which decides the items and the screen's ratios
     private val system: RomSystem,
-    private val picasso: Picasso,
     initialEditorState: ScreenEditorState? = null,
     context: Context,
     attrs: AttributeSet? = null
@@ -111,14 +109,13 @@ class LayoutEditorManagerView(
     private val nameInputDialogState = TextInputDialogState()
 
     val layoutEditorView get() = binding.viewLayoutEditor
-    val imageBackground get() = binding.imageBackground
 
     init {
         val layoutInflater = LayoutInflater.from(context)
         isFocusable = true
         isFocusableInTouchMode = true
         binding = ViewLayoutEditorManagerBinding.inflate(layoutInflater)
-        backgroundLoader = LayoutEditorBackgroundLoader(this, binding.imageBackground, picasso)
+        backgroundLoader = LayoutEditorBackgroundLoader(this, binding.imageBackground)
         val composeView = ComposeView(context).apply {
             setContent {
                 MelonTheme {

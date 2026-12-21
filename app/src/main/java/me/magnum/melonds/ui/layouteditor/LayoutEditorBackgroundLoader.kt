@@ -1,12 +1,14 @@
 package me.magnum.melonds.ui.layouteditor
 
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.ImageView
 import android.widget.Toast
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import com.squareup.picasso.Callback
-import com.squareup.picasso.Picasso
+import coil.dispose
+import coil.load
+import coil.size.Scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -23,7 +25,6 @@ import me.magnum.melonds.utils.SvgBackground
 class LayoutEditorBackgroundLoader(
     private val host: View,
     private val imageView: ImageView,
-    private val picasso: Picasso,
 ) {
 
     // An SVG background being shown, kept parsed so it can be rasterized again at each new size of the background view
@@ -71,11 +72,14 @@ class LayoutEditorBackgroundLoader(
     private var shownSvgBackground: ShownSvgBackground? = null
     // Size of the background view the SVG background was last rasterized for
     private var svgRenderedSize: Pair<Int, Int>? = null
+    // The raster background last shown, loaded again for each new size of the background view since its bitmap has the view's size
+    private var shownRasterBackground: RuntimeBackground? = null
 
     init {
         imageView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
                 renderSvgBackground()
+                shownRasterBackground?.let { loadRasterBackground(it, placeholder = imageView.drawable) }
             }
         }
     }
@@ -107,6 +111,7 @@ class LayoutEditorBackgroundLoader(
         svgRenderJob = null
         shownSvgBackground = null
         svgRenderedSize = null
+        shownRasterBackground = null
 
         val uri = background.background?.uri
         if (uri == null) {
@@ -126,7 +131,7 @@ class LayoutEditorBackgroundLoader(
         }
 
         // Finding out whether it's an SVG reads the file, so do it off the main thread and keep an older raster load from landing meanwhile
-        picasso.cancelRequest(imageView)
+        imageView.dispose()
         backgroundLoadJob = scope.launch {
             val load = withContext(Dispatchers.IO) {
                 val isSvgStartNanos = System.nanoTime()
@@ -195,19 +200,33 @@ class LayoutEditorBackgroundLoader(
         }
     }
 
-    private fun loadRasterBackground(background: RuntimeBackground) {
-        picasso.load(background.background?.uri).into(imageView, object : Callback {
-            override fun onSuccess() {
-                onRasterLoadFinished(background)
-                imageView.setBackgroundMode(background.mode)
-            }
+    private fun loadRasterBackground(background: RuntimeBackground, placeholder: Drawable? = null) {
+        val uri = background.background?.uri
+        if (uri == null) {
+            imageView.dispose()
+            imageView.setImageDrawable(null)
+            return
+        }
 
-            override fun onError(e: Exception?) {
-                onRasterLoadFinished(background)
-                e?.printStackTrace()
-                Toast.makeText(context, R.string.layout_background_load_failed, Toast.LENGTH_LONG).show()
-            }
-        })
+        imageView.load(uri) {
+            // A crossfade drawable reports the larger size of both images, which setBackgroundMode would read
+            crossfade(false)
+            // Stretch covers the view on both sides, so its bitmap must be at least the view's size; the other modes fit inside it
+            scale(if (background.mode == BackgroundMode.STRETCH) Scale.FILL else Scale.FIT)
+            placeholder(placeholder)
+            listener(
+                onSuccess = { _, _ ->
+                    onRasterLoadFinished(background)
+                    shownRasterBackground = background
+                    imageView.setBackgroundMode(background.mode)
+                },
+                onError = { _, result ->
+                    onRasterLoadFinished(background)
+                    result.throwable.printStackTrace()
+                    Toast.makeText(context, R.string.layout_background_load_failed, Toast.LENGTH_LONG).show()
+                },
+            )
+        }
     }
 
     private fun onRasterLoadFinished(background: RuntimeBackground) {
