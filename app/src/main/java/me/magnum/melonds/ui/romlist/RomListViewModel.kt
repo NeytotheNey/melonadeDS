@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -24,6 +25,7 @@ import me.magnum.melonds.common.DirectoryAccessValidator
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.domain.model.RomListViewMode
+import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.Rom
@@ -83,6 +85,13 @@ class RomListViewModel @Inject constructor(
                     _hasSearchDirectories.tryEmit(directories.isNotEmpty())
                 }
         }
+
+        // A scan is when a file without an icon may have changed, so its next request reads it again
+        romScanningStatus.onEach { status ->
+            if (status == RomScanningStatus.NOT_SCANNING) {
+                romIconProvider.forgetMissingIcons()
+            }
+        }.launchIn(viewModelScope)
 
         combine(romsRepository.getRoms(), _searchQuery) { roms, query ->
             val romList = if (query.isEmpty()) {
