@@ -64,16 +64,6 @@ class RetroAchievementsArtStoreTest {
     }
 
     @Test
-    fun oneKindIsFoundWhateverElseAGameHas() {
-        store.save(1, RetroAchievementsArtKind.BOX_ART, png)
-        store.save(1, RetroAchievementsArtKind.TITLE, png)
-        store.save(2, RetroAchievementsArtKind.BOX_ART, png)
-
-        assertEquals(mapOf(1L to File(rootDir, "1_title.png")), store.findArt(listOf(1L, 2L, 3L), RetroAchievementsArtKind.TITLE))
-        assertEquals(emptyMap<Long, File>(), RetroAchievementsArtStore { null }.findArt(listOf(1L), RetroAchievementsArtKind.TITLE))
-    }
-
-    @Test
     fun clearingRemovesEveryKind() {
         store.save(1, RetroAchievementsArtKind.BOX_ART, png)
         store.save(1, RetroAchievementsArtKind.TITLE, png)

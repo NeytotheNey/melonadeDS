@@ -24,7 +24,6 @@ import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
-import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtKind
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner
 import me.magnum.melonds.impl.retroachievements.buildRomMetadataSnapshot
@@ -100,7 +99,6 @@ class RoomRomMetadataRepository(
             gameMetadata = gameMetadataDao.getAllMetadata(),
             achievementCounts = gameMetadataDao.getAchievementCounts().associateBy { it.gameId },
             artFiles = artStore.findArt(gameIds),
-            titleArtFiles = artStore.findArt(gameIds, RetroAchievementsArtKind.TITLE),
             unmatchedRomHashes = findUnmatchedRomHashes(romHashes),
             manualMatches = manualMatches,
             manualMatchLibraryEntries = gameMetadataDao.getLibraryEntriesOfManualMatches(),

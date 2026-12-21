@@ -8,7 +8,6 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.File
 
 class RomLibraryPresentationTest {
 
@@ -176,11 +175,5 @@ class RomLibraryPresentationTest {
         assertEquals(AppNameParts("melonade", "DS", " Dev"), splitAppName("melonadeDS Dev"))
         assertEquals(AppNameParts("melonade", "DS", " Nightly"), splitAppName("melonadeDS Nightly"))
         assertEquals(AppNameParts("Other", "", ""), splitAppName("Other"))
-    }
-
-    @Test
-    fun titleArtOnItsOwnDoesNotMakeATileLookLikeItHasArt() {
-        // A tile says whether it has art, since the art depends on the tile's size
-        assertEquals(RomTileStyle.NO_METADATA, style(metadata = RomLibraryMetadata(titleArtFile = File("1_title.png"))))
     }
 }

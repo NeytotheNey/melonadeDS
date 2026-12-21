@@ -29,8 +29,6 @@ data class RomLibraryMetadata(
     val released: String? = null,
     /** "day", "month" or "year", or null when RetroAchievements doesn't say. */
     val releasedGranularity: String? = null,
-    /** The title screen when it's on disk; games that have one get a wide tile in the mosaic. */
-    val titleArtFile: File? = null,
     /** How many achievements are in the local cache for this game, or null when none are. */
     val achievementsInSet: Int? = null,
     /** How many of them this user earned, or null when the user's data for this game was never fetched, which isn't the same as none. */

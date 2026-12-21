@@ -55,9 +55,9 @@ object PreviewRomLibrary {
     private val metadata: Map<Uri, RomLibraryMetadata> = mapOf(
         roms[0].uri to known(1, "Nontendo", "Nontendo EAD", "Racing", "2008-03-14", "day", boxArt = true, inSet = 42, earned = 7),
         roms[1].uri to known(2, "Nontendo", "Nontendo EAD", "Platformer", "2006-05-01", "month", boxArt = true, inSet = 25),
-        roms[2].uri to known(3, "Freak Games", "Freak Games", "RPG", "2010-01-01", "year", boxArt = true, titleArt = true, inSet = 61),
+        roms[2].uri to known(3, "Freak Games", "Freak Games", "RPG", "2010-01-01", "year", boxArt = true, inSet = 61),
         roms[3].uri to known(4, "Nontendo", null, "Puzzle", "2005-11-30", "day", boxArt = false),
-        roms[4].uri to known(5, "Monami", "Monami", "Action", "2009-07-23", "day", boxArt = true, titleArt = true, inSet = 36, earned = 0),
+        roms[4].uri to known(5, "Monami", "Monami", "Action", "2009-07-23", "day", boxArt = true, inSet = 36, earned = 0),
         roms[8].uri to known(9, "Quadrant", "Quadrant", "Strategy", "2007-02-02", "day", boxArt = true, inSet = 12),
     )
 
@@ -78,7 +78,6 @@ object PreviewRomLibrary {
         released: String,
         granularity: String,
         boxArt: Boolean,
-        titleArt: Boolean = false,
         inSet: Int? = null,
         earned: Int? = null,
     ): RomLibraryMetadata {
@@ -91,7 +90,6 @@ object PreviewRomLibrary {
             hasAchievements = inSet != null,
             released = released,
             releasedGranularity = granularity,
-            titleArtFile = if (titleArt) File("preview-title-$id.png") else null,
             achievementsInSet = inSet,
             achievementsEarned = earned,
             fetchStatus = RomMetadataFetchStatus.OK,
