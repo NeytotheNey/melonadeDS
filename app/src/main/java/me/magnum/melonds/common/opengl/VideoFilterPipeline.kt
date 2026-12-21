@@ -4,6 +4,7 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.BloomShaders
+import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
@@ -688,11 +689,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getDepthOfFieldPasses(): DepthOfFieldPasses? {
         if (!isDepthOfFieldBuilt) {
             isDepthOfFieldBuilt = true
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldVerticalPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldVerticalPrePassShader)
             // Two of the focus pass, since each frame's reads the last one's
-            val focusA = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldFocusShader)
-            val focusB = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DepthOfFieldFocusShader)
+            val focusA = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
+            val focusB = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
             if (horizontal != null && vertical != null && focusA != null && focusB != null) {
                 depthOfFieldPasses = DepthOfFieldPasses(
                     PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(focusA, 1, false), PrePass(focusB, 1, false),

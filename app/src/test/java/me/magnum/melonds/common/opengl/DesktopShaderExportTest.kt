@@ -1,6 +1,7 @@
 package me.magnum.melonds.common.opengl
 
 import me.magnum.melonds.common.opengl.shaders.BloomShaders
+import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
 import me.magnum.melonds.common.opengl.shaders.PixelArtFilterShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
@@ -73,7 +74,7 @@ class DesktopShaderExportTest {
 
     // Every ShaderProgramSource the shader objects have, by its property's name; the get() ones are built once here
     private fun allShaders(): Map<String, ShaderProgramSource> {
-        val holders = listOf(ShaderProgramSource.Companion, ScreenShaders, SmoothFilterShaders, PixelArtFilterShaders, TiltShiftShaders, BloomShaders)
+        val holders = listOf(ShaderProgramSource.Companion, ScreenShaders, SmoothFilterShaders, PixelArtFilterShaders, TiltShiftShaders, BloomShaders, DepthOfFieldShaders)
         return holders.flatMap { holder ->
             holder.javaClass.methods
                 .filter { it.parameterCount == 0 && it.returnType == ShaderProgramSource::class.java && it.name.startsWith("get") }
