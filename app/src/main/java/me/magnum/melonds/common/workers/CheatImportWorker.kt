@@ -90,7 +90,9 @@ class CheatImportWorker @AssistedInject constructor(
 
         try {
             val inputStream = applicationContext.contentResolver.openInputStream(uri) ?: return Result.failure()
-            // The parser calls the listener on this thread and returns when the file ends
+            // The parser returns when the file ends. It calls onDatabaseParseStart() and onParseComplete() on this thread, and may call
+            // onGameParseStart() and onGameParsed() from its worker threads, one call at a time (UsrCheatDatabaseParser holds the
+            // listener's lock), so those two only write to the database and post the progress
             inputStream.use {
                 val progressTrackerStream = ProgressTrackerInputStream(it)
                 parser.parseCheatDatabase(progressTrackerStream, object : CheatDatabaseParserListener {
