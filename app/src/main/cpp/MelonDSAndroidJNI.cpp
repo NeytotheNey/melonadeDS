@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <atomic>
 #include <string>
-#include <thread>
 #include <pthread.h>
 #include <unistd.h>
 #include <cstdlib>
@@ -645,10 +644,13 @@ static bool pauseAndWaitForEmulatorThread(JNIEnv* env, jobject thiz, bool& wasPa
         Java_me_magnum_melonds_MelonEmulator_pauseEmulation(env, thiz);
 
     // A stop lets the thread end without parking
+    pthread_mutex_lock(&emuThreadMutex);
     while (!isThreadReallyPaused && started)
-        std::this_thread::yield();
+        pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
+    bool isParked = isThreadReallyPaused;
+    pthread_mutex_unlock(&emuThreadMutex);
 
-    return isThreadReallyPaused;
+    return isParked;
 }
 
 JNIEXPORT void JNICALL
@@ -763,8 +765,10 @@ Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, 
 JNIEXPORT jobject JNICALL
 Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) {
     // Wait for the emulator thread to park after its frame and the last capture screenshot, until resume or stop.
+    pthread_mutex_lock(&emuThreadMutex);
     while (started && paused && !isThreadReallyPaused)
-        std::this_thread::yield();
+        pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
+    pthread_mutex_unlock(&emuThreadMutex);
 
     auto currentRewindWindow = MelonDSAndroid::getRewindWindow();
 
@@ -1198,6 +1202,8 @@ void* emulate(void*)
         if (paused) {
             AudioDiagnostics::onEmulatorPaused();
             isThreadReallyPaused = true;
+            // Wakes the callers waiting for the park: pauseAndWaitForEmulatorThread() and getRewindWindow()
+            pthread_cond_broadcast(&emuThreadCond);
             while (paused && !stop)
                 pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
 
