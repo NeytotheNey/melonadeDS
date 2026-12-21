@@ -8,6 +8,7 @@ import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.ShadeShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
+import me.magnum.melonds.common.opengl.shaders.SunShaders
 import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
@@ -841,10 +842,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getSunPasses(): SunPasses? {
         if (!isSunBuilt) {
             isSunBuilt = true
-            val march = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunMarchPrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunBlurVerticalPrePassShader)
-            val apply = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunApplyPrePassShader)
+            val march = ShaderFactory.createShaderProgramOrNull(SunShaders.SunMarchPrePassShader)
+            val horizontal = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurHorizontalPrePassShader)
+            val vertical = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurVerticalPrePassShader)
+            val apply = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader)
             if (march != null && horizontal != null && vertical != null && apply != null) {
                 sunPasses = SunPasses(
                     PrePass(march, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(apply, 1, false),
@@ -864,7 +865,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getSunLightsApplyPass(): PrePass? {
         if (!isSunLightsApplyBuilt) {
             isSunLightsApplyBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
+            val shader = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
             if (shader != null) {
                 sunLightsApplyPass = PrePass(shader, 1, false)
             } else {

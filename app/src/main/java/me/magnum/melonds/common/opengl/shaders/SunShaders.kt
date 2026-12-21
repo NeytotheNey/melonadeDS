@@ -1,0 +1,282 @@
+package me.magnum.melonds.common.opengl.shaders
+
+import me.magnum.melonds.common.opengl.ShaderProgramSource
+import me.magnum.melonds.common.opengl.ShaderProgramSource.TextureFiltering
+
+object SunShaders {
+    // Sun shadow uniforms (Shader.setSun): strength, march length, steps, bias, inverse projection, viewport.
+    private const val SUN_UNIFORMS = "uniform highp vec4 sun;\n" +
+            "uniform highp mat4 sunInverse;\n" +
+            "uniform highp vec4 sunViewport;\n"
+
+    // Flag test plus conversions between depth texel, NDC, view distance and screen position.
+    private const val SUN_CAMERA_FUNCTIONS = "bool hasFlag(highp vec4 texel, float bit) {\n" +
+            "    float flags = floor(texel.a * 255.0 + 0.5);\n" +
+            "    return mod(floor(flags / bit), 2.0) == 1.0;\n" +
+            "}\n" +
+            "highp vec4 sunNdc(highp vec2 p, highp float value) {\n" +
+            "    return vec4((p.x - sunViewport.x) * 2.0 / sunViewport.z - 1.0, 1.0 - (p.y - sunViewport.y) * 2.0 / sunViewport.w,\n" +
+            "        (value - 8388096.0) / 8388608.0, 1.0);\n" +
+            "}\n" +
+            "highp float sunViewDistance(highp vec2 p, highp float value) {\n" +
+            "    highp vec4 view = sunInverse * sunNdc(p, value);\n" +
+            "    return -view.z / view.w;\n" +
+            "}\n" +
+            "highp vec2 sunScreen(highp vec4 clip) {\n" +
+            "    highp vec2 ndc = clip.xy / clip.w;\n" +
+            "    return vec2(sunViewport.x + (ndc.x + 1.0) * 0.5 * sunViewport.z, sunViewport.y + (1.0 - ndc.y) * 0.5 * sunViewport.w);\n" +
+            "}\n" +
+            "// How far apart two depths of one surface can be, in view-space units, at [dist] and [pixels] DS pixels apart: about what\n" +
+            "// a surface 16 degrees off the line of sight changes by over a DS pixel of White's camera, plus a pixel's worth for the DS's\n" +
+            "// rounding\n" +
+            "highp float sunSurfaceTolerance(highp float dist, float pixels) {\n" +
+            "    return 0.0125 * dist * (pixels + 1.0);\n" +
+            "}\n"
+
+    // Sun shadow march at DS resolution: steps toward the sun; shadow where depth is nearer than the step.
+    val SunMarchPrePassShader get() = ShaderProgramSource(
+        TextureFiltering.NEAREST,
+        PRE_PASS_VERT_SHADER,
+        PRECISION_HEADER +
+                "varying vec2 uv;\n" +
+                "uniform highp sampler2D tex;\n" +
+                "uniform vec2 texSize;\n" +
+                "uniform float topScreenWidth;\n" +
+                "uniform highp vec3 sunDirection;\n" +
+                "uniform highp mat4 sunProjection;\n" +
+                "uniform highp float sunNear;\n" +
+                FRAME_LAYOUT_UNIFORM +
+                SUN_UNIFORMS +
+                DEPTH_VALUE_FUNCTIONS +
+                SUN_CAMERA_FUNCTIONS +
+                "" +
+                "const int SUN_MAX_STEPS = 128;\n" +
+                "const float SUN_EDGE_FADE = 32.0;\n" +
+                "" +
+                "// Whether depth texel t shades a step dist units in front of the camera: it's 3D, not under another camera, nearer than\n" +
+                "// dist - bias, and not nearer the camera than sunNear when that's over 0, which keeps what a game draws right in front of\n" +
+                "// the camera (Pokemon White's speech bubble tails) from casting across the scene\n" +
+                "bool isOccluder(highp vec2 t, highp vec2 scale, highp float dist) {\n" +
+                "    highp vec4 depth = texture2D(tex, (t + 0.5) / texSize);\n" +
+                "    highp float value = depthValue(depth);\n" +
+                "    if (!isValue3D(value) || hasFlag(depth, 8.0)) {\n" +
+                "        return false;\n" +
+                "    }\n" +
+                "    highp float occluderDistance = sunViewDistance((t + 0.5) / scale, value);\n" +
+                "    return occluderDistance < dist - sun.w && (sunNear <= 0.0 || occluderDistance >= sunNear);\n" +
+                "}\n" +
+                "" +
+                "// How far from p (DS pixels) along dir the march leaves the dsSize rect\n" +
+                "highp float exitDistance(highp vec2 p, highp vec2 dir, highp vec2 dsSize) {\n" +
+                "    highp vec2 room = vec2(dir.x > 0.0 ? dsSize.x - p.x : p.x, dir.y > 0.0 ? dsSize.y - p.y : p.y);\n" +
+                "    highp vec2 along = abs(dir);\n" +
+                "    highp float exit = 1.0e9;\n" +
+                "    if (along.x > 1.0e-6) {\n" +
+                "        exit = min(exit, room.x / along.x);\n" +
+                "    }\n" +
+                "    if (along.y > 1.0e-6) {\n" +
+                "        exit = min(exit, room.y / along.y);\n" +
+                "    }\n" +
+                "    return exit;\n" +
+                "}\n" +
+                "" +
+                "void main() {\n" +
+                "    // The top screen's half in DS pixels and the depth texels per DS pixel, both whole numbers\n" +
+                "    highp vec2 dsSize = floor(vec2(topScreenWidth, frameLayout.x * frameLayout.w) + 0.5);\n" +
+                "    highp vec2 scale = max(floor(texSize / dsSize + 0.5), 1.0);\n" +
+                "    highp vec2 texel = min(floor((floor(uv * dsSize) + 0.5) * scale), texSize - 1.0);\n" +
+                "    highp vec4 depth = texture2D(tex, (texel + 0.5) / texSize);\n" +
+                "    highp float value = depthValue(depth);\n" +
+                "    // A W-buffered pixel's depth isn't z/w (its scene has no camera, so this pass doesn't run then)\n" +
+                "    if (!isValue3D(value) || hasFlag(depth, 4.0)) {\n" +
+                "        gl_FragColor = vec4(0.0);\n" +
+                "        return;\n" +
+                "    }\n" +
+                "" +
+                "    highp vec2 p = (texel + 0.5) / scale;\n" +
+                "    highp vec4 view = sunInverse * sunNdc(p, value);\n" +
+                "    highp vec3 origin = view.xyz / view.w;\n" +
+                "    // The steps are evenly spaced in view space, so they are in clip space too\n" +
+                "    highp vec3 stride = sunDirection * (sun.y / sun.z);\n" +
+                "    highp vec4 clipOrigin = sunProjection * vec4(origin, 1.0);\n" +
+                "    highp vec4 clipStep = sunProjection * vec4(stride, 0.0);\n" +
+                "    float shadow = 0.0;\n" +
+                "    for (int i = 1; i <= SUN_MAX_STEPS; i++) {\n" +
+                "        float n = float(i);\n" +
+                "        highp vec4 clip = clipOrigin + clipStep * n;\n" +
+                "        highp float dist = -(origin.z + stride.z * n);\n" +
+                "        // A line leaves the screen or passes the camera only once, so no later step can find a shadow either\n" +
+                "        if (n > sun.z || dist <= 1.0 || clip.w <= 0.0) {\n" +
+                "            break;\n" +
+                "        }\n" +
+                "        highp vec2 q = sunScreen(clip);\n" +
+                "        if (q.x < 0.0 || q.y < 0.0 || q.x >= dsSize.x || q.y >= dsSize.y) {\n" +
+                "            break;\n" +
+                "        }\n" +
+                "        if (isOccluder(min(floor(q * scale), texSize - 1.0), scale, dist)) {\n" +
+                "            shadow = 1.0;\n" +
+                "            break;\n" +
+                "        }\n" +
+                "    }\n" +
+                "" +
+                "    // The fade, over SUN_EDGE_FADE or the march's own length on screen if that's shorter, so a march that stays on screen\n" +
+                "    // doesn't fade\n" +
+                "    highp vec4 clipFirst = clipOrigin + clipStep;\n" +
+                "    highp vec2 first = clipFirst.w > 0.0 ? sunScreen(clipFirst) - p : vec2(0.0);\n" +
+                "    highp vec4 clipEnd = clipOrigin + clipStep * sun.z;\n" +
+                "    highp float onScreen = clipEnd.w > 0.0 ? length(sunScreen(clipEnd) - p) : 1.0e9;\n" +
+                "    highp float fade = 1.0;\n" +
+                "    if (length(first) > 1.0e-6) {\n" +
+                "        highp float fadeLength = clamp(onScreen, 1.0, SUN_EDGE_FADE);\n" +
+                "        fade = clamp(exitDistance(p, normalize(first), dsSize) / fadeLength, 0.0, 1.0);\n" +
+                "    }\n" +
+                "    gl_FragColor = vec4(encodeDepth(value), shadow * fade);\n" +
+                "}"
+    )
+
+    // One direction of the sun shadow's softening blur, counting only taps on the same surface.
+    private fun sunBlurPrePassShader(direction: String): ShaderProgramSource {
+        return ShaderProgramSource(
+            TextureFiltering.NEAREST,
+            PRE_PASS_VERT_SHADER,
+            PRECISION_HEADER +
+                    "varying vec2 uv;\n" +
+                    "uniform highp sampler2D tex;\n" +
+                    "uniform vec2 texSize;\n" +
+                    "uniform float sunSoftness;\n" +
+                    SUN_UNIFORMS +
+                    DEPTH_VALUE_FUNCTIONS +
+                    SUN_CAMERA_FUNCTIONS +
+                    "" +
+                    "const vec2 BLUR_DIRECTION = $direction;\n" +
+                    "const int SUN_MAX_SOFTNESS = 8;\n" +
+                    "" +
+                    "// Counts the texel x taps away by kernel, if it's 3D and within the tolerance of dist\n" +
+                    "void addTap(float x, float kernel, highp float dist, inout float sum, inout float weights) {\n" +
+                    "    highp vec2 p = floor(uv * texSize) + 0.5 + BLUR_DIRECTION * x;\n" +
+                    "    // Clamping would read the edge texel again\n" +
+                    "    if (p.x < 0.0 || p.y < 0.0 || p.x > texSize.x || p.y > texSize.y) {\n" +
+                    "        return;\n" +
+                    "    }\n" +
+                    "    highp vec4 texel = texture2D(tex, p / texSize);\n" +
+                    "    highp float value = depthValue(texel);\n" +
+                    "    if (!isValue3D(value)) {\n" +
+                    "        return;\n" +
+                    "    }\n" +
+                    "    highp float apart = abs(sunViewDistance(p, value) - dist);\n" +
+                    "    float weight = kernel * clamp(1.0 - apart / sunSurfaceTolerance(dist, abs(x)), 0.0, 1.0);\n" +
+                    "    sum += weight * texel.a;\n" +
+                    "    weights += weight;\n" +
+                    "}\n" +
+                    "" +
+                    "void main() {\n" +
+                    "    highp vec4 center = texture2D(tex, uv);\n" +
+                    "    highp float value = depthValue(center);\n" +
+                    "    if (!isValue3D(value)) {\n" +
+                    "        gl_FragColor = center;\n" +
+                    "        return;\n" +
+                    "    }\n" +
+                    "    highp float dist = sunViewDistance(floor(uv * texSize) + 0.5, value);\n" +
+                    "    float sigma = max(0.5 * sunSoftness, 0.5);\n" +
+                    "    float sum = center.a;\n" +
+                    "    float weights = 1.0;\n" +
+                    "    for (int i = 1; i <= SUN_MAX_SOFTNESS; i++) {\n" +
+                    "        float x = float(i);\n" +
+                    "        if (x > sunSoftness) {\n" +
+                    "            break;\n" +
+                    "        }\n" +
+                    "        float kernel = exp(-0.5 * (x / sigma) * (x / sigma));\n" +
+                    "        addTap(-x, kernel, dist, sum, weights);\n" +
+                    "        addTap(x, kernel, dist, sum, weights);\n" +
+                    "    }\n" +
+                    "    gl_FragColor = vec4(center.rgb, sum / weights);\n" +
+                    "}"
+        )
+    }
+
+    // Built when a script first asks for sun shadows with some softness (see VideoFilterPipeline), which runs them after the march
+    val SunBlurHorizontalPrePassShader get() = sunBlurPrePassShader("vec2(1.0, 0.0)")
+    val SunBlurVerticalPrePassShader get() = sunBlurPrePassShader("vec2(0.0, 1.0)")
+
+    // Sun shadows' last pass: picks the DS shadow texel by depth closeness and mixes toward sunColor.
+    val SunApplyPrePassShader get() = ShaderProgramSource(
+        TextureFiltering.NEAREST,
+        PRE_PASS_VERT_SHADER,
+        PRECISION_HEADER +
+                "varying vec2 uv;\n" +
+                "uniform sampler2D tex;\n" +
+                "uniform float topScreenWidth;\n" +
+                "uniform highp sampler2D sunDepthTex;\n" +
+                "uniform highp sampler2D sunMaskTex;\n" +
+                "uniform vec3 sunColor;\n" +
+                FRAME_LAYOUT_UNIFORM +
+                "#define topScreenEnd frameLayout.x\n" +
+                SUN_UNIFORMS +
+                DEPTH_VALUE_FUNCTIONS +
+                SUN_CAMERA_FUNCTIONS +
+                LIGHT_EMISSIVE_FUNCTION +
+                "" +
+                "// Counts the shadow texel t (clamped onto its target of dsSize texels) by bilinear times how near its depth is to dist, and\n" +
+                "// keeps the nearest one's shadow in closest (x the shadow, y how far apart)\n" +
+                "void addTap(highp vec2 t, highp vec2 p, highp vec2 dsSize, float bilinear, highp float dist, inout float sum,\n" +
+                "        inout float weights, inout highp vec2 closest) {\n" +
+                "    t = clamp(t, vec2(0.0), dsSize - 1.0);\n" +
+                "    highp vec4 texel = texture2D(sunMaskTex, (t + 0.5) / dsSize);\n" +
+                "    highp float value = depthValue(texel);\n" +
+                "    if (!isValue3D(value)) {\n" +
+                "        return;\n" +
+                "    }\n" +
+                "    highp float apart = abs(sunViewDistance(t + 0.5, value) - dist);\n" +
+                "    float weight = bilinear * clamp(1.0 - apart / sunSurfaceTolerance(dist, length(t + 0.5 - p)), 0.0, 1.0);\n" +
+                "    sum += weight * texel.a;\n" +
+                "    weights += weight;\n" +
+                "    if (apart < closest.y) {\n" +
+                "        closest = vec2(texel.a, apart);\n" +
+                "    }\n" +
+                "}\n" +
+                "" +
+                "void main() {\n" +
+                "    vec4 texel = texture2D(tex, uv);\n" +
+                "    // The gap and the DS bottom screen stay as they are\n" +
+                "    if (uv.y >= topScreenEnd) {\n" +
+                "        gl_FragColor = texel;\n" +
+                "        return;\n" +
+                "    }\n" +
+                "    vec2 depthUv = vec2(uv.x, clamp(uv.y / topScreenEnd, 0.0, 1.0));\n" +
+                "    highp vec4 depth = texture2D(sunDepthTex, depthUv);\n" +
+                "    highp float value = depthValue(depth);\n" +
+                "    if (!isValue3D(value)) {\n" +
+                "        gl_FragColor = texel;\n" +
+                "        return;\n" +
+                "    }\n" +
+                "#ifdef LIGHTS\n" +
+                "    // The frame texture's texels are BGR, which doesn't change the brightest channel\n" +
+                "    if (isLitLight(depth, texel.rgb)) {\n" +
+                "        gl_FragColor = texel;\n" +
+                "        return;\n" +
+                "    }\n" +
+                "#endif\n" +
+                "" +
+                "    float shadow = 1.0;\n" +
+                "    if (!hasFlag(depth, 16.0)) {\n" +
+                "        highp vec2 dsSize = floor(vec2(topScreenWidth, topScreenEnd * frameLayout.w) + 0.5);\n" +
+                "        highp vec2 p = depthUv * dsSize;\n" +
+                "        highp float dist = sunViewDistance(p, value);\n" +
+                "        highp vec2 base = floor(p - 0.5);\n" +
+                "        vec2 f = p - 0.5 - base;\n" +
+                "        float sum = 0.0;\n" +
+                "        float weights = 0.0;\n" +
+                "        highp vec2 closest = vec2(0.0, 1.0e9);\n" +
+                "        addTap(base, p, dsSize, (1.0 - f.x) * (1.0 - f.y), dist, sum, weights, closest);\n" +
+                "        addTap(base + vec2(1.0, 0.0), p, dsSize, f.x * (1.0 - f.y), dist, sum, weights, closest);\n" +
+                "        addTap(base + vec2(0.0, 1.0), p, dsSize, (1.0 - f.x) * f.y, dist, sum, weights, closest);\n" +
+                "        addTap(base + vec2(1.0, 1.0), p, dsSize, f.x * f.y, dist, sum, weights, closest);\n" +
+                "        shadow = weights > 0.001 ? sum / weights : closest.x;\n" +
+                "    }\n" +
+                "" +
+                "    // The frame texture's texels are BGR\n" +
+                "    vec3 color = texel.bgr;\n" +
+                "    gl_FragColor = vec4(mix(color, color * sunColor, sun.x * shadow).bgr, texel.a);\n" +
+                "}"
+    )
+}
