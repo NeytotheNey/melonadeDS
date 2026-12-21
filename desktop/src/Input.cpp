@@ -7,47 +7,14 @@
 #include <sstream>
 
 #include "FileUtil.h"
+#include "InputInternal.h"
 #include "Settings.h"
 #include "picojson/picojson.h"
 
 namespace fs = std::filesystem;
-using Clock = std::chrono::steady_clock;
 
 namespace Frontend
 {
-
-namespace
-{
-
-struct ActionInfo { const char* Key; const char* Label; bool Held; };
-const ActionInfo kActions[kActionCount] = {
-    {"A", "A", true}, {"B", "B", true}, {"SELECT", "Select", true}, {"START", "Start", true},
-    {"RIGHT", "Right", true}, {"LEFT", "Left", true}, {"UP", "Up", true}, {"DOWN", "Down", true},
-    {"R", "R", true}, {"L", "L", true}, {"X", "X", true}, {"Y", "Y", true},
-    {"TOUCH_TAP", "Tap the touch screen", true},
-    {"PAUSE", "Pause menu", false},
-    {"FAST_FORWARD_HOLD", "Fast forward (hold)", true},
-    {"FAST_FORWARD", "Fast forward (on/off)", false},
-    {"QUICK_SAVE", "Quick save", false},
-    {"QUICK_LOAD", "Quick load", false},
-    {"SWAP_SCREENS", "Swap screens", false},
-    {"DETACH_SCREENS", "Detach screens", false},
-    {"SCREENSHOT", "Screenshot", false},
-    {"FULLSCREEN", "Fullscreen", false},
-    {"REWIND", "Rewind", false},
-    {"CAMERA_ZOOM", "Wide camera zoom", false},
-};
-
-// a stick counts as pushed one way past this (of 32767), a trigger as pulled past the other
-constexpr int kStickThreshold = 16000;
-constexpr int kTriggerThreshold = 8000;
-// for "press a button": a firmer push, so a stick resting off center doesn't bind
-constexpr int kCaptureAxisDown = 22000;
-constexpr int kCaptureAxisUp = 10000;
-// the touch cursor: the right stick's dead zone (of 1), its top speed in DS pixels a second, and how long it stays after it stops
-constexpr float kCursorDeadZone = 0.22f;
-constexpr float kCursorSpeed = 360.f;
-constexpr int kCursorShowMs = 3000;
 
 InputPart Key(SDL_Keycode key) { return {InputPart::Kind::Key, (int)key, 0}; }
 InputPart Button(SDL_GameControllerButton button) { return {InputPart::Kind::Button, (int)button, 0}; }
@@ -67,8 +34,6 @@ SDL_Keycode NormalizeKey(SDL_Keycode key)
     }
 }
 
-bool IsTrigger(int axis) { return axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT; }
-
 bool IsNintendo(SDL_GameControllerType type)
 {
     switch (type)
@@ -87,6 +52,22 @@ bool IsSony(SDL_GameControllerType type)
 {
     return type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 || type == SDL_CONTROLLER_TYPE_PS5;
 }
+
+namespace
+{
+
+// a stick counts as pushed one way past this (of 32767), a trigger as pulled past the other
+constexpr int kStickThreshold = 16000;
+constexpr int kTriggerThreshold = 8000;
+// for "press a button": a firmer push, so a stick resting off center doesn't bind
+constexpr int kCaptureAxisDown = 22000;
+constexpr int kCaptureAxisUp = 10000;
+// the touch cursor: the right stick's dead zone (of 1), its top speed in DS pixels a second, and how long it stays after it stops
+constexpr float kCursorDeadZone = 0.22f;
+constexpr float kCursorSpeed = 360.f;
+constexpr int kCursorShowMs = 3000;
+
+bool IsTrigger(int axis) { return axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT; }
 
 // the face buttons trade places between the two layouts: south and east, west and north
 int SwapFace(int button)
