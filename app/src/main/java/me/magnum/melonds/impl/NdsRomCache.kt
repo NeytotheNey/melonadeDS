@@ -40,7 +40,7 @@ class NdsRomCache(private val context: Context, private val settingsRepository: 
     }
 
     fun getCachedRomFile(rom: Rom, forUse: Boolean = false): Uri? {
-        val romHash = rom.uri.hashCode().toString()
+        val romHash = cacheFileName(rom)
         val romCacheDir = context.externalCacheDir?.let { File(it, ROMS_CACHE_DIR) }
         if (romCacheDir == null || !romCacheDir.isDirectory) {
             return null
@@ -66,6 +66,8 @@ class NdsRomCache(private val context: Context, private val settingsRepository: 
         }
 
         val tempCachedFile = File(romCacheDir, TEMP_FILE_NAME)
+        // Taken before the extraction, so the file is named for the archive that was read
+        val romHash = cacheFileName(rom)
 
         try {
             val romFileSize = romExtractor.getExtractedRomFileSize()
@@ -74,7 +76,6 @@ class NdsRomCache(private val context: Context, private val settingsRepository: 
             tempCachedFile.outputStream().use {
                 val success = romExtractor.saveRomFile(it)
                 if (success) {
-                    val romHash = rom.uri.hashCode().toString()
                     val cachedFile = File(romCacheDir, romHash)
                     tempCachedFile.renameTo(cachedFile)
                     cacheModifiedSubject.trySend(Unit)
@@ -86,6 +87,12 @@ class NdsRomCache(private val context: Context, private val settingsRepository: 
             tempCachedFile.delete()
             throw e
         }
+    }
+
+    /** The cached file's name; the archive's size and last change are in it, so a replaced archive is extracted again. */
+    private fun cacheFileName(rom: Rom): String {
+        val archive = DocumentFile.fromSingleUri(context, rom.uri)
+        return "${rom.uri.hashCode()}-${archive?.length() ?: 0}-${archive?.lastModified() ?: 0}"
     }
 
     private fun calculateCacheSize(): SizeUnit {
