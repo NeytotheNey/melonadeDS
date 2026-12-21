@@ -27,6 +27,8 @@ interface CheatsRepository {
     suspend fun getImportedCheatDatabaseIds(): List<Long>
     /** Deletes the imported databases but those in [keptDatabaseIds], with their cheats; returns how many databases were deleted. */
     suspend fun deleteImportedCheatDatabases(keptDatabaseIds: List<Long> = emptyList()): Int
+    /** Deletes the other imported databases and gives [databaseId] the name [databaseName], in one transaction. */
+    suspend fun replaceImportedCheatDatabases(databaseId: Long, databaseName: String)
     suspend fun addCheatDatabase(databaseName: String): CheatDatabase
     suspend fun addGameCheats(game: Game): Game
     /** Returns the new cheat's ID. */

@@ -183,6 +183,12 @@ class RoomCheatsRepository(private val context: Context, private val database: M
         database.cheatDatabaseDao().deleteImportedCheatDatabases(keptDatabaseIds)
     }
 
+    // The rename comes after the delete, so the name is free when the old database had the same one (the name is unique)
+    override suspend fun replaceImportedCheatDatabases(databaseId: Long, databaseName: String) = database.withTransaction {
+        deleteImportedCheatDatabases(keptDatabaseIds = listOf(databaseId))
+        database.cheatDatabaseDao().renameCheatDatabase(databaseId, databaseName)
+    }
+
     override suspend fun addCheatDatabase(databaseName: String): CheatDatabase {
         val cheatDatabaseEntity = CheatDatabaseEntity(
             null,
