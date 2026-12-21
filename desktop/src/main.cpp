@@ -172,11 +172,16 @@ float FastForwardSpeed(const Frontend::Settings& settings)
     return speed > 0 ? std::clamp(speed, 1.f, 16.f) : 0.f;
 }
 
+// video_renderer's value as the renderer; anything else is Compute
+RendererType RendererFromSetting(const std::string& value)
+{
+    return value == "software" ? RendererType::Software : value == "opengl" ? RendererType::OpenGL : RendererType::Compute;
+}
+
 // Settings-backed options; desktop defaults stay the test frontend's, not the app's.
 void ApplySettings(Options& opts, const Frontend::Settings& settings)
 {
-    std::string renderer = settings.GetString("video_renderer", "compute");
-    opts.Renderer = renderer == "software" ? RendererType::Software : renderer == "opengl" ? RendererType::OpenGL : RendererType::Compute;
+    opts.Renderer = RendererFromSetting(settings.GetString("video_renderer", "compute"));
     opts.Scale = std::clamp(settings.GetInt("video_internal_resolution", 4), 1, 16);
     opts.Render = ReadRendererConfig(settings);
     opts.Audio = settings.GetBool("sound_enabled", true);
@@ -2633,7 +2638,7 @@ int main(int argc, char** argv)
         if (key == "video_renderer")
         {
             std::string r = text();
-            RendererType requested = r == "software" ? RendererType::Software : r == "opengl" ? RendererType::OpenGL : RendererType::Compute;
+            RendererType requested = RendererFromSetting(r);
             if (emu)
                 emuThread.Post([&, requested](MelonDSAndroid::MelonInstance& instance) { renderer = requested; updateConfiguration(instance); });
             // the toggles shown for it change (edge marking for software, seams for OpenGL)
