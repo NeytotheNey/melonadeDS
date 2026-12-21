@@ -284,7 +284,7 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/version.h" CONTENT
 ")
 message(STATUS "melonadeDS ${MELONADE_VERSION_NAME} (${MELONADE_VERSION_CODE})")
 
-# the app's shaders as desktop/shaders has them (exported from ShaderProgramSource.kt by DesktopShaderExportTest, README.md), embedded so the
+# the app's shaders as desktop/shaders has them (exported from the app's opengl/shaders/*.kt by DesktopShaderExportTest, README.md), embedded so the
 # exe needs no files next to it: generated/shader_files.inc, made again when a file there changes
 file(GLOB SHADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shaders.json")

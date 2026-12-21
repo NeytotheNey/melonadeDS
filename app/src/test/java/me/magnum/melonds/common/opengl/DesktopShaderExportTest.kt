@@ -16,7 +16,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Fails when the desktop's committed shader copies differ from ShaderProgramSource; -Pmelonade.exportShaders rewrites them. */
+/** Fails when the desktop's committed shader copies differ from the shader objects in opengl/shaders; -Pmelonade.exportShaders rewrites them. */
 class DesktopShaderExportTest {
 
     private class Export(val files: Map<String, String>)
@@ -48,7 +48,7 @@ class DesktopShaderExportTest {
         val stale = exportedFiles(dir).map { it.name }.filter { it !in export.files }
         stale.forEach { problems += "$it isn't a shader any more" }
         if (problems.isNotEmpty()) {
-            fail("desktop/shaders doesn't match ShaderProgramSource and VideoFilterShaderProvider (export them again with " +
+            fail("desktop/shaders doesn't match the shader objects and VideoFilterShaderProvider (export them again with " +
                 "-Pmelonade.exportShaders, see desktop/README.md):\n" + problems.joinToString("\n"))
         }
     }
