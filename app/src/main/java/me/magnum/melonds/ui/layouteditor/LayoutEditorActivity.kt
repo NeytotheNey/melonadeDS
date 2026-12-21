@@ -372,6 +372,10 @@ class LayoutEditorActivity : AppCompatActivity() {
                     if (currentConfiguration != null) {
                         instantiateLayout(currentConfiguration.layout, layoutEditorManager.layoutEditorView.controllerStyle)
                     }
+                    // The collector gave the background while there was no presentation, and a StateFlow doesn't give it again
+                    viewModel.secondaryScreenBackground.value?.let {
+                        layoutEditorManager.updateBackground(it)
+                    }
                 }
                 show()
             }
