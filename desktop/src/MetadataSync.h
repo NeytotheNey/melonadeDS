@@ -1,4 +1,4 @@
-// Metadata and art sync worker; it never runs while a game runs; steps are in MetadataSync.cpp.
+// Metadata and art sync worker; it never runs while a game runs; its steps are in MetadataSync.cpp and the Metadata*.cpp and RomHashes.cpp beside it.
 #pragma once
 
 #include <atomic>
