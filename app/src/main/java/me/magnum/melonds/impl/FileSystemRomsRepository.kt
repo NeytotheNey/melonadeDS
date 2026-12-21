@@ -54,6 +54,7 @@ class FileSystemRomsRepository(
     private val romsChannel = SubjectSharedFlow<List<Rom>>()
     private val romsToSave = SubjectSharedFlow<List<Rom>>()
     private val scanningStatus = MutableStateFlow(RomScanningStatus.NOT_SCANNING)
+    // The scan, the UI's setters and the directory change all change it, so every access holds its lock
     private val roms: ArrayList<Rom> = ArrayList()
     private var areRomsLoaded = AtomicBoolean(false)
     private val romDataFile = RomDataFile(File(context.filesDir, ROM_DATA_FILE))
@@ -146,22 +147,22 @@ class FileSystemRomsRepository(
         }
     }
 
-    override fun updateRomConfig(rom: Rom, romConfig: RomConfig) {
+    override fun updateRomConfig(rom: Rom, romConfig: RomConfig): Unit = synchronized(roms) {
         val romIndex = roms.indexOfFirst { it.hasSameFileAsRom(rom) }
         if (romIndex < 0)
             return
 
-        roms[romIndex].config = romConfig
+        roms[romIndex] = roms[romIndex].copy(config = romConfig)
         onRomsChanged()
     }
 
-    override fun setRomLastPlayed(rom: Rom, lastPlayed: Date) {
+    override fun setRomLastPlayed(rom: Rom, lastPlayed: Date): Unit = synchronized(roms) {
         val romIndex = roms.indexOfFirst { it.hasSameFileAsRom(rom) }
         if (romIndex < 0)
             return
 
-        rom.lastPlayed = lastPlayed
-        roms[romIndex] = rom
+        // The list's own entry, since the caller's copy can hold a config from before a scan or an update
+        roms[romIndex] = roms[romIndex].copy(lastPlayed = lastPlayed)
         onRomsChanged()
     }
 
@@ -181,8 +182,8 @@ class FileSystemRomsRepository(
 
     /** The scan only finds what's there, so this drops deleted ROMs; [loadCachedRoms] does the same check. */
     private fun removeMissingRoms() {
-        val missingRoms = findRemovableMissingRoms(ArrayList(roms))
-        if (missingRoms.isNotEmpty()) {
+        val missingRoms = findRemovableMissingRoms(synchronized(roms) { ArrayList(roms) })
+        if (missingRoms.isNotEmpty()) synchronized(roms) {
             missingRoms.forEach { removeRom(it, notifyChanged = false) }
             onRomsChanged()
         }
@@ -207,7 +208,7 @@ class FileSystemRomsRepository(
 
     override fun invalidateRoms() {
         if (areRomsLoaded.compareAndSet(true, false)) {
-            roms.clear()
+            synchronized(roms) { roms.clear() }
         }
 
         val cacheFile = File(context.filesDir, ROM_DATA_FILE)
@@ -216,7 +217,7 @@ class FileSystemRomsRepository(
         }
     }
 
-    private fun addRom(rom: Rom) {
+    private fun addRom(rom: Rom): Unit = synchronized(roms) {
         val existingRom = roms.find { it.hasSameFileAsRom(rom) }
         if (existingRom == rom) {
             return
@@ -240,18 +241,18 @@ class FileSystemRomsRepository(
         onRomsChanged()
     }
 
-    private fun removeRom(rom: Rom, notifyChanged: Boolean = true) {
+    private fun removeRom(rom: Rom, notifyChanged: Boolean = true): Unit = synchronized(roms) {
         if (roms.removeAll { it.hasSameFileAsRom(rom) } && notifyChanged) {
             onRomsChanged()
         }
     }
 
-    private fun removeAllRoms() {
+    private fun removeAllRoms(): Unit = synchronized(roms) {
         roms.clear()
         onRomsChanged()
     }
 
-    private fun onRomsChanged() {
+    private fun onRomsChanged(): Unit = synchronized(roms) {
         // Checked before the copy, so a list from before loading finished is never queued for saving, however late the collector gets to it
         val canSave = romDataFile.canSave
         // A copy, so collectors on other threads never iterate the list while a scan changes it
@@ -268,9 +269,11 @@ class FileSystemRomsRepository(
         val cachedRoms = getCachedRoms()
         val missingRoms = findRemovableMissingRoms(cachedRoms).mapTo(HashSet()) { it.uri }
 
-        roms.addAll(cachedRoms.filterNot { it.uri in missingRoms })
-        romDataFile.allowSaves()
-        onRomsChanged()
+        synchronized(roms) {
+            roms.addAll(cachedRoms.filterNot { it.uri in missingRoms })
+            romDataFile.allowSaves()
+            onRomsChanged()
+        }
         scanForNewRoms().collect {
             addRom(it)
         }
