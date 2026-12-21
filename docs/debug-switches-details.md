@@ -120,7 +120,7 @@ Setting it to 1-3 logs an `ADAPT3D` line once a second:
 
 ## dynres
 
-OpenGL, a prototype (`notes/plans/plan-dynamic-res.md`). It lowers and raises the 3D internal resolution (the scale) between frames, between the setting's scale and its floor, half of it rounded up. Unset by default, so the Settings > Performance > Dynamic resolution (Experimental) setting decides (on is `1`). Set to any value (`0` included), it overrides the setting. Not on the desktop.
+OpenGL, a prototype (`notes/plans/plan-dynamic-res.md`). It lowers and raises the 3D internal resolution (the scale) between frames, between the setting's scale and its floor, half of it rounded up. The Settings > Performance > Dynamic resolution (Experimental) setting is hidden until the feature is finished, and it always reads as off. So it is off by default, and only this switch turns it on. Not on the desktop.
 
 `0` is off. `1` is auto:
 

@@ -3,7 +3,6 @@ package me.magnum.melonds.ui.settings.fragments
 import android.os.Bundle
 import android.text.InputType
 import androidx.preference.EditTextPreference
-import androidx.preference.ListPreference
 import androidx.preference.PreferenceCategory
 import androidx.preference.SwitchPreference
 import dagger.hilt.android.AndroidEntryPoint
@@ -47,7 +46,6 @@ class PerformancePreferencesFragment : BasePreferenceFragment(), PreferenceFragm
         sustainedPerformancePreference.isVisible = requireContext().isSustainedPerformanceModeAvailable()
         updateGroupVisibility(deviceCategory)
 
-        setupDynamicResPreference()
         setupPerformanceLogDirectoryPreference()
         setupDebugSwitchesPreference()
     }
@@ -67,22 +65,6 @@ class PerformancePreferencesFragment : BasePreferenceFragment(), PreferenceFragm
         threadedRenderingPreference.setSummary(
             if (isSoftwareRenderer) R.string.threaded_rendering_summary else R.string.threaded_rendering_software_only
         )
-    }
-
-    // Dynamic resolution does nothing while adaptive 3D is on, so it's disabled unless Adaptive 3D is Off; the listener runs before the value is
-    // saved, hence the argument
-    private fun setupDynamicResPreference() {
-        val adaptive3DPreference = findPreference<ListPreference>(PreferenceKeys.ADAPTIVE_3D)!!
-        val dynamicResPreference = findPreference<SwitchPreference>(PreferenceKeys.DYNAMIC_RES)!!
-
-        fun updateDynamicResEnabled(adaptive3DValue: String?) {
-            dynamicResPreference.isEnabled = adaptive3DValue == null || adaptive3DValue == "0"
-        }
-        updateDynamicResEnabled(adaptive3DPreference.value)
-        adaptive3DPreference.setOnPreferenceChangeListener { _, newValue ->
-            updateDynamicResEnabled(newValue as String)
-            true
-        }
     }
 
     // Debug builds only: the switches the next game start applies (DebugSwitches), shown as they'll be read

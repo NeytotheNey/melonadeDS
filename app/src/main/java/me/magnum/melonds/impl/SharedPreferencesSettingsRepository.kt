@@ -320,8 +320,10 @@ class SharedPreferencesSettingsRepository(
         return modePreference.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
     }
 
+    // Hidden until the feature is finished: always off, so a value stored by an older build can't turn it on. debug.melonade.dynres
+    // still turns it on in debug builds (MelonInstance::updateRenderer)
     override fun isDynamicResEnabled(): Boolean {
-        return preferences.getBoolean(PreferenceKeys.DYNAMIC_RES, false)
+        return false
     }
 
     override fun isRewindEnabled(): Boolean {

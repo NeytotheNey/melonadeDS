@@ -35,8 +35,6 @@ object PreferenceKeys {
     const val ENABLE_DEBUG_LOG = "enable_debug_log"
     // 0 off, 1 auto, 2 or 3 a forced 3D scene divisor (GPU::Adaptive3D); the debug.melonade.adaptive3d switch overrides it
     const val ADAPTIVE_3D = "adaptive_3d"
-    // On is dynamic resolution's auto mode (MelonInstance::updateDynamicRes); the debug.melonade.dynres switch overrides it
-    const val DYNAMIC_RES = "dynamic_res"
     // Debug builds only (hidden and not applied in release builds): debug.melonade.* switches set at game start, see DebugSwitches
     const val DEBUG_SWITCHES = "debug_switches"
 

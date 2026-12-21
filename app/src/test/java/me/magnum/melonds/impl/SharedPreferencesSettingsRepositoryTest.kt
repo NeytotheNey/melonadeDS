@@ -204,10 +204,11 @@ class SharedPreferencesSettingsRepositoryTest {
         assertFalse(repository(FakeSharedPreferences()).isDynamicResEnabled())
     }
 
+    // The setting is hidden until the feature is finished, so a value an older build stored under its key must not turn it on
     @Test
-    fun dynamicResFollowsThePreference() {
-        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.DYNAMIC_RES to true))
-        assertTrue(repository(preferences).isDynamicResEnabled())
+    fun dynamicResStaysOffWithAStoredValue() {
+        val preferences = FakeSharedPreferences(mapOf("dynamic_res" to true))
+        assertFalse(repository(preferences).isDynamicResEnabled())
     }
 
     // Like adaptive3DIsPassedToTheEmulatorConfigurationAndNativeCode: a wrong field name would crash at game start
