@@ -34,7 +34,6 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,7 +48,6 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.RuntimeBackground
 import me.magnum.melonds.domain.model.SaveStateSlot
-import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.EmulatorSessionUpdateAction
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
@@ -61,8 +59,6 @@ import me.magnum.melonds.domain.model.layout.Insets
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.LayoutDisplayPair
 import me.magnum.melonds.domain.model.layout.ScreenFold
-import me.magnum.melonds.ui.emulator.camera.WideCameraSettings
-import me.magnum.melonds.ui.emulator.camera.WideCameraState
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
 import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.retroachievements.RASimpleAchievement
@@ -222,13 +218,18 @@ class EmulatorViewModel @Inject constructor(
     val luaSun = luaSessionRequests.sun
     val luaWideCamera = luaSessionRequests.wideCamera
 
-    // The WideMelon camera's state: session number, settings (null while off) and start zoom; main thread only
-    private val _wideCameraState = MutableStateFlow(WideCameraState(session = 0, settings = null, startZoom = 1f))
-    val wideCameraState = _wideCameraState.asStateFlow()
-    // The ROM the camera's picks are remembered for, the one this camera session launched; main thread only
-    private var wideCameraRom: Rom? = null
-    // The zoom the core renders the camera window for: the remembered start zoom, then what the camera asks for
-    private val wideCameraRenderZoom = MutableStateFlow(1f)
+    private val wideViewSession = WideViewSession(
+        settingsRepository,
+        layoutsRepository,
+        romsRepository,
+        uiLayoutProvider,
+        emulatorManager,
+        _layout,
+        viewModelScope,
+        sessionCoroutineScope,
+        ::getLibraryRom,
+    )
+    val wideCameraState = wideViewSession.wideCameraState
 
     init {
         // Here and in onCleared(), not in the activity, since this outlives a recreated activity and every way into a game passes here
@@ -343,11 +344,11 @@ class EmulatorViewModel @Inject constructor(
         startObservingEmulatorEvents()
         startObservingAchievementEvents()
         // A GBA game has no wide view
-        val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else getWidescreenLaunch(rom)
+        val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else wideViewSession.getWidescreenLaunch(rom)
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
-        val launchRenderZoom = wideCameraRenderZoom.value
+        val launchRenderZoom = wideViewSession.renderZoom
         startObservingLayoutForRom(rom, widescreenLaunch.wideLayoutId)
-        startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
+        wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         startRetroAchievementsSession(rom)
 
         val romInfo = getRomInfo(rom)
@@ -916,10 +917,7 @@ class EmulatorViewModel @Inject constructor(
         _mainScreenBackground.value = RuntimeBackground.None
         _secondaryScreenBackground.value = RuntimeBackground.None
         _layout.value = null
-        // A new session: the camera starts over, and picks still on their way from the last one are dropped
-        _wideCameraState.value = WideCameraState(session = _wideCameraState.value.session + 1, settings = null, startZoom = 1f)
-        wideCameraRom = null
-        wideCameraRenderZoom.value = 1f
+        wideViewSession.reset()
     }
 
     private fun startObservingEmulatorEvents() {
@@ -1078,91 +1076,11 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /** Sends the game the width the shown layout asks for when it changes, in wide sessions only, and syncs the camera settings. */
-    private fun startObservingWideViewWidth(widescreenLaunch: WidescreenLaunch, launchRenderZoom: Float) {
-        if (!widescreenLaunch.isWideSession) {
-            return
-        }
-
-        sessionCoroutineScope.launch {
-            var currentWidth = widescreenLaunch.getRenderWidth(widescreenLaunch.viewWidth, launchRenderZoom)
-            var currentMargin = widescreenLaunch.getRenderMargin(widescreenLaunch.viewWidth, launchRenderZoom)
-            _wideCameraState.update { it.copy(settings = getWideCameraSettings(widescreenLaunch, widescreenLaunch.viewWidth)) }
-            // The provider can still hold the previous session's layout, so only one matching the session's counts
-            val shownLayouts = combine(_layout, uiLayoutProvider.currentLayoutWithConfiguration) { sessionLayout, providerLayout ->
-                providerLayout?.takeIf { sessionLayout != null && it.first == sessionLayout }
-            }
-            combine(shownLayouts, wideCameraRenderZoom) { shownLayout, renderZoom -> shownLayout?.let { it to renderZoom } }.collect {
-                val (shownLayout, renderZoom) = it ?: return@collect
-                val (layoutConfiguration, layout) = shownLayout
-                val showWidth = widescreenLaunch.getViewWidth(layoutConfiguration, layout)
-                val settings = getWideCameraSettings(widescreenLaunch, showWidth)
-                if (settings == null) {
-                    // The camera comes back on at its start zoom, so the render zoom waits there instead of resizing to the old one first
-                    wideCameraRenderZoom.value = _wideCameraState.value.startZoom
-                }
-                val width = widescreenLaunch.getRenderWidth(showWidth, renderZoom)
-                val margin = widescreenLaunch.getRenderMargin(showWidth, renderZoom)
-                if (width != currentWidth || margin != currentMargin) {
-                    currentWidth = width
-                    currentMargin = margin
-                    emulatorManager.setWideView(width, margin)
-                }
-                _wideCameraState.update { it.copy(settings = settings) }
-            }
-        }
-    }
-
-    /** The camera's settings for a layout [showWidth] wide, or null while off, not wide, or with no room to zoom out. */
-    private fun getWideCameraSettings(widescreenLaunch: WidescreenLaunch, showWidth: Int): WideCameraSettings? {
-        val maxWidth = widescreenLaunch.getMaxRenderWidth(showWidth)
-        val hasRoom = showWidth > 0 && maxWidth > showWidth
-        return if (widescreenLaunch.isCameraOn && hasRoom) {
-            WideCameraSettings(showWidth, widescreenLaunch.cameraReturnsToCenter, widescreenLaunch.cameraZoomsInOnText, maxWidth)
-        } else {
-            null
-        }
-    }
-
     /** The camera in [session] needs the core rendered for [zoom]; one from an earlier session is dropped. */
-    fun onWideCameraRenderZoomNeeded(session: Int, zoom: Float) {
-        if (session != _wideCameraState.value.session) {
-            return
-        }
-        wideCameraRenderZoom.value = zoom
-    }
+    fun onWideCameraRenderZoomNeeded(session: Int, zoom: Float) = wideViewSession.onWideCameraRenderZoomNeeded(session, zoom)
 
     /** The player picked [zoom] in [session]; the camera starts there next time; one from an earlier session is dropped. */
-    fun onWideCameraZoomPicked(session: Int, zoom: Float) {
-        if (session != _wideCameraState.value.session) {
-            return
-        }
-        _wideCameraState.update { it.copy(startZoom = zoom) }
-        val rom = wideCameraRom ?: return
-        viewModelScope.launch {
-            // The config may have changed since launch, so the newest one is updated
-            val currentRom = getLibraryRom(rom) ?: return@launch
-            val mods = currentRom.config.mods
-            if (mods.wideCameraZoom != zoom) {
-                romsRepository.updateRomConfig(currentRom, currentRom.config.copy(mods = mods.copy(wideCameraZoom = zoom)))
-            }
-        }
-    }
-
-    /** Whether the game can be wide, its wide layout and starting width, decided once per launch. */
-    private suspend fun getWidescreenLaunch(rom: Rom): WidescreenLaunch {
-        val mods = rom.config.mods
-        // The software renderer only does the normal width
-        val isWideRenderer = settingsRepository.getVideoRenderer().first() != VideoRenderer.SOFTWARE
-        val wideLayout = mods.wideLayoutId?.let { layoutsRepository.getLayout(it) }
-        // The camera's remembered zoom from the newest config, since the last session may have picked one after this rom was read
-        val startZoom = (getLibraryRom(rom) ?: rom).config.mods.validWideCameraZoom
-        _wideCameraState.update { it.copy(startZoom = startZoom) }
-        wideCameraRenderZoom.value = startZoom
-        wideCameraRom = rom
-        val defaultAspect = settingsRepository.getDefaultWidescreenAspect().first()
-        return WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer, defaultAspect)
-    }
+    fun onWideCameraZoomPicked(session: Int, zoom: Float) = wideViewSession.onWideCameraZoomPicked(session, zoom)
 
     private fun getGlobalLayoutFlow(system: RomSystem): Flow<LayoutConfiguration> {
         return settingsRepository.observeSelectedLayoutId(system)
