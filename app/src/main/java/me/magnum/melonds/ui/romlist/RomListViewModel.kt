@@ -96,7 +96,8 @@ class RomListViewModel @Inject constructor(
                             return@withContext emptyList()
                         }
 
-                        val normalizedName = normalizeForSearch(rom.name)
+                        // The name the row shows, without the RetroAchievements title, which another repository has
+                        val normalizedName = normalizeForSearch(rom.config.customName ?: rom.name)
                         val normalizedPath = normalizeForSearch(rom.fileName)
 
                         normalizedName.contains(query, true) || normalizedPath.contains(query, true)
@@ -180,11 +181,11 @@ class RomListViewModel @Inject constructor(
     private fun buildAlphabeticalRomComparator(sortingOrder: SortingOrder): Comparator<Rom> {
         return if (sortingOrder == SortingOrder.ASCENDING) {
             Comparator { o1: Rom, o2: Rom ->
-                o1.name.compareTo(o2.name)
+                String.CASE_INSENSITIVE_ORDER.compare(o1.config.customName ?: o1.name, o2.config.customName ?: o2.name)
             }
         } else {
             Comparator { o1: Rom, o2: Rom ->
-                o2.name.compareTo(o1.name)
+                String.CASE_INSENSITIVE_ORDER.compare(o2.config.customName ?: o2.name, o1.config.customName ?: o1.name)
             }
         }
     }
