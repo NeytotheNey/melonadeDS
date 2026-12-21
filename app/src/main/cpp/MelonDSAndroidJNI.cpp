@@ -757,9 +757,9 @@ Java_me_magnum_melonds_MelonEmulator_getGbaRomCrc32Internal(JNIEnv* env, jobject
 
 JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, jobject rewindSaveState) {
-    bool result = true;
+    bool result = false;
 
-    // Ignored while the emulation is stopping
+    // Not loaded, and false, while the emulation is stopping or was resumed before the thread parked
     bool wasPaused = false;
     if (pauseAndWaitForEmulatorThread(env, thiz, wasPaused)) {
         jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/ui/emulator/rewind/model/RewindSaveState");
