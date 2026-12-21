@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.media.AudioManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.view.Display
@@ -105,7 +104,7 @@ import me.magnum.melonds.ui.emulator.model.LuaUiEvent
 import me.magnum.melonds.ui.emulator.model.LuaUiSetting
 import me.magnum.melonds.ui.emulator.overlay.PerformanceOverlayController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuHost
-import me.magnum.melonds.ui.emulator.render.ExternalPresentation
+import me.magnum.melonds.ui.emulator.render.EmulatorDisplays
 import me.magnum.melonds.ui.emulator.render.FrameRenderCoordinator
 import me.magnum.melonds.ui.emulator.ui.EmulatorOverlays
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
@@ -196,7 +195,6 @@ class EmulatorActivity : AppCompatActivity() {
     lateinit var dualScreenLayoutController: DualScreenLayoutController
 
     private lateinit var gameTaskStarter: GameTaskStarter
-    private var presentation: ExternalPresentation? = null
     // Set when onCreate() passed its start on (to the emulator that is already alive, or to a task of its own) and finished at once, before the views exist
     private var isForwardedAway = false
     /** True when a game in a task of its own replaces this one, so DualScreenLayoutController does not treat the finish as a game exit. */
@@ -261,21 +259,6 @@ class EmulatorActivity : AppCompatActivity() {
     private var displayLock60HzEnabled = false
 
     private lateinit var handler: Handler
-    private val displayListener = object : DisplayManager.DisplayListener {
-
-        override fun onDisplayAdded(displayId: Int) {
-            updateDisplays()
-        }
-
-        override fun onDisplayRemoved(displayId: Int) {
-            updateDisplays()
-        }
-
-        override fun onDisplayChanged(displayId: Int) {
-            updateDisplays()
-        }
-    }
-
     private val connectedControllerManager = ConnectedControllerManager()
     private lateinit var emulatorLaunchValidatorDelegate: EmulatorLaunchValidatorDelegate
     private lateinit var emulatorRumbleManager: EmulatorRumbleManager
@@ -329,6 +312,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private lateinit var overlays: EmulatorOverlays
     private lateinit var pauseMenuHost: PauseMenuHost
+    private lateinit var emulatorDisplays: EmulatorDisplays
     // Whether an overlay is open, which keeps the game paused
     private val isGamePausedByOverlay = MutableStateFlow(false)
     private val activeOverlays = EmulatorOverlayTracker(
@@ -337,7 +321,7 @@ class EmulatorActivity : AppCompatActivity() {
             isGamePausedByOverlay.value = false
             disableScreenTimeOut()
             performanceOverlay.setMenusOpen(false)
-            presentation?.setPauseOverlayVisibility(false)
+            emulatorDisplays.presentation?.setPauseOverlayVisibility(false)
             // Closing the last overlay resumes the game, so ask for audio focus again in case it was lost for good while paused
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing) {
                 audioFocusManager.requestFocus()
@@ -349,7 +333,7 @@ class EmulatorActivity : AppCompatActivity() {
             // Nor the camera's sticks and D-pad
             wideCameraController.releaseHeldInput()
             enableScreenTimeOut()
-            presentation?.setPauseOverlayVisibility(true)
+            emulatorDisplays.presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
             frameRenderCoordinator.setPausedByOverlay(true)
             isGamePausedByOverlay.value = true
@@ -433,7 +417,7 @@ class EmulatorActivity : AppCompatActivity() {
         frontendInputHandler = EmulatorFrontendInput(
             viewModel = viewModel,
             layoutView = binding.viewLayoutControls,
-            presentation = { presentation },
+            presentation = { emulatorDisplays.presentation },
             frameRenderCoordinator = frameRenderCoordinator,
             wideCameraController = wideCameraController,
             swapScreens = ::swapScreensForPlayer,
@@ -478,7 +462,7 @@ class EmulatorActivity : AppCompatActivity() {
             val newHeight = bottom - top
 
             if (newWidth != oldWith || newHeight != oldHeight) {
-                updateRendererScreenAreas()
+                emulatorDisplays.updateRendererScreenAreas()
                 viewModel.setUiSize(newWidth, newHeight)
             }
         }
@@ -487,7 +471,23 @@ class EmulatorActivity : AppCompatActivity() {
         updateOrientation(resources.configuration)
         disableScreenTimeOut()
 
-        pauseMenuHost = PauseMenuHost(this, handler, viewModel, activeOverlays, settingsRepository, binding.root, { presentation }, performanceOverlay)
+        pauseMenuHost = PauseMenuHost(this, handler, viewModel, activeOverlays, settingsRepository, binding.root, { emulatorDisplays.presentation }, performanceOverlay)
+        emulatorDisplays = EmulatorDisplays(
+            activity = this,
+            handler = handler,
+            viewModel = viewModel,
+            frameRenderCoordinator = frameRenderCoordinator,
+            frontendInputHandler = frontendInputHandler,
+            melonTouchHandler = melonTouchHandler,
+            wideCameraController = wideCameraController,
+            connectedControllerManager = connectedControllerManager,
+            mainLayoutView = binding.viewLayoutControls,
+            mainScreenRenderer = mainScreenRenderer,
+            activeOverlays = activeOverlays,
+            performanceOverlay = performanceOverlay,
+            pauseMenuHost = pauseMenuHost,
+            updateDisplays = ::updateDisplays,
+        )
         overlays = EmulatorOverlays(viewModel, activeOverlays)
         binding.layoutCompose.setContent {
             MelonTheme {
@@ -511,37 +511,37 @@ class EmulatorActivity : AppCompatActivity() {
         }
         collectWhile(Lifecycle.State.STARTED, connectedControllerManager.controllersState) {
             binding.viewLayoutControls.setConnectedControllersState(it)
-            presentation?.layoutView?.setConnectedControllersState(it)
+            emulatorDisplays.presentation?.layoutView?.setConnectedControllersState(it)
         }
         collectLatestWhile(Lifecycle.State.STARTED, viewModel.mainScreenBackground) {
             mainScreenRenderer.setBackground(it)
         }
         collectLatestWhile(Lifecycle.State.STARTED, viewModel.secondaryScreenBackground) {
-            presentation?.updateBackground(it)
+            emulatorDisplays.presentation?.updateBackground(it)
         }
         collectLatestWhile(Lifecycle.State.STARTED, viewModel.runtimeRendererConfiguration) {
             mainScreenRenderer.updateRendererConfiguration(it)
-            presentation?.updateRendererConfiguration(it)
+            emulatorDisplays.presentation?.updateRendererConfiguration(it)
         }
         collectWhile(Lifecycle.State.STARTED, viewModel.luaTiltShift) {
             mainScreenRenderer.tiltShift = it
-            presentation?.updateTiltShift(it)
+            emulatorDisplays.presentation?.updateTiltShift(it)
         }
         collectWhile(Lifecycle.State.STARTED, viewModel.luaBloom) {
             mainScreenRenderer.bloom = it
-            presentation?.updateBloom(it)
+            emulatorDisplays.presentation?.updateBloom(it)
         }
         collectWhile(Lifecycle.State.STARTED, viewModel.luaDepthOfField) {
             mainScreenRenderer.depthOfField = it
-            presentation?.updateDepthOfField(it)
+            emulatorDisplays.presentation?.updateDepthOfField(it)
         }
         collectWhile(Lifecycle.State.STARTED, viewModel.luaShade) {
             mainScreenRenderer.shade = it
-            presentation?.updateShade(it)
+            emulatorDisplays.presentation?.updateShade(it)
         }
         collectWhile(Lifecycle.State.STARTED, viewModel.luaSun) {
             mainScreenRenderer.sun = it
-            presentation?.updateSun(it)
+            emulatorDisplays.presentation?.updateSun(it)
         }
         collectWhile(Lifecycle.State.STARTED, viewModel.wideCameraState) {
             wideCameraController.setState(it)
@@ -606,7 +606,7 @@ class EmulatorActivity : AppCompatActivity() {
             when (it) {
                 EmulatorUiEvent.CloseEmulator -> {
                     frameRenderCoordinator.stopRendering()
-                    presentation?.dismiss()
+                    emulatorDisplays.presentation?.dismiss()
                     finish()
                 }
                 is EmulatorUiEvent.OpenScreen.CheatsScreen -> {
@@ -711,10 +711,7 @@ class EmulatorActivity : AppCompatActivity() {
             performanceLogger.logStateChange("fold", foldStates.joinToString(" ").ifEmpty { "none" })
         }
         collectWhile(Lifecycle.State.CREATED, appForegroundStateObserver.onAppMovedToBackgroundEvent) {
-            presentation?.dismiss()
-            presentation = null
-            performanceOverlay.setPresentation(null)
-            pauseMenuHost.updatePauseMenuHost()
+            emulatorDisplays.dismissPresentation()
         }
     }
 
@@ -740,7 +737,7 @@ class EmulatorActivity : AppCompatActivity() {
         super.onStart()
         isActivityStarted = true
         updateDisplays()
-        getSystemService<DisplayManager>()?.registerDisplayListener(displayListener, null)
+        getSystemService<DisplayManager>()?.registerDisplayListener(emulatorDisplays.displayListener, null)
         getSystemService<InputManager>()?.registerInputDeviceListener(connectedControllerManager, null)
         connectedControllerManager.startTrackingControllers()
         frameRenderCoordinator.addSurface(binding.surfaceMain)
@@ -760,7 +757,7 @@ class EmulatorActivity : AppCompatActivity() {
             performanceLogger.logStateChange("display", "${it.id} ${it.width}x${it.height}")
         }
 
-        showExternalDisplay(secondaryDisplay)
+        emulatorDisplays.showExternalDisplay(secondaryDisplay)
 
         scheduleFreeScreenReport()
     }
@@ -843,72 +840,6 @@ class EmulatorActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         // Never removed from the handler, so the flag always goes again
         handler.postDelayed({ window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }, FOCUS_REPAIR_MS)
-    }
-
-    private fun showExternalDisplay(secondaryDisplay: Display?) {
-        // A presentation that dismissed itself (its display changed or went away) is made again
-        if (presentation?.display?.displayId == secondaryDisplay?.displayId && (secondaryDisplay == null || presentation?.isShowing == true)) {
-            return
-        }
-
-        presentation?.dismiss()
-        presentation = null
-        performanceOverlay.setPresentation(null)
-        pauseMenuHost.updatePauseMenuHost()
-
-        if (secondaryDisplay != null) {
-            presentation = ExternalPresentation(
-                context = this,
-                display = secondaryDisplay,
-                frameRenderCoordinator = frameRenderCoordinator,
-            ).apply {
-                layoutView.apply {
-                    setLayoutComponentViewBuilderFactory(RuntimeLayoutComponentViewBuilderFactory())
-                    setFrontendInputHandler(frontendInputHandler)
-                    setSystemInputHandler(melonTouchHandler)
-                    setWideCamera(wideCameraController.takeIf { it.isEnabled })
-                    viewModel.runtimeLayout.value?.let {
-                        updateLayout(it)
-                    }
-
-                    setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, frontendInputHandler.fastForwardEnabled)
-                    setLayoutComponentToggleState(LayoutComponent.BUTTON_MICROPHONE_TOGGLE, frontendInputHandler.microphoneEnabled)
-                    setConnectedControllersState(connectedControllerManager.controllersState.value)
-                }
-
-                updateRendererConfiguration(viewModel.runtimeRendererConfiguration.value)
-                updateTiltShift(viewModel.luaTiltShift.value)
-                updateBloom(viewModel.luaBloom.value)
-                updateDepthOfField(viewModel.luaDepthOfField.value)
-                updateShade(viewModel.luaShade.value)
-                updateSun(viewModel.luaSun.value)
-                updateBackground(viewModel.secondaryScreenBackground.value)
-                if (binding.viewLayoutControls.areScreensSwapped()) {
-                    swapScreens()
-                }
-                if (activeOverlays.hasActiveOverlays()) {
-                    setPauseOverlayVisibility(true)
-                }
-
-                setOnDismissListener { onPresentationDismissed(this) }
-                show()
-            }
-            performanceOverlay.setPresentation(presentation)
-            pauseMenuHost.updatePauseMenuHost()
-        }
-    }
-
-    // Ours are dropped right after dismiss(); one Android dismissed on its own (display changed or removed) is dropped here and made again
-    private fun onPresentationDismissed(dismissed: ExternalPresentation) {
-        if (presentation !== dismissed || isFinishing || isDestroyed) return
-        presentation = null
-        performanceOverlay.setPresentation(null)
-        pauseMenuHost.updatePauseMenuHost()
-        handler.post {
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isFinishing) {
-                updateDisplays()
-            }
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1100,17 +1031,17 @@ class EmulatorActivity : AppCompatActivity() {
                 setLayoutComponentToggleState(LayoutComponent.BUTTON_MICROPHONE_TOGGLE, frontendInputHandler.microphoneEnabled)
             }
             handler.post {
-                updateRendererScreenAreas()
+                emulatorDisplays.updateRendererScreenAreas()
             }
 
-            presentation?.apply {
+            emulatorDisplays.presentation?.apply {
                 updateLayout(layoutConfiguration)
                 layoutView.setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, frontendInputHandler.fastForwardEnabled)
                 layoutView.setLayoutComponentToggleState(LayoutComponent.BUTTON_MICROPHONE_TOGGLE, frontendInputHandler.microphoneEnabled)
             }
         } else {
             binding.viewLayoutControls.destroyLayout()
-            presentation?.layoutView?.destroyLayout()
+            emulatorDisplays.presentation?.layoutView?.destroyLayout()
         }
     }
 
@@ -1160,10 +1091,10 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun swapScreensEverywhere() {
         binding.viewLayoutControls.swapScreens()
-        presentation?.swapScreens()
+        emulatorDisplays.presentation?.swapScreens()
         viewModel.areScreensSwapped = binding.viewLayoutControls.areScreensSwapped()
 
-        updateRendererScreenAreas()
+        emulatorDisplays.updateRendererScreenAreas()
         // Swapping moves no views, so no layout pass would move the overlay to its screen's new place
         performanceOverlay.updatePlacement()
     }
@@ -1172,15 +1103,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun updateWideCameraTouch() {
         val camera = wideCameraController.takeIf { it.isEnabled }
         binding.viewLayoutControls.setWideCamera(camera)
-        presentation?.layoutView?.setWideCamera(camera)
-    }
-
-    private fun updateRendererScreenAreas() {
-        wideCameraController.setScreensSwapped(binding.viewLayoutControls.areScreensSwapped())
-        val touchScreenArea = binding.viewLayoutControls.applyScreenAreasTo(mainScreenRenderer)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window?.systemGestureExclusionRects = touchScreenArea
-        }
+        emulatorDisplays.presentation?.layoutView?.setWideCamera(camera)
     }
 
     private fun setupInputHandling(controllerConfiguration: ControllerConfiguration) {
@@ -1327,12 +1250,9 @@ class EmulatorActivity : AppCompatActivity() {
         isActivityStarted = false
         // A game left with Home on the upper panel would cover the menus on the lower one; onStart() recreates the presentation
         if (settingsRepository.isDualScreenLayoutEnabled()) {
-            presentation?.dismiss()
-            presentation = null
-            performanceOverlay.setPresentation(null)
-            pauseMenuHost.updatePauseMenuHost()
+            emulatorDisplays.dismissPresentation()
         }
-        getSystemService<DisplayManager>()?.unregisterDisplayListener(displayListener)
+        getSystemService<DisplayManager>()?.unregisterDisplayListener(emulatorDisplays.displayListener)
         getSystemService<InputManager>()?.unregisterInputDeviceListener(connectedControllerManager)
         connectedControllerManager.stopTrackingControllers()
         frameRenderCoordinator.removeSurface(binding.surfaceMain)
@@ -1354,7 +1274,7 @@ class EmulatorActivity : AppCompatActivity() {
         audioFocusManager.abandonFocus()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()
-        presentation?.dismiss()
+        emulatorDisplays.presentation?.dismiss()
         // Its listeners then ignore it, so nothing resumes or reports on a destroyed activity
         val question = stopQuestion
         stopQuestion = null
