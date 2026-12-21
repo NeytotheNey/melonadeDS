@@ -2802,11 +2802,12 @@ int main(int argc, char** argv)
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !emu || emuThread.IsParked();
-        // DSK-8: the menus with no game or a parked one draw only when something changed; --ui-script and --frames count UI
-        // frames, so they draw each pass as before
+        // DSK-8 and DSK-9: the menus with no game or a parked one, and a minimized main window with no second one, draw only when
+        // something changed; --ui-script and --frames count UI frames, so they draw each pass as before
         bool scripted = opts.Frames || scriptRunner.WantsFrames();
-        bool waitIdle = false;
-        if (!scripted && gameIdle && ui.IsOpen())
+        bool minimized = !scripted && !windows.IsDetached() && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED);
+        bool waitIdle = minimized && gameIdle;
+        if (!scripted && !minimized && gameIdle && ui.IsOpen())
         {
             // what other threads change for the menus, polled; the pass after it stops draws its last result too
             bool workersBusy = library.Busy() || metadata.Busy() || badges.Pending() || ui.ArtPending() || input.Capturing();
@@ -2844,7 +2845,7 @@ int main(int argc, char** argv)
         // Draw menus at about 60 fps when nothing else paces the loop.
         bool idleUi = uiActive && gameIdle && !opts.Unthrottled;
         bool skipVsync = idleUi && vsync.On && vsync.Ns - lastPresentVsyncNs < UI_FRAME_NS - vsync.PeriodNs / 2;
-        if (!waitIdle && !skipVsync && (newFrame || redraw || uiActive || again))
+        if (!waitIdle && !minimized && !skipVsync && (newFrame || redraw || uiActive || again))
         {
             if (idleUi && !vsync.On && !FramePacingOn(opts))
             {
