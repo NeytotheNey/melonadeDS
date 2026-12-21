@@ -139,7 +139,7 @@ namespace Platform
             return nullptr;
         }
 
-        // If it's a standard absolute file path, open it a simple file. If not, delegate to the file handler
+        // An absolute path opens directly, anything else goes to the file handler
         if (path[0] == '/')
         {
             bool fileExists = access(path.c_str(), F_OK) == 0;
@@ -226,8 +226,7 @@ namespace Platform
         }
         else
         {
-            // if the file does not exist, create a temporary file to check, to avoid creating an empty file.
-            // TODO: Check if folder is writable?
+            // A missing file counts as writable, since a test write would leave an empty file behind
             return true;
         }
     }
@@ -371,8 +370,7 @@ namespace Platform
             return;
         }
         shaderBatchProgress.store((current << 16) | count, std::memory_order_relaxed);
-        // The batch's first call (after its first program, so the time counts from there; a SporkGL-only batch starts
-        // past 1). Release: the UI thread that sees the start sees this batch's progress, not the last one's.
+        // The batch's first call (a SporkGL-only batch starts past 1) sets the start, released so a UI thread that sees it sees this batch's progress
         if (shaderBatchStartNs.load(std::memory_order_relaxed) == 0)
             shaderBatchStartNs.store(monotonicNanos(), std::memory_order_release);
     }

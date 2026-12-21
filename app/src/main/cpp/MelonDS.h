@@ -51,15 +51,7 @@ namespace MelonDSAndroid {
     extern std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements();
     extern void updateEmulatorConfiguration(std::unique_ptr<EmulatorConfiguration> emulatorConfiguration);
 
-    /**
-     * Loads the NDS ROM and, optionally, the GBA ROM.
-     *
-     * @param romPath The path to the NDS rom
-     * @param sramPath The path to the rom's SRAM file
-     * @param gbaSlotConfig The config to be used for the GBA slot
-     * @return The load result. 0 if everything was loaded successfully, 1 if the NDS ROM was loaded but the GBA ROM
-     * failed to load, 2 if the NDS ROM failed to load
-     */
+    /** Returns 0 if all loaded, 1 if the NDS ROM loaded but the GBA ROM failed, 2 if the NDS ROM failed. */
     extern int loadRom(std::string romPath, std::string sramPath, RomGbaSlotConfig* gbaSlotConfig);
     extern int bootFirmware();
     extern void touchScreen(u16 x, u16 y);

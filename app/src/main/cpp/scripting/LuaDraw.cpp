@@ -495,8 +495,7 @@ void blendOverlayScreen(const LuaOverlay& overlay, LuaOverlay::Screen screen, u3
     if (!overlayPixels || rowStart >= rowEnd)
         return;
 
-    // Each picture pixel is the average of the 2x2 overlay pixels it covers, like ScreenshotRenderer::renderOverlay() does
-    // [width] stays the picture's row length; only the blended part is clamped to the overlay
+    // Each picture pixel averages the 2x2 overlay pixels it covers, as ScreenshotRenderer::renderOverlay() does; [width] stays the row length and only the blended part is clamped
     int blendWidth = std::clamp(width, 0, LuaOverlay::kScreenWidth / LuaOverlay::kScale);
     height = std::clamp(height, 0, LuaOverlay::kScreenHeight / LuaOverlay::kScale);
     int screenRow = screen == LuaOverlay::Bottom ? LuaOverlay::kBottomScreenRow : 0;

@@ -101,7 +101,7 @@ void customizeFirmware(const EmulatorConfiguration& configuration, Firmware& fir
 
         // setting up username
         if (firmwareConfig.usernameLength > 0)
-        { // If the frontend defines a username, take it. If not, leave the existing one.
+        { // Without a frontend username the firmware keeps its own
             size_t usernameLength = std::min(firmwareConfig.usernameLength, FIRMWARE_NICKNAME_LENGTH);
             currentData.NameLength = usernameLength;
             memcpy(currentData.Nickname, firmwareConfig.username, usernameLength * sizeof(char16_t));
@@ -192,22 +192,16 @@ Firmware generateFirmware(const EmulatorConfiguration& configuration, int type, 
     Firmware firmware = Firmware(type);
     assert(firmware.Buffer() != nullptr);
 
-    // If using generated firmware, we keep the wi-fi settings on the host disk separately.
-    // Wi-fi access point data includes Nintendo WFC settings,
-    // and if we didn't keep them then the player would have to reset them in each session.
-    // We don't need to save the whole firmware, just the part that may actually change.
+    // Generated firmware keeps its Wi-fi settings (Nintendo WFC included) in their own file, so the player sets them only once
     if (FileHandle* f = OpenInternalFile(kWifiSettingsPath, Read))
     {// If we have Wi-fi settings to load...
+        // Generated firmware keeps the extended access points just before the regular ones, so one read gets both
         constexpr unsigned TOTAL_WFC_SETTINGS_SIZE = 3 * (sizeof(Firmware::WifiAccessPoint) + sizeof(Firmware::ExtendedWifiAccessPoint));
 
         if (!FileRead(firmware.GetExtendedAccessPointPosition(), TOTAL_WFC_SETTINGS_SIZE, 1, f))
         { // If we couldn't read the Wi-fi settings from this file...
             Log(Warn, "Failed to read Wi-fi settings from \"%s\"; using defaults instead\n", kWifiSettingsPath.c_str());
 
-            // The access point and extended access point segments might
-            // be in different locations depending on the firmware revision,
-            // but our generated firmware always keeps them next to each other.
-            // (Extended access points first, then regular ones.)
             firmware.GetAccessPoints() = {
                 Firmware::WifiAccessPoint(type),
                 Firmware::WifiAccessPoint(),
@@ -226,8 +220,7 @@ Firmware generateFirmware(const EmulatorConfiguration& configuration, int type, 
 
     customizeFirmware(configuration, firmware, true, instanceId);
 
-    // If we don't have Wi-fi settings to load,
-    // then the defaults will have already been populated by the constructor.
+    // Without a settings file the constructor's Wi-fi defaults stay
     return firmware;
 }
 
@@ -245,10 +238,6 @@ std::unique_ptr<DSiBIOSImage> loadDSiARM9BIOS(const EmulatorConfiguration& confi
         {
             // herp
             *(u32*)bios->data() = 0xEAFFFFFE; // overwrites the reset vector
-
-            // TODO!!!!
-            // hax the upper 32K out of the goddamn DSi
-            // done that :)  -pcy
         }
         Log(Info, "ARM9i BIOS loaded from %s\n", path.c_str());
         return bios;
@@ -272,10 +261,6 @@ std::unique_ptr<DSiBIOSImage> loadDSiARM7BIOS(const EmulatorConfiguration& confi
         {
             // herp
             *(u32*)bios->data() = 0xEAFFFFFE; // overwrites the reset vector
-
-            // TODO!!!!
-            // hax the upper 32K out of the goddamn DSi
-            // done that :)  -pcy
         }
         Log(Info, "ARM7i BIOS loaded from %s\n", path.c_str());
         return bios;

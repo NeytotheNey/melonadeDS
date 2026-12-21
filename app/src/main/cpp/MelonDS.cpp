@@ -47,8 +47,9 @@ namespace MelonDSAndroid
 
     // The running DS, or null while a GBA game runs
     std::shared_ptr<MelonInstance> instance;
-    // The running core, DS or GBA, for the calls any core answers; set and cleared with the DS instance, under presentationMutex
+    // The running core, DS or GBA, for the calls any core answers; set by setup() or setupGba() and cleared by destroyInstance(), under presentationMutex
     static std::shared_ptr<EmulatorCore> core;
+    // A call that holds this for its whole run cannot become the last owner of core, so only destroyInstance() destroys it
     std::recursive_mutex presentationMutex;
 
     bool setupOpenGlContext();
@@ -175,8 +176,6 @@ namespace MelonDSAndroid
         return static_cast<GbaCore*>(core.get())->getRomCrc32();
     }
 
-    // Hold the lock for the whole call so this thread cannot become the last owner; destroy only in destroyInstance().
-
     void setupAchievements(
         std::list<RetroAchievements::RAAchievement> achievements,
         std::list<RetroAchievements::RALeaderboard> leaderboards,
@@ -218,11 +217,7 @@ namespace MelonDSAndroid
         return core->getRuntimeAchievements();
     }
 
-    /**
-     * Used to update the emulator's configuration during runtime. Will only update the configurations that can actually change during runtime without causing issues,
-     *
-     * @param emulatorConfiguration The new emulator configuration
-     */
+    /** Applies only the settings that can change while the game runs. */
     void updateEmulatorConfiguration(std::unique_ptr<EmulatorConfiguration> emulatorConfiguration) {
         // Same lock as setup(), which writes the instance and the configuration
         std::lock_guard lock(presentationMutex);

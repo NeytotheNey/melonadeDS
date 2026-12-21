@@ -431,11 +431,10 @@ namespace MelonDSAndroid
         int oldMicSource = actualMicSource;
         actualMicSource = audioSettings.micSource;
 
+        // Mic source 2 is the device mic, the only one with a stream
         if (oldMicSource == 2 && audioSettings.micSource != 2) {
-            // No longer using device mic. Destroy stream
             cleanupMicInputStream();
         } else if (oldMicSource != 2 && audioSettings.micSource == 2) {
-            // Now using device mic. Setup stream
             setupMicInputStream();
         }
 

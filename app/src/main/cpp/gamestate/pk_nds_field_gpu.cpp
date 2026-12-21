@@ -1,4 +1,4 @@
-// Copied from PokeDaisy's app/src/main/cpp/nds/pk_nds_field_gpu.cpp (https://github.com/lidor30/pokedaisy, commit 69f5b1ea), GNU GPL 3.0.
+// Copied from PokeDaisy's app/src/main/cpp/nds/pk_nds_field_gpu.cpp (https://gitlab.com/pokedaisy/pokedaisy, commit 69f5b1ea), GNU GPL 3.0.
 // PokeDaisy, Copyright (C) 2026 Lidor Itzhari. Unchanged below this header: melonadeDS's core has the same GPU2D fields.
 // Kept as close to verbatim as possible so fixes can be diffed both ways; melonadeDS adapts it in GameState.cpp.
 

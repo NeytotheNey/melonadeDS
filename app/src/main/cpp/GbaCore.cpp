@@ -915,8 +915,7 @@ static const char* refuseLuaWrite(u32 address)
     // A store there reaches the cartridge hardware (clock, rumble, mapper) or is dropped
     if (address >= 0x08000000)
         return "can't write ROM %s: writes reach the cartridge hardware";
-    // mGBA keeps only the low 24 bits of an I/O address and has no mirrors of 0xB0-0xDF; [address] is aligned to its size,
-    // so a write that touches these registers starts inside them. A DMA transfer could reach the save and the cartridge
+    // mGBA keeps only the low 24 bits of an I/O address with no mirrors of 0xB0-0xDF, and [address] is aligned to its size, so a write to these registers starts inside them
     u32 ioOffset = address & 0x00FFFFFF;
     if ((address & 0xFF000000) == 0x04000000 && ioOffset >= 0xB0 && ioOffset < 0xE0)
         return "can't write DMA register %s: a DMA transfer can reach the save and the cartridge";

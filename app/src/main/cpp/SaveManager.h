@@ -71,8 +71,7 @@ private:
 
     time_t TimeAtLastFlushRequest;
 
-    // We keep versions in case the user closes the application before
-    // a flush cycle is finished.
+    // Kept in case the app closes before a flush cycle is finished
     u32 PreviousFlushVersion;
     u32 FlushVersion;
 };
