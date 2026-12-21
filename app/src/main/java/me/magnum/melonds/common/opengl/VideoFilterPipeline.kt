@@ -4,6 +4,7 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
+import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
@@ -67,7 +68,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, screenColors) { isScreenShaderFallback = true }
     // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless the screen shader does it.
     private val debandPass = if (filter.deband) {
-        ShaderFactory.createShaderProgramOrNull(ShaderProgramSource.DebandPrePassShader)?.let { PrePass(it, 1, false) }
+        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader)?.let { PrePass(it, 1, false) }
     } else {
         null
     }

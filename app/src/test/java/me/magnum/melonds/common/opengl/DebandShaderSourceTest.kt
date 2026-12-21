@@ -1,5 +1,6 @@
 package me.magnum.melonds.common.opengl
 
+import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,7 +10,7 @@ import org.junit.Test
 /** Runs the #ifdef blocks of the deband shaders, as there is no GLSL compiler on the JVM, and checks what is left. */
 class DebandShaderSourceTest {
 
-    private val screenShaders = listOf("Sharp" to ShaderProgramSource.SharpShader, "Linear" to ShaderProgramSource.LinearShader)
+    private val screenShaders = listOf("Sharp" to SmoothFilterShaders.SharpShader, "Linear" to SmoothFilterShaders.LinearShader)
 
     @Test
     fun screenShadersAssembleWithDeband() {
@@ -38,7 +39,7 @@ class DebandShaderSourceTest {
 
     @Test
     fun prePassStillAssembles() {
-        val code = compiledSource(ShaderProgramSource.DebandPrePassShader, ScreenColors.NONE, emptyList())
+        val code = compiledSource(SmoothFilterShaders.DebandPrePassShader, ScreenColors.NONE, emptyList())
         assertEquals(1, Regex("""\bvec3 deband\(""").findAll(code).count())
         assertEquals(2, Regex("""\bdeband\(""").findAll(code).count())
         assertNoDuplicateNames("pre-pass", code)
@@ -48,9 +49,9 @@ class DebandShaderSourceTest {
     @Test
     fun eachShaderUsesItsOwnTextureFunction() {
         // Sharp is GLSL ES 3.00 (texture()), Linear and the pre-pass are 1.00 (texture2D())
-        val sharp = compiledSource(ShaderProgramSource.SharpShader, ScreenColors.NONE, listOf("DEBAND"))
+        val sharp = compiledSource(SmoothFilterShaders.SharpShader, ScreenColors.NONE, listOf("DEBAND"))
         assertFalse(sharp.contains("texture2D("))
-        for (source in listOf(ShaderProgramSource.LinearShader, ShaderProgramSource.DebandPrePassShader)) {
+        for (source in listOf(SmoothFilterShaders.LinearShader, SmoothFilterShaders.DebandPrePassShader)) {
             val code = compiledSource(source, ScreenColors.NONE, listOf("DEBAND"))
             assertFalse(Regex("""\btexture\(""").containsMatchIn(code))
         }
@@ -58,19 +59,19 @@ class DebandShaderSourceTest {
 
     @Test
     fun definesGoAfterTheVersionLineInOrder() {
-        val lines = ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, ScreenColors.DS, listOf("DEBAND")).lines()
+        val lines = ShaderFactory.fragmentShaderSource(SmoothFilterShaders.SharpShader, ScreenColors.DS, listOf("DEBAND")).lines()
         assertEquals(listOf("#version 300 es", "#define COLOR_CORRECTION", "#define DEBAND"), lines.take(3))
-        val linear = ShaderFactory.fragmentShaderSource(ShaderProgramSource.LinearShader, ScreenColors.DS, listOf("DEBAND")).lines()
+        val linear = ShaderFactory.fragmentShaderSource(SmoothFilterShaders.LinearShader, ScreenColors.DS, listOf("DEBAND")).lines()
         assertEquals(listOf("#define COLOR_CORRECTION", "#define DEBAND"), linear.take(2))
     }
 
     @Test
     fun colorCorrectionAloneIsAsBefore() {
-        val source = ShaderProgramSource.SharpShader.fragmentShaderSource
+        val source = SmoothFilterShaders.SharpShader.fragmentShaderSource
         val versionEnd = source.indexOf('\n') + 1
         val expected = source.substring(0, versionEnd) + "#define COLOR_CORRECTION\n" + source.substring(versionEnd)
-        assertEquals(expected, ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, ScreenColors.DS))
-        assertEquals(source, ShaderFactory.fragmentShaderSource(ShaderProgramSource.SharpShader, ScreenColors.NONE))
+        assertEquals(expected, ShaderFactory.fragmentShaderSource(SmoothFilterShaders.SharpShader, ScreenColors.DS))
+        assertEquals(source, ShaderFactory.fragmentShaderSource(SmoothFilterShaders.SharpShader, ScreenColors.NONE))
     }
 
     @Test
