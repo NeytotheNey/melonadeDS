@@ -10,6 +10,7 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.google.android.material.color.DynamicColors
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
 import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +73,7 @@ import me.magnum.melonds.ui.Theme
 import me.magnum.melonds.utils.enumValueOfIgnoreCase
 import me.magnum.melonds.utils.enumValueOfIgnoreCaseOrNull
 import me.magnum.melonds.utils.supportsJit
+import me.magnum.melonds.utils.writeFileAtomically
 
 class SharedPreferencesSettingsRepository(
     private val context: Context,
@@ -96,7 +98,10 @@ class SharedPreferencesSettingsRepository(
                 val loadedConfiguration = json.decodeFromStream<ControllerConfigurationDto>(it)
                 loadedConfiguration.toControllerConfiguration()
             }
-        } catch (_: Exception) {
+        } catch (_: FileNotFoundException) {
+            controllerConfigurationFactory.buildDefaultControllerConfiguration()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load the controller configuration. Using the default one", e)
             controllerConfigurationFactory.buildDefaultControllerConfiguration()
         }
 
@@ -859,8 +864,10 @@ class SharedPreferencesSettingsRepository(
         try {
             val configFile = File(context.filesDir, CONTROLLER_FILE)
             val dto = ControllerConfigurationDto.fromControllerConfiguration(controllerConfiguration)
-            configFile.outputStream().use {
+            // A killed write must not leave a damaged file, which would load as the default mapping and be saved over
+            writeFileAtomically(configFile) {
                 json.encodeToStream(dto, it)
+                true
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to save controller configuration", e)
