@@ -26,9 +26,7 @@ object SunShaders {
             "    highp vec2 ndc = clip.xy / clip.w;\n" +
             "    return vec2(sunViewport.x + (ndc.x + 1.0) * 0.5 * sunViewport.z, sunViewport.y + (1.0 - ndc.y) * 0.5 * sunViewport.w);\n" +
             "}\n" +
-            "// How far apart two depths of one surface can be, in view-space units, at [dist] and [pixels] DS pixels apart: about what\n" +
-            "// a surface 16 degrees off the line of sight changes by over a DS pixel of White's camera, plus a pixel's worth for the DS's\n" +
-            "// rounding\n" +
+            "// The view-space depth gap of one surface at dist over pixels DS pixels: a 16 degree slope in White's camera plus DS rounding\n" +
             "highp float sunSurfaceTolerance(highp float dist, float pixels) {\n" +
             "    return 0.0125 * dist * (pixels + 1.0);\n" +
             "}\n"
@@ -53,9 +51,7 @@ object SunShaders {
                 "const int SUN_MAX_STEPS = 128;\n" +
                 "const float SUN_EDGE_FADE = 32.0;\n" +
                 "" +
-                "// Whether depth texel t shades a step dist units in front of the camera: it's 3D, not under another camera, nearer than\n" +
-                "// dist - bias, and not nearer the camera than sunNear when that's over 0, which keeps what a game draws right in front of\n" +
-                "// the camera (Pokemon White's speech bubble tails) from casting across the scene\n" +
+                "// Whether depth texel t shades a march step dist units from the camera: 3D, not under another camera, and nearer than dist - bias\n" +
                 "bool isOccluder(highp vec2 t, highp vec2 scale, highp float dist) {\n" +
                 "    highp vec4 depth = texture2D(tex, (t + 0.5) / texSize);\n" +
                 "    highp float value = depthValue(depth);\n" +
@@ -63,6 +59,7 @@ object SunShaders {
                 "        return false;\n" +
                 "    }\n" +
                 "    highp float occluderDistance = sunViewDistance((t + 0.5) / scale, value);\n" +
+                "    // sunNear keeps what a game draws right in front of the camera (Pokemon White's speech bubble tails) from casting shadows\n" +
                 "    return occluderDistance < dist - sun.w && (sunNear <= 0.0 || occluderDistance >= sunNear);\n" +
                 "}\n" +
                 "" +
@@ -119,8 +116,7 @@ object SunShaders {
                 "        }\n" +
                 "    }\n" +
                 "" +
-                "    // The fade, over SUN_EDGE_FADE or the march's own length on screen if that's shorter, so a march that stays on screen\n" +
-                "    // doesn't fade\n" +
+                "    // The fade runs over SUN_EDGE_FADE, or the march's length on screen if shorter, so a march that stays on screen doesn't fade\n" +
                 "    highp vec4 clipFirst = clipOrigin + clipStep;\n" +
                 "    highp vec2 first = clipFirst.w > 0.0 ? sunScreen(clipFirst) - p : vec2(0.0);\n" +
                 "    highp vec4 clipEnd = clipOrigin + clipStep * sun.z;\n" +
@@ -216,8 +212,7 @@ object SunShaders {
                 SUN_CAMERA_FUNCTIONS +
                 LIGHT_EMISSIVE_FUNCTION +
                 "" +
-                "// Counts the shadow texel t (clamped onto its target of dsSize texels) by bilinear times how near its depth is to dist, and\n" +
-                "// keeps the nearest one's shadow in closest (x the shadow, y how far apart)\n" +
+                "// Adds shadow texel t (clamped to dsSize) by bilinear times its depth's nearness to dist, with the nearest in closest\n" +
                 "void addTap(highp vec2 t, highp vec2 p, highp vec2 dsSize, float bilinear, highp float dist, inout float sum,\n" +
                 "        inout float weights, inout highp vec2 closest) {\n" +
                 "    t = clamp(t, vec2(0.0), dsSize - 1.0);\n" +

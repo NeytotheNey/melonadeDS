@@ -16,15 +16,13 @@ object DepthOfFieldShaders {
                 "uniform vec4 depthFocus;\n" +
                 "uniform highp sampler2D depthTex;\n" +
                 "" +
-                "// How far around the focus point the fallback looks, in DS pixels: the near ring first, and the far one only if the near one\n" +
-                "// finds no 3D\n" +
+                "// The fallback's search rings around the focus point in DS pixels, the far one only when the near one finds no 3D\n" +
                 "const float FOCUS_NEAR = 3.0;\n" +
                 "const float FOCUS_FAR = 6.0;\n" +
-                "// The flat 3D search: rows every FLAT_STEP DS pixels from the point up FLAT_ROWS - 1 steps, in three columns FLAT_STEP apart,\n" +
-                "// each against the depth FLAT_STEP lower. Two depths count as the same within a few of the DS's 24-bit steps, where White's\n" +
-                "// floor changes by hundreds over 3 pixels\n" +
+                "// The flat 3D search: FLAT_ROWS rows FLAT_STEP DS pixels apart up from the point, in 3 columns, each against the depth below it\n" +
                 "const float FLAT_STEP = 3.0;\n" +
                 "const int FLAT_ROWS = 7;\n" +
+                "// A few of the DS's 24-bit depth steps, where White's floor changes by hundreds over 3 pixels\n" +
                 "const highp float FLAT_TOLERANCE = 2.5 / 16777215.0;\n" +
                 "const float HOLD_LIMIT = 255.0;\n" +
                 "" +
@@ -88,8 +86,7 @@ object DepthOfFieldShaders {
                 "    return nearest;\n" +
                 "}\n" +
                 "" +
-                "// The focus as stored: the depth's 24 bits in RGB, high byte in R, all 0 for none (a real depth keeps at least 1), and the hold's\n" +
-                "// age in A\n" +
+                "// The stored focus: the 24-bit depth in RGB with the high byte in R (all 0 for none), and the hold's age in A\n" +
                 "vec4 encodeFocus(highp float depth, float age) {\n" +
                 "    if (depth < 0.0) {\n" +
                 "        return vec4(0.0, 0.0, 0.0, age / 255.0);\n" +
@@ -123,8 +120,7 @@ object DepthOfFieldShaders {
                 "        gl_FragColor = encodeFocus(nearest, HOLD_LIMIT);\n" +
                 "        return;\n" +
                 "    }\n" +
-                "    // Still within a hold's time: something nearer at the point than the sharp range keeps the last focus, and anything else is taken\n" +
-                "    // as it is, but the hold's time keeps running\n" +
+                "    // Within a hold, only something nearer than the sharp range keeps the last focus, and the hold's time runs on either way\n" +
                 "    age = min(age + depthFocus.w, HOLD_LIMIT);\n" +
                 "    highp float lastDistance = viewDistance(lastFocus, nearestWBuffered);\n" +
                 "    highp float nearestDistance = max(viewDistance(nearest, nearestWBuffered), 0.001);\n" +

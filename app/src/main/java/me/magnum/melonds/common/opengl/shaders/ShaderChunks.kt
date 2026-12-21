@@ -140,8 +140,7 @@ internal const val DEBAND_FUNCTIONS = "// A bit over two 6 bit levels (one 5 bit
         "    return max(d.r, max(d.g, d.b)) < DEBAND_THRESHOLD;\n" +
         "}\n" +
         "" +
-        "// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average. Stops\n" +
-        "// at the first sample that isn't close\n" +
+        "// Whether all 4 samples around p are close to center, with their mean in average, stopping at the first one that isn't\n" +
         "bool debandRing(vec2 p, vec3 center, vec2 offset, vec2 perpendicular, vec4 band, out vec3 average) {\n" +
         "    vec3 s1 = sampleScreen(p + offset, band);\n" +
         "    if (!debandClose(s1, center)) {\n" +
@@ -165,8 +164,7 @@ internal const val DEBAND_FUNCTIONS = "// A bit over two 6 bit levels (one 5 bit
         "" +
         "// center (RGB, as sampleScreen() reads it) debanded with the rings around p, clamped to 0-1\n" +
         "vec3 deband(vec2 p, vec3 center, vec4 band) {\n" +
-        "    // Texels per DS pixel; the frame texture is frameLayout.w DS pixels high at any internal resolution (the constant without a\n" +
-        "    // margin, as before it)\n" +
+        "    // Texels per DS pixel, as the frame texture is frameLayout.w DS pixels high at any scale (the constant when there is no margin)\n" +
         "    float scale = frameLayout.w == ${FRAME_TEXTURE_HEIGHT}.0 ? texSize.y / ${FRAME_TEXTURE_HEIGHT}.0 : texSize.y / frameLayout.w;\n" +
         "    float angle = 6.2831853 * hash12(gl_FragCoord.xy);\n" +
         "    float radius = DEBAND_RANGE * scale * (0.5 + 0.5 * hash12(gl_FragCoord.yx + 17.0));\n" +

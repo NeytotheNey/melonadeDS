@@ -33,8 +33,7 @@ bool isLitLight(highp vec4 depthTexel, vec3 color) {
     return mod(floor(flags / 32.0), 2.0) == 1.0 && max(color.r, max(color.g, color.b)) >= bloomLights.x;
 }
 #endif
-// Counts the blurred depth's texel p (clamped onto its target of dsSize texels) by bilinear times its A, as a difference from
-// the pixel's own depth
+// Adds blurred depth texel p (clamped to dsSize) by bilinear times its A, as a difference from the pixel's own depth
 void addTap(vec2 p, vec2 dsSize, float bilinear, highp float depth, inout highp float sum, inout float weights) {
     highp vec4 texel = texture2D(shadeBlurTex, (clamp(p, vec2(0.0), dsSize - 1.0) + 0.5) / dsSize);
     float weight = bilinear * texel.a;

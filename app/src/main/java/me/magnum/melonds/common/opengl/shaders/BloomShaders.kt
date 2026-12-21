@@ -31,8 +31,7 @@ object BloomShaders {
                 "// The lights' threshold, as a brightest channel (x), and strength (y)\n" +
                 "uniform vec2 bloomLights;\n" +
                 DEPTH_DECODE_FUNCTION +
-                "// sampleScreen(p, band) for the luma average (black where the depth isn't 3D with ONLY_3D), or black for a light, whose own\n" +
-                "// glow by its brightest channel goes into lights instead\n" +
+                "// The tap for the luma average: black for non-3D with ONLY_3D, and black for a light, whose glow goes into lights instead\n" +
                 "vec3 sampleTap(vec2 p, vec4 band, inout vec3 lights) {\n" +
                 "    vec2 q = vec2(clamp(p.x, band.z, band.w), clamp(p.y, band.x, band.y));\n" +
                 "    highp vec4 depthTexel = texture2D(depthTex, vec2(q.x, clamp(q.y / topScreenEnd, 0.0, 1.0)));\n" +
@@ -165,8 +164,7 @@ object BloomShaders {
                 "#endif\n" +
                 "// The vignette's strength (x) and where it starts (y)\n" +
                 "uniform vec2 vignette;\n" +
-                "// The sun shadows' guard band: the columns on each side of the top screen and rows above and below it that are filtered but\n" +
-                "// not shown\n" +
+                "// The sun shadows' guard band: the columns beside the top screen and the rows above and below it, filtered but not shown\n" +
                 TOP_SCREEN_GUARD_UNIFORM +
                 "uniform float bottomScreenWide;\n" +
                 FRAME_LAYOUT_UNIFORM +

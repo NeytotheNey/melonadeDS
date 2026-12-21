@@ -22,8 +22,7 @@ highp vec3 encodeDepth(highp float value) {
     highp float low = value - high * 65536.0 - middle * 256.0;
     return vec3(high, middle, low) / 255.0;
 }
-// Counts the depth texel at p (in DS pixels) if it's 3D, with scale depth texels per DS pixel, as a difference from the first 3D
-// one (ref) so the sum stays exact
+// Adds the depth texel at p (DS pixels) if it's 3D, as a difference from the first 3D one (ref) so the sum stays exact
 void addTap(vec2 p, vec2 scale, inout highp float ref, inout highp float sum, inout float count) {
     highp vec2 texel = min(floor(p * scale), texSize - 1.0) + 0.5;
     highp float value = depthValue(texture2D(tex, texel / texSize));

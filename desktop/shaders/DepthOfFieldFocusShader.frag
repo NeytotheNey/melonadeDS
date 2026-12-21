@@ -10,15 +10,13 @@ uniform vec4 frameLayout;
 uniform vec3 depthOfField;
 uniform vec4 depthFocus;
 uniform highp sampler2D depthTex;
-// How far around the focus point the fallback looks, in DS pixels: the near ring first, and the far one only if the near one
-// finds no 3D
+// The fallback's search rings around the focus point in DS pixels, the far one only when the near one finds no 3D
 const float FOCUS_NEAR = 3.0;
 const float FOCUS_FAR = 6.0;
-// The flat 3D search: rows every FLAT_STEP DS pixels from the point up FLAT_ROWS - 1 steps, in three columns FLAT_STEP apart,
-// each against the depth FLAT_STEP lower. Two depths count as the same within a few of the DS's 24-bit steps, where White's
-// floor changes by hundreds over 3 pixels
+// The flat 3D search: FLAT_ROWS rows FLAT_STEP DS pixels apart up from the point, in 3 columns, each against the depth below it
 const float FLAT_STEP = 3.0;
 const int FLAT_ROWS = 7;
+// A few of the DS's 24-bit depth steps, where White's floor changes by hundreds over 3 pixels
 const highp float FLAT_TOLERANCE = 2.5 / 16777215.0;
 const float HOLD_LIMIT = 255.0;
 highp float decodeDepth(highp vec4 texel) {
@@ -100,8 +98,7 @@ highp float nearestFlat() {
     }
     return nearest;
 }
-// The focus as stored: the depth's 24 bits in RGB, high byte in R, all 0 for none (a real depth keeps at least 1), and the hold's
-// age in A
+// The stored focus: the 24-bit depth in RGB with the high byte in R (all 0 for none), and the hold's age in A
 vec4 encodeFocus(highp float depth, float age) {
     if (depth < 0.0) {
         return vec4(0.0, 0.0, 0.0, age / 255.0);
@@ -133,8 +130,7 @@ void main() {
         gl_FragColor = encodeFocus(nearest, HOLD_LIMIT);
         return;
     }
-    // Still within a hold's time: something nearer at the point than the sharp range keeps the last focus, and anything else is taken
-    // as it is, but the hold's time keeps running
+    // Within a hold, only something nearer than the sharp range keeps the last focus, and the hold's time runs on either way
     age = min(age + depthFocus.w, HOLD_LIMIT);
     highp float lastDistance = viewDistance(lastFocus, nearestWBuffered);
     highp float nearestDistance = max(viewDistance(nearest, nearestWBuffered), 0.001);

@@ -313,9 +313,7 @@ object PixelArtFilterShaders {
                 "    vec2 ps = 1.0 / texSize;\n" +
                 "    vec4 band = screenBand(uv);\n" +
                 "" +
-                "    //   A\n" +
-                "    // C P B\n" +
-                "    //   D\n" +
+                "    // P's neighbors: A above, B right, C left and D below\n" +
                 "    vec3 P = sampleScreen(uv, band);\n" +
                 "    vec3 A = sampleScreen(uv - vec2(0.0, ps.y), band);\n" +
                 "    vec3 B = sampleScreen(uv + vec2(ps.x, 0.0), band);\n" +

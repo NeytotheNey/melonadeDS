@@ -19,8 +19,7 @@ object ShadeShaders {
                 FRAME_LAYOUT_UNIFORM +
                 DEPTH_VALUE_FUNCTIONS +
                 "" +
-                "// Counts the depth texel at p (in DS pixels) if it's 3D, with scale depth texels per DS pixel, as a difference from the first 3D\n" +
-                "// one (ref) so the sum stays exact\n" +
+                "// Adds the depth texel at p (DS pixels) if it's 3D, as a difference from the first 3D one (ref) so the sum stays exact\n" +
                 "void addTap(vec2 p, vec2 scale, inout highp float ref, inout highp float sum, inout float count) {\n" +
                 "    highp vec2 texel = min(floor(p * scale), texSize - 1.0) + 0.5;\n" +
                 "    highp float value = depthValue(texture2D(tex, texel / texSize));\n" +
@@ -136,8 +135,7 @@ object ShadeShaders {
                 DEPTH_VALUE_FUNCTIONS +
                 LIGHT_EMISSIVE_FUNCTION +
                 "" +
-                "// Counts the blurred depth's texel p (clamped onto its target of dsSize texels) by bilinear times its A, as a difference from\n" +
-                "// the pixel's own depth\n" +
+                "// Adds blurred depth texel p (clamped to dsSize) by bilinear times its A, as a difference from the pixel's own depth\n" +
                 "void addTap(vec2 p, vec2 dsSize, float bilinear, highp float depth, inout highp float sum, inout float weights) {\n" +
                 "    highp vec4 texel = texture2D(shadeBlurTex, (clamp(p, vec2(0.0), dsSize - 1.0) + 0.5) / dsSize);\n" +
                 "    float weight = bilinear * texel.a;\n" +

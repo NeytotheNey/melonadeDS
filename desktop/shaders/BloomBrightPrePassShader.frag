@@ -47,8 +47,7 @@ highp float decodeDepth(highp vec4 texel) {
     // The largest float below 1
     return min(value / 16777215.0, 0.99999994);
 }
-// sampleScreen(p, band) for the luma average (black where the depth isn't 3D with ONLY_3D), or black for a light, whose own
-// glow by its brightest channel goes into lights instead
+// The tap for the luma average: black for non-3D with ONLY_3D, and black for a light, whose glow goes into lights instead
 vec3 sampleTap(vec2 p, vec4 band, inout vec3 lights) {
     vec2 q = vec2(clamp(p.x, band.z, band.w), clamp(p.y, band.x, band.y));
     highp vec4 depthTexel = texture2D(depthTex, vec2(q.x, clamp(q.y / topScreenEnd, 0.0, 1.0)));

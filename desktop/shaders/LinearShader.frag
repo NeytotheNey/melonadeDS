@@ -53,8 +53,7 @@ bool debandClose(vec3 s, vec3 center) {
     vec3 d = abs(s - center);
     return max(d.r, max(d.g, d.b)) < DEBAND_THRESHOLD;
 }
-// Whether all 4 samples around p (offset and perpendicular, both ways) are close to center, with their average in average. Stops
-// at the first sample that isn't close
+// Whether all 4 samples around p are close to center, with their mean in average, stopping at the first one that isn't
 bool debandRing(vec2 p, vec3 center, vec2 offset, vec2 perpendicular, vec4 band, out vec3 average) {
     vec3 s1 = sampleScreen(p + offset, band);
     if (!debandClose(s1, center)) {
@@ -77,8 +76,7 @@ bool debandRing(vec2 p, vec3 center, vec2 offset, vec2 perpendicular, vec4 band,
 }
 // center (RGB, as sampleScreen() reads it) debanded with the rings around p, clamped to 0-1
 vec3 deband(vec2 p, vec3 center, vec4 band) {
-    // Texels per DS pixel; the frame texture is frameLayout.w DS pixels high at any internal resolution (the constant without a
-    // margin, as before it)
+    // Texels per DS pixel, as the frame texture is frameLayout.w DS pixels high at any scale (the constant when there is no margin)
     float scale = frameLayout.w == 386.0 ? texSize.y / 386.0 : texSize.y / frameLayout.w;
     float angle = 6.2831853 * hash12(gl_FragCoord.xy);
     float radius = DEBAND_RANGE * scale * (0.5 + 0.5 * hash12(gl_FragCoord.yx + 17.0));
