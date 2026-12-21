@@ -7,12 +7,16 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
-import java.io.IOException
 import kotlin.math.roundToInt
 
 @RequiresApi(Build.VERSION_CODES.P)
 class ImageDecoderBitmapLoader(private val context: Context) : BitmapLoader {
+
+    private companion object {
+        const val TAG = "ImageDecoderBitmapLoader"
+    }
 
     override fun loadAsBitmap(imageUri: Uri): Bitmap? {
         val source = ImageDecoder.createSource(context.contentResolver, imageUri)
@@ -32,7 +36,8 @@ class ImageDecoderBitmapLoader(private val context: Context) : BitmapLoader {
                     )
                     rect to Point((info.size.width * scale).roundToInt(), 480)
                 } else {
-                    val scale = info.size.width / 640f
+                    // Scaled to the camera's width, so the height is cropped
+                    val scale = 640f / info.size.width
                     val rect = Rect(
                         0,
                         (info.size.height * scale / 2f - 240).roundToInt(),
@@ -45,7 +50,9 @@ class ImageDecoderBitmapLoader(private val context: Context) : BitmapLoader {
                 decoder.crop = cropRect
                 decoder.setTargetSize(outputSize.x, outputSize.y)
             }.copy(Bitmap.Config.ARGB_8888, false)
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            // ImageDecoder throws more than IOException for a picture it can't decode or crop, and the caller has no handler
+            Log.w(TAG, "Failed to load the camera image", e)
             null
         }
     }
