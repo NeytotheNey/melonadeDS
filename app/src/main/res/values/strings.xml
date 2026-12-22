@@ -264,6 +264,12 @@
     <string name="pixel_hint_pick">Pick</string>
     <string name="pixel_previous_tab">Previous tab</string>
     <string name="pixel_next_tab">Next tab</string>
+    <!-- The two states of a toggle box -->
+    <string name="terminal_on">On</string>
+    <string name="terminal_off">Off</string>
+    <!-- What a screen reader says for the arrows of a selector; the argument is the name of the setting -->
+    <string name="terminal_previous_value">Previous: %1$s</string>
+    <string name="terminal_next_value">Next: %1$s</string>
     <string name="pause_menu_paused">PAUSED</string>
     <string name="pause_menu_firmware">Firmware</string>
     <string name="pause_menu_resume">Resume</string>
