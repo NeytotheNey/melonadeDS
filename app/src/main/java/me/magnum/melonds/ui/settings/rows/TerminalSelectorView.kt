@@ -41,8 +41,8 @@ internal fun View.wideControlSpec(widthMeasureSpec: Int): Int {
 /** A list setting's value between two arrow boxes that step it; the value itself leaves the touch to the row, which shows all values. */
 class TerminalSelectorView(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs), RowPart {
 
-    private val previous = ArrowBox(context, TERMINAL_ARROW_BACK)
-    private val next = ArrowBox(context, TERMINAL_ARROW)
+    private val previous = ArrowBox(context).apply { text = TERMINAL_ARROW_BACK }
+    private val next = ArrowBox(context).apply { text = TERMINAL_ARROW }
     private val value = AppCompatTextView(context).apply {
         useMonoFont(VALUE_DP)
         gravity = Gravity.CENTER
@@ -142,13 +142,12 @@ private class ScaleView(context: Context) : View(context) {
 }
 
 /** An arrow that steps the value, filled while a finger is on it. */
-private class ArrowBox(context: Context, arrow: String) : AppCompatTextView(context) {
+private class ArrowBox(context: Context) : AppCompatTextView(context) {
 
     @ColorInt private var pressedFill = 0
 
     init {
         useMonoFont(ARROW_DP)
-        text = arrow
         gravity = Gravity.CENTER
     }
 
