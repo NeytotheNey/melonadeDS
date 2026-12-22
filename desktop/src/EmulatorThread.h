@@ -1,4 +1,4 @@
-// Desktop emulator thread, a port of emulate() in MelonDSAndroidJNI.cpp; it owns the instance.
+// Desktop emulator thread, a port of emulate() in the app's EmulatorThread.cpp; it owns the instance.
 #pragma once
 
 #include <atomic>
