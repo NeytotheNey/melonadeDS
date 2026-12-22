@@ -25,13 +25,15 @@ import me.magnum.melonds.domain.repositories.*
 import me.magnum.melonds.domain.services.ConfigurationDirectoryVerifier
 import me.magnum.melonds.domain.services.DSiNandManager
 import me.magnum.melonds.domain.services.EmulatorLaunchPreconditionChecker
-import me.magnum.melonds.impl.AndroidDSiNandManager
+import me.magnum.melonds.impl.dsi.AndroidDSiNandManager
 import me.magnum.melonds.impl.*
 import me.magnum.melonds.impl.backgrounds.BackgroundThumbnailProvider
 import me.magnum.melonds.impl.backgrounds.InternalBackgroundsRepository
 import me.magnum.melonds.impl.backup.SettingsBackupManager
 import me.magnum.melonds.impl.cheats.RoomCheatsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
+import me.magnum.melonds.impl.dsi.FileSystemConfigurationDirectoryVerifier
+import me.magnum.melonds.impl.dsi.NusDSiWareMetadataRepository
 import me.magnum.melonds.impl.emulator.SaveBackupManager
 import me.magnum.melonds.impl.emulator.SramProvider
 import me.magnum.melonds.impl.diagnostics.ExitReasonReporter

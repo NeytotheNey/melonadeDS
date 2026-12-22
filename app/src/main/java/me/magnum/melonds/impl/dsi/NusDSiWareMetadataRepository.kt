@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.dsi
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
