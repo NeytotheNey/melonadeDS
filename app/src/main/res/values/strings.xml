@@ -319,7 +319,7 @@
     <string name="settings_bios_and_firmware">BIOS and firmware</string>
     <string name="settings_bios_and_firmware_summary">Firmware profile, custom BIOS, DSi camera</string>
     <string name="settings_appearance_and_backup">Appearance and backup</string>
-    <string name="settings_appearance_and_backup_summary">Theme, Material You colors, backups</string>
+    <string name="settings_appearance_and_backup_summary">Theme, accent, effects, backups</string>
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version, credits and licenses</string>
     <string name="settings_section_renderer">Renderer</string>
@@ -362,16 +362,6 @@
     <string name="theme">Theme</string>
     <string name="dynamic_colors">Dynamic colors</string>
     <string name="dynamic_colors_summary">Use colors based on your wallpaper (Material You)</string>
-    <string name="menu_colors">Menu colors</string>
-    <string name="pixel_palette_classic">Classic</string>
-    <string name="pixel_palette_console_white">Console white</string>
-    <string name="pixel_palette_console_black">Console black</string>
-    <string name="pixel_palette_red">Red</string>
-    <string name="pixel_palette_yellow">Yellow</string>
-    <string name="pixel_palette_purple">Purple</string>
-    <string name="pixel_palette_light_blue">Light blue</string>
-    <string name="pixel_palette_indigo">Indigo</string>
-    <string name="pixel_palette_wallpaper">Match wallpaper</string>
     <string name="dual_screen_layout">Dual-screen layout</string>
     <string name="dual_screen_layout_summary">On a device with two built-in screens, keep the menus on the lower screen and show the app name on the upper screen</string>
     <string name="gba_game_screen">GBA game screen</string>
@@ -1101,4 +1091,20 @@
     <string name="about_source_code_upstream">melonDS-android (upstream)</string>
     <string name="about_link_open_failed">No app found to open this link</string>
     <string name="about_license_not_found">This license text couldn\'t be found.</string>
+
+    <!-- Settings: the Terminal look on the Appearance page -->
+    <string name="terminal_accent">Accent</string>
+    <string name="terminal_accent_melon">Melon</string>
+    <string name="terminal_accent_orange">Orange</string>
+    <string name="terminal_accent_cyan">Cyan</string>
+    <string name="terminal_accent_pink">Pink</string>
+    <string name="terminal_effects">Effects</string>
+    <string name="terminal_effects_full">Full</string>
+    <string name="terminal_effects_low">Low</string>
+    <string name="terminal_effects_full_summary">Splits, shears, prints and wipes</string>
+    <string name="terminal_effects_low_summary">Only short wipes</string>
+    <string name="terminal_effects_off_summary">Screens change at once</string>
+    <string name="terminal_crests">Crests</string>
+    <string name="terminal_crests_summary">A pattern made from the game file</string>
+    <string name="terminal_preview_game">Your game</string>
 </resources>
