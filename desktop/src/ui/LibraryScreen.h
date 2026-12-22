@@ -15,6 +15,9 @@
 namespace Ui
 {
 
+// lowercased ASCII letters: the search, and the path a wide tile is picked by
+std::string LowerAscii(std::string text);
+
 class LibraryScreen : public Screen
 {
 public:
@@ -46,16 +49,18 @@ private:
     void EndGames();
     bool DrawList(App& app, ImVec2 pos, ImVec2 area);
     bool DrawGrid(App& app, ImVec2 pos, ImVec2 area);
-    void PackMosaicFor(int columns, Frontend::Library* lib);
-    bool DrawMosaic(App& app, ImVec2 pos, ImVec2 area);
-    void KeepRowForSideMoves(ImVec2 t0, ImVec2 t1);
-    bool DrawMosaicTile(App& app, const LibraryEntry& e, const MosaicPlacement& tile, ImVec2 t0, ImVec2 t1, bool isDefault, bool lastInRow);
     void DrawEmpty(App& app, const Frontend::Library::Progress& progress, const std::vector<std::string>& folders, size_t total, ImVec2 pos,
         ImVec2 area);
     void AddFolder(App& app);
     void OpenMenu();
     void CloseMenu();
     void DrawMenu(App& app, float y);
+
+    // LibraryMosaic.cpp
+    void PackMosaicFor(int columns, Frontend::Library* lib);
+    bool DrawMosaic(App& app, ImVec2 pos, ImVec2 area);
+    void KeepRowForSideMoves(ImVec2 t0, ImVec2 t1);
+    bool DrawMosaicTile(App& app, const LibraryEntry& e, const MosaicPlacement& tile, ImVec2 t0, ImVec2 t1, bool isDefault, bool lastInRow);
 
     LibraryOpen OpenFirst = LibraryOpen::None;
     bool MenuOpen = false, MenuFocus = false;
