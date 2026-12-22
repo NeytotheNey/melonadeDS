@@ -1,10 +1,7 @@
 package me.magnum.melonds.ui.emulator.pause
 
 import me.magnum.melonds.domain.model.SaveStateSlot
-import me.magnum.melonds.ui.emulator.PauseMenuOption
-import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.model.PauseMenu
-import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
 
 /** What a pause menu item does, the same for a game and the firmware. */
 internal enum class PauseEntry {

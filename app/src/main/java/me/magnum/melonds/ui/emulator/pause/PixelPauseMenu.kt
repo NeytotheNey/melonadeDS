@@ -38,7 +38,6 @@ import me.magnum.melonds.ui.common.pixel.PixelText
 import me.magnum.melonds.ui.common.pixel.PixelTheme
 import me.magnum.melonds.ui.common.pixel.blockTouchesBehind
 import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.emulator.PauseMenuOption
 
 private val WIDE_MIN_WIDTH = 440.dp
 private const val PANEL_PADDING = 8

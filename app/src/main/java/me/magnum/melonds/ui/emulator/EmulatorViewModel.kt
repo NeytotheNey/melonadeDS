@@ -63,7 +63,7 @@ import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
-import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
+import me.magnum.melonds.ui.emulator.pause.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
 import me.magnum.melonds.ui.emulator.model.EmulatorScreenSettings
 import me.magnum.melonds.ui.emulator.model.EmulatorState
@@ -77,7 +77,8 @@ import me.magnum.melonds.ui.emulator.model.RumbleEvent
 import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
 import me.magnum.melonds.ui.emulator.lua.LuaUiOverrides
-import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
+import me.magnum.melonds.ui.emulator.pause.PauseMenuOption
+import me.magnum.melonds.ui.emulator.pause.RomPauseMenuOption
 import me.magnum.melonds.utils.EventSharedFlow
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
