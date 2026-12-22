@@ -163,7 +163,7 @@ private:
     };
 
     LuaScriptStatus StatusOf(int scriptId) const;
-    // the arbiters' share of the app's sendLuaUiEvent: a script stopped (also by the player), started, the session ended
+    // the arbiters' share of the app's LuaSessionRequests.send: a script stopped (also by the player), started, the session ended
     void ScriptStoppedForRequests(int scriptId);
     void ScriptStartedForRequests(int scriptId);
     void EndRequests();

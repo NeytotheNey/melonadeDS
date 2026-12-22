@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import me.magnum.melonds.domain.model.render.DepthOfField
+import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -16,7 +17,7 @@ class LuaDepthOfFieldRequestsTest {
 
     @Test
     fun theNewestRequestWinsAndStoppingFallsBack() {
-        val requests = LuaDepthOfFieldRequests()
+        val requests = LuaEffectRequests<DepthOfField> { it.isOff }
 
         assertEquals(dofA, requests.onScriptRequest(0, dofA))
         assertEquals(dofB, requests.onScriptRequest(1, dofB))
@@ -27,7 +28,7 @@ class LuaDepthOfFieldRequestsTest {
 
     @Test
     fun stoppingAnOlderScriptKeepsTheNewestRequest() {
-        val requests = LuaDepthOfFieldRequests()
+        val requests = LuaEffectRequests<DepthOfField> { it.isOff }
         requests.onScriptRequest(0, dofA)
         requests.onScriptRequest(1, dofB)
 
@@ -36,7 +37,7 @@ class LuaDepthOfFieldRequestsTest {
 
     @Test
     fun aRepeatedRequestBecomesTheMostRecent() {
-        val requests = LuaDepthOfFieldRequests()
+        val requests = LuaEffectRequests<DepthOfField> { it.isOff }
         requests.onScriptRequest(0, dofA)
         requests.onScriptRequest(1, dofB)
 
@@ -45,7 +46,7 @@ class LuaDepthOfFieldRequestsTest {
 
     @Test
     fun askingForNoneDropsOnlyThatScriptsRequest() {
-        val requests = LuaDepthOfFieldRequests()
+        val requests = LuaEffectRequests<DepthOfField> { it.isOff }
         requests.onScriptRequest(0, dofA)
         requests.onScriptRequest(1, dofB)
 
@@ -55,7 +56,7 @@ class LuaDepthOfFieldRequestsTest {
 
     @Test
     fun aLateRequestFromAStoppedScriptIsIgnoredUntilItStartsAgain() {
-        val requests = LuaDepthOfFieldRequests()
+        val requests = LuaEffectRequests<DepthOfField> { it.isOff }
         requests.onScriptStopped(0)
 
         assertNull(requests.onScriptRequest(0, dofA))
@@ -66,12 +67,12 @@ class LuaDepthOfFieldRequestsTest {
 
     @Test
     fun sessionEndForgetsRequestsAndStoppedScripts() {
-        val requests = LuaDepthOfFieldRequests()
+        val requests = LuaEffectRequests<DepthOfField> { it.isOff }
         requests.onScriptRequest(0, dofA)
         requests.onScriptStopped(1)
 
         assertNull(requests.onSessionEnded())
-        assertNull(requests.depthOfField)
+        assertNull(requests.current)
         assertEquals(dofB, requests.onScriptRequest(1, dofB))
     }
 
@@ -82,7 +83,7 @@ class LuaDepthOfFieldRequestsTest {
         assertTrue(dofA.copy(radius = 0f).isOff)
         assertTrue(off.isOff)
 
-        val requests = LuaDepthOfFieldRequests()
+        val requests = LuaEffectRequests<DepthOfField> { it.isOff }
         assertNull(requests.onScriptRequest(0, dofA.copy(radius = 0f)))
     }
 

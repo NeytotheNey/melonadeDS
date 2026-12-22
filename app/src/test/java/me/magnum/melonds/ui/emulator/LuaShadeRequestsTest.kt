@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import me.magnum.melonds.domain.model.render.Shade
+import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -16,7 +17,7 @@ class LuaShadeRequestsTest {
 
     @Test
     fun theNewestRequestWinsAndStoppingFallsBack() {
-        val requests = LuaShadeRequests()
+        val requests = LuaEffectRequests<Shade> { it.isOff }
 
         assertEquals(shadeA, requests.onScriptRequest(0, shadeA))
         assertEquals(shadeB, requests.onScriptRequest(1, shadeB))
@@ -27,7 +28,7 @@ class LuaShadeRequestsTest {
 
     @Test
     fun stoppingAnOlderScriptKeepsTheNewestRequest() {
-        val requests = LuaShadeRequests()
+        val requests = LuaEffectRequests<Shade> { it.isOff }
         requests.onScriptRequest(0, shadeA)
         requests.onScriptRequest(1, shadeB)
 
@@ -36,7 +37,7 @@ class LuaShadeRequestsTest {
 
     @Test
     fun aRepeatedRequestBecomesTheMostRecent() {
-        val requests = LuaShadeRequests()
+        val requests = LuaEffectRequests<Shade> { it.isOff }
         requests.onScriptRequest(0, shadeA)
         requests.onScriptRequest(1, shadeB)
 
@@ -45,7 +46,7 @@ class LuaShadeRequestsTest {
 
     @Test
     fun askingForNoneDropsOnlyThatScriptsRequest() {
-        val requests = LuaShadeRequests()
+        val requests = LuaEffectRequests<Shade> { it.isOff }
         requests.onScriptRequest(0, shadeA)
         requests.onScriptRequest(1, shadeB)
 
@@ -55,7 +56,7 @@ class LuaShadeRequestsTest {
 
     @Test
     fun aLateRequestFromAStoppedScriptIsIgnoredUntilItStartsAgain() {
-        val requests = LuaShadeRequests()
+        val requests = LuaEffectRequests<Shade> { it.isOff }
         requests.onScriptStopped(0)
 
         assertNull(requests.onScriptRequest(0, shadeA))
@@ -66,12 +67,12 @@ class LuaShadeRequestsTest {
 
     @Test
     fun sessionEndForgetsRequestsAndStoppedScripts() {
-        val requests = LuaShadeRequests()
+        val requests = LuaEffectRequests<Shade> { it.isOff }
         requests.onScriptRequest(0, shadeA)
         requests.onScriptStopped(1)
 
         assertNull(requests.onSessionEnded())
-        assertNull(requests.shade)
+        assertNull(requests.current)
         assertEquals(shadeB, requests.onScriptRequest(1, shadeB))
     }
 
@@ -81,7 +82,7 @@ class LuaShadeRequestsTest {
         assertTrue(shadeA.copy(strength = 0f).isOff)
         assertTrue(off.isOff)
 
-        val requests = LuaShadeRequests()
+        val requests = LuaEffectRequests<Shade> { it.isOff }
         assertNull(requests.onScriptRequest(0, off))
     }
 
