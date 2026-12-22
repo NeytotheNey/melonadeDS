@@ -242,6 +242,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 
   The return value holds two bits. `RESULT_HALVES_AT_1X` says every surface can draw a frame with screens at 1x, which the emulator only produces while it is set. `RESULT_ALL_SKIPPED` says every surface skipped its draw, so nothing read the frame texture.
 - `DSRenderer` keeps its GL objects (shaders, video filter, background texture, buffers) when the activity stops: only the EGL window surface goes. The present context lives as long as `FrameRenderCoordinator`, and `onSurfaceCreated` makes the objects again only in another context, as vertex arrays and timer queries are not shared.
+- Each `DSRenderer` keeps its own `VideoFilterPipeline`. With two surfaces (Retroid Duo, an external display) the first surface's complete pre-pass output goes into `FrameRenderCoordinator`'s `SharedPrePassOutput`, and a later surface in the same present with equal `PrePassInputs` (filter, screen colors, deband, bottom screen wide, deband fold, the five Lua effects) draws that texture and runs no pass. Pipelines are not shared, because a depth of field keeps its focus from frame to frame: two surfaces with different inputs each run their own, and a surface that drew a shared output restarts its focus when it runs again.
 - `DSRenderer.kt` screen quad: six vertices as two triangles, 0 bottom-left, 1 top-left, 2 top-right, then 3 bottom-left, 4 top-right, 5 bottom-right. The texture is vertically flipped.
 
 ## Pokemon game state

@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.EMULATOR_TARGET_FPS
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
@@ -51,6 +52,11 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     fun setRedrawListener(listener: Runnable) {
         redrawListener = listener
         renderer?.setRedrawListener(listener)
+    }
+
+    /** Gives the renderer the pre-pass output that the surfaces of one present share; call after [setRenderer]. */
+    fun setSharedPrePassOutput(shared: SharedPrePassOutput) {
+        renderer?.setSharedPrePassOutput(shared)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

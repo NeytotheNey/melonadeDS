@@ -5,9 +5,11 @@ import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.GLES30
 import me.magnum.melonds.common.opengl.FilterOutput
+import me.magnum.melonds.common.opengl.PrePassInputs
 import me.magnum.melonds.common.opengl.Shader
 import me.magnum.melonds.common.opengl.ScreenColors
 import me.magnum.melonds.common.opengl.ShaderFactory
+import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.common.opengl.VideoFilterPipeline
 import me.magnum.melonds.common.opengl.VideoFilterShaderProvider
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
@@ -72,6 +74,10 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     private var screenFilterScreenColors = ScreenColors.NONE
     private var screenFilterDeband = false
     private var mustRebuildScreenFilter = true
+    // The present's pre-pass output that FrameRenderCoordinator's surfaces share, and this renderer's inputs to it; GL thread only
+    @Volatile
+    private var sharedPrePassOutput: SharedPrePassOutput? = null
+    private val prePassInputs = PrePassInputs()
     // Runs after each change to what this renderer draws (FrameRenderCoordinator.requestRedraw), on the changing thread
     @Volatile
     private var redrawListener: Runnable? = null
@@ -189,6 +195,10 @@ class DSRenderer(context: Context) : EmulatorRenderer {
 
     override fun setRedrawListener(listener: Runnable) {
         redrawListener = listener
+    }
+
+    override fun setSharedPrePassOutput(shared: SharedPrePassOutput) {
+        sharedPrePassOutput = shared
     }
 
     fun updateScreenAreas(
@@ -522,9 +532,9 @@ class DSRenderer(context: Context) : EmulatorRenderer {
 
         val isTiming = isFrontTimeOn && frontTimer.begin(presentFrameWrapper, width.toInt(), height.toInt())
         // Pre-passes must run before anything is drawn to the surface; also called for invalid frames to clear the cache
-        val screenTexture = if (halvesAt1xShader == null) {
-            filter?.renderPrePasses(presentFrameWrapper, isBottomScreenWideInQuads, currentTiltShift, currentBloom, currentDepthOfField,
-                currentShade, currentSun, foldDeband = debandScreenShader != null)
+        val screenTexture = if (halvesAt1xShader == null && filter != null) {
+            renderPrePasses(presentFrameWrapper, filter, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun,
+                foldDeband = debandScreenShader != null)
         } else {
             null
         }
@@ -568,6 +578,44 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             drawnSun = currentSun
         }
         return false
+    }
+
+    /** Runs [filter]'s pre-passes, or takes the output another surface made from the same inputs in this present. */
+    private fun renderPrePasses(
+        presentFrameWrapper: PresentFrameWrapper,
+        filter: VideoFilterPipeline,
+        currentTiltShift: TiltShift?,
+        currentBloom: Bloom?,
+        currentDepthOfField: DepthOfField?,
+        currentShade: Shade?,
+        currentSun: Sun?,
+        foldDeband: Boolean,
+    ): FilterOutput {
+        // An invalid frame runs the pipeline, which clears its caches
+        val shared = if (presentFrameWrapper.isValidFrame) sharedPrePassOutput else null
+        if (shared != null) {
+            prePassInputs.filtering = screenFilterFiltering
+            prePassInputs.screenColors = screenFilterScreenColors
+            prePassInputs.deband = screenFilterDeband
+            prePassInputs.isBottomScreenWide = isBottomScreenWideInQuads
+            prePassInputs.foldDeband = foldDeband
+            prePassInputs.tiltShift = currentTiltShift
+            prePassInputs.bloom = currentBloom
+            prePassInputs.depthOfField = currentDepthOfField
+            prePassInputs.shade = currentShade
+            prePassInputs.sun = currentSun
+            val sharedOutput = shared.find(prePassInputs)
+            if (sharedOutput != null) {
+                filter.markFocusStale()
+                return sharedOutput
+            }
+        }
+        val output = filter.renderPrePasses(presentFrameWrapper, isBottomScreenWideInQuads, currentTiltShift, currentBloom, currentDepthOfField,
+            currentShade, currentSun, foldDeband)
+        if (shared != null && output.isComplete) {
+            shared.offer(prePassInputs, output)
+        }
+        return output
     }
 
     /** Takes the presented frame's width, guard, layout and camera window and rebuilds the quads they change; true if anything changed. */

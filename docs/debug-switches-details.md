@@ -18,7 +18,7 @@ Any non-zero value also turns on the frontend's `FRONTTIME` line (tag `melonade-
 | `draws/s` | draws per second |
 | `new/s` | draws of a frame that surface hadn't drawn yet |
 | `samples` | timed draws |
-| `pre_us`, `pre_max_us` | mean and max GPU µs of the pre-passes |
+| `pre_us`, `pre_max_us` | mean and max GPU µs of the pre-passes; near 0 on a surface that draws the output another surface made in the same present |
 | `draw_us`, `draw_max_us` | the screen draw to the end of the draw, before the swap (the swap's tile resolve isn't in it) |
 | `busy` | samples dropped because their queries weren't done three draws later |
 | `disjoint` | samples dropped because a disjoint event came |

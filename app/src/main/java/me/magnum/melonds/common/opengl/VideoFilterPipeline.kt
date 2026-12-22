@@ -286,6 +286,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         return output
     }
 
+    /** For a frame drawn from another pipeline's output: the depth of field focus held here is then old, so it starts afresh on the next run. */
+    fun markFocusStale() {
+        depthOfFieldEffect.markFocusStale()
+    }
+
     /** Takes the pre-pass targets out of the GPU memory count when [delete] can't run (no context current). */
     fun forgetGpuMemory() {
         gpuMemory.forget()
