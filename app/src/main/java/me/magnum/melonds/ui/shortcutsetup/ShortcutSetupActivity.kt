@@ -82,7 +82,7 @@ class ShortcutSetupActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val romIcon = viewModel.getRomIcon(rom)
             val shortcutInfo = ShortcutInfoCompat.Builder(this@ShortcutSetupActivity, rom.uri.toString())
-                .setShortLabel(rom.name)
+                .setShortLabel(rom.config.customName ?: rom.name)
                 .setIcon(IconCompat.createWithAdaptiveBitmap(buildShortcutBitmap(romIcon)))
                 .setIntent(intent)
                 .build()
