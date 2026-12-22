@@ -1,6 +1,8 @@
 package me.magnum.melonds.common.runtime
 
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.set
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -34,13 +36,13 @@ class ScreenshotFrameBufferProvider {
         val width = screenshotWidth
         val height = screenshotHeight
 
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        return createBitmap(width, height).apply {
             for (x in 0 until width) {
                 for (y in 0 until height) {
                     val pixelPosition = (y * width + x) * 4
                     // getInt() uses the buffer's little endian order, so BGRA becomes ARGB without a manual conversion.
                     val argbPixel = frameBuffer.getInt(pixelPosition)
-                    setPixel(x, y, argbPixel)
+                    this[x, y] = argbPixel
                 }
             }
         }

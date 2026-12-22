@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import com.caverock.androidsvg.PreserveAspectRatio
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
@@ -128,7 +130,7 @@ class SvgBackground internal constructor(private val svg: SVG) {
     private fun scaleDown(bitmap: Bitmap, width: Int, height: Int): Bitmap? {
         return runCatching {
             SvgRasterSize.downscaleSteps(bitmap.width, bitmap.height, width, height).fold(bitmap) { current, (stepWidth, stepHeight) ->
-                Bitmap.createScaledBitmap(current, stepWidth, stepHeight, true).also {
+                current.scale(stepWidth, stepHeight).also {
                     if (it !== current) {
                         current.recycle()
                     }
@@ -140,7 +142,7 @@ class SvgBackground internal constructor(private val svg: SVG) {
     }
 
     private fun render(width: Int, height: Int, preserveAspectRatio: PreserveAspectRatio?): Bitmap? {
-        val bitmap = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.onFailure { it.printStackTrace() }.getOrNull()
+        val bitmap = runCatching { createBitmap(width, height) }.onFailure { it.printStackTrace() }.getOrNull()
             ?: return null
 
         return runCatching {
