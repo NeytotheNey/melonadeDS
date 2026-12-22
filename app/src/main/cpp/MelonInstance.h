@@ -222,6 +222,8 @@ private:
     FrameSize getFrameSize();
     // runFrame() step, after getFrameSize(): the frame to render to at [frameSize], with depth when an effect wants it.
     Frame* beginFrame(const FrameSize& frameSize);
+    // runFrame() step on GL and Compute, after the shader compile: the frame's textures for compositor [outputBuffer], the sun and the texture lists.
+    void setRendererInputs(Frame* renderFrame, int outputBuffer);
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).

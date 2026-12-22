@@ -438,26 +438,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     // The compositor buffer the frame's texture is given to
     int outputBuffer = nds->GPU.FrontBuffer ? 0 : 1;
     if (isRendererAccelerated)
-    {
-        nds->GPU.GetRenderer3D().SetOutputTexture(outputBuffer, renderFrame->frameTexture);
-        // 0 when none is wanted, which tells the renderer to keep no depth
-        nds->GPU.GetRenderer3D().SetOutputDepthTexture(outputBuffer, renderFrame->depthTexture);
-        // Sun shadows go into the depth flags, from the newest script request else the frontend; lags one frame.
-        SunShadows sun = luaEngine.sunShadows();
-        nds->GPU.GetRenderer3D().SetSunShadows(sun.On ? sun : frontendSun);
-        // And the textures it leaves out, the same way
-        const std::vector<u32>& hidden = luaEngine.hiddenTextures().empty() ? frontendHiddenTextures : luaEngine.hiddenTextures();
-        nds->GPU.GetRenderer3D().SetHiddenTextures(hidden.data(), (u32) hidden.size());
-        // And the ones it flags as lights
-        const std::vector<u32>& lights = luaEngine.lightTextures().empty() ? frontendLightTextures : luaEngine.lightTextures();
-        nds->GPU.GetRenderer3D().SetLightTextures(lights.data(), (u32) lights.size());
-        // And the ones the depth hands over as 2D
-        const std::vector<u32>& ui = luaEngine.uiTextures().empty() ? frontendUiTextures : luaEngine.uiTextures();
-        nds->GPU.GetRenderer3D().SetUiTextures(ui.data(), (u32) ui.size());
-        // And the ones the depth of field focuses on
-        const std::vector<u32>& focus = luaEngine.focusTextures().empty() ? frontendFocusTextures : luaEngine.focusTextures();
-        nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
-    }
+        setRendererInputs(renderFrame, outputBuffer);
 
     bool hasLuaFrameRun = false;
     if (luaEngine.isActive() || isLuaInputActive) [[unlikely]]
@@ -694,6 +675,28 @@ Frame* MelonInstance::beginFrame(const FrameSize& frameSize)
     renderFrame->topScreenGuard = frameSize.topScreenGuard;
     renderFrame->oneScreenHeight = 0;
     return renderFrame;
+}
+
+void MelonInstance::setRendererInputs(Frame* renderFrame, int outputBuffer)
+{
+    nds->GPU.GetRenderer3D().SetOutputTexture(outputBuffer, renderFrame->frameTexture);
+    // 0 when none is wanted, which tells the renderer to keep no depth
+    nds->GPU.GetRenderer3D().SetOutputDepthTexture(outputBuffer, renderFrame->depthTexture);
+    // Sun shadows go into the depth flags, from the newest script request else the frontend; lags one frame.
+    SunShadows sun = luaEngine.sunShadows();
+    nds->GPU.GetRenderer3D().SetSunShadows(sun.On ? sun : frontendSun);
+    // And the textures it leaves out, the same way
+    const std::vector<u32>& hidden = luaEngine.hiddenTextures().empty() ? frontendHiddenTextures : luaEngine.hiddenTextures();
+    nds->GPU.GetRenderer3D().SetHiddenTextures(hidden.data(), (u32) hidden.size());
+    // And the ones it flags as lights
+    const std::vector<u32>& lights = luaEngine.lightTextures().empty() ? frontendLightTextures : luaEngine.lightTextures();
+    nds->GPU.GetRenderer3D().SetLightTextures(lights.data(), (u32) lights.size());
+    // And the ones the depth hands over as 2D
+    const std::vector<u32>& ui = luaEngine.uiTextures().empty() ? frontendUiTextures : luaEngine.uiTextures();
+    nds->GPU.GetRenderer3D().SetUiTextures(ui.data(), (u32) ui.size());
+    // And the ones the depth of field focuses on
+    const std::vector<u32>& focus = luaEngine.focusTextures().empty() ? frontendFocusTextures : luaEngine.focusTextures();
+    nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
