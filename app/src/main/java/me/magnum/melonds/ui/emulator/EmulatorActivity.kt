@@ -444,7 +444,18 @@ class EmulatorActivity : AppCompatActivity() {
         updateOrientation(resources.configuration)
         disableScreenTimeOut()
 
-        pauseMenuHost = PauseMenuHost(this, handler, viewModel, activeOverlays, settingsRepository, binding.root, { emulatorDisplays.presentation }, performanceOverlay)
+        pauseMenuHost = PauseMenuHost(
+            activity = this,
+            handler = handler,
+            viewModel = viewModel,
+            activeOverlays = activeOverlays,
+            settingsRepository = settingsRepository,
+            rootView = binding.root,
+            mainLayoutView = binding.viewLayoutControls,
+            mainSurfaceView = binding.surfaceMain,
+            presentation = { emulatorDisplays.presentation },
+            performanceOverlay = performanceOverlay,
+        )
         emulatorDisplays = EmulatorDisplays(
             activity = this,
             handler = handler,
@@ -806,7 +817,7 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // An open menu may come back to colors changed in Settings meanwhile
-        pauseMenuHost.updatePalette()
+        pauseMenuHost.updateLook()
         performanceLogger.logEvent("activity_resume")
         performanceOverlay.setResumed(true)
         frameRenderCoordinator.startRendering()

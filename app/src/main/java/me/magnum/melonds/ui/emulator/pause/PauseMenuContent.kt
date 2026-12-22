@@ -21,6 +21,7 @@ internal enum class PauseEntry {
 /** The pause menu's tabs and items, worked out once from what [PauseMenu] allows. */
 internal class PauseMenuContent(menu: PauseMenu) {
     val title = menu.title
+    val system = menu.system
     val isFirmware = menu.title == null
     val options: Map<PauseEntry, PauseMenuOption> = menu.options.mapNotNull { option -> option.entry()?.let { it to option } }.toMap()
     val allowsSave = PauseEntry.SAVE_STATE in options

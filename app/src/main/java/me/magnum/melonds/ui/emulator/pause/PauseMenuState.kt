@@ -7,9 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
-import me.magnum.melonds.ui.common.pixel.PixelPalette
+import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.ui.emulator.model.PauseMenu
 import kotlin.math.abs
 import kotlin.math.max
@@ -26,12 +27,16 @@ enum class SaveStateMode {
     LOAD,
 }
 
-/** The pause menu's colors, open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
+/** The pause menu's look, frozen frame, open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
 @Stable
-class PixelPauseMenuState internal constructor(internal val content: PauseMenuContent, palette: PixelPalette) {
-    constructor(menu: PauseMenu, palette: PixelPalette) : this(PauseMenuContent(menu), palette)
+class PauseMenuState internal constructor(internal val content: PauseMenuContent, style: TerminalStyle, dark: Boolean, screenCount: Int) {
+    constructor(menu: PauseMenu, style: TerminalStyle, dark: Boolean, screenCount: Int = 1) : this(PauseMenuContent(menu), style, dark, screenCount)
 
-    var palette by mutableStateOf(palette)
+    var style by mutableStateOf(style)
+    var dark by mutableStateOf(dark)
+
+    /** The game's screens as they stood at the pause, null for one whose picture hasn't come in or couldn't be taken. */
+    internal var frozenScreens by mutableStateOf(List<ImageBitmap?>(screenCount.coerceAtLeast(1)) { null })
 
     /** The game's save slots: empty stand-ins that take the real ones' place until they're listed, then updated when one is deleted. */
     var slots by mutableStateOf(if (content.hasSlots) emptySlots() else emptyList())

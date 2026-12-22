@@ -49,7 +49,7 @@ class ExternalPresentation(
     private val menuLayer = ComposeView(this.context)
     private val menuContent = mutableStateOf<(@Composable () -> Unit)?>(null)
     private val emulatorRenderer: DSRenderer
-    private val surfaceView: EmulatorSurfaceView
+    val surfaceView: EmulatorSurfaceView
 
     init {
         window?.setFlags(
