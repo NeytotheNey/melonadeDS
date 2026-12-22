@@ -49,6 +49,9 @@ import me.magnum.melonds.domain.model.MicSource
 import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
 import me.magnum.melonds.domain.model.PixelPaletteChoice
+import me.magnum.melonds.domain.model.TerminalAccent
+import me.magnum.melonds.domain.model.TerminalEffects
+import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.model.RendererConfiguration
 import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -302,6 +305,14 @@ class SharedPreferencesSettingsRepository(
 
     override fun getPixelPalette(): PixelPaletteChoice {
         return PixelPaletteChoice.fromPreferenceValue(preferences.getString(PreferenceKeys.PIXEL_PALETTE, null), DynamicColors.isDynamicColorAvailable())
+    }
+
+    override fun getTerminalStyle(): TerminalStyle {
+        return TerminalStyle(
+            accent = TerminalAccent.fromPreferenceValue(preferences.getString(PreferenceKeys.TERMINAL_ACCENT, null)),
+            effects = TerminalEffects.fromPreferenceValue(preferences.getString(PreferenceKeys.TERMINAL_EFFECTS, null)),
+            crests = preferences.getBoolean(PreferenceKeys.TERMINAL_CRESTS, true),
+        )
     }
 
     override fun isDualScreenLayoutEnabled(): Boolean {
@@ -909,6 +920,12 @@ class SharedPreferencesSettingsRepository(
         return getOrCreatePreferenceSharedFlow(PreferenceKeys.PIXEL_PALETTE) {
             getPixelPalette()
         }
+    }
+
+    override fun observeTerminalStyle(): Flow<TerminalStyle> {
+        val changes = listOf(PreferenceKeys.TERMINAL_ACCENT, PreferenceKeys.TERMINAL_EFFECTS, PreferenceKeys.TERMINAL_CRESTS)
+            .map { getOrCreatePreferenceSharedFlow(it) {} }
+        return combine(changes) { getTerminalStyle() }
     }
 
     override fun observeDualScreenLayoutEnabled(): Flow<Boolean> {

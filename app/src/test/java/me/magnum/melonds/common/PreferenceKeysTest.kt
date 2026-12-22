@@ -24,6 +24,10 @@ class PreferenceKeysTest {
         PreferenceKeys.LAYOUT_EDITOR_MENU_BUTTON_PREFIX,
         PreferenceKeys.VIDEO_COLOR_DITHERING,
         PreferenceKeys.FPS_COUNTER_POSITION,
+        // Until the settings screen has the Terminal rows
+        PreferenceKeys.TERMINAL_ACCENT,
+        PreferenceKeys.TERMINAL_EFFECTS,
+        PreferenceKeys.TERMINAL_CRESTS,
     )
 
     // Constant name to key

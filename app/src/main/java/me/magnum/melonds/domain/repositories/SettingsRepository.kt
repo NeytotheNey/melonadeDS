@@ -21,6 +21,7 @@ interface SettingsRepository {
     fun getTheme(): Theme
     fun isDynamicColorsEnabled(): Boolean
     fun getPixelPalette(): PixelPaletteChoice
+    fun getTerminalStyle(): TerminalStyle
     fun isDualScreenLayoutEnabled(): Boolean
     fun getGbaGameScreen(): GbaGameScreen
     /** The package of the app that changes places with a GBA game, or null for none. */
@@ -113,6 +114,7 @@ interface SettingsRepository {
     fun observeTheme(): Flow<Theme>
     fun observeDynamicColorsEnabled(): Flow<Boolean>
     fun observePixelPalette(): Flow<PixelPaletteChoice>
+    fun observeTerminalStyle(): Flow<TerminalStyle>
     fun observeDualScreenLayoutEnabled(): Flow<Boolean>
     fun observeDebugLogEnabled(): Flow<Boolean>
     fun observeRomListViewMode(): Flow<RomListViewMode>
