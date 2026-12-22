@@ -286,7 +286,7 @@ The last zoom picked is kept per game. The view goes to 1x by itself when the fr
 
 ### Pokemon features
 
-For the Pokemon games the app knows (Gen 4 and Gen 5), WideMelon follows the game. These are from PokeDaisy (GPL-3.0).
+For the Pokemon games the app knows (Gen 4 and Gen 5), WideMelon follows the game. These are from PokeDaisy (GPL-3.0), except Weather in the wings, which is ours. Credits are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 
 | Feature | What it does |
 |---|---|
