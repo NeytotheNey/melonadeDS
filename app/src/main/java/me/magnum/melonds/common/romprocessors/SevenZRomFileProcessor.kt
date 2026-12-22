@@ -5,8 +5,8 @@ import android.content.Context
 import androidx.core.content.getSystemService
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.SizeUnit
-import me.magnum.melonds.impl.GbaRomHashCache
-import me.magnum.melonds.impl.NdsRomCache
+import me.magnum.melonds.impl.roms.GbaRomHashCache
+import me.magnum.melonds.impl.roms.NdsRomCache
 import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.FileInputStream

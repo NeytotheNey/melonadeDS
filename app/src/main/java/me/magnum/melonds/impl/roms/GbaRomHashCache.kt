@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.roms
 
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile

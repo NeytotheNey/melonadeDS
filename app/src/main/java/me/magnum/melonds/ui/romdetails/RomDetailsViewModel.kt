@@ -42,7 +42,7 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.LuaScriptDataStore
 import me.magnum.melonds.impl.LuaScriptFolderSync
 import me.magnum.melonds.impl.LuaScriptStorage
-import me.magnum.melonds.impl.RomIconProvider
+import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.impl.emulator.SaveBackup
 import me.magnum.melonds.impl.emulator.SaveBackupManager
 import me.magnum.melonds.parcelables.RomParcelable

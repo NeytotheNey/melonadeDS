@@ -8,7 +8,7 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.request.Options
 import me.magnum.melonds.domain.model.rom.Rom
-import me.magnum.melonds.impl.RomIconProvider
+import me.magnum.melonds.impl.roms.RomIconProvider
 
 class CoilRomIconFetcher(
     private val romIconProvider: RomIconProvider,

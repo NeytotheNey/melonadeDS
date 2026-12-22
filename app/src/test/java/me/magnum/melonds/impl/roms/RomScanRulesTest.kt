@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.roms
 
 import android.net.FakeUri
 import me.magnum.melonds.domain.model.rom.Rom

@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.roms
 
 import com.google.gson.Gson
 import com.google.gson.JsonIOException

@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.roms
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals

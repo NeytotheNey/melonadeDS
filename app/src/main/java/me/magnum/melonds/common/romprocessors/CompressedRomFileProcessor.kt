@@ -14,8 +14,8 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.extensions.isBlank
 import me.magnum.melonds.extensions.nameWithoutExtension
-import me.magnum.melonds.impl.GbaRomHashCache
-import me.magnum.melonds.impl.NdsRomCache
+import me.magnum.melonds.impl.roms.GbaRomHashCache
+import me.magnum.melonds.impl.roms.NdsRomCache
 import me.magnum.melonds.utils.GbaRomHash
 import me.magnum.melonds.utils.GbaRomHeader
 import me.magnum.melonds.utils.RomProcessor

@@ -7,8 +7,8 @@ import me.magnum.melonds.common.romprocessors.RomFileProcessor
 import me.magnum.melonds.common.romprocessors.SevenZRomFileProcessor
 import me.magnum.melonds.common.romprocessors.ZipRomFileProcessor
 import me.magnum.melonds.common.uridelegates.UriHandler
-import me.magnum.melonds.impl.GbaRomHashCache
-import me.magnum.melonds.impl.NdsRomCache
+import me.magnum.melonds.impl.roms.GbaRomHashCache
+import me.magnum.melonds.impl.roms.NdsRomCache
 
 class Api24RomFileProcessorFactory(
     context: Context,

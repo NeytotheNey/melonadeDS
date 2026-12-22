@@ -3,8 +3,8 @@ package me.magnum.melonds.common.romprocessors
 import android.content.Context
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.SizeUnit
-import me.magnum.melonds.impl.GbaRomHashCache
-import me.magnum.melonds.impl.NdsRomCache
+import me.magnum.melonds.impl.roms.GbaRomHashCache
+import me.magnum.melonds.impl.roms.NdsRomCache
 import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream

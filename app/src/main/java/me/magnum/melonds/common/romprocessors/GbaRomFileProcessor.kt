@@ -9,7 +9,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.extensions.nameWithoutExtension
-import me.magnum.melonds.impl.GbaRomHashCache
+import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.utils.GbaRomHash
 import me.magnum.melonds.utils.GbaRomHeader

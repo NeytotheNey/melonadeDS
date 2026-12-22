@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.roms
 
 /** Which [roms] can be dropped because their file is gone; counts only when the ROM's search directory is reachable. */
 fun <R, D> selectRemovableMissingRoms(
