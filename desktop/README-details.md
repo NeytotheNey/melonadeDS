@@ -409,7 +409,7 @@ X clears, and the top rows reset the device to its defaults (asked twice) and se
 
 ### Views
 
-The home screen (`src/ui/LibraryScreen.cpp`, the app's launcher from `notes/plans/plan-launcher.md`): the games in the ROM folders as a
+The home screen (`src/ui/LibraryScreen.cpp`, with the views in `LibraryListGrid.cpp` and `LibraryMosaic.cpp`; the app's launcher from `notes/plans/plan-launcher.md`): the games in the ROM folders as a
 **List** (banner icon, title, developer and file name, when it was last played), a **Grid** (9:10 cards with the banner icon on a card
 tinted with its colors, the title on two lines, region and developer tags) or a **Mosaic**, cycled with L / R or the List / Grid / Mosaic
 buttons (`rom_list_view_mode`: `list`, `grid` or `mosaic`, the app's values). Above them: Sort (Title A-Z and Z-A, Recently played and

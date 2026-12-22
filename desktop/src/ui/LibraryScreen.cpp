@@ -1,4 +1,4 @@
-// The home screen: games as List, Grid or Mosaic with sort, filter and search; long press opens settings.
+// The home screen: the controls, sort, filter, search, focus and the menu; the views are in LibraryListGrid.cpp and LibraryMosaic.cpp.
 #include <algorithm>
 #include <optional>
 
