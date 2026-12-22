@@ -31,23 +31,6 @@ const ShaderProgramSource* FindShader(const char* name)
     return library ? library->Find(name) : nullptr;
 }
 
-// the frame's depth texture [texture] on [unit], nearest since its values can't be mixed; leaves unit 0 active
-void BindDepthTexture(GLenum unit, GLuint texture)
-{
-    glActiveTexture(unit);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glActiveTexture(GL_TEXTURE0);
-}
-
-void UnbindTexture(GLenum unit)
-{
-    glActiveTexture(unit);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
-}
-
 // Inverts the column-major 4x4 [m] in double by cofactors; false and unchanged if singular.
 bool InvertMatrix(const std::array<float, 16>& m, std::array<float, 16>& inverse)
 {
@@ -170,11 +153,6 @@ VideoFilterPipeline::~VideoFilterPipeline()
 {
     if (CoordinateTextures[0])
         glDeleteTextures(2, CoordinateTextures);
-    if (QuadVao)
-    {
-        glDeleteVertexArrays(1, &QuadVao);
-        glDeleteBuffers(1, &QuadVbo);
-    }
     // the shaders and passes delete their own
 }
 
@@ -264,13 +242,10 @@ GLuint VideoFilterPipeline::ExpandHalvesAt1x(const FrameView& frame)
     if (isExpanded)
         return pass->Texture;
 
-    SaveState();
+    Chain.SaveState();
     glDisable(GL_BLEND);
     glActiveTexture(GL_TEXTURE0);
-    if (!QuadVao)
-        CreateQuad();
-    glBindVertexArray(QuadVao);
-    glBindBuffer(GL_ARRAY_BUFFER, QuadVbo);
+    Chain.BindQuad();
     bool isReady = pass->PrepareTarget(width, height);
     if (isReady)
     {
@@ -278,7 +253,7 @@ GLuint VideoFilterPipeline::ExpandHalvesAt1x(const FrameView& frame)
         pass->Render(frame.Texture, width, height, frame.TopWidth, PassFrame {frame.TopScreenHeight(), frame.TopGuard}, false,
             [&](const Shader& shader) { shader.SetHalvesAt1x(frame.HalvesAt1x, frame.Scale, frame.HalfScale); });
     }
-    RestoreState();
+    Chain.RestoreState();
 
     if (!isReady)
     {
@@ -361,21 +336,21 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
 
     // The width can't tell, since widescreen makes the frame wider without upscaling it
     bool isUpscaled = height > frame.FrameHeight();
-    InputTexture = frameTextureId;
-    InputWidth = width;
-    InputHeight = height;
-    InputFrame = {frame.TopScreenHeight(), frame.TopGuard};
-    IsStateSaved = false;
+    Chain.InputTexture = frameTextureId;
+    Chain.InputWidth = width;
+    Chain.InputHeight = height;
+    Chain.InputFrame = {frame.TopScreenHeight(), frame.TopGuard};
+    Chain.IsStateSaved = false;
     bool isComplete = true;
     if (runsDeband)
-        isComplete = RenderPass(*DebandPass, frame.TopWidth, isBottomScreenWide, std::nullopt);
+        isComplete = Chain.RenderPass(*DebandPass, frame.TopWidth, isBottomScreenWide, std::nullopt);
     for (const std::unique_ptr<PrePass>& pass : PrePasses)
     {
         if (!isComplete)
             break;
         if (pass->NativeResolutionOnly && isUpscaled)
             continue;
-        if (!RenderPass(*pass, frame.TopWidth, isBottomScreenWide, std::nullopt))
+        if (!Chain.RenderPass(*pass, frame.TopWidth, isBottomScreenWide, std::nullopt))
         {
             isComplete = false;
             break;
@@ -392,14 +367,14 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
         RenderBloom(glowPasses, depthBrightPass, combineVariant, *appliedBloom, frame, isBottomScreenWide);
     if (isComplete && tiltShiftPasses)
     {
-        isComplete = RenderPass(*tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift)
-            && RenderPass(*tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift);
+        isComplete = Chain.RenderPass(*tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift)
+            && Chain.RenderPass(*tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift);
     }
     else if (isComplete && tiltShiftColorPass)
-        isComplete = RenderPass(*tiltShiftColorPass, frame.TopWidth, isBottomScreenWide, appliedTiltShift);
+        isComplete = Chain.RenderPass(*tiltShiftColorPass, frame.TopWidth, isBottomScreenWide, appliedTiltShift);
 
-    if (IsStateSaved)
-        RestoreState();
+    if (Chain.IsStateSaved)
+        Chain.RestoreState();
 
     if (!isComplete)
     {
@@ -420,58 +395,25 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastFrameSun = appliedSun;
     LastFrameDepthTexture = depthTexture;
     LastFrameRanDeband = runsDeband;
-    LastOutputTextureId = InputTexture;
-    LastOutputWidth = InputWidth;
-    LastOutputHeight = InputHeight;
-    Output.Set(InputTexture, InputWidth, InputHeight);
+    LastOutputTextureId = Chain.InputTexture;
+    LastOutputWidth = Chain.InputWidth;
+    LastOutputHeight = Chain.InputHeight;
+    Output.Set(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight);
     return Output;
-}
-
-bool VideoFilterPipeline::RenderPass(PrePass& pass, int topScreenWidth, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift)
-{
-    BeginPasses();
-    int outputWidth = InputWidth * pass.Scale;
-    int outputHeight = InputHeight * pass.Scale;
-    if (!pass.PrepareTarget(outputWidth, outputHeight))
-        return false;
-    glViewport(0, 0, outputWidth, outputHeight);
-    pass.Render(InputTexture, InputWidth, InputHeight, topScreenWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
-        if (tiltShift)
-            shader.SetTiltShift(*tiltShift);
-    });
-    InputTexture = pass.Texture;
-    InputWidth = outputWidth;
-    InputHeight = outputHeight;
-    return true;
-}
-
-// the GL state the passes change saved and their quad bound, before a frame's first pass
-void VideoFilterPipeline::BeginPasses()
-{
-    if (IsStateSaved)
-        return;
-    SaveState();
-    IsStateSaved = true;
-    glDisable(GL_BLEND);
-    glActiveTexture(GL_TEXTURE0);
-    if (!QuadVao)
-        CreateQuad();
-    glBindVertexArray(QuadVao);
-    glBindBuffer(GL_ARRAY_BUFFER, QuadVbo);
 }
 
 // Runs [bloom] through the combine pass [variant]; a target that cannot be made drops that part, logged once.
 void VideoFilterPipeline::RenderBloom(BloomPasses* passes, PrePass* depthBright, int variant, const Bloom& bloom, const FrameView& frame,
     bool isBottomScreenWide)
 {
-    BeginPasses();
+    Chain.BeginPasses();
     GLuint glowTexture = passes && (variant & COMBINE_GLOW) ? RenderGlow(*passes, depthBright, bloom, frame, isBottomScreenWide) : 0;
     int combineVariant = glowTexture ? variant : variant & ~COMBINE_GLOW;
     // Without the glow, it's only worth a pass with the haze or the vignette
     PrePass* combine = combineVariant != 0 || bloom.HasVignette() ? GetCombinePass(combineVariant) : nullptr;
     if (!combine)
         return;
-    if (!combine->PrepareTarget(InputWidth, InputHeight))
+    if (!combine->PrepareTarget(Chain.InputWidth, Chain.InputHeight))
     {
         LogBloomTarget();
         return;
@@ -487,15 +429,15 @@ void VideoFilterPipeline::RenderBloom(BloomPasses* passes, PrePass* depthBright,
     bool hasHaze = combineVariant & COMBINE_HAZE;
     if (hasHaze)
         BindDepthTexture(GL_TEXTURE2, frame.DepthTexture);
-    glViewport(0, 0, InputWidth, InputHeight);
-    // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it (InputFrame has it)
-    combine->Render(InputTexture, InputWidth, InputHeight, frame.TopWidth, InputFrame, isBottomScreenWide,
+    glViewport(0, 0, Chain.InputWidth, Chain.InputHeight);
+    // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it (Chain.InputFrame has it)
+    combine->Render(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, frame.TopWidth, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetBloom(bloom); });
     if (glowTexture)
         UnbindTexture(GL_TEXTURE1);
     if (hasHaze)
         UnbindTexture(GL_TEXTURE2);
-    InputTexture = combine->Texture;
+    Chain.InputTexture = combine->Texture;
 }
 
 // The current input's bright parts, blurred at DS-native size; 0 if a target cannot be made.
@@ -516,11 +458,11 @@ GLuint VideoFilterPipeline::RenderGlow(BloomPasses& passes, PrePass* depthBright
     glViewport(0, 0, width, height);
     if (depthBright)
         BindDepthTexture(GL_TEXTURE1, frame.DepthTexture);
-    bright.Render(InputTexture, InputWidth, InputHeight, width, InputFrame, isBottomScreenWide, [&](const Shader& shader) { shader.SetBloom(bloom); });
+    bright.Render(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, width, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) { shader.SetBloom(bloom); });
     if (depthBright)
         UnbindTexture(GL_TEXTURE1);
-    passes.Horizontal->Render(bright.Texture, width, height, width, InputFrame, isBottomScreenWide, [&](const Shader& shader) { shader.SetBloom(bloom); });
-    passes.Vertical->Render(passes.Horizontal->Texture, width, height, width, InputFrame, isBottomScreenWide,
+    passes.Horizontal->Render(bright.Texture, width, height, width, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) { shader.SetBloom(bloom); });
+    passes.Vertical->Render(passes.Horizontal->Texture, width, height, width, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetBloom(bloom); });
     return passes.Vertical->Texture;
 }
@@ -535,9 +477,9 @@ bool VideoFilterPipeline::RenderDepthOfField(DepthOfFieldPasses& passes, const D
         depthOfField.FocusDepth = frame.DepthFocus;
     // The projection's depth terms for the Z-buffer's view distances (P10, P11, P14, P15), which the frame has whenever it has depth
     const float depthProjection[4] = {frame.DepthProjection[10], frame.DepthProjection[11], frame.DepthProjection[14], frame.DepthProjection[15]};
-    BeginPasses();
+    Chain.BeginPasses();
     bool isReady = passes.Focus[0]->PrepareTarget(1, 1) && passes.Focus[1]->PrepareTarget(1, 1)
-        && passes.Horizontal->PrepareTarget(InputWidth, InputHeight) && passes.Vertical->PrepareTarget(InputWidth, InputHeight);
+        && passes.Horizontal->PrepareTarget(Chain.InputWidth, Chain.InputHeight) && passes.Vertical->PrepareTarget(Chain.InputWidth, Chain.InputHeight);
     if (!isReady)
         return false;
     if (passes.NeedsFocusClear)
@@ -563,7 +505,7 @@ bool VideoFilterPipeline::RenderDepthOfField(DepthOfFieldPasses& passes, const D
     float focusAgeStep = passes.FocusFrameCount % 2 == 0 ? 1.f : 0.f;
     passes.FocusFrameCount++;
     glViewport(0, 0, 1, 1);
-    focus.Render(lastFocus.Texture, 1, 1, frame.TopWidth, InputFrame, isBottomScreenWide,
+    focus.Render(lastFocus.Texture, 1, 1, frame.TopWidth, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, focusAgeStep, depthProjection); });
     // Nearest, as the focus's bytes can't be mixed either (its target is made linear)
     glActiveTexture(GL_TEXTURE2);
@@ -572,12 +514,12 @@ bool VideoFilterPipeline::RenderDepthOfField(DepthOfFieldPasses& passes, const D
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glActiveTexture(GL_TEXTURE0);
 
-    glViewport(0, 0, InputWidth, InputHeight);
-    passes.Horizontal->Render(InputTexture, InputWidth, InputHeight, frame.TopWidth, InputFrame, isBottomScreenWide,
+    glViewport(0, 0, Chain.InputWidth, Chain.InputHeight);
+    passes.Horizontal->Render(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, frame.TopWidth, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
-    passes.Vertical->Render(passes.Horizontal->Texture, InputWidth, InputHeight, frame.TopWidth, InputFrame, isBottomScreenWide,
+    passes.Vertical->Render(passes.Horizontal->Texture, Chain.InputWidth, Chain.InputHeight, frame.TopWidth, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
-    InputTexture = passes.Vertical->Texture;
+    Chain.InputTexture = passes.Vertical->Texture;
     passes.NextFocus = 1 - passes.NextFocus;
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -611,7 +553,7 @@ std::unique_ptr<VideoFilterPipeline::DepthOfFieldPasses> VideoFilterPipeline::Bu
 // Shading through [passes]: depth downsampled and blurred, then compared per pixel; a failed target skips it.
 void VideoFilterPipeline::RenderShade(ShadePasses& passes, const Shade& shade, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights)
 {
-    BeginPasses();
+    Chain.BeginPasses();
     // Without its own apply pass, the lights are shaded like the rest
     PrePass* lightsApply = lights ? ShadeLightsApplyPass.Get() : nullptr;
     PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
@@ -622,7 +564,7 @@ void VideoFilterPipeline::RenderShade(ShadePasses& passes, const Shade& shade, c
     int depthWidth = frame.Width;
     int depthHeight = dsHeight * scale;
     bool isReady = scale > 0 && dsWidth > 0 && passes.Downsample->PrepareTarget(dsWidth, dsHeight) && passes.Horizontal->PrepareTarget(dsWidth, dsHeight)
-        && passes.Vertical->PrepareTarget(dsWidth, dsHeight) && apply.PrepareTarget(InputWidth, InputHeight);
+        && passes.Vertical->PrepareTarget(dsWidth, dsHeight) && apply.PrepareTarget(Chain.InputWidth, Chain.InputHeight);
     if (!isReady)
     {
         if (!HasLoggedShadeTarget)
@@ -634,25 +576,25 @@ void VideoFilterPipeline::RenderShade(ShadePasses& passes, const Shade& shade, c
     }
 
     glViewport(0, 0, dsWidth, dsHeight);
-    passes.Downsample->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, InputFrame, isBottomScreenWide,
+    passes.Downsample->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetShade(shade); });
-    passes.Horizontal->Render(passes.Downsample->Texture, dsWidth, dsHeight, dsWidth, InputFrame, isBottomScreenWide,
+    passes.Horizontal->Render(passes.Downsample->Texture, dsWidth, dsHeight, dsWidth, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetShade(shade); });
-    passes.Vertical->Render(passes.Horizontal->Texture, dsWidth, dsHeight, dsWidth, InputFrame, isBottomScreenWide,
+    passes.Vertical->Render(passes.Horizontal->Texture, dsWidth, dsHeight, dsWidth, Chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetShade(shade); });
 
     BindDepthTexture(GL_TEXTURE1, frame.DepthTexture);
     // Nearest too, as its bytes are a depth that can't be mixed
     BindDepthTexture(GL_TEXTURE2, passes.Vertical->Texture);
-    glViewport(0, 0, InputWidth, InputHeight);
-    apply.Render(InputTexture, InputWidth, InputHeight, frame.TopWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+    glViewport(0, 0, Chain.InputWidth, Chain.InputHeight);
+    apply.Render(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, frame.TopWidth, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         if (lightsApply && lights)
             shader.SetBloom(*lights);
         shader.SetShade(shade);
     });
     UnbindTexture(GL_TEXTURE1);
     UnbindTexture(GL_TEXTURE2);
-    InputTexture = apply.Texture;
+    Chain.InputTexture = apply.Texture;
 }
 
 std::unique_ptr<VideoFilterPipeline::ShadePasses> VideoFilterPipeline::BuildShadePasses()
@@ -690,7 +632,7 @@ std::unique_ptr<PrePass> VideoFilterPipeline::BuildShadeLightsApplyPass()
 // Sun shadows through [passes]: march at DS resolution, soften, apply by depth; failures skip it, logged once.
 void VideoFilterPipeline::RenderSun(SunPasses& passes, const Sun& sun, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights)
 {
-    BeginPasses();
+    Chain.BeginPasses();
     // Without its own apply pass, the lights are shadowed like the rest
     PrePass* lightsApply = lights ? SunLightsApplyPass.Get() : nullptr;
     PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
@@ -705,7 +647,7 @@ void VideoFilterPipeline::RenderSun(SunPasses& passes, const Sun& sun, const Fra
     SunCamera& camera = *SunCameraOfFrame;
     bool isReady = scale > 0 && dsWidth > 0 && camera.Set(frame) && passes.March->PrepareTarget(dsWidth, dsHeight)
         && (!hasSoftness || (passes.Horizontal->PrepareTarget(dsWidth, dsHeight) && passes.Vertical->PrepareTarget(dsWidth, dsHeight)))
-        && apply.PrepareTarget(InputWidth, InputHeight);
+        && apply.PrepareTarget(Chain.InputWidth, Chain.InputHeight);
     if (!isReady)
     {
         if (!HasLoggedSunTarget)
@@ -717,16 +659,16 @@ void VideoFilterPipeline::RenderSun(SunPasses& passes, const Sun& sun, const Fra
     }
 
     glViewport(0, 0, dsWidth, dsHeight);
-    passes.March->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+    passes.March->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
     });
     GLuint shadowTexture = passes.March->Texture;
     if (hasSoftness)
     {
-        passes.Horizontal->Render(shadowTexture, dsWidth, dsHeight, dsWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+        passes.Horizontal->Render(shadowTexture, dsWidth, dsHeight, dsWidth, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
             shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
         });
-        passes.Vertical->Render(passes.Horizontal->Texture, dsWidth, dsHeight, dsWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+        passes.Vertical->Render(passes.Horizontal->Texture, dsWidth, dsHeight, dsWidth, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
             shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
         });
         shadowTexture = passes.Vertical->Texture;
@@ -735,15 +677,15 @@ void VideoFilterPipeline::RenderSun(SunPasses& passes, const Sun& sun, const Fra
     BindDepthTexture(GL_TEXTURE1, frame.DepthTexture);
     // Nearest too, as its RGB is a depth that can't be mixed
     BindDepthTexture(GL_TEXTURE2, shadowTexture);
-    glViewport(0, 0, InputWidth, InputHeight);
-    apply.Render(InputTexture, InputWidth, InputHeight, frame.TopWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+    glViewport(0, 0, Chain.InputWidth, Chain.InputHeight);
+    apply.Render(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, frame.TopWidth, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         if (lightsApply && lights)
             shader.SetBloom(*lights);
         shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
     });
     UnbindTexture(GL_TEXTURE1);
     UnbindTexture(GL_TEXTURE2);
-    InputTexture = apply.Texture;
+    Chain.InputTexture = apply.Texture;
 }
 
 std::unique_ptr<VideoFilterPipeline::SunPasses> VideoFilterPipeline::BuildSunPasses()
@@ -889,41 +831,6 @@ std::unique_ptr<PrePass> VideoFilterPipeline::BuildTiltShiftColorPass()
         return nullptr;
     }
     return std::make_unique<PrePass>(std::move(shader), 1, false);
-}
-
-void VideoFilterPipeline::CreateQuad()
-{
-    // Full-target quad whose UVs map target texel centers onto source texel (quadrant) centers
-    const float vertexData[] = {
-        // Position  UVs
-        -1.f, -1.f,  0.f, 0.f,
-        1.f, -1.f,   1.f, 0.f,
-        -1.f, 1.f,   0.f, 1.f,
-        1.f, 1.f,    1.f, 1.f,
-    };
-    glGenVertexArrays(1, &QuadVao);
-    glGenBuffers(1, &QuadVbo);
-    glBindVertexArray(QuadVao);
-    glBindBuffer(GL_ARRAY_BUFFER, QuadVbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertexData), vertexData, GL_STATIC_DRAW);
-}
-
-// Only the state that the renderer doesn't set again before drawing: the target (the window), its viewport and blending
-void VideoFilterPipeline::SaveState()
-{
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &SavedDrawFramebuffer);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &SavedReadFramebuffer);
-    glGetIntegerv(GL_VIEWPORT, SavedViewport);
-    SavedBlendEnabled = glIsEnabled(GL_BLEND);
-}
-
-void VideoFilterPipeline::RestoreState()
-{
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)SavedDrawFramebuffer);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)SavedReadFramebuffer);
-    glViewport(SavedViewport[0], SavedViewport[1], SavedViewport[2], SavedViewport[3]);
-    if (SavedBlendEnabled)
-        glEnable(GL_BLEND);
 }
 
 }

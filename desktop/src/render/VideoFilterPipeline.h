@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "render/PassChain.h"
 #include "render/PrePass.h"
 #include "render/PresentFrame.h"
 #include "render/Shader.h"
@@ -72,8 +73,6 @@ private:
     std::unique_ptr<SunPasses> BuildSunPasses();
     std::unique_ptr<PrePass> BuildSunLightsApplyPass();
 
-    bool RenderPass(PrePass& pass, int topScreenWidth, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift);
-    void BeginPasses();
     void RenderBloom(BloomPasses* passes, PrePass* depthBright, int variant, const Bloom& bloom, const FrameView& frame,
         bool isBottomScreenWide);
     GLuint RenderGlow(BloomPasses& passes, PrePass* depthBright, const Bloom& bloom, const FrameView& frame, bool isBottomScreenWide);
@@ -90,9 +89,6 @@ private:
     std::unique_ptr<PrePass> BuildTiltShiftColorPass();
     std::unique_ptr<Shader> BuildDebandScreenShader();
     std::unique_ptr<Shader> BuildHalvesAt1xShader();
-    void CreateQuad();
-    void SaveState();
-    void RestoreState();
 
     VideoFilter Filter;
     bool ColorCorrection;
@@ -143,7 +139,8 @@ private:
 
     FilterOutput Output;
 
-    GLuint QuadVao = 0, QuadVbo = 0;
+    // the passes' running input, their quad and the GL state saved around them
+    PassChain Chain;
 
     // the frame the pre-pass textures hold now, and what they were run with
     GLuint LastFrameTextureId = 0;
@@ -159,16 +156,6 @@ private:
     bool LastFrameRanDeband = false;
     GLuint LastOutputTextureId = 0;
     int LastOutputWidth = 0, LastOutputHeight = 0;
-
-    GLint SavedViewport[4] {};
-    GLint SavedDrawFramebuffer = 0, SavedReadFramebuffer = 0;
-    bool SavedBlendEnabled = false;
-
-    // the next pass's input while RenderPrePasses runs, and whether the state above is saved yet
-    GLuint InputTexture = 0;
-    int InputWidth = 0, InputHeight = 0;
-    PassFrame InputFrame;
-    bool IsStateSaved = false;
 };
 
 }
