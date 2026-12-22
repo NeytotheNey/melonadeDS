@@ -261,6 +261,7 @@ add_executable(melonade-desktop
     src/ui/LibraryCards.cpp
     src/ui/LibraryCards.h
     src/ui/LibraryScreen.cpp
+    src/ui/LibraryScreen.h
     src/ui/LuaOptionControls.cpp
     src/ui/LuaOptionControls.h
     src/ui/ModsScreen.cpp
