@@ -50,6 +50,7 @@ class FileSystemRomsRepository(
     private val uriHandler: UriHandler,
     private val saveStateScreenshotProvider: SaveStateScreenshotProvider,
     private val luaScriptDataStore: LuaScriptDataStore,
+    private val movedRomUris: MovedRomUris,
 ) : RomsRepository {
 
     companion object {
@@ -98,7 +99,7 @@ class FileSystemRomsRepository(
         if (!areRomsLoaded.get())
             return
 
-        scanRoms(dropsRomsOfOldDirectories = true)
+        rescanRoms()
     }
 
     override fun getRoms(): Flow<List<Rom>> = flow {
@@ -168,8 +169,23 @@ class FileSystemRomsRepository(
         }
     }
 
+    override suspend fun getLibraryRom(rom: Rom): Rom? {
+        val allRoms = getRoms().first()
+        return allRoms.getOrNull(allRoms.indexOfRom(rom))
+    }
+
+    /** The index of [rom]'s entry, also when a scan moved it since the caller got [rom]; -1 if there is none. */
+    private fun List<Rom>.indexOfRom(rom: Rom): Int {
+        val index = indexOfFirst { it.hasSameFileAsRom(rom) }
+        if (index >= 0) {
+            return index
+        }
+        val movedUri = movedRomUris.getMovedUri(rom.uri.toString()) ?: return -1
+        return indexOfFirst { it.uri.toString() == movedUri }
+    }
+
     override fun updateRomConfig(rom: Rom, romConfig: RomConfig): Unit = synchronized(roms) {
-        val romIndex = roms.indexOfFirst { it.hasSameFileAsRom(rom) }
+        val romIndex = roms.indexOfRom(rom)
         if (romIndex < 0)
             return
 
@@ -178,7 +194,7 @@ class FileSystemRomsRepository(
     }
 
     override fun setRomLastPlayed(rom: Rom, lastPlayed: Date): Unit = synchronized(roms) {
-        val romIndex = roms.indexOfFirst { it.hasSameFileAsRom(rom) }
+        val romIndex = roms.indexOfRom(rom)
         if (romIndex < 0)
             return
 
@@ -188,16 +204,12 @@ class FileSystemRomsRepository(
     }
 
     override fun rescanRoms() {
-        scanRoms(dropsRomsOfOldDirectories = false)
-    }
-
-    private fun scanRoms(dropsRomsOfOldDirectories: Boolean) {
         coroutineScope.launch(fileAccessDispatcher) {
             scanningStatus.value = RomScanningStatus.SCANNING
 
             val listing = listRomDirectories()
             removeMissingRoms(listing.files)
-            addListedRoms(listing, dropsRomsOfOldDirectories)
+            addListedRoms(listing, dropsRomsOfOldDirectories = true)
 
             scanningStatus.value = RomScanningStatus.NOT_SCANNING
             romMetadataSyncScheduler.onRomScanFinished()
@@ -243,49 +255,61 @@ class FileSystemRomsRepository(
         }
     }
 
-    /** Reads the new and changed files of [listing] into the library; entries of other directories stay until their files are found or the scan ends. */
+    /** Reads the new and changed files of [listing] into the library; an entry of another directory moves to its file here, else it stays or, if [dropsRomsOfOldDirectories], goes by [selectRemovableOldRoms]. */
     private suspend fun addListedRoms(listing: RomListing, dropsRomsOfOldDirectories: Boolean) {
         val directoryKeys = listing.directories.mapNotNullTo(HashSet()) { treeKey(it) }
-        val oldRoms = synchronized(roms) { roms.filter { isOutsideDirectories(it, directoryKeys) } }
-        if (oldRoms.isEmpty()) {
+        if (synchronized(roms) { roms.none { isOutsideDirectories(it, directoryKeys) } }) {
             addScannedRoms(readChangedRomFiles(listing.files))
             return
         }
 
         val scannedRoms = readChangedRomFiles(listing.files).toList()
-        val libraryUris = synchronized(roms) { roms.mapTo(HashSet()) { it.uri } }
-        val movedRoms = matchMovedRoms(oldRoms, scannedRoms.filter { it.uri !in libraryUris }) { documentPath(it.uri) }
-        // Before the list is saved, so an app killed in between matches and moves the rest again
-        movedRoms.forEach {
-            saveStateScreenshotProvider.moveRomScreenshots(it.old.uri, it.scanned.uri)
-            luaScriptDataStore.moveHomebrewData(it.old.uri.toString(), it.scanned.uri.toString())
-        }
-
         synchronized(roms) {
-            movedRoms.forEach { moved ->
-                // The list's own entry, since its config can have changed during the scan
-                val index = roms.indexOfFirst { it.hasSameFileAsRom(moved.old) }
-                if (index >= 0) {
-                    roms[index] = carryOverUserData(roms[index], moved.scanned)
-                }
+            // The scan of a newer folder change waits, and it must still find the old entries
+            if (settingsRepository.getRomSearchDirectories().toList() != listing.directories) {
+                return
             }
-            scannedRoms.forEach { addRom(it) }
-            if (dropsRomsOfOldDirectories) {
-                dropRomsOfOldDirectories(listing, directoryKeys)
+            val hasMoved = moveRomsOfOldDirectories(scannedRoms, directoryKeys)
+            val hasAdded = scannedRoms.count { addRom(it) } > 0
+            val hasDropped = dropsRomsOfOldDirectories && dropRomsOfOldDirectories(listing, directoryKeys)
+            if (hasMoved || hasAdded || hasDropped) {
+                onRomsChanged()
             }
-            onRomsChanged()
         }
     }
 
-    private fun dropRomsOfOldDirectories(listing: RomListing, directoryKeys: Set<String>): Unit = synchronized(roms) {
-        // Android can hide a folder for a few minutes and list it as empty, which must not clear the library
-        if (!listing.isComplete || roms.all { isOutsideDirectories(it, directoryKeys) }) {
-            return
-        }
+    /** Gives the old entries and their data to the scanned files of the same games; returns whether the list changed. */
+    private fun moveRomsOfOldDirectories(scannedRoms: List<Rom>, directoryKeys: Set<String>): Boolean = synchronized(roms) {
         val libraryUris = roms.mapTo(HashSet()) { it.uri }
-        // A listed file that could not be read may be the old entry's, so a later scan can still match it
-        val unreadFileNames = listing.files.filter { it.document.uri !in libraryUris }.mapNotNullTo(HashSet()) { it.document.name }
-        roms.removeAll { isOutsideDirectories(it, directoryKeys) && it.fileName !in unreadFileNames }
+        val movedRoms = matchMovedRoms(
+            oldRoms = roms.filter { isOutsideDirectories(it, directoryKeys) },
+            scannedRoms = scannedRoms.filter { it.uri !in libraryUris },
+            pathOf = { documentPath(it.uri) },
+        )
+        movedRoms.forEach { moved ->
+            val oldUri = moved.old.uri.toString()
+            val newUri = moved.scanned.uri.toString()
+            // In one step for a running game, and before the list is saved, so an app killed in between moves the rest again
+            synchronized(movedRomUris) {
+                saveStateScreenshotProvider.moveRomScreenshots(oldUri, newUri)
+                luaScriptDataStore.moveHomebrewData(oldUri, newUri)
+                movedRomUris.move(oldUri, newUri)
+            }
+            roms[roms.indexOfFirst { it.hasSameFileAsRom(moved.old) }] = carryOverUserData(moved.old, moved.scanned)
+        }
+        movedRoms.isNotEmpty()
+    }
+
+    private fun dropRomsOfOldDirectories(listing: RomListing, directoryKeys: Set<String>): Boolean = synchronized(roms) {
+        val libraryUris = roms.mapTo(HashSet()) { it.uri }
+        val (gameFiles, otherFiles) = listing.files.partition { it.document.uri in libraryUris }
+        val removableUris = selectRemovableOldRoms(
+            oldRoms = roms.filter { isOutsideDirectories(it, directoryKeys) },
+            isListingComplete = listing.isComplete,
+            hasListedGames = gameFiles.isNotEmpty(),
+            unreadFileNames = otherFiles.mapNotNullTo(HashSet()) { it.document.name },
+        ).mapTo(HashSet()) { it.uri }
+        roms.removeAll { it.uri in removableUris }
     }
 
     private fun isOutsideDirectories(rom: Rom, directoryKeys: Set<String>): Boolean {
@@ -320,6 +344,7 @@ class FileSystemRomsRepository(
         val existingIndex = roms.indexOfFirst { it.hasSameFileAsRom(rom) }
         if (existingIndex < 0) {
             roms.add(rom)
+            movedRomUris.forget(rom.uri.toString())
             return true
         }
         val updatedRom = mergeScannedRom(roms[existingIndex], rom) ?: return false

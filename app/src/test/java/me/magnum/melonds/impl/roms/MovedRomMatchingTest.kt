@@ -85,6 +85,33 @@ class MovedRomMatchingTest {
     }
 
     @Test
+    fun ofTwoEntriesForOneFileTheOneWithUserDataIsKept() {
+        val unused = rom("old/x/game.nds")
+        val played = rom("old/y/game.nds").copy(lastPlayed = Date(1_000))
+        val configured = rom("old/z/game.nds").copy(config = RomConfig(runtimeConsoleType = RuntimeConsoleType.DSi))
+
+        assertEquals(setOf("old/y/game.nds > new/x/game.nds"), match(listOf(unused, played), listOf(rom("new/x/game.nds"))))
+        assertEquals(setOf("old/z/game.nds > new/x/game.nds"), match(listOf(unused, configured), listOf(rom("new/x/game.nds"))))
+    }
+
+    @Test
+    fun theDefaultConfigOfADsiWareTitleIsNoUserData() {
+        val unused = rom("old/x/game.nds").copy(isDsiWareTitle = true, config = RomConfig.forDsiWareTitle())
+        val played = rom("old/y/game.nds").copy(isDsiWareTitle = true, config = RomConfig.forDsiWareTitle(), lastPlayed = Date(1_000))
+
+        assertEquals(setOf("old/y/game.nds > new/x/game.nds"), match(listOf(unused, played), listOf(rom("new/x/game.nds"))))
+    }
+
+    @Test
+    fun withoutAHashAnotherSizeOrSystemDoesNotMatch() {
+        val old = listOf(rom("old/a.zip", hash = "", system = RomSystem.GBA))
+
+        assertEquals(1, match(old, listOf(rom("new/a.zip", hash = "", system = RomSystem.GBA))).size)
+        assertEquals(0, match(old, listOf(rom("new/a.zip", hash = "", size = 101, system = RomSystem.GBA))).size)
+        assertEquals(0, match(old, listOf(rom("new/a.zip", hash = "", system = RomSystem.DS))).size)
+    }
+
+    @Test
     fun anUnknownSizeNeedsAHashAndABlankHashNeedsASize() {
         // An entry saved before the scan kept sizes, and a GBA file too large to be hashed
         assertEquals(1, match(listOf(rom("old/a.nds", size = null)), listOf(rom("new/a.nds"))).size)
@@ -95,13 +122,14 @@ class MovedRomMatchingTest {
     @Test
     fun theUserDataMovesToTheScannedFile() {
         val old = rom("old/a.nds").copy(config = RomConfig(runtimeConsoleType = RuntimeConsoleType.DSi), lastPlayed = Date(1_000), totalPlayTime = 5.minutes)
-        val scanned = rom("new/a.nds").copy(name = "New name", fileLastModified = 300)
+        val scanned = rom("new/b.nds").copy(name = "New name", fileLastModified = 300)
 
         val carried = carryOverUserData(old, scanned)
 
         assertSame(scanned.uri, carried.uri)
         assertSame(scanned.parentTreeUri, carried.parentTreeUri)
         assertEquals("New name", carried.name)
+        assertEquals("b.nds", carried.fileName)
         assertEquals(300L, carried.fileLastModified)
         assertEquals(old.config, carried.config)
         assertEquals(old.lastPlayed, carried.lastPlayed)

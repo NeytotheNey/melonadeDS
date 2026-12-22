@@ -7,17 +7,20 @@ import androidx.documentfile.provider.DocumentFile
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.roms.MovedRomUris
+import me.magnum.melonds.utils.moveFolderUnlessFilled
 import java.io.File
 
 class SaveStateScreenshotProvider(
     private val context: Context,
+    private val movedRomUris: MovedRomUris,
 ) {
 
     companion object {
         private const val SAVE_STATE_SCREENSHOTS_DIR = "ss_screenshots"
     }
 
-    fun saveRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap) {
+    fun saveRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap): Unit = synchronized(movedRomUris) {
         val screenshotFile = getRomSaveStateScreenshotFile(rom, saveState, true) ?: return
         screenshotFile.outputStream().use {
             screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -33,21 +36,21 @@ class SaveStateScreenshotProvider(
         }
     }
 
-    fun deleteRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot) {
+    fun deleteRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot): Unit = synchronized(movedRomUris) {
         getRomSaveStateScreenshotFile(rom, saveState)?.delete()
     }
 
     /** Gives the screenshots of [oldRomUri] to the same ROM's new URI, unless that has some already. */
-    fun moveRomScreenshots(oldRomUri: Uri, newRomUri: Uri) {
-        val oldDirectory = getRomScreenshotsDir(oldRomUri)
-        val newDirectory = getRomScreenshotsDir(newRomUri)
-        if (oldDirectory.isDirectory && !newDirectory.exists() && !oldDirectory.renameTo(newDirectory)) {
+    fun moveRomScreenshots(oldRomUri: String, newRomUri: String) {
+        if (!moveFolderUnlessFilled(getRomScreenshotsDir(oldRomUri), getRomScreenshotsDir(newRomUri))) {
             DebugLog.warn(DebugLog.TAG, "Could not move the save state screenshots of $oldRomUri")
         }
     }
 
     private fun getRomSaveStateScreenshotFile(rom: Rom, saveState: SaveStateSlot, createDirectoriesIfNeeded: Boolean = false): File? {
-        val romDirectory = getRomScreenshotsDir(rom.uri)
+        val romUri = rom.uri.toString()
+        // A running game can still hold the URI from before a folder change
+        val romDirectory = getRomScreenshotsDir(movedRomUris.getMovedUri(romUri) ?: romUri)
 
         if (!romDirectory.isDirectory && createDirectoriesIfNeeded && !romDirectory.mkdirs()) {
             return null
@@ -56,7 +59,8 @@ class SaveStateScreenshotProvider(
         return File(romDirectory, "${saveState.slot}.png")
     }
 
-    private fun getRomScreenshotsDir(romUri: Uri): File {
+    private fun getRomScreenshotsDir(romUri: String): File {
+        // Uri.hashCode() is the hash of its string, so this names the same folder
         return File(getScreenshotsDir(), romUri.hashCode().toString())
     }
 

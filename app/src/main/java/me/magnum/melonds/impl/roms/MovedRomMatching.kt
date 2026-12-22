@@ -1,20 +1,22 @@
 package me.magnum.melonds.impl.roms
 
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.config.RomConfig
 import java.util.Collections
 import java.util.IdentityHashMap
 
 /** A library entry whose file a scan found again under another URI. */
 class MovedRom(val old: Rom, val scanned: Rom)
 
-/** Pairs each of [scannedRoms] with the old entry of the same game, each used once; copies of one game pair by the end of their path in [pathOf]. */
+/** Pairs each of [scannedRoms] with the old entry of the same game, each used once; among copies of one game, entries with user data go first, then the longest shared end of the path in [pathOf]. */
 fun matchMovedRoms(oldRoms: List<Rom>, scannedRoms: List<Rom>, pathOf: (Rom) -> List<String>): List<MovedRom> {
     val oldRomsByFileName = oldRoms.groupBy { it.fileName }
     val candidates = scannedRoms.flatMap { scanned ->
         oldRomsByFileName[scanned.fileName].orEmpty().filter { isSameGame(it, scanned) }.map { MovedRom(it, scanned) }
     }
     val takenRoms = Collections.newSetFromMap(IdentityHashMap<Rom, Boolean>())
-    return candidates.sortedByDescending { countSharedPathEnd(pathOf(it.old), pathOf(it.scanned)) }.filter {
+    val bestFirst = compareByDescending<MovedRom> { hasUserData(it.old) }.thenByDescending { countSharedPathEnd(pathOf(it.old), pathOf(it.scanned)) }
+    return candidates.sortedWith(bestFirst).filter {
         val isFree = it.old !in takenRoms && it.scanned !in takenRoms
         if (isFree) {
             takenRoms.add(it.old)
@@ -27,6 +29,11 @@ fun matchMovedRoms(oldRoms: List<Rom>, scannedRoms: List<Rom>, pathOf: (Rom) -> 
 /** [scanned] with the data the user built up in [old]: the config, the last play and the play time. */
 fun carryOverUserData(old: Rom, scanned: Rom): Rom {
     return scanned.copy(config = old.config, lastPlayed = old.lastPlayed, totalPlayTime = old.totalPlayTime)
+}
+
+private fun hasUserData(rom: Rom): Boolean {
+    val scannedConfig = if (rom.isDsiWareTitle) RomConfig.forDsiWareTitle() else RomConfig.default()
+    return rom.lastPlayed != null || rom.totalPlayTime.isPositive() || rom.config != scannedConfig
 }
 
 private fun isSameGame(old: Rom, scanned: Rom): Boolean {

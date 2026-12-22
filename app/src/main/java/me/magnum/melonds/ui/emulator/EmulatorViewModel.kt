@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
@@ -782,7 +781,7 @@ class EmulatorViewModel @Inject constructor(
 
     /** The library's copy of [rom] with the newest config, or null for a ROM opened from outside the library. */
     private suspend fun getLibraryRom(rom: Rom): Rom? {
-        return romsRepository.getRoms().first().find { it.hasSameFileAsRom(rom) }
+        return romsRepository.getLibraryRom(rom)
     }
 
     /** For a GBA game, null until its core is loaded: its cheats are keyed by the whole ROM's CRC32, since a ROM hack keeps its base game's header. */

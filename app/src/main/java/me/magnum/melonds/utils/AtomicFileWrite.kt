@@ -55,3 +55,9 @@ internal fun deleteAtomicWriteLeftovers(destination: File) {
         ?.listFiles { file -> file.name.startsWith("${destination.name}.") && file.name.endsWith(TEMP_SUFFIX) }
         ?.forEach { it.delete() }
 }
+
+/** Renames [source] to [target] unless there is no [source] or [target] holds files; returns false only when the rename failed. */
+internal fun moveFolderUnlessFilled(source: File, target: File): Boolean {
+    // A rename replaces an empty folder
+    return !source.isDirectory || !target.list().isNullOrEmpty() || source.renameTo(target)
+}

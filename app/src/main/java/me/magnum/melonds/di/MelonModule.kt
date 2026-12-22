@@ -62,6 +62,7 @@ import me.magnum.melonds.impl.roms.NdsRomCache
 import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.impl.savestates.FileSystemSaveStatesRepository
 import me.magnum.melonds.impl.savestates.SaveStateScreenshotProvider
+import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.ui.romdetails.RomDetailsUiMapper
 import me.magnum.rcheevosapi.RAApi
 import me.magnum.rcheevosapi.RAUserAuthStore
@@ -124,6 +125,7 @@ object MelonModule {
         uriHandler: UriHandler,
         saveStateScreenshotProvider: SaveStateScreenshotProvider,
         luaScriptDataStore: LuaScriptDataStore,
+        movedRomUris: MovedRomUris,
     ): RomsRepository {
         return FileSystemRomsRepository(
             context,
@@ -134,7 +136,14 @@ object MelonModule {
             uriHandler,
             saveStateScreenshotProvider,
             luaScriptDataStore,
+            movedRomUris,
         )
+    }
+
+    @Provides
+    @Singleton
+    fun provideMovedRomUris(): MovedRomUris {
+        return MovedRomUris()
     }
 
     @Provides
@@ -216,8 +225,8 @@ object MelonModule {
 
     @Provides
     @Singleton
-    fun provideSaveStateScreenshotProvider(@ApplicationContext context: Context): SaveStateScreenshotProvider {
-        return SaveStateScreenshotProvider(context)
+    fun provideSaveStateScreenshotProvider(@ApplicationContext context: Context, movedRomUris: MovedRomUris): SaveStateScreenshotProvider {
+        return SaveStateScreenshotProvider(context, movedRomUris)
     }
 
     @Provides
@@ -279,8 +288,8 @@ object MelonModule {
 
     @Provides
     @Singleton
-    fun provideLuaScriptDataStore(@ApplicationContext context: Context): LuaScriptDataStore {
-        return LuaScriptDataStore(context)
+    fun provideLuaScriptDataStore(@ApplicationContext context: Context, movedRomUris: MovedRomUris): LuaScriptDataStore {
+        return LuaScriptDataStore(context, movedRomUris)
     }
 
     @Provides
@@ -291,8 +300,14 @@ object MelonModule {
 
     @Provides
     @Singleton
-    fun provideSaveBackupManager(@ApplicationContext context: Context, uriHandler: UriHandler, sramProvider: SramProvider, settingsRepository: SettingsRepository): SaveBackupManager {
-        return SaveBackupManager(context, uriHandler, sramProvider, settingsRepository)
+    fun provideSaveBackupManager(
+        @ApplicationContext context: Context,
+        uriHandler: UriHandler,
+        sramProvider: SramProvider,
+        settingsRepository: SettingsRepository,
+        movedRomUris: MovedRomUris,
+    ): SaveBackupManager {
+        return SaveBackupManager(context, uriHandler, sramProvider, settingsRepository, movedRomUris)
     }
 
     @Provides

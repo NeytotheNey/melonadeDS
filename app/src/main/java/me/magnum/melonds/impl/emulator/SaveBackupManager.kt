@@ -7,6 +7,7 @@ import androidx.documentfile.provider.DocumentFile
 import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.impl.savestates.ExactNameFileCreation
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import java.io.File
@@ -22,6 +23,7 @@ class SaveBackupManager(
     private val uriHandler: UriHandler,
     private val sramProvider: SramProvider,
     private val settingsRepository: SettingsRepository,
+    private val movedRomUris: MovedRomUris,
 ) {
 
     sealed class BackupResult {
@@ -80,7 +82,11 @@ class SaveBackupManager(
 
     private fun isRunning(rom: Rom, target: SramTarget): Boolean {
         val game = runningGame.get() ?: return false
-        return game.romUri == rom.uri || (game.directoryUri == target.directoryUri && game.sramFileName == target.sramFileName)
+        return getCurrentUri(game.romUri) == getCurrentUri(rom.uri) || (game.directoryUri == target.directoryUri && game.sramFileName == target.sramFileName)
+    }
+
+    private fun getCurrentUri(romUri: Uri): String {
+        return movedRomUris.getMovedUri(romUri.toString()) ?: romUri.toString()
     }
 
     /** Backs up the running game's save, at game start or right after a state load. */

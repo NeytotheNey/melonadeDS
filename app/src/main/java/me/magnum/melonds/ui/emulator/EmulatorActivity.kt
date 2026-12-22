@@ -264,7 +264,7 @@ class EmulatorActivity : AppCompatActivity() {
         when {
             // Without a known folder there is nothing to check the picked one against
             uri == null || lostRomFolder == null -> finishOnceResumed()
-            // The folder setting can name another folder than the game's, and a change of it would clear the library
+            // The folder setting can name another folder than the game's, and a change of it drops the games that the picked one doesn't hold
             uri != lostRomFolder -> showRomLoadErrorDialog(R.string.error_rom_folder_different_message)
             persistRomFolderAccess(uri) -> finishOnceResumed()
             else -> showInvalidRomFolderDialog()
