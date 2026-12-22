@@ -564,12 +564,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][0].get());
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 192 + 2, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][1].get());
             glBindTexture(GL_TEXTURE_2D, 0);
-            renderFrame->halvesAt1x = 0;
-            renderFrame->drawnHalves = 3;
-            renderFrame->topWingLines = 0;
-            renderFrame->hasDepth = false;
-            renderFrame->depthCameraValid = false;
-            renderFrame->depthFocus = NO_DEPTH_FOCUS;
+            renderFrame->setFlat();
         }
     }
     else
@@ -721,12 +716,7 @@ u32 MelonInstance::runOneScreenTestPatternFrame(int64_t presentDueTimeNs)
     renderFrame->oneScreenHeight = ONE_SCREEN_TEST_HEIGHT;
     renderFrame->overlayRows[0] = {};
     renderFrame->overlayRows[1] = {};
-    renderFrame->halvesAt1x = 0;
-    renderFrame->drawnHalves = 3;
-    renderFrame->topWingLines = 0;
-    renderFrame->hasDepth = false;
-    renderFrame->depthCameraValid = false;
-    renderFrame->depthFocus = NO_DEPTH_FOCUS;
+    renderFrame->setFlat();
 
     fillOneScreenTestPattern(oneScreenTestPattern.data(), ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, frame);
     glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);

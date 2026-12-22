@@ -82,6 +82,16 @@ struct Frame {
     int nativeLeft() const { return topScreenGuard.left + (shownTopScreenWidth() - 256) / 2; }
     int nativeTop() const { return topScreenGuard.top + shownTopScreenMargin(); }
     bool isOneScreen() const { return oneScreenHeight != 0; }
+    // A frame uploaded whole without the compositor: both halves drawn at full scale, no wings, no depth.
+    void setFlat()
+    {
+        halvesAt1x = 0;
+        drawnHalves = 3;
+        topWingLines = 0;
+        hasDepth = false;
+        depthCameraValid = false;
+        depthFocus = NO_DEPTH_FOCUS;
+    }
 };
 
 class FrameQueue

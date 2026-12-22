@@ -557,12 +557,7 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     renderFrame->topScreenMargin = 0;
     renderFrame->topScreenGuard = {};
     renderFrame->oneScreenHeight = SCREEN_HEIGHT;
-    renderFrame->halvesAt1x = 0;
-    renderFrame->drawnHalves = 3;
-    renderFrame->topWingLines = 0;
-    renderFrame->hasDepth = false;
-    renderFrame->depthCameraValid = false;
-    renderFrame->depthFocus = NO_DEPTH_FOCUS;
+    renderFrame->setFlat();
 
     // The presenter reads frames as BGRA and blends with alpha; mGBA gives RGB with the alpha byte 0
     for (size_t i = 0; i < videoBuffer.size(); i++)
