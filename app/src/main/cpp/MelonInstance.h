@@ -209,6 +209,17 @@ private:
     void updateRenderView();
     // runFrame() step, after applyShadow2DMode(): the screens' output need and deband the renderer gets, once they held for a while.
     void updateOutputNeed();
+    // getFrameSize() for the frame begin: the frame texture's width and height, and the top screen's layout in DS pixels.
+    struct FrameSize
+    {
+        int width;
+        int height;
+        int topScreenWidth;
+        int topScreenMargin;
+        FrameGuard topScreenGuard;
+    };
+    // runFrame() step, after updateOutputNeed(): gives the GL or Compute renderer the output need, then the frame's size at its scale.
+    FrameSize getFrameSize();
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).

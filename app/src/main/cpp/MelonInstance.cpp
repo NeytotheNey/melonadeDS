@@ -420,57 +420,16 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     updateOutputNeed();
 
-    int screenWidth;
-    // The whole frame's height: the top half (192 + 2 * margin rows), the 2 row gap and the bottom screen's 192, at the frame's scale.
-    int frameHeight;
-    // In DS pixels, with the 256 wide bottom screen centered under it between black bars when this is wider
-    int topScreenWidth = 256;
-    // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
-    int topScreenMargin = 0;
-    // The sun's guard band in both of those (OpenGL only)
-    FrameGuard topScreenGuard {};
-    if (currentRenderer == Renderer::OpenGl)
-    {
-        auto& glRenderer = static_cast<GLRenderer &>(nds->GPU.GetRenderer3D());
-        // After updateRenderer(), which sets what the cap depends on; only a change reaches the compositor, and the 3D keeps its scale
-        glRenderer.SetOutputNeed(nds->GPU, outputScaleNeed);
-        // The compositor's, which the frame is drawn at: below the 3D's while GPU::OutputCap caps it
-        int scale = glRenderer.GetOutputScale();
-        // The width the compositor draws this frame at, which can lag behind the requested one
-        topScreenWidth = glRenderer.GetOutputWidth();
-        // Lags like the width, along with the compositor's layout
-        topScreenMargin = glRenderer.GetOutputMargin();
-        // And so the guard band in them is the one that view was asked with
-        topScreenGuard = getFrameGuard(topScreenWidth, topScreenMargin, glRenderer.GetOutputShiftX(), glRenderer.GetOutputShiftY());
-        screenWidth = topScreenWidth * scale;
-        frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
-    }
-    else if (currentRenderer == Renderer::Compute)
-    {
-        auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
-        computeRenderer.SetOutputNeed(nds->GPU, outputScaleNeed);
-        // Use the renderer's scale, not the setting's, since it drops to the largest scale the GPU allows.
-        int scale = computeRenderer.GetOutputScale();
-        // Same as OpenGL, the compositor's width can lag behind the requested one
-        topScreenWidth = computeRenderer.GetOutputWidth();
-        topScreenMargin = computeRenderer.GetOutputMargin();
-        screenWidth = topScreenWidth * scale;
-        frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
-    }
-    else
-    {
-        screenWidth = 256;
-        frameHeight = 192 + 2 + 192;
-    }
+    FrameSize frameSize = getFrameSize();
 
     // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
     bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
     // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
-    int depthRows = isDepthWanted ? frameHeight / (386 + 2 * topScreenMargin) * (192 + 2 * topScreenMargin) : 0;
-    Frame* renderFrame = frameQueue.beginRenderFrame(screenWidth, frameHeight, depthRows);
-    renderFrame->topScreenWidth = topScreenWidth;
-    renderFrame->topScreenMargin = topScreenMargin;
-    renderFrame->topScreenGuard = topScreenGuard;
+    int depthRows = isDepthWanted ? frameSize.height / (386 + 2 * frameSize.topScreenMargin) * (192 + 2 * frameSize.topScreenMargin) : 0;
+    Frame* renderFrame = frameQueue.beginRenderFrame(frameSize.width, frameSize.height, depthRows);
+    renderFrame->topScreenWidth = frameSize.topScreenWidth;
+    renderFrame->topScreenMargin = frameSize.topScreenMargin;
+    renderFrame->topScreenGuard = frameSize.topScreenGuard;
     renderFrame->oneScreenHeight = 0;
 
     [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
@@ -684,6 +643,53 @@ void MelonInstance::updateOutputNeed()
     }
     // Before the renderers' SetOutputNeed, which re-asks the scale when it changes what the cap may pick
     nds->GPU.OutputCapDeband = outputDeband;
+}
+
+MelonInstance::FrameSize MelonInstance::getFrameSize()
+{
+    int screenWidth;
+    // The whole frame's height: the top half (192 + 2 * margin rows), the 2 row gap and the bottom screen's 192, at the frame's scale.
+    int frameHeight;
+    // In DS pixels, with the 256 wide bottom screen centered under it between black bars when this is wider
+    int topScreenWidth = 256;
+    // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
+    int topScreenMargin = 0;
+    // The sun's guard band in both of those (OpenGL only)
+    FrameGuard topScreenGuard {};
+    if (currentRenderer == Renderer::OpenGl)
+    {
+        auto& glRenderer = static_cast<GLRenderer &>(nds->GPU.GetRenderer3D());
+        // After updateRenderer(), which sets what the cap depends on; only a change reaches the compositor, and the 3D keeps its scale
+        glRenderer.SetOutputNeed(nds->GPU, outputScaleNeed);
+        // The compositor's, which the frame is drawn at: below the 3D's while GPU::OutputCap caps it
+        int scale = glRenderer.GetOutputScale();
+        // The width the compositor draws this frame at, which can lag behind the requested one
+        topScreenWidth = glRenderer.GetOutputWidth();
+        // Lags like the width, along with the compositor's layout
+        topScreenMargin = glRenderer.GetOutputMargin();
+        // And so the guard band in them is the one that view was asked with
+        topScreenGuard = getFrameGuard(topScreenWidth, topScreenMargin, glRenderer.GetOutputShiftX(), glRenderer.GetOutputShiftY());
+        screenWidth = topScreenWidth * scale;
+        frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
+    }
+    else if (currentRenderer == Renderer::Compute)
+    {
+        auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
+        computeRenderer.SetOutputNeed(nds->GPU, outputScaleNeed);
+        // Use the renderer's scale, not the setting's, since it drops to the largest scale the GPU allows.
+        int scale = computeRenderer.GetOutputScale();
+        // Same as OpenGL, the compositor's width can lag behind the requested one
+        topScreenWidth = computeRenderer.GetOutputWidth();
+        topScreenMargin = computeRenderer.GetOutputMargin();
+        screenWidth = topScreenWidth * scale;
+        frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
+    }
+    else
+    {
+        screenWidth = 256;
+        frameHeight = 192 + 2 + 192;
+    }
+    return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenGuard };
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
