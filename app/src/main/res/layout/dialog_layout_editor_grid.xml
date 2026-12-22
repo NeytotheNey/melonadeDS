@@ -33,21 +33,21 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_grid_small"
-            style="@style/Button.EditorChoice"
+            style="@style/Button.EditorChoice.Square"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/layout_editor_grid_small" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_grid_medium"
-            style="@style/Button.EditorChoice"
+            style="@style/Button.EditorChoice.Square"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/layout_editor_grid_medium" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_grid_large"
-            style="@style/Button.EditorChoice"
+            style="@style/Button.EditorChoice.Square"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/layout_editor_grid_large" />
