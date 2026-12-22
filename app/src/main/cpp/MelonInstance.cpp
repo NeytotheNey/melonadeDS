@@ -464,45 +464,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     // Returns at once for a game the field read doesn't know, or one nothing asked about
     gameState.update(nds);
 
-    if (!isRendererAccelerated)
-    {
-        int frontbuf = nds->GPU.FrontBuffer;
-        if (nds->GPU.Framebuffer[frontbuf][0] && nds->GPU.Framebuffer[frontbuf][1])
-        {
-            glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][0].get());
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 192 + 2, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][1].get());
-            glBindTexture(GL_TEXTURE_2D, 0);
-            renderFrame->setFlat();
-        }
-    }
-    else
-    {
-        // Use the compositor's texture and layout only if it drew this frame.
-        OutputLayout outputLayout;
-        if (nds->GPU.GetRenderer3D().TakeOutputLayout(outputBuffer, outputLayout))
-        {
-            renderFrame->halvesAt1x = outputLayout.HalvesAt1x;
-            renderFrame->drawnHalves = outputLayout.DrawnHalves;
-            renderFrame->scaleAt1x = outputLayout.Scale;
-            renderFrame->halfScaleAt1x = outputLayout.HalfScale;
-            renderFrame->topWingLines = outputLayout.TopWingLines;
-            renderFrame->hasDepth = outputLayout.HasDepth && renderFrame->depthTexture != 0;
-            renderFrame->depthProjection = outputLayout.Camera.Proj;
-            renderFrame->depthViewport = outputLayout.Camera.Viewport;
-            renderFrame->depthCameraValid = renderFrame->hasDepth && outputLayout.Camera.Valid;
-            renderFrame->depthFocus = updateDepthFocus(outputLayout.Camera);
-            if (!renderFrame->hasDepth)
-                renderFrame->depthFocus = NO_DEPTH_FOCUS;
-            // The sun guard band's sides go by the last scene with a camera, as one without (a W-buffered menu, say) tells nothing
-            if (renderFrame->depthCameraValid)
-            {
-                sunCameraProjection = outputLayout.Camera.Proj;
-                sunCameraViewport = outputLayout.Camera.Viewport;
-                hasSunCamera = true;
-            }
-        }
-    }
+    setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
 
     // on_frame_end() also draws Lua drawings; a stopping script's drawings are left out so the overlay empties.
     if (hasLuaFrameRun) [[unlikely]]
@@ -697,6 +659,49 @@ void MelonInstance::setRendererInputs(Frame* renderFrame, int outputBuffer)
     // And the ones the depth of field focuses on
     const std::vector<u32>& focus = luaEngine.focusTextures().empty() ? frontendFocusTextures : luaEngine.focusTextures();
     nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
+}
+
+void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer)
+{
+    if (!isRendererAccelerated)
+    {
+        int frontbuf = nds->GPU.FrontBuffer;
+        if (nds->GPU.Framebuffer[frontbuf][0] && nds->GPU.Framebuffer[frontbuf][1])
+        {
+            glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][0].get());
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 192 + 2, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][1].get());
+            glBindTexture(GL_TEXTURE_2D, 0);
+            renderFrame->setFlat();
+        }
+    }
+    else
+    {
+        // Use the compositor's texture and layout only if it drew this frame.
+        OutputLayout outputLayout;
+        if (nds->GPU.GetRenderer3D().TakeOutputLayout(outputBuffer, outputLayout))
+        {
+            renderFrame->halvesAt1x = outputLayout.HalvesAt1x;
+            renderFrame->drawnHalves = outputLayout.DrawnHalves;
+            renderFrame->scaleAt1x = outputLayout.Scale;
+            renderFrame->halfScaleAt1x = outputLayout.HalfScale;
+            renderFrame->topWingLines = outputLayout.TopWingLines;
+            renderFrame->hasDepth = outputLayout.HasDepth && renderFrame->depthTexture != 0;
+            renderFrame->depthProjection = outputLayout.Camera.Proj;
+            renderFrame->depthViewport = outputLayout.Camera.Viewport;
+            renderFrame->depthCameraValid = renderFrame->hasDepth && outputLayout.Camera.Valid;
+            renderFrame->depthFocus = updateDepthFocus(outputLayout.Camera);
+            if (!renderFrame->hasDepth)
+                renderFrame->depthFocus = NO_DEPTH_FOCUS;
+            // The sun guard band's sides go by the last scene with a camera, as one without (a W-buffered menu, say) tells nothing
+            if (renderFrame->depthCameraValid)
+            {
+                sunCameraProjection = outputLayout.Camera.Proj;
+                sunCameraViewport = outputLayout.Camera.Viewport;
+                hasSunCamera = true;
+            }
+        }
+    }
 }
 
 #ifdef MELONADE_DEBUG_TOOLS

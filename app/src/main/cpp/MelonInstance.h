@@ -224,6 +224,8 @@ private:
     Frame* beginFrame(const FrameSize& frameSize);
     // runFrame() step on GL and Compute, after the shader compile: the frame's textures for compositor [outputBuffer], the sun and the texture lists.
     void setRendererInputs(Frame* renderFrame, int outputBuffer);
+    // runFrame() step, after the frame ran: the software screens into the frame, or the layout compositor [outputBuffer] drew it with.
+    void setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer);
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
