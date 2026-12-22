@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.backgrounds
 
 import me.magnum.melonds.domain.model.BuiltInBackground
 import me.magnum.melonds.domain.model.BuiltInBackgrounds

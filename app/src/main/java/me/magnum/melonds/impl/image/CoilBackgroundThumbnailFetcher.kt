@@ -8,7 +8,7 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.request.Options
 import me.magnum.melonds.domain.model.Background
-import me.magnum.melonds.impl.BackgroundThumbnailProvider
+import me.magnum.melonds.impl.backgrounds.BackgroundThumbnailProvider
 
 class CoilBackgroundThumbnailFetcher(
     private val backgroundThumbnailProvider: BackgroundThumbnailProvider,

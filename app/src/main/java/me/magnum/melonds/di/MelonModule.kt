@@ -27,6 +27,8 @@ import me.magnum.melonds.domain.services.DSiNandManager
 import me.magnum.melonds.domain.services.EmulatorLaunchPreconditionChecker
 import me.magnum.melonds.impl.AndroidDSiNandManager
 import me.magnum.melonds.impl.*
+import me.magnum.melonds.impl.backgrounds.BackgroundThumbnailProvider
+import me.magnum.melonds.impl.backgrounds.InternalBackgroundsRepository
 import me.magnum.melonds.impl.backup.SettingsBackupManager
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
 import me.magnum.melonds.impl.emulator.SaveBackupManager
