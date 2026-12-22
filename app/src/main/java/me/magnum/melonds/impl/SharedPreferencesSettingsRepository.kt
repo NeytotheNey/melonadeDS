@@ -71,7 +71,7 @@ import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
 import me.magnum.melonds.impl.emulator.SaveBackupNames
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
-import me.magnum.melonds.ui.Theme
+import me.magnum.melonds.domain.model.Theme
 import me.magnum.melonds.utils.enumValueOfIgnoreCaseOrNull
 import me.magnum.melonds.utils.supportsJit
 import me.magnum.melonds.utils.writeFileAtomically

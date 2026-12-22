@@ -1,4 +1,4 @@
-package me.magnum.melonds.ui.cheats.model
+package me.magnum.melonds.domain.model
 
 data class CheatSubmissionForm(
     val name: String,

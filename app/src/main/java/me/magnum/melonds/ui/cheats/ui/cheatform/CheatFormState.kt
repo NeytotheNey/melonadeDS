@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import me.magnum.melonds.ui.cheats.model.CheatFormDialogState
-import me.magnum.melonds.ui.cheats.model.CheatSubmissionForm
+import me.magnum.melonds.domain.model.CheatSubmissionForm
 import me.magnum.melonds.utils.GbaCheatCode
 
 /** [isGbaCode]: the code is a GBA game's, one mGBA code per line, instead of the DS form's 8+8 digit groups. */

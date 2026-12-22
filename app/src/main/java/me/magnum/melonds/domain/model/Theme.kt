@@ -1,4 +1,4 @@
-package me.magnum.melonds.ui
+package me.magnum.melonds.domain.model
 
 import androidx.appcompat.app.AppCompatDelegate
 

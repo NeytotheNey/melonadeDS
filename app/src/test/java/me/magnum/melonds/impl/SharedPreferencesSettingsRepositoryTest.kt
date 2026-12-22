@@ -22,7 +22,7 @@ import me.magnum.melonds.domain.model.VideoFiltering
 import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
-import me.magnum.melonds.ui.Theme
+import me.magnum.melonds.domain.model.Theme
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.PerformanceMonitor

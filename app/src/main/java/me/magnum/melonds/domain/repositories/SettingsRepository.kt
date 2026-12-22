@@ -12,7 +12,7 @@ import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
-import me.magnum.melonds.ui.Theme
+import me.magnum.melonds.domain.model.Theme
 
 interface SettingsRepository {
     /** Throws when a DS BIOS folder the settings need is not set, unless [isDsBiosRequired] is false (a GBA game needs none). */

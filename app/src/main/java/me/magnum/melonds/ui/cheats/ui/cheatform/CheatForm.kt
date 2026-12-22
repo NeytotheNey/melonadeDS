@@ -55,7 +55,7 @@ import androidx.core.view.WindowCompat
 import androidx.window.core.layout.WindowSizeClass
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.cheats.model.CheatFormDialogState
-import me.magnum.melonds.ui.cheats.model.CheatSubmissionForm
+import me.magnum.melonds.domain.model.CheatSubmissionForm
 import me.magnum.melonds.ui.common.FullScreen
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog

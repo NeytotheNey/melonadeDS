@@ -26,7 +26,7 @@ import me.magnum.melonds.domain.model.CheatImportProgress
 import me.magnum.melonds.domain.model.Game
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.repositories.CheatsRepository
-import me.magnum.melonds.ui.cheats.model.CheatSubmissionForm
+import me.magnum.melonds.domain.model.CheatSubmissionForm
 
 class RoomCheatsRepository(private val context: Context, private val database: MelonDatabase) : CheatsRepository {
     companion object {
