@@ -12,7 +12,7 @@ import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.domain.repositories.SaveStatesRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.extensions.nameWithoutExtension
-import me.magnum.melonds.ui.emulator.exceptions.SaveSlotLoadException
+import me.magnum.melonds.impl.savestates.SaveSlotLoadException
 import java.util.*
 
 class FileSystemSaveStatesRepository(
