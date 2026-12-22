@@ -130,4 +130,29 @@ private:
     int64_t lastFramePeriodNs = 0;
 };
 
+/** The emulator thread's pacing of the next frame, carried from one frame to the next; the caller publishes the due time. */
+struct FramePacingState
+{
+    VsyncFramePacer framePacer;
+    // Presentation due time (0 when the next frame isn't paced) and refresh divisor of the next frame
+    int64_t nextFrameDueNs = 0;
+    int nextFrameDivisor = 0;
+    // Whether the next frame's start is locked to the vsync grid (overloaded frames have a due time but aren't locked)
+    bool isNextFrameLocked = false;
+
+    /** The next frame is unpaced: it starts now and is due at [dueNs] (0 means as soon as ready). */
+    void reset(int64_t dueNs)
+    {
+        nextFrameDueNs = dueNs;
+        isNextFrameLocked = false;
+        nextFrameDivisor = 0;
+    }
+
+    /** Locks the next frame's start to the vsync grid and sets [startNs] to the time to sleep until; false when frames cannot be locked. */
+    bool schedulePacedFrame(int64_t nowNs, int64_t lastVsyncNs, int64_t refreshPeriodNs, int64_t workNs, bool isBufferEnabled, int64_t& startNs);
+};
+
+/** The timer limiter of unpaced frames: adds the frame's time step less its [delayMs] to [frameLimitError], clamped to one step; all in ms. */
+void addFrameLimitStep(double& frameLimitError, double frameTimeStepMs, double delayMs);
+
 #endif //FRAMEPACING_H

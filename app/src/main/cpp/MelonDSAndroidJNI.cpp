@@ -1018,30 +1018,17 @@ static double getCurrentMillis() {
     return monotonicNanos() / 1000000.0;
 }
 
-// Frame pacing state of the emulator thread, carried from one frame to the next
-struct FramePacingState
+/** The next frame is unpaced: it starts now and is due at [dueNs] (0 means as soon as ready). */
+static void resetPacing(FramePacingState& pacing, int64_t dueNs)
 {
-    VsyncFramePacer framePacer;
-    // Presentation due time (0 when the next frame isn't paced) and refresh divisor of the next frame
-    int64_t nextFrameDueNs = 0;
-    int nextFrameDivisor = 0;
-    // Whether the next frame's start is locked to the vsync grid (overloaded frames have a due time but aren't locked)
-    bool isNextFrameLocked = false;
-
-    /** The next frame is unpaced: it starts now and is due at [dueNs] (0 means as soon as ready). */
-    void reset(int64_t dueNs)
-    {
-        nextFrameDueNs = dueNs;
-        isNextFrameLocked = false;
-        nextFrameDivisor = 0;
-        upcomingFrameDueNs.store(dueNs, std::memory_order_relaxed);
-    }
-};
+    pacing.reset(dueNs);
+    upcomingFrameDueNs.store(dueNs, std::memory_order_relaxed);
+}
 
 /** For the timer fallback: the first frame after pacing stops stays behind a buffered frame, later ones present at once. */
 static void unlockPacingFromRunning(FramePacingState& pacing)
 {
-    pacing.reset(pacing.framePacer.unlockFromRunning());
+    resetPacing(pacing, pacing.framePacer.unlockFromRunning());
 }
 
 /** Locks the next frame start to the vsync grid and sleeps until it; false when frames cannot be locked. */
@@ -1050,20 +1037,14 @@ static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, double&
     int64_t lastVsyncNs = displayVsyncTracker.getLastVsyncNs();
     int64_t refreshPeriodNs = displayVsyncTracker.getRefreshPeriodNs();
     int64_t currentNs = monotonicNanos();
-    int pacingDivisor = VsyncFramePacer::getRefreshDivisor(currentNs, lastVsyncNs, refreshPeriodNs);
-    if (pacingDivisor <= 0)
+    bool isBufferEnabled = isFramePacingBufferEnabled.load(std::memory_order_relaxed);
+    int64_t nextFrameStartNs = 0;
+    if (!pacing.schedulePacedFrame(currentNs, lastVsyncNs, refreshPeriodNs, workNs, isBufferEnabled, nextFrameStartNs))
         return false;
 
-    // Without the buffer a locked frame is due on the first vsync after one frame period, and the buffer adds one more
-    bool isBufferEnabled = isFramePacingBufferEnabled.load(std::memory_order_relaxed);
-    VsyncFramePacer::FrameSchedule schedule = pacing.framePacer.scheduleNextFrame(currentNs, lastVsyncNs, refreshPeriodNs, pacingDivisor, workNs, isBufferEnabled);
-    pacing.nextFrameDueNs = schedule.dueNs;
-    pacing.isNextFrameLocked = schedule.isLocked;
-    pacing.nextFrameDivisor = pacingDivisor;
     // Published before sleeping so that the render thread knows whether this frame can still be due on the vsync it's presenting
     upcomingFrameDueNs.store(pacing.nextFrameDueNs, std::memory_order_relaxed);
 
-    int64_t nextFrameStartNs = schedule.startNs;
     if (nextFrameStartNs > currentNs)
     {
         timespec wakeUpTime = {
@@ -1084,15 +1065,9 @@ static double runTimerLimiter(double& frameLimitError, u32 nLines, double linesP
 {
     double sleepDuration = 0;
     double frameTimeStep = (double) nLines / ((float) targetFps.load(std::memory_order_relaxed) * linesPerFrame) * 1000.0;
-    if (frameTimeStep < 1)
-        frameTimeStep = 1;
+    addFrameLimitStep(frameLimitError, frameTimeStep, delay);
 
-    frameLimitError += frameTimeStep - delay;
-    if (frameLimitError < -frameTimeStep)
-        frameLimitError = -frameTimeStep;
-    if (frameLimitError > frameTimeStep)
-        frameLimitError = frameTimeStep;
-
+    // From half a millisecond on, where the desktop's LimitFrame sleeps on any error over 0
     if (round(frameLimitError) > 0.0)
     {
         timespec sleepTime = {
@@ -1244,7 +1219,7 @@ void* emulate(void*)
 
             // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
             pacing.framePacer.unlock();
-            pacing.reset(0);
+            resetPacing(pacing, 0);
         }
 
         if (stop) {

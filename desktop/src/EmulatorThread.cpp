@@ -227,15 +227,13 @@ EmulatorThread::PacingStats EmulatorThread::GetPacingStats() const
     return stats;
 }
 
-void EmulatorThread::ResetPacing(PacingState& pacing, int64_t dueNs)
+void EmulatorThread::ResetPacing(FramePacingState& pacing, int64_t dueNs)
 {
-    pacing.NextDueNs = dueNs;
-    pacing.NextLocked = false;
-    pacing.NextDivisor = 0;
+    pacing.reset(dueNs);
     UpcomingDueNs.store(dueNs, std::memory_order_relaxed);
 }
 
-bool EmulatorThread::SchedulePacedFrame(PacingState& pacing, int64_t workNs)
+bool EmulatorThread::SchedulePacedFrame(FramePacingState& pacing, int64_t workNs)
 {
     const DisplayVsyncTracker* tracker = Tracker.load(std::memory_order_acquire);
     if (!tracker)
@@ -243,24 +241,18 @@ bool EmulatorThread::SchedulePacedFrame(PacingState& pacing, int64_t workNs)
     int64_t lastVsyncNs = tracker->getLastVsyncNs();
     int64_t refreshPeriodNs = tracker->getRefreshPeriodNs();
     int64_t currentNs = monotonicNanos();
-    int divisor = VsyncFramePacer::getRefreshDivisor(currentNs, lastVsyncNs, refreshPeriodNs);
-    if (divisor <= 0)
+    int64_t startNs = 0;
+    if (!pacing.schedulePacedFrame(currentNs, lastVsyncNs, refreshPeriodNs, workNs, PacingBuffer.load(std::memory_order_relaxed), startNs))
         return false;
 
-    // Without the buffer a locked frame is due on the first vsync after one frame period, and the buffer adds one more
-    VsyncFramePacer::FrameSchedule schedule = pacing.Pacer.scheduleNextFrame(currentNs, lastVsyncNs, refreshPeriodNs, divisor, workNs,
-        PacingBuffer.load(std::memory_order_relaxed));
-    pacing.NextDueNs = schedule.dueNs;
-    pacing.NextLocked = schedule.isLocked;
-    pacing.NextDivisor = divisor;
     // Published before sleeping so that the UI thread knows whether this frame can still be due on the vsync it's presenting
-    UpcomingDueNs.store(schedule.dueNs, std::memory_order_relaxed);
-    if (schedule.startNs > currentNs)
-        SleepUntilMs(schedule.startNs / 1000000.0);
+    UpcomingDueNs.store(pacing.nextFrameDueNs, std::memory_order_relaxed);
+    if (startNs > currentNs)
+        SleepUntilMs(startNs / 1000000.0);
     return true;
 }
 
-void EmulatorThread::PaceNextFrame(PacingState& pacing, u32 lines, int64_t workNs, double& frameLimitError, double& lastTick)
+void EmulatorThread::PaceNextFrame(FramePacingState& pacing, u32 lines, int64_t workNs, double& frameLimitError, double& lastTick)
 {
     // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
     bool isFpsLimited = LimitFps.load(std::memory_order_relaxed);
@@ -274,9 +266,9 @@ void EmulatorThread::PaceNextFrame(PacingState& pacing, u32 lines, int64_t workN
         if (isPaced)
         {
             StatPaced.fetch_add(1, std::memory_order_relaxed);
-            if (pacing.NextLocked)
+            if (pacing.isNextFrameLocked)
                 StatLocked.fetch_add(1, std::memory_order_relaxed);
-            StatDivisor.store(pacing.NextDivisor, std::memory_order_relaxed);
+            StatDivisor.store(pacing.nextFrameDivisor, std::memory_order_relaxed);
         }
         else if (wantsPacing)
             StatTimerWithPacing.fetch_add(1, std::memory_order_relaxed);
@@ -290,7 +282,7 @@ void EmulatorThread::PaceNextFrame(PacingState& pacing, u32 lines, int64_t workN
     }
 
     // The first frame after pacing stops is kept behind a buffered frame that may still be queued, and later ones are presented right away
-    ResetPacing(pacing, pacing.Pacer.unlockFromRunning());
+    ResetPacing(pacing, pacing.framePacer.unlockFromRunning());
     // fast forward at its speed, or as fast as it can (the app's applyFastForwardPacing)
     float ffSpeed = FastForwardSpeed.load();
     if (isFpsLimited && (!isFastForward || ffSpeed > 0))
@@ -307,15 +299,9 @@ void EmulatorThread::LimitFrame(u32 lines, double speed, double& frameLimitError
     double currentTick = NowMs();
     double delay = currentTick - lastTick;
     double frameTimeStep = (double)lines / (EMULATOR_TARGET_FPS * 263.0) * 1000.0 / speed;
-    if (frameTimeStep < 1)
-        frameTimeStep = 1;
+    addFrameLimitStep(frameLimitError, frameTimeStep, delay);
 
-    frameLimitError += frameTimeStep - delay;
-    if (frameLimitError < -frameTimeStep)
-        frameLimitError = -frameTimeStep;
-    if (frameLimitError > frameTimeStep)
-        frameLimitError = frameTimeStep;
-
+    // On any error over 0, where the app's runTimerLimiter sleeps only from half a millisecond on (round)
     if (frameLimitError > 0)
     {
         SleepUntilMs(currentTick + frameLimitError);
@@ -337,7 +323,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
     double lastMeasureFpsTick = lastTick;
     double frameLimitError = 0;
     int observedFrames = 0;
-    PacingState pacing;
+    FramePacingState pacing;
     ResetPacing(pacing, 0);
 
     while (running)
@@ -377,7 +363,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                     frameLimitError = 0;
                     lastTick = NowMs();
                     // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
-                    pacing.Pacer.unlock();
+                    pacing.framePacer.unlock();
                     ResetPacing(pacing, 0);
                 }
             }
@@ -398,7 +384,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
             break;
 
         auto frameStart = std::chrono::steady_clock::now();
-        u32 lines = Emu->runFrame(pacing.NextDueNs);
+        u32 lines = Emu->runFrame(pacing.nextFrameDueNs);
         // the frame's in the queue: a present waiting for it goes on
         if (FramePushed)
         {
