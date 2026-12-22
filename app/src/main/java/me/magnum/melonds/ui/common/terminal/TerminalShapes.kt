@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -37,19 +37,30 @@ internal fun Density.linePx(width: Dp = 1.dp): Float = terminalLinePx(width.valu
 internal fun cutCornerPoints(width: Float, height: Float, topRight: Float, bottomLeft: Float, inset: Float = 0f): List<Offset> {
     val right = width - inset
     val bottom = height - inset
-    val longestCut = minOf(right, bottom) - inset
-    // A diagonal moved in by the inset meets the moved sides closer to the corner
-    fun insetCut(cut: Float) = (cut - inset * (2 - SQRT_2)).coerceIn(0f, longestCut.coerceAtLeast(0f))
-    val rightCut = insetCut(topRight)
-    val leftCut = insetCut(bottomLeft)
-    return listOf(
-        Offset(inset, inset),
-        Offset(right - rightCut, inset),
-        Offset(right, inset + rightCut),
-        Offset(right, bottom),
-        Offset(inset + leftCut, bottom),
-        Offset(inset, bottom - leftCut),
-    ).distinct()
+    val center = listOf(Offset(width / 2, height / 2))
+    if (right <= inset || bottom <= inset) return center
+    val longestCut = minOf(width, height)
+    // Moving a diagonal in by the inset moves where it meets a side by the inset times the square root of two
+    val rightLimit = width - topRight.coerceIn(0f, longestCut) - inset * SQRT_2
+    val leftLimit = height - bottomLeft.coerceIn(0f, longestCut) - inset * SQRT_2
+    val box = listOf(Offset(inset, inset), Offset(right, inset), Offset(right, bottom), Offset(inset, bottom))
+    return box.cutWhere(rightLimit) { it.x - it.y }.cutWhere(leftLimit) { it.y - it.x }.distinct().ifEmpty { center }
+}
+
+/** The part of this convex outline where [distance] is at most [limit]. */
+private inline fun List<Offset>.cutWhere(limit: Float, distance: (Offset) -> Float): List<Offset> {
+    val kept = mutableListOf<Offset>()
+    forEachIndexed { index, from ->
+        val to = this[(index + 1) % size]
+        val fromDistance = distance(from)
+        val toDistance = distance(to)
+        if (fromDistance <= limit) kept += from
+        if ((fromDistance <= limit) != (toDistance <= limit)) {
+            val part = (limit - fromDistance) / (toDistance - fromDistance)
+            kept += Offset(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part)
+        }
+    }
+    return kept
 }
 
 /** A box with its top end and bottom start corners cut at 45 degrees; the cuts swap sides in right-to-left layouts. */
@@ -86,18 +97,31 @@ fun Modifier.terminalBox(
     borderWidth: Dp = 1.dp,
     borderInset: Dp = 0.dp,
 ): Modifier = drawWithCache {
-    val stroke = linePx(borderWidth)
-    val inset = borderInset.toPx().roundToInt() + stroke / 2
     val fillPath = if (shape.isCut && fill.alpha > 0f) shape.path(size, this, layoutDirection) else null
-    val borderPath = if (shape.isCut && border.alpha > 0f) shape.path(size, this, layoutDirection, inset) else null
-    val borderSize = Size(size.width - 2 * inset, size.height - 2 * inset)
-    val hasRoom = borderSize.width > 0f && borderSize.height > 0f
+    val drawBorder = borderDrawing(border, shape, borderWidth, borderInset)
     onDrawBehind {
         if (fillPath != null) drawPath(fillPath, fill) else if (fill.alpha > 0f) drawRect(fill)
-        if (border.alpha > 0f && hasRoom) {
-            if (borderPath != null) drawPath(borderPath, border, style = Stroke(stroke)) else drawRect(border, Offset(inset, inset), borderSize, style = Stroke(stroke))
-        }
+        drawBorder()
     }
+}
+
+/** The border of [terminalBox], drawn over the content. */
+internal fun Modifier.terminalFrameOver(border: Color, borderWidth: Dp = 1.dp): Modifier = drawWithCache {
+    val drawBorder = borderDrawing(border, TerminalCutShape.None, borderWidth, 0.dp)
+    onDrawWithContent {
+        drawContent()
+        drawBorder()
+    }
+}
+
+private fun CacheDrawScope.borderDrawing(color: Color, shape: TerminalCutShape, width: Dp, borderInset: Dp): DrawScope.() -> Unit {
+    val stroke = Stroke(linePx(width))
+    val inset = borderInset.toPx().roundToInt() + stroke.width / 2
+    val boxSize = Size(size.width - 2 * inset, size.height - 2 * inset)
+    if (color.alpha == 0f || boxSize.width <= 0f || boxSize.height <= 0f) return {}
+    if (!shape.isCut) return { drawRect(color, Offset(inset, inset), boxSize, style = stroke) }
+    val path = shape.path(size, this, layoutDirection, inset)
+    return { drawPath(path, color, style = stroke) }
 }
 
 /** A 1px box around [content] with optional cut corners; it neither clips nor pads. */
@@ -116,16 +140,18 @@ fun TerminalPanel(
 private val DASH = 3.dp
 
 /** Draws a dashed line at the bottom edge, from [startInset] in to the end edge. */
-fun Modifier.terminalDashedDivider(color: Color, startInset: Dp = 0.dp): Modifier = drawBehind { drawDashes(color, startInset.toPx()) }
-
-private fun DrawScope.drawDashes(color: Color, startInset: Float) {
+fun Modifier.terminalDashedDivider(color: Color, startInset: Dp = 0.dp): Modifier = drawWithCache {
     val stroke = linePx()
     val dash = linePx(DASH)
+    val dashes = PathEffect.dashPathEffect(floatArrayOf(dash, dash))
     val y = size.height - stroke / 2
+    val inset = startInset.toPx()
     val isRtl = layoutDirection == LayoutDirection.Rtl
-    val start = if (isRtl) size.width - startInset else startInset
-    val end = if (isRtl) 0f else size.width
-    if (startInset < size.width) drawLine(color, Offset(start, y), Offset(end, y), stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
+    val start = Offset(if (isRtl) size.width - inset else inset, y)
+    val end = Offset(if (isRtl) 0f else size.width, y)
+    onDrawBehind {
+        if (inset < size.width) drawLine(color, start, end, stroke, pathEffect = dashes)
+    }
 }
 
 /** A dashed line across the width [modifier] gives it, for between groups and beside their labels. */

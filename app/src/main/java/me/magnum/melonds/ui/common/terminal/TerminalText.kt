@@ -52,7 +52,7 @@ fun TerminalText(
     BasicText(text, modifier, style.copy(color = color, textAlign = textAlign), overflow = TextOverflow.Ellipsis, maxLines = maxLines, minLines = minLines)
 }
 
-/** One line of Jersey 10 in capitals near [size], drawn smaller if the room is too small; its height is the letters' plus one font pixel above and below. */
+/** One line of Jersey 10 near [size], drawn as given and smaller if the room is too small; its height is the letters' own plus one font pixel above and below. */
 @Composable
 fun TerminalBigText(text: String, size: Dp, modifier: Modifier = Modifier, color: Color = TerminalTheme.colors.ink, spacing: Dp = 0.dp) {
     BigLine(text, size, modifier, spacing) { line -> drawBig(line, color, 0f) }
@@ -74,41 +74,52 @@ fun ShearedTitle(text: String, offset: Dp, modifier: Modifier = Modifier, size: 
         if (shears) progress.animateTo(1f, tween(TerminalMotion.SHEAR_MS, easing = ShearEasing)) else progress.snapTo(1f)
     }
     BigLine(text, size, modifier.semantics { heading() }, spacing, sideRoom = offset) { line ->
-        val room = linePx(offset)
+        val room = offset.toPx().roundToInt()
         val shift = (room * progress.value).roundToInt()
-        val fringePx = linePx(fringe)
-        val hinge = bigTop(line) + BIG_BOX_FONT_PIXELS / 2 * line.fontPixel
-        clipRect(left = -fringePx, right = this.size.width + fringePx, top = -this.size.height, bottom = hinge) {
-            drawBig(line, colors.shearLeft, room - shift + fringePx)
-            drawBig(line, color, room - shift)
+        val fringePx = fringe.toPx().roundToInt()
+        val hinge = bigTop(line) + (1 + CAPITAL_FONT_PIXELS / 2) * line.fontPixel
+        clipRect(top = -this.size.height, bottom = hinge) {
+            if (fringePx > 0) drawBig(line, colors.shearLeft, (room - shift + fringePx).toFloat())
+            drawBig(line, color, (room - shift).toFloat())
         }
-        clipRect(left = -fringePx, right = this.size.width + fringePx, top = hinge, bottom = 2 * this.size.height) {
-            drawBig(line, colors.shearRight, room + shift - fringePx)
-            drawBig(line, color, room + shift)
+        clipRect(top = hinge, bottom = 2 * this.size.height) {
+            if (fringePx > 0) drawBig(line, colors.shearRight, (room + shift - fringePx).toFloat())
+            drawBig(line, color, (room + shift).toFloat())
         }
     }
 }
 
-// Jersey 10's capitals are 10 font pixels tall; the box adds one above and one below
+// Jersey 10's capitals are 10 font pixels tall and its small letters reach 2 below them
 private const val CAPITAL_FONT_PIXELS = 10
-private const val BIG_BOX_FONT_PIXELS = CAPITAL_FONT_PIXELS + 2
+private const val DESCENDER_FONT_PIXELS = 2
 
-private class MeasuredLine(val layout: TextLayoutResult, val fontPixel: Int) {
-    val width get() = layout.size.width
-    val height get() = BIG_BOX_FONT_PIXELS * fontPixel
+/** The font pixels a line of [text] is tall: its letters and one more above and below. */
+internal fun bigBoxFontPixels(text: String): Int = CAPITAL_FONT_PIXELS + 2 + if (text.any { it.isLowerCase() }) DESCENDER_FONT_PIXELS else 0
+
+internal class MeasuredLine(val layout: TextLayoutResult, val fontPixel: Int, val height: Int, val room: Int) {
+    val width get() = layout.size.width + room
 }
 
+/** A line that fits its constraints, with [sideRoom] kept free on both sides and [endRoom] px at the end for a font pixel size and line height. */
 @Composable
-private fun BigLine(text: String, size: Dp, modifier: Modifier, spacing: Dp, sideRoom: Dp = 0.dp, draw: DrawScope.(MeasuredLine) -> Unit) {
+internal fun BigLine(
+    text: String,
+    size: Dp,
+    modifier: Modifier,
+    spacing: Dp,
+    sideRoom: Dp = 0.dp,
+    endRoom: Density.(fontPixel: Int, height: Int) -> Int = { _, _ -> 0 },
+    draw: DrawScope.(MeasuredLine) -> Unit,
+) {
     val measurer = rememberTextMeasurer()
     var line by remember { mutableStateOf<MeasuredLine?>(null) }
     Spacer(
         modifier
             .semantics { this.text = AnnotatedString(text) }
             .layout { measurable, constraints ->
-                val sides = if (sideRoom > 0.dp) 2 * linePx(sideRoom).toInt() else 0
-                val measured = measurer.fitLine(text, size, spacing, constraints, sides, this)
-                val width = constraints.constrainWidth(measured.width + sides)
+                val sides = 2 * sideRoom.toPx().roundToInt()
+                val measured = measurer.fitLine(text, size, spacing, constraints, layoutDirection, this) { fontPixel, height -> sides + endRoom(fontPixel, height) }
+                val width = constraints.constrainWidth(measured.width)
                 val height = constraints.constrainHeight(measured.height)
                 val placeable = measurable.measure(Constraints.fixed(width, height))
                 layout(width, height) {
@@ -116,20 +127,42 @@ private fun BigLine(text: String, size: Dp, modifier: Modifier, spacing: Dp, sid
                     placeable.place(0, 0)
                 }
             }
-            .drawBehind { line?.let { draw(it) } },
+            .drawBehind { line?.let { drawInRoom(it, draw) } },
     )
 }
 
-/** Measures [text] with whole font pixels, taking fewer device pixels for each until it fits [constraints] less [sides]. */
-private fun TextMeasurer.fitLine(text: String, size: Dp, spacing: Dp, constraints: Constraints, sides: Int, density: Density): MeasuredLine {
+/** Draws [line], cut at the edges only where even its smallest size doesn't fit, since accents reach over the top of a line that does. */
+private fun DrawScope.drawInRoom(line: MeasuredLine, draw: DrawScope.(MeasuredLine) -> Unit) {
+    val fitsWidth = line.width <= size.width
+    val fitsHeight = line.height <= size.height
+    if (fitsWidth && fitsHeight) {
+        draw(line)
+    } else {
+        clipRect(top = if (fitsHeight) -size.height else 0f, bottom = if (fitsHeight) 2 * size.height else size.height) { draw(line) }
+    }
+}
+
+/** Measures [text] with whole font pixels, taking fewer device pixels for each until it and the [room] beside it fit [constraints]. */
+private fun TextMeasurer.fitLine(
+    text: String,
+    size: Dp,
+    spacing: Dp,
+    constraints: Constraints,
+    layoutDirection: LayoutDirection,
+    density: Density,
+    room: (fontPixel: Int, height: Int) -> Int,
+): MeasuredLine {
     val wanted = terminalFontPixel(size.value, density.density)
     val spacingPx = with(density) { spacing.toPx() }
-    val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth - sides else Int.MAX_VALUE
-    var fontPixel = if (constraints.hasBoundedHeight) minOf(wanted, constraints.maxHeight / BIG_BOX_FONT_PIXELS).coerceAtLeast(1) else wanted
+    val boxFontPixels = bigBoxFontPixels(text)
+    var fontPixel = if (constraints.hasBoundedHeight) minOf(wanted, constraints.maxHeight / boxFontPixels).coerceAtLeast(1) else wanted
     while (true) {
         val style = bigStyle(density, fontPixel, (spacingPx * fontPixel / wanted).roundToInt().toFloat())
-        val layout = measure(AnnotatedString(text), style, softWrap = false, maxLines = 1, layoutDirection = LayoutDirection.Ltr, density = density)
-        if (layout.size.width <= maxWidth || fontPixel == 1) return MeasuredLine(layout, fontPixel)
+        val layout = measure(AnnotatedString(text), style, softWrap = false, maxLines = 1, layoutDirection = layoutDirection, density = density)
+        val height = boxFontPixels * fontPixel
+        val roomPx = room(fontPixel, constraints.constrainHeight(height))
+        val maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth - roomPx).coerceAtLeast(0) else Int.MAX_VALUE
+        if (layout.size.width <= maxWidth || fontPixel == 1) return MeasuredLine(layout, fontPixel, height, roomPx)
         fontPixel = minOf(fontPixel - 1, (fontPixel.toLong() * maxWidth / layout.size.width).toInt()).coerceAtLeast(1)
     }
 }
@@ -137,7 +170,9 @@ private fun TextMeasurer.fitLine(text: String, size: Dp, spacing: Dp, constraint
 /** The top of the line's box, centered on whole pixels when the space is taller. */
 private fun DrawScope.bigTop(line: MeasuredLine): Float = ((size.height.toInt() - line.height) / 2).toFloat()
 
-private fun DrawScope.drawBig(line: MeasuredLine, color: Color, x: Float) {
+/** Draws [line] in [color], [x] to the right of where it starts, which is the right edge less its width in right-to-left layouts. */
+internal fun DrawScope.drawBig(line: MeasuredLine, color: Color, x: Float) {
     val baseline = bigTop(line) + (CAPITAL_FONT_PIXELS + 1) * line.fontPixel
-    drawText(line.layout, color, Offset(x, baseline - line.layout.firstBaseline))
+    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - line.width else 0f
+    drawText(line.layout, color, Offset(left + x, baseline - line.layout.firstBaseline))
 }

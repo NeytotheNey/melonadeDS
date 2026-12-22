@@ -42,7 +42,7 @@ fun TerminalSegment(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val look = when {
-        selected -> ControlLook(colors.selected, colors.selected, colors.onSelected)
+        selected -> ControlLook(colors.selected, colors.selected, colors.onSelected, solid = true)
         else -> ControlLook(if (pressed) colors.pressed else Color.Transparent, colors.segmentLine, if (focused || pressed) colors.ink else colors.segmentText)
     }
     val style = TerminalTheme.typography.mono13.spaced()
@@ -50,6 +50,7 @@ fun TerminalSegment(
         modifier
             .controlBox(look, focused, colors.ink)
             .selectable(selected, interactionSource, indication = null, role = role, onClick = onClick)
+            .widthIn(min = CONTROL_HEIGHT)
             .heightIn(min = CONTROL_HEIGHT)
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
