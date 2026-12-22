@@ -86,6 +86,10 @@
 
 using namespace melonDS;
 namespace fs = std::filesystem;
+using Frontend::AcquireFrame;
+using Frontend::PrepareFrame;
+using Frontend::ReleaseFrame;
+using Frontend::TitleStats;
 
 #ifdef _WIN32
 // ask hybrid-GPU laptops for the discrete GPU
@@ -161,49 +165,12 @@ struct RenderTimeMean
     }
 };
 
-// what the emulator thread shows in the title, once a second
-struct TitleStats
-{
-    std::mutex Lock;
-    FrameStats Second;
-    RendererType Renderer = RendererType::Software;
-    int Scale = 1;
-};
-
-// Returns the frame to show or read, with fences set up as the app's presentFrame does.
-Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs = 0,
-    int64_t dueToleranceNs = 0, int64_t upcomingDueNs = 0)
-{
-    Frame* frame = emu.getPresentationFrame(deadline, vsyncNs, dueToleranceNs, upcomingDueNs);
-    if (!frame || !frame->frameTexture)
-        return nullptr;
-    return frame;
-}
-
 // Whether a frame due at [dueNs] (0: unpaced) is presented on the vsync at [vsyncNs].
 bool IsDueOn(int64_t dueNs, int64_t vsyncNs, int64_t toleranceNs)
 {
     // a frame due this much later than the vsync is presented anyway, as there
     constexpr int64_t MAX_PRESENT_HOLD_NS = 100000000;
     return dueNs == 0 || vsyncNs <= 0 || dueNs <= vsyncNs + toleranceNs || dueNs > vsyncNs + MAX_PRESENT_HOLD_NS;
-}
-
-void PrepareFrame(Frame* frame)
-{
-    if (frame->presentFence)
-    {
-        destroyGpuFence(GPU_FENCE_NO_DISPLAY, frame->presentFence);
-        frame->presentFence = 0;
-    }
-    if (frame->renderFence)
-        waitGpuFence(GPU_FENCE_NO_DISPLAY, frame->renderFence);
-}
-
-void ReleaseFrame(Frame* frame)
-{
-    frame->presentFence = createGpuFence(GPU_FENCE_NO_DISPLAY);
-    // so the emulator's context sees the fence
-    glFlush();
 }
 
 // GUI exe has no console; attach to the parent's console when started from one.

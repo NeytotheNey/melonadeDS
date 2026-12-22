@@ -2,6 +2,8 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -22,6 +24,7 @@
 #include "camera/WideCameraController.h"
 #include "camera/WidescreenLaunch.h"
 
+struct Frame;
 namespace MelonDSAndroid { class MelonInstance; }
 namespace melonDS { struct NDSArgs; }
 
@@ -44,6 +47,21 @@ struct RomConfig;
 
 // the recent games in the settings (desktop_recent_roms), newest first
 std::vector<std::string> RecentRoms(const Settings& settings);
+
+// what the emulator thread shows in the title, once a second
+struct TitleStats
+{
+    std::mutex Lock;
+    FrameStats Second;
+    RendererType Renderer = RendererType::Software;
+    int Scale = 1;
+};
+
+// Returns the frame to show or read, with fences set up as the app's presentFrame does.
+Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs = 0,
+    int64_t dueToleranceNs = 0, int64_t upcomingDueNs = 0);
+void PrepareFrame(Frame* frame);
+void ReleaseFrame(Frame* frame);
 
 class GameSession
 {

@@ -7,6 +7,7 @@
 
 #include "NDS.h"
 #include "NDSCart.h"
+#include "OpenGLSupport.h"
 #include "Args.h"
 #include "SPI_Firmware.h"
 #include "net/Net.h"
@@ -14,6 +15,8 @@
 #include "FrontendContext.h"
 #include "EmulatorArgsBuilder.h"
 #include "MelonInstance.h"
+#include "renderer/FrameQueue.h"
+#include "renderer/GpuFence.h"
 #include "renderer/ScreenshotRenderer.h"
 
 #include "achievements/Achievements.h"
@@ -63,6 +66,33 @@ void AddRecentRom(Frontend::Settings& settings, const std::string& path)
     settings.Set("desktop_recent_roms", picojson::value(list));
 }
 
+}
+
+Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs,
+    int64_t dueToleranceNs, int64_t upcomingDueNs)
+{
+    Frame* frame = emu.getPresentationFrame(deadline, vsyncNs, dueToleranceNs, upcomingDueNs);
+    if (!frame || !frame->frameTexture)
+        return nullptr;
+    return frame;
+}
+
+void PrepareFrame(Frame* frame)
+{
+    if (frame->presentFence)
+    {
+        destroyGpuFence(GPU_FENCE_NO_DISPLAY, frame->presentFence);
+        frame->presentFence = 0;
+    }
+    if (frame->renderFence)
+        waitGpuFence(GPU_FENCE_NO_DISPLAY, frame->renderFence);
+}
+
+void ReleaseFrame(Frame* frame)
+{
+    frame->presentFence = createGpuFence(GPU_FENCE_NO_DISPLAY);
+    // so the emulator's context sees the fence
+    glFlush();
 }
 
 std::vector<std::string> RecentRoms(const Frontend::Settings& settings)
