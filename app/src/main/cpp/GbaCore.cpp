@@ -794,12 +794,7 @@ RewindWindow GbaCore::getRewindWindow()
 
 bool GbaCore::loadRewindState(RewindSaveState rewindSaveState)
 {
-    if (!deserializeState(rewindSaveState.buffer, rewindSaveState.bufferContentSize))
-        return false;
-
-    frame = rewindSaveState.frame;
-    rewindManager->OnRewindFromState(rewindSaveState);
-    return true;
+    return restoreRewindState(rewindSaveState, *rewindManager, frame);
 }
 
 void GbaCore::captureRewindState()

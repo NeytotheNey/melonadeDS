@@ -157,23 +157,7 @@ RewindWindow MelonInstance::getRewindWindow()
 
 bool MelonInstance::loadRewindState(RewindSaveState rewindSaveState)
 {
-    Savestate* savestate = new Savestate(rewindSaveState.buffer, rewindSaveState.bufferContentSize, false);
-    if (savestate->Error)
-    {
-        delete savestate;
-        return false;
-    }
-
-    bool result = loadState(savestate);
-    if (result)
-    {
-        frame = rewindSaveState.frame;
-        rewindManager.OnRewindFromState(rewindSaveState);
-    }
-
-    delete savestate;
-
-    return result;
+    return restoreRewindState(rewindSaveState, rewindManager, frame);
 }
 
 void MelonInstance::saveRewindState(RewindSaveState* rewindSaveState)

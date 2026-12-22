@@ -94,6 +94,18 @@ public:
     virtual int getLinesPerFrame() const = 0;
     /** Frames a second of the real console. */
     virtual double getNativeFrameRate() const = 0;
+
+protected:
+    /** loadRewindState() of either core: the state through deserializeState(), then its [frame] counter and [rewindManager]'s window go back to it. */
+    bool restoreRewindState(melonDS::RewindSaveState rewindSaveState, melonDS::RewindManager& rewindManager, int& frame)
+    {
+        if (!deserializeState(rewindSaveState.buffer, rewindSaveState.bufferContentSize))
+            return false;
+
+        frame = rewindSaveState.frame;
+        rewindManager.OnRewindFromState(rewindSaveState);
+        return true;
+    }
 };
 
 }
