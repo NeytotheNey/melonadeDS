@@ -1,7 +1,5 @@
 #include "render/VideoFilterPipeline.h"
 
-#include <algorithm>
-#include <cmath>
 #include <cstdio>
 
 namespace Frontend
@@ -17,8 +15,7 @@ const char* DEBAND_DEFINE = "DEBAND";
 VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCorrection)
     : Filter(filter), ColorCorrection(colorCorrection),
       DebandScreenShader([this] { return BuildDebandScreenShader(); }),
-      HalvesAt1xShader([this] { return BuildHalvesAt1xShader(); }),
-      ExpandPass([this] { return BuildExpandPass(); })
+      Comp1x(colorCorrection)
 {
     // A pre-pass that fails to build is left out, so the screen shader gets its input instead
     ScreenShaderProgram = CreateScreenShaderProgram(filter.ScreenShader, colorCorrection, IsScreenShaderFallback);
@@ -35,12 +32,8 @@ VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCo
     IsNoFilter = filter.ScreenShader == FindShader("NoFilterShader") && !DebandPass && PrePasses.empty();
 }
 
-VideoFilterPipeline::~VideoFilterPipeline()
-{
-    if (CoordinateTextures[0])
-        glDeleteTextures(2, CoordinateTextures);
-    // the shaders and passes delete their own
-}
+// the shaders, passes and textures delete their own
+VideoFilterPipeline::~VideoFilterPipeline() = default;
 
 bool VideoFilterPipeline::CanFoldDeband() const
 {
@@ -55,106 +48,6 @@ std::unique_ptr<Shader> VideoFilterPipeline::BuildDebandScreenShader()
     return shader;
 }
 
-void VideoFilterPipeline::BindHalvesAt1xCoordinates(int width, int height)
-{
-    if (!CoordinateTextures[0])
-        glGenTextures(2, CoordinateTextures);
-    bool isResized = width != CoordinatesWidth || height != CoordinatesHeight;
-    GLint savedAlignment = 4;
-    if (isResized)
-    {
-        size_t count = (size_t)std::max({width, height, 1});
-        if (Coordinates.size() < count)
-        {
-            Coordinates.resize(count);
-            for (size_t i = 0; i < count; i++)
-                Coordinates[i] = (melonDS::u16)i;
-        }
-        glGetIntegerv(GL_UNPACK_ALIGNMENT, &savedAlignment);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
-    }
-    for (int axis = 0; axis < 2; axis++)
-    {
-        glActiveTexture(GL_TEXTURE1 + axis);
-        glBindTexture(GL_TEXTURE_2D, CoordinateTextures[axis]);
-        if (isResized)
-        {
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, axis == 0 ? width : 1, axis == 0 ? 1 : height, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT,
-                Coordinates.data());
-        }
-    }
-    if (isResized)
-    {
-        glPixelStorei(GL_UNPACK_ALIGNMENT, savedAlignment);
-        CoordinatesWidth = width;
-        CoordinatesHeight = height;
-    }
-    glActiveTexture(GL_TEXTURE0);
-}
-
-std::unique_ptr<Shader> VideoFilterPipeline::BuildHalvesAt1xShader()
-{
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("NoFilterHalvesAt1xShader"), ColorCorrection);
-    if (!shader)
-        fprintf(stderr, "the 1x screen shader failed to build\n");
-    return shader;
-}
-
-std::unique_ptr<PrePass> VideoFilterPipeline::BuildExpandPass()
-{
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ExpandHalvesAt1xPrePassShader"));
-    if (!shader)
-    {
-        fprintf(stderr, "the 1x expand shader failed to build\n");
-        return nullptr;
-    }
-    return std::make_unique<PrePass>(std::move(shader), 1, false);
-}
-
-GLuint VideoFilterPipeline::ExpandHalvesAt1x(const FrameView& frame)
-{
-    int width = frame.Width;
-    int height = frame.Height;
-    PrePass* pass = ExpandPass.Get();
-    if (!pass || width <= 0 || height <= 0)
-        return frame.Texture;
-
-    bool isExpanded = frame.Sequence != 0 && frame.Sequence == ExpandedFrameSequence && frame.Texture == ExpandedFrameTextureId
-        && frame.HalvesAt1x == ExpandedHalvesAt1x && frame.HalfScale == ExpandedHalfScaleAt1x && width == ExpandedWidth && height == ExpandedHeight;
-    if (isExpanded)
-        return pass->Texture;
-
-    Chain.SaveState();
-    glDisable(GL_BLEND);
-    glActiveTexture(GL_TEXTURE0);
-    Chain.BindQuad();
-    bool isReady = pass->PrepareTarget(width, height);
-    if (isReady)
-    {
-        glViewport(0, 0, width, height);
-        pass->Render(frame.Texture, width, height, frame.TopWidth, PassFrame {frame.TopScreenHeight(), frame.TopGuard}, false,
-            [&](const Shader& shader) { shader.SetHalvesAt1x(frame.HalvesAt1x, frame.Scale, frame.HalfScale); });
-    }
-    Chain.RestoreState();
-
-    if (!isReady)
-    {
-        ExpandedFrameSequence = 0;
-        return frame.Texture;
-    }
-    ExpandedFrameTextureId = frame.Texture;
-    ExpandedFrameSequence = frame.Sequence;
-    ExpandedHalvesAt1x = frame.HalvesAt1x;
-    ExpandedHalfScaleAt1x = frame.HalfScale;
-    ExpandedWidth = width;
-    ExpandedHeight = height;
-    return pass->Texture;
-}
-
 const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift,
     const std::optional<Bloom>& bloom, const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade,
     const std::optional<Sun>& sun, bool foldDeband)
@@ -165,13 +58,13 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     {
         // Cleared on no frame between games, since a new game restarts the frame sequence and can reuse texture names
         LastFrameSequence = 0;
-        ExpandedFrameSequence = 0;
+        Comp1x.ForgetFrame();
         DepthOfFieldPart.MarkFocusStale();
         return Output;
     }
 
     // A 1x frame becomes the full frame first, then goes through the passes as a full frame would.
-    GLuint frameTextureId = frame.HalvesAt1x != 0 ? ExpandHalvesAt1x(frame) : frame.Texture;
+    GLuint frameTextureId = frame.HalvesAt1x != 0 ? Comp1x.Expand(Chain, frame) : frame.Texture;
     Output.Set(frameTextureId, frame.Width, frame.Height);
 
     // Without a blur, or if its passes can't be built, only the color boost is left to apply, in one pass

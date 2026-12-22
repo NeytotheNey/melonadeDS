@@ -10,8 +10,6 @@ import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** The texture the screen shader draws and its size in texels. */
 class FilterOutput {
@@ -73,123 +71,17 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
 
     // comp1x frames use the 1x shader for the no-filter case, else the expand pass; both are built on demand.
     private val isNoFilter = filter.screenShader === ScreenShaders.NoFilterShader && debandPass == null && prePasses.isEmpty()
-    private val halvesAt1xShader = BuiltOnce({
-        ShaderFactory.createShaderProgramOrNull(ScreenShaders.NoFilterHalvesAt1xShader, screenColors).also {
-            if (it == null) {
-                Log.e(TAG, "The 1x screen shader failed to build")
-            }
-        }
-    }, Shader::delete)
-    private val expandPass = BuiltOnce({
-        ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }.also {
-            if (it == null) {
-                Log.e(TAG, "The 1x expand shader failed to build")
-            }
-        }
-    }, PrePass::delete)
-    // The frame the expand pass's target holds, as frame pacing presents the same frame more than once (and again and again while paused)
-    private var expandedFrameTextureId = 0
-    private var expandedFrameSequence = 0L
-    private var expandedHalvesAt1x = 0
-    private var expandedHalfScaleAt1x = 1
-    private var expandedWidth = 0
-    private var expandedHeight = 0
-    // The 1x shader's coordinate textures (R16UI, see bindHalvesAt1xCoordinates), for frames of coordinatesWidth x coordinatesHeight
-    private val coordinateTextures = IntArray(2)
-    private var coordinatesWidth = 0
-    private var coordinatesHeight = 0
+    private val comp1x = Comp1xExpander(screenColors, gpuMemory)
+    /** Whether the 1x shader draws the same as the full frame: only the no-filter shader, no pre-pass. */
+    val canDrawHalvesAt1x: Boolean
+        get() = isNoFilter && !comp1x.hasHalvesAt1xShaderFailed
+
+    /** The no-filter shader for frames with screens at 1x, built on first ask; null if it fails. */
+    fun getHalvesAt1xShader(): Shader? = comp1x.getHalvesAt1xShader()
 
     /** Binds the 1x shader's coordinate textures on units 1 and 2 for a [width] x [height] frame. */
     fun bindHalvesAt1xCoordinates(width: Int, height: Int) {
-        if (coordinateTextures[0] == 0) {
-            GLES30.glGenTextures(2, coordinateTextures, 0)
-        }
-        val isResized = width != coordinatesWidth || height != coordinatesHeight
-        val coordinates = if (isResized) {
-            val count = maxOf(width, height, 1)
-            ByteBuffer.allocateDirect(count * Short.SIZE_BYTES).order(ByteOrder.nativeOrder()).asShortBuffer().apply {
-                for (i in 0 until count) {
-                    put(i.toShort())
-                }
-                position(0)
-            }
-        } else {
-            null
-        }
-        val savedAlignment = IntArray(1)
-        if (coordinates != null) {
-            GLES30.glGetIntegerv(GLES30.GL_UNPACK_ALIGNMENT, savedAlignment, 0)
-            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 2)
-        }
-        for (axis in 0..1) {
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE1 + axis)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, coordinateTextures[axis])
-            if (coordinates != null) {
-                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
-                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
-                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-                GLES30.glTexImage2D(
-                    GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R16UI, if (axis == 0) width else 1, if (axis == 0) 1 else height, 0, GLES30.GL_RED_INTEGER,
-                    GLES30.GL_UNSIGNED_SHORT, coordinates,
-                )
-            }
-        }
-        if (coordinates != null) {
-            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, savedAlignment[0])
-            coordinatesWidth = width
-            coordinatesHeight = height
-        }
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-    }
-
-    /** Whether the 1x shader draws the same as the full frame: only the no-filter shader, no pre-pass. */
-    val canDrawHalvesAt1x: Boolean
-        get() = isNoFilter && !halvesAt1xShader.hasFailed
-
-    /** The no-filter shader for frames with screens at 1x, built on first ask; null if it fails. */
-    fun getHalvesAt1xShader(): Shader? = halvesAt1xShader.get()
-
-    /** Expands [frame]'s 1x screens into the full frame, or returns the frame's own texture on failure. */
-    private fun expandHalvesAt1x(frame: PresentFrameWrapper): Int {
-        val width = frame.textureWidth
-        val height = frame.textureHeight
-        val pass = expandPass.get()
-        if (pass == null || width <= 0 || height <= 0) {
-            return frame.textureId
-        }
-
-        val isExpanded = frame.frameSequence != 0L && frame.frameSequence == expandedFrameSequence && frame.textureId == expandedFrameTextureId &&
-                frame.halvesAt1x == expandedHalvesAt1x && frame.halfScaleAt1x == expandedHalfScaleAt1x && width == expandedWidth && height == expandedHeight
-        if (isExpanded) {
-            return pass.texture
-        }
-
-        chain.saveState()
-        GLES30.glDisable(GLES30.GL_BLEND)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        chain.bindQuad()
-        val isReady = pass.prepareTarget(width, height)
-        if (isReady) {
-            GLES30.glViewport(0, 0, width, height)
-            pass.render(frame.textureId, width, height, frame.topScreenWidth, frame.layout, false, frame.topScreenGuard) {
-                it.setHalvesAt1x(frame.halvesAt1x, frame.scaleAt1x, frame.halfScaleAt1x)
-            }
-        }
-        chain.restoreState()
-
-        if (!isReady) {
-            expandedFrameSequence = 0L
-            output.isComplete = false
-            return frame.textureId
-        }
-        expandedFrameTextureId = frame.textureId
-        expandedFrameSequence = frame.frameSequence
-        expandedHalvesAt1x = frame.halvesAt1x
-        expandedHalfScaleAt1x = frame.halfScaleAt1x
-        expandedWidth = width
-        expandedHeight = height
-        return pass.texture
+        comp1x.bindHalvesAt1xCoordinates(width, height)
     }
 
     // Built the first time a script asks for a tilt-shift
@@ -247,13 +139,13 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         if (!frame.isValidFrame) {
             // Cleared on the invalid frame between sessions, since a new session can reuse texture names and focus.
             lastFrameSequence = 0L
-            expandedFrameSequence = 0L
+            comp1x.forgetFrame()
             depthOfFieldEffect.markFocusStale()
             return output
         }
 
         // comp1x frames the 1x shader can't draw are expanded to the full frame first.
-        val frameTextureId = if (frame.halvesAt1x != 0) expandHalvesAt1x(frame) else frame.textureId
+        val frameTextureId = if (frame.halvesAt1x != 0) comp1x.expand(chain, frame, output) else frame.textureId
         output.set(frameTextureId, frame.textureWidth, frame.textureHeight)
 
         // With no blur only the color boost is left, in one pass, so the boost doesn't jump.
@@ -399,14 +291,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
 
     fun delete() {
         screenShader.delete()
-        halvesAt1xShader.delete()
-        if (coordinateTextures[0] != 0) {
-            GLES30.glDeleteTextures(2, coordinateTextures, 0)
-            coordinateTextures.fill(0)
-            coordinatesWidth = 0
-            coordinatesHeight = 0
-        }
-        expandPass.delete()
+        comp1x.delete()
         debandScreenShader.delete()
         debandPass?.delete()
         prePasses.forEach { it.delete() }

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "render/BloomEffect.h"
+#include "render/Comp1xExpander.h"
 #include "render/DepthOfFieldEffect.h"
 #include "render/PassChain.h"
 #include "render/PrePass.h"
@@ -50,11 +51,11 @@ public:
     const Shader* GetDebandScreenShader() { return DebandScreenShader.Get(); }
 
     // The 1x shader's coordinate textures on units 1 and 2, remade on a new size; leaves unit 0 active.
-    void BindHalvesAt1xCoordinates(int width, int height);
+    void BindHalvesAt1xCoordinates(int width, int height) { Comp1x.BindHalvesAt1xCoordinates(width, height); }
     // Whether a 1x frame looks right through the no-filter shader alone; Lua blur passes are the caller's check.
-    bool CanDrawHalvesAt1x() const { return IsNoFilter && !HalvesAt1xShader.HasFailed(); }
+    bool CanDrawHalvesAt1x() const { return IsNoFilter && !Comp1x.HasHalvesAt1xShaderFailed(); }
     // the 1x shader with this pipeline's color correction, built on first use; null if it can't be (RenderPrePasses expands the frame then)
-    const Shader* GetHalvesAt1xShader() { return HalvesAt1xShader.Get(); }
+    const Shader* GetHalvesAt1xShader() { return Comp1x.GetHalvesAt1xShader(); }
 
     // Runs pre-passes then shade, sun, depth of field, bloom, tilt-shift in that order; frames without depth skip depth effects.
     const FilterOutput& RenderPrePasses(const FrameView& frame, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift,
@@ -62,11 +63,7 @@ public:
         const std::optional<Sun>& sun, bool foldDeband = false);
 
 private:
-
-    GLuint ExpandHalvesAt1x(const FrameView& frame);
-    std::unique_ptr<PrePass> BuildExpandPass();
     std::unique_ptr<Shader> BuildDebandScreenShader();
-    std::unique_ptr<Shader> BuildHalvesAt1xShader();
 
     VideoFilter Filter;
     bool ColorCorrection;
@@ -78,17 +75,9 @@ private:
 
     BuiltOnce<Shader> DebandScreenShader;
 
+    // comp1x frames use the 1x shader for the no-filter case, else the expand pass; both are built on demand
     bool IsNoFilter = false;
-    BuiltOnce<Shader> HalvesAt1xShader;
-    BuiltOnce<PrePass> ExpandPass;
-    // the frame the expand pass's target holds, as a frame is presented more than once (and again and again while paused)
-    GLuint ExpandedFrameTextureId = 0;
-    melonDS::u64 ExpandedFrameSequence = 0;
-    int ExpandedHalvesAt1x = 0, ExpandedHalfScaleAt1x = 1, ExpandedWidth = 0, ExpandedHeight = 0;
-    GLuint CoordinateTextures[2] {};
-    int CoordinatesWidth = 0, CoordinatesHeight = 0;
-    // the 1x shader's coordinates, made once at the largest size asked for so a new size allocates only when it's bigger
-    std::vector<melonDS::u16> Coordinates;
+    Comp1xExpander Comp1x;
 
     // built the first time a script asks for a tilt-shift
     TiltShiftEffect TiltShiftPart;

@@ -187,6 +187,8 @@ add_executable(melonade-desktop
     src/render/BloomEffect.cpp
     src/render/BloomEffect.h
     "${CMAKE_BINARY_DIR}/generated/background_files.inc"
+    src/render/Comp1xExpander.cpp
+    src/render/Comp1xExpander.h
     src/render/DepthOfFieldEffect.cpp
     src/render/DepthOfFieldEffect.h
     src/render/PassChain.cpp

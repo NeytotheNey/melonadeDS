@@ -337,7 +337,7 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
   2. With none, the last frame's focus, held while the nearest 3D around the point is nearer by more than the sharp range (`depthOfField.y`, relative to its distance as the blur's is): the player is behind something. It holds up to `HOLD_LIMIT` aging frames (about 8.5 s) since the last flat 3D.
   3. Otherwise the nearest 3D at the point and the four points 3 DS pixels around it (6 if none of those is 3D). Nearest, because White's player walking sideways shows the floor between her legs at the point every other step, which is farther than the sharp range. With no 3D there, no focus, which also ends a hold (a map change goes through a frame with no 3D).
 - The `comp1x` no-filter shader (`debug.melonade.comp1x`, `ScreenShaders.kt`): for a frame whose screens the compositor drew at 1x, a pixel takes the texel the default shader's nearest sample at `uv` picks.
-  - It reads that pick from `coordXTex` (frame width x 1, texel x holds x) and `coordYTex` (1 x frame height) (`VideoFilterPipeline.bindHalvesAt1xCoordinates`).
+  - It reads that pick from `coordXTex` (frame width x 1, texel x holds x) and `coordYTex` (1 x frame height) (`Comp1xExpander.bindHalvesAt1xCoordinates`, through `VideoFilterPipeline`).
   - `floor(uv * texSize)` is not exact: on the edge between two texels (an integer ratio between screen and frame puts samples there) it can choose the other one.
   - In a screen at 1x it reads that texel's DS pixel from the 1x image, and elsewhere samples as the default shader does.
 
