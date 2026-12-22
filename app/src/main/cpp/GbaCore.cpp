@@ -114,7 +114,7 @@ static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& da
 }
 
 GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds, std::shared_ptr<MelonEventMessenger> eventMessenger) :
-    pendingRewindSettings(RewindSettings { rewindEnabled, rewindLengthSeconds, rewindCaptureSpacingSeconds }),
+    initialRewindSettings { rewindEnabled, rewindLengthSeconds, rewindCaptureSpacingSeconds },
     screenshotBuffer(screenshotBuffer),
     retroAchievementsManager(peekMemoryView, &memoryView),
     eventMessenger(std::move(eventMessenger))
@@ -227,12 +227,8 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
     maxStateSize = GbaStateFile::fileSize(core->stateSize(core), MAX_SAVE_BYTES, MAX_PROGRESS_BYTES);
     alignedState.resize((core->stateSize(core) + sizeof(u64) - 1) / sizeof(u64));
-    {
-        std::lock_guard lock(rewindSettingsLock);
-        RewindSettings settings = *pendingRewindSettings;
-        pendingRewindSettings.reset();
-        rewindManager = std::make_unique<RewindManager>(settings.enabled, settings.lengthSeconds, settings.captureSpacingSeconds, maxStateSize, SCREENSHOT_BYTES);
-    }
+    rewindManager = std::make_unique<RewindManager>(initialRewindSettings.enabled, initialRewindSettings.lengthSeconds, initialRewindSettings.captureSpacingSeconds,
+        maxStateSize, SCREENSHOT_BYTES);
 
     struct mGameInfo info = {};
     core->getGameInfo(core, &info);
@@ -247,8 +243,8 @@ void GbaCore::start()
 
 u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 {
-    if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
-        applyRewindSettings();
+    if (rewindManager->HasPendingSettings()) [[unlikely]]
+        rewindManager->ApplyPendingSettings();
     if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
         applyPendingCheats();
 
@@ -556,28 +552,12 @@ int GbaCore::getAudioOutputBufferFill()
 
 void GbaCore::pushFrame(int64_t presentDueTimeNs)
 {
-    Frame* renderFrame = frameQueue.getRenderFrame();
-    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
-    if (renderFrame->renderFence)
-    {
-        destroyGpuFence(currentDisplay, renderFrame->renderFence);
-        renderFrame->renderFence = 0;
-    }
-    if (renderFrame->presentFence)
-        waitGpuFence(currentDisplay, renderFrame->presentFence);
-
-    frameQueue.validateRenderFrame(renderFrame, SCREEN_WIDTH, SCREEN_HEIGHT);
-    frameQueue.validateDepthTexture(renderFrame, 0);
+    Frame* renderFrame = frameQueue.beginRenderFrame(SCREEN_WIDTH, SCREEN_HEIGHT, 0);
     renderFrame->topScreenWidth = SCREEN_WIDTH;
     renderFrame->topScreenMargin = 0;
     renderFrame->topScreenGuard = {};
     renderFrame->oneScreenHeight = SCREEN_HEIGHT;
-    renderFrame->halvesAt1x = 0;
-    renderFrame->drawnHalves = 3;
-    renderFrame->topWingLines = 0;
-    renderFrame->hasDepth = false;
-    renderFrame->depthCameraValid = false;
-    renderFrame->depthFocus = NO_DEPTH_FOCUS;
+    renderFrame->setFlat();
 
     // The presenter reads frames as BGRA and blends with alpha; mGBA gives RGB with the alpha byte 0
     for (size_t i = 0; i < videoBuffer.size(); i++)
@@ -597,9 +577,7 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
         frameQueue.updateOverlay(renderFrame, luaOverlay.getPixels(), LuaOverlay::kWidth, LuaOverlay::kHeight, overlayRows);
     }
 
-    renderFrame->renderFence = createGpuFence(currentDisplay);
-    glFlush();
-    frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+    frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
 }
 
 Frame* GbaCore::getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs)
@@ -816,12 +794,7 @@ RewindWindow GbaCore::getRewindWindow()
 
 bool GbaCore::loadRewindState(RewindSaveState rewindSaveState)
 {
-    if (!deserializeState(rewindSaveState.buffer, rewindSaveState.bufferContentSize))
-        return false;
-
-    frame = rewindSaveState.frame;
-    rewindManager->OnRewindFromState(rewindSaveState);
-    return true;
+    return restoreRewindState(rewindSaveState, *rewindManager, frame);
 }
 
 void GbaCore::captureRewindState()
@@ -838,22 +811,7 @@ void GbaCore::captureRewindState()
 
 void GbaCore::setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds)
 {
-    std::lock_guard lock(rewindSettingsLock);
-    pendingRewindSettings = RewindSettings { enabled, lengthSeconds, captureSpacingSeconds };
-    hasPendingRewindSettings.store(true, std::memory_order_release);
-}
-
-void GbaCore::applyRewindSettings()
-{
-    std::optional<RewindSettings> settings;
-    {
-        std::lock_guard lock(rewindSettingsLock);
-        settings = pendingRewindSettings;
-        pendingRewindSettings.reset();
-        hasPendingRewindSettings.store(false, std::memory_order_relaxed);
-    }
-    if (settings)
-        rewindManager->UpdateRewindSettings(settings->enabled, settings->lengthSeconds, settings->captureSpacingSeconds);
+    rewindManager->RequestSettings(enabled, lengthSeconds, captureSpacingSeconds);
 }
 
 bool GbaCore::takeScreenshot(int& width, int& height)

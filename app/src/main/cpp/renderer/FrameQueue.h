@@ -82,22 +82,30 @@ struct Frame {
     int nativeLeft() const { return topScreenGuard.left + (shownTopScreenWidth() - 256) / 2; }
     int nativeTop() const { return topScreenGuard.top + shownTopScreenMargin(); }
     bool isOneScreen() const { return oneScreenHeight != 0; }
+    // A frame uploaded whole without the compositor: both halves drawn at full scale, no wings, no depth.
+    void setFlat()
+    {
+        halvesAt1x = 0;
+        drawnHalves = 3;
+        topWingLines = 0;
+        hasDepth = false;
+        depthCameraValid = false;
+        depthFocus = NO_DEPTH_FOCUS;
+    }
 };
 
 class FrameQueue
 {
 public:
     FrameQueue();
-    /** Returns the next frame to render to; emulator thread with GL context current, as it deletes long-unused textures. */
-    Frame* getRenderFrame();
+    /** The next frame to render to, [width] by [height] with [depthRows] of depth (0 for none), once its last present is done; emulator thread, GL context current. */
+    Frame* beginRenderFrame(int width, int height, int depthRows);
+    /** Puts [frame]'s render fence in, flushes and queues it for the vsync at [presentDueTimeNs]; emulator thread, GL context current. */
+    void finishRenderFrame(Frame* frame, int64_t presentDueTimeNs);
     /** Returns the newest frame due at [vsyncTimeNs] or the previous one again; waits until [deadline] only if none is queued. */
     Frame* getPresentFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs);
-    void validateRenderFrame(Frame* frame, int requiredWidth, int requiredHeight);
-    /** Gives [frame] a depth texture of its width by [rows] (0 deletes it); emulator thread, after validateRenderFrame. */
-    void validateDepthTexture(Frame* frame, int rows);
     /** Uploads this frame's Lua drawings, only rows that have or had any; emulator thread, before the render fence. */
     void updateOverlay(Frame* frame, const u32* pixels, int width, int height, const TextureRows rows[2]);
-    void pushRenderedFrame(Frame* frame, int64_t presentDueTimeNs);
     void discardRenderedFrame(Frame* frame);
     /** Wakes and stops a waiting presenter before the queue is destroyed, so it does not block the destroying thread. */
     void abortPresentWait();
@@ -106,6 +114,12 @@ public:
     void clear();
 
 private:
+    /** Returns the next frame to render to; emulator thread with GL context current, as it deletes long-unused textures. */
+    Frame* getRenderFrame();
+    void validateRenderFrame(Frame* frame, int requiredWidth, int requiredHeight);
+    /** Gives [frame] a depth texture of its width by [rows] (0 deletes it); emulator thread, after validateRenderFrame. */
+    void validateDepthTexture(Frame* frame, int rows);
+    void pushRenderedFrame(Frame* frame, int64_t presentDueTimeNs);
     static bool isDue(int64_t presentDueTimeNs, int64_t vsyncTimeNs, int64_t dueToleranceNs);
     int findDueFrameIndex(int64_t vsyncTimeNs, int64_t dueToleranceNs);
     void addFreeFrame(Frame* frame);

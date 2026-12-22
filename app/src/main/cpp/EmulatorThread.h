@@ -1,0 +1,44 @@
+#ifndef EMULATORTHREAD_H
+#define EMULATORTHREAD_H
+
+#include <cstdint>
+
+/** The app's emulator thread: emulate(), its frame pacing and the pause, resume and stop handshake with the JNI calls. */
+namespace EmulatorThread
+{
+    /** Fast-forward speed and the frame pacing switches from the emulator configuration; any thread. */
+    void setPacingSettings(float speedMultiplier, bool isVsyncPacingEnabled, bool isBufferEnabled);
+    /** A new game starts unpaused. */
+    void clearPause();
+    /** Starts the thread at the running core's frame rate, without fast-forward. */
+    void start();
+
+    /** The render thread's vsync callback feeds the pacing. */
+    void onDisplayVsync(int64_t vsyncTimeNs);
+    int64_t getRefreshPeriodNs();
+    /** Due vsync of the frame being emulated, or 0 if unpaced, so the render thread knows whether to wait. */
+    int64_t getUpcomingFrameDueNs();
+
+    /** Started, paused and parked between frames, read without the lock. */
+    bool isParked();
+    /** Started and paused, read without the lock. */
+    bool isPaused();
+    bool isFastForwarding();
+    float getFps();
+
+    void pause();
+    /** Also syncs the DS clock to the device when the thread is parked. */
+    void resume();
+    /** Pauses and waits for the emulator thread to park between frames; false if not running, stopping, or resumed by another thread meanwhile. */
+    bool pauseAndWait(bool& wasPaused);
+    /** Waits for the thread to park, until a resume or a stop. */
+    void waitForPark();
+    /** Stops the thread if it runs and waits for it to end. */
+    void stopAndJoin();
+
+    void setFastForward(bool enabled);
+    /** After a configuration change: fast-forward at [speedMultiplier], if it is on. */
+    void reapplyFastForward(float speedMultiplier);
+}
+
+#endif //EMULATORTHREAD_H

@@ -194,7 +194,7 @@ private:
     void setBatteryLevels();
     void setDateTime();
     void saveRewindState(RewindSaveState* rewindSaveState);
-    // Emulator thread, before a frame: hands the rewind settings from updateConfiguration() to the rewind manager
+    // Emulator thread, before a frame: the last capture's screenshot into its state, then the rewind settings from updateConfiguration()
     void applyRewindSettings();
     // Emulator thread, before a frame: hands the cheats from loadCheats() to the AR engine, which reads them during the frame
     void applyPendingCheats();
@@ -207,6 +207,29 @@ private:
     // Before each frame and updateRenderer(): the sun guard band, then the render view from it; emulator thread.
     void updateSunGuard();
     void updateRenderView();
+    // runFrame() step, after applyShadow2DMode(): the screens' output need and deband the renderer gets, once they held for a while.
+    void updateOutputNeed();
+    // getFrameSize() for the frame begin: the frame texture's width and height, and the top screen's layout in DS pixels.
+    struct FrameSize
+    {
+        int width;
+        int height;
+        int topScreenWidth;
+        int topScreenMargin;
+        FrameGuard topScreenGuard;
+    };
+    // runFrame() step, after updateOutputNeed(): gives the GL or Compute renderer the output need, then the frame's size at its scale.
+    FrameSize getFrameSize();
+    // runFrame() step, after getFrameSize(): the frame to render to at [frameSize], with depth when an effect wants it.
+    Frame* beginFrame(const FrameSize& frameSize);
+    // runFrame() step on GL and Compute, after the shader compile: the frame's textures for compositor [outputBuffer], the sun and the texture lists.
+    void setRendererInputs(Frame* renderFrame, int outputBuffer);
+    // runFrame() step, after the frame ran: the software screens into the frame, or the layout compositor [outputBuffer] drew it with.
+    void setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer);
+    // runFrame() step, after setFrameOutputLayout(): Lua's endFrame(), the drawings, then the frame queued or, in DS sleep, dropped; true while the DS sleeps.
+    bool pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t presentDueTimeNs);
+    // runFrame() step, last, after frame++: the player's screenshot and the rewind capture of the frame just pushed, when due.
+    void captureFrame(Frame* renderFrame, bool isSleeping, bool isRendererAccelerated);
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
@@ -369,16 +392,6 @@ private:
     int pendingRewindScreenshotFrame = -1;
     // Set when a mid-frame takeScreenshot() waits one frame for both halves to be composited; emulator thread only
     bool screenshotDeferredForFullFrame = false;
-    // Rewind settings from other threads, applied by the emulator thread before its next frame because a change can free the states in use
-    struct RewindSettings
-    {
-        bool enabled;
-        int lengthSeconds;
-        int captureSpacingSeconds;
-    };
-    std::mutex rewindSettingsMutex;
-    std::optional<RewindSettings> pendingRewindSettings;
-    std::atomic_bool hasPendingRewindSettings = false;
     // The latest list from loadCheats() for the emulator thread's next frame, under pendingCheatsMutex
     std::mutex pendingCheatsMutex;
     std::vector<ARCode> pendingCheats;

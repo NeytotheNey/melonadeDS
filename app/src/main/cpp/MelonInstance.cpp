@@ -45,7 +45,7 @@ using namespace melonDS::Platform;
 namespace MelonDSAndroid
 {
 
-// GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::runFrame)
+// GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::updateOutputNeed)
 const int OUTPUT_NEED_STABLE_FRAMES = 30;
 #ifdef MELONADE_DEBUG_TOOLS
 // debug.melonade.onescreen's frame, a GBA screen's size
@@ -413,11 +413,83 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     // Runs after updateRenderer() and before SetOutputNeed, because the output cap follows the shadow.
     applyShadow2DMode();
 
-    if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
+    if (rewindManager.HasPendingSettings()) [[unlikely]]
         applyRewindSettings();
     if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
         applyPendingCheats();
 
+    updateOutputNeed();
+
+    Frame* renderFrame = beginFrame(getFrameSize());
+
+    [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
+    {
+        // Compile all required shaders at once
+        do
+        {
+            int currentShader;
+            int shadersCount;
+            nds->GPU.GetRenderer3D().ShaderCompileStep(currentShader, shadersCount);
+        }
+        while (nds->GPU.GetRenderer3D().NeedsShaderCompile());
+    }
+
+    bool isRendererAccelerated = nds->GPU.GetRenderer3D().Accelerated;
+    // The compositor buffer the frame's texture is given to
+    int outputBuffer = nds->GPU.FrontBuffer ? 0 : 1;
+    if (isRendererAccelerated)
+        setRendererInputs(renderFrame, outputBuffer);
+
+    bool hasLuaFrameRun = false;
+    if (luaEngine.isActive() || isLuaInputActive) [[unlikely]]
+        hasLuaFrameRun = runLuaFrame();
+
+    // GPU::Comp1x: the compositor only draws a screen at 1x when every surface can show it (the render thread's last word on it)
+    nds->GPU.Comp1xFrontend = MelonDSAndroid::areHalvesAt1xSupported();
+    bool needsFullFrame = screenshotRenderer->isScreenshotPending() || rewindManager.ShouldCaptureState(frame + 1);
+    int frontendShown = MelonDSAndroid::getShownScreens();
+    bool restoreCompShownHalves = false;
+    int savedCompShownHalves = nds->GPU.CompShownHalves;
+    if (frontendShown != 0)
+        nds->GPU.CompShownHalves = needsFullFrame ? 3 : (frontendShown & 3);
+    else if (needsFullFrame)
+    {
+        nds->GPU.CompShownHalves = 3;
+        restoreCompShownHalves = true;
+    }
+    u32 nLines = nds->RunFrame();
+    if (restoreCompShownHalves)
+        nds->GPU.CompShownHalves = savedCompShownHalves;
+    retroAchievementsManager->FrameUpdate();
+    // Returns at once for a game the field read doesn't know, or one nothing asked about
+    gameState.update(nds);
+
+    setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+
+    bool isSleeping = pushFrame(renderFrame, hasLuaFrameRun, presentDueTimeNs);
+
+    if (ndsSave)
+        ndsSave->CheckFlush();
+
+    if (gbaSave)
+        gbaSave->CheckFlush();
+
+    if (firmwareSave)
+        firmwareSave->CheckFlush();
+
+    frame++;
+    // The last capture's screenshot, once the GPU has it
+    if (screenshotRenderer->isScreenshotReadbackPending()) [[unlikely]]
+        finishRewindScreenshot(false);
+    rewindManager.PrepareNextRewindSaveState();
+
+    captureFrame(renderFrame, isSleeping, isRendererAccelerated);
+
+    return nLines;
+}
+
+void MelonInstance::updateOutputNeed()
+{
     // The screens' size counts only once it held for a while, so fold, rotation or layout changes resize once.
     int frontendOutputNeed = MelonDSAndroid::getOutputScaleNeed();
     bool frontendDeband = MelonDSAndroid::getOutputDeband();
@@ -440,7 +512,10 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     }
     // Before the renderers' SetOutputNeed, which re-asks the scale when it changes what the cap may pick
     nds->GPU.OutputCapDeband = outputDeband;
+}
 
+MelonInstance::FrameSize MelonInstance::getFrameSize()
+{
     int screenWidth;
     // The whole frame's height: the top half (192 + 2 * margin rows), the 2 row gap and the bottom screen's 192, at the frame's scale.
     int frameHeight;
@@ -483,96 +558,47 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         screenWidth = 256;
         frameHeight = 192 + 2 + 192;
     }
+    return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenGuard };
+}
 
-    Frame* renderFrame = frameQueue.getRenderFrame();
-
-    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
-    // Delete old render fence
-    if (renderFrame->renderFence)
-    {
-        destroyGpuFence(currentDisplay, renderFrame->renderFence);
-        renderFrame->renderFence = 0;
-    }
-
-    // Ensure presentation is finished
-    if (renderFrame->presentFence)
-    {
-        waitGpuFence(currentDisplay, renderFrame->presentFence);
-    }
-
-    // Validate frame after ensuring that the frame has finished presenting
-    frameQueue.validateRenderFrame(renderFrame, screenWidth, frameHeight);
-    renderFrame->topScreenWidth = topScreenWidth;
-    renderFrame->topScreenMargin = topScreenMargin;
-    renderFrame->topScreenGuard = topScreenGuard;
-    renderFrame->oneScreenHeight = 0;
+Frame* MelonInstance::beginFrame(const FrameSize& frameSize)
+{
     // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
     bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
     // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
-    int depthRows = isDepthWanted ? frameHeight / (386 + 2 * topScreenMargin) * (192 + 2 * topScreenMargin) : 0;
-    frameQueue.validateDepthTexture(renderFrame, depthRows);
+    int depthRows = isDepthWanted ? frameSize.height / (386 + 2 * frameSize.topScreenMargin) * (192 + 2 * frameSize.topScreenMargin) : 0;
+    Frame* renderFrame = frameQueue.beginRenderFrame(frameSize.width, frameSize.height, depthRows);
+    renderFrame->topScreenWidth = frameSize.topScreenWidth;
+    renderFrame->topScreenMargin = frameSize.topScreenMargin;
+    renderFrame->topScreenGuard = frameSize.topScreenGuard;
+    renderFrame->oneScreenHeight = 0;
+    return renderFrame;
+}
 
-    [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
-    {
-        // Compile all required shaders at once
-        do
-        {
-            int currentShader;
-            int shadersCount;
-            nds->GPU.GetRenderer3D().ShaderCompileStep(currentShader, shadersCount);
-        }
-        while (nds->GPU.GetRenderer3D().NeedsShaderCompile());
-    }
+void MelonInstance::setRendererInputs(Frame* renderFrame, int outputBuffer)
+{
+    nds->GPU.GetRenderer3D().SetOutputTexture(outputBuffer, renderFrame->frameTexture);
+    // 0 when none is wanted, which tells the renderer to keep no depth
+    nds->GPU.GetRenderer3D().SetOutputDepthTexture(outputBuffer, renderFrame->depthTexture);
+    // Sun shadows go into the depth flags, from the newest script request else the frontend; lags one frame.
+    SunShadows sun = luaEngine.sunShadows();
+    nds->GPU.GetRenderer3D().SetSunShadows(sun.On ? sun : frontendSun);
+    // And the textures it leaves out, the same way
+    const std::vector<u32>& hidden = luaEngine.hiddenTextures().empty() ? frontendHiddenTextures : luaEngine.hiddenTextures();
+    nds->GPU.GetRenderer3D().SetHiddenTextures(hidden.data(), (u32) hidden.size());
+    // And the ones it flags as lights
+    const std::vector<u32>& lights = luaEngine.lightTextures().empty() ? frontendLightTextures : luaEngine.lightTextures();
+    nds->GPU.GetRenderer3D().SetLightTextures(lights.data(), (u32) lights.size());
+    // And the ones the depth hands over as 2D
+    const std::vector<u32>& ui = luaEngine.uiTextures().empty() ? frontendUiTextures : luaEngine.uiTextures();
+    nds->GPU.GetRenderer3D().SetUiTextures(ui.data(), (u32) ui.size());
+    // And the ones the depth of field focuses on
+    const std::vector<u32>& focus = luaEngine.focusTextures().empty() ? frontendFocusTextures : luaEngine.focusTextures();
+    nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
+}
 
-    bool isRendererAccelerated = nds->GPU.GetRenderer3D().Accelerated;
-    // The compositor buffer the frame's texture is given to
-    int outputBuffer = nds->GPU.FrontBuffer ? 0 : 1;
-    if (isRendererAccelerated)
-    {
-        nds->GPU.GetRenderer3D().SetOutputTexture(outputBuffer, renderFrame->frameTexture);
-        // 0 when none is wanted, which tells the renderer to keep no depth
-        nds->GPU.GetRenderer3D().SetOutputDepthTexture(outputBuffer, renderFrame->depthTexture);
-        // Sun shadows go into the depth flags, from the newest script request else the frontend; lags one frame.
-        SunShadows sun = luaEngine.sunShadows();
-        nds->GPU.GetRenderer3D().SetSunShadows(sun.On ? sun : frontendSun);
-        // And the textures it leaves out, the same way
-        const std::vector<u32>& hidden = luaEngine.hiddenTextures().empty() ? frontendHiddenTextures : luaEngine.hiddenTextures();
-        nds->GPU.GetRenderer3D().SetHiddenTextures(hidden.data(), (u32) hidden.size());
-        // And the ones it flags as lights
-        const std::vector<u32>& lights = luaEngine.lightTextures().empty() ? frontendLightTextures : luaEngine.lightTextures();
-        nds->GPU.GetRenderer3D().SetLightTextures(lights.data(), (u32) lights.size());
-        // And the ones the depth hands over as 2D
-        const std::vector<u32>& ui = luaEngine.uiTextures().empty() ? frontendUiTextures : luaEngine.uiTextures();
-        nds->GPU.GetRenderer3D().SetUiTextures(ui.data(), (u32) ui.size());
-        // And the ones the depth of field focuses on
-        const std::vector<u32>& focus = luaEngine.focusTextures().empty() ? frontendFocusTextures : luaEngine.focusTextures();
-        nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
-    }
-
-    bool hasLuaFrameRun = false;
-    if (luaEngine.isActive() || isLuaInputActive) [[unlikely]]
-        hasLuaFrameRun = runLuaFrame();
-
-    // GPU::Comp1x: the compositor only draws a screen at 1x when every surface can show it (the render thread's last word on it)
-    nds->GPU.Comp1xFrontend = MelonDSAndroid::areHalvesAt1xSupported();
-    bool needsFullFrame = screenshotRenderer->isScreenshotPending() || rewindManager.ShouldCaptureState(frame + 1);
-    int frontendShown = MelonDSAndroid::getShownScreens();
-    bool restoreCompShownHalves = false;
-    int savedCompShownHalves = nds->GPU.CompShownHalves;
-    if (frontendShown != 0)
-        nds->GPU.CompShownHalves = needsFullFrame ? 3 : (frontendShown & 3);
-    else if (needsFullFrame)
-    {
-        nds->GPU.CompShownHalves = 3;
-        restoreCompShownHalves = true;
-    }
-    u32 nLines = nds->RunFrame();
-    if (restoreCompShownHalves)
-        nds->GPU.CompShownHalves = savedCompShownHalves;
-    retroAchievementsManager->FrameUpdate();
-    // Returns at once for a game the field read doesn't know, or one nothing asked about
-    gameState.update(nds);
-
+void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer)
+{
     if (!isRendererAccelerated)
     {
         int frontbuf = nds->GPU.FrontBuffer;
@@ -582,12 +608,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][0].get());
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 192 + 2, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, nds->GPU.Framebuffer[frontbuf][1].get());
             glBindTexture(GL_TEXTURE_2D, 0);
-            renderFrame->halvesAt1x = 0;
-            renderFrame->drawnHalves = 3;
-            renderFrame->topWingLines = 0;
-            renderFrame->hasDepth = false;
-            renderFrame->depthCameraValid = false;
-            renderFrame->depthFocus = NO_DEPTH_FOCUS;
+            renderFrame->setFlat();
         }
     }
     else
@@ -617,7 +638,10 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
             }
         }
     }
+}
 
+bool MelonInstance::pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t presentDueTimeNs)
+{
     // on_frame_end() also draws Lua drawings; a stopping script's drawings are left out so the overlay empties.
     if (hasLuaFrameRun) [[unlikely]]
         luaEngine.endFrame();
@@ -637,30 +661,18 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     sleeping.store(isSleeping, std::memory_order_relaxed);
     if (!isSleeping) [[likely]]
     {
-        renderFrame->renderFence = createGpuFence(currentDisplay);
-        glFlush();
-        frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+        frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
     }
     else
     {
         frameQueue.discardRenderedFrame(renderFrame);
     }
+    return isSleeping;
+}
 
-    if (ndsSave)
-        ndsSave->CheckFlush();
-
-    if (gbaSave)
-        gbaSave->CheckFlush();
-
-    if (firmwareSave)
-        firmwareSave->CheckFlush();
-
-    frame++;
-    // The last capture's screenshot, once the GPU has it
-    if (screenshotRenderer->isScreenshotReadbackPending()) [[unlikely]]
-        finishRewindScreenshot(false);
-    rewindManager.PrepareNextRewindSaveState();
-
+void MelonInstance::captureFrame(Frame* renderFrame, bool isSleeping, bool isRendererAccelerated)
+{
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
     bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
     bool needsScreenshot = screenshotRenderer->isScreenshotPending();
     // A screenshot taken mid-frame while a hidden half was skipped waits one frame (once, never in DS sleep) so both halves get drawn.
@@ -702,8 +714,6 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         LOG_INFO_QUEUED(LOG_TAG_DEBUG, "REWIND frame=%d capture_ms=%.3f size=%u", frame, captureMs, nextRewindState->bufferContentSize);
 #endif
     }
-
-    return nLines;
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
@@ -734,39 +744,21 @@ static void fillOneScreenTestPattern(u32* pixels, int width, int height, int fra
 
 u32 MelonInstance::runOneScreenTestPatternFrame(int64_t presentDueTimeNs)
 {
-    Frame* renderFrame = frameQueue.getRenderFrame();
-    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
-    if (renderFrame->renderFence)
-    {
-        destroyGpuFence(currentDisplay, renderFrame->renderFence);
-        renderFrame->renderFence = 0;
-    }
-    if (renderFrame->presentFence)
-        waitGpuFence(currentDisplay, renderFrame->presentFence);
-
-    frameQueue.validateRenderFrame(renderFrame, ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT);
-    frameQueue.validateDepthTexture(renderFrame, 0);
+    Frame* renderFrame = frameQueue.beginRenderFrame(ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, 0);
     renderFrame->topScreenWidth = ONE_SCREEN_TEST_WIDTH;
     renderFrame->topScreenMargin = 0;
     renderFrame->topScreenGuard = {};
     renderFrame->oneScreenHeight = ONE_SCREEN_TEST_HEIGHT;
     renderFrame->overlayRows[0] = {};
     renderFrame->overlayRows[1] = {};
-    renderFrame->halvesAt1x = 0;
-    renderFrame->drawnHalves = 3;
-    renderFrame->topWingLines = 0;
-    renderFrame->hasDepth = false;
-    renderFrame->depthCameraValid = false;
-    renderFrame->depthFocus = NO_DEPTH_FOCUS;
+    renderFrame->setFlat();
 
     fillOneScreenTestPattern(oneScreenTestPattern.data(), ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, frame);
     glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, oneScreenTestPattern.data());
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    renderFrame->renderFence = createGpuFence(currentDisplay);
-    glFlush();
-    frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+    frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
     frame++;
 
     // A save state's screenshot; rewind captures don't run, as the DS doesn't
@@ -922,11 +914,7 @@ void MelonInstance::updateConfiguration(std::shared_ptr<EmulatorConfiguration> n
         nds->SPU.SetDegrade10Bit(static_cast<AudioBitDepth>(newConfiguration->audioSettings.audioBitrate));
     }
 
-    {
-        std::lock_guard lock(rewindSettingsMutex);
-        pendingRewindSettings = RewindSettings { newConfiguration->rewindEnabled != 0, newConfiguration->rewindLengthSeconds, newConfiguration->rewindCaptureSpacingSeconds };
-        hasPendingRewindSettings.store(true, std::memory_order_release);
-    }
+    rewindManager.RequestSettings(newConfiguration->rewindEnabled != 0, newConfiguration->rewindLengthSeconds, newConfiguration->rewindCaptureSpacingSeconds);
 
     luaDrawingsInScreenshots.store(newConfiguration->luaDrawingsInScreenshots, std::memory_order_relaxed);
     storeConfiguration(currentConfiguration, newConfiguration);

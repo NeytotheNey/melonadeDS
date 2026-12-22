@@ -88,6 +88,7 @@ add_library(
 
         ${ANDROID-CPP}/AndroidMelonEventMessenger.cpp
         ${ANDROID-CPP}/EmulatorMessageQueueJNI.cpp
+        ${ANDROID-CPP}/EmulatorThread.cpp
         ${ANDROID-CPP}/GbaCore.cpp
         ${ANDROID-CPP}/GbaMemoryPeek.cpp
         ${ANDROID-CPP}/GbaStateFile.cpp
@@ -103,6 +104,7 @@ add_library(
         ${ANDROID-CPP}/NativeGlContext.cpp
         ${ANDROID-CPP}/OboeCallback.cpp
         ${ANDROID-CPP}/OpenGLContext.cpp
+        ${ANDROID-CPP}/PerfJNI.cpp
         ${ANDROID-CPP}/PlatformAndroid.cpp
         ${ANDROID-CPP}/PlatformAndroid_AAC.cpp
         ${ANDROID-CPP}/RetroAchievementsMapper.cpp

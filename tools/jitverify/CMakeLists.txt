@@ -28,6 +28,7 @@ add_executable(jitverify
     main.cpp
     "${DESKTOP_SRC}/Platform.cpp"
     "${DESKTOP_SRC}/PlatformBase.cpp"
+    "${REPO_ROOT}/app/src/main/cpp/PlatformCommon.cpp"
     "${DESKTOP_SRC}/Frontend.h"
     "${DESKTOP_SRC}/RunOptions.h")
 

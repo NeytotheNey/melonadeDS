@@ -14,7 +14,7 @@ emulator thread (`src/EmulatorThread.cpp`, a port of the app's `emulate()`) runs
 hands them over through the app's `FrameQueue`, and the UI thread presents them, both on the main window's monitor's vsyncs
 with [frame pacing](README.md#frame-pacing) on (`src/VsyncSource.cpp` waits for them on a thread of its own). The desktop's
 side of the shared code is `src/DesktopPlatform.cpp` (the core's Platform layer, with
-`src/PlatformBase.cpp`, which `tools/jitverify` shares), `src/DesktopEventMessenger.cpp` and
+`src/PlatformBase.cpp`, which `tools/jitverify` shares, and the app's `PlatformCommon.cpp`), `src/DesktopEventMessenger.cpp` and
 `src/DesktopLog.cpp`.
 
 The renderers are written for GLES 3.2 (`#version 320 es` shaders, GLES-only extensions), so the
@@ -409,7 +409,7 @@ X clears, and the top rows reset the device to its defaults (asked twice) and se
 
 ### Views
 
-The home screen (`src/ui/LibraryScreen.cpp`, the app's launcher from `notes/plans/plan-launcher.md`): the games in the ROM folders as a
+The home screen (`src/ui/LibraryScreen.cpp`, with the views in `LibraryListGrid.cpp` and `LibraryMosaic.cpp`; the app's launcher from `notes/plans/plan-launcher.md`): the games in the ROM folders as a
 **List** (banner icon, title, developer and file name, when it was last played), a **Grid** (9:10 cards with the banner icon on a card
 tinted with its colors, the title on two lines, region and developer tags) or a **Mosaic**, cycled with L / R or the List / Grid / Mosaic
 buttons (`rom_list_view_mode`: `list`, `grid` or `mosaic`, the app's values). Above them: Sort (Title A-Z and Z-A, Recently played and

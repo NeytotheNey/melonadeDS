@@ -46,21 +46,12 @@ namespace Platform
 {
     typedef struct
     {
-        int val;
-        pthread_mutex_t mutex;
-        pthread_cond_t cond;
-    } AndroidSemaphore;
-
-    typedef struct
-    {
         pthread_t ID;
         std::function<void()> Func;
         std::string Name;
         // The kernel thread ID, set once the thread has started (0 until then)
         std::atomic<pid_t> Tid;
     } AndroidThread;
-
-    typedef pthread_mutex_t AndroidMutex;
 
     void* ThreadEntry(void* data)
     {
@@ -177,21 +168,6 @@ namespace Platform
         return OpenFile(fullFilePath, mode);
     }
 
-    bool CloseFile(FileHandle* file)
-    {
-        return fclose(reinterpret_cast<FILE *>(file)) == 0;
-    }
-
-    bool IsEndOfFile(FileHandle* file)
-    {
-        return feof(reinterpret_cast<FILE *>(file)) != 0;
-    }
-
-    bool FileReadLine(char* str, int count, FileHandle* file)
-    {
-        return fgets(str, count, reinterpret_cast<FILE *>(file)) != nullptr;
-    }
-
     bool FileExists(const std::string& name)
     {
         FileHandle* f = OpenFile(name, FileMode::Read);
@@ -240,66 +216,6 @@ namespace Platform
             return true;
         }
         else return false;
-    }
-
-    u64 FilePosition(FileHandle* file)
-    {
-        return ftell(reinterpret_cast<FILE *>(file));
-    }
-
-    bool FileSeek(FileHandle* file, s64 offset, FileSeekOrigin origin)
-    {
-        int stdorigin;
-        switch (origin)
-        {
-            case FileSeekOrigin::Start: stdorigin = SEEK_SET; break;
-            case FileSeekOrigin::Current: stdorigin = SEEK_CUR; break;
-            case FileSeekOrigin::End: stdorigin = SEEK_END; break;
-        }
-
-        return fseek(reinterpret_cast<FILE *>(file), offset, stdorigin) == 0;
-    }
-
-    void FileRewind(FileHandle* file)
-    {
-        rewind(reinterpret_cast<FILE *>(file));
-    }
-
-    u64 FileRead(void* data, u64 size, u64 count, FileHandle* file)
-    {
-        return fread(data, size, count, reinterpret_cast<FILE *>(file));
-    }
-
-    bool FileFlush(FileHandle* file)
-    {
-        return fflush(reinterpret_cast<FILE *>(file)) == 0;
-    }
-
-    u64 FileWrite(const void* data, u64 size, u64 count, FileHandle* file)
-    {
-        return fwrite(data, size, count, reinterpret_cast<FILE *>(file));
-    }
-
-    u64 FileWriteFormatted(FileHandle* file, const char* fmt, ...)
-    {
-        if (fmt == nullptr)
-            return 0;
-
-        va_list args;
-        va_start(args, fmt);
-        u64 ret = vfprintf(reinterpret_cast<FILE *>(file), fmt, args);
-        va_end(args);
-        return ret;
-    }
-
-    u64 FileLength(FileHandle* file)
-    {
-        FILE* stdfile = reinterpret_cast<FILE *>(file);
-        long pos = ftell(stdfile);
-        fseek(stdfile, 0, SEEK_END);
-        long len = ftell(stdfile);
-        fseek(stdfile, pos, SEEK_SET);
-        return len;
     }
 
     // "%s" or "%s\n", checked on the format string itself since the core's literals and ours may not be merged
@@ -381,106 +297,6 @@ namespace Platform
         if (start == 0 || monotonicNanos() - start < SHADER_BUILD_SHOWN_AFTER_NS)
             return 0;
         return shaderBatchProgress.load(std::memory_order_relaxed);
-    }
-
-    Semaphore* Semaphore_Create()
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) malloc(sizeof(AndroidSemaphore));
-        pthread_mutex_init(&semaphore->mutex, NULL);
-        pthread_cond_init(&semaphore->cond, NULL);
-        semaphore->val = 0;
-        return (Semaphore*) semaphore;
-    }
-
-    void Semaphore_Free(Semaphore* sema)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_destroy(&semaphore->mutex);
-        pthread_cond_destroy(&semaphore->cond);
-        free(semaphore);
-    }
-
-    void Semaphore_Reset(Semaphore* sema)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        semaphore->val = 0;
-        pthread_cond_broadcast(&semaphore->cond);
-        pthread_mutex_unlock(&semaphore->mutex);
-    }
-
-    void Semaphore_Wait(Semaphore* sema)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        while (semaphore->val == 0)
-            pthread_cond_wait(&semaphore->cond, &semaphore->mutex);
-
-        semaphore->val--;
-        pthread_mutex_unlock(&semaphore->mutex);
-    }
-
-    bool Semaphore_TryWait(Semaphore* sema, int timeout_ms)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-
-        if (semaphore->val == 0 && timeout_ms > 0)
-        {
-            // pthread_cond_timedwait takes an absolute time on the cond's clock (CLOCK_REALTIME by default)
-            timespec deadline {};
-            clock_gettime(CLOCK_REALTIME, &deadline);
-            deadline.tv_sec += timeout_ms / 1000;
-            deadline.tv_nsec += (long) (timeout_ms % 1000) * 1000000;
-            if (deadline.tv_nsec >= 1000000000)
-            {
-                deadline.tv_sec++;
-                deadline.tv_nsec -= 1000000000;
-            }
-
-            int waitResult = 0;
-            while (semaphore->val == 0 && waitResult == 0)
-                waitResult = pthread_cond_timedwait(&semaphore->cond, &semaphore->mutex, &deadline);
-        }
-
-        // as the desktop's: take one if there is one now, and always unlock
-        bool result = semaphore->val > 0;
-        if (result)
-            semaphore->val--;
-        pthread_mutex_unlock(&semaphore->mutex);
-        return result;
-    }
-
-    void Semaphore_Post(Semaphore* sema, int count)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        semaphore->val += count;
-        pthread_cond_broadcast(&semaphore->cond);
-        pthread_mutex_unlock(&semaphore->mutex);
-    }
-
-    Mutex* Mutex_Create() {
-        AndroidMutex* mutex = (AndroidMutex*) malloc(sizeof(AndroidMutex));
-        pthread_mutex_init(mutex, nullptr);
-        return (Mutex*) mutex;
-    }
-
-    void Mutex_Free(Mutex* mutex) {
-        pthread_mutex_destroy((AndroidMutex*) mutex);
-        free((AndroidMutex*) mutex);
-    }
-
-    void Mutex_Lock(Mutex* mutex) {
-        pthread_mutex_lock((AndroidMutex*) mutex);
-    }
-
-    void Mutex_Unlock(Mutex* mutex) {
-        pthread_mutex_unlock((AndroidMutex*) mutex);
-    }
-
-    bool Mutex_TryLock(Mutex* mutex) {
-        return pthread_mutex_trylock((AndroidMutex*) mutex) == 0;
     }
 
     void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata)

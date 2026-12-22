@@ -208,3 +208,30 @@ VsyncFramePacer::FrameSchedule VsyncFramePacer::scheduleOverloadedFrame(int64_t 
     lastFramePeriodNs = framePeriodNs;
     return FrameSchedule { .startNs = nowNs, .dueNs = dueNs, .isLocked = false };
 }
+
+bool FramePacingState::schedulePacedFrame(int64_t nowNs, int64_t lastVsyncNs, int64_t refreshPeriodNs, int64_t workNs, bool isBufferEnabled, int64_t& startNs)
+{
+    int divisor = VsyncFramePacer::getRefreshDivisor(nowNs, lastVsyncNs, refreshPeriodNs);
+    if (divisor <= 0)
+        return false;
+
+    // Without the buffer a locked frame is due on the first vsync after one frame period, and the buffer adds one more
+    VsyncFramePacer::FrameSchedule schedule = framePacer.scheduleNextFrame(nowNs, lastVsyncNs, refreshPeriodNs, divisor, workNs, isBufferEnabled);
+    nextFrameDueNs = schedule.dueNs;
+    isNextFrameLocked = schedule.isLocked;
+    nextFrameDivisor = divisor;
+    startNs = schedule.startNs;
+    return true;
+}
+
+void addFrameLimitStep(double& frameLimitError, double frameTimeStepMs, double delayMs)
+{
+    if (frameTimeStepMs < 1)
+        frameTimeStepMs = 1;
+
+    frameLimitError += frameTimeStepMs - delayMs;
+    if (frameLimitError < -frameTimeStepMs)
+        frameLimitError = -frameTimeStepMs;
+    if (frameLimitError > frameTimeStepMs)
+        frameLimitError = frameTimeStepMs;
+}

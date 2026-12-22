@@ -139,6 +139,10 @@ add_executable(melonade-desktop
     src/FileDialog.h
     src/FileUtil.cpp
     src/FileUtil.h
+    src/GameSession.cpp
+    src/GameSession.h
+    src/HostBindings.cpp
+    src/HostBindings.h
     src/Http.cpp
     src/Http.h
     src/ImageFile.cpp
@@ -256,7 +260,10 @@ add_executable(melonade-desktop
     src/ui/LayoutsScreen.cpp
     src/ui/LibraryCards.cpp
     src/ui/LibraryCards.h
+    src/ui/LibraryListGrid.cpp
+    src/ui/LibraryMosaic.cpp
     src/ui/LibraryScreen.cpp
+    src/ui/LibraryScreen.h
     src/ui/LuaOptionControls.cpp
     src/ui/LuaOptionControls.h
     src/ui/ModsScreen.cpp
@@ -460,6 +467,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp
     src/achievements/AchievementsLogic.cpp
     src/achievements/AchievementsLogic.h)
+# the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
+target_sources(melonade-desktop-tests PRIVATE
+    tests/AudioDriftControllerTests.cpp
+    "${APP_CPP}/AudioDriftController.cpp"
+    "${APP_CPP}/AudioDriftController.h")
 # the app's Adaptive 3D controller (renderer/Adaptive3DController), plain logic with no GL or JNI
 target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DControllerTests.cpp

@@ -9,7 +9,7 @@
 namespace Tests
 {
 
-// the frame budget the app passes (MelonDSAndroidJNI.cpp's FRAME_DURATION_60FPS_NS)
+// the frame budget the app passes (EmulatorThread.cpp's getTargetFrameDurationNs())
 static constexpr int64_t BUDGET_NS = 1'000'000'000 / 60;
 // Above divisor 1 an OVER_NS frame after an UNDER_NS frame isn't over (their mean is 15 ms); after another OVER_NS frame it is
 static constexpr int64_t OVER_NS = 20'000'000;

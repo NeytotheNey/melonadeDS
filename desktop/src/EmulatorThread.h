@@ -1,4 +1,4 @@
-// Desktop emulator thread, a port of emulate() in MelonDSAndroidJNI.cpp; it owns the instance.
+// Desktop emulator thread, a port of emulate() in the app's EmulatorThread.cpp; it owns the instance.
 #pragma once
 
 #include <atomic>
@@ -97,25 +97,15 @@ public:
     float GetFps() const { return Fps.load(); }
 
 private:
-    // the pacing carried from one frame to the next (the app's FramePacingState)
-    struct PacingState
-    {
-        VsyncFramePacer Pacer;
-        // the next frame's due vsync (0 when it isn't paced), refreshes per frame, and whether its start is locked to the grid
-        int64_t NextDueNs = 0;
-        int NextDivisor = 0;
-        bool NextLocked = false;
-    };
-
     void Run(SDL_Window* window, SDL_GLContext context);
     void RunCommands();
     // the next frame isn't paced: it starts right away and is due at [dueNs] (0: as soon as it's ready)
-    void ResetPacing(PacingState& pacing, int64_t dueNs);
+    void ResetPacing(FramePacingState& pacing, int64_t dueNs);
     // Paces the next frame to the vsync grid if possible, else by the timer.
-    void PaceNextFrame(PacingState& pacing, melonDS::u32 lines, int64_t workNs, double& frameLimitError, double& lastTick);
-    // the app's schedulePacedFrame: false when frames can't be locked to the display, so the caller uses the timer
-    bool SchedulePacedFrame(PacingState& pacing, int64_t workNs);
-    // The app's timer limiter (runTimerLimiter): sleeps off the rest of the time [lines] should take at [speed], carrying the error
+    void PaceNextFrame(FramePacingState& pacing, melonDS::u32 lines, int64_t workNs, double& frameLimitError, double& lastTick);
+    // FramePacingState::schedulePacedFrame and the sleep: false when frames can't be locked to the display, so the caller uses the timer
+    bool SchedulePacedFrame(FramePacingState& pacing, int64_t workNs);
+    // The timer limiter (addFrameLimitStep): sleeps off the rest of the time [lines] should take at [speed], carrying the error
     void LimitFrame(melonDS::u32 lines, double speed, double& frameLimitError, double& lastTick);
 
     std::unique_ptr<Instance> Emu;
