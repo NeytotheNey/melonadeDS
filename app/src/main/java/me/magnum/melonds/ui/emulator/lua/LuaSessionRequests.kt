@@ -13,9 +13,6 @@ import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
 import me.magnum.melonds.domain.services.EmulatorManager
-import me.magnum.melonds.ui.emulator.LuaLayoutRequests
-import me.magnum.melonds.ui.emulator.LuaWideCameraRequests
-import me.magnum.melonds.ui.emulator.getLuaLayoutRequest
 import me.magnum.melonds.ui.emulator.model.LuaUiEvent
 import java.util.UUID
 

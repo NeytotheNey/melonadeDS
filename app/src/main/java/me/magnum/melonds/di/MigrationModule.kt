@@ -10,10 +10,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.DirectoryAccessValidator
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.RomIconProvider
+import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.migrations.*
 import me.magnum.melonds.migrations.helper.GenericJsonArrayMigrationHelper
 

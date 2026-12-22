@@ -47,12 +47,12 @@ import me.magnum.melonds.parcelables.cheat.CheatFolderParcelable
 import me.magnum.melonds.parcelables.cheat.CheatParcelable
 import me.magnum.melonds.parcelables.cheat.GameParcelable
 import me.magnum.melonds.ui.cheats.model.CheatFileImportResult
-import me.magnum.melonds.ui.cheats.model.CheatSubmissionForm
+import me.magnum.melonds.domain.model.CheatSubmissionForm
 import me.magnum.melonds.ui.cheats.model.CheatsScreenUiState
 import me.magnum.melonds.ui.cheats.model.DeletedCheat
 import me.magnum.melonds.ui.cheats.model.DeletedFolder
 import me.magnum.melonds.ui.cheats.model.OpenScreenEvent
-import me.magnum.melonds.utils.GbaCheatFileParser
+import me.magnum.melonds.impl.cheats.GbaCheatFileParser
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)

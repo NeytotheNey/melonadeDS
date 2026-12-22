@@ -41,11 +41,11 @@
 -keep class me.magnum.melonds.domain.model.retroachievements.RASimpleAchievement { *; }
 -keep class me.magnum.melonds.domain.model.retroachievements.RASimpleLeaderboard { *; }
 -keep class me.magnum.melonds.domain.model.retroachievements.RASimpleRuntimeAchievement { *; }
--keep class me.magnum.melonds.ui.emulator.render.FrameRenderCallback { *; }
--keep class me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState { *; }
--keep class me.magnum.melonds.ui.emulator.rewind.model.RewindWindow { *; }
+-keep class me.magnum.melonds.domain.model.render.FrameRenderCallback { *; }
+-keep class me.magnum.melonds.domain.model.rewind.RewindSaveState { *; }
+-keep class me.magnum.melonds.domain.model.rewind.RewindWindow { *; }
 -keep class me.magnum.melonds.ui.settings.fragments.**
--keep class me.magnum.melonds.common.UriFileHandler {
+-keep class me.magnum.melonds.impl.uridelegates.UriFileHandler {
     public int open(java.lang.String, java.lang.String);
 }
 -keep interface me.magnum.melonds.common.camera.DSiCameraSource { *; }

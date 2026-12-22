@@ -74,7 +74,7 @@ import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
 import me.magnum.melonds.impl.system.CompanionApps
-import me.magnum.melonds.impl.system.DualScreenLayoutController
+import me.magnum.melonds.ui.common.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomInfoParcelable
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.cheats.CheatsActivity

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.*
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.RomIconProvider
+import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.ui.dsiwaremanager.model.DSiWareMangerRomListUiState
 import me.magnum.melonds.ui.romlist.RomIcon
 import javax.inject.Inject

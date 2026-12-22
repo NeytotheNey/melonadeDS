@@ -6,7 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.result.contract.ActivityResultContract
-import me.magnum.melonds.impl.system.DualScreenLayoutController
+import me.magnum.melonds.ui.common.DualScreenLayoutController
 import me.magnum.melonds.common.Permission
 
 /** Picks a document from the initial Uri and mime types, and returns its Uri or null. */

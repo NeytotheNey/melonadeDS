@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
+import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
@@ -54,8 +54,8 @@ import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SaveStatesRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
-import me.magnum.melonds.impl.LuaScriptFolderSync
-import me.magnum.melonds.impl.LuaScriptStorage
+import me.magnum.melonds.impl.lua.LuaScriptFolderSync
+import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.PerformanceLogger
 import me.magnum.melonds.impl.emulator.EmulatorSession
@@ -63,7 +63,7 @@ import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
-import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
+import me.magnum.melonds.ui.emulator.pause.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
 import me.magnum.melonds.ui.emulator.model.EmulatorScreenSettings
 import me.magnum.melonds.ui.emulator.model.EmulatorState
@@ -75,8 +75,10 @@ import me.magnum.melonds.ui.emulator.model.PauseMenu
 import me.magnum.melonds.ui.emulator.model.RAEventUi
 import me.magnum.melonds.ui.emulator.model.RumbleEvent
 import me.magnum.melonds.ui.emulator.model.ToastEvent
-import me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState
-import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
+import me.magnum.melonds.domain.model.rewind.RewindSaveState
+import me.magnum.melonds.ui.emulator.lua.LuaUiOverrides
+import me.magnum.melonds.ui.emulator.pause.PauseMenuOption
+import me.magnum.melonds.ui.emulator.pause.RomPauseMenuOption
 import me.magnum.melonds.utils.EventSharedFlow
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext

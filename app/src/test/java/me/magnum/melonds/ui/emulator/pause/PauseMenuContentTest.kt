@@ -1,8 +1,6 @@
 package me.magnum.melonds.ui.emulator.pause
 
-import me.magnum.melonds.ui.emulator.firmware.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.model.PauseMenu
-import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test

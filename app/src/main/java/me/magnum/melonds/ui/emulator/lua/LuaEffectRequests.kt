@@ -3,7 +3,7 @@ package me.magnum.melonds.ui.emulator.lua
 /**
  * The screen effect requests of the running scripts, one per script: tilt shift, bloom, depth of field, shade or sun.
  * The newest running script's request wins, and a stopping script's goes away with it. A request that [isOff]
- * drops only that script's request. Unlike [me.magnum.melonds.ui.emulator.LuaLayoutRequests], every request
+ * drops only that script's request. Unlike [LuaLayoutRequests], every request
  * replaces the script's earlier one. Main thread only.
  */
 class LuaEffectRequests<T : Any>(private val isOff: (T) -> Boolean) {

@@ -15,8 +15,8 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
-import me.magnum.melonds.impl.SettingsBackupManager
-import me.magnum.melonds.impl.system.DualScreenLayoutController
+import me.magnum.melonds.impl.backup.SettingsBackupManager
+import me.magnum.melonds.ui.common.DualScreenLayoutController
 
 /** Folder pickers plus off-main-thread backup and restore and their dialogs; create it while [fragment] is created. */
 class SettingsBackupLauncher(

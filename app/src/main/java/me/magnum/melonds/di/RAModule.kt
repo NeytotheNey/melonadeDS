@@ -9,9 +9,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.network.MelonOkHttpInterceptor
-import me.magnum.melonds.common.retroachievements.AndroidRASignatureProvider
-import me.magnum.melonds.common.retroachievements.AndroidRAUserAuthStore
-import me.magnum.melonds.common.retroachievements.AndroidRAWebApiKeyStore
+import me.magnum.melonds.impl.retroachievements.AndroidRASignatureProvider
+import me.magnum.melonds.impl.retroachievements.AndroidRAUserAuthStore
+import me.magnum.melonds.impl.retroachievements.AndroidRAWebApiKeyStore
 import me.magnum.melonds.impl.retroachievements.RAGameListCache
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler

@@ -3,10 +3,10 @@ package me.magnum.melonds.migrations
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.migrations.legacy.Rom21
 import me.magnum.melonds.migrations.legacy.Rom22
-import me.magnum.melonds.utils.RomProcessor
+import me.magnum.melonds.impl.roms.RomProcessor
 import java.io.File
 import java.io.FileReader
 import java.io.OutputStreamWriter

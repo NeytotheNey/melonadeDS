@@ -9,6 +9,7 @@ import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.CheatDatabase
 import me.magnum.melonds.domain.model.CheatFolder
 import me.magnum.melonds.domain.model.Game
+import me.magnum.melonds.utils.ProgressTrackerInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.Charset

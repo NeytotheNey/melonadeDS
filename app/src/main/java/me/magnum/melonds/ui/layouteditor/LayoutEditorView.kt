@@ -21,7 +21,7 @@ import me.magnum.melonds.ui.common.LayoutComponentView
 import me.magnum.melonds.ui.common.LayoutView
 import me.magnum.melonds.ui.common.view.RaisedButtons
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
-import me.magnum.melonds.impl.dpToPixels
+import me.magnum.melonds.impl.layout.dpToPixels
 import kotlin.math.*
 
 private const val UNSELECTED_ALPHA = 0.5f

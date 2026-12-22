@@ -8,8 +8,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import me.magnum.melonds.impl.BackgroundThumbnailProvider
-import me.magnum.melonds.impl.RomIconProvider
+import me.magnum.melonds.impl.backgrounds.BackgroundThumbnailProvider
+import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.impl.image.CoilBackgroundThumbnailFetcher
 import me.magnum.melonds.impl.image.CoilRomIconFetcher
 import me.magnum.melonds.impl.image.CoilURLMapper

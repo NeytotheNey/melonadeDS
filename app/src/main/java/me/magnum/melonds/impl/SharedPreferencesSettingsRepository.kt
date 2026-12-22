@@ -34,8 +34,8 @@ import kotlinx.serialization.json.encodeToStream
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.defaultRewindWindowSteps
-import me.magnum.melonds.common.uridelegates.ChildDocument
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.ChildDocument
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.AudioBitrate
 import me.magnum.melonds.domain.model.AudioInterpolation
 import me.magnum.melonds.domain.model.AudioLatency
@@ -67,11 +67,11 @@ import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.SettingsBackupFormat.CONTROLLER_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
 import me.magnum.melonds.impl.emulator.SaveBackupNames
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
-import me.magnum.melonds.ui.Theme
+import me.magnum.melonds.domain.model.Theme
 import me.magnum.melonds.utils.enumValueOfIgnoreCaseOrNull
 import me.magnum.melonds.utils.supportsJit
 import me.magnum.melonds.utils.writeFileAtomically

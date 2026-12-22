@@ -2,7 +2,7 @@ package me.magnum.melonds.ui.settings.viewmodel
 
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import me.magnum.melonds.impl.NdsRomCache
+import me.magnum.melonds.impl.roms.NdsRomCache
 import javax.inject.Inject
 
 @HiltViewModel

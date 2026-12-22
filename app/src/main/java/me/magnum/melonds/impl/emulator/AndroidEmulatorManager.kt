@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.common.PermissionHandler
-import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
+import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
@@ -36,14 +36,14 @@ import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.model.rom.config.RuntimeEnum
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
-import me.magnum.melonds.impl.LuaScriptDataStore
-import me.magnum.melonds.impl.LuaScriptStorage
+import me.magnum.melonds.impl.lua.LuaScriptDataStore
+import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.camera.DSiCameraSourceMultiplexer
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
-import me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState
-import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
-import me.magnum.melonds.utils.GbaCheatCode
+import me.magnum.melonds.domain.model.rewind.RewindSaveState
+import me.magnum.melonds.domain.model.rewind.RewindWindow
+import me.magnum.melonds.impl.cheats.GbaCheatCode
 import java.util.concurrent.Executors
 
 class AndroidEmulatorManager(

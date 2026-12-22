@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.ui.cheats.model.CheatFormDialogState
-import me.magnum.melonds.ui.cheats.model.CheatSubmissionForm
+import me.magnum.melonds.domain.model.CheatSubmissionForm
 import me.magnum.melonds.ui.cheats.model.CheatsScreenUiState
 import me.magnum.melonds.ui.cheats.ui.cheatform.CheatFormDialog
 import me.magnum.melonds.ui.cheats.ui.item.CheatItem

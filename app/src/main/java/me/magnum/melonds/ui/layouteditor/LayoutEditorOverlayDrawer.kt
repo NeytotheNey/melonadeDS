@@ -9,7 +9,7 @@ import android.util.TypedValue
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import me.magnum.melonds.R
-import me.magnum.melonds.impl.dpToPixels
+import me.magnum.melonds.impl.layout.dpToPixels
 import kotlin.math.max
 
 /** Draws the snap grid and fold lines behind the items, and the selected item's resize handles and size label in front. */
