@@ -1,4 +1,4 @@
-package me.magnum.melonds.common.retroachievements
+package me.magnum.melonds.impl.retroachievements
 
 import me.magnum.melonds.impl.FakeSharedPreferences
 import org.junit.Assert.assertEquals
