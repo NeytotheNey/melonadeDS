@@ -63,9 +63,10 @@ VsyncFramePacer::FrameSchedule Schedule60(VsyncFramePacer& pacer, int64_t nowNs,
     return pacer.scheduleNextFrame(nowNs, gridNs - VsyncFramePacer::VSYNC_OFFSET_NS, PERIOD_60_NS, 1, workNs, isBufferEnabled);
 }
 
-VsyncFramePacer::FrameSchedule Schedule120(VsyncFramePacer& pacer, int64_t nowNs, bool isBufferEnabled = false)
+VsyncFramePacer::FrameSchedule Schedule120(VsyncFramePacer& pacer, int64_t nowNs, int64_t workNs = SHORT_WORK_NS, bool isBufferEnabled = false,
+    int64_t gridNs = GRID_NS)
 {
-    return pacer.scheduleNextFrame(nowNs, VSYNC_NS, PERIOD_120_NS, 2, SHORT_WORK_NS, isBufferEnabled);
+    return pacer.scheduleNextFrame(nowNs, gridNs - VsyncFramePacer::VSYNC_OFFSET_NS, PERIOD_120_NS, 2, workNs, isBufferEnabled);
 }
 
 bool Is(const VsyncFramePacer::FrameSchedule& schedule, int64_t startNs, int64_t dueNs, bool isLocked)
@@ -136,6 +137,17 @@ TEST(DisplayVsyncTracker, aRepeatedOrOlderVsyncIsIgnored)
     tracker.onVsync(VSYNC_NS);
     CHECK(tracker.getLastVsyncNs() == VSYNC_NS + PERIOD_60_NS);
     CHECK(tracker.getRefreshPeriodNs() == PERIOD_60_NS);
+}
+
+TEST(DisplayVsyncTracker, aRepeatedVsyncKeepsTheCountOfANewRate)
+{
+    DisplayVsyncTracker tracker;
+    StartTracker(tracker, PERIOD_60_NS);
+    FeedVsyncs(tracker, 2, PERIOD_120_NS);
+    FeedVsyncs(tracker, 1, 0);
+    CHECK(tracker.getRefreshPeriodNs() == PERIOD_60_NS);
+    FeedVsyncs(tracker, 1, PERIOD_120_NS);
+    CHECK(tracker.getRefreshPeriodNs() == PERIOD_120_NS);
 }
 
 TEST(DisplayVsyncTracker, aCloseIntervalMovesThePeriodASixteenth)
@@ -267,6 +279,21 @@ TEST(VsyncFramePacer, twoFramesOverBudgetUnlockUntilOneIsBackOnBudget)
     CHECK(Is(Schedule60(pacer, nowNs + PERIOD_60_NS / 2, PERIOD_60_NS / 2), GRID_NS + 3 * PERIOD_60_NS, GRID_NS + 4 * PERIOD_60_NS, true));
 }
 
+TEST(VsyncFramePacer, workOfExactlyOneFramePeriodIsOnBudget)
+{
+    VsyncFramePacer pacer;
+    for (int i = 0; i < 3; i++)
+        CHECK(Schedule60(pacer, GRID_NS + i * PERIOD_60_NS, PERIOD_60_NS).isLocked);
+}
+
+TEST(VsyncFramePacer, aRefreshRateChangeWhileOverBudgetStartsUnlocked)
+{
+    constexpr int64_t overNs = PERIOD_60_NS + 1;
+    VsyncFramePacer pacer;
+    Schedule60(pacer, GRID_NS, overNs);
+    CHECK(Is(Schedule120(pacer, GRID_NS + overNs, overNs), GRID_NS + overNs, GRID_NS + 2 * PERIOD_60_NS, false));
+}
+
 TEST(VsyncFramePacer, aFrameOverOnePeriodLateUnlocks)
 {
     VsyncFramePacer pacer;
@@ -286,10 +313,18 @@ TEST(VsyncFramePacer, aRefreshRateChangeKeepsTheChainOfStarts)
     CHECK(Is(Schedule120(fresh, nextNs - 10'000'000), nextNs - PERIOD_120_NS, nextNs + PERIOD_120_NS, true));
 }
 
+TEST(VsyncFramePacer, aRefreshRateChangeTakesAGridPointJustBeforeTheOldTarget)
+{
+    constexpr int64_t shiftedNs = GRID_NS + PERIOD_60_NS - 100'000;
+    VsyncFramePacer pacer;
+    Schedule60(pacer, GRID_NS);
+    CHECK(Is(Schedule120(pacer, shiftedNs - 10'000'000, SHORT_WORK_NS, false, GRID_NS - 100'000), shiftedNs, shiftedNs + PERIOD_60_NS, true));
+}
+
 TEST(VsyncFramePacer, turningTheBufferOffKeepsTheDueTimesInOrder)
 {
     VsyncFramePacer pacer;
-    CHECK(Schedule120(pacer, GRID_NS, true).dueNs == GRID_NS + 4 * PERIOD_120_NS);
+    CHECK(Schedule120(pacer, GRID_NS, SHORT_WORK_NS, true).dueNs == GRID_NS + 4 * PERIOD_120_NS);
     CHECK(Schedule120(pacer, GRID_NS + SHORT_WORK_NS).dueNs == GRID_NS + 5 * PERIOD_120_NS);
     CHECK(Schedule120(pacer, GRID_NS + PERIOD_60_NS + SHORT_WORK_NS).dueNs == GRID_NS + 6 * PERIOD_120_NS);
 }
@@ -301,6 +336,15 @@ TEST(VsyncFramePacer, unlockingFromRunningHandsOverOneDueTime)
     Schedule60(pacer, GRID_NS);
     CHECK(pacer.unlockFromRunning() == GRID_NS + 2 * PERIOD_60_NS);
     CHECK(pacer.unlockFromRunning() == 0);
+}
+
+TEST(VsyncFramePacer, aFrameLongAfterUnlockingLocksToTheGridAgain)
+{
+    constexpr int64_t laterNs = GRID_NS + 10 * PERIOD_60_NS;
+    VsyncFramePacer pacer;
+    Schedule60(pacer, GRID_NS);
+    pacer.unlock();
+    CHECK(Is(Schedule60(pacer, laterNs), laterNs, laterNs + PERIOD_60_NS, true));
 }
 
 TEST(FramePacingState, trackedVsyncsGiveEvenlySpacedFrames)
