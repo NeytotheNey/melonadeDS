@@ -1007,7 +1007,7 @@ before, with the background the together layout has for that window's size.
 backgrounds`, embedded in the exe by `EmbedBackgrounds.cmake` from the app's own files, so they can't drift; the app's `BuiltInBackgrounds`
 order, names and ids, so a phone layout with Crimson shows Crimson here) and the user's from `backgrounds.json` in the profile folder (the
 app's file: `id`, `name`, `uri`; the `uri` is a path or a `file:///` URI here, a phone's `content://` ones can't be opened and show nothing),
-or `--background` for a run. They're placed as `DSRenderer.getBackgroundCoords` places them in the six modes (stretch; fit center, top, left,
+or `--background` for a run. They're placed as `BackgroundLayer.getBackgroundCoords` places them in the six modes (stretch; fit center, top, left,
 bottom, right: the image as big as it fits, centered or against that edge), made when the background, its mode or (for an SVG) the window's
 size changes, on a worker thread of the decode's own (an SVG takes 0.1 to 0.3 s at 1080p with nanosvg and up to a second at 4K, which the
 app spends on its GL thread): meanwhile the frames go on, a resized window keeps the one it had, placed for its new size, an SVG made for a size
