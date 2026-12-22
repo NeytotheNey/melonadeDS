@@ -2,9 +2,7 @@ package me.magnum.melonds.impl.camera
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Build
 import android.widget.Toast
-import androidx.annotation.RequiresApi
 import androidx.core.graphics.blue
 import androidx.core.graphics.get
 import androidx.core.graphics.green
@@ -35,7 +33,6 @@ class StaticImageDSiCameraSource(
 
     override fun isAvailable() = true
 
-    @RequiresApi(Build.VERSION_CODES.P)
     override fun startCamera(camera: CameraType) {
         imageObserveJob = coroutineScope.launch {
             settingsRepository.observeDSiCameraStaticImage().collectLatest {

@@ -1,7 +1,6 @@
 package me.magnum.melonds.ui.emulator.input
 
 import android.hardware.input.InputManager
-import android.os.Build
 import android.view.InputDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -128,12 +127,7 @@ class ConnectedControllerManager : InputManager.InputDeviceListener {
     }
 
     private fun isValidController(device: InputDevice): Boolean {
-        val isEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            device.isEnabled
-        } else {
-            true
-        }
-        return isEnabled && !device.isVirtual && (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))
+        return device.isEnabled && !device.isVirtual && (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))
     }
 
     /** Checks that the [controllers] together bind the system buttons, since split controllers like JoyCons work only as a pair. */
