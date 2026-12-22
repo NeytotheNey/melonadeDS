@@ -51,7 +51,7 @@ class FrameRenderCoordinator {
     private val redrawRequester = Runnable { requestRedraw() }
 
     init {
-        glContext = GlContext(MelonDSAndroidInterface.getEmulatorGlContext())
+        glContext = idleContexts.removeFirstOrNull() ?: GlContext(MelonDSAndroidInterface.getEmulatorGlContext())
         frameRenderThread.start()
         vsyncRenderer = ChoreographerFrameRendererFactory.createFrameRenderer(this)
         // getLooper() waits until the thread has prepared it
@@ -147,10 +147,12 @@ class FrameRenderCoordinator {
         }
     }
 
+    /** Main thread; waits until the render thread has let go of the surfaces and the context. */
     fun stop() {
         frameRenderThread.requestStop()
         frameRenderThread.quitSafely()
         frameRenderThread.join()
+        idleContexts.add(glContext)
     }
 
     private inner class FrameRenderThread : HandlerThread("FrameRenderThread") {
@@ -453,7 +455,6 @@ class FrameRenderCoordinator {
             }
 
             glContext.release()
-            glContext.destroy()
         }
     }
 
@@ -475,6 +476,9 @@ class FrameRenderCoordinator {
     }
 
     private companion object {
+        // Stopped coordinators' contexts for the next ones, never destroyed (code-notes.md, "Frame presentation"); main thread only
+        val idleContexts = ArrayDeque<GlContext>()
+
         const val MSG_START_RENDERING = 1
         const val MSG_STOP_RENDERING = 2
         const val MSG_DESTROY_SURFACES = 3
