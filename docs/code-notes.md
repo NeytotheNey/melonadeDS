@@ -57,7 +57,7 @@ Facts about the code that you can't easily see from reading it.
 
 - `common/workers/` stays where it is: WorkManager stores each queued worker's full class name in its database on the device, so work queued before an app update that moved or renamed the class could no longer start.
 - Two packages are named `migrations`: `migrations/` changes the app's own data files and preferences when the app version changes (`Migrator`), and `database/migrations/` holds the Room schema migrations. Their numbers are app version codes in the first and database versions in the second, and both have a `Migration7to8`.
-- A missing `last_version` preference runs no migration (`Migrator`): Android starts with empty preferences when it cannot read their file, and the old migrations would then empty `layouts.json` and delete `controller_config.json`, which are already in the current format. The current version is stored instead, so later updates migrate from there.
+- A missing `last_version` preference runs no migration (`Migrator`): Android starts with empty preferences when it cannot read their file, and the old migrations would then empty `layouts.json` and delete `controller_config.json`, which are already in the current format. The current version is stored instead, so later updates migrate from there. The files are in the current format only because no migration exists after version 42: a migration added later is skipped once if the preferences are lost on the first start after that update.
 - The Gradle module `common/` holds only `SuspendRunCatching.kt`, which `rcheevos-api` needs too. Its package, `me.magnum.melonds.common`, is also the name of the app's own `common/` folder, so an import from that package can come from either place.
 
 ## Video filters
