@@ -1,7 +1,6 @@
-package me.magnum.melonds.ui.emulator
+package me.magnum.melonds.ui.emulator.lua
 
 import me.magnum.melonds.domain.model.render.Shade
-import me.magnum.melonds.ui.emulator.lua.LuaEffectRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

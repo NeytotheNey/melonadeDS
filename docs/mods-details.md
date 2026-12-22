@@ -63,7 +63,7 @@ Limits per call: 1M instructions (10M for the main chunk plus `on_load`), and a 
 
 ### Requests, reset and events
 
-- When a script stops, the swap, controls, fast-forward and layout it set go back to the player's values (`ui/emulator/LuaUiOverrides.kt`, unit-tested). Newest request from a running script wins; a change the player makes by hand clears the requests and becomes the baseline. Fast-forward's baseline is off at each session start. Only a real player layout pick clears layout requests.
+- When a script stops, the swap, controls, fast-forward and layout it set go back to the player's values (`ui/emulator/lua/LuaUiOverrides.kt`, unit-tested). Newest request from a running script wins; a change the player makes by hand clears the requests and becomes the baseline. Fast-forward's baseline is off at each session start. Only a real player layout pick clears layout requests.
 - Reset reloads every running script (`on_unload`, fresh state, main chunk, `on_load`); switched-off scripts stay off. Sticks are forwarded to native only while a script is active and zeroed when the last one stops.
 - Events to Kotlin go through the native event pipe (one write, at most 512 bytes of data) and carry the script's index. Screen and fast-forward requests are coalesced per call; Kotlin applies them only when they differ from the UI's state.
 
@@ -165,7 +165,7 @@ Bloom, vignette and haze: each call sets only its own effect and keeps it until 
 - `set_zoom(z)`: replaces the player's zoom, clamped to 1 up to the game's widest view; `set_zoom(nil)` hands it back, starting from where the script left it.
 - `pan(x[, y])`: replaces the player's pan, clamped to how far the window can go at its zoom; `pan(nil)` hands it back the same way. y is optional: left out or nil, the player keeps the vertical pan, so `pan(40)` sets only x and `pan(nil, 20)` only y.
 - `hold_native(bool)`: while true, the window stays at 1x in the middle (menus, text, battles); the player's zoom comes back after.
-- `set_zoom` and `pan` take a number or nil (`pan`'s y may also be left out), `hold_native` a boolean; anything else, NaN or no argument is an error. Requests last until changed, cost an event only when they change, and go away when the script stops or reloads. Each of zoom, pan x and pan y comes from the running script that changed its requests most recently among those asking for one, and 1x is held while any script holds it (`ui/emulator/LuaWideCameraRequests.kt`, unit-tested). They do nothing while the camera is off; the camera itself stays available in RetroAchievements hardcore, where Lua is off. A script reading the right stick for itself should call `pan(...)` too, or the stick also pans the camera. Example: `docs/examples/lua/wide_camera_test.lua`.
+- `set_zoom` and `pan` take a number or nil (`pan`'s y may also be left out), `hold_native` a boolean; anything else, NaN or no argument is an error. Requests last until changed, cost an event only when they change, and go away when the script stops or reloads. Each of zoom, pan x and pan y comes from the running script that changed its requests most recently among those asking for one, and 1x is held while any script holds it (`ui/emulator/lua/LuaWideCameraRequests.kt`, unit-tested). They do nothing while the camera is off; the camera itself stays available in RetroAchievements hardcore, where Lua is off. A script reading the right stick for itself should call `pan(...)` too, or the stick also pans the camera. Example: `docs/examples/lua/wide_camera_test.lua`.
 
 ### melon.options
 

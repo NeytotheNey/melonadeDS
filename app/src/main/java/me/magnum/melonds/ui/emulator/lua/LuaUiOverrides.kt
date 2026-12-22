@@ -1,4 +1,4 @@
-package me.magnum.melonds.ui.emulator
+package me.magnum.melonds.ui.emulator.lua
 
 import me.magnum.melonds.ui.emulator.model.LuaUiSetting
 

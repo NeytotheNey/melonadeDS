@@ -76,6 +76,7 @@ import me.magnum.melonds.ui.emulator.model.RAEventUi
 import me.magnum.melonds.ui.emulator.model.RumbleEvent
 import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
+import me.magnum.melonds.ui.emulator.lua.LuaUiOverrides
 import me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption
 import me.magnum.melonds.utils.EventSharedFlow
 import javax.inject.Inject
