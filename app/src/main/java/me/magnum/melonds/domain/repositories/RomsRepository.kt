@@ -14,6 +14,9 @@ interface RomsRepository {
     suspend fun getRomAtPath(path: String): Rom?
     suspend fun getRomAtUri(uri: Uri): Rom?
 
+    /** The library's entry of [rom] with its newest config, also when a folder change gave its file another URI; null if it has none. */
+    suspend fun getLibraryRom(rom: Rom): Rom?
+
     fun updateRomConfig(rom: Rom, romConfig: RomConfig)
     fun setRomLastPlayed(rom: Rom, lastPlayed: Date)
     fun rescanRoms()

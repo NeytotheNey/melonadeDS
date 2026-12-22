@@ -127,4 +127,44 @@ class AtomicFileWriteTest {
 
         assertEquals(emptyList<String>(), tempFolder.root.list()?.toList())
     }
+
+    private fun filledFolder(path: String, content: String) = File(tempFolder.root, path).apply {
+        mkdirs()
+        File(this, "1.png").writeText(content)
+    }
+
+    @Test
+    fun aMovedFolderReplacesTheTargetAndLeavesNothingElse() {
+        val source = filledFolder("source", "moved")
+        val target = filledFolder("target", "left")
+        // From a move that was killed
+        filledFolder("target.old", "older")
+
+        assertTrue(moveFolderReplacing(source, target))
+
+        assertEquals("moved", File(target, "1.png").readText())
+        assertEquals(listOf("target"), tempFolder.root.list()?.toList())
+    }
+
+    @Test
+    fun aFolderMovedToItselfIsUntouched() {
+        val folder = filledFolder("folder", "kept")
+
+        assertTrue(moveFolderReplacing(folder, File(tempFolder.root, "other/../folder")))
+
+        assertEquals("kept", File(folder, "1.png").readText())
+        assertEquals(listOf("folder"), tempFolder.root.list()?.toList())
+    }
+
+    @Test
+    fun aFailedMoveKeepsBothFolders() {
+        val source = filledFolder("source", "moved")
+        // A folder can't be renamed into itself
+        val target = filledFolder("source/target", "left")
+
+        assertFalse(moveFolderReplacing(source, target))
+
+        assertEquals("moved", File(source, "1.png").readText())
+        assertEquals("left", File(target, "1.png").readText())
+    }
 }

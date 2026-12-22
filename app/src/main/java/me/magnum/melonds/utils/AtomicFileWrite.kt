@@ -55,3 +55,21 @@ internal fun deleteAtomicWriteLeftovers(destination: File) {
         ?.listFiles { file -> file.name.startsWith("${destination.name}.") && file.name.endsWith(TEMP_SUFFIX) }
         ?.forEach { it.delete() }
 }
+
+/** Renames [source] to [target], replacing what [target] holds; an absent or empty [source] leaves [target] as it is. Returns false only on failure. */
+internal fun moveFolderReplacing(source: File, target: File): Boolean {
+    if (source.canonicalFile == target.canonicalFile || source.list().isNullOrEmpty()) {
+        return true
+    }
+    // The target's folder is only deleted once the source has its place; one left here is from a process that was killed
+    val aside = File(target.parentFile, "${target.name}.old")
+    if (target.exists() && !(aside.deleteRecursively() && target.renameTo(aside))) {
+        return false
+    }
+    if (!source.renameTo(target)) {
+        aside.renameTo(target)
+        return false
+    }
+    aside.deleteRecursively()
+    return true
+}

@@ -229,9 +229,8 @@ class RomDetailsViewModel @Inject constructor(
     fun reloadRom() {
         romReloadJob?.cancel()
         romReloadJob = viewModelScope.launch {
-            val romUri = _rom.value.uri
             val repositoryRom = try {
-                romsRepository.getRoms().first().find { it.uri == romUri }
+                romsRepository.getLibraryRom(_rom.value)
             } catch (e: Exception) {
                 null
             } ?: return@launch
@@ -240,6 +239,8 @@ class RomDetailsViewModel @Inject constructor(
             val reloadedRom = repositoryRom.copy()
             if (reloadedRom != _rom.value) {
                 _rom.value = reloadedRom
+                // Homebrew is keyed by its URI, and the old one can belong to another game after a folder change
+                luaDataGameKey = null
                 _romConfig.value = reloadedRom.config
                 savedStateHandle[RomDetailsActivity.KEY_ROM] = RomParcelable(reloadedRom)
             }

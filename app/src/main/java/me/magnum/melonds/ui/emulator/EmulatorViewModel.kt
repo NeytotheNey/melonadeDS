@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
@@ -63,6 +62,7 @@ import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
+import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
 import me.magnum.melonds.ui.emulator.pause.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
@@ -105,6 +105,7 @@ class EmulatorViewModel @Inject constructor(
     private val luaScriptStorage: LuaScriptStorage,
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
     private val builtInPanels: BuiltInPanels,
+    private val movedRomUris: MovedRomUris,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -280,6 +281,11 @@ class EmulatorViewModel @Inject constructor(
         viewModelScope.launch {
             launchFirmware(consoleType)
         }
+    }
+
+    /** Whether the running game or firmware is the one [args] starts. */
+    fun isRunning(args: LaunchArgs): Boolean {
+        return args.matchesRunningState(_emulatorState.value, movedRomUris::isSameRom)
     }
 
     private fun launchEmulator(args: LaunchArgs) {
@@ -784,7 +790,7 @@ class EmulatorViewModel @Inject constructor(
 
     /** The library's copy of [rom] with the newest config, or null for a ROM opened from outside the library. */
     private suspend fun getLibraryRom(rom: Rom): Rom? {
-        return romsRepository.getRoms().first().find { it.hasSameFileAsRom(rom) }
+        return romsRepository.getLibraryRom(rom)
     }
 
     /** For a GBA game, null until its core is loaded: its cheats are keyed by the whole ROM's CRC32, since a ROM hack keeps its base game's header. */

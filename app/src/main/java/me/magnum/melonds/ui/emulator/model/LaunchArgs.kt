@@ -16,10 +16,11 @@ sealed class LaunchArgs {
     data class RomPath(val path: String) : LaunchArgs()
     data class Firmware(val consoleType: ConsoleType) : LaunchArgs()
 
-    fun matchesRunningState(state: EmulatorState): Boolean {
+    /** Whether [state] runs what this starts; [isSameRom] compares two ROM URIs, as a folder change can give a running game a new one. */
+    fun matchesRunningState(state: EmulatorState, isSameRom: (String, String) -> Boolean): Boolean {
         return when (this) {
-            is RomObject -> state is EmulatorState.RunningRom && rom.uri == state.rom.uri
-            is RomUri -> state is EmulatorState.RunningRom && uri == state.rom.uri
+            is RomObject -> state is EmulatorState.RunningRom && isSameRom(rom.uri.toString(), state.rom.uri.toString())
+            is RomUri -> state is EmulatorState.RunningRom && isSameRom(uri.toString(), state.rom.uri.toString())
             is RomPath -> state is EmulatorState.RunningRom && state.rom.uri.path == path
             is Firmware -> state is EmulatorState.RunningFirmware && consoleType == state.console
         }

@@ -2,14 +2,17 @@ package me.magnum.melonds.impl.lua
 
 import android.content.Context
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.roms.MovedRomUris
+import me.magnum.melonds.utils.moveFolderReplacing
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
 /** Stores the blobs scripts save with melon.storage under `files/lua-data/<game key>/<script>.bin`, written atomically. */
-class LuaScriptDataStore(private val context: Context) {
+class LuaScriptDataStore(private val context: Context, private val movedRomUris: MovedRomUris) {
 
-    private val lock = Any()
+    // Shared, so a scan moves a ROM and its data in one step
+    private val lock = movedRomUris
     // Game key of the session running scripts, whose data can't be deleted meanwhile because native would write it back
     @Volatile
     private var sessionGameKey: String? = null
@@ -78,11 +81,21 @@ class LuaScriptDataStore(private val context: Context) {
     /** Deletes [scriptName]'s data unless its game is running scripts (see [setSessionGameKey]). */
     fun delete(gameKey: String, scriptName: String) {
         synchronized(lock) {
-            if (gameKey == sessionGameKey) {
+            if (getCurrentKey(gameKey) == sessionGameKey?.let { getCurrentKey(it) }) {
                 DebugLog.warn(LUA_LOG_TAG, "Not deleting the saved data of $scriptName while its game is running")
                 return
             }
             getFile(gameKey, scriptName)?.delete()
+        }
+    }
+
+    /** Gives the data of a homebrew ROM keyed by [oldRomUri] to its new URI, in place of what an earlier ROM left there; a game code's key stays the same. */
+    fun moveHomebrewData(oldRomUri: String, newRomUri: String) {
+        synchronized(lock) {
+            val dataFolder = File(context.filesDir, DATA_FOLDER)
+            if (!moveFolderReplacing(File(dataFolder, getHomebrewKey(oldRomUri)), File(dataFolder, getHomebrewKey(newRomUri)))) {
+                DebugLog.warn(LUA_LOG_TAG, "Could not move the saved script data of $oldRomUri")
+            }
         }
     }
 
@@ -91,7 +104,15 @@ class LuaScriptDataStore(private val context: Context) {
         if (!GAME_KEY.matches(gameKey)) {
             return null
         }
-        return File(File(File(context.filesDir, DATA_FOLDER), gameKey), getFileName(scriptName))
+        return File(File(File(context.filesDir, DATA_FOLDER), getCurrentKey(gameKey)), getFileName(scriptName))
+    }
+
+    /** [gameKey], or the new one of a homebrew ROM that a folder change moved while a game or a screen held the old one. */
+    private fun getCurrentKey(gameKey: String): String {
+        if (!gameKey.startsWith(HOMEBREW_PREFIX)) {
+            return gameKey
+        }
+        return movedRomUris.findMovedUri { getHomebrewKey(it) == gameKey }?.let { getHomebrewKey(it) } ?: gameKey
     }
 
     companion object {
@@ -120,6 +141,10 @@ class LuaScriptDataStore(private val context: Context) {
                 return gameCode
             }
 
+            return getHomebrewKey(romUri)
+        }
+
+        private fun getHomebrewKey(romUri: String): String {
             val uriHash = MessageDigest.getInstance("SHA-256").digest(romUri.toByteArray())
             return HOMEBREW_PREFIX + uriHash.toShortHex()
         }
