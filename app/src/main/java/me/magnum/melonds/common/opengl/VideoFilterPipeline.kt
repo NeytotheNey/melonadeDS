@@ -4,7 +4,6 @@ import android.opengl.GLES30
 import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
-import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
@@ -193,10 +192,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         return pass.texture
     }
 
-    // Built the first time a script asks for the blur, so that everyone else pays nothing for it; stays null if it can't be built
-    private val tiltShiftPasses = BuiltOnce(::buildTiltShiftPasses, TiltShiftPasses::delete)
-    // The same for a script that only asks for the color boost right now, which needs none of the above
-    private val tiltShiftColorPass = BuiltOnce(::buildTiltShiftColorPass, PrePass::delete)
+    // Built the first time a script asks for a tilt-shift
+    private val tiltShiftEffect = TiltShiftEffect(gpuMemory)
     // The same for a script's glow, haze and vignette
     private val bloomEffect = BloomEffect(gpuMemory)
     // The same for a script's depth of field
@@ -260,8 +257,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         output.set(frameTextureId, frame.textureWidth, frame.textureHeight)
 
         // With no blur only the color boost is left, in one pass, so the boost doesn't jump.
-        val tiltShiftPasses = if (tiltShift != null && tiltShift.hasBlur) tiltShiftPasses.get() else null
-        val tiltShiftColorPass = if (tiltShift != null && tiltShiftPasses == null && tiltShift.hasColorBoost) tiltShiftColorPass.get() else null
+        val tiltShiftPasses = if (tiltShift != null && tiltShift.hasBlur) tiltShiftEffect.getPasses() else null
+        val tiltShiftColorPass = if (tiltShift != null && tiltShiftPasses == null && tiltShift.hasColorBoost) tiltShiftEffect.getColorPass() else null
         // Without a glow only the haze and vignette are left, in a combine pass that reads no glow.
         val hasDepth = frame.depthTextureId != 0
         val bloomPasses = if (bloom != null && bloom.hasBloom) bloomEffect.getPasses() else null
@@ -395,29 +392,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         return output
     }
 
-    private fun buildTiltShiftPasses(): TiltShiftPasses? {
-        val horizontal = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftHorizontalPrePassShader)
-        val vertical = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftVerticalPrePassShader)
-        if (horizontal != null && vertical != null) {
-            return TiltShiftPasses(PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory))
-        }
-        // The frame is drawn without the blur rather than not at all
-        Log.e(TAG, "Tilt-shift shaders failed to build, so the blur is left out")
-        horizontal?.delete()
-        vertical?.delete()
-        return null
-    }
-
-    private fun buildTiltShiftColorPass(): PrePass? {
-        val shader = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftColorPrePassShader)
-        if (shader == null) {
-            // The frame is drawn without the color boost rather than not at all
-            Log.e(TAG, "Tilt-shift color shader failed to build, so the color boost is left out")
-            return null
-        }
-        return PrePass(shader, 1, false, gpuMemory)
-    }
-
     /** Takes the pre-pass targets out of the GPU memory count when [delete] can't run (no context current). */
     fun forgetGpuMemory() {
         gpuMemory.forget()
@@ -436,19 +410,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         debandScreenShader.delete()
         debandPass?.delete()
         prePasses.forEach { it.delete() }
-        tiltShiftPasses.delete()
-        tiltShiftColorPass.delete()
+        tiltShiftEffect.delete()
         bloomEffect.delete()
         depthOfFieldEffect.delete()
         shadeEffect.delete()
         sunEffect.delete()
         chain.delete()
-    }
-
-    private class TiltShiftPasses(val horizontal: PrePass, val vertical: PrePass) {
-        fun delete() {
-            horizontal.delete()
-            vertical.delete()
-        }
     }
 }

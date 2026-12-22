@@ -14,6 +14,7 @@
 #include "render/ShadeEffect.h"
 #include "render/ShaderLibrary.h"
 #include "render/SunEffect.h"
+#include "render/TiltShiftEffect.h"
 
 namespace Frontend
 {
@@ -61,12 +62,9 @@ public:
         const std::optional<Sun>& sun, bool foldDeband = false);
 
 private:
-    struct TiltShiftPasses;
 
     GLuint ExpandHalvesAt1x(const FrameView& frame);
     std::unique_ptr<PrePass> BuildExpandPass();
-    std::unique_ptr<TiltShiftPasses> BuildTiltShiftPasses();
-    std::unique_ptr<PrePass> BuildTiltShiftColorPass();
     std::unique_ptr<Shader> BuildDebandScreenShader();
     std::unique_ptr<Shader> BuildHalvesAt1xShader();
 
@@ -92,10 +90,8 @@ private:
     // the 1x shader's coordinates, made once at the largest size asked for so a new size allocates only when it's bigger
     std::vector<melonDS::u16> Coordinates;
 
-    // built the first time a script asks for the blur, so that everyone else pays nothing for it; null if it can't be built
-    BuiltOnce<TiltShiftPasses> TiltShiftPassesBuilt;
-    // the same for a script that only asks for the color boost right now, which needs none of the above
-    BuiltOnce<PrePass> TiltShiftColorPass;
+    // built the first time a script asks for a tilt-shift
+    TiltShiftEffect TiltShiftPart;
     // the same for a script's glow, haze and vignette
     BloomEffect BloomPart;
     // the same for a script's depth of field

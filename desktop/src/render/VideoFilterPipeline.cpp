@@ -14,18 +14,11 @@ const char* DEBAND_DEFINE = "DEBAND";
 
 }
 
-struct VideoFilterPipeline::TiltShiftPasses
-{
-    std::unique_ptr<PrePass> Horizontal, Vertical;
-};
-
 VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCorrection)
     : Filter(filter), ColorCorrection(colorCorrection),
       DebandScreenShader([this] { return BuildDebandScreenShader(); }),
       HalvesAt1xShader([this] { return BuildHalvesAt1xShader(); }),
-      ExpandPass([this] { return BuildExpandPass(); }),
-      TiltShiftPassesBuilt([this] { return BuildTiltShiftPasses(); }),
-      TiltShiftColorPass([this] { return BuildTiltShiftColorPass(); })
+      ExpandPass([this] { return BuildExpandPass(); })
 {
     // A pre-pass that fails to build is left out, so the screen shader gets its input instead
     ScreenShaderProgram = CreateScreenShaderProgram(filter.ScreenShader, colorCorrection, IsScreenShaderFallback);
@@ -182,8 +175,8 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     Output.Set(frameTextureId, frame.Width, frame.Height);
 
     // Without a blur, or if its passes can't be built, only the color boost is left to apply, in one pass
-    TiltShiftPasses* tiltShiftPasses = tiltShift && tiltShift->HasBlur() ? TiltShiftPassesBuilt.Get() : nullptr;
-    PrePass* tiltShiftColorPass = tiltShift && !tiltShiftPasses && tiltShift->HasColorBoost() ? TiltShiftColorPass.Get() : nullptr;
+    TiltShiftEffect::TiltShiftPasses* tiltShiftPasses = tiltShift && tiltShift->HasBlur() ? TiltShiftPart.GetPasses() : nullptr;
+    PrePass* tiltShiftColorPass = tiltShift && !tiltShiftPasses && tiltShift->HasColorBoost() ? TiltShiftPart.GetColorPass() : nullptr;
     // Without a glow only haze and vignette remain; haze, 3D-only glow and lights need the frame's depth.
     bool hasDepth = frame.DepthTexture != 0;
     BloomEffect::BloomPasses* bloomPasses = bloom && bloom->HasBloom() ? BloomPart.GetPasses() : nullptr;
@@ -292,33 +285,6 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastOutputHeight = Chain.InputHeight;
     Output.Set(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight);
     return Output;
-}
-
-std::unique_ptr<VideoFilterPipeline::TiltShiftPasses> VideoFilterPipeline::BuildTiltShiftPasses()
-{
-    std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("TiltShiftHorizontalPrePassShader"));
-    std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("TiltShiftVerticalPrePassShader"));
-    if (!horizontal || !vertical)
-    {
-        // The frame is drawn without the blur rather than not at all (what did build goes with the unique_ptrs)
-        fprintf(stderr, "tilt-shift shaders failed to build, so the blur is left out\n");
-        return nullptr;
-    }
-    auto passes = std::make_unique<TiltShiftPasses>();
-    passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
-    passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
-    return passes;
-}
-
-std::unique_ptr<PrePass> VideoFilterPipeline::BuildTiltShiftColorPass()
-{
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("TiltShiftColorPrePassShader"));
-    if (!shader)
-    {
-        fprintf(stderr, "tilt-shift color shader failed to build, so the color boost is left out\n");
-        return nullptr;
-    }
-    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
 }
