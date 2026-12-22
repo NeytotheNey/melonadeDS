@@ -23,7 +23,12 @@ public:
     PassChain(const PassChain&) = delete;
     PassChain& operator=(const PassChain&) = delete;
 
-    bool RenderPass(PrePass& pass, int topScreenWidth, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift);
+    // the current input through [pass], into a shared target if [isShared] (scale 1 only); false if it can't be drawn to
+    bool RenderPass(PrePass& pass, int topScreenWidth, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift, bool isShared);
+    // the shared target that isn't the current input, for a pass that keeps the input's size; prepare it at that size
+    PassTarget& NextTarget() { return OtherTarget(InputTexture); }
+    // the shared target that doesn't hold [texture]
+    PassTarget& OtherTarget(GLuint texture);
     void BeginPasses();
     // the passes' quad, made on first use
     void BindQuad();
@@ -38,6 +43,9 @@ public:
 
 private:
     void CreateQuad();
+
+    // the two full-size targets that the passes which keep the input's size write in turn
+    PassTarget SharedTargets[2];
 
     GLuint QuadVao = 0, QuadVbo = 0;
 

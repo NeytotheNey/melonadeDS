@@ -1,5 +1,6 @@
 #include "render/VideoFilterPipeline.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace Frontend
@@ -30,6 +31,7 @@ VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCo
             PrePasses.push_back(std::make_unique<PrePass>(std::move(shader), prePass.Scale, prePass.NativeResolutionOnly));
     }
     IsNoFilter = filter.ScreenShader == FindShader("NoFilterShader") && !DebandPass && PrePasses.empty();
+    IsFilterOnSharedTargets = std::all_of(PrePasses.begin(), PrePasses.end(), [](const std::unique_ptr<PrePass>& pass) { return pass->Scale == 1; });
 }
 
 // the shaders, passes and textures delete their own
@@ -121,14 +123,14 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     Chain.IsStateSaved = false;
     bool isComplete = true;
     if (runsDeband)
-        isComplete = Chain.RenderPass(*DebandPass, frame.TopWidth, isBottomScreenWide, std::nullopt);
+        isComplete = Chain.RenderPass(*DebandPass, frame.TopWidth, isBottomScreenWide, std::nullopt, IsFilterOnSharedTargets);
     for (const std::unique_ptr<PrePass>& pass : PrePasses)
     {
         if (!isComplete)
             break;
         if (pass->NativeResolutionOnly && isUpscaled)
             continue;
-        if (!Chain.RenderPass(*pass, frame.TopWidth, isBottomScreenWide, std::nullopt))
+        if (!Chain.RenderPass(*pass, frame.TopWidth, isBottomScreenWide, std::nullopt, IsFilterOnSharedTargets))
         {
             isComplete = false;
             break;
@@ -145,11 +147,11 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
         BloomPart.Render(Chain, glowPasses, depthBrightPass, combineVariant, *appliedBloom, frame, isBottomScreenWide);
     if (isComplete && tiltShiftPasses)
     {
-        isComplete = Chain.RenderPass(*tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift)
-            && Chain.RenderPass(*tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift);
+        isComplete = Chain.RenderPass(*tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true)
+            && Chain.RenderPass(*tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true);
     }
     else if (isComplete && tiltShiftColorPass)
-        isComplete = Chain.RenderPass(*tiltShiftColorPass, frame.TopWidth, isBottomScreenWide, appliedTiltShift);
+        isComplete = Chain.RenderPass(*tiltShiftColorPass, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true);
 
     if (Chain.IsStateSaved)
         Chain.RestoreState();

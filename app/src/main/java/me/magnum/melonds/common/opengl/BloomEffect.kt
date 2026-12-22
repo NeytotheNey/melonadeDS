@@ -51,7 +51,8 @@ internal class BloomEffect(private val gpuMemory: KotlinGpuMemory) {
         if (combine == null) {
             return
         }
-        if (!combine.prepareTarget(chain.inputWidth, chain.inputHeight)) {
+        val target = chain.nextTarget()
+        if (!target.prepare(chain.inputWidth, chain.inputHeight)) {
             logBloomTarget()
             return
         }
@@ -68,7 +69,7 @@ internal class BloomEffect(private val gpuMemory: KotlinGpuMemory) {
         }
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
         // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it
-        combine.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        combine.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             it.setBloom(bloom)
         }
         if (glowTexture != 0) {
@@ -77,7 +78,7 @@ internal class BloomEffect(private val gpuMemory: KotlinGpuMemory) {
         if (hasHaze) {
             unbindTexture(GLES30.GL_TEXTURE2)
         }
-        chain.inputTexture = combine.texture
+        chain.inputTexture = target.texture
     }
 
     /** The current input's bright parts, blurred at DS-native resolution; 0 if a target can't be made. */

@@ -12,22 +12,28 @@ PassChain::~PassChain()
     }
 }
 
-bool PassChain::RenderPass(PrePass& pass, int topScreenWidth, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift)
+bool PassChain::RenderPass(PrePass& pass, int topScreenWidth, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift, bool isShared)
 {
     BeginPasses();
     int outputWidth = InputWidth * pass.Scale;
     int outputHeight = InputHeight * pass.Scale;
-    if (!pass.PrepareTarget(outputWidth, outputHeight))
+    PassTarget& target = isShared ? NextTarget() : pass.Target;
+    if (!target.Prepare(outputWidth, outputHeight))
         return false;
     glViewport(0, 0, outputWidth, outputHeight);
-    pass.Render(InputTexture, InputWidth, InputHeight, topScreenWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+    pass.RenderTo(target, InputTexture, InputWidth, InputHeight, topScreenWidth, InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         if (tiltShift)
             shader.SetTiltShift(*tiltShift);
     });
-    InputTexture = pass.Texture;
+    InputTexture = target.Texture;
     InputWidth = outputWidth;
     InputHeight = outputHeight;
     return true;
+}
+
+PassTarget& PassChain::OtherTarget(GLuint texture)
+{
+    return SharedTargets[0].Texture != texture ? SharedTargets[0] : SharedTargets[1];
 }
 
 // the GL state the passes change saved and their quad bound, before a frame's first pass

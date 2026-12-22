@@ -29,7 +29,10 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         val outputHeight = chain.inputHeight
         val lastFocus = passes.lastFocus
         val focus = passes.nextFocus
-        val isReady = passes.horizontal.prepareTarget(outputWidth, outputHeight) && passes.vertical.prepareTarget(outputWidth, outputHeight) &&
+        // The vertical pass reads the horizontal one's target, so it writes the other shared one
+        val horizontalTarget = chain.nextTarget()
+        val verticalTarget = chain.otherTarget(horizontalTarget.texture)
+        val isReady = horizontalTarget.prepare(outputWidth, outputHeight) && verticalTarget.prepare(outputWidth, outputHeight) &&
                 lastFocus.prepareTarget(1, 1) && focus.prepareTarget(1, 1)
         if (!isReady) {
             return false
@@ -61,15 +64,15 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         renderFocus(chain, passes, depthOfField, frame.topScreenWidth, isBottomScreenWide, focusU, focusV)
 
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
-        passes.horizontal.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.horizontal.renderTo(horizontalTarget, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
         }
-        passes.vertical.render(
-            passes.horizontal.texture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard,
+        passes.vertical.renderTo(
+            verticalTarget, horizontalTarget.texture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard,
         ) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
         }
-        chain.inputTexture = passes.vertical.texture
+        chain.inputTexture = verticalTarget.texture
         passes.swapFocus()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)

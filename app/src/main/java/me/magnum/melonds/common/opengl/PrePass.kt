@@ -8,8 +8,8 @@ import me.magnum.melonds.domain.model.render.FrameTextureLayout
 private const val TAG = "VideoFilterPipeline"
 private val COLOR_ATTACHMENTS = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
 
-/** One pass of a [VideoFilterPipeline], [scale] times its input on each axis, into a texture of its own; GL thread only. */
-internal class PrePass(private val shader: Shader, val scale: Int, val nativeResolutionOnly: Boolean, private val gpuMemory: KotlinGpuMemory) {
+/** A pass's target: an RGBA8 texture and the framebuffer that draws into it, made on the first [prepare]; GL thread only. */
+internal class PassTarget(private val gpuMemory: KotlinGpuMemory) {
     private var framebuffer = 0
     var texture = 0
         private set
@@ -19,12 +19,12 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
     private var textureBytes = 0L
 
     /** Makes sure the target has the given size and returns whether its framebuffer can be drawn to. */
-    fun prepareTarget(width: Int, height: Int): Boolean {
+    fun prepare(width: Int, height: Int): Boolean {
         if (texture != 0 && width == this.width && height == this.height) {
             return isFramebufferComplete
         }
 
-        deleteTarget()
+        delete()
         this.width = width
         this.height = height
 
@@ -54,7 +54,43 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         return isFramebufferComplete
     }
 
-    /** Draws the input through this pass's shader into the target, [setUniforms] setting the pass's own; the caller sets quad, viewport and blending. */
+    fun bind() {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
+    }
+
+    /** Fills the target with opaque black for a pass that reads its own last output; call after [prepare]. */
+    fun clear() {
+        bind()
+        GLES30.glClearColor(0f, 0f, 0f, 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+    }
+
+    fun delete() {
+        if (framebuffer != 0) {
+            GLES30.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
+            framebuffer = 0
+        }
+        if (texture != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(texture), 0)
+            texture = 0
+            gpuMemory.add(-textureBytes)
+            textureBytes = 0
+        }
+        isFramebufferComplete = false
+    }
+}
+
+/** One pass of a [VideoFilterPipeline], [scale] times its input on each axis, into its own [target] or one the [PassChain] shares; GL thread only. */
+internal class PrePass(private val shader: Shader, val scale: Int, val nativeResolutionOnly: Boolean, gpuMemory: KotlinGpuMemory) {
+    // Its own target, which a pass that writes the chain's shared targets never makes
+    val target = PassTarget(gpuMemory)
+    val texture: Int
+        get() = target.texture
+
+    /** Makes sure its own target has the given size and returns whether its framebuffer can be drawn to. */
+    fun prepareTarget(width: Int, height: Int): Boolean = target.prepare(width, height)
+
+    /** Draws the input through this pass's shader into its own target, [setUniforms] setting the pass's own; the caller sets quad, viewport and blending. */
     inline fun render(
         inputTexture: Int,
         inputWidth: Int,
@@ -65,13 +101,29 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         topScreenGuard: FrameGuard,
         setUniforms: (Shader) -> Unit,
     ) {
-        val shader = beginRender(inputTexture, inputWidth, inputHeight, topScreenWidth, layout, isBottomScreenWide, topScreenGuard)
+        renderTo(target, inputTexture, inputWidth, inputHeight, topScreenWidth, layout, isBottomScreenWide, topScreenGuard, setUniforms)
+    }
+
+    /** As [render], into [target]. */
+    inline fun renderTo(
+        target: PassTarget,
+        inputTexture: Int,
+        inputWidth: Int,
+        inputHeight: Int,
+        topScreenWidth: Int,
+        layout: FrameTextureLayout,
+        isBottomScreenWide: Boolean,
+        topScreenGuard: FrameGuard,
+        setUniforms: (Shader) -> Unit,
+    ) {
+        val shader = beginRender(target, inputTexture, inputWidth, inputHeight, topScreenWidth, layout, isBottomScreenWide, topScreenGuard)
         setUniforms(shader)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
     }
 
     /** Binds the target, the shader and the input with the uniforms every pass has; returns the shader for [render]. */
     fun beginRender(
+        target: PassTarget,
         inputTexture: Int,
         inputWidth: Int,
         inputHeight: Int,
@@ -80,7 +132,7 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         isBottomScreenWide: Boolean,
         topScreenGuard: FrameGuard,
     ): Shader {
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
+        target.bind()
         // The quad covers every texel, so the old contents never have to be loaded
         GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, COLOR_ATTACHMENTS, 0)
 
@@ -99,30 +151,14 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         return shader
     }
 
-    /** Fills the target with opaque black for a pass that reads its own last output; call after [prepareTarget]. */
+    /** Fills its own target with opaque black for a pass that reads its own last output; call after [prepareTarget]. */
     fun clear() {
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
-        GLES30.glClearColor(0f, 0f, 0f, 1f)
-        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        target.clear()
     }
 
     fun delete() {
         shader.delete()
-        deleteTarget()
-    }
-
-    private fun deleteTarget() {
-        if (framebuffer != 0) {
-            GLES30.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
-            framebuffer = 0
-        }
-        if (texture != 0) {
-            GLES30.glDeleteTextures(1, intArrayOf(texture), 0)
-            texture = 0
-            gpuMemory.add(-textureBytes)
-            textureBytes = 0
-        }
-        isFramebufferComplete = false
+        target.delete()
     }
 }
 

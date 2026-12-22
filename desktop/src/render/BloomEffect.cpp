@@ -51,7 +51,8 @@ void BloomEffect::Render(PassChain& chain, BloomPasses* passes, PrePass* depthBr
     PrePass* combine = combineVariant != 0 || bloom.HasVignette() ? GetCombinePass(combineVariant) : nullptr;
     if (!combine)
         return;
-    if (!combine->PrepareTarget(chain.InputWidth, chain.InputHeight))
+    PassTarget& target = chain.NextTarget();
+    if (!target.Prepare(chain.InputWidth, chain.InputHeight))
     {
         LogBloomTarget();
         return;
@@ -69,13 +70,13 @@ void BloomEffect::Render(PassChain& chain, BloomPasses* passes, PrePass* depthBr
         BindDepthTexture(GL_TEXTURE2, frame.DepthTexture);
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
     // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it (chain.InputFrame has it)
-    combine->Render(chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
+    combine->RenderTo(target, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetBloom(bloom); });
     if (glowTexture)
         UnbindTexture(GL_TEXTURE1);
     if (hasHaze)
         UnbindTexture(GL_TEXTURE2);
-    chain.InputTexture = combine->Texture;
+    chain.InputTexture = target.Texture;
 }
 
 // The current input's bright parts, blurred at DS-native size; 0 if a target cannot be made.
@@ -99,10 +100,10 @@ GLuint BloomEffect::RenderGlow(PassChain& chain, BloomPasses& passes, PrePass* d
     bright.Render(chain.InputTexture, chain.InputWidth, chain.InputHeight, width, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) { shader.SetBloom(bloom); });
     if (depthBright)
         UnbindTexture(GL_TEXTURE1);
-    passes.Horizontal->Render(bright.Texture, width, height, width, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) { shader.SetBloom(bloom); });
-    passes.Vertical->Render(passes.Horizontal->Texture, width, height, width, chain.InputFrame, isBottomScreenWide,
+    passes.Horizontal->Render(bright.Texture(), width, height, width, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) { shader.SetBloom(bloom); });
+    passes.Vertical->Render(passes.Horizontal->Texture(), width, height, width, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetBloom(bloom); });
-    return passes.Vertical->Texture;
+    return passes.Vertical->Texture();
 }
 
 void BloomEffect::LogBloomTarget()

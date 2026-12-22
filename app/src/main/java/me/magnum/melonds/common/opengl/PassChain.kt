@@ -11,7 +11,7 @@ import java.nio.ByteOrder
 internal const val LIGHTS_DEFINE = "LIGHTS"
 
 /** The running input of a [VideoFilterPipeline]'s passes, their quad and the GL state saved around them; GL thread only. */
-internal class PassChain {
+internal class PassChain(gpuMemory: KotlinGpuMemory) {
     // The next pass's input and whether the state below is saved yet, while VideoFilterPipeline.renderPrePasses() runs
     var inputTexture = 0
     var inputWidth = 0
@@ -28,29 +28,39 @@ internal class PassChain {
     private var savedReadFramebuffer = 0
     private var savedBlendEnabled = false
 
+    // The two full-size targets that the passes which keep the input's size write in turn
+    private val sharedTargets = arrayOf(PassTarget(gpuMemory), PassTarget(gpuMemory))
+
     // Full-target quad shared by all the pre-passes, created on first use
     private var quadVao = 0
     private var quadVbo = 0
 
-    /** Draws the current input through [pass]; returns false if its target can't be drawn to. */
-    fun renderPass(pass: PrePass, topScreenWidth: Int, isBottomScreenWide: Boolean, tiltShift: TiltShift?): Boolean {
+    /** Draws the current input through [pass], into a shared target if [isShared] (scale 1 only); returns false if it can't be drawn to. */
+    fun renderPass(pass: PrePass, topScreenWidth: Int, isBottomScreenWide: Boolean, tiltShift: TiltShift?, isShared: Boolean): Boolean {
         beginPasses()
         val outputWidth = inputWidth * pass.scale
         val outputHeight = inputHeight * pass.scale
-        if (!pass.prepareTarget(outputWidth, outputHeight)) {
+        val target = if (isShared) nextTarget() else pass.target
+        if (!target.prepare(outputWidth, outputHeight)) {
             return false
         }
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
-        pass.render(inputTexture, inputWidth, inputHeight, topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+        pass.renderTo(target, inputTexture, inputWidth, inputHeight, topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
             if (tiltShift != null) {
                 it.setTiltShift(tiltShift)
             }
         }
-        inputTexture = pass.texture
+        inputTexture = target.texture
         inputWidth = outputWidth
         inputHeight = outputHeight
         return true
     }
+
+    /** The shared target that isn't the current input, for a pass that keeps the input's size; prepare it at that size. */
+    fun nextTarget(): PassTarget = otherTarget(inputTexture)
+
+    /** The shared target that doesn't hold [texture]. */
+    fun otherTarget(texture: Int): PassTarget = if (sharedTargets[0].texture != texture) sharedTargets[0] else sharedTargets[1]
 
     /** Saves the GL state the passes change and binds their quad. */
     fun beginPasses() {
@@ -74,6 +84,7 @@ internal class PassChain {
     }
 
     fun delete() {
+        sharedTargets.forEach { it.delete() }
         if (quadVao != 0) {
             GLES30.glDeleteVertexArrays(1, intArrayOf(quadVao), 0)
             GLES30.glDeleteBuffers(1, intArrayOf(quadVbo), 0)

@@ -47,8 +47,11 @@ bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, co
     // The projection's depth terms for the Z-buffer's view distances (P10, P11, P14, P15), which the frame has whenever it has depth
     const float depthProjection[4] = {frame.DepthProjection[10], frame.DepthProjection[11], frame.DepthProjection[14], frame.DepthProjection[15]};
     chain.BeginPasses();
+    // The vertical pass reads the horizontal one's target, so it writes the other shared one
+    PassTarget& horizontalTarget = chain.NextTarget();
+    PassTarget& verticalTarget = chain.OtherTarget(horizontalTarget.Texture);
     bool isReady = passes.Focus[0]->PrepareTarget(1, 1) && passes.Focus[1]->PrepareTarget(1, 1)
-        && passes.Horizontal->PrepareTarget(chain.InputWidth, chain.InputHeight) && passes.Vertical->PrepareTarget(chain.InputWidth, chain.InputHeight);
+        && horizontalTarget.Prepare(chain.InputWidth, chain.InputHeight) && verticalTarget.Prepare(chain.InputWidth, chain.InputHeight);
     if (!isReady)
         return false;
     if (passes.NeedsFocusClear)
@@ -74,21 +77,21 @@ bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, co
     float focusAgeStep = passes.FocusFrameCount % 2 == 0 ? 1.f : 0.f;
     passes.FocusFrameCount++;
     glViewport(0, 0, 1, 1);
-    focus.Render(lastFocus.Texture, 1, 1, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
+    focus.Render(lastFocus.Texture(), 1, 1, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, focusAgeStep, depthProjection); });
     // Nearest, as the focus's bytes can't be mixed either (its target is made linear)
     glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, focus.Texture);
+    glBindTexture(GL_TEXTURE_2D, focus.Texture());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glActiveTexture(GL_TEXTURE0);
 
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
-    passes.Horizontal->Render(chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
+    passes.Horizontal->RenderTo(horizontalTarget, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
-    passes.Vertical->Render(passes.Horizontal->Texture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
+    passes.Vertical->RenderTo(verticalTarget, horizontalTarget.Texture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
-    chain.InputTexture = passes.Vertical->Texture;
+    chain.InputTexture = verticalTarget.Texture;
     passes.NextFocus = 1 - passes.NextFocus;
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, 0);

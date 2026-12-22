@@ -86,6 +86,7 @@ void SunEffect::Render(PassChain& chain, SunPasses& passes, const Sun& sun, cons
     // Without its own apply pass, the lights are shadowed like the rest
     PrePass* lightsApply = lights ? SunLightsApplyPass.Get() : nullptr;
     PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
+    PassTarget& target = chain.NextTarget();
     // The depth texture's size at the internal scale, as for the shading
     int scale = frame.FrameHeight() > 0 ? frame.Height / frame.FrameHeight() : 0;
     int dsWidth = frame.TopWidth;
@@ -97,7 +98,7 @@ void SunEffect::Render(PassChain& chain, SunPasses& passes, const Sun& sun, cons
     SunCamera& camera = *SunCameraOfFrame;
     bool isReady = scale > 0 && dsWidth > 0 && camera.Set(frame) && passes.March->PrepareTarget(dsWidth, dsHeight)
         && (!hasSoftness || (passes.Horizontal->PrepareTarget(dsWidth, dsHeight) && passes.Vertical->PrepareTarget(dsWidth, dsHeight)))
-        && apply.PrepareTarget(chain.InputWidth, chain.InputHeight);
+        && target.Prepare(chain.InputWidth, chain.InputHeight);
     if (!isReady)
     {
         if (!HasLoggedSunTarget)
@@ -112,30 +113,30 @@ void SunEffect::Render(PassChain& chain, SunPasses& passes, const Sun& sun, cons
     passes.March->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
     });
-    GLuint shadowTexture = passes.March->Texture;
+    GLuint shadowTexture = passes.March->Texture();
     if (hasSoftness)
     {
         passes.Horizontal->Render(shadowTexture, dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
             shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
         });
-        passes.Vertical->Render(passes.Horizontal->Texture, dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+        passes.Vertical->Render(passes.Horizontal->Texture(), dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
             shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
         });
-        shadowTexture = passes.Vertical->Texture;
+        shadowTexture = passes.Vertical->Texture();
     }
 
     BindDepthTexture(GL_TEXTURE1, frame.DepthTexture);
     // Nearest too, as its RGB is a depth that can't be mixed
     BindDepthTexture(GL_TEXTURE2, shadowTexture);
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
-    apply.Render(chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+    apply.RenderTo(target, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         if (lightsApply && lights)
             shader.SetBloom(*lights);
         shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
     });
     UnbindTexture(GL_TEXTURE1);
     UnbindTexture(GL_TEXTURE2);
-    chain.InputTexture = apply.Texture;
+    chain.InputTexture = target.Texture;
 }
 
 std::unique_ptr<SunEffect::SunPasses> SunEffect::BuildSunPasses()

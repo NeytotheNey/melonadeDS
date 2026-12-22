@@ -90,7 +90,7 @@ GLuint Comp1xExpander::Expand(PassChain& chain, const FrameView& frame)
     bool isExpanded = frame.Sequence != 0 && frame.Sequence == ExpandedFrameSequence && frame.Texture == ExpandedFrameTextureId
         && frame.HalvesAt1x == ExpandedHalvesAt1x && frame.HalfScale == ExpandedHalfScaleAt1x && width == ExpandedWidth && height == ExpandedHeight;
     if (isExpanded)
-        return pass->Texture;
+        return pass->Texture();
 
     chain.SaveState();
     glDisable(GL_BLEND);
@@ -116,7 +116,7 @@ GLuint Comp1xExpander::Expand(PassChain& chain, const FrameView& frame)
     ExpandedHalfScaleAt1x = frame.HalfScale;
     ExpandedWidth = width;
     ExpandedHeight = height;
-    return pass->Texture;
+    return pass->Texture();
 }
 
 }

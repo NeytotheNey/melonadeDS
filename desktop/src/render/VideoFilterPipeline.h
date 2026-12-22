@@ -72,6 +72,8 @@ private:
     std::unique_ptr<Shader> ScreenShaderProgram;
     std::unique_ptr<PrePass> DebandPass;
     std::vector<std::unique_ptr<PrePass>> PrePasses;
+    // The filter's passes write the shared targets unless one scales, which would make the two targets change size every frame.
+    bool IsFilterOnSharedTargets = true;
 
     BuiltOnce<Shader> DebandScreenShader;
 

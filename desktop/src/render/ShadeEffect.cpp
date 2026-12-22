@@ -31,6 +31,7 @@ void ShadeEffect::Render(PassChain& chain, ShadePasses& passes, const Shade& sha
     // Without its own apply pass, the lights are shaded like the rest
     PrePass* lightsApply = lights ? ShadeLightsApplyPass.Get() : nullptr;
     PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
+    PassTarget& target = chain.NextTarget();
     // The depth texture is the frame's width by the top half's rows at internal scale, wings and margin included.
     int scale = frame.FrameHeight() > 0 ? frame.Height / frame.FrameHeight() : 0;
     int dsWidth = frame.TopWidth;
@@ -38,7 +39,7 @@ void ShadeEffect::Render(PassChain& chain, ShadePasses& passes, const Shade& sha
     int depthWidth = frame.Width;
     int depthHeight = dsHeight * scale;
     bool isReady = scale > 0 && dsWidth > 0 && passes.Downsample->PrepareTarget(dsWidth, dsHeight) && passes.Horizontal->PrepareTarget(dsWidth, dsHeight)
-        && passes.Vertical->PrepareTarget(dsWidth, dsHeight) && apply.PrepareTarget(chain.InputWidth, chain.InputHeight);
+        && passes.Vertical->PrepareTarget(dsWidth, dsHeight) && target.Prepare(chain.InputWidth, chain.InputHeight);
     if (!isReady)
     {
         if (!HasLoggedShadeTarget)
@@ -52,23 +53,23 @@ void ShadeEffect::Render(PassChain& chain, ShadePasses& passes, const Shade& sha
     glViewport(0, 0, dsWidth, dsHeight);
     passes.Downsample->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetShade(shade); });
-    passes.Horizontal->Render(passes.Downsample->Texture, dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide,
+    passes.Horizontal->Render(passes.Downsample->Texture(), dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetShade(shade); });
-    passes.Vertical->Render(passes.Horizontal->Texture, dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide,
+    passes.Vertical->Render(passes.Horizontal->Texture(), dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetShade(shade); });
 
     BindDepthTexture(GL_TEXTURE1, frame.DepthTexture);
     // Nearest too, as its bytes are a depth that can't be mixed
-    BindDepthTexture(GL_TEXTURE2, passes.Vertical->Texture);
+    BindDepthTexture(GL_TEXTURE2, passes.Vertical->Texture());
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
-    apply.Render(chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
+    apply.RenderTo(target, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         if (lightsApply && lights)
             shader.SetBloom(*lights);
         shader.SetShade(shade);
     });
     UnbindTexture(GL_TEXTURE1);
     UnbindTexture(GL_TEXTURE2);
-    chain.InputTexture = apply.Texture;
+    chain.InputTexture = target.Texture;
 }
 
 std::unique_ptr<ShadeEffect::ShadePasses> ShadeEffect::BuildShadePasses()

@@ -52,6 +52,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private val prePasses = filter.prePasses.mapNotNull { prePass ->
         ShaderFactory.createShaderProgramOrNull(prePass.source)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly, gpuMemory) }
     }
+    // The filter's passes write the shared targets unless one scales, which would make the two targets change size every frame
+    private val isFilterOnSharedTargets = prePasses.all { it.scale == 1 }
 
     // Screen shader with DEBAND defined, built on first fold; null if it fails, which keeps the pre-pass.
     private val debandScreenShader = BuiltOnce({
@@ -99,7 +101,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private val output = FilterOutput()
 
     // The passes' running input, their quad and the GL state saved around them
-    private val chain = PassChain()
+    private val chain = PassChain(gpuMemory)
 
     // Frame that the pre-pass textures currently hold, since frame pacing often presents the same frame more than once
     private var lastFrameTextureId = 0
@@ -217,7 +219,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         chain.isStateSaved = false
         var isComplete = true
         if (runsDeband) {
-            isComplete = chain.renderPass(debandPass, frame.topScreenWidth, isBottomScreenWide, null)
+            isComplete = chain.renderPass(debandPass, frame.topScreenWidth, isBottomScreenWide, null, isFilterOnSharedTargets)
         }
         // Indexed so that no iterator is created on every frame
         for (i in prePasses.indices) {
@@ -229,7 +231,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                 continue
             }
 
-            if (!chain.renderPass(pass, frame.topScreenWidth, isBottomScreenWide, null)) {
+            if (!chain.renderPass(pass, frame.topScreenWidth, isBottomScreenWide, null, isFilterOnSharedTargets)) {
                 isComplete = false
                 break
             }
@@ -248,10 +250,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             bloomEffect.render(chain, glowPasses, depthBrightPass, combineVariant, appliedBloom, frame, isBottomScreenWide)
         }
         if (isComplete && tiltShiftPasses != null) {
-            isComplete = chain.renderPass(tiltShiftPasses.horizontal, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift) &&
-                    chain.renderPass(tiltShiftPasses.vertical, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift)
+            isComplete = chain.renderPass(tiltShiftPasses.horizontal, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true) &&
+                    chain.renderPass(tiltShiftPasses.vertical, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true)
         } else if (isComplete && tiltShiftColorPass != null) {
-            isComplete = chain.renderPass(tiltShiftColorPass, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift)
+            isComplete = chain.renderPass(tiltShiftColorPass, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true)
         }
 
         if (chain.isStateSaved) {

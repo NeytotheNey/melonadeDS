@@ -26,6 +26,7 @@ internal class ShadeEffect(private val gpuMemory: KotlinGpuMemory) {
         // Without its own apply pass, the lights are shaded like the rest
         val lightsApply = if (lights != null) shadeLightsApplyPass.get() else null
         val apply = lightsApply ?: passes.apply
+        val target = chain.nextTarget()
         // The depth texture over the internal scale is the top half in DS pixels, wings and margin included.
         val scale = if (frame.frameHeight > 0) frame.textureHeight / frame.frameHeight else 0
         val dsWidth = frame.topScreenWidth
@@ -34,7 +35,7 @@ internal class ShadeEffect(private val gpuMemory: KotlinGpuMemory) {
         val depthHeight = dsHeight * scale
         val isReady = scale > 0 && dsWidth > 0 && passes.downsample.prepareTarget(dsWidth, dsHeight) &&
                 passes.horizontal.prepareTarget(dsWidth, dsHeight) && passes.vertical.prepareTarget(dsWidth, dsHeight) &&
-                apply.prepareTarget(chain.inputWidth, chain.inputHeight)
+                target.prepare(chain.inputWidth, chain.inputHeight)
         if (!isReady) {
             if (!hasLoggedShadeTarget) {
                 hasLoggedShadeTarget = true
@@ -58,7 +59,7 @@ internal class ShadeEffect(private val gpuMemory: KotlinGpuMemory) {
         // Nearest too, as its bytes are a depth that can't be mixed
         bindDepthTexture(GLES30.GL_TEXTURE2, passes.vertical.texture)
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
-        apply.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             if (lightsApply != null && lights != null) {
                 it.setBloom(lights)
             }
@@ -66,7 +67,7 @@ internal class ShadeEffect(private val gpuMemory: KotlinGpuMemory) {
         }
         unbindTexture(GLES30.GL_TEXTURE1)
         unbindTexture(GLES30.GL_TEXTURE2)
-        chain.inputTexture = apply.texture
+        chain.inputTexture = target.texture
     }
 
     fun delete() {

@@ -12,12 +12,12 @@ const GLenum COLOR_ATTACHMENTS[] = {GL_COLOR_ATTACHMENT0};
 
 }
 
-bool PrePass::PrepareTarget(int width, int height)
+bool PassTarget::Prepare(int width, int height)
 {
     if (Texture && width == Width && height == Height)
         return IsFramebufferComplete;
 
-    DeleteTarget();
+    Delete();
     Width = width;
     Height = height;
 
@@ -40,10 +40,10 @@ bool PrePass::PrepareTarget(int width, int height)
     return IsFramebufferComplete;
 }
 
-const Shader& PrePass::BeginRender(GLuint inputTexture, int inputWidth, int inputHeight, int topScreenWidth, const PassFrame& frame,
-    bool isBottomScreenWide)
+const Shader& PrePass::BeginRender(const PassTarget& target, GLuint inputTexture, int inputWidth, int inputHeight, int topScreenWidth,
+    const PassFrame& frame, bool isBottomScreenWide)
 {
-    glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
+    target.Bind();
     // The quad covers every texel, so the old contents never have to be loaded
     glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, COLOR_ATTACHMENTS);
 
@@ -64,14 +64,14 @@ const Shader& PrePass::BeginRender(GLuint inputTexture, int inputWidth, int inpu
     return *Program;
 }
 
-void PrePass::Clear(float red, float green, float blue, float alpha)
+void PassTarget::Clear(float red, float green, float blue, float alpha)
 {
     const GLfloat color[] = {red, green, blue, alpha};
-    glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
+    Bind();
     glClearBufferfv(GL_COLOR, 0, color);
 }
 
-void PrePass::DeleteTarget()
+void PassTarget::Delete()
 {
     if (Framebuffer)
     {
