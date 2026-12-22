@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -54,7 +55,7 @@ fun TerminalToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier 
 internal fun toggleLook(on: Boolean, onFill: Boolean, pressed: Boolean): ControlLook {
     val colors = TerminalTheme.colors
     return when {
-        on -> ControlLook(colors.selected, colors.selected, colors.onSelected)
+        on -> ControlLook(colors.selected, colors.selected, colors.onSelected, solid = true)
         onFill -> ControlLook(Color.Transparent, colors.ink, colors.ink)
         else -> ControlLook(if (pressed) colors.pressed else Color.Transparent, colors.line, if (pressed) colors.ink else colors.dim)
     }
@@ -89,7 +90,9 @@ fun TerminalSelector(
 ) {
     val colors = TerminalTheme.colors
     val line = if (focused) colors.ink else colors.line
-    Row(modifier.fadedUnless(enabled).controlBox(ControlLook(Color.Transparent, line, colors.ink), focused, colors.ink).height(IntrinsicSize.Min)) {
+    // Over the arrows, whose pressed fill would hide it
+    val frame = Modifier.terminalFrameOver(line, if (focused) FOCUS_WIDTH else 1.dp)
+    Row(modifier.fadedUnless(enabled).then(frame).height(IntrinsicSize.Min)) {
         SelectorArrow(TERMINAL_ARROW_BACK, stringResource(R.string.terminal_previous_value, label), enabled, onPrevious)
         SelectorLine(line)
         Column(
@@ -145,12 +148,14 @@ fun CellBar(lit: Int, total: Int, color: Color, modifier: Modifier = Modifier, h
     val cells = cellCount(total, maxCells)
     val litCells = litCellCount(lit, total, cells)
     Spacer(
-        modifier.fillMaxWidth().height(height).drawBehind {
+        modifier.fillMaxWidth().height(height).drawWithCache {
             val row = cellRow(size.width.toInt(), cells, linePx(CELL_GAP).toInt())
-            for (cell in 0 until cells) {
-                val start = row.start(cell).toFloat()
-                val x = if (layoutDirection == LayoutDirection.Rtl) size.width - start - row.cellWidth else start
-                drawRect(if (cell < litCells) color else off, Offset(x, 0f), Size(row.cellWidth.toFloat(), size.height))
+            onDrawBehind {
+                for (cell in 0 until cells) {
+                    val start = row.start(cell).toFloat()
+                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - start - row.cellWidth else start
+                    drawRect(if (cell < litCells) color else off, Offset(x, 0f), Size(row.cellWidth.toFloat(), size.height))
+                }
             }
         },
     )
