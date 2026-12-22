@@ -25,6 +25,89 @@ bool DownPressed() { return KeyPressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownAr
 bool LeftPressed() { return KeyPressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow, ImGuiKey_GamepadLStickLeft); }
 bool RightPressed() { return KeyPressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow, ImGuiKey_GamepadLStickRight); }
 
+// white on downloaded art, under the scrim
+constexpr ImU32 kOnArt = IM_COL32(255, 255, 255, 255), kOnArtSub = IM_COL32(255, 255, 255, 205);
+// a featured tile's padding, its Continue pill's height and its menu button's size, at 1x
+constexpr float kFeaturedPad = 16, kPillHeight = 38, kTileMenuSize = 44;
+
+// A tile's art, title, hover and focus ring; a featured tile adds its label and when it was played. True if it drew downloaded art.
+bool DrawTileArt(App& app, const Frontend::LibraryEntry& e, MosaicSize tileSize, bool showContinue, ImVec2 t0, ImVec2 t1, bool focused,
+    bool hovered, bool held)
+{
+    const Palette& p = app.Colors();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    bool featured = tileSize == MosaicSize::Featured;
+    ImVec2 size(t1.x - t0.x, t1.y - t0.y);
+    float radius = featured ? app.Px(20) : app.Px(14);
+    // the art fills the tile, with the title on a scrim (the app's tile with art): a wide tile's title screen, else the game's art
+    const Frontend::ArtRef& artFile = tileSize == MosaicSize::Wide && !e.TitleArtFile.empty() ? e.TitleArtFile : e.ArtFile;
+    bool art = false;
+    if (!artFile.empty())
+    {
+        draw->AddRectFilled(t0, t1, p.SurfaceContainerHighest, radius);
+        art = ArtImage(app, draw, artFile, IsTitleArt(artFile), t0, t1, radius, true);
+    }
+    if (!featured)
+    {
+        // the icon over the title (two lines at the bottom), as the app's tile without art
+        float tx = app.Px(10);
+        float lineH = TextSize(app, app.Medium, 15, "Ag").y;
+        std::vector<std::string> lines = WrapLines(app, app.Medium, 15, e.Name(), size.x - 2 * tx, 2);
+        float textH = lines.size() * lineH;
+        if (art)
+            Scrim(app, draw, t0, t1, t1.y - app.Px(16) - textH, radius);
+        else
+            GameArtIn(app, draw, e, t0, t1, radius, ImVec2(t0.x + app.Px(8), t0.y + app.Px(8)),
+                ImVec2(t1.x - app.Px(8), t1.y - app.Px(12) - textH), 0.75f);
+        if (held || hovered)
+            draw->AddRectFilled(t0, t1, WithAlpha(p.OnSurface, held ? 0.12f : 0.08f), radius);
+        float y = t1.y - app.Px(10) - textH;
+        for (const std::string& line : lines)
+        {
+            TextAt(app, app.Medium, 15, ImVec2(t0.x + tx, y), art ? kOnArt : p.OnSurface, line.c_str());
+            y += lineH;
+        }
+        if (focused)
+            FocusRing(app, draw, t0, t1, radius);
+        return art;
+    }
+
+    // featured: from the bottom up, the pill (the first one), when it was played, the title; the icon in what's left
+    float pad = app.Px(kFeaturedPad), pillH = app.Px(kPillHeight), menuD = app.Px(kTileMenuSize);
+    float y = t1.y - pad - (showContinue ? pillH + app.Px(10) : 0);
+    std::string played = PlayedText(e.LastPlayed);
+    float playedH = TextSize(app, app.Regular, 14, "Ag").y;
+    float titleW = size.x - 2 * pad - (showContinue ? 0 : menuD);
+    float titleLineH = TextSize(app, app.Medium, 19, "Ag").y;
+    std::vector<std::string> lines = WrapLines(app, app.Medium, 19, e.Name(), titleW, 2);
+    y -= playedH;
+    float playedY = y;
+    y -= app.Px(4) + lines.size() * titleLineH;
+    float titleY = y;
+    if (art)
+        Scrim(app, draw, t0, t1, titleY - app.Px(12), radius);
+    else
+        GameArtIn(app, draw, e, t0, t1, radius, ImVec2(t0.x + pad, t0.y + app.Px(48)), ImVec2(t1.x - pad, titleY - app.Px(8)), 0.8f);
+    if (held || hovered)
+        draw->AddRectFilled(t0, t1, WithAlpha(p.OnSurface, held ? 0.12f : 0.08f), radius);
+    // the label in the corner
+    const char* eyebrow = showContinue ? "CONTINUE" : "RECENT";
+    ImVec2 es = TextSize(app, app.Medium, 12, eyebrow);
+    ImVec2 e0(t0.x + app.Px(12), t0.y + app.Px(12)), e1(e0.x + es.x + app.Px(14), e0.y + es.y + app.Px(6));
+    draw->AddRectFilled(e0, e1, p.SecondaryContainer, app.Px(5));
+    TextAt(app, app.Medium, 12, ImVec2(e0.x + app.Px(7), e0.y + app.Px(3)), p.OnSecondaryContainer, eyebrow);
+    for (const std::string& line : lines)
+    {
+        TextAt(app, app.Medium, 19, ImVec2(t0.x + pad, titleY), art ? kOnArt : p.OnSurface, line.c_str());
+        titleY += titleLineH;
+    }
+    if (!played.empty())
+        TextAt(app, app.Regular, 14, ImVec2(t0.x + pad, playedY), art ? kOnArtSub : p.OnSurfaceVariant, played.c_str());
+    if (focused)
+        FocusRing(app, draw, t0, t1, radius);
+    return art;
+}
+
 }
 
 // the mosaic packed again when the games shown or the columns changed (not while scrolling: a game played or renamed changes Visible)
@@ -210,76 +293,14 @@ bool LibraryScreen::DrawMosaicTile(App& app, const LibraryEntry& e, const Mosaic
             KeepRowForSideMoves(t0, t1);
     }
 
-    float radius = featured ? app.Px(20) : app.Px(14);
-    // the art fills the tile, with the title on a scrim (the app's tile with art): a wide tile's title screen, else the game's art
-    const Frontend::ArtRef& artFile = tile.Size == MosaicSize::Wide && !e.TitleArtFile.empty() ? e.TitleArtFile : e.ArtFile;
-    bool art = false;
-    if (!artFile.empty())
-    {
-        draw->AddRectFilled(t0, t1, p.SurfaceContainerHighest, radius);
-        art = ArtImage(app, draw, artFile, IsTitleArt(artFile), t0, t1, radius, true);
-    }
-    const ImU32 onArt = IM_COL32(255, 255, 255, 255), onArtSub = IM_COL32(255, 255, 255, 205);
+    bool art = DrawTileArt(app, e, tile.Size, showContinue, t0, t1, focused, hovered, held);
     if (!featured)
     {
-        // the icon over the title (two lines at the bottom), as the app's tile without art
-        float tx = app.Px(10);
-        float lineH = TextSize(app, app.Medium, 15, "Ag").y;
-        std::vector<std::string> lines = WrapLines(app, app.Medium, 15, e.Name(), size.x - 2 * tx, 2);
-        float textH = lines.size() * lineH;
-        if (art)
-            Scrim(app, draw, t0, t1, t1.y - app.Px(16) - textH, radius);
-        else
-            GameArtIn(app, draw, e, t0, t1, radius, ImVec2(t0.x + app.Px(8), t0.y + app.Px(8)),
-                ImVec2(t1.x - app.Px(8), t1.y - app.Px(12) - textH), 0.75f);
-        if (held || hovered)
-            draw->AddRectFilled(t0, t1, WithAlpha(p.OnSurface, held ? 0.12f : 0.08f), radius);
-        float y = t1.y - app.Px(10) - textH;
-        for (const std::string& line : lines)
-        {
-            TextAt(app, app.Medium, 15, ImVec2(t0.x + tx, y), art ? onArt : p.OnSurface, line.c_str());
-            y += lineH;
-        }
-        if (focused)
-            FocusRing(app, draw, t0, t1, radius);
         ImGui::PopID();
         return any;
     }
 
-    // featured: from the bottom up, the pill (the first one), when it was played, the title; the icon in what's left
-    float pad = app.Px(16), pillH = app.Px(38), menuD = app.Px(44);
-    float y = t1.y - pad - (showContinue ? pillH + app.Px(10) : 0);
-    std::string played = PlayedText(e.LastPlayed);
-    float playedH = TextSize(app, app.Regular, 14, "Ag").y;
-    float titleW = size.x - 2 * pad - (showContinue ? 0 : menuD);
-    float titleLineH = TextSize(app, app.Medium, 19, "Ag").y;
-    std::vector<std::string> lines = WrapLines(app, app.Medium, 19, e.Name(), titleW, 2);
-    y -= playedH;
-    float playedY = y;
-    y -= app.Px(4) + lines.size() * titleLineH;
-    float titleY = y;
-    if (art)
-        Scrim(app, draw, t0, t1, titleY - app.Px(12), radius);
-    else
-        GameArtIn(app, draw, e, t0, t1, radius, ImVec2(t0.x + pad, t0.y + app.Px(48)), ImVec2(t1.x - pad, titleY - app.Px(8)), 0.8f);
-    if (held || hovered)
-        draw->AddRectFilled(t0, t1, WithAlpha(p.OnSurface, held ? 0.12f : 0.08f), radius);
-    // the label in the corner
-    const char* eyebrow = showContinue ? "CONTINUE" : "RECENT";
-    ImVec2 es = TextSize(app, app.Medium, 12, eyebrow);
-    ImVec2 e0(t0.x + app.Px(12), t0.y + app.Px(12)), e1(e0.x + es.x + app.Px(14), e0.y + es.y + app.Px(6));
-    draw->AddRectFilled(e0, e1, p.SecondaryContainer, app.Px(5));
-    TextAt(app, app.Medium, 12, ImVec2(e0.x + app.Px(7), e0.y + app.Px(3)), p.OnSecondaryContainer, eyebrow);
-    for (const std::string& line : lines)
-    {
-        TextAt(app, app.Medium, 19, ImVec2(t0.x + pad, titleY), art ? onArt : p.OnSurface, line.c_str());
-        titleY += titleLineH;
-    }
-    if (!played.empty())
-        TextAt(app, app.Regular, 14, ImVec2(t0.x + pad, playedY), art ? onArtSub : p.OnSurfaceVariant, played.c_str());
-    if (focused)
-        FocusRing(app, draw, t0, t1, radius);
-
+    float pad = app.Px(kFeaturedPad), pillH = app.Px(kPillHeight), menuD = app.Px(kTileMenuSize);
     bool inside = InsideTile == tileId;
     // the Continue pill: starts the game at once
     if (showContinue)
@@ -365,7 +386,7 @@ bool LibraryScreen::DrawMosaicTile(App& app, const LibraryEntry& e, const Mosaic
             draw->AddCircleFilled(c, menuD / 2, WithAlpha(p.OnSurface, 0.08f));
         if (mf)
             draw->AddCircle(c, menuD / 2 + app.Px(4), p.Primary, 0, std::max(2.f, IM_ROUND(app.Px(3))));
-        IconAt(app, Icon::MoreVert, 24, c, mf ? p.OnSecondaryContainer : art ? onArt : p.OnSurfaceVariant);
+        IconAt(app, Icon::MoreVert, 24, c, mf ? p.OnSecondaryContainer : art ? kOnArt : p.OnSurfaceVariant);
         if (chosen)
             OpenSettings(app, e);
     }
