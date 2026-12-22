@@ -66,6 +66,9 @@ interface EmulatorManager {
 
     suspend fun resumeEmulator()
 
+    /** Adds the running game's play time so far to its library entry, as the stop does, and a pause with enough unsaved time. */
+    suspend fun savePlayTime()
+
     suspend fun resetEmulator()
 
     /** [romInfo] is the game the cheats were read for; for a GBA game its key is the whole-ROM CRC32, so the core drops a list for another game. */
