@@ -1,4 +1,4 @@
-package me.magnum.melonds.utils
+package me.magnum.melonds.impl.roms
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

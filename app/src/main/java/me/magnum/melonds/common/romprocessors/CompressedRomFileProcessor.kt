@@ -16,9 +16,9 @@ import me.magnum.melonds.extensions.isBlank
 import me.magnum.melonds.extensions.nameWithoutExtension
 import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.roms.NdsRomCache
-import me.magnum.melonds.utils.GbaRomHash
-import me.magnum.melonds.utils.GbaRomHeader
-import me.magnum.melonds.utils.RomProcessor
+import me.magnum.melonds.impl.roms.GbaRomHash
+import me.magnum.melonds.impl.roms.GbaRomHeader
+import me.magnum.melonds.impl.roms.RomProcessor
 import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.IOException

@@ -5,7 +5,7 @@ import me.magnum.melonds.migrations.helper.GenericJsonArrayMigrationHelper
 import me.magnum.melonds.migrations.legacy.Rom22
 import me.magnum.melonds.migrations.legacy.RomConfigDto25
 import me.magnum.melonds.migrations.legacy.RomDto25
-import me.magnum.melonds.utils.RomProcessor
+import me.magnum.melonds.impl.roms.RomProcessor
 
 class Migration24to25(
     private val romMigrationHelper: GenericJsonArrayMigrationHelper,

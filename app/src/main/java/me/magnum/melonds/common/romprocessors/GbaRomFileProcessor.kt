@@ -11,8 +11,8 @@ import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.extensions.nameWithoutExtension
 import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.diagnostics.DebugLog
-import me.magnum.melonds.utils.GbaRomHash
-import me.magnum.melonds.utils.GbaRomHeader
+import me.magnum.melonds.impl.roms.GbaRomHash
+import me.magnum.melonds.impl.roms.GbaRomHeader
 
 class GbaRomFileProcessor(private val context: Context, private val uriHandler: UriHandler, private val hashCache: GbaRomHashCache) : RomFileProcessor {
 

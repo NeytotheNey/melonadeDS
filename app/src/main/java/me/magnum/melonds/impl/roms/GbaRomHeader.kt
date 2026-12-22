@@ -1,4 +1,4 @@
-package me.magnum.melonds.utils
+package me.magnum.melonds.impl.roms
 
 import me.magnum.melonds.common.Crc32
 import me.magnum.melonds.domain.model.RomInfo
