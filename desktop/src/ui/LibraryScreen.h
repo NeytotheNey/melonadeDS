@@ -62,6 +62,7 @@ private:
     void PackMosaicFor(int columns, Frontend::Library* lib);
     bool DrawMosaic(App& app, ImVec2 pos, ImVec2 area);
     void KeepRowForSideMoves(ImVec2 t0, ImVec2 t1);
+    void TileFocusMoves(bool featured, bool lastInRow, ImGuiID tileId, ImGuiID pillId, ImGuiID menuId, ImVec2 t0, ImVec2 t1);
     bool DrawMosaicTile(App& app, const LibraryEntry& e, const MosaicPlacement& tile, ImVec2 t0, ImVec2 t1, bool isDefault, bool lastInRow);
     bool DrawContinuePill(App& app, const LibraryEntry& e, ImVec2 t0, ImVec2 t1, bool inside, ImGuiID tileId, ImGuiID pillId,
         ImGuiID menuId);

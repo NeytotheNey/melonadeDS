@@ -249,6 +249,25 @@ void LibraryScreen::KeepRowForSideMoves(ImVec2 t0, ImVec2 t1)
         preferred.y = (y != FLT_MAX && std::fabs(y - bottom) < std::fabs(y - top) ? bottom : top) - offset;
 }
 
+// The focused tile's D-pad moves: Down into a featured tile, Right stays at a row's end, and a featured tile keeps side moves in a row.
+void LibraryScreen::TileFocusMoves(bool featured, bool lastInRow, ImGuiID tileId, ImGuiID pillId, ImGuiID menuId, ImVec2 t0, ImVec2 t1)
+{
+    if (featured && DownPressed())
+    {
+        // into the tile: its pill, else its menu button
+        ImGui::NavMoveRequestCancel();
+        InsideTile = tileId;
+        PendingFocus = pillId ? pillId : menuId;
+    }
+    else if (lastInRow && RightPressed())
+    {
+        // nothing beside it: the focus stays rather than look in other rows
+        ImGui::NavMoveRequestCancel();
+    }
+    if (featured)
+        KeepRowForSideMoves(t0, t1);
+}
+
 // A mosaic tile: icon on a tinted card with title; featured tiles add label, menu button and Continue pill.
 bool LibraryScreen::DrawMosaicTile(App& app, const LibraryEntry& e, const MosaicPlacement& tile, ImVec2 t0, ImVec2 t1, bool isDefault,
     bool lastInRow)
@@ -274,20 +293,7 @@ bool LibraryScreen::DrawMosaicTile(App& app, const LibraryEntry& e, const Mosaic
     {
         Focused(app, e);
         any = true;
-        if (featured && DownPressed())
-        {
-            // into the tile: its pill, else its menu button
-            ImGui::NavMoveRequestCancel();
-            InsideTile = tileId;
-            PendingFocus = pillId ? pillId : menuId;
-        }
-        else if (lastInRow && RightPressed())
-        {
-            // nothing beside it: the focus stays rather than look in other rows
-            ImGui::NavMoveRequestCancel();
-        }
-        if (featured)
-            KeepRowForSideMoves(t0, t1);
+        TileFocusMoves(featured, lastInRow, tileId, pillId, menuId, t0, t1);
     }
 
     bool art = DrawTileArt(app, e, tile.Size, showContinue, t0, t1, focused, hovered, held);
