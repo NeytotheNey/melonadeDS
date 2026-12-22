@@ -122,16 +122,15 @@ internal class PauseMenuHost(
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         // Posted, as the on-screen Pause button opens the menu mid-dispatch, before the touch targets are set
         handler.post(cancelTouchesUnderPauseMenu)
-        val screens = findShownScreens(pauseMenu.system)
-        val state = PauseMenuState(pauseMenu, settingsRepository.getTerminalStyle(), isDarkTheme(), screens.size)
+        val state = PauseMenuState(pauseMenu, settingsRepository.getTerminalStyle(), isDarkTheme(), findShownScreens(pauseMenu.system).size)
         pauseMenuState.value = state
         updatePauseMenuHost()
-        if (screens.isNotEmpty()) {
-            freezeJob = activity.lifecycleScope.launch {
-                // The menu's first frame goes first, since the copy and the UI take turns on the same render thread
-                repeat(2) { awaitFrame() }
-                state.frozenScreens = screens.map { captureFrozenScreen(it, handler) }
-            }
+        freezeJob = activity.lifecycleScope.launch {
+            // The menu's first frame goes first, since the copy and the UI take turns on the same render thread
+            repeat(2) { awaitFrame() }
+            // Looked up again, as a display or a layout can have changed meanwhile
+            val pictures = findShownScreens(pauseMenu.system).map { captureFrozenScreen(it, handler) }
+            if (pictures.isNotEmpty()) state.frozenScreens = pictures
         }
     }
 

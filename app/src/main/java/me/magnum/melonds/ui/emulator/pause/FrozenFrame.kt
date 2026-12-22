@@ -79,7 +79,7 @@ internal fun FrozenFrame(screens: List<ImageBitmap?>, stacked: Boolean, modifier
 /** Where up to [count] screens go in [area]: under each other when [stacked], else the first one alone or, in a wide area, two side by side. */
 internal fun screenBoxes(area: IntSize, count: Int, stacked: Boolean, gap: Int): List<IntRect> {
     val sideBySide = !stacked && area.width >= area.height * SIDE_BY_SIDE_ASPECT
-    val shown = if (stacked || sideBySide) count else 1
+    val shown = if (stacked) count else count.coerceAtMost(if (sideBySide) 2 else 1)
     return List(shown) { index ->
         if (stacked) {
             val height = (area.height - gap * (shown - 1)) / shown

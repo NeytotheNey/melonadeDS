@@ -1,8 +1,10 @@
 package me.magnum.melonds.ui.emulator.pause
 
 import androidx.compose.ui.unit.IntSize
+import me.magnum.melonds.domain.model.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +42,24 @@ class FrozenFrameTest {
         assertEquals(IntSize(412, 236), screenBoxes(IntSize(412, 236), 2, stacked = false, gap = 8).single().size)
         assertEquals(listOf(0, 379), screenBoxes(IntSize(750, 220), 2, stacked = false, gap = 8).map { it.left })
         assertTrue(screenBoxes(IntSize(0, 0), 2, stacked = true, gap = 8).isEmpty())
+    }
+
+    @Test
+    fun noScreensGetNoBoxesAndAWideAreaTakesTwoAtMost() {
+        assertTrue(screenBoxes(IntSize(412, 236), 0, stacked = false, gap = 8).isEmpty())
+        assertTrue(screenBoxes(IntSize(750, 220), 0, stacked = false, gap = 8).isEmpty())
+        assertTrue(screenBoxes(IntSize(480, 720), 0, stacked = true, gap = 8).isEmpty())
+        assertEquals(2, screenBoxes(IntSize(750, 220), 3, stacked = false, gap = 8).size)
+    }
+
+    @Test
+    fun onlyAScreenWithAnAreaOnTheSurfaceIsCopied() {
+        assertEquals(Rect(0, 10, 90, 90), clipToSurface(Rect(-10, 10, 100, 200), 100, 100))
+        // Empty but within the surface, as before the layout is measured
+        assertNull(clipToSurface(Rect(20, 20, 0, 0), 100, 100))
+        assertNull(clipToSurface(Rect(20, 20, 0, 50), 100, 100))
+        assertNull(clipToSurface(Rect(100, 0, 50, 50), 100, 100))
+        assertNull(clipToSurface(Rect(0, 0, 50, 50), 0, 0))
     }
 
     @Test

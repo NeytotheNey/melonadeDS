@@ -122,7 +122,7 @@ private fun PauseMenuScreen(state: PauseMenuState, actions: PauseMenuActions, mo
         ) {
             val sides = Modifier.padding(start = insets.start + layout.bodyStart, end = insets.end + layout.bodyEnd)
             PauseHeader(state.content, sides)
-            PauseTabRow(state, sides)
+            PauseTabRow(state, showSteps = layout.sideBySide, sides)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(LocalPauseMenuFocus provides state.focus) {
                     val tab = state.tab
@@ -168,8 +168,9 @@ private fun PauseHeader(content: PauseMenuContent, modifier: Modifier) {
 }
 
 @Composable
-private fun PauseTabRow(state: PauseMenuState, modifier: Modifier) {
-    TerminalTabRow("pause_tab_prev", "pause_tab_next", onStep = state::switchTab, modifier) {
+private fun PauseTabRow(state: PauseMenuState, showSteps: Boolean, modifier: Modifier) {
+    // Set here, since Compose never sees the menu's keys and so can't tell that they are in use
+    TerminalTabRow("pause_tab_prev", "pause_tab_next", onStep = state::switchTab, modifier, showSteps) {
         state.tabs.forEach { tab ->
             TerminalSegment(
                 text = stringResource(tab.label),

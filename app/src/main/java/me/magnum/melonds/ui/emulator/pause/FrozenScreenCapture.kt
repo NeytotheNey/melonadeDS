@@ -48,9 +48,16 @@ internal fun findShownScreens(surfaces: List<GameSurface>, system: RomSystem?): 
 }
 
 private fun GameSurface.shownScreen(drawRect: LayoutRect?, columns: Int): ShownScreen? {
-    if (drawRect == null) return null
-    val area = Rect(drawRect.x, drawRect.y, drawRect.right, drawRect.bottom)
-    return if (area.intersect(0, 0, surfaceView.width, surfaceView.height)) ShownScreen(surfaceView, area, columns) else null
+    val area = drawRect?.let { clipToSurface(it, surfaceView.width, surfaceView.height) } ?: return null
+    return ShownScreen(surfaceView, Rect(area.x, area.y, area.right, area.bottom), columns)
+}
+
+/** The part of [area] on a surface of [width] x [height], or null when nothing of it shows there. */
+internal fun clipToSurface(area: LayoutRect, width: Int, height: Int): LayoutRect? {
+    val left = area.x.coerceAtLeast(0)
+    val top = area.y.coerceAtLeast(0)
+    val shown = LayoutRect(left, top, minOf(area.right, width) - left, minOf(area.bottom, height) - top)
+    return shown.takeIf { it.width > 0 && it.height > 0 }
 }
 
 /** Copies [screen] from the last frame on its surface and reduces it to a few grays; null when there is no frame or nothing on it. */

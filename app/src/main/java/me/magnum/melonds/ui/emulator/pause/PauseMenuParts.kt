@@ -17,15 +17,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -66,12 +70,13 @@ internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolea
             requester.bringIntoView()
         }
     }
-    val modifier = remember(focus, tag, aimShare) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val modifier = remember(focus, tag, aimShare, isRtl) {
         Modifier
             .testTag(tag)
             .focusProperties { canFocus = false }
             .bringIntoViewRequester(requester)
-            .onGloballyPositioned { focus?.setBounds(tag, Rect(it.positionInRoot(), it.size.toSize().run { copy(width = width * aimShare) })) }
+            .onGloballyPositioned { focus?.setBounds(tag, aimBounds(it.positionInRoot(), it.size.toSize(), aimShare, isRtl)) }
     }
     val onClick = remember(focus, tag) {
         {
@@ -80,6 +85,13 @@ internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolea
         }
     }
     return MenuItem(focused, onClick, modifier)
+}
+
+/** The first [share] of an item's width, from its right edge in a right-to-left layout. */
+internal fun aimBounds(position: Offset, size: Size, share: Float, isRtl: Boolean): Rect {
+    val width = size.width * share
+    val left = if (isRtl) position.x + size.width - width else position.x
+    return Rect(Offset(left, position.y), Size(width, size.height))
 }
 
 internal fun slotTag(slot: Int) = "pause_slot_$slot"

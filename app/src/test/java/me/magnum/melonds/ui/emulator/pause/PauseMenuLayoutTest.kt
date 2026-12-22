@@ -1,5 +1,8 @@
 package me.magnum.melonds.ui.emulator.pause
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +50,16 @@ class PauseMenuLayoutTest {
         assertEquals(172.75f, slotCardHeight(177.dp, 2, 900.dp).value, 0.01f)
         assertEquals(110f, slotCardHeight(177.dp, 3, (-20).dp).value, 0.01f)
         assertEquals(100f, slotCardHeight(80.dp, 3, 90.dp).value, 0.01f)
+    }
+
+    @Test
+    fun theAimStaysAtTheStartOfAnItem() {
+        val position = Offset(100f, 20f)
+        val size = Size(800f, 140f)
+
+        assertEquals(Rect(100f, 20f, 500f, 160f), aimBounds(position, size, 0.5f, isRtl = false))
+        assertEquals(Rect(500f, 20f, 900f, 160f), aimBounds(position, size, 0.5f, isRtl = true))
+        assertEquals(Rect(100f, 20f, 900f, 160f), aimBounds(position, size, 1f, isRtl = true))
     }
 
     @Test

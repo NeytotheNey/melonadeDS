@@ -1142,6 +1142,8 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
         updateOrientation(newConfig)
+        // An open menu follows a switch between dark and light
+        pauseMenuHost.updateLook()
         // After a display move the app still reports the old display; one frame of delay fixes it
         handler.post {
             updateDisplays()
