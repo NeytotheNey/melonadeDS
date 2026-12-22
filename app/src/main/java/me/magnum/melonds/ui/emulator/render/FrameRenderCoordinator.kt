@@ -7,6 +7,7 @@ import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.render.FrameGuard
+import me.magnum.melonds.domain.model.render.FrameRenderCallback
 import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_BOTTOM
 import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_TOP
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper

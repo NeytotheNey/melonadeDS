@@ -1,8 +1,4 @@
-package me.magnum.melonds.ui.emulator.render
-
-import me.magnum.melonds.domain.model.render.NO_DEPTH_FOCUS
-import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_BOTTOM
-import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_TOP
+package me.magnum.melonds.domain.model.render
 
 fun interface FrameRenderCallback {
     /** Presents one emulator frame and returns RESULT_* bits; the sizes and frameSequence are 0 if the frame is not valid. */

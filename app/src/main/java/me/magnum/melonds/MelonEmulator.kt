@@ -13,7 +13,7 @@ import me.magnum.melonds.domain.model.emulator.LuaScriptSetup
 import me.magnum.melonds.domain.model.retroachievements.RASimpleAchievement
 import me.magnum.melonds.domain.model.retroachievements.RASimpleLeaderboard
 import me.magnum.melonds.domain.model.retroachievements.RASimpleRuntimeAchievement
-import me.magnum.melonds.ui.emulator.render.FrameRenderCallback
+import me.magnum.melonds.domain.model.render.FrameRenderCallback
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
 import me.magnum.melonds.domain.model.rewind.RewindWindow
 import java.nio.ByteBuffer

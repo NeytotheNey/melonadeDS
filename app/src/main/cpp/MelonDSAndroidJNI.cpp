@@ -67,7 +67,7 @@ static EGLContext waitedContext = EGL_NO_CONTEXT;
 static jmethodID getRenderFrameMethodId(JNIEnv* env)
 {
     static const jmethodID renderFrameMethodId = [env]() {
-        jclass localCallbackClass = env->FindClass("me/magnum/melonds/ui/emulator/render/FrameRenderCallback");
+        jclass localCallbackClass = env->FindClass("me/magnum/melonds/domain/model/render/FrameRenderCallback");
         jclass callbackClass = (jclass) env->NewGlobalRef(localCallbackClass);
         env->DeleteLocalRef(localCallbackClass);
         return env->GetMethodID(callbackClass, "renderFrame", "(ZIIIIIIIIIIIIIIIIIIZFJ)I");
