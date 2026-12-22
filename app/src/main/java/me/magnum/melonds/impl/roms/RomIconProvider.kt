@@ -11,6 +11,9 @@ import kotlinx.coroutines.withContext
 import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.ui.common.crest.crestSeed
+import me.magnum.melonds.ui.common.crest.gameTint
+import me.magnum.melonds.ui.common.crest.iconTint
 import me.magnum.melonds.ui.romlist.isBlankIcon
 import java.io.File
 import java.util.Collections
@@ -20,11 +23,11 @@ import java.util.concurrent.ConcurrentHashMap
 class RomIconProvider(private val context: Context, private val romFileProcessorFactory: RomFileProcessorFactory) {
     companion object {
         private const val ICON_CACHE_DIR = "rom_icons"
-        private val NO_ICON = CachedRomIcon(null, false)
+        private val NO_ICON = CachedRomIcon(null, false, null)
     }
 
-    /** A loaded icon, with [bitmap] null for a ROM that has none; [isBlank] is checked once, when it loads. */
-    class CachedRomIcon(val bitmap: Bitmap?, val isBlank: Boolean)
+    /** A loaded icon, with [bitmap] null for a ROM that has none; [isBlank] and [tint] (null without a color) are found once, when it loads. */
+    class CachedRomIcon(val bitmap: Bitmap?, val isBlank: Boolean, val tint: Int?)
 
     private val iconAccessScope = Dispatchers.IO.limitedParallelism(1)
     private val memoryIconCache = ConcurrentHashMap<String, CachedRomIcon>()
@@ -49,6 +52,15 @@ class RomIconProvider(private val context: Context, private val romFileProcessor
                 loadIconFromMemory(romHash, rom)
             }
         }
+    }
+
+    /** The ROM's ARGB tint if its icon is in memory, with no I/O and no wait, so a composition can read it; null means [loadGameTint] must load it. */
+    fun getCachedGameTint(rom: Rom): Int? {
+        return getCachedRomIcon(rom)?.let { gameTint(it.tint, crestSeed(rom)) }
+    }
+
+    suspend fun loadGameTint(rom: Rom): Int {
+        return gameTint(loadRomIcon(rom).tint, crestSeed(rom))
     }
 
     /** Forgets each "no icon" result, so the next request reads the ROM again; a read can fail only for now, or the file can change. */
@@ -79,15 +91,16 @@ class RomIconProvider(private val context: Context, private val romFileProcessor
     private suspend fun loadIconFromMemory(hash: String, rom: Rom): CachedRomIcon {
         memoryIconCache[hash]?.let { return it }
 
-        val icon = loadIconFromDisk(hash, rom)?.let { CachedRomIcon(it, isBlank(it)) } ?: NO_ICON
+        val icon = loadIconFromDisk(hash, rom)?.let(::describeIcon) ?: NO_ICON
         memoryIconCache[hash] = icon
         return icon
     }
 
-    private fun isBlank(bitmap: Bitmap): Boolean {
+    private fun describeIcon(bitmap: Bitmap): CachedRomIcon {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        return pixels.isEmpty() || isBlankIcon(pixels)
+        val isBlank = pixels.isEmpty() || isBlankIcon(pixels)
+        return CachedRomIcon(bitmap, isBlank, if (isBlank) null else iconTint(pixels))
     }
 
     private suspend fun loadIconFromDisk(hash: String, rom: Rom): Bitmap? = withContext(iconAccessScope) {
