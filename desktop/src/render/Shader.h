@@ -43,7 +43,7 @@ public:
     void SetTopScreenGuard(const MelonDSAndroid::FrameGuard& guard) const;
     void SetBottomScreenWide(bool isBottomScreenWide) const;
     void SetTiltShift(const TiltShift& tiltShift) const;
-    // Bloom, vignette, haze and lights uniforms; glow on unit 1, depth on unit 1 or 2.
+    // Bloom, vignette, haze and lights uniforms; the constructor puts glow on unit 1, depth on unit 1 or 2.
     void SetBloom(const Bloom& bloom) const;
     // Depth of field uniforms: radius, range, falloff, focus point, focus age; depth on unit 1, focus on unit 2.
     void SetDepthOfField(const DepthOfField& depthOfField, float focusU, float focusV, float focusAgeStep, const float* depthProjection) const;
@@ -55,17 +55,19 @@ public:
     void SetHalvesAt1x(int halvesAt1x, int scale, int halfScale) const;
 
 private:
+    void SetSamplerUnit(const char* name, int unit) const;
+
     GLuint Program;
     GLint UniformTexSize = -1, UniformTopScreenWidth = -1, UniformFrameLayout = -1, UniformBottomScreenWide = -1;
     GLint UniformTopScreenGuard = -1;
     GLint UniformTiltShift = -1, UniformTiltShiftBoost = -1;
-    GLint UniformBloom = -1, UniformVignette = -1, UniformGlowTex = -1;
-    GLint UniformHaze = -1, UniformHazeColor = -1, UniformHazeDepthTex = -1, UniformBloomLights = -1;
-    GLint UniformDepthOfField = -1, UniformDepthFocus = -1, UniformDepthProjection = -1, UniformDepthTex = -1, UniformFocusTex = -1;
-    GLint UniformShade = -1, UniformShadeColor = -1, UniformShadeDepthTex = -1, UniformShadeBlurTex = -1;
+    GLint UniformBloom = -1, UniformVignette = -1;
+    GLint UniformHaze = -1, UniformHazeColor = -1, UniformBloomLights = -1;
+    GLint UniformDepthOfField = -1, UniformDepthFocus = -1, UniformDepthProjection = -1;
+    GLint UniformShade = -1, UniformShadeColor = -1;
     GLint UniformSun = -1, UniformSunDirection = -1, UniformSunSoftness = -1, UniformSunColor = -1, UniformSunProjection = -1;
-    GLint UniformSunInverse = -1, UniformSunViewport = -1, UniformSunDepthTex = -1, UniformSunMaskTex = -1, UniformSunNear = -1;
-    GLint UniformHalvesAt1x = -1, UniformCoordXTex = -1, UniformCoordYTex = -1;
+    GLint UniformSunInverse = -1, UniformSunViewport = -1, UniformSunNear = -1;
+    GLint UniformHalvesAt1x = -1;
 };
 
 // A GL object built on the first Get, whose failure (null) is remembered so it isn't tried again (BuiltOnce in PrePass.kt).

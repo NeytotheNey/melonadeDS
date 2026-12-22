@@ -114,20 +114,14 @@ Shader::Shader(GLuint program, GLenum textureFiltering)
     UniformTiltShiftBoost = glGetUniformLocation(Program, "tiltShiftBoost");
     UniformBloom = glGetUniformLocation(Program, "bloom");
     UniformVignette = glGetUniformLocation(Program, "vignette");
-    UniformGlowTex = glGetUniformLocation(Program, "glowTex");
     UniformHaze = glGetUniformLocation(Program, "haze");
     UniformHazeColor = glGetUniformLocation(Program, "hazeColor");
-    UniformHazeDepthTex = glGetUniformLocation(Program, "hazeDepthTex");
     UniformBloomLights = glGetUniformLocation(Program, "bloomLights");
     UniformDepthOfField = glGetUniformLocation(Program, "depthOfField");
     UniformDepthFocus = glGetUniformLocation(Program, "depthFocus");
     UniformDepthProjection = glGetUniformLocation(Program, "depthProjection");
-    UniformDepthTex = glGetUniformLocation(Program, "depthTex");
-    UniformFocusTex = glGetUniformLocation(Program, "focusTex");
     UniformShade = glGetUniformLocation(Program, "shade");
     UniformShadeColor = glGetUniformLocation(Program, "shadeColor");
-    UniformShadeDepthTex = glGetUniformLocation(Program, "shadeDepthTex");
-    UniformShadeBlurTex = glGetUniformLocation(Program, "shadeBlurTex");
     UniformSun = glGetUniformLocation(Program, "sun");
     UniformSunDirection = glGetUniformLocation(Program, "sunDirection");
     UniformSunSoftness = glGetUniformLocation(Program, "sunSoftness");
@@ -136,12 +130,27 @@ Shader::Shader(GLuint program, GLenum textureFiltering)
     UniformSunNear = glGetUniformLocation(Program, "sunNear");
     UniformSunInverse = glGetUniformLocation(Program, "sunInverse");
     UniformSunViewport = glGetUniformLocation(Program, "sunViewport");
-    UniformSunDepthTex = glGetUniformLocation(Program, "sunDepthTex");
-    UniformSunMaskTex = glGetUniformLocation(Program, "sunMaskTex");
     UniformHalvesAt1x = glGetUniformLocation(Program, "halvesAt1x");
-    UniformCoordXTex = glGetUniformLocation(Program, "coordXTex");
-    UniformCoordYTex = glGetUniformLocation(Program, "coordYTex");
+    // Each sampler always reads the same texture unit, so the units are set once here rather than on each draw
+    SetSamplerUnit("tex", 0);
+    SetSamplerUnit("glowTex", 1);
+    SetSamplerUnit("depthTex", 1);
+    SetSamplerUnit("hazeDepthTex", 2);
+    SetSamplerUnit("focusTex", 2);
+    SetSamplerUnit("shadeDepthTex", 1);
+    SetSamplerUnit("shadeBlurTex", 2);
+    SetSamplerUnit("sunDepthTex", 1);
+    SetSamplerUnit("sunMaskTex", 2);
+    SetSamplerUnit("coordXTex", 1);
+    SetSamplerUnit("coordYTex", 2);
     glUseProgram(0);
+}
+
+void Shader::SetSamplerUnit(const char* name, int unit) const
+{
+    GLint location = glGetUniformLocation(Program, name);
+    if (location >= 0)
+        glUniform1i(location, unit);
 }
 
 Shader::~Shader()
@@ -209,10 +218,6 @@ void Shader::SetBloom(const Bloom& bloom) const
         glUniform3f(UniformBloom, bloom.Strength, bloom.Threshold, bloom.Radius);
     if (UniformVignette >= 0)
         glUniform2f(UniformVignette, bloom.Vignette, bloom.VignetteSize);
-    if (UniformGlowTex >= 0)
-        glUniform1i(UniformGlowTex, 1);
-    if (UniformDepthTex >= 0)
-        glUniform1i(UniformDepthTex, 1);
     if (UniformHaze >= 0)
         glUniform3f(UniformHaze, bloom.Haze, bloom.HazeStart, bloom.HazeFalloff);
     if (UniformHazeColor >= 0)
@@ -220,8 +225,6 @@ void Shader::SetBloom(const Bloom& bloom) const
         melonDS::u32 color = bloom.HazeColor;
         glUniform3f(UniformHazeColor, ((color >> 16) & 0xFF) / 255.f, ((color >> 8) & 0xFF) / 255.f, (color & 0xFF) / 255.f);
     }
-    if (UniformHazeDepthTex >= 0)
-        glUniform1i(UniformHazeDepthTex, 2);
     if (UniformBloomLights >= 0)
         glUniform2f(UniformBloomLights, bloom.LightThreshold, bloom.LightStrength);
 }
@@ -234,10 +237,6 @@ void Shader::SetDepthOfField(const DepthOfField& depthOfField, float focusU, flo
         glUniform4f(UniformDepthFocus, depthOfField.FocusDepth, focusU, focusV, focusAgeStep);
     if (UniformDepthProjection >= 0)
         glUniform4f(UniformDepthProjection, depthProjection[0], depthProjection[1], depthProjection[2], depthProjection[3]);
-    if (UniformDepthTex >= 0)
-        glUniform1i(UniformDepthTex, 1);
-    if (UniformFocusTex >= 0)
-        glUniform1i(UniformFocusTex, 2);
 }
 
 void Shader::SetShade(const Shade& shade) const
@@ -249,10 +248,6 @@ void Shader::SetShade(const Shade& shade) const
         melonDS::u32 color = shade.Color;
         glUniform3f(UniformShadeColor, ((color >> 16) & 0xFF) / 255.f, ((color >> 8) & 0xFF) / 255.f, (color & 0xFF) / 255.f);
     }
-    if (UniformShadeDepthTex >= 0)
-        glUniform1i(UniformShadeDepthTex, 1);
-    if (UniformShadeBlurTex >= 0)
-        glUniform1i(UniformShadeBlurTex, 2);
 }
 
 void Shader::SetSun(const Sun& sun, const float* projection, const float* inverse, const float* viewport) const
@@ -281,20 +276,12 @@ void Shader::SetSun(const Sun& sun, const float* projection, const float* invers
         glUniformMatrix4fv(UniformSunInverse, 1, GL_FALSE, inverse);
     if (UniformSunViewport >= 0)
         glUniform4f(UniformSunViewport, viewport[0], viewport[1], viewport[2], viewport[3]);
-    if (UniformSunDepthTex >= 0)
-        glUniform1i(UniformSunDepthTex, 1);
-    if (UniformSunMaskTex >= 0)
-        glUniform1i(UniformSunMaskTex, 2);
 }
 
 void Shader::SetHalvesAt1x(int halvesAt1x, int scale, int halfScale) const
 {
     if (UniformHalvesAt1x >= 0)
         glUniform3i(UniformHalvesAt1x, halvesAt1x, scale, halfScale);
-    if (UniformCoordXTex >= 0)
-        glUniform1i(UniformCoordXTex, 1);
-    if (UniformCoordYTex >= 0)
-        glUniform1i(UniformCoordYTex, 2);
 }
 
 std::string FragmentShaderSource(const ShaderProgramSource& source, bool colorCorrection, const std::vector<std::string>& extraDefines)

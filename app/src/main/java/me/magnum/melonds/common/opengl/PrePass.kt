@@ -142,7 +142,6 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, shader.textureFiltering)
         GLES30.glVertexAttribPointer(shader.attribPos, 2, GLES30.GL_FLOAT, false, 4 * Float.SIZE_BYTES, 0)
         GLES30.glVertexAttribPointer(shader.attribUv, 2, GLES30.GL_FLOAT, false, 4 * Float.SIZE_BYTES, 2 * Float.SIZE_BYTES)
-        GLES30.glUniform1i(shader.uniformTex, 0)
         shader.setTextureSize(inputWidth, inputHeight)
         shader.setTopScreenWidth(topScreenWidth)
         shader.setFrameLayout(layout)
