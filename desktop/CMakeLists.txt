@@ -185,6 +185,8 @@ add_executable(melonade-desktop
     src/render/Backgrounds.cpp
     src/render/Backgrounds.h
     "${CMAKE_BINARY_DIR}/generated/background_files.inc"
+    src/render/DepthOfFieldEffect.cpp
+    src/render/DepthOfFieldEffect.h
     src/render/PassChain.cpp
     src/render/PassChain.h
     src/render/PrePass.cpp

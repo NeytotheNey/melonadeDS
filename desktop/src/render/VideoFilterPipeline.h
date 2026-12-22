@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "render/DepthOfFieldEffect.h"
 #include "render/PassChain.h"
 #include "render/PrePass.h"
 #include "render/PresentFrame.h"
@@ -61,10 +62,7 @@ public:
 private:
     struct TiltShiftPasses;
     struct BloomPasses;
-    struct DepthOfFieldPasses;
 
-    bool RenderDepthOfField(DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide);
-    std::unique_ptr<DepthOfFieldPasses> BuildDepthOfFieldPasses();
 
     void RenderBloom(BloomPasses* passes, PrePass* depthBright, int variant, const Bloom& bloom, const FrameView& frame,
         bool isBottomScreenWide);
@@ -117,7 +115,7 @@ private:
     std::vector<BuiltOnce<PrePass>> CombinePasses;
     bool HasLoggedBloomTarget = false;
     // the same for a script's depth of field
-    BuiltOnce<DepthOfFieldPasses> DepthOfFieldPassesBuilt;
+    DepthOfFieldEffect DepthOfFieldPart;
     // the same for a script's shading
     ShadeEffect ShadePart;
     // the same for a script's sun shadows
