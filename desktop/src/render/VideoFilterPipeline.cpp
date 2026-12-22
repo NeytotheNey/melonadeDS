@@ -134,7 +134,18 @@ struct VideoFilterPipeline::SunPasses
 };
 
 VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCorrection)
-    : Filter(filter), ColorCorrection(colorCorrection)
+    : Filter(filter), ColorCorrection(colorCorrection),
+      DebandScreenShader([this] { return BuildDebandScreenShader(); }),
+      HalvesAt1xShader([this] { return BuildHalvesAt1xShader(); }),
+      ExpandPass([this] { return BuildExpandPass(); }),
+      TiltShiftPassesBuilt([this] { return BuildTiltShiftPasses(); }),
+      TiltShiftColorPass([this] { return BuildTiltShiftColorPass(); }),
+      BloomPassesBuilt([this] { return BuildBloomPasses(); }),
+      DepthOfFieldPassesBuilt([this] { return BuildDepthOfFieldPasses(); }),
+      ShadePassesBuilt([this] { return BuildShadePasses(); }),
+      ShadeLightsApplyPass([this] { return BuildShadeLightsApplyPass(); }),
+      SunPassesBuilt([this] { return BuildSunPasses(); }),
+      SunLightsApplyPass([this] { return BuildSunLightsApplyPass(); })
 {
     // A pre-pass that fails to build is left out, so the screen shader gets its input instead
     ScreenShaderProgram = CreateScreenShaderProgram(filter.ScreenShader, colorCorrection, IsScreenShaderFallback);
@@ -149,6 +160,10 @@ VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCo
             PrePasses.push_back(std::make_unique<PrePass>(std::move(shader), prePass.Scale, prePass.NativeResolutionOnly));
     }
     IsNoFilter = filter.ScreenShader == FindShader("NoFilterShader") && !DebandPass && PrePasses.empty();
+    for (int variant = 0; variant < BRIGHT_VARIANTS; variant++)
+        DepthBrightPasses.emplace_back([this, variant] { return BuildDepthBrightPass(variant); });
+    for (int variant = 0; variant < COMBINE_VARIANTS; variant++)
+        CombinePasses.emplace_back([this, variant] { return BuildCombinePass(variant); });
 }
 
 VideoFilterPipeline::~VideoFilterPipeline()
@@ -165,19 +180,15 @@ VideoFilterPipeline::~VideoFilterPipeline()
 
 bool VideoFilterPipeline::CanFoldDeband() const
 {
-    return DebandPass && Filter.CanFoldDeband && !IsScreenShaderFallback && !(IsDebandScreenShaderBuilt && !DebandScreenShader);
+    return DebandPass && Filter.CanFoldDeband && !IsScreenShaderFallback && !DebandScreenShader.HasFailed();
 }
 
-const Shader* VideoFilterPipeline::GetDebandScreenShader()
+std::unique_ptr<Shader> VideoFilterPipeline::BuildDebandScreenShader()
 {
-    if (!IsDebandScreenShaderBuilt)
-    {
-        IsDebandScreenShaderBuilt = true;
-        DebandScreenShader = CreateShaderProgramOrNull(Filter.ScreenShader, ColorCorrection, {DEBAND_DEFINE});
-        if (!DebandScreenShader)
-            fprintf(stderr, "the deband screen shader failed to build, so deband stays a pre-pass\n");
-    }
-    return DebandScreenShader.get();
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(Filter.ScreenShader, ColorCorrection, {DEBAND_DEFINE});
+    if (!shader)
+        fprintf(stderr, "the deband screen shader failed to build, so deband stays a pre-pass\n");
+    return shader;
 }
 
 void VideoFilterPipeline::BindHalvesAt1xCoordinates(int width, int height)
@@ -221,36 +232,30 @@ void VideoFilterPipeline::BindHalvesAt1xCoordinates(int width, int height)
     glActiveTexture(GL_TEXTURE0);
 }
 
-const Shader* VideoFilterPipeline::GetHalvesAt1xShader()
+std::unique_ptr<Shader> VideoFilterPipeline::BuildHalvesAt1xShader()
 {
-    if (!IsHalvesAt1xShaderBuilt)
-    {
-        IsHalvesAt1xShaderBuilt = true;
-        HalvesAt1xShader = CreateShaderProgramOrNull(FindShader("NoFilterHalvesAt1xShader"), ColorCorrection);
-        if (!HalvesAt1xShader)
-            fprintf(stderr, "the 1x screen shader failed to build\n");
-    }
-    return HalvesAt1xShader.get();
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("NoFilterHalvesAt1xShader"), ColorCorrection);
+    if (!shader)
+        fprintf(stderr, "the 1x screen shader failed to build\n");
+    return shader;
 }
 
-PrePass* VideoFilterPipeline::GetExpandPass()
+std::unique_ptr<PrePass> VideoFilterPipeline::BuildExpandPass()
 {
-    if (!IsExpandPassBuilt)
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ExpandHalvesAt1xPrePassShader"));
+    if (!shader)
     {
-        IsExpandPassBuilt = true;
-        if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ExpandHalvesAt1xPrePassShader")))
-            ExpandPass = std::make_unique<PrePass>(std::move(shader), 1, false);
-        else
-            fprintf(stderr, "the 1x expand shader failed to build\n");
+        fprintf(stderr, "the 1x expand shader failed to build\n");
+        return nullptr;
     }
-    return ExpandPass.get();
+    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
 GLuint VideoFilterPipeline::ExpandHalvesAt1x(const FrameView& frame)
 {
     int width = frame.Width;
     int height = frame.Height;
-    PrePass* pass = GetExpandPass();
+    PrePass* pass = ExpandPass.Get();
     if (!pass || width <= 0 || height <= 0)
         return frame.Texture;
 
@@ -300,8 +305,8 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
         // Cleared on no frame between games, since a new game restarts the frame sequence and can reuse texture names
         LastFrameSequence = 0;
         ExpandedFrameSequence = 0;
-        if (DepthOfFieldPassesBuilt)
-            DepthOfFieldPassesBuilt->NeedsFocusClear = true;
+        if (DepthOfFieldPassesBuilt.Value())
+            DepthOfFieldPassesBuilt.Value()->NeedsFocusClear = true;
         return Output;
     }
 
@@ -310,11 +315,11 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     Output.Set(frameTextureId, frame.Width, frame.Height);
 
     // Without a blur, or if its passes can't be built, only the color boost is left to apply, in one pass
-    TiltShiftPasses* tiltShiftPasses = tiltShift && tiltShift->HasBlur() ? GetTiltShiftPasses() : nullptr;
-    PrePass* tiltShiftColorPass = tiltShift && !tiltShiftPasses && tiltShift->HasColorBoost() ? GetTiltShiftColorPass() : nullptr;
+    TiltShiftPasses* tiltShiftPasses = tiltShift && tiltShift->HasBlur() ? TiltShiftPassesBuilt.Get() : nullptr;
+    PrePass* tiltShiftColorPass = tiltShift && !tiltShiftPasses && tiltShift->HasColorBoost() ? TiltShiftColorPass.Get() : nullptr;
     // Without a glow only haze and vignette remain; haze, 3D-only glow and lights need the frame's depth.
     bool hasDepth = frame.DepthTexture != 0;
-    BloomPasses* bloomPasses = bloom && bloom->HasBloom() ? GetBloomPasses() : nullptr;
+    BloomPasses* bloomPasses = bloom && bloom->HasBloom() ? BloomPassesBuilt.Get() : nullptr;
     int combineVariant = bloom ? PickCombineVariant(bloomPasses != nullptr, bloom->HasHaze() && hasDepth, bloom->HasVignette()) : NO_COMBINE;
     BloomPasses* glowPasses = combineVariant != NO_COMBINE && (combineVariant & COMBINE_GLOW) ? bloomPasses : nullptr;
     int brightVariant = bloom && glowPasses && hasDepth ? (bloom->OnlyThreeD ? BRIGHT_ONLY_3D : 0) | (bloom->HasLights() ? BRIGHT_LIGHTS : 0) : 0;
@@ -322,12 +327,12 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     // While the glow takes the lights, the shading and the sun shadows leave the ones that are on lit
     const Bloom* lights = bloom && glowPasses && bloom->HasLights() && hasDepth ? &*bloom : nullptr;
     bool usesHaze = combineVariant != NO_COMBINE && (combineVariant & COMBINE_HAZE);
-    DepthOfFieldPasses* depthOfFieldPasses = depthOfField && !depthOfField->IsOff() && hasDepth ? GetDepthOfFieldPasses() : nullptr;
-    if (!depthOfFieldPasses && DepthOfFieldPassesBuilt)
-        DepthOfFieldPassesBuilt->NeedsFocusClear = true;
-    ShadePasses* shadePasses = shade && !shade->IsOff() && hasDepth ? GetShadePasses() : nullptr;
+    DepthOfFieldPasses* depthOfFieldPasses = depthOfField && !depthOfField->IsOff() && hasDepth ? DepthOfFieldPassesBuilt.Get() : nullptr;
+    if (!depthOfFieldPasses && DepthOfFieldPassesBuilt.Value())
+        DepthOfFieldPassesBuilt.Value()->NeedsFocusClear = true;
+    ShadePasses* shadePasses = shade && !shade->IsOff() && hasDepth ? ShadePassesBuilt.Get() : nullptr;
     // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
-    SunPasses* sunPasses = sun && !sun->IsOff() && hasDepth && frame.DepthCameraValid ? GetSunPasses() : nullptr;
+    SunPasses* sunPasses = sun && !sun->IsOff() && hasDepth && frame.DepthCameraValid ? SunPassesBuilt.Get() : nullptr;
     bool runsDeband = DebandPass && !foldDeband;
     bool hasLuaPasses = tiltShiftPasses || tiltShiftColorPass || combineVariant != NO_COMBINE || depthOfFieldPasses || shadePasses || sunPasses;
     if (!runsDeband && PrePasses.empty() && !hasLuaPasses)
@@ -582,31 +587,25 @@ bool VideoFilterPipeline::RenderDepthOfField(DepthOfFieldPasses& passes, const D
     return true;
 }
 
-VideoFilterPipeline::DepthOfFieldPasses* VideoFilterPipeline::GetDepthOfFieldPasses()
+std::unique_ptr<VideoFilterPipeline::DepthOfFieldPasses> VideoFilterPipeline::BuildDepthOfFieldPasses()
 {
-    if (!IsDepthOfFieldBuilt)
+    // a program for each focus target, as a PrePass owns its own
+    std::unique_ptr<Shader> focus = CreateShaderProgramOrNull(FindShader("DepthOfFieldFocusShader"));
+    std::unique_ptr<Shader> otherFocus = CreateShaderProgramOrNull(FindShader("DepthOfFieldFocusShader"));
+    std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("DepthOfFieldHorizontalPrePassShader"));
+    std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("DepthOfFieldVerticalPrePassShader"));
+    if (!focus || !otherFocus || !horizontal || !vertical)
     {
-        IsDepthOfFieldBuilt = true;
-        // a program for each focus target, as a PrePass owns its own
-        std::unique_ptr<Shader> focus = CreateShaderProgramOrNull(FindShader("DepthOfFieldFocusShader"));
-        std::unique_ptr<Shader> otherFocus = CreateShaderProgramOrNull(FindShader("DepthOfFieldFocusShader"));
-        std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("DepthOfFieldHorizontalPrePassShader"));
-        std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("DepthOfFieldVerticalPrePassShader"));
-        if (focus && otherFocus && horizontal && vertical)
-        {
-            DepthOfFieldPassesBuilt = std::make_unique<DepthOfFieldPasses>();
-            DepthOfFieldPassesBuilt->Focus[0] = std::make_unique<PrePass>(std::move(focus), 1, false);
-            DepthOfFieldPassesBuilt->Focus[1] = std::make_unique<PrePass>(std::move(otherFocus), 1, false);
-            DepthOfFieldPassesBuilt->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
-            DepthOfFieldPassesBuilt->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
-        }
-        else
-        {
-            // The frame is drawn sharp rather than not at all (what did build goes with the unique_ptrs)
-            fprintf(stderr, "depth of field shaders failed to build, so the blur is left out\n");
-        }
+        // The frame is drawn sharp rather than not at all (what did build goes with the unique_ptrs)
+        fprintf(stderr, "depth of field shaders failed to build, so the blur is left out\n");
+        return nullptr;
     }
-    return DepthOfFieldPassesBuilt.get();
+    auto passes = std::make_unique<DepthOfFieldPasses>();
+    passes->Focus[0] = std::make_unique<PrePass>(std::move(focus), 1, false);
+    passes->Focus[1] = std::make_unique<PrePass>(std::move(otherFocus), 1, false);
+    passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
+    passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
+    return passes;
 }
 
 // Shading through [passes]: depth downsampled and blurred, then compared per pixel; a failed target skips it.
@@ -614,7 +613,7 @@ void VideoFilterPipeline::RenderShade(ShadePasses& passes, const Shade& shade, c
 {
     BeginPasses();
     // Without its own apply pass, the lights are shaded like the rest
-    PrePass* lightsApply = lights ? GetShadeLightsApplyPass() : nullptr;
+    PrePass* lightsApply = lights ? ShadeLightsApplyPass.Get() : nullptr;
     PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
     // The depth texture is the frame's width by the top half's rows at internal scale, wings and margin included.
     int scale = frame.FrameHeight() > 0 ? frame.Height / frame.FrameHeight() : 0;
@@ -656,44 +655,36 @@ void VideoFilterPipeline::RenderShade(ShadePasses& passes, const Shade& shade, c
     InputTexture = apply.Texture;
 }
 
-VideoFilterPipeline::ShadePasses* VideoFilterPipeline::GetShadePasses()
+std::unique_ptr<VideoFilterPipeline::ShadePasses> VideoFilterPipeline::BuildShadePasses()
 {
-    if (!IsShadeBuilt)
+    std::unique_ptr<Shader> downsample = CreateShaderProgramOrNull(FindShader("ShadeDownsamplePrePassShader"));
+    std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("ShadeBlurHorizontalPrePassShader"));
+    std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("ShadeBlurVerticalPrePassShader"));
+    std::unique_ptr<Shader> apply = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"));
+    if (!downsample || !horizontal || !vertical || !apply)
     {
-        IsShadeBuilt = true;
-        std::unique_ptr<Shader> downsample = CreateShaderProgramOrNull(FindShader("ShadeDownsamplePrePassShader"));
-        std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("ShadeBlurHorizontalPrePassShader"));
-        std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("ShadeBlurVerticalPrePassShader"));
-        std::unique_ptr<Shader> apply = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"));
-        if (downsample && horizontal && vertical && apply)
-        {
-            ShadePassesBuilt = std::make_unique<ShadePasses>();
-            ShadePassesBuilt->Downsample = std::make_unique<PrePass>(std::move(downsample), 1, false);
-            ShadePassesBuilt->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
-            ShadePassesBuilt->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
-            ShadePassesBuilt->Apply = std::make_unique<PrePass>(std::move(apply), 1, false);
-        }
-        else
-        {
-            // The frame is drawn unshaded rather than not at all (what did build goes with the unique_ptrs)
-            fprintf(stderr, "shading shaders failed to build, so the shading is left out\n");
-        }
+        // The frame is drawn unshaded rather than not at all (what did build goes with the unique_ptrs)
+        fprintf(stderr, "shading shaders failed to build, so the shading is left out\n");
+        return nullptr;
     }
-    return ShadePassesBuilt.get();
+    auto passes = std::make_unique<ShadePasses>();
+    passes->Downsample = std::make_unique<PrePass>(std::move(downsample), 1, false);
+    passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
+    passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
+    passes->Apply = std::make_unique<PrePass>(std::move(apply), 1, false);
+    return passes;
 }
 
-PrePass* VideoFilterPipeline::GetShadeLightsApplyPass()
+std::unique_ptr<PrePass> VideoFilterPipeline::BuildShadeLightsApplyPass()
 {
-    if (!IsShadeLightsApplyBuilt)
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"), false, {LIGHTS_DEFINE});
+    if (!shader)
     {
-        IsShadeLightsApplyBuilt = true;
-        if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"), false, {LIGHTS_DEFINE}))
-            ShadeLightsApplyPass = std::make_unique<PrePass>(std::move(shader), 1, false);
-        else
-            // The lights are shaded like the rest rather than the shading being left out
-            fprintf(stderr, "shading shader for lights failed to build, so the lights are shaded too\n");
+        // The lights are shaded like the rest rather than the shading being left out
+        fprintf(stderr, "shading shader for lights failed to build, so the lights are shaded too\n");
+        return nullptr;
     }
-    return ShadeLightsApplyPass.get();
+    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
 // Sun shadows through [passes]: march at DS resolution, soften, apply by depth; failures skip it, logged once.
@@ -701,7 +692,7 @@ void VideoFilterPipeline::RenderSun(SunPasses& passes, const Sun& sun, const Fra
 {
     BeginPasses();
     // Without its own apply pass, the lights are shadowed like the rest
-    PrePass* lightsApply = lights ? GetSunLightsApplyPass() : nullptr;
+    PrePass* lightsApply = lights ? SunLightsApplyPass.Get() : nullptr;
     PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
     // The depth texture's size at the internal scale, as for the shading
     int scale = frame.FrameHeight() > 0 ? frame.Height / frame.FrameHeight() : 0;
@@ -755,45 +746,37 @@ void VideoFilterPipeline::RenderSun(SunPasses& passes, const Sun& sun, const Fra
     InputTexture = apply.Texture;
 }
 
-VideoFilterPipeline::SunPasses* VideoFilterPipeline::GetSunPasses()
+std::unique_ptr<VideoFilterPipeline::SunPasses> VideoFilterPipeline::BuildSunPasses()
 {
-    if (!IsSunBuilt)
+    std::unique_ptr<Shader> march = CreateShaderProgramOrNull(FindShader("SunMarchPrePassShader"));
+    std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("SunBlurHorizontalPrePassShader"));
+    std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("SunBlurVerticalPrePassShader"));
+    std::unique_ptr<Shader> apply = CreateShaderProgramOrNull(FindShader("SunApplyPrePassShader"));
+    if (!march || !horizontal || !vertical || !apply)
     {
-        IsSunBuilt = true;
-        std::unique_ptr<Shader> march = CreateShaderProgramOrNull(FindShader("SunMarchPrePassShader"));
-        std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("SunBlurHorizontalPrePassShader"));
-        std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("SunBlurVerticalPrePassShader"));
-        std::unique_ptr<Shader> apply = CreateShaderProgramOrNull(FindShader("SunApplyPrePassShader"));
-        if (march && horizontal && vertical && apply)
-        {
-            SunPassesBuilt = std::make_unique<SunPasses>();
-            SunPassesBuilt->March = std::make_unique<PrePass>(std::move(march), 1, false);
-            SunPassesBuilt->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
-            SunPassesBuilt->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
-            SunPassesBuilt->Apply = std::make_unique<PrePass>(std::move(apply), 1, false);
-            SunCameraOfFrame = std::make_unique<SunCamera>();
-        }
-        else
-        {
-            // The frame is drawn without shadows rather than not at all (what did build goes with the unique_ptrs)
-            fprintf(stderr, "sun shadow shaders failed to build, so the shadows are left out\n");
-        }
+        // The frame is drawn without shadows rather than not at all (what did build goes with the unique_ptrs)
+        fprintf(stderr, "sun shadow shaders failed to build, so the shadows are left out\n");
+        return nullptr;
     }
-    return SunPassesBuilt.get();
+    auto passes = std::make_unique<SunPasses>();
+    passes->March = std::make_unique<PrePass>(std::move(march), 1, false);
+    passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
+    passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
+    passes->Apply = std::make_unique<PrePass>(std::move(apply), 1, false);
+    SunCameraOfFrame = std::make_unique<SunCamera>();
+    return passes;
 }
 
-PrePass* VideoFilterPipeline::GetSunLightsApplyPass()
+std::unique_ptr<PrePass> VideoFilterPipeline::BuildSunLightsApplyPass()
 {
-    if (!IsSunLightsApplyBuilt)
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("SunApplyPrePassShader"), false, {LIGHTS_DEFINE});
+    if (!shader)
     {
-        IsSunLightsApplyBuilt = true;
-        if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("SunApplyPrePassShader"), false, {LIGHTS_DEFINE}))
-            SunLightsApplyPass = std::make_unique<PrePass>(std::move(shader), 1, false);
-        else
-            // The lights are shadowed like the rest rather than the shadows being left out
-            fprintf(stderr, "sun shadow shader for lights failed to build, so the lights are shadowed too\n");
+        // The lights are shadowed like the rest rather than the shadows being left out
+        fprintf(stderr, "sun shadow shader for lights failed to build, so the lights are shadowed too\n");
+        return nullptr;
     }
-    return SunLightsApplyPass.get();
+    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
 void VideoFilterPipeline::LogBloomTarget()
@@ -805,51 +788,48 @@ void VideoFilterPipeline::LogBloomTarget()
     }
 }
 
-VideoFilterPipeline::BloomPasses* VideoFilterPipeline::GetBloomPasses()
+std::unique_ptr<VideoFilterPipeline::BloomPasses> VideoFilterPipeline::BuildBloomPasses()
 {
-    if (!IsBloomBuilt)
+    std::unique_ptr<Shader> bright = CreateShaderProgramOrNull(FindShader("BloomBrightPrePassShader"));
+    std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("BloomBlurHorizontalPrePassShader"));
+    std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("BloomBlurVerticalPrePassShader"));
+    if (!bright || !horizontal || !vertical)
     {
-        IsBloomBuilt = true;
-        std::unique_ptr<Shader> bright = CreateShaderProgramOrNull(FindShader("BloomBrightPrePassShader"));
-        std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("BloomBlurHorizontalPrePassShader"));
-        std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("BloomBlurVerticalPrePassShader"));
-        if (bright && horizontal && vertical)
-        {
-            BloomPassesBuilt = std::make_unique<BloomPasses>();
-            BloomPassesBuilt->Bright = std::make_unique<PrePass>(std::move(bright), 1, false);
-            BloomPassesBuilt->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
-            BloomPassesBuilt->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
-        }
-        else
-        {
-            // The frame is drawn without the glow rather than not at all (what did build goes with the unique_ptrs)
-            fprintf(stderr, "bloom shaders failed to build, so the glow is left out\n");
-        }
+        // The frame is drawn without the glow rather than not at all (what did build goes with the unique_ptrs)
+        fprintf(stderr, "bloom shaders failed to build, so the glow is left out\n");
+        return nullptr;
     }
-    return BloomPassesBuilt.get();
+    auto passes = std::make_unique<BloomPasses>();
+    passes->Bright = std::make_unique<PrePass>(std::move(bright), 1, false);
+    passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
+    passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
+    return passes;
 }
 
 // The bright pass [variant], built on first use; falls back to lights-less, then to null.
 PrePass* VideoFilterPipeline::GetDepthBrightPass(int variant)
 {
-    if (!IsDepthBrightBuilt[variant])
-    {
-        IsDepthBrightBuilt[variant] = true;
-        std::vector<std::string> defines;
-        if (variant & BRIGHT_ONLY_3D)
-            defines.push_back(ONLY_3D_DEFINE);
-        if (variant & BRIGHT_LIGHTS)
-            defines.push_back(LIGHTS_DEFINE);
-        if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomBrightPrePassShader"), false, defines))
-            DepthBrightPasses[variant] = std::make_unique<PrePass>(std::move(shader), 1, false);
-        else
-            fprintf(stderr, "bloom bright shader (3D only %d, lights %d) failed to build, so what it adds is left out\n",
-                (variant & BRIGHT_ONLY_3D) != 0, (variant & BRIGHT_LIGHTS) != 0);
-    }
-    PrePass* pass = DepthBrightPasses[variant].get();
+    PrePass* pass = DepthBrightPasses[variant].Get();
     if (!pass && variant == (BRIGHT_ONLY_3D | BRIGHT_LIGHTS))
         return GetDepthBrightPass(BRIGHT_ONLY_3D);
     return pass;
+}
+
+std::unique_ptr<PrePass> VideoFilterPipeline::BuildDepthBrightPass(int variant)
+{
+    std::vector<std::string> defines;
+    if (variant & BRIGHT_ONLY_3D)
+        defines.push_back(ONLY_3D_DEFINE);
+    if (variant & BRIGHT_LIGHTS)
+        defines.push_back(LIGHTS_DEFINE);
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomBrightPrePassShader"), false, defines);
+    if (!shader)
+    {
+        fprintf(stderr, "bloom bright shader (3D only %d, lights %d) failed to build, so what it adds is left out\n",
+            (variant & BRIGHT_ONLY_3D) != 0, (variant & BRIGHT_LIGHTS) != 0);
+        return nullptr;
+    }
+    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
 // The combine pass variant, built on first use; a failed build drops the glow first, then the haze.
@@ -865,60 +845,50 @@ int VideoFilterPipeline::PickCombineVariant(bool hasGlow, bool hasHaze, bool has
     return variant;
 }
 
-// the combine pass [variant] (COMBINE_GLOW and COMBINE_HAZE bits), built the first time it's asked for; null if it couldn't be built
-PrePass* VideoFilterPipeline::GetCombinePass(int variant)
+// the combine pass [variant] (COMBINE_GLOW and COMBINE_HAZE bits), for its first use; null if it couldn't be built
+std::unique_ptr<PrePass> VideoFilterPipeline::BuildCombinePass(int variant)
 {
-    if (!IsCombineBuilt[variant])
+    std::vector<std::string> defines;
+    if (!(variant & COMBINE_GLOW))
+        defines.push_back(NO_GLOW_DEFINE);
+    if (variant & COMBINE_HAZE)
+        defines.push_back(HAZE_DEFINE);
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomCombinePrePassShader"), false, defines);
+    if (!shader)
     {
-        IsCombineBuilt[variant] = true;
-        std::vector<std::string> defines;
-        if (!(variant & COMBINE_GLOW))
-            defines.push_back(NO_GLOW_DEFINE);
-        if (variant & COMBINE_HAZE)
-            defines.push_back(HAZE_DEFINE);
-        if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomCombinePrePassShader"), false, defines))
-            CombinePasses[variant] = std::make_unique<PrePass>(std::move(shader), 1, false);
-        else
-            // The frame is drawn without what this variant adds rather than not at all
-            fprintf(stderr, "bloom combine shader (glow %d, haze %d) failed to build, so what it adds is left out\n", (variant & COMBINE_GLOW) != 0,
-                (variant & COMBINE_HAZE) != 0);
+        // The frame is drawn without what this variant adds rather than not at all
+        fprintf(stderr, "bloom combine shader (glow %d, haze %d) failed to build, so what it adds is left out\n", (variant & COMBINE_GLOW) != 0,
+            (variant & COMBINE_HAZE) != 0);
+        return nullptr;
     }
-    return CombinePasses[variant].get();
+    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
-VideoFilterPipeline::TiltShiftPasses* VideoFilterPipeline::GetTiltShiftPasses()
+std::unique_ptr<VideoFilterPipeline::TiltShiftPasses> VideoFilterPipeline::BuildTiltShiftPasses()
 {
-    if (!IsTiltShiftBuilt)
+    std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("TiltShiftHorizontalPrePassShader"));
+    std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("TiltShiftVerticalPrePassShader"));
+    if (!horizontal || !vertical)
     {
-        IsTiltShiftBuilt = true;
-        std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("TiltShiftHorizontalPrePassShader"));
-        std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("TiltShiftVerticalPrePassShader"));
-        if (horizontal && vertical)
-        {
-            TiltShiftPassesBuilt = std::make_unique<TiltShiftPasses>();
-            TiltShiftPassesBuilt->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
-            TiltShiftPassesBuilt->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
-        }
-        else
-        {
-            // The frame is drawn without the blur rather than not at all (what did build goes with the unique_ptrs)
-            fprintf(stderr, "tilt-shift shaders failed to build, so the blur is left out\n");
-        }
+        // The frame is drawn without the blur rather than not at all (what did build goes with the unique_ptrs)
+        fprintf(stderr, "tilt-shift shaders failed to build, so the blur is left out\n");
+        return nullptr;
     }
-    return TiltShiftPassesBuilt.get();
+    auto passes = std::make_unique<TiltShiftPasses>();
+    passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
+    passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
+    return passes;
 }
 
-PrePass* VideoFilterPipeline::GetTiltShiftColorPass()
+std::unique_ptr<PrePass> VideoFilterPipeline::BuildTiltShiftColorPass()
 {
-    if (!IsTiltShiftColorBuilt)
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("TiltShiftColorPrePassShader"));
+    if (!shader)
     {
-        IsTiltShiftColorBuilt = true;
-        if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("TiltShiftColorPrePassShader")))
-            TiltShiftColorPass = std::make_unique<PrePass>(std::move(shader), 1, false);
-        else
-            fprintf(stderr, "tilt-shift color shader failed to build, so the color boost is left out\n");
+        fprintf(stderr, "tilt-shift color shader failed to build, so the color boost is left out\n");
+        return nullptr;
     }
-    return TiltShiftColorPass.get();
+    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
 void VideoFilterPipeline::CreateQuad()

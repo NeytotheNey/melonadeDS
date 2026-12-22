@@ -1,6 +1,7 @@
 // Ports of Shader.kt and ShaderFactory.kt; UI thread only, GL context current.
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,6 +66,33 @@ private:
     GLint UniformSun = -1, UniformSunDirection = -1, UniformSunSoftness = -1, UniformSunColor = -1, UniformSunProjection = -1;
     GLint UniformSunInverse = -1, UniformSunViewport = -1, UniformSunDepthTex = -1, UniformSunMaskTex = -1, UniformSunNear = -1;
     GLint UniformHalvesAt1x = -1, UniformCoordXTex = -1, UniformCoordYTex = -1;
+};
+
+// A GL object built on the first Get, whose failure (null) is remembered so it isn't tried again (BuiltOnce in PrePass.kt).
+template <typename T>
+class BuiltOnce
+{
+public:
+    explicit BuiltOnce(std::function<std::unique_ptr<T>()> build) : Build(std::move(build)) {}
+
+    T* Get()
+    {
+        if (!IsBuilt)
+        {
+            IsBuilt = true;
+            Built = Build();
+        }
+        return Built.get();
+    }
+    // what was built, null before the first Get and after a failure
+    T* Value() const { return Built.get(); }
+    // whether the build was tried and gave nothing
+    bool HasFailed() const { return IsBuilt && !Built; }
+
+private:
+    std::function<std::unique_ptr<T>()> Build;
+    std::unique_ptr<T> Built;
+    bool IsBuilt = false;
 };
 
 // The fragment shader as compiled: COLOR_CORRECTION and [extraDefines] after #version.

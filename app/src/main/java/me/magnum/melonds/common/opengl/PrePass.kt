@@ -125,3 +125,29 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         isFramebufferComplete = false
     }
 }
+
+/** A GL object built on the first [get], whose failure (null) is remembered so it isn't tried again; GL thread only. */
+internal class BuiltOnce<T : Any>(private val build: () -> T?, private val destroy: (T) -> Unit) {
+    /** What was built, null before the first [get], after a failure and after [delete]. */
+    var value: T? = null
+        private set
+    private var isBuilt = false
+
+    /** Whether the build was tried and gave nothing. */
+    val hasFailed: Boolean
+        get() = isBuilt && value == null
+
+    fun get(): T? {
+        if (!isBuilt) {
+            isBuilt = true
+            value = build()
+        }
+        return value
+    }
+
+    /** Deletes what was built; it isn't built again. */
+    fun delete() {
+        value?.let(destroy)
+        value = null
+    }
+}

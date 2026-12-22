@@ -81,31 +81,37 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     }
 
     // Screen shader with DEBAND defined, built on first fold; null if it fails, which keeps the pre-pass.
-    private var debandScreenShader: Shader? = null
-    private var isDebandScreenShaderBuilt = false
-
-    /** Whether deband can run in the screen shader instead of the pre-pass; reads state only. */
-    val canFoldDeband: Boolean
-        get() = debandPass != null && filter.canFoldDeband && !isScreenShaderFallback && !(isDebandScreenShaderBuilt && debandScreenShader == null)
-
-    /** The screen shader with deband, built on first ask; null if it fails; ask before [renderPrePasses]. */
-    fun getDebandScreenShader(): Shader? {
-        if (!isDebandScreenShaderBuilt) {
-            isDebandScreenShaderBuilt = true
-            debandScreenShader = ShaderFactory.createShaderProgramOrNull(filter.screenShader, screenColors, listOf(DEBAND_DEFINE))
-            if (debandScreenShader == null) {
+    private val debandScreenShader = BuiltOnce({
+        ShaderFactory.createShaderProgramOrNull(filter.screenShader, screenColors, listOf(DEBAND_DEFINE)).also {
+            if (it == null) {
                 Log.e(TAG, "The deband screen shader failed to build, so deband stays a pre-pass")
             }
         }
-        return debandScreenShader
-    }
+    }, Shader::delete)
+
+    /** Whether deband can run in the screen shader instead of the pre-pass; reads state only. */
+    val canFoldDeband: Boolean
+        get() = debandPass != null && filter.canFoldDeband && !isScreenShaderFallback && !debandScreenShader.hasFailed
+
+    /** The screen shader with deband, built on first ask; null if it fails; ask before [renderPrePasses]. */
+    fun getDebandScreenShader(): Shader? = debandScreenShader.get()
 
     // comp1x frames use the 1x shader for the no-filter case, else the expand pass; both are built on demand.
     private val isNoFilter = filter.screenShader === ScreenShaders.NoFilterShader && debandPass == null && prePasses.isEmpty()
-    private var halvesAt1xShader: Shader? = null
-    private var isHalvesAt1xShaderBuilt = false
-    private var expandPass: PrePass? = null
-    private var isExpandPassBuilt = false
+    private val halvesAt1xShader = BuiltOnce({
+        ShaderFactory.createShaderProgramOrNull(ScreenShaders.NoFilterHalvesAt1xShader, screenColors).also {
+            if (it == null) {
+                Log.e(TAG, "The 1x screen shader failed to build")
+            }
+        }
+    }, Shader::delete)
+    private val expandPass = BuiltOnce({
+        ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }.also {
+            if (it == null) {
+                Log.e(TAG, "The 1x expand shader failed to build")
+            }
+        }
+    }, PrePass::delete)
     // The frame the expand pass's target holds, as frame pacing presents the same frame more than once (and again and again while paused)
     private var expandedFrameTextureId = 0
     private var expandedFrameSequence = 0L
@@ -164,36 +170,16 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
 
     /** Whether the 1x shader draws the same as the full frame: only the no-filter shader, no pre-pass. */
     val canDrawHalvesAt1x: Boolean
-        get() = isNoFilter && !(isHalvesAt1xShaderBuilt && halvesAt1xShader == null)
+        get() = isNoFilter && !halvesAt1xShader.hasFailed
 
     /** The no-filter shader for frames with screens at 1x, built on first ask; null if it fails. */
-    fun getHalvesAt1xShader(): Shader? {
-        if (!isHalvesAt1xShaderBuilt) {
-            isHalvesAt1xShaderBuilt = true
-            halvesAt1xShader = ShaderFactory.createShaderProgramOrNull(ScreenShaders.NoFilterHalvesAt1xShader, screenColors)
-            if (halvesAt1xShader == null) {
-                Log.e(TAG, "The 1x screen shader failed to build")
-            }
-        }
-        return halvesAt1xShader
-    }
-
-    private fun getExpandPass(): PrePass? {
-        if (!isExpandPassBuilt) {
-            isExpandPassBuilt = true
-            expandPass = ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }
-            if (expandPass == null) {
-                Log.e(TAG, "The 1x expand shader failed to build")
-            }
-        }
-        return expandPass
-    }
+    fun getHalvesAt1xShader(): Shader? = halvesAt1xShader.get()
 
     /** Expands [frame]'s 1x screens into the full frame, or returns the frame's own texture on failure. */
     private fun expandHalvesAt1x(frame: PresentFrameWrapper): Int {
         val width = frame.textureWidth
         val height = frame.textureHeight
-        val pass = getExpandPass()
+        val pass = expandPass.get()
         if (pass == null || width <= 0 || height <= 0) {
             return frame.textureId
         }
@@ -236,37 +222,27 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     }
 
     // Built the first time a script asks for the blur, so that everyone else pays nothing for it; stays null if it can't be built
-    private var tiltShiftPasses: TiltShiftPasses? = null
-    private var isTiltShiftBuilt = false
+    private val tiltShiftPasses = BuiltOnce(::buildTiltShiftPasses, TiltShiftPasses::delete)
     // The same for a script that only asks for the color boost right now, which needs none of the above
-    private var tiltShiftColorPass: PrePass? = null
-    private var isTiltShiftColorBuilt = false
+    private val tiltShiftColorPass = BuiltOnce(::buildTiltShiftColorPass, PrePass::delete)
     // Same for the glow, its depth-reading bright passes and the combine variants; a failed target logs once.
-    private var bloomPasses: BloomPasses? = null
-    private var isBloomBuilt = false
-    private val depthBrightPasses = arrayOfNulls<PrePass>(BRIGHT_VARIANTS)
-    private val isDepthBrightBuilt = BooleanArray(BRIGHT_VARIANTS)
-    private val combinePasses = arrayOfNulls<PrePass>(COMBINE_VARIANTS)
-    private val isCombineBuilt = BooleanArray(COMBINE_VARIANTS)
+    private val bloomPasses = BuiltOnce(::buildBloomPasses, BloomPasses::delete)
+    private val depthBrightPasses = Array(BRIGHT_VARIANTS) { variant -> BuiltOnce({ buildDepthBrightPass(variant) }, PrePass::delete) }
+    private val combinePasses = Array(COMBINE_VARIANTS) { variant -> BuiltOnce({ buildCombinePass(variant) }, PrePass::delete) }
     private var hasLoggedBloomTarget = false
     // The same for a script's depth of field
-    private var depthOfFieldPasses: DepthOfFieldPasses? = null
-    private var isDepthOfFieldBuilt = false
+    private val depthOfFieldPasses = BuiltOnce(::buildDepthOfFieldPasses, DepthOfFieldPasses::delete)
     // The same for a script's shading; a target that can't be made is only logged once
-    private var shadePasses: ShadePasses? = null
-    private var isShadeBuilt = false
+    private val shadePasses = BuiltOnce(::buildShadePasses, ShadePasses::delete)
     private var hasLoggedShadeTarget = false
     // Its apply pass that leaves the lights that are on lit, for bloom's lights
-    private var shadeLightsApplyPass: PrePass? = null
-    private var isShadeLightsApplyBuilt = false
+    private val shadeLightsApplyPass = BuiltOnce(::buildShadeLightsApplyPass, PrePass::delete)
     // The same for a script's sun shadows, and the camera they're marched with, filled for each new frame
-    private var sunPasses: SunPasses? = null
-    private var isSunBuilt = false
+    private val sunPasses = BuiltOnce(::buildSunPasses, SunPasses::delete)
     private var hasLoggedSunTarget = false
     private val sunCamera = SunCamera()
     // Its apply pass that leaves the lights that are on lit, for bloom's lights
-    private var sunLightsApplyPass: PrePass? = null
-    private var isSunLightsApplyBuilt = false
+    private val sunLightsApplyPass = BuiltOnce(::buildSunLightsApplyPass, PrePass::delete)
 
     // Returned by renderPrePasses(), reused so that no garbage is created on every frame
     private val output = FilterOutput()
@@ -330,7 +306,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             // Cleared on the invalid frame between sessions, since a new session can reuse texture names and focus.
             lastFrameSequence = 0L
             expandedFrameSequence = 0L
-            depthOfFieldPasses?.isFocusStale = true
+            depthOfFieldPasses.value?.isFocusStale = true
             return output
         }
 
@@ -339,11 +315,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         output.set(frameTextureId, frame.textureWidth, frame.textureHeight)
 
         // With no blur only the color boost is left, in one pass, so the boost doesn't jump.
-        val tiltShiftPasses = if (tiltShift != null && tiltShift.hasBlur) getTiltShiftPasses() else null
-        val tiltShiftColorPass = if (tiltShift != null && tiltShiftPasses == null && tiltShift.hasColorBoost) getTiltShiftColorPass() else null
+        val tiltShiftPasses = if (tiltShift != null && tiltShift.hasBlur) tiltShiftPasses.get() else null
+        val tiltShiftColorPass = if (tiltShift != null && tiltShiftPasses == null && tiltShift.hasColorBoost) tiltShiftColorPass.get() else null
         // Without a glow only the haze and vignette are left, in a combine pass that reads no glow.
         val hasDepth = frame.depthTextureId != 0
-        val bloomPasses = if (bloom != null && bloom.hasBloom) getBloomPasses() else null
+        val bloomPasses = if (bloom != null && bloom.hasBloom) bloomPasses.get() else null
         val combineVariant = if (bloom != null) pickCombineVariant(bloomPasses != null, bloom.hasHaze && hasDepth, bloom.hasVignette) else NO_COMBINE
         val glowPasses = if (combineVariant != NO_COMBINE && (combineVariant and COMBINE_GLOW) != 0) bloomPasses else null
         val brightVariant = if (bloom != null && glowPasses != null && hasDepth) {
@@ -355,14 +331,14 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         // While the glow takes the lights, the shading and the sun shadows leave the ones that are on lit
         val lights = if (bloom != null && glowPasses != null && bloom.hasLights && hasDepth) bloom else null
         val usesHaze = combineVariant != NO_COMBINE && (combineVariant and COMBINE_HAZE) != 0
-        val depthOfFieldPasses = if (depthOfField != null && !depthOfField.isOff && hasDepth) getDepthOfFieldPasses() else null
+        val depthOfFieldPasses = if (depthOfField != null && !depthOfField.isOff && hasDepth) depthOfFieldPasses.get() else null
         if (depthOfFieldPasses == null) {
             // The focus it held is from before the depth of field stopped, so turning it back on starts fresh
-            this.depthOfFieldPasses?.isFocusStale = true
+            this.depthOfFieldPasses.value?.isFocusStale = true
         }
-        val shadePasses = if (shade != null && !shade.isOff && hasDepth) getShadePasses() else null
+        val shadePasses = if (shade != null && !shade.isOff && hasDepth) shadePasses.get() else null
         // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
-        val sunPasses = if (sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid) getSunPasses() else null
+        val sunPasses = if (sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid) sunPasses.get() else null
         val runsDeband = debandPass != null && !foldDeband
         val hasLuaPasses = tiltShiftPasses != null || tiltShiftColorPass != null || combineVariant != NO_COMBINE || depthOfFieldPasses != null ||
                 shadePasses != null || sunPasses != null
@@ -685,36 +661,32 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
 
-    private fun getDepthOfFieldPasses(): DepthOfFieldPasses? {
-        if (!isDepthOfFieldBuilt) {
-            isDepthOfFieldBuilt = true
-            val horizontal = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldVerticalPrePassShader)
-            // Two of the focus pass, since each frame's reads the last one's
-            val focusA = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
-            val focusB = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
-            if (horizontal != null && vertical != null && focusA != null && focusB != null) {
-                depthOfFieldPasses = DepthOfFieldPasses(
-                    PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory), PrePass(focusA, 1, false, gpuMemory),
-                    PrePass(focusB, 1, false, gpuMemory),
-                )
-            } else {
-                // The frame is drawn sharp rather than not at all
-                Log.e(TAG, "Depth of field shaders failed to build, so the blur is left out")
-                horizontal?.delete()
-                vertical?.delete()
-                focusA?.delete()
-                focusB?.delete()
-            }
+    private fun buildDepthOfFieldPasses(): DepthOfFieldPasses? {
+        val horizontal = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldHorizontalPrePassShader)
+        val vertical = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldVerticalPrePassShader)
+        // Two of the focus pass, since each frame's reads the last one's
+        val focusA = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
+        val focusB = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
+        if (horizontal != null && vertical != null && focusA != null && focusB != null) {
+            return DepthOfFieldPasses(
+                PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory), PrePass(focusA, 1, false, gpuMemory),
+                PrePass(focusB, 1, false, gpuMemory),
+            )
         }
-        return depthOfFieldPasses
+        // The frame is drawn sharp rather than not at all
+        Log.e(TAG, "Depth of field shaders failed to build, so the blur is left out")
+        horizontal?.delete()
+        vertical?.delete()
+        focusA?.delete()
+        focusB?.delete()
+        return null
     }
 
     /** Shades the current input by [shade] through [passes]; a failed target leaves the shading out. */
     private fun renderShade(passes: ShadePasses, shade: Shade, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
         beginPasses()
         // Without its own apply pass, the lights are shaded like the rest
-        val lightsApply = if (lights != null) getShadeLightsApplyPass() else null
+        val lightsApply = if (lights != null) shadeLightsApplyPass.get() else null
         val apply = lightsApply ?: passes.apply
         // The depth texture over the internal scale is the top half in DS pixels, wings and margin included.
         val scale = if (frame.frameHeight > 0) frame.textureHeight / frame.frameHeight else 0
@@ -759,49 +731,41 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         inputTexture = apply.texture
     }
 
-    private fun getShadePasses(): ShadePasses? {
-        if (!isShadeBuilt) {
-            isShadeBuilt = true
-            val downsample = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeDownsamplePrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurVerticalPrePassShader)
-            val apply = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader)
-            if (downsample != null && horizontal != null && vertical != null && apply != null) {
-                shadePasses = ShadePasses(
-                    PrePass(downsample, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
-                    PrePass(apply, 1, false, gpuMemory),
-                )
-            } else {
-                // The frame is drawn unshaded rather than not at all
-                Log.e(TAG, "Shading shaders failed to build, so the shading is left out")
-                downsample?.delete()
-                horizontal?.delete()
-                vertical?.delete()
-                apply?.delete()
-            }
+    private fun buildShadePasses(): ShadePasses? {
+        val downsample = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeDownsamplePrePassShader)
+        val horizontal = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurHorizontalPrePassShader)
+        val vertical = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurVerticalPrePassShader)
+        val apply = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader)
+        if (downsample != null && horizontal != null && vertical != null && apply != null) {
+            return ShadePasses(
+                PrePass(downsample, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
+                PrePass(apply, 1, false, gpuMemory),
+            )
         }
-        return shadePasses
+        // The frame is drawn unshaded rather than not at all
+        Log.e(TAG, "Shading shaders failed to build, so the shading is left out")
+        downsample?.delete()
+        horizontal?.delete()
+        vertical?.delete()
+        apply?.delete()
+        return null
     }
 
-    private fun getShadeLightsApplyPass(): PrePass? {
-        if (!isShadeLightsApplyBuilt) {
-            isShadeLightsApplyBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
-            if (shader != null) {
-                shadeLightsApplyPass = PrePass(shader, 1, false, gpuMemory)
-            } else {
-                // The lights are shaded like the rest rather than the shading being left out
-                Log.e(TAG, "Shading shader for lights failed to build, so the lights are shaded too")
-            }
+    private fun buildShadeLightsApplyPass(): PrePass? {
+        val shader = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
+        if (shader == null) {
+            // The lights are shaded like the rest rather than the shading being left out
+            Log.e(TAG, "Shading shader for lights failed to build, so the lights are shaded too")
+            return null
         }
-        return shadeLightsApplyPass
+        return PrePass(shader, 1, false, gpuMemory)
     }
 
     /** Shadows the current input by [sun] through [passes]; a failed target or camera leaves it out. */
     private fun renderSun(passes: SunPasses, sun: Sun, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
         beginPasses()
         // Without its own apply pass, the lights are shadowed like the rest
-        val lightsApply = if (lights != null) getSunLightsApplyPass() else null
+        val lightsApply = if (lights != null) sunLightsApplyPass.get() else null
         val apply = lightsApply ?: passes.apply
         // The depth texture's size at the internal scale, as for the shading
         val scale = if (frame.frameHeight > 0) frame.textureHeight / frame.frameHeight else 0
@@ -852,42 +816,34 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         inputTexture = apply.texture
     }
 
-    private fun getSunPasses(): SunPasses? {
-        if (!isSunBuilt) {
-            isSunBuilt = true
-            val march = ShaderFactory.createShaderProgramOrNull(SunShaders.SunMarchPrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurVerticalPrePassShader)
-            val apply = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader)
-            if (march != null && horizontal != null && vertical != null && apply != null) {
-                sunPasses = SunPasses(
-                    PrePass(march, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
-                    PrePass(apply, 1, false, gpuMemory),
-                )
-            } else {
-                // The frame is drawn without shadows rather than not at all
-                Log.e(TAG, "Sun shadow shaders failed to build, so the shadows are left out")
-                march?.delete()
-                horizontal?.delete()
-                vertical?.delete()
-                apply?.delete()
-            }
+    private fun buildSunPasses(): SunPasses? {
+        val march = ShaderFactory.createShaderProgramOrNull(SunShaders.SunMarchPrePassShader)
+        val horizontal = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurHorizontalPrePassShader)
+        val vertical = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurVerticalPrePassShader)
+        val apply = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader)
+        if (march != null && horizontal != null && vertical != null && apply != null) {
+            return SunPasses(
+                PrePass(march, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
+                PrePass(apply, 1, false, gpuMemory),
+            )
         }
-        return sunPasses
+        // The frame is drawn without shadows rather than not at all
+        Log.e(TAG, "Sun shadow shaders failed to build, so the shadows are left out")
+        march?.delete()
+        horizontal?.delete()
+        vertical?.delete()
+        apply?.delete()
+        return null
     }
 
-    private fun getSunLightsApplyPass(): PrePass? {
-        if (!isSunLightsApplyBuilt) {
-            isSunLightsApplyBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
-            if (shader != null) {
-                sunLightsApplyPass = PrePass(shader, 1, false, gpuMemory)
-            } else {
-                // The lights are shadowed like the rest rather than the shadows being left out
-                Log.e(TAG, "Sun shadow shader for lights failed to build, so the lights are shadowed too")
-            }
+    private fun buildSunLightsApplyPass(): PrePass? {
+        val shader = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
+        if (shader == null) {
+            // The lights are shadowed like the rest rather than the shadows being left out
+            Log.e(TAG, "Sun shadow shader for lights failed to build, so the lights are shadowed too")
+            return null
         }
-        return sunLightsApplyPass
+        return PrePass(shader, 1, false, gpuMemory)
     }
 
     private fun logBloomTarget() {
@@ -897,105 +853,89 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
     }
 
-    private fun getBloomPasses(): BloomPasses? {
-        if (!isBloomBuilt) {
-            isBloomBuilt = true
-            val bright = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader)
-            val horizontal = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurVerticalPrePassShader)
-            if (bright != null && horizontal != null && vertical != null) {
-                bloomPasses = BloomPasses(
-                    PrePass(bright, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
-                )
-            } else {
-                // The frame is drawn without the glow rather than not at all
-                Log.e(TAG, "Bloom shaders failed to build, so the glow is left out")
-                bright?.delete()
-                horizontal?.delete()
-                vertical?.delete()
-            }
+    private fun buildBloomPasses(): BloomPasses? {
+        val bright = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader)
+        val horizontal = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurHorizontalPrePassShader)
+        val vertical = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurVerticalPrePassShader)
+        if (bright != null && horizontal != null && vertical != null) {
+            return BloomPasses(PrePass(bright, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory))
         }
-        return bloomPasses
+        // The frame is drawn without the glow rather than not at all
+        Log.e(TAG, "Bloom shaders failed to build, so the glow is left out")
+        bright?.delete()
+        horizontal?.delete()
+        vertical?.delete()
+        return null
     }
 
     /** The bright pass [variant], built on first ask; falls back to a lights-free or null variant on failure. */
     private fun getDepthBrightPass(variant: Int): PrePass? {
-        if (!isDepthBrightBuilt[variant]) {
-            isDepthBrightBuilt[variant] = true
-            val defines = buildList {
-                if ((variant and BRIGHT_ONLY_3D) != 0) {
-                    add(ONLY_3D_DEFINE)
-                }
-                if ((variant and BRIGHT_LIGHTS) != 0) {
-                    add(LIGHTS_DEFINE)
-                }
-            }
-            val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader, extraDefines = defines)
-            if (shader != null) {
-                depthBrightPasses[variant] = PrePass(shader, 1, false, gpuMemory)
-            } else {
-                Log.e(TAG, "Bloom bright shader with defines $defines failed to build, so what it adds is left out")
-            }
-        }
-        val pass = depthBrightPasses[variant]
+        val pass = depthBrightPasses[variant].get()
         if (pass == null && variant == (BRIGHT_ONLY_3D or BRIGHT_LIGHTS)) {
             return getDepthBrightPass(BRIGHT_ONLY_3D)
         }
         return pass
     }
 
+    private fun buildDepthBrightPass(variant: Int): PrePass? {
+        val defines = buildList {
+            if ((variant and BRIGHT_ONLY_3D) != 0) {
+                add(ONLY_3D_DEFINE)
+            }
+            if ((variant and BRIGHT_LIGHTS) != 0) {
+                add(LIGHTS_DEFINE)
+            }
+        }
+        val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader, extraDefines = defines)
+        if (shader == null) {
+            Log.e(TAG, "Bloom bright shader with defines $defines failed to build, so what it adds is left out")
+            return null
+        }
+        return PrePass(shader, 1, false, gpuMemory)
+    }
+
     /** The combine pass [variant], built on first ask; null if it can't be built. */
-    private fun getCombinePass(variant: Int): PrePass? {
-        if (!isCombineBuilt[variant]) {
-            isCombineBuilt[variant] = true
-            val defines = buildList {
-                if ((variant and COMBINE_GLOW) == 0) {
-                    add(NO_GLOW_DEFINE)
-                }
-                if ((variant and COMBINE_HAZE) != 0) {
-                    add(HAZE_DEFINE)
-                }
+    private fun getCombinePass(variant: Int): PrePass? = combinePasses[variant].get()
+
+    private fun buildCombinePass(variant: Int): PrePass? {
+        val defines = buildList {
+            if ((variant and COMBINE_GLOW) == 0) {
+                add(NO_GLOW_DEFINE)
             }
-            val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomCombinePrePassShader, extraDefines = defines)
-            if (shader != null) {
-                combinePasses[variant] = PrePass(shader, 1, false, gpuMemory)
-            } else {
-                // The frame is drawn without what this variant adds rather than not at all
-                Log.e(TAG, "Bloom combine shader with defines $defines failed to build, so what it adds is left out")
+            if ((variant and COMBINE_HAZE) != 0) {
+                add(HAZE_DEFINE)
             }
         }
-        return combinePasses[variant]
+        val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomCombinePrePassShader, extraDefines = defines)
+        if (shader == null) {
+            // The frame is drawn without what this variant adds rather than not at all
+            Log.e(TAG, "Bloom combine shader with defines $defines failed to build, so what it adds is left out")
+            return null
+        }
+        return PrePass(shader, 1, false, gpuMemory)
     }
 
-    private fun getTiltShiftPasses(): TiltShiftPasses? {
-        if (!isTiltShiftBuilt) {
-            isTiltShiftBuilt = true
-            val horizontal = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftHorizontalPrePassShader)
-            val vertical = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftVerticalPrePassShader)
-            if (horizontal != null && vertical != null) {
-                tiltShiftPasses = TiltShiftPasses(PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory))
-            } else {
-                // The frame is drawn without the blur rather than not at all
-                Log.e(TAG, "Tilt-shift shaders failed to build, so the blur is left out")
-                horizontal?.delete()
-                vertical?.delete()
-            }
+    private fun buildTiltShiftPasses(): TiltShiftPasses? {
+        val horizontal = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftHorizontalPrePassShader)
+        val vertical = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftVerticalPrePassShader)
+        if (horizontal != null && vertical != null) {
+            return TiltShiftPasses(PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory))
         }
-        return tiltShiftPasses
+        // The frame is drawn without the blur rather than not at all
+        Log.e(TAG, "Tilt-shift shaders failed to build, so the blur is left out")
+        horizontal?.delete()
+        vertical?.delete()
+        return null
     }
 
-    private fun getTiltShiftColorPass(): PrePass? {
-        if (!isTiltShiftColorBuilt) {
-            isTiltShiftColorBuilt = true
-            val shader = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftColorPrePassShader)
-            if (shader != null) {
-                tiltShiftColorPass = PrePass(shader, 1, false, gpuMemory)
-            } else {
-                // The frame is drawn without the color boost rather than not at all
-                Log.e(TAG, "Tilt-shift color shader failed to build, so the color boost is left out")
-            }
+    private fun buildTiltShiftColorPass(): PrePass? {
+        val shader = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftColorPrePassShader)
+        if (shader == null) {
+            // The frame is drawn without the color boost rather than not at all
+            Log.e(TAG, "Tilt-shift color shader failed to build, so the color boost is left out")
+            return null
         }
-        return tiltShiftColorPass
+        return PrePass(shader, 1, false, gpuMemory)
     }
 
     /** Takes the pre-pass targets out of the GPU memory count when [delete] can't run (no context current). */
@@ -1005,64 +945,27 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
 
     fun delete() {
         screenShader.delete()
-        halvesAt1xShader?.delete()
-        halvesAt1xShader = null
+        halvesAt1xShader.delete()
         if (coordinateTextures[0] != 0) {
             GLES30.glDeleteTextures(2, coordinateTextures, 0)
             coordinateTextures.fill(0)
             coordinatesWidth = 0
             coordinatesHeight = 0
         }
-        expandPass?.delete()
-        expandPass = null
-        debandScreenShader?.delete()
-        debandScreenShader = null
+        expandPass.delete()
+        debandScreenShader.delete()
         debandPass?.delete()
         prePasses.forEach { it.delete() }
-        tiltShiftPasses?.horizontal?.delete()
-        tiltShiftPasses?.vertical?.delete()
-        tiltShiftPasses = null
-        tiltShiftColorPass?.delete()
-        tiltShiftColorPass = null
-        bloomPasses?.let {
-            it.bright.delete()
-            it.horizontal.delete()
-            it.vertical.delete()
-        }
-        bloomPasses = null
-        for (i in depthBrightPasses.indices) {
-            depthBrightPasses[i]?.delete()
-            depthBrightPasses[i] = null
-        }
-        for (i in combinePasses.indices) {
-            combinePasses[i]?.delete()
-            combinePasses[i] = null
-        }
-        depthOfFieldPasses?.let {
-            it.horizontal.delete()
-            it.vertical.delete()
-            it.focusA.delete()
-            it.focusB.delete()
-        }
-        depthOfFieldPasses = null
-        shadePasses?.let {
-            it.downsample.delete()
-            it.horizontal.delete()
-            it.vertical.delete()
-            it.apply.delete()
-        }
-        shadePasses = null
-        shadeLightsApplyPass?.delete()
-        shadeLightsApplyPass = null
-        sunPasses?.let {
-            it.march.delete()
-            it.horizontal.delete()
-            it.vertical.delete()
-            it.apply.delete()
-        }
-        sunPasses = null
-        sunLightsApplyPass?.delete()
-        sunLightsApplyPass = null
+        tiltShiftPasses.delete()
+        tiltShiftColorPass.delete()
+        bloomPasses.delete()
+        depthBrightPasses.forEach { it.delete() }
+        combinePasses.forEach { it.delete() }
+        depthOfFieldPasses.delete()
+        shadePasses.delete()
+        shadeLightsApplyPass.delete()
+        sunPasses.delete()
+        sunLightsApplyPass.delete()
         if (quadVao != 0) {
             GLES30.glDeleteVertexArrays(1, intArrayOf(quadVao), 0)
             GLES30.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
@@ -1118,7 +1021,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
     }
 
-    private class TiltShiftPasses(val horizontal: PrePass, val vertical: PrePass)
+    private class TiltShiftPasses(val horizontal: PrePass, val vertical: PrePass) {
+        fun delete() {
+            horizontal.delete()
+            vertical.delete()
+        }
+    }
 
     // The blur's two passes, and the focus pass twice: each frame's focus is drawn into one from the last frame's in the other.
     private class DepthOfFieldPasses(val horizontal: PrePass, val vertical: PrePass, val focusA: PrePass, val focusB: PrePass) {
@@ -1137,16 +1045,43 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         fun swapFocus() {
             isNextFocusA = !isNextFocusA
         }
+
+        fun delete() {
+            horizontal.delete()
+            vertical.delete()
+            focusA.delete()
+            focusB.delete()
+        }
     }
 
     // The glow's passes at DS-native resolution; a combine pass (combinePasses) adds it at the input's
-    private class BloomPasses(val bright: PrePass, val horizontal: PrePass, val vertical: PrePass)
+    private class BloomPasses(val bright: PrePass, val horizontal: PrePass, val vertical: PrePass) {
+        fun delete() {
+            bright.delete()
+            horizontal.delete()
+            vertical.delete()
+        }
+    }
 
     // The shading's downsample and two blur passes at DS resolution, then the apply pass at the input's
-    private class ShadePasses(val downsample: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass)
+    private class ShadePasses(val downsample: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass) {
+        fun delete() {
+            downsample.delete()
+            horizontal.delete()
+            vertical.delete()
+            apply.delete()
+        }
+    }
 
     // The sun shadows' march and two softening passes at DS resolution, then the apply pass at the input's
-    private class SunPasses(val march: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass)
+    private class SunPasses(val march: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass) {
+        fun delete() {
+            march.delete()
+            horizontal.delete()
+            vertical.delete()
+            apply.delete()
+        }
+    }
 
     // The frame's depth camera as the sun shadows' passes take it (Shader.setSun), allocated once and filled for each new frame
     private class SunCamera {

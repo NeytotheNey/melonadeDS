@@ -41,14 +41,14 @@ public:
     // whether deband can run inside the screen shader instead of the pre-pass (both built and the DEBAND variant didn't fail)
     bool CanFoldDeband() const;
     // the screen shader with DEBAND defined, built the first time it's asked for; null if it can't be built (the pre-pass debands then)
-    const Shader* GetDebandScreenShader();
+    const Shader* GetDebandScreenShader() { return DebandScreenShader.Get(); }
 
     // The 1x shader's coordinate textures on units 1 and 2, remade on a new size; leaves unit 0 active.
     void BindHalvesAt1xCoordinates(int width, int height);
     // Whether a 1x frame looks right through the no-filter shader alone; Lua blur passes are the caller's check.
-    bool CanDrawHalvesAt1x() const { return IsNoFilter && !(IsHalvesAt1xShaderBuilt && !HalvesAt1xShader); }
+    bool CanDrawHalvesAt1x() const { return IsNoFilter && !HalvesAt1xShader.HasFailed(); }
     // the 1x shader with this pipeline's color correction, built on first use; null if it can't be (RenderPrePasses expands the frame then)
-    const Shader* GetHalvesAt1xShader();
+    const Shader* GetHalvesAt1xShader() { return HalvesAt1xShader.Get(); }
 
     // Runs pre-passes then shade, sun, depth of field, bloom, tilt-shift in that order; frames without depth skip depth effects.
     const FilterOutput& RenderPrePasses(const FrameView& frame, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift,
@@ -64,13 +64,13 @@ private:
     struct SunCamera;
 
     bool RenderDepthOfField(DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide);
-    DepthOfFieldPasses* GetDepthOfFieldPasses();
+    std::unique_ptr<DepthOfFieldPasses> BuildDepthOfFieldPasses();
     void RenderShade(ShadePasses& passes, const Shade& shade, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights);
-    ShadePasses* GetShadePasses();
-    PrePass* GetShadeLightsApplyPass();
+    std::unique_ptr<ShadePasses> BuildShadePasses();
+    std::unique_ptr<PrePass> BuildShadeLightsApplyPass();
     void RenderSun(SunPasses& passes, const Sun& sun, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights);
-    SunPasses* GetSunPasses();
-    PrePass* GetSunLightsApplyPass();
+    std::unique_ptr<SunPasses> BuildSunPasses();
+    std::unique_ptr<PrePass> BuildSunLightsApplyPass();
 
     bool RenderPass(PrePass& pass, int topScreenWidth, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift);
     void BeginPasses();
@@ -78,14 +78,18 @@ private:
         bool isBottomScreenWide);
     GLuint RenderGlow(BloomPasses& passes, PrePass* depthBright, const Bloom& bloom, const FrameView& frame, bool isBottomScreenWide);
     void LogBloomTarget();
-    BloomPasses* GetBloomPasses();
+    std::unique_ptr<BloomPasses> BuildBloomPasses();
     PrePass* GetDepthBrightPass(int variant);
+    std::unique_ptr<PrePass> BuildDepthBrightPass(int variant);
     int PickCombineVariant(bool hasGlow, bool hasHaze, bool hasVignette);
-    PrePass* GetCombinePass(int variant);
+    PrePass* GetCombinePass(int variant) { return CombinePasses[variant].Get(); }
+    std::unique_ptr<PrePass> BuildCombinePass(int variant);
     GLuint ExpandHalvesAt1x(const FrameView& frame);
-    PrePass* GetExpandPass();
-    TiltShiftPasses* GetTiltShiftPasses();
-    PrePass* GetTiltShiftColorPass();
+    std::unique_ptr<PrePass> BuildExpandPass();
+    std::unique_ptr<TiltShiftPasses> BuildTiltShiftPasses();
+    std::unique_ptr<PrePass> BuildTiltShiftColorPass();
+    std::unique_ptr<Shader> BuildDebandScreenShader();
+    std::unique_ptr<Shader> BuildHalvesAt1xShader();
     void CreateQuad();
     void SaveState();
     void RestoreState();
@@ -98,14 +102,11 @@ private:
     std::unique_ptr<PrePass> DebandPass;
     std::vector<std::unique_ptr<PrePass>> PrePasses;
 
-    std::unique_ptr<Shader> DebandScreenShader;
-    bool IsDebandScreenShaderBuilt = false;
+    BuiltOnce<Shader> DebandScreenShader;
 
     bool IsNoFilter = false;
-    std::unique_ptr<Shader> HalvesAt1xShader;
-    bool IsHalvesAt1xShaderBuilt = false;
-    std::unique_ptr<PrePass> ExpandPass;
-    bool IsExpandPassBuilt = false;
+    BuiltOnce<Shader> HalvesAt1xShader;
+    BuiltOnce<PrePass> ExpandPass;
     // the frame the expand pass's target holds, as a frame is presented more than once (and again and again while paused)
     GLuint ExpandedFrameTextureId = 0;
     melonDS::u64 ExpandedFrameSequence = 0;
@@ -115,38 +116,30 @@ private:
     // the 1x shader's coordinates, made once at the largest size asked for so a new size allocates only when it's bigger
     std::vector<melonDS::u16> Coordinates;
 
-    std::unique_ptr<TiltShiftPasses> TiltShiftPassesBuilt;
-    bool IsTiltShiftBuilt = false;
-    std::unique_ptr<PrePass> TiltShiftColorPass;
-    bool IsTiltShiftColorBuilt = false;
+    // built the first time a script asks for the blur, so that everyone else pays nothing for it; null if it can't be built
+    BuiltOnce<TiltShiftPasses> TiltShiftPassesBuilt;
+    // the same for a script that only asks for the color boost right now, which needs none of the above
+    BuiltOnce<PrePass> TiltShiftColorPass;
     // The same for a script's glow: bright and combine pass variants; failed targets are logged once.
     static constexpr int COMBINE_VARIANTS = 4;
     static constexpr int BRIGHT_VARIANTS = 4;
-    std::unique_ptr<BloomPasses> BloomPassesBuilt;
-    bool IsBloomBuilt = false;
-    std::unique_ptr<PrePass> DepthBrightPasses[BRIGHT_VARIANTS];
-    bool IsDepthBrightBuilt[BRIGHT_VARIANTS] {};
-    std::unique_ptr<PrePass> CombinePasses[COMBINE_VARIANTS];
-    bool IsCombineBuilt[COMBINE_VARIANTS] {};
+    BuiltOnce<BloomPasses> BloomPassesBuilt;
+    std::vector<BuiltOnce<PrePass>> DepthBrightPasses;
+    std::vector<BuiltOnce<PrePass>> CombinePasses;
     bool HasLoggedBloomTarget = false;
     // the same for a script's depth of field
-    std::unique_ptr<DepthOfFieldPasses> DepthOfFieldPassesBuilt;
-    bool IsDepthOfFieldBuilt = false;
+    BuiltOnce<DepthOfFieldPasses> DepthOfFieldPassesBuilt;
     // the same for a script's shading; a target that can't be made is only logged once
-    std::unique_ptr<ShadePasses> ShadePassesBuilt;
-    bool IsShadeBuilt = false;
+    BuiltOnce<ShadePasses> ShadePassesBuilt;
     bool HasLoggedShadeTarget = false;
     // its apply pass that leaves the lights that are on lit, for bloom's lights
-    std::unique_ptr<PrePass> ShadeLightsApplyPass;
-    bool IsShadeLightsApplyBuilt = false;
+    BuiltOnce<PrePass> ShadeLightsApplyPass;
     // the same for a script's sun shadows, and the camera they're marched with, filled for each new frame
-    std::unique_ptr<SunPasses> SunPassesBuilt;
+    BuiltOnce<SunPasses> SunPassesBuilt;
     std::unique_ptr<SunCamera> SunCameraOfFrame;
-    bool IsSunBuilt = false;
     bool HasLoggedSunTarget = false;
     // its apply pass that leaves the lights that are on lit, for bloom's lights
-    std::unique_ptr<PrePass> SunLightsApplyPass;
-    bool IsSunLightsApplyBuilt = false;
+    BuiltOnce<PrePass> SunLightsApplyPass;
 
     FilterOutput Output;
 
