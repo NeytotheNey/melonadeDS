@@ -398,13 +398,150 @@ static void debugUnpinThread(pid_t tid, const char* threadName)
     else
         LOG_INFO(LOG_TAG_DEBUG, "reset %s (tid %d) to all %ld CPUs (it inherited the emulator thread's mask)", threadName, tid, cpuCount);
 }
+
+/** Debug builds only: adds the frame's capture readback stats to [captureStatsSum] and logs them every 300 frames that had any. */
+static void logCaptureStats(MelonDSAndroid::CaptureStats& captureStatsSum, int& captureStatsFrames)
+{
+    MelonDSAndroid::CaptureStats captureStats;
+    MelonDSAndroid::takeCaptureStats(captureStats);
+    captureStatsSum.maps += captureStats.maps;
+    captureStatsSum.waitNs += captureStats.waitNs;
+    captureStatsSum.spinNs += captureStats.spinNs;
+    captureStatsSum.spanNs += captureStats.spanNs;
+    if (++captureStatsFrames == 300)
+    {
+        if (captureStatsSum.maps > 0)
+            LOG_INFO_QUEUED(LOG_TAG_DEBUG, "CAPWAIT frames=%d maps=%lld wait_ms_f=%.3f spin_ms_f=%.3f span_ms_map=%.3f",
+                                captureStatsFrames, (long long) captureStatsSum.maps, captureStatsSum.waitNs / 1e6 / captureStatsFrames,
+                                captureStatsSum.spinNs / 1e6 / captureStatsFrames, captureStatsSum.spanNs / 1e6 / captureStatsSum.maps);
+        captureStatsSum = {};
+        captureStatsFrames = 0;
+    }
+}
 #endif
+
+/** Parks the thread between frames while it is paused; false when it stops. */
+static bool parkWhilePaused(FramePacingState& pacing, double& frameLimitError, double& lastTick, bool& isFirstFrameAfterPause)
+{
+    pthread_mutex_lock(&emuThreadMutex);
+    if (paused && !stop) {
+        // Snapshot Lua storage and copy the screenshot outside the mutex so a resume does not wait.
+        pthread_mutex_unlock(&emuThreadMutex);
+        MelonDSAndroid::flushLuaStorage();
+        MelonDSAndroid::finishRewindScreenshot();
+        // Done here so the core's counters are written between frames; empty unless this is a PGO generate build.
+        PgoDump::onPause();
+        pthread_mutex_lock(&emuThreadMutex);
+    }
+    if (paused) {
+        AudioDiagnostics::onEmulatorPaused();
+        isThreadReallyPaused = true;
+        // Wakes the callers waiting for the park: pauseAndWait() and waitForPark()
+        pthread_cond_broadcast(&emuThreadCond);
+        while (paused && !stop)
+            pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
+
+        frameLimitError = 0;
+        lastTick = getCurrentMillis();
+        isThreadReallyPaused = false;
+        isFirstFrameAfterPause = true;
+
+        // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
+        pacing.framePacer.unlock();
+        resetPacing(pacing, 0);
+    }
+
+    if (stop) {
+        pthread_mutex_unlock(&emuThreadMutex);
+        return false;
+    }
+
+    pthread_mutex_unlock(&emuThreadMutex);
+    return true;
+}
+
+/** Reports the frame's work time to the performance hint session, with the core's 2D thread as a helper while it runs. */
+static void updatePerformanceHint(int64_t workNs, pid_t& sessionGpu2DThreadId, bool emulatorThreadPinned)
+{
+    if (performanceHintSession != nullptr)
+    {
+        // The 2D thread starts or stops at the start of a frame (when the setting changes), and its ID is known once it runs
+        pid_t gpu2DThreadId = MelonDSAndroid::getGpu2DThreadId();
+        if (gpu2DThreadId != sessionGpu2DThreadId) [[unlikely]]
+        {
+#ifdef MELONADE_DEBUG_TOOLS
+            // A new 2D thread is pinned again, or reset to every CPU without cpus2d, instead of keeping the cpusemu mask.
+            if (gpu2DThreadId != 0 && !debugPinThreadToCpus("cpus2d", gpu2DThreadId, "GPU2DThread") && emulatorThreadPinned)
+                debugUnpinThread(gpu2DThreadId, "GPU2DThread");
+#endif
+            sessionGpu2DThreadId = gpu2DThreadId;
+            performanceHintSession->setHelperThreads(gpu2DThreadId ? std::vector<pid_t> { gpu2DThreadId } : std::vector<pid_t> {});
+        }
+
+        performanceHintSession->reportActualWorkDuration(workNs);
+    }
+}
+
+/** Paces the next frame to the vsync grid if possible, else by the timer; moves [lastTick] to the frame's end and returns the sleep (ms). */
+static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines, double linesPerFrame, double& frameLimitError, double& lastTick, bool& isFpsLimited)
+{
+    double sleepDuration = 0;
+    double currentTick = getCurrentMillis();
+    double delay = currentTick - lastTick;
+
+    // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
+    isFpsLimited = limitFps.load(std::memory_order_relaxed);
+    bool isNextFramePaced = isFpsLimited && !isFastForwardEnabled.load(std::memory_order_relaxed) && isFramePacingEnabled.load(std::memory_order_relaxed)
+            && schedulePacedFrame(pacing, workNs, currentTick, sleepDuration);
+
+    if (isNextFramePaced)
+    {
+        // Start the timer limiter from scratch if pacing stops
+        frameLimitError = 0;
+        lastTick = currentTick;
+    }
+    else if (isFpsLimited)
+    {
+        unlockPacingFromRunning(pacing);
+        sleepDuration = runTimerLimiter(frameLimitError, nLines, linesPerFrame, delay, currentTick);
+        lastTick = currentTick;
+    }
+    else
+    {
+        unlockPacingFromRunning(pacing);
+        frameLimitError = 0;
+        lastTick = getCurrentMillis();
+    }
+
+    return sleepDuration;
+}
+
+/** The frame's audio diagnostics, perf logger sample and overlay interval, after the pacing step. */
+static void recordFrameSamples(double frameBeginTick, double lastTick, int64_t workNs, double sleepDuration, u32 nLines, bool isFpsLimited,
+        bool isFirstFrameAfterPause, bool isFrameLocked, int frameDivisor, bool isAudioDiagnosticsEnabled, int audioFillAfterFrame)
+{
+    // The speed paced fast-forward really reaches, for the audio diagnostics
+    AudioDiagnostics::onEmulatorFrameEnd(lastTick - frameBeginTick, isFpsLimited && isFastForwardEnabled.load(std::memory_order_relaxed),
+            fastForwardSpeedMultiplier.load(std::memory_order_relaxed));
+
+    AudioDiagnostics::FrameSample audioSample;
+    if (isAudioDiagnosticsEnabled) [[unlikely]]
+        audioSample = AudioDiagnostics::onFrame(audioFillAfterFrame, MelonDSAndroid::getAudioOutputBufferFill());
+
+    if (PerfJNI::isFrameCaptureEnabled()) [[unlikely]]
+        pushPerfSample(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFirstFrameAfterPause, isFrameLocked, frameDivisor, audioSample);
+    // The frames the FPS value counts, except the first after a pause, whose interval is timed from the resume
+    if (PerfJNI::isOverlayFrameCaptureEnabled() && !isFirstFrameAfterPause) [[unlikely]]
+        PerfJNI::pushOverlayFrameInterval((int64_t) ((lastTick - frameBeginTick) * 1000000.0));
+}
 
 void* emulate(void*)
 {
 #ifdef MELONADE_DEBUG_TOOLS
     // Before the core's threads exist, so they inherit the mask (see debugPinThreadToCpus)
     bool emulatorThreadPinned = debugPinThreadToCpus("cpusemu", gettid(), "EmulatorThread");
+#else
+    bool emulatorThreadPinned = false;
 #endif
 
     double startTick = getCurrentMillis();
@@ -432,43 +569,10 @@ void* emulate(void*)
 
     for (;;)
     {
-        pthread_mutex_lock(&emuThreadMutex);
-        if (paused && !stop) {
-            // Snapshot Lua storage and copy the screenshot outside the mutex so a resume does not wait.
-            pthread_mutex_unlock(&emuThreadMutex);
-            MelonDSAndroid::flushLuaStorage();
-            MelonDSAndroid::finishRewindScreenshot();
-            // Done here so the core's counters are written between frames; empty unless this is a PGO generate build.
-            PgoDump::onPause();
-            pthread_mutex_lock(&emuThreadMutex);
-        }
-        if (paused) {
-            AudioDiagnostics::onEmulatorPaused();
-            isThreadReallyPaused = true;
-            // Wakes the callers waiting for the park: pauseAndWait() and waitForPark()
-            pthread_cond_broadcast(&emuThreadCond);
-            while (paused && !stop)
-                pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
-
-            frameLimitError = 0;
-            lastTick = getCurrentMillis();
-            isThreadReallyPaused = false;
-            isFirstFrameAfterPause = true;
-
-            // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
-            pacing.framePacer.unlock();
-            resetPacing(pacing, 0);
-        }
-
-        if (stop) {
-            pthread_mutex_unlock(&emuThreadMutex);
+        if (!parkWhilePaused(pacing, frameLimitError, lastTick, isFirstFrameAfterPause))
             break;
-        }
-
-        pthread_mutex_unlock(&emuThreadMutex);
 
         double frameBeginTick = lastTick;
-        double sleepDuration = 0;
         int64_t frameDueNs = pacing.nextFrameDueNs;
         int frameDivisor = pacing.nextFrameDivisor;
         bool isFrameLocked = pacing.isNextFrameLocked;
@@ -480,42 +584,10 @@ void* emulate(void*)
         // The audio buffer's high point, before the frame's sleep drains it
         bool isAudioDiagnosticsEnabled = AudioDiagnostics::isEnabled();
         int audioFillAfterFrame = isAudioDiagnosticsEnabled ? MelonDSAndroid::getAudioOutputBufferFill() : 0;
-        if (performanceHintSession != nullptr)
-        {
-            // The 2D thread starts or stops at the start of a frame (when the setting changes), and its ID is known once it runs
-            pid_t gpu2DThreadId = MelonDSAndroid::getGpu2DThreadId();
-            if (gpu2DThreadId != sessionGpu2DThreadId) [[unlikely]]
-            {
-#ifdef MELONADE_DEBUG_TOOLS
-                // A new 2D thread is pinned again, or reset to every CPU without cpus2d, instead of keeping the cpusemu mask.
-                if (gpu2DThreadId != 0 && !debugPinThreadToCpus("cpus2d", gpu2DThreadId, "GPU2DThread") && emulatorThreadPinned)
-                    debugUnpinThread(gpu2DThreadId, "GPU2DThread");
-#endif
-                sessionGpu2DThreadId = gpu2DThreadId;
-                performanceHintSession->setHelperThreads(gpu2DThreadId ? std::vector<pid_t> { gpu2DThreadId } : std::vector<pid_t> {});
-            }
-
-            performanceHintSession->reportActualWorkDuration(workNs);
-        }
+        updatePerformanceHint(workNs, sessionGpu2DThreadId, emulatorThreadPinned);
 
 #ifdef MELONADE_DEBUG_TOOLS
-        {
-            MelonDSAndroid::CaptureStats captureStats;
-            MelonDSAndroid::takeCaptureStats(captureStats);
-            captureStatsSum.maps += captureStats.maps;
-            captureStatsSum.waitNs += captureStats.waitNs;
-            captureStatsSum.spinNs += captureStats.spinNs;
-            captureStatsSum.spanNs += captureStats.spanNs;
-            if (++captureStatsFrames == 300)
-            {
-                if (captureStatsSum.maps > 0)
-                    LOG_INFO_QUEUED(LOG_TAG_DEBUG, "CAPWAIT frames=%d maps=%lld wait_ms_f=%.3f spin_ms_f=%.3f span_ms_map=%.3f",
-                                        captureStatsFrames, (long long) captureStatsSum.maps, captureStatsSum.waitNs / 1e6 / captureStatsFrames,
-                                        captureStatsSum.spinNs / 1e6 / captureStatsFrames, captureStatsSum.spanNs / 1e6 / captureStatsSum.maps);
-                captureStatsSum = {};
-                captureStatsFrames = 0;
-            }
-        }
+        logCaptureStats(captureStatsSum, captureStatsFrames);
 #endif
 
         // Adaptive 3D's auto mode and dynamic resolution only follow frames paced at normal speed
@@ -523,46 +595,11 @@ void* emulate(void*)
         MelonDSAndroid::updateAdaptive3D(workNs, getTargetFrameDurationNs(), isSteadyFrame);
         MelonDSAndroid::updateDynamicRes(workNs, getTargetFrameDurationNs(), isSteadyFrame);
 
-        double currentTick = getCurrentMillis();
-        double delay = currentTick - lastTick;
+        bool isFpsLimited = false;
+        double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, frameLimitError, lastTick, isFpsLimited);
 
-        // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
-        bool isFpsLimited = limitFps.load(std::memory_order_relaxed);
-        bool isNextFramePaced = isFpsLimited && !isFastForwardEnabled.load(std::memory_order_relaxed) && isFramePacingEnabled.load(std::memory_order_relaxed)
-                && schedulePacedFrame(pacing, workNs, currentTick, sleepDuration);
-
-        if (isNextFramePaced)
-        {
-            // Start the timer limiter from scratch if pacing stops
-            frameLimitError = 0;
-            lastTick = currentTick;
-        }
-        else if (isFpsLimited)
-        {
-            unlockPacingFromRunning(pacing);
-            sleepDuration = runTimerLimiter(frameLimitError, nLines, linesPerFrame, delay, currentTick);
-            lastTick = currentTick;
-        }
-        else
-        {
-            unlockPacingFromRunning(pacing);
-            frameLimitError = 0;
-            lastTick = getCurrentMillis();
-        }
-
-        // The speed paced fast-forward really reaches, for the audio diagnostics
-        AudioDiagnostics::onEmulatorFrameEnd(lastTick - frameBeginTick, isFpsLimited && isFastForwardEnabled.load(std::memory_order_relaxed),
-                fastForwardSpeedMultiplier.load(std::memory_order_relaxed));
-
-        AudioDiagnostics::FrameSample audioSample;
-        if (isAudioDiagnosticsEnabled) [[unlikely]]
-            audioSample = AudioDiagnostics::onFrame(audioFillAfterFrame, MelonDSAndroid::getAudioOutputBufferFill());
-
-        if (PerfJNI::isFrameCaptureEnabled()) [[unlikely]]
-            pushPerfSample(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFirstFrameAfterPause, isFrameLocked, frameDivisor, audioSample);
-        // The frames the FPS value counts, except the first after a pause, whose interval is timed from the resume
-        if (PerfJNI::isOverlayFrameCaptureEnabled() && !isFirstFrameAfterPause) [[unlikely]]
-            PerfJNI::pushOverlayFrameInterval((int64_t) ((lastTick - frameBeginTick) * 1000000.0));
+        recordFrameSamples(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFpsLimited, isFirstFrameAfterPause, isFrameLocked, frameDivisor,
+                isAudioDiagnosticsEnabled, audioFillAfterFrame);
         isFirstFrameAfterPause = false;
 
         if (DebugLog::isEnabled()) [[unlikely]]
