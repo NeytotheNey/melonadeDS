@@ -14,7 +14,8 @@ import java.util.UUID
 class BackgroundThumbnailProvider(private val context: Context) {
     companion object {
         private const val THUMBNAIL_SIZE = 256
-        private const val THUMBNAIL_CACHE_DIR = "background_thumbnails"
+        private const val THUMBNAIL_CACHE_DIR = "background_thumbnails_upright"
+        private const val OLD_THUMBNAIL_CACHE_DIR = "background_thumbnails"
     }
 
     fun getBackgroundThumbnail(background: Background): Bitmap? {
@@ -54,7 +55,10 @@ class BackgroundThumbnailProvider(private val context: Context) {
     }
 
     private fun getThumbnailFile(backgroundId: UUID?): File? {
-        val cacheDir = context.externalCacheDir?.let { File(it, THUMBNAIL_CACHE_DIR) } ?: return null
+        val externalCacheDir = context.externalCacheDir ?: return null
+        // An earlier build's thumbnails can be sideways, so they moved to THUMBNAIL_CACHE_DIR; a failed delete is tried again at the next call
+        File(externalCacheDir, OLD_THUMBNAIL_CACHE_DIR).deleteRecursively()
+        val cacheDir = File(externalCacheDir, THUMBNAIL_CACHE_DIR)
         return if (cacheDir.isDirectory || cacheDir.mkdirs()) {
             File(cacheDir, backgroundId.toString())
         } else {
@@ -91,40 +95,14 @@ class BackgroundThumbnailProvider(private val context: Context) {
             return generateSvgThumbnail(background, isSvgNanos)
         }
 
-        val options = BitmapFactory.Options()
-        options.inJustDecodeBounds = true
-
-        try {
-            context.contentResolver.openInputStream(background.uri)?.use {
-                BitmapFactory.decodeStream(it, null, options)
+        return BackgroundDecoder.decodeRaster(context, background.uri, sampleSizeWithoutBounds = null) { width, height ->
+            // Find thumbnail dimensions limiting the largest side to THUMBNAIL_SIZE
+            val (thumbnailWidth: Int, thumbnailHeight: Int) = if (width > height) {
+                (THUMBNAIL_SIZE to (THUMBNAIL_SIZE * (height / width.toFloat())).toInt())
+            } else {
+                ((THUMBNAIL_SIZE * (width / height.toFloat())).toInt() to THUMBNAIL_SIZE)
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return null
-        }
-
-        if (options.outWidth == -1 || options.outHeight == -1) {
-            return null
-        }
-
-        // Find thumbnail dimensions limiting the largest side to THUMBNAIL_SIZE
-        val (thumbnailWidth: Int, thumbnailHeight: Int) = if (options.outWidth > options.outHeight) {
-            (THUMBNAIL_SIZE to (THUMBNAIL_SIZE * (options.outHeight / options.outWidth.toFloat())).toInt())
-        } else {
-            ((THUMBNAIL_SIZE * (options.outWidth / options.outHeight.toFloat())).toInt() to THUMBNAIL_SIZE)
-        }
-
-        val sampleSize = BitmapUtils.calculateMinimumSampleSize(options.outWidth, options.outHeight, thumbnailWidth, thumbnailHeight)
-        options.inJustDecodeBounds = false
-        options.inSampleSize = sampleSize
-
-        return try {
-            context.contentResolver.openInputStream(background.uri)?.use {
-                BitmapFactory.decodeStream(it, null, options)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
+            BitmapUtils.calculateMinimumSampleSize(width, height, thumbnailWidth, thumbnailHeight)
         }
     }
 }

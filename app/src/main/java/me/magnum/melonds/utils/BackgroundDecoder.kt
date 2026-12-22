@@ -2,11 +2,14 @@ package me.magnum.melonds.utils
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.exifinterface.media.ExifInterface
 import com.caverock.androidsvg.PreserveAspectRatio
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
@@ -14,10 +17,11 @@ import me.magnum.melonds.domain.model.layout.BackgroundMode
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Loads SVG backgrounds; raster backgrounds are decoded with BitmapFactory where used. */
+/** Loads SVG backgrounds, and raster ones for the game and the thumbnails; the layout editor and the preview load rasters with Coil. */
 object BackgroundDecoder {
     const val SVG_MIME_TYPE = "image/svg+xml"
 
+    private const val JPEG_MIME_TYPE = "image/jpeg"
     private const val SNIFF_BYTE_COUNT = 4096
 
     /** Whether the file at [uri] is an SVG, by MIME type, then name, then the start of its contents. */
@@ -61,6 +65,66 @@ object BackgroundDecoder {
         }.onFailure {
             it.printStackTrace()
         }.getOrNull()
+    }
+
+    /** Decodes the picture at [uri] upright, sampled by its upright size, or by [sampleSizeWithoutBounds] if that can't be read; null if it cannot. */
+    fun decodeRaster(context: Context, uri: Uri, sampleSizeWithoutBounds: Int?, sampleSizeFor: (width: Int, height: Int) -> Int): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            }.onFailure { it.printStackTrace() }
+
+            // Of the types the background picker offers, Coil applies the EXIF orientation only to JPEG
+            val transform = if (bounds.outMimeType == JPEG_MIME_TYPE) readExifTransform(context, uri) else ExifTransform.NONE
+            val sampleSize = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                val (width, height) = BitmapUtils.displayedSize(bounds.outWidth, bounds.outHeight, transform.rotationDegrees)
+                sampleSizeFor(width, height)
+            } else {
+                sampleSizeWithoutBounds ?: return null
+            }
+
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            // After a failed bounds read the type is only known now
+            val isLateJpeg = bounds.outMimeType == null && options.outMimeType == JPEG_MIME_TYPE
+            bitmap?.let { applyTransform(it, if (isLateJpeg) readExifTransform(context, uri) else transform) }
+        }.onFailure {
+            it.printStackTrace()
+        }.getOrNull()
+    }
+
+    /** The transform in the EXIF data of the picture at [uri]; none if it can't be read, so the picture still shows. */
+    private fun readExifTransform(context: Context, uri: Uri): ExifTransform {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                ExifTransform.of(ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED))
+            }
+        }.onFailure {
+            it.printStackTrace()
+        }.getOrNull() ?: ExifTransform.NONE
+    }
+
+    /** Mirrors and turns [bitmap] as [transform] says; a changed copy replaces [bitmap], which is recycled, also on a failure. */
+    private fun applyTransform(bitmap: Bitmap, transform: ExifTransform): Bitmap {
+        if (transform == ExifTransform.NONE) {
+            return bitmap
+        }
+
+        val matrix = Matrix()
+        if (transform.isFlipped) {
+            matrix.postScale(-1f, 1f)
+        }
+        matrix.postRotate(transform.rotationDegrees.toFloat())
+        return runCatching {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, false)
+        }.onSuccess {
+            if (it !== bitmap) {
+                bitmap.recycle()
+            }
+        }.onFailure {
+            bitmap.recycle()
+        }.getOrThrow()
     }
 
     private fun getFileName(context: Context, uri: Uri): String? {
@@ -235,5 +299,25 @@ internal object SvgRasterSize {
         }
         val scale = maxSize / max(width, height).toFloat()
         return max(1, (width * scale).roundToInt()).coerceAtMost(maxSize) to max(1, (height * scale).roundToInt()).coerceAtMost(maxSize)
+    }
+}
+
+/** What makes a picture with an EXIF orientation upright: a horizontal mirroring if [isFlipped], then a clockwise turn. */
+internal data class ExifTransform(val rotationDegrees: Int, val isFlipped: Boolean) {
+    companion object {
+        val NONE = ExifTransform(0, false)
+
+        fun of(orientation: Int): ExifTransform {
+            return when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> ExifTransform(0, true)
+                ExifInterface.ORIENTATION_ROTATE_180 -> ExifTransform(180, false)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> ExifTransform(180, true)
+                ExifInterface.ORIENTATION_TRANSPOSE -> ExifTransform(270, true)
+                ExifInterface.ORIENTATION_ROTATE_90 -> ExifTransform(90, false)
+                ExifInterface.ORIENTATION_TRANSVERSE -> ExifTransform(90, true)
+                ExifInterface.ORIENTATION_ROTATE_270 -> ExifTransform(270, false)
+                else -> NONE
+            }
+        }
     }
 }
