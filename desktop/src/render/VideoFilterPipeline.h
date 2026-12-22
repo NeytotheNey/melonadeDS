@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "render/PrePass.h"
 #include "render/PresentFrame.h"
 #include "render/Shader.h"
 #include "render/ShaderLibrary.h"
@@ -55,13 +56,6 @@ public:
         const std::optional<Sun>& sun, bool foldDeband = false);
 
 private:
-    // What the passes need of the frame: the top half's rows and the sun guard band.
-    struct PassFrame
-    {
-        int TopScreenHeight = 0;
-        MelonDSAndroid::FrameGuard Guard;
-    };
-    class PrePass;
     struct TiltShiftPasses;
     struct BloomPasses;
     struct DepthOfFieldPasses;

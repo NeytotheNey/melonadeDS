@@ -63,7 +63,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         const val COMBINE_HAZE = 2
         const val COMBINE_VARIANTS = 4
         const val NO_COMBINE = -1
-        val COLOR_ATTACHMENTS = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
     }
 
     // The pre-pass targets, counted in the performance overlay's GPU memory, which only sees native allocations on its own
@@ -73,12 +72,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, screenColors) { isScreenShaderFallback = true }
     // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless the screen shader does it.
     private val debandPass = if (filter.deband) {
-        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader)?.let { PrePass(it, 1, false) }
+        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }
     } else {
         null
     }
     private val prePasses = filter.prePasses.mapNotNull { prePass ->
-        ShaderFactory.createShaderProgramOrNull(prePass.source)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly) }
+        ShaderFactory.createShaderProgramOrNull(prePass.source)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly, gpuMemory) }
     }
 
     // Screen shader with DEBAND defined, built on first fold; null if it fails, which keeps the pre-pass.
@@ -182,7 +181,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private fun getExpandPass(): PrePass? {
         if (!isExpandPassBuilt) {
             isExpandPassBuilt = true
-            expandPass = ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false) }
+            expandPass = ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }
             if (expandPass == null) {
                 Log.e(TAG, "The 1x expand shader failed to build")
             }
@@ -216,10 +215,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         val isReady = pass.prepareTarget(width, height)
         if (isReady) {
             GLES30.glViewport(0, 0, width, height)
-            pass.render(
-                frame.textureId, width, height, frame.topScreenWidth, frame.layout, false, null, frame.halvesAt1x, frame.scaleAt1x,
-                frame.halfScaleAt1x, topScreenGuard = frame.topScreenGuard,
-            )
+            pass.render(frame.textureId, width, height, frame.topScreenWidth, frame.layout, false, frame.topScreenGuard) {
+                it.setHalvesAt1x(frame.halvesAt1x, frame.scaleAt1x, frame.halfScaleAt1x)
+            }
         }
         restoreState()
 
@@ -485,8 +483,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             return false
         }
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
-        pass.render(inputTexture, inputWidth, inputHeight, topScreenWidth, inputLayout, isBottomScreenWide, tiltShift,
-            topScreenGuard = inputTopScreenGuard)
+        pass.render(inputTexture, inputWidth, inputHeight, topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            if (tiltShift != null) {
+                it.setTiltShift(tiltShift)
+            }
+        }
         inputTexture = pass.texture
         inputWidth = outputWidth
         inputHeight = outputHeight
@@ -540,10 +541,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
         GLES30.glViewport(0, 0, inputWidth, inputHeight)
         // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it
-        combine.render(
-            inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null, bloom = bloom,
-                topScreenGuard = inputTopScreenGuard,
-        )
+        combine.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setBloom(bloom)
+        }
         if (glowTexture != 0) {
             unbindTexture(GLES30.GL_TEXTURE1)
         }
@@ -569,15 +569,14 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         if (depthBright != null) {
             bindDepthTexture(GLES30.GL_TEXTURE1, frame.depthTextureId)
         }
-        bright.render(inputTexture, inputWidth, inputHeight, width, inputLayout, isBottomScreenWide, null, bloom = bloom,
-            topScreenGuard = inputTopScreenGuard)
+        bright.render(inputTexture, inputWidth, inputHeight, width, inputLayout, isBottomScreenWide, inputTopScreenGuard) { it.setBloom(bloom) }
         if (depthBright != null) {
             unbindTexture(GLES30.GL_TEXTURE1)
         }
-        passes.horizontal.render(bright.texture, width, height, width, inputLayout, isBottomScreenWide, null, bloom = bloom,
-            topScreenGuard = inputTopScreenGuard)
-        passes.vertical.render(passes.horizontal.texture, width, height, width, inputLayout, isBottomScreenWide, null, bloom = bloom,
-            topScreenGuard = inputTopScreenGuard)
+        passes.horizontal.render(bright.texture, width, height, width, inputLayout, isBottomScreenWide, inputTopScreenGuard) { it.setBloom(bloom) }
+        passes.vertical.render(passes.horizontal.texture, width, height, width, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setBloom(bloom)
+        }
         return passes.vertical.texture
     }
 
@@ -650,14 +649,14 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         renderFocus(passes, depthOfField, frame.topScreenWidth, isBottomScreenWide, focusU, focusV)
 
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
-        passes.horizontal.render(
-            inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
-            depthOfField = depthOfField, depthOfFieldPasses = passes, focusU = focusU, focusV = focusV, topScreenGuard = inputTopScreenGuard,
-        )
+        passes.horizontal.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
+        }
         passes.vertical.render(
-            passes.horizontal.texture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
-            depthOfField = depthOfField, depthOfFieldPasses = passes, focusU = focusU, focusV = focusV, topScreenGuard = inputTopScreenGuard,
-        )
+            passes.horizontal.texture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard,
+        ) {
+            it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
+        }
         inputTexture = passes.vertical.texture
         passes.swapFocus()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
@@ -675,11 +674,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         val focusAgeStep = if ((passes.focusFrames and 1) == 0) 1f else 0f
         passes.focusFrames++
         GLES30.glViewport(0, 0, 1, 1)
-        focus.render(
-            passes.lastFocus.texture, 1, 1, topScreenWidth, inputLayout, isBottomScreenWide, null,
-            depthOfField = depthOfField, depthOfFieldPasses = passes, focusU = focusU, focusV = focusV, focusAgeStep = focusAgeStep,
-                topScreenGuard = inputTopScreenGuard,
-        )
+        focus.render(passes.lastFocus.texture, 1, 1, topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, focusAgeStep, passes.depthProjection)
+        }
         // Nearest, as the focus's bytes can't be mixed either
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, focus.texture)
@@ -698,7 +695,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             val focusB = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
             if (horizontal != null && vertical != null && focusA != null && focusB != null) {
                 depthOfFieldPasses = DepthOfFieldPasses(
-                    PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(focusA, 1, false), PrePass(focusB, 1, false),
+                    PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory), PrePass(focusA, 1, false, gpuMemory),
+                    PrePass(focusB, 1, false, gpuMemory),
                 )
             } else {
                 // The frame is drawn sharp rather than not at all
@@ -736,19 +734,26 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
 
         GLES30.glViewport(0, 0, dsWidth, dsHeight)
-        passes.downsample.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputLayout, isBottomScreenWide, null, shade = shade,
-            topScreenGuard = inputTopScreenGuard)
-        passes.horizontal.render(passes.downsample.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null, shade = shade,
-            topScreenGuard = inputTopScreenGuard)
-        passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null, shade = shade,
-            topScreenGuard = inputTopScreenGuard)
+        passes.downsample.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setShade(shade)
+        }
+        passes.horizontal.render(passes.downsample.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setShade(shade)
+        }
+        passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setShade(shade)
+        }
 
         bindDepthTexture(GLES30.GL_TEXTURE1, frame.depthTextureId)
         // Nearest too, as its bytes are a depth that can't be mixed
         bindDepthTexture(GLES30.GL_TEXTURE2, passes.vertical.texture)
         GLES30.glViewport(0, 0, inputWidth, inputHeight)
-        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
-            bloom = if (lightsApply != null) lights else null, shade = shade, topScreenGuard = inputTopScreenGuard)
+        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            if (lightsApply != null && lights != null) {
+                it.setBloom(lights)
+            }
+            it.setShade(shade)
+        }
         unbindTexture(GLES30.GL_TEXTURE1)
         unbindTexture(GLES30.GL_TEXTURE2)
         inputTexture = apply.texture
@@ -763,7 +768,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             val apply = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader)
             if (downsample != null && horizontal != null && vertical != null && apply != null) {
                 shadePasses = ShadePasses(
-                    PrePass(downsample, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(apply, 1, false),
+                    PrePass(downsample, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
+                    PrePass(apply, 1, false, gpuMemory),
                 )
             } else {
                 // The frame is drawn unshaded rather than not at all
@@ -782,7 +788,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             isShadeLightsApplyBuilt = true
             val shader = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
             if (shader != null) {
-                shadeLightsApplyPass = PrePass(shader, 1, false)
+                shadeLightsApplyPass = PrePass(shader, 1, false, gpuMemory)
             } else {
                 // The lights are shaded like the rest rather than the shading being left out
                 Log.e(TAG, "Shading shader for lights failed to build, so the lights are shaded too")
@@ -817,14 +823,17 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
 
         GLES30.glViewport(0, 0, dsWidth, dsHeight)
-        passes.march.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputLayout, isBottomScreenWide, null, sun = sun,
-            sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
+        passes.march.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
+        }
         var shadowTexture = passes.march.texture
         if (hasSoftness) {
-            passes.horizontal.render(shadowTexture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null, sun = sun,
-                sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
-            passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, null,
-                sun = sun, sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
+            passes.horizontal.render(shadowTexture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+                it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
+            }
+            passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+                it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
+            }
             shadowTexture = passes.vertical.texture
         }
 
@@ -832,8 +841,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         // Nearest too, as its RGB is a depth that can't be mixed
         bindDepthTexture(GLES30.GL_TEXTURE2, shadowTexture)
         GLES30.glViewport(0, 0, inputWidth, inputHeight)
-        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, null,
-            bloom = if (lightsApply != null) lights else null, sun = sun, sunCamera = sunCamera, topScreenGuard = inputTopScreenGuard)
+        apply.render(inputTexture, inputWidth, inputHeight, frame.topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+            if (lightsApply != null && lights != null) {
+                it.setBloom(lights)
+            }
+            it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
+        }
         unbindTexture(GLES30.GL_TEXTURE1)
         unbindTexture(GLES30.GL_TEXTURE2)
         inputTexture = apply.texture
@@ -848,7 +861,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             val apply = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader)
             if (march != null && horizontal != null && vertical != null && apply != null) {
                 sunPasses = SunPasses(
-                    PrePass(march, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false), PrePass(apply, 1, false),
+                    PrePass(march, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
+                    PrePass(apply, 1, false, gpuMemory),
                 )
             } else {
                 // The frame is drawn without shadows rather than not at all
@@ -867,7 +881,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             isSunLightsApplyBuilt = true
             val shader = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
             if (shader != null) {
-                sunLightsApplyPass = PrePass(shader, 1, false)
+                sunLightsApplyPass = PrePass(shader, 1, false, gpuMemory)
             } else {
                 // The lights are shadowed like the rest rather than the shadows being left out
                 Log.e(TAG, "Sun shadow shader for lights failed to build, so the lights are shadowed too")
@@ -890,7 +904,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             val horizontal = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurHorizontalPrePassShader)
             val vertical = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBlurVerticalPrePassShader)
             if (bright != null && horizontal != null && vertical != null) {
-                bloomPasses = BloomPasses(PrePass(bright, 1, false), PrePass(horizontal, 1, false), PrePass(vertical, 1, false))
+                bloomPasses = BloomPasses(
+                    PrePass(bright, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
+                )
             } else {
                 // The frame is drawn without the glow rather than not at all
                 Log.e(TAG, "Bloom shaders failed to build, so the glow is left out")
@@ -916,7 +932,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             }
             val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomBrightPrePassShader, extraDefines = defines)
             if (shader != null) {
-                depthBrightPasses[variant] = PrePass(shader, 1, false)
+                depthBrightPasses[variant] = PrePass(shader, 1, false, gpuMemory)
             } else {
                 Log.e(TAG, "Bloom bright shader with defines $defines failed to build, so what it adds is left out")
             }
@@ -942,7 +958,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             }
             val shader = ShaderFactory.createShaderProgramOrNull(BloomShaders.BloomCombinePrePassShader, extraDefines = defines)
             if (shader != null) {
-                combinePasses[variant] = PrePass(shader, 1, false)
+                combinePasses[variant] = PrePass(shader, 1, false, gpuMemory)
             } else {
                 // The frame is drawn without what this variant adds rather than not at all
                 Log.e(TAG, "Bloom combine shader with defines $defines failed to build, so what it adds is left out")
@@ -957,7 +973,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             val horizontal = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftHorizontalPrePassShader)
             val vertical = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftVerticalPrePassShader)
             if (horizontal != null && vertical != null) {
-                tiltShiftPasses = TiltShiftPasses(PrePass(horizontal, 1, false), PrePass(vertical, 1, false))
+                tiltShiftPasses = TiltShiftPasses(PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory))
             } else {
                 // The frame is drawn without the blur rather than not at all
                 Log.e(TAG, "Tilt-shift shaders failed to build, so the blur is left out")
@@ -973,7 +989,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             isTiltShiftColorBuilt = true
             val shader = ShaderFactory.createShaderProgramOrNull(TiltShiftShaders.TiltShiftColorPrePassShader)
             if (shader != null) {
-                tiltShiftColorPass = PrePass(shader, 1, false)
+                tiltShiftColorPass = PrePass(shader, 1, false, gpuMemory)
             } else {
                 // The frame is drawn without the color boost rather than not at all
                 Log.e(TAG, "Tilt-shift color shader failed to build, so the color boost is left out")
@@ -1147,136 +1163,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             viewport[2] = camera[DEPTH_CAMERA_VIEWPORT + 2]
             viewport[3] = camera[DEPTH_CAMERA_VIEWPORT + 3]
             return viewport[2] > 0f && viewport[3] > 0f && Matrix.invertM(inverse, 0, projection, 0)
-        }
-    }
-
-    private inner class PrePass(private val shader: Shader, val scale: Int, val nativeResolutionOnly: Boolean) {
-        private var framebuffer = 0
-        var texture = 0
-            private set
-        private var width = 0
-        private var height = 0
-        private var isFramebufferComplete = false
-        private var textureBytes = 0L
-
-        /** Makes sure the target has the given size and returns whether its framebuffer can be drawn to. */
-        fun prepareTarget(width: Int, height: Int): Boolean {
-            if (texture != 0 && width == this.width && height == this.height) {
-                return isFramebufferComplete
-            }
-
-            deleteTarget()
-            this.width = width
-            this.height = height
-
-            val ids = IntArray(1)
-            GLES30.glGenTextures(1, ids, 0)
-            texture = ids[0]
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
-            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
-            textureBytes = width.toLong() * height * 4
-            gpuMemory.add(textureBytes)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-
-            GLES30.glGenFramebuffers(1, ids, 0)
-            framebuffer = ids[0]
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
-            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texture, 0)
-
-            val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
-            isFramebufferComplete = status == GLES30.GL_FRAMEBUFFER_COMPLETE
-            if (!isFramebufferComplete) {
-                Log.e(TAG, "Pre-pass framebuffer incomplete (${width}x$height): status=0x${status.toString(16)}")
-            }
-
-            return isFramebufferComplete
-        }
-
-        /** Draws the input through this pass's shader into the target; the caller sets quad, viewport and blending. */
-        fun render(
-            inputTexture: Int,
-            inputWidth: Int,
-            inputHeight: Int,
-            topScreenWidth: Int,
-            layout: FrameTextureLayout,
-            isBottomScreenWide: Boolean,
-            tiltShift: TiltShift?,
-            halvesAt1x: Int = 0,
-            scaleAt1x: Int = 1,
-            halfScaleAt1x: Int = 1,
-            bloom: Bloom? = null,
-            depthOfField: DepthOfField? = null,
-            depthOfFieldPasses: DepthOfFieldPasses? = null,
-            focusU: Float = 0f,
-            focusV: Float = 0f,
-            focusAgeStep: Float = 0f,
-            shade: Shade? = null,
-            sun: Sun? = null,
-            sunCamera: SunCamera? = null,
-            topScreenGuard: FrameGuard,
-        ) {
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
-            // The quad covers every texel, so the old contents never have to be loaded
-            GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, COLOR_ATTACHMENTS, 0)
-
-            shader.use()
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, inputTexture)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, shader.textureFiltering)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, shader.textureFiltering)
-            GLES30.glVertexAttribPointer(shader.attribPos, 2, GLES30.GL_FLOAT, false, 4 * Float.SIZE_BYTES, 0)
-            GLES30.glVertexAttribPointer(shader.attribUv, 2, GLES30.GL_FLOAT, false, 4 * Float.SIZE_BYTES, 2 * Float.SIZE_BYTES)
-            GLES30.glUniform1i(shader.uniformTex, 0)
-            shader.setTextureSize(inputWidth, inputHeight)
-            shader.setTopScreenWidth(topScreenWidth)
-            shader.setFrameLayout(layout)
-            shader.setTopScreenGuard(topScreenGuard)
-            shader.setBottomScreenWide(isBottomScreenWide)
-            if (tiltShift != null) {
-                shader.setTiltShift(tiltShift)
-            }
-            if (bloom != null) {
-                shader.setBloom(bloom)
-            }
-            if (depthOfField != null && depthOfFieldPasses != null) {
-                shader.setDepthOfField(depthOfField, depthOfFieldPasses.focusDepth, focusU, focusV, focusAgeStep, depthOfFieldPasses.depthProjection)
-            }
-            if (shade != null) {
-                shader.setShade(shade)
-            }
-            if (sun != null && sunCamera != null) {
-                shader.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
-            }
-            shader.setHalvesAt1x(halvesAt1x, scaleAt1x, halfScaleAt1x)
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
-        }
-
-        /** Fills the target with opaque black for a pass that reads its own last output; call after [prepareTarget]. */
-        fun clear() {
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
-            GLES30.glClearColor(0f, 0f, 0f, 1f)
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        }
-
-        fun delete() {
-            shader.delete()
-            deleteTarget()
-        }
-
-        private fun deleteTarget() {
-            if (framebuffer != 0) {
-                GLES30.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
-                framebuffer = 0
-            }
-            if (texture != 0) {
-                GLES30.glDeleteTextures(1, intArrayOf(texture), 0)
-                texture = 0
-                gpuMemory.add(-textureBytes)
-                textureBytes = 0
-            }
-            isFramebufferComplete = false
         }
     }
 }
