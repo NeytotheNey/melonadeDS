@@ -26,6 +26,24 @@ fun matchMovedRoms(oldRoms: List<Rom>, scannedRoms: List<Rom>, pathOf: (Rom) -> 
     }
 }
 
+/** A file's place, read from the IDs in its URI: [names] holds the folder names and the file name in an ID like "primary:ROMs/DS/game.nds", [namesInTree] only those below the tree the user chose. */
+class RomFilePath(documentId: String, treeId: String?) {
+    val names = documentId.substringAfter(':').split('/')
+    val namesInTree = treeId?.let { documentId.removePrefix(it).trim('/').split('/') }
+}
+
+/** The one of [roms] with the file name of [path], for a URI from before a folder change. Of several, the longest shared end of the path decides, then the same place in the chosen folder; null if they still tie, as the wrong game must not start. */
+fun findRomByFilePath(roms: List<Rom>, path: RomFilePath, pathOf: (Rom) -> RomFilePath): Rom? {
+    val fileName = path.names.last().ifEmpty { return null }
+    val sameNameRoms = roms.filter { it.fileName == fileName }.map { it to pathOf(it) }
+    if (sameNameRoms.size <= 1) {
+        return sameNameRoms.firstOrNull()?.first
+    }
+    val closestRoms = sameNameRoms.groupBy { (_, romPath) -> countSharedPathEnd(romPath.names, path.names) }.maxBy { it.key }.value
+    return closestRoms.singleOrNull()?.first
+        ?: closestRoms.singleOrNull { (_, romPath) -> romPath.namesInTree != null && romPath.namesInTree == path.namesInTree }?.first
+}
+
 /** [scanned] with the data the user built up in [old]: the config, the last play and the play time. */
 fun carryOverUserData(old: Rom, scanned: Rom): Rom {
     return scanned.copy(config = old.config, lastPlayed = old.lastPlayed, totalPlayTime = old.totalPlayTime)

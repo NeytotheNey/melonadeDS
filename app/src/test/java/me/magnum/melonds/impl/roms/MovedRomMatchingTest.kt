@@ -6,6 +6,7 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 import java.util.Date
@@ -134,5 +135,64 @@ class MovedRomMatchingTest {
         assertEquals(old.config, carried.config)
         assertEquals(old.lastPlayed, carried.lastPlayed)
         assertEquals(old.totalPlayTime, carried.totalPlayTime)
+    }
+
+    /** The library game that a shortcut to [shortcut] starts; each file is "tree|path in the tree", and the storage is "primary:". */
+    private fun findByShortcut(shortcut: String, vararg library: String): String? {
+        fun path(file: String): RomFilePath {
+            val treeId = "primary:" + file.substringBefore('|')
+            return RomFilePath(treeId + (if (treeId.endsWith(':')) "" else "/") + file.substringAfter('|'), treeId)
+        }
+        val roms = library.map { rom(it.replace('|', '/')).copy(uri = FakeUri(it)) }
+        return findRomByFilePath(roms, path(shortcut)) { path(it.uri.toString()) }?.uri?.toString()
+    }
+
+    @Test
+    fun aShortcutFindsTheOnlyGameWithItsFileName() {
+        assertEquals("New|DS/a.nds", findByShortcut("Old|a.nds", "New|DS/b.nds", "New|DS/a.nds"))
+        assertEquals("|a.nds", findByShortcut("Old|a.nds", "|a.nds"))
+    }
+
+    @Test
+    fun aShortcutToAGameThatIsNotInTheLibraryFindsNone() {
+        assertNull(findByShortcut("Old|x/a.nds", "New|x/b.nds"))
+        assertNull(findByShortcut("Old|a.nds"))
+    }
+
+    @Test
+    fun ofGamesWithOneNameAShortcutFindsTheOneInItsSubfolder() {
+        assertEquals("New|y/a.nds", findByShortcut("Old|y/a.nds", "New|x/a.nds", "New|y/a.nds", "New|a.nds"))
+    }
+
+    @Test
+    fun aShortcutFindsItsGameWhenTheNewFolderIsAParentOfTheOldOne() {
+        // The other game has the old place in the chosen folder, but the shared path is longer for the right one
+        assertEquals("Games|DS/a.nds", findByShortcut("Games/DS|a.nds", "Games|a.nds", "Games|DS/a.nds"))
+    }
+
+    @Test
+    fun aShortcutToAGameAtTheTopOfTheFolderDoesNotFindOneInASubfolder() {
+        assertEquals("New|a.nds", findByShortcut("Old|a.nds", "New|x/a.nds", "New|a.nds"))
+    }
+
+    @Test
+    fun aPathWithoutAFileNameFindsNone() {
+        assertNull(findRomByFilePath(listOf(rom("New/")), RomFilePath("primary:", null)) { RomFilePath("primary:New/", "primary:New") })
+    }
+
+    @Test
+    fun aPathOutsideAnyTreeDoesNotWinATie() {
+        val inTree = rom("New/a.nds")
+        val outsideTree = rom("Other/a.nds")
+
+        assertNull(findRomByFilePath(listOf(inTree, outsideTree), RomFilePath("primary:Old/a.nds", null)) {
+            if (it === inTree) RomFilePath("primary:New/a.nds", "primary:New") else RomFilePath("primary:Other/a.nds", null)
+        })
+    }
+
+    @Test
+    fun aShortcutFindsNoneWhenSeveralGamesFitEquallyWell() {
+        assertNull(findByShortcut("Old|z/a.nds", "New|x/a.nds", "New|y/a.nds"))
+        assertNull(findByShortcut("Old|a.nds", "New|x/a.nds", "New|y/a.nds"))
     }
 }

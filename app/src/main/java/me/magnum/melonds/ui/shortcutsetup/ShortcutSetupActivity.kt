@@ -11,7 +11,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.exclude
@@ -83,7 +82,7 @@ class ShortcutSetupActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val romIcon = viewModel.getRomIcon(rom)
             val shortcutInfo = ShortcutInfoCompat.Builder(this@ShortcutSetupActivity, rom.uri.toString())
-                .setShortLabel(rom.name)
+                .setShortLabel(rom.config.customName ?: rom.name)
                 .setIcon(IconCompat.createWithAdaptiveBitmap(buildShortcutBitmap(romIcon)))
                 .setIntent(intent)
                 .build()
@@ -133,7 +132,7 @@ private fun ShortcutSetupScreen(
             roms = roms,
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+            contentPadding = padding,
         ) { modifier, rom ->
             RomItem(
                 modifier = modifier.fillMaxWidth(),
