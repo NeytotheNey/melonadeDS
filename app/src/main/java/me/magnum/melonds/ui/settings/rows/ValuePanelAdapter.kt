@@ -8,24 +8,22 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import me.magnum.melonds.R
-import me.magnum.melonds.ui.common.pixel.PixelPalette
-import me.magnum.melonds.ui.common.view.PixelIcons
+import me.magnum.melonds.ui.common.terminal.TerminalColors
 
 /** The values of a list setting as flat rows, the [checked] one with a check mark; a tap or A on a row calls [onPick] with its index. */
 class ValuePanelAdapter(
     private val entries: Array<CharSequence>,
     private val checked: Int,
-    private val palette: PixelPalette,
+    private val colors: TerminalColors,
     private val onPick: (Int) -> Unit,
 ) : RecyclerView.Adapter<ValuePanelAdapter.Holder>() {
 
-    class Holder(val row: PixelRowLayout, val title: TextView, val check: PixelIconView) : RecyclerView.ViewHolder(row)
+    class Holder(val row: TerminalRowLayout, val title: TextView, val check: View) : RecyclerView.ViewHolder(row)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        val row = LayoutInflater.from(parent.context).inflate(R.layout.preference_row, parent, false) as PixelRowLayout
-        row.findViewById<View>(R.id.icon_frame).isVisible = false
+        val row = LayoutInflater.from(parent.context).inflate(R.layout.preference_row, parent, false) as TerminalRowLayout
         row.findViewById<View>(android.R.id.summary).isVisible = false
-        val check = PixelIconView(parent.context, null).apply { icon = PixelIcons.CHECK }
+        val check = TerminalCheckView(parent.context, null)
         row.findViewById<ViewGroup>(android.R.id.widget_frame).addView(check)
         row.isFocusable = true
         row.isClickable = true
@@ -33,7 +31,7 @@ class ValuePanelAdapter(
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        holder.row.palette = palette
+        holder.row.colors = colors
         holder.title.text = entries[position]
         holder.check.isInvisible = position != checked
         holder.row.isSelected = position == checked

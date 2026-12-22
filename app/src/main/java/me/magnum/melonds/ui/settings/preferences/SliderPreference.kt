@@ -9,9 +9,9 @@ import androidx.core.content.withStyledAttributes
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SeekBarPreference
 import me.magnum.melonds.R
-import me.magnum.melonds.ui.settings.rows.PixelSliderView
+import me.magnum.melonds.ui.settings.rows.TerminalSliderView
 
-/** SeekBarPreference drawn with a pixel slider; every change goes through [setValue] so both always show the stored value. */
+/** SeekBarPreference drawn as a bar of cells; every change goes through [setValue] so both always show the stored value. */
 class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreference(context, attrs) {
 
     private var isTrackingTouch = false
@@ -28,7 +28,7 @@ class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreferen
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
 
-        val slider = holder.findViewById(R.id.slider) as PixelSliderView
+        val slider = holder.findViewById(R.id.slider) as TerminalSliderView
         val summaryView = holder.findViewById(android.R.id.summary) as TextView?
 
         // SeekBarPreference saves D-pad changes on its hidden SeekBar without notifying, so the keys are handled here

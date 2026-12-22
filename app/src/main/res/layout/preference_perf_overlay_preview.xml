@@ -4,7 +4,10 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="12dp"
+    android:layout_marginStart="@dimen/terminal_row_padding"
+    android:layout_marginEnd="@dimen/terminal_row_padding"
+    android:layout_marginTop="8dp"
+    android:layout_marginBottom="8dp"
     android:minHeight="120dp"
     android:background="@drawable/bg_perf_overlay_preview"
     android:padding="6dp">

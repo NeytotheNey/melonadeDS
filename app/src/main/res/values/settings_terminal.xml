@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings rows, after the Terminal mockup -->
+    <dimen name="terminal_row_min_height">55dp</dimen>
+    <dimen name="terminal_row_min_height_narrow">66dp</dimen>
+    <dimen name="terminal_row_padding">10dp</dimen>
+    <dimen name="terminal_row_padding_vertical">5dp</dimen>
+    <dimen name="terminal_divided_row_padding_vertical">13dp</dimen>
+    <dimen name="terminal_menu_item_height">44dp</dimen>
+    <dimen name="terminal_menu_item_padding">16dp</dimen>
+    <dimen name="terminal_menu_row_min_height">63dp</dimen>
+    <dimen name="terminal_menu_row_padding">14dp</dimen>
+    <dimen name="terminal_group_label_min_height">28dp</dimen>
+    <!-- Tag of a row whose value Left and Right step: a list value or a slider -->
+    <item name="terminal_row_adjustable" type="id" />
+
+    <string-array name="terminal_accent_options">
+        <item>@string/terminal_accent_melon</item>
+        <item>@string/terminal_accent_orange</item>
+        <item>@string/terminal_accent_cyan</item>
+        <item>@string/terminal_accent_pink</item>
+    </string-array>
+
+    <string-array name="terminal_accent_values" translatable="false">
+        <item>melon</item>
+        <item>orange</item>
+        <item>cyan</item>
+        <item>pink</item>
+    </string-array>
+
+    <string-array name="terminal_effects_options">
+        <item>@string/terminal_effects_full</item>
+        <item>@string/terminal_effects_low</item>
+        <item>@string/terminal_off</item>
+    </string-array>
+
+    <string-array name="terminal_effects_values" translatable="false">
+        <item>full</item>
+        <item>low</item>
+        <item>off</item>
+    </string-array>
+</resources>

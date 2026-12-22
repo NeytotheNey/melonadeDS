@@ -1,29 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Group label above the rows of a section, in the pixel font's spaced capitals; the font size is set in code to stay on its grid -->
-<LinearLayout
+<!-- Label over the rows of a section, with a dashed line after it; the font and colors are set in code -->
+<me.magnum.melonds.ui.settings.rows.TerminalGroupLabelView
     xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/title"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="@dimen/pixel_row_padding"
-    android:paddingEnd="@dimen/pixel_row_padding"
-    android:paddingTop="@dimen/pixel_group_label_padding_top"
-    android:paddingBottom="@dimen/pixel_group_label_padding_bottom">
-
-    <TextView
-        android:id="@android:id/title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:textAlignment="viewStart"
-        android:fontFamily="@font/jersey10_regular"
-        android:textAllCaps="true"
-        android:maxLines="1"
-        android:ellipsize="end" />
-
-    <TextView
-        android:id="@android:id/summary"
-        style="@style/PixelRowDetail"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:visibility="gone" />
-</LinearLayout>
+    android:background="@android:color/transparent"
+    android:includeFontPadding="false"
+    android:minHeight="@dimen/terminal_group_label_min_height" />

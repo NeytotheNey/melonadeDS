@@ -1,19 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The status of a BIOS folder, which opens the list of its files, before the row's arrow -->
 <LinearLayout
-        xmlns:android="http://schemas.android.com/apk/res/android"
-        xmlns:tools="http://schemas.android.com/tools"
-        android:layout_width="match_parent"
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical">
+
+    <!-- Hidden for a folder with all files (BiosDirectoryPickerPreference) -->
+    <FrameLayout
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content">
 
-    <ImageView
+        <ImageView
             android:id="@+id/imageViewStatus"
-            android:layout_width="32dp"
-            android:layout_height="match_parent"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:layout_marginEnd="6dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_status_ok"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:focusable="true"
             android:clickable="true"
-            tools:tint="#4A4"/>
+            tools:tint="#4A4" />
+    </FrameLayout>
+
+    <me.magnum.melonds.ui.settings.rows.TerminalArrowView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
 </LinearLayout>

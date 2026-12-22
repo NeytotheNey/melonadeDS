@@ -8,13 +8,11 @@
         <Preference
                 android:title="@string/internal_firmware_settings"
                 android:summary="@string/internal_firmware_settings_summary"
-                android:widgetLayout="@layout/preference_widget_chevron"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.FirmwarePreferencesFragment" />
 
         <Preference
                 android:title="@string/custom_bios_firmware"
                 android:summary="@string/custom_bios_firmware_summary"
-                android:widgetLayout="@layout/preference_widget_chevron"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment" />
 
         <SwitchPreference

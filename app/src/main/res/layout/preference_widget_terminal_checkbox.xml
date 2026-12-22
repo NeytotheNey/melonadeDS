@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pixel switch for CheckBoxPreference, which finds it by id, so the id must stay @android:id/checkbox -->
-<me.magnum.melonds.ui.settings.rows.PixelSwitchView
+<!-- ON or OFF box for CheckBoxPreference, which finds it by id, so the id must stay @android:id/checkbox -->
+<me.magnum.melonds.ui.settings.rows.TerminalToggleView
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/checkbox"
     android:layout_width="wrap_content"
