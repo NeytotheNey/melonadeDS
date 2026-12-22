@@ -1,5 +1,6 @@
-// The core's Platform calls that the desktop and tools/jitverify (desktop/src/PlatformBase.cpp) share: the stdio wrappers for an open file,
-// the semaphore and the mutex.
+// The core's Platform calls that the app (PlatformAndroid.cpp), the desktop and tools/jitverify (desktop/src/PlatformBase.cpp) share: the
+// stdio wrappers for an open file, the semaphore and the mutex. Each frontend keeps the rest: opening and checking files, threads, the log
+// and the callbacks.
 #include <chrono>
 #include <condition_variable>
 #include <cstdarg>
@@ -67,6 +68,9 @@ u64 FileWrite(const void* data, u64 size, u64 count, FileHandle* file)
 
 u64 FileWriteFormatted(FileHandle* file, const char* fmt, ...)
 {
+    if (fmt == nullptr)
+        return 0;
+
     va_list args;
     va_start(args, fmt);
     int ret = vfprintf(reinterpret_cast<FILE*>(file), fmt, args);

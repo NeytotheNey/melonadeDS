@@ -14,7 +14,7 @@ emulator thread (`src/EmulatorThread.cpp`, a port of the app's `emulate()`) runs
 hands them over through the app's `FrameQueue`, and the UI thread presents them, both on the main window's monitor's vsyncs
 with [frame pacing](README.md#frame-pacing) on (`src/VsyncSource.cpp` waits for them on a thread of its own). The desktop's
 side of the shared code is `src/DesktopPlatform.cpp` (the core's Platform layer, with
-`src/PlatformBase.cpp`, which `tools/jitverify` shares), `src/DesktopEventMessenger.cpp` and
+`src/PlatformBase.cpp`, which `tools/jitverify` shares, and the app's `PlatformCommon.cpp`), `src/DesktopEventMessenger.cpp` and
 `src/DesktopLog.cpp`.
 
 The renderers are written for GLES 3.2 (`#version 320 es` shaders, GLES-only extensions), so the

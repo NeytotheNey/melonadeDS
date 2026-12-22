@@ -1,9 +1,10 @@
 # The app's portable native code as the static library melonade-shared, for the Android app (app/CMakeLists.txt) and the desktop
 # (desktop/CMakeLists.txt): MelonInstance and what it runs (saves, rewind, RetroAchievements, the Lua engine, the game state reads, the frame
-# queue and screenshots), and the audio output's drift control. Included, not added as a subdirectory, so it gets the includer's compile
-# flags; the core (the core and net-utils targets) must be added first.
+# queue and screenshots), the audio output's drift control, and the part of the core's Platform layer both frontends share (PlatformCommon:
+# the stdio wrappers, the semaphore and the mutex). Included, not added as a subdirectory, so it gets the includer's compile flags; the core
+# (the core and net-utils targets) must be added first.
 #
-# Each frontend brings the rest: the core's Platform layer (Platform.h, plus OpenInternalFile and GetThreadTid from PlatformAndroid.h), the
+# Each frontend brings the rest: the rest of the core's Platform layer (Platform.h, plus OpenInternalFile and GetThreadTid from PlatformAndroid.h), the
 # MelonEventMessenger it fills FrontendContext with, and debug/: DebugLog and LogQueue (logcat, Oboe and system properties on Android; a
 # small stand-in on the desktop), with MelonLog.h's log function on the desktop.
 
@@ -35,6 +36,7 @@ add_library(
         "${MELONADE_SHARED_DIR}/MelonInstanceLua.cpp"
         "${MELONADE_SHARED_DIR}/MelonInstanceRender.cpp"
         "${MELONADE_SHARED_DIR}/MelonInstanceState.cpp"
+        "${MELONADE_SHARED_DIR}/PlatformCommon.cpp"
         "${MELONADE_SHARED_DIR}/RewindManager.cpp"
         "${MELONADE_SHARED_DIR}/RomIconBuilder.cpp"
         "${MELONADE_SHARED_DIR}/SDCardArgsBuilder.cpp"
