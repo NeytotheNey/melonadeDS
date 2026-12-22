@@ -49,8 +49,7 @@ class Migrator(
     }
 
     private fun getLastVersion(): Long {
-        // Without a stored version no migration runs: an old one would empty current-format data files.
-        // The cost: a migration added later is skipped once if the preferences are lost on the first start after that update.
+        // Without a stored version no migration runs: an old one would empty current-format data files
         return sharedPreferences.getLong("last_version", getCurrentVersion())
     }
 }
