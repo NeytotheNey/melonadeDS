@@ -127,9 +127,20 @@ class FileSystemRomsRepository(
         }
     }
 
-    override suspend fun getRomAtUri(uri: Uri): Rom? = withContext(fileAccessDispatcher) {
+    override suspend fun getRomAtUri(uri: Uri): Rom? {
+        // Waits for the cached list only, or for the folder listing when nothing is cached
         getRoms().first()
-        // The list as it is now, since the scan holds this thread after its first list, which can have deleted files and entries from before a move
+        return withContext(Dispatchers.IO) { findRomBeforeScanEnds(uri) } ?: findRomAfterScan(uri)
+    }
+
+    /** The library entry of [uri] when a running scan can neither drop nor move it; null leaves the decision to [findRomAfterScan]. */
+    private fun findRomBeforeScanEnds(uri: Uri): Rom? {
+        val rom = synchronized(roms) { roms.find { it.uri == uri } } ?: return null
+        return rom.takeIf { !isOfOldDirectory(uri) && canOpen(uri) }
+    }
+
+    /** Runs on the scan's thread, so a running scan ends first and the list has no deleted files or entries from before a move. */
+    private suspend fun findRomAfterScan(uri: Uri): Rom? = withContext(fileAccessDispatcher) {
         val allRoms = synchronized(roms) { ArrayList(roms) }
 
         // Quick exact URI match first (no filename needed)
