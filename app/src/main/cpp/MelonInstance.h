@@ -226,6 +226,8 @@ private:
     void setRendererInputs(Frame* renderFrame, int outputBuffer);
     // runFrame() step, after the frame ran: the software screens into the frame, or the layout compositor [outputBuffer] drew it with.
     void setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer);
+    // runFrame() step, after setFrameOutputLayout(): Lua's endFrame(), the drawings, then the frame queued or, in DS sleep, dropped; true while the DS sleeps.
+    bool pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t presentDueTimeNs);
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).

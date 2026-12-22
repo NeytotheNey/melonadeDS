@@ -466,31 +466,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
 
-    // on_frame_end() also draws Lua drawings; a stopping script's drawings are left out so the overlay empties.
-    if (hasLuaFrameRun) [[unlikely]]
-        luaEngine.endFrame();
-
-    // Lua drawings, before the fence so they're presented with this frame.
-    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
-    if (luaOverlay.hasDrawings() || renderFrame->overlayTexture) [[unlikely]]
-    {
-        TextureRows overlayRows[2] = {
-            { luaOverlay.getRowStart(LuaOverlay::Top), luaOverlay.getRowEnd(LuaOverlay::Top) },
-            { luaOverlay.getRowStart(LuaOverlay::Bottom), luaOverlay.getRowEnd(LuaOverlay::Bottom) },
-        };
-        frameQueue.updateOverlay(renderFrame, luaOverlay.getPixels(), LuaOverlay::kWidth, LuaOverlay::kHeight, overlayRows);
-    }
-
-    bool isSleeping = nds->CPUStop & CPUStop_Sleep;
-    sleeping.store(isSleeping, std::memory_order_relaxed);
-    if (!isSleeping) [[likely]]
-    {
-        frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
-    }
-    else
-    {
-        frameQueue.discardRenderedFrame(renderFrame);
-    }
+    bool isSleeping = pushFrame(renderFrame, hasLuaFrameRun, presentDueTimeNs);
 
     if (ndsSave)
         ndsSave->CheckFlush();
@@ -507,6 +483,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         finishRewindScreenshot(false);
     rewindManager.PrepareNextRewindSaveState();
 
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
     bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
     bool needsScreenshot = screenshotRenderer->isScreenshotPending();
     // A screenshot taken mid-frame while a hidden half was skipped waits one frame (once, never in DS sleep) so both halves get drawn.
@@ -702,6 +679,36 @@ void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAcce
             }
         }
     }
+}
+
+bool MelonInstance::pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t presentDueTimeNs)
+{
+    // on_frame_end() also draws Lua drawings; a stopping script's drawings are left out so the overlay empties.
+    if (hasLuaFrameRun) [[unlikely]]
+        luaEngine.endFrame();
+
+    // Lua drawings, before the fence so they're presented with this frame.
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
+    if (luaOverlay.hasDrawings() || renderFrame->overlayTexture) [[unlikely]]
+    {
+        TextureRows overlayRows[2] = {
+            { luaOverlay.getRowStart(LuaOverlay::Top), luaOverlay.getRowEnd(LuaOverlay::Top) },
+            { luaOverlay.getRowStart(LuaOverlay::Bottom), luaOverlay.getRowEnd(LuaOverlay::Bottom) },
+        };
+        frameQueue.updateOverlay(renderFrame, luaOverlay.getPixels(), LuaOverlay::kWidth, LuaOverlay::kHeight, overlayRows);
+    }
+
+    bool isSleeping = nds->CPUStop & CPUStop_Sleep;
+    sleeping.store(isSleeping, std::memory_order_relaxed);
+    if (!isSleeping) [[likely]]
+    {
+        frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
+    }
+    else
+    {
+        frameQueue.discardRenderedFrame(renderFrame);
+    }
+    return isSleeping;
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
