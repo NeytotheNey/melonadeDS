@@ -4,6 +4,7 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -16,11 +17,13 @@
 #include "CommandLine.h"
 #include "DebugDumps.h"
 #include "EmulatorThread.h"
+#include "Library.h"
 #include "SaveSlots.h"
 #include "camera/WideCameraController.h"
 #include "camera/WidescreenLaunch.h"
 
 namespace MelonDSAndroid { class MelonInstance; }
+namespace melonDS { struct NDSArgs; }
 
 namespace Frontend
 {
@@ -30,7 +33,6 @@ class AudioOutput;
 class DesktopEventMessenger;
 class Input;
 class Layouts;
-class Library;
 class LuaSession;
 class MetadataSync;
 class Presenter;
@@ -150,6 +152,16 @@ private:
     LuaLaunch MakeLuaLaunch(bool commandLine, MelonDSAndroid::MelonInstance& instance);
     // The game's camera and layout undone: when it stops, or when its boot fails after it set them.
     void ResetGameView();
+    // the game's settings with --rom-config over them, and the console it boots as (opts.ConsoleType)
+    RomConfig ResolveConsole(const Library::Identity& identity, const RomConfig& stored);
+    // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise; null on failure
+    std::unique_ptr<melonDS::NDSArgs> BuildArgs();
+    // the ROM with its save, and the GBA slot; false when the ROM doesn't load
+    bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
+        const RomConfig& game);
+    // [instance] becomes the game running now, on the emulator thread, with its slots, Lua scripts and achievements' session
+    void StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
+        bool commandLine, const std::string& raHash);
 
     Options& opts;
     Settings& settings;

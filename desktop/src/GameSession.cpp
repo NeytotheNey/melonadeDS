@@ -419,9 +419,48 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // what the library waited to write (its last focused game)
     settings.SaveIfChanged();
 
-    // Game settings from library.db, then --rom-config, --console, DSiWare DSi, then the game's own, in that order.
     Frontend::Library::Identity identity = library.IdentityFor(path, romFile);
     Frontend::RomConfig stored = library.GetConfig(Frontend::Library::ConfigKey(identity.RaHash, path));
+    Frontend::RomConfig game = ResolveConsole(identity, stored);
+    // The game's own layout while it runs; --layout still wins.
+    Picks.GameLayoutId = stored.LayoutId;
+    GameConfigKey = Frontend::Library::ConfigKey(identity.RaHash, path);
+    Picks.GameRunLayoutId.reset();
+    for (const auto& [key, value] : opts.RomConfigOverrides)
+    {
+        if (key == "layout")
+            Picks.GameRunLayoutId = game.LayoutId;
+    }
+    if (!Picks.GameLayoutId.empty() && !layouts.Find(Picks.GameLayoutId))
+        printf("game settings: its layout %s isn't in layouts.json, so the global one shows\n", Picks.GameLayoutId.c_str());
+    ApplyLayout();
+    StartWidescreen(game);
+    // from here a failed boot undoes the game's layout and camera, as a stop does
+    auto bootFailed = [&]
+    {
+        ResetGameView();
+        return false;
+    };
+
+    std::unique_ptr<NDSArgs> args = BuildArgs();
+    if (!args)
+        return bootFailed();
+
+    // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
+    MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
+    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeConfiguration(opts, Renderer, Scale), std::move(args),
+        std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
+    instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
+
+    if (!LoadCartAndSave(*instance, path, romFile, commandLine, game))
+        return bootFailed();
+    StartSession(std::move(instance), path, romFile, commandLine, identity.RaHash);
+    return true;
+}
+
+RomConfig GameSession::ResolveConsole(const Library::Identity& identity, const RomConfig& stored)
+{
+    // Game settings from library.db, then --rom-config, --console, DSiWare DSi, then the game's own, in that order.
     Frontend::RomConfig game = stored;
     bool consoleArg = false;
     for (const auto& [key, value] : opts.RomConfigOverrides)
@@ -451,27 +490,11 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     }
     printf("game settings: %s%s (by %s); boots as %s (%s)\n", game.Describe().c_str(), opts.RomConfigOverrides.empty() ? "" : " with --rom-config",
         identity.RaHash.empty() ? "path" : identity.RaHash.c_str(), opts.ConsoleType == 1 ? "DSi" : "DS", consoleFrom);
-    // The game's own layout while it runs; --layout still wins.
-    Picks.GameLayoutId = stored.LayoutId;
-    GameConfigKey = Frontend::Library::ConfigKey(identity.RaHash, path);
-    Picks.GameRunLayoutId.reset();
-    for (const auto& [key, value] : opts.RomConfigOverrides)
-    {
-        if (key == "layout")
-            Picks.GameRunLayoutId = game.LayoutId;
-    }
-    if (!Picks.GameLayoutId.empty() && !layouts.Find(Picks.GameLayoutId))
-        printf("game settings: its layout %s isn't in layouts.json, so the global one shows\n", Picks.GameLayoutId.c_str());
-    ApplyLayout();
-    StartWidescreen(game);
-    // from here a failed boot undoes the game's layout and camera, as a stop does
-    auto bootFailed = [&]
-    {
-        ResetGameView();
-        return false;
-    };
+    return game;
+}
 
-    // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise
+std::unique_ptr<NDSArgs> GameSession::BuildArgs()
+{
     std::unique_ptr<NDSArgs> args;
     if (opts.ConsoleType == 1)
     {
@@ -481,7 +504,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
             fprintf(stderr, "DSi mode needs the custom BIOS on, with the DS BIOS folder and the DSi BIOS folder (bios9.bin, bios7.bin, "
                 "firmware.bin, nand.bin) set\n");
             BootError = "DSi mode needs the custom BIOS and the DSi BIOS folder (Settings > Emulation)";
-            return bootFailed();
+            return nullptr;
         }
         std::string ds = settings.GetString("bios_dir", ""), dsi = opts.DsiBiosDir;
         opts.Dsi = {dsi + "/bios9.bin", dsi + "/bios7.bin", dsi + "/firmware.bin", dsi + "/nand.bin", ds + "/bios9.bin", ds + "/bios7.bin"};
@@ -492,7 +515,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         {
             fprintf(stderr, "the DSi BIOS, firmware or NAND in %s didn't load\n", dsi.c_str());
             BootError = "The DSi BIOS, firmware or NAND didn't load";
-            return bootFailed();
+            return nullptr;
         }
         args = std::move(*built);
     }
@@ -513,7 +536,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     args->OutputSampleRate = 48000.0;
     bool haveFirmware = opts.ConsoleType == 1;
     if (opts.ConsoleType == 0 && !Frontend::LoadBiosDir(opts.BiosDir, *args, haveFirmware))
-        return bootFailed();
+        return nullptr;
     if (!haveFirmware)
         args->Firmware = Firmware(0);
     if (!haveFirmware && opts.BootScreen)
@@ -521,13 +544,12 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         fprintf(stderr, "--boot-screen needs the official BIOS and firmware (--bios)\n");
         opts.BootScreen = false;
     }
+    return args;
+}
 
-    // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
-    MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
-    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeConfiguration(opts, Renderer, Scale), std::move(args),
-        std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
-    instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
-
+bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
+    const RomConfig& game)
+{
     // Test runs copy the save into the temp profile so they never write a real save.
     std::string savePath = Frontend::PathToUtf8(Frontend::PathFromUtf8(path).replace_extension(".sav"));
     if (commandLine && !opts.SavePath.empty())
@@ -544,11 +566,11 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
-    if (!EnsureSaveFile(savePath) || !instance->loadRom(romFile, savePath))
+    if (!EnsureSaveFile(savePath) || !instance.loadRom(romFile, savePath))
     {
         fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
             romFile.c_str(), savePath.c_str());
-        return bootFailed();
+        return false;
     }
     // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
     using Slot = Frontend::RomConfig::GbaSlot;
@@ -561,12 +583,12 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     }
     if (slot == Slot::RumblePak)
     {
-        instance->loadRumblePak();
+        instance.loadRumblePak();
         printf("GBA slot: Rumble Pak\n");
     }
     else if (slot == Slot::MemoryExpansion)
     {
-        instance->loadGbaMemoryExpansion();
+        instance.loadGbaMemoryExpansion();
         printf("GBA slot: Memory expansion\n");
     }
     else if (slot == Slot::GbaRom && gbaRom.empty())
@@ -575,11 +597,17 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     {
         // its save next to it, as --gba has always done
         std::string gbaSave = Frontend::PathToUtf8(Frontend::PathFromUtf8(gbaRom).replace_extension(".sav"));
-        if (!EnsureSaveFile(gbaSave) || !instance->loadGbaRom(gbaRom, gbaSave))
+        if (!EnsureSaveFile(gbaSave) || !instance.loadGbaRom(gbaRom, gbaSave))
             fprintf(stderr, "%s isn't a GBA ROM the core can parse\n", gbaRom.c_str());
         else
             printf("GBA slot: %s\n", gbaRom.c_str());
     }
+    return true;
+}
+
+void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
+    bool commandLine, const std::string& raHash)
+{
     // hardcore is decided here, as BeginSession will decide it once the thread runs: no scripts and no state loads then, as the app
     BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
     if (BootHardcore && commandLine && !opts.LuaScriptPaths.empty())
@@ -632,10 +660,9 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
     achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
     RaLoadSettled = false;
-    achievements.BeginSession(identity.RaHash, settings.GetBool("ra_hardcore_enabled", false));
+    achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
     audio.SetInstance(started);
     audio.SetRunning(true);
-    return true;
 }
 
 }
