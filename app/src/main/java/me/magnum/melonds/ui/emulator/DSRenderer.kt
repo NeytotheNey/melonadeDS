@@ -805,7 +805,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, shader.textureFiltering)
 
         setScreenVertexAttributes(shader)
-        GLES30.glUniform1i(shader.uniformTex, 0)
     }
 }
 

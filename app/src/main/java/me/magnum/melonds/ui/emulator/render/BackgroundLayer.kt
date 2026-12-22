@@ -175,7 +175,6 @@ internal class BackgroundLayer(private val context: Context) {
 
         GLES30.glVertexAttribPointer(backgroundShader.attribPos, 2, GLES30.GL_FLOAT, false, BACKGROUND_FLOATS_PER_VERTEX * Float.SIZE_BYTES, 0)
         GLES30.glVertexAttribPointer(backgroundShader.attribUv, 2, GLES30.GL_FLOAT, false, BACKGROUND_FLOATS_PER_VERTEX * Float.SIZE_BYTES, 2 * Float.SIZE_BYTES)
-        GLES30.glUniform1i(backgroundShader.uniformTex, 0)
 
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
     }
