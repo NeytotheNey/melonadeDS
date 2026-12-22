@@ -66,10 +66,7 @@ class ShortcutSetupActivity : AppCompatActivity() {
                     roms = roms ?: emptyList(),
                     isRefreshing = romScanningStatus == RomScanningStatus.SCANNING,
                     onRefresh = { viewModel.refreshRoms() },
-                    onRomSelected = { rom ->
-                        viewModel.setRomLastPlayedNow(rom)
-                        onRomSelected(rom)
-                    },
+                    onRomSelected = { rom -> onRomSelected(rom) },
                     retrieveRomIcon = { rom ->
                         viewModel.getRomIcon(rom)
                     },

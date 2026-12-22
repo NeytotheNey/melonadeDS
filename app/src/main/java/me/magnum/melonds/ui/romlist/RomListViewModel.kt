@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.Normalizer
-import java.util.Calendar
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -132,10 +131,6 @@ class RomListViewModel @Inject constructor(
 
     fun refreshRoms() {
         romsRepository.rescanRoms()
-    }
-
-    fun setRomLastPlayedNow(rom: Rom) {
-        romsRepository.setRomLastPlayed(rom, Calendar.getInstance().time)
     }
 
     fun setRomSearchQuery(query: String?) {

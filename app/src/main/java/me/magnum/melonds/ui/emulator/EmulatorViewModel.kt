@@ -81,6 +81,7 @@ import me.magnum.melonds.ui.emulator.lua.LuaUiOverrides
 import me.magnum.melonds.ui.emulator.pause.PauseMenuOption
 import me.magnum.melonds.ui.emulator.pause.RomPauseMenuOption
 import me.magnum.melonds.utils.EventSharedFlow
+import java.util.Date
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -380,6 +381,7 @@ class EmulatorViewModel @Inject constructor(
                     _toastEvent.tryEmit(ToastEvent.GbaLoadFailed)
                 }
                 _emulatorState.value = EmulatorState.RunningRom(rom)
+                romsRepository.setRomLastPlayed(rom, Date())
                 updatePerformanceLoggingSession(_emulatorState.value)
                 // A GBA game's cheat key needs the loaded core, so its cheats go on after the launch
                 if (rom.system == RomSystem.GBA) {
