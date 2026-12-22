@@ -2,7 +2,6 @@ package me.magnum.melonds.ui.emulator.render
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.opengl.GLES30
 import android.opengl.GLUtils
@@ -283,19 +282,9 @@ internal class BackgroundLayer(private val context: Context) {
     }
 
     private fun decodeRasterBackground(uri: Uri): Bitmap? {
-        val backgroundSampleSize = BitmapUtils.calculateMinimumSampleSize(context, uri, width.roundToInt(), height.roundToInt())
-
-        val bitmapResult = runCatching {
-            context.contentResolver.openInputStream(uri)?.let { stream ->
-                val options = BitmapFactory.Options().apply {
-                    inSampleSize = backgroundSampleSize
-                }
-
-                BitmapFactory.decodeStream(stream, null, options)
-            }
+        return BackgroundDecoder.decodeRaster(context, uri) { pictureWidth, pictureHeight ->
+            BitmapUtils.calculateMinimumSampleSize(pictureWidth, pictureHeight, width.roundToInt(), height.roundToInt())
         }
-
-        return bitmapResult.getOrNull()
     }
 
     /** Replaces the background texture's image with [bitmap], which is recycled; call under backgroundLock. */

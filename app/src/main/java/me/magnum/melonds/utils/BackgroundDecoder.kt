@@ -2,9 +2,12 @@ package me.magnum.melonds.utils
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.exifinterface.media.ExifInterface
 import com.caverock.androidsvg.PreserveAspectRatio
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
@@ -12,10 +15,11 @@ import me.magnum.melonds.domain.model.layout.BackgroundMode
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Loads SVG backgrounds; raster backgrounds are decoded with BitmapFactory where used. */
+/** Loads SVG backgrounds, and raster ones for the game and the thumbnails; the layout editor and the preview load rasters with Coil. */
 object BackgroundDecoder {
     const val SVG_MIME_TYPE = "image/svg+xml"
 
+    private const val JPEG_MIME_TYPE = "image/jpeg"
     private const val SNIFF_BYTE_COUNT = 4096
 
     /** Whether the file at [uri] is an SVG, by MIME type, then name, then the start of its contents. */
@@ -59,6 +63,47 @@ object BackgroundDecoder {
         }.onFailure {
             it.printStackTrace()
         }.getOrNull()
+    }
+
+    /** Decodes the picture at [uri] upright, at the sample size [sampleSizeFor] picks from its upright width and height; null if it cannot. */
+    fun decodeRaster(context: Context, uri: Uri, sampleSizeFor: (width: Int, height: Int) -> Int): Bitmap? {
+        return runCatching {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            if (options.outWidth <= 0 || options.outHeight <= 0) {
+                return null
+            }
+
+            // Of the types the background picker offers, Coil applies the EXIF orientation only to JPEG
+            val exif = if (options.outMimeType == JPEG_MIME_TYPE) context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) } else null
+            val (width, height) = BitmapUtils.displayedSize(options.outWidth, options.outHeight, exif?.rotationDegrees ?: 0)
+
+            options.inJustDecodeBounds = false
+            options.inSampleSize = sampleSizeFor(width, height)
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            if (bitmap != null && exif != null) applyOrientation(bitmap, exif) else bitmap
+        }.onFailure {
+            it.printStackTrace()
+        }.getOrNull()
+    }
+
+    /** Turns and mirrors [bitmap] as [exif] says; a changed copy replaces [bitmap], which is recycled. */
+    private fun applyOrientation(bitmap: Bitmap, exif: ExifInterface): Bitmap {
+        if (exif.rotationDegrees == 0 && !exif.isFlipped) {
+            return bitmap
+        }
+
+        val matrix = Matrix()
+        // ExifInterface's rotation is the one to apply after the mirroring
+        if (exif.isFlipped) {
+            matrix.postScale(-1f, 1f)
+        }
+        matrix.postRotate(exif.rotationDegrees.toFloat())
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, false).also {
+            if (it !== bitmap) {
+                bitmap.recycle()
+            }
+        }
     }
 
     private fun getFileName(context: Context, uri: Uri): String? {

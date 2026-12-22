@@ -14,7 +14,8 @@ import java.util.UUID
 class BackgroundThumbnailProvider(private val context: Context) {
     companion object {
         private const val THUMBNAIL_SIZE = 256
-        private const val THUMBNAIL_CACHE_DIR = "background_thumbnails"
+        // Thumbnails in the older "background_thumbnails" folder can be sideways, since they were saved without the EXIF orientation
+        private const val THUMBNAIL_CACHE_DIR = "background_thumbnails_upright"
     }
 
     fun getBackgroundThumbnail(background: Background): Bitmap? {
@@ -91,40 +92,14 @@ class BackgroundThumbnailProvider(private val context: Context) {
             return generateSvgThumbnail(background, isSvgNanos)
         }
 
-        val options = BitmapFactory.Options()
-        options.inJustDecodeBounds = true
-
-        try {
-            context.contentResolver.openInputStream(background.uri)?.use {
-                BitmapFactory.decodeStream(it, null, options)
+        return BackgroundDecoder.decodeRaster(context, background.uri) { width, height ->
+            // Find thumbnail dimensions limiting the largest side to THUMBNAIL_SIZE
+            val (thumbnailWidth: Int, thumbnailHeight: Int) = if (width > height) {
+                (THUMBNAIL_SIZE to (THUMBNAIL_SIZE * (height / width.toFloat())).toInt())
+            } else {
+                ((THUMBNAIL_SIZE * (width / height.toFloat())).toInt() to THUMBNAIL_SIZE)
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return null
-        }
-
-        if (options.outWidth == -1 || options.outHeight == -1) {
-            return null
-        }
-
-        // Find thumbnail dimensions limiting the largest side to THUMBNAIL_SIZE
-        val (thumbnailWidth: Int, thumbnailHeight: Int) = if (options.outWidth > options.outHeight) {
-            (THUMBNAIL_SIZE to (THUMBNAIL_SIZE * (options.outHeight / options.outWidth.toFloat())).toInt())
-        } else {
-            ((THUMBNAIL_SIZE * (options.outWidth / options.outHeight.toFloat())).toInt() to THUMBNAIL_SIZE)
-        }
-
-        val sampleSize = BitmapUtils.calculateMinimumSampleSize(options.outWidth, options.outHeight, thumbnailWidth, thumbnailHeight)
-        options.inJustDecodeBounds = false
-        options.inSampleSize = sampleSize
-
-        return try {
-            context.contentResolver.openInputStream(background.uri)?.use {
-                BitmapFactory.decodeStream(it, null, options)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
+            BitmapUtils.calculateMinimumSampleSize(width, height, thumbnailWidth, thumbnailHeight)
         }
     }
 }
