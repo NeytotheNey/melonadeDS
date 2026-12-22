@@ -17,6 +17,9 @@ interface RomsRepository {
     /** The library's entry of [rom] with its newest config, also when a folder change gave its file another URI; null if it has none. */
     suspend fun getLibraryRom(rom: Rom): Rom?
 
+    /** The ones of [roms] whose file is gone, asked of the provider now; a ROM whose folder can't be read is not one of them. */
+    suspend fun findMissingRoms(roms: List<Rom>): List<Rom>
+
     fun updateRomConfig(rom: Rom, romConfig: RomConfig)
     fun setRomLastPlayed(rom: Rom, lastPlayed: Date)
     fun rescanRoms()

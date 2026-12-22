@@ -180,6 +180,10 @@ class FileSystemRomsRepository(
         }
     }
 
+    override suspend fun findMissingRoms(roms: List<Rom>): List<Rom> = withContext(Dispatchers.IO) {
+        findRemovableMissingRoms(roms, listedFiles = emptyList())
+    }
+
     /** The index of [rom]'s entry, also when a scan moved it since the caller got [rom]; -1 if there is none. */
     private fun List<Rom>.indexOfRom(rom: Rom): Int {
         val index = indexOfFirst { it.hasSameFileAsRom(rom) }
