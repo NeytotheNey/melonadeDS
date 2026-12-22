@@ -15,20 +15,9 @@ namespace MelonDSAndroid
 
 void MelonInstance::applyRewindSettings()
 {
-    std::optional<RewindSettings> settings;
-    {
-        std::lock_guard lock(rewindSettingsMutex);
-        settings = pendingRewindSettings;
-        pendingRewindSettings.reset();
-        hasPendingRewindSettings.store(false, std::memory_order_relaxed);
-    }
-
-    if (!settings)
-        return;
-
     // Turning rewind off or shortening the window frees states, so the last capture's screenshot is put in its state first
     finishRewindScreenshot(true);
-    rewindManager.UpdateRewindSettings(settings->enabled, settings->lengthSeconds, settings->captureSpacingSeconds);
+    rewindManager.ApplyPendingSettings();
 }
 
 void MelonInstance::finishRewindScreenshot(bool wait)

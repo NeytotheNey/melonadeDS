@@ -194,7 +194,7 @@ private:
     void setBatteryLevels();
     void setDateTime();
     void saveRewindState(RewindSaveState* rewindSaveState);
-    // Emulator thread, before a frame: hands the rewind settings from updateConfiguration() to the rewind manager
+    // Emulator thread, before a frame: the last capture's screenshot into its state, then the rewind settings from updateConfiguration()
     void applyRewindSettings();
     // Emulator thread, before a frame: hands the cheats from loadCheats() to the AR engine, which reads them during the frame
     void applyPendingCheats();
@@ -369,16 +369,6 @@ private:
     int pendingRewindScreenshotFrame = -1;
     // Set when a mid-frame takeScreenshot() waits one frame for both halves to be composited; emulator thread only
     bool screenshotDeferredForFullFrame = false;
-    // Rewind settings from other threads, applied by the emulator thread before its next frame because a change can free the states in use
-    struct RewindSettings
-    {
-        bool enabled;
-        int lengthSeconds;
-        int captureSpacingSeconds;
-    };
-    std::mutex rewindSettingsMutex;
-    std::optional<RewindSettings> pendingRewindSettings;
-    std::atomic_bool hasPendingRewindSettings = false;
     // The latest list from loadCheats() for the emulator thread's next frame, under pendingCheatsMutex
     std::mutex pendingCheatsMutex;
     std::vector<ARCode> pendingCheats;

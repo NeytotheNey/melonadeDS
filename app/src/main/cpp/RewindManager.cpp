@@ -60,6 +60,26 @@ void RewindManager::UpdateRewindSettings(bool enabled, int rewindLengthSeconds, 
     Enabled = enabled;
 }
 
+void RewindManager::RequestSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds)
+{
+    std::lock_guard lock(PendingSettingsLock);
+    PendingSettings = Settings { enabled, lengthSeconds, captureSpacingSeconds };
+    HasPendingSettingsFlag.store(true, std::memory_order_release);
+}
+
+void RewindManager::ApplyPendingSettings()
+{
+    std::optional<Settings> settings;
+    {
+        std::lock_guard lock(PendingSettingsLock);
+        settings = PendingSettings;
+        PendingSettings.reset();
+        HasPendingSettingsFlag.store(false, std::memory_order_relaxed);
+    }
+    if (settings)
+        UpdateRewindSettings(settings->enabled, settings->lengthSeconds, settings->captureSpacingSeconds);
+}
+
 bool RewindManager::ShouldCaptureState(int currentFrame)
 {
     if (!Enabled || RewindWindowSize() == 0)

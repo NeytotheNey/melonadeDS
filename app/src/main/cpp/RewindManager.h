@@ -19,7 +19,10 @@
 #ifndef REWINDMANAGER_H
 #define REWINDMANAGER_H
 
+#include <atomic>
 #include <list>
+#include <mutex>
+#include <optional>
 #include "types.h"
 
 namespace melonDS
@@ -45,9 +48,21 @@ typedef struct {
 class RewindManager
 {
 public:
+    struct Settings
+    {
+        bool enabled;
+        int lengthSeconds;
+        int captureSpacingSeconds;
+    };
+
     RewindManager(bool enabled, int rewindLengthSeconds, int rewindCapturingIntervalSeconds, size_t rewindBufferSize, size_t screenshotBufferSize);
     ~RewindManager();
-    void UpdateRewindSettings(bool enabled, int rewindLengthSeconds, int rewindCapturingIntervalSeconds);
+    /** Any thread: the emulator thread takes them with ApplyPendingSettings() before its next frame, since a change can free the states in use; the latest wins. */
+    void RequestSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
+    /** Whether RequestSettings() left settings that ApplyPendingSettings() has not taken yet; emulator thread, before a frame. */
+    bool HasPendingSettings() const { return HasPendingSettingsFlag.load(std::memory_order_acquire); }
+    /** Emulator thread, before a frame: applies the latest settings from RequestSettings(), if any. */
+    void ApplyPendingSettings();
     bool ShouldCaptureState(int currentFrame);
     RewindSaveState* GetNextRewindSaveState(int currentFrame);
     /** Emulator thread, per frame: allocates the next capture ahead and writes its buffer a slice per frame. */
@@ -59,6 +74,7 @@ public:
     void Reset();
 
 private:
+    void UpdateRewindSettings(bool enabled, int rewindLengthSeconds, int rewindCapturingIntervalSeconds);
     RewindSaveState CreateRewindSaveState(int frame);
     void TrimRewindWindowIfRequired();
     void DeleteRewindSaveState(RewindSaveState state);
@@ -76,6 +92,10 @@ private:
     int RewindCapturingIntervalSeconds;
     u32 SavestateBufferSize;
     u32 ScreenshotBufferSize;
+    // Settings from RequestSettings() for the emulator thread's next frame, under PendingSettingsLock
+    std::mutex PendingSettingsLock;
+    std::optional<Settings> PendingSettings;
+    std::atomic_bool HasPendingSettingsFlag = false;
 };
 
 }

@@ -114,7 +114,7 @@ static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& da
 }
 
 GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeconds, int rewindCaptureSpacingSeconds, std::shared_ptr<MelonEventMessenger> eventMessenger) :
-    pendingRewindSettings(RewindSettings { rewindEnabled, rewindLengthSeconds, rewindCaptureSpacingSeconds }),
+    initialRewindSettings { rewindEnabled, rewindLengthSeconds, rewindCaptureSpacingSeconds },
     screenshotBuffer(screenshotBuffer),
     retroAchievementsManager(peekMemoryView, &memoryView),
     eventMessenger(std::move(eventMessenger))
@@ -227,12 +227,8 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
     maxStateSize = GbaStateFile::fileSize(core->stateSize(core), MAX_SAVE_BYTES, MAX_PROGRESS_BYTES);
     alignedState.resize((core->stateSize(core) + sizeof(u64) - 1) / sizeof(u64));
-    {
-        std::lock_guard lock(rewindSettingsLock);
-        RewindSettings settings = *pendingRewindSettings;
-        pendingRewindSettings.reset();
-        rewindManager = std::make_unique<RewindManager>(settings.enabled, settings.lengthSeconds, settings.captureSpacingSeconds, maxStateSize, SCREENSHOT_BYTES);
-    }
+    rewindManager = std::make_unique<RewindManager>(initialRewindSettings.enabled, initialRewindSettings.lengthSeconds, initialRewindSettings.captureSpacingSeconds,
+        maxStateSize, SCREENSHOT_BYTES);
 
     struct mGameInfo info = {};
     core->getGameInfo(core, &info);
@@ -247,8 +243,8 @@ void GbaCore::start()
 
 u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 {
-    if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
-        applyRewindSettings();
+    if (rewindManager->HasPendingSettings()) [[unlikely]]
+        rewindManager->ApplyPendingSettings();
     if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
         applyPendingCheats();
 
@@ -838,22 +834,7 @@ void GbaCore::captureRewindState()
 
 void GbaCore::setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds)
 {
-    std::lock_guard lock(rewindSettingsLock);
-    pendingRewindSettings = RewindSettings { enabled, lengthSeconds, captureSpacingSeconds };
-    hasPendingRewindSettings.store(true, std::memory_order_release);
-}
-
-void GbaCore::applyRewindSettings()
-{
-    std::optional<RewindSettings> settings;
-    {
-        std::lock_guard lock(rewindSettingsLock);
-        settings = pendingRewindSettings;
-        pendingRewindSettings.reset();
-        hasPendingRewindSettings.store(false, std::memory_order_relaxed);
-    }
-    if (settings)
-        rewindManager->UpdateRewindSettings(settings->enabled, settings->lengthSeconds, settings->captureSpacingSeconds);
+    rewindManager->RequestSettings(enabled, lengthSeconds, captureSpacingSeconds);
 }
 
 bool GbaCore::takeScreenshot(int& width, int& height)

@@ -413,7 +413,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     // Runs after updateRenderer() and before SetOutputNeed, because the output cap follows the shadow.
     applyShadow2DMode();
 
-    if (hasPendingRewindSettings.load(std::memory_order_acquire)) [[unlikely]]
+    if (rewindManager.HasPendingSettings()) [[unlikely]]
         applyRewindSettings();
     if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
         applyPendingCheats();
@@ -922,11 +922,7 @@ void MelonInstance::updateConfiguration(std::shared_ptr<EmulatorConfiguration> n
         nds->SPU.SetDegrade10Bit(static_cast<AudioBitDepth>(newConfiguration->audioSettings.audioBitrate));
     }
 
-    {
-        std::lock_guard lock(rewindSettingsMutex);
-        pendingRewindSettings = RewindSettings { newConfiguration->rewindEnabled != 0, newConfiguration->rewindLengthSeconds, newConfiguration->rewindCaptureSpacingSeconds };
-        hasPendingRewindSettings.store(true, std::memory_order_release);
-    }
+    rewindManager.RequestSettings(newConfiguration->rewindEnabled != 0, newConfiguration->rewindLengthSeconds, newConfiguration->rewindCaptureSpacingSeconds);
 
     luaDrawingsInScreenshots.store(newConfiguration->luaDrawingsInScreenshots, std::memory_order_relaxed);
     storeConfiguration(currentConfiguration, newConfiguration);

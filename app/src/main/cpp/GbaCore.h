@@ -63,7 +63,7 @@ public:
     void finishRewindScreenshot(bool wait) override {}
     bool takeScreenshot(int& width, int& height) override;
     LuaEngine& getLuaEngine() override { return luaEngine; }
-    /** Any thread: the emulator thread takes the settings before its next frame, since a change can free the states in use. */
+    /** Any thread, after loadRom(): the rewind manager hands the settings to the emulator thread before its next frame. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
     /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */
     void setCheats(std::vector<std::string> codes);
@@ -153,7 +153,6 @@ private:
     void captureRewindState();
     // A state file load, without telling the scripts; false leaves the game as it was
     bool loadStateFile(const melonDS::u8* data, size_t size);
-    void applyRewindSettings();
     void writeScreenshot();
     // The frame just presented into [pixels] (240x160), with the drawings when luaDrawingsInScreenshots is on; emulator thread
     void copyScreenshot(melonDS::u32* pixels);
@@ -177,16 +176,12 @@ private:
     size_t maxStateSize = 0;
     // A state's mGBA section copied to an 8-byte boundary before mGBA reads it; sized by loadRom()
     std::vector<melonDS::u64> alignedState;
-    // Made by loadRom(), which knows the state size; emulator thread, or any thread while it is parked
+    // Made by loadRom(), which knows the state size; emulator thread, or any thread while it is parked, but RequestSettings() from any thread
     std::unique_ptr<melonDS::RewindManager> rewindManager;
     // Frames run since the start, the rewind window's clock; emulator thread, read while it is parked
     int frame = 0;
-    struct RewindSettings
-    {
-        bool enabled;
-        int lengthSeconds;
-        int captureSpacingSeconds;
-    };
+    // The settings the rewind manager starts with; set by the constructor, read by loadRom()
+    melonDS::RewindManager::Settings initialRewindSettings;
     // Made by mGBA on the first list with cheats and freed by unloadROM(); emulator thread only
     struct mCheatDevice* cheatDevice = nullptr;
     // Set by loadRom() before the core is shared, then read only
@@ -195,11 +190,6 @@ private:
     std::mutex pendingCheatsLock;
     std::vector<std::string> pendingCheats;
     std::atomic_bool hasPendingCheats = false;
-
-    // Settings for loadRom(), then from setRewindSettings() for the emulator thread's next frame, under rewindSettingsLock
-    std::mutex rewindSettingsLock;
-    std::optional<RewindSettings> pendingRewindSettings;
-    std::atomic_bool hasPendingRewindSettings = false;
 
     // The app's screenshot buffer, which the emulator thread fills when takeScreenshot() asks
     melonDS::u32* screenshotBuffer;
