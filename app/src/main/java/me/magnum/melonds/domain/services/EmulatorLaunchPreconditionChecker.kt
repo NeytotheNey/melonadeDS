@@ -1,6 +1,7 @@
 package me.magnum.melonds.domain.services
 
 import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
+import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.domain.model.ConfigurationDirResult
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.dsinand.OpenDSiNandResult
@@ -22,6 +23,7 @@ class EmulatorLaunchPreconditionChecker(
     private val dsiNandManager: DSiNandManager,
     private val settingsRepository: SettingsRepository,
     private val romsRepository: RomsRepository,
+    private val uriPermissionManager: UriPermissionManager,
 ) {
 
     suspend fun checkRomLaunchPreconditions(rom: Rom): RomLaunchPreconditionCheckResult {
@@ -62,6 +64,10 @@ class EmulatorLaunchPreconditionChecker(
         val romInfo = romFileProcessorFactory.getFileRomProcessorForDocument(rom.uri)?.getRomInfo(rom)
 
         if (romInfo == null) {
+            // The start goes on to the emulator screen, which fails to load the ROM and offers to choose its folder again
+            if (uriPermissionManager.isRomFolderAccessLost(rom)) {
+                return RomLaunchPreconditionCheckResult.Success(rom)
+            }
             return RomLaunchPreconditionCheckResult.DSiWareTitleValidationFailed(RomLaunchPreconditionCheckResult.DSiWareTitleValidationFailed.Reason.RomParseError)
         }
 
