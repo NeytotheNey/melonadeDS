@@ -483,48 +483,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         finishRewindScreenshot(false);
     rewindManager.PrepareNextRewindSaveState();
 
-    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
-    bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
-    bool needsScreenshot = screenshotRenderer->isScreenshotPending();
-    // A screenshot taken mid-frame while a hidden half was skipped waits one frame (once, never in DS sleep) so both halves get drawn.
-    if (needsScreenshot && !isSleeping && isRendererAccelerated && (renderFrame->drawnHalves & 3) != 3 && !screenshotDeferredForFullFrame)
-    {
-        screenshotDeferredForFullFrame = true;
-        needsScreenshot = false;
-    }
-    else if (needsScreenshot)
-    {
-        screenshotDeferredForFullFrame = false;
-    }
-
-#ifdef MELONADE_DEBUG_TOOLS
-    auto captureStart = std::chrono::steady_clock::now();
-#endif
-    if (needsRewindCapture || needsScreenshot) [[unlikely]]
-    {
-        // The overlay only has drawings while a script runs
-        const LuaOverlay* screenshotOverlay = luaDrawingsInScreenshots.load(std::memory_order_relaxed) && luaOverlay.hasDrawings() ? &luaOverlay : nullptr;
-        // The last capture's screenshot came in long ago, unless the GPU is very far behind
-        if (needsRewindCapture)
-            finishRewindScreenshot(true);
-
-        // A rewind capture doesn't wait for the GPU, but a player's screenshot does.
-        if (needsScreenshot)
-            screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
-        else
-            screenshotRenderer->startScreenshotReadback(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
-    }
-
-    if (needsRewindCapture)
-    {
-        auto nextRewindState = rewindManager.GetNextRewindSaveState(frame);
-        saveRewindState(nextRewindState);
-#ifdef MELONADE_DEBUG_TOOLS
-        // Mostly the core's savestate copy (~20 MB in DSi mode)
-        double captureMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - captureStart).count();
-        LOG_INFO_QUEUED(LOG_TAG_DEBUG, "REWIND frame=%d capture_ms=%.3f size=%u", frame, captureMs, nextRewindState->bufferContentSize);
-#endif
-    }
+    captureFrame(renderFrame, isSleeping, isRendererAccelerated);
 
     return nLines;
 }
@@ -709,6 +668,52 @@ bool MelonInstance::pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t p
         frameQueue.discardRenderedFrame(renderFrame);
     }
     return isSleeping;
+}
+
+void MelonInstance::captureFrame(Frame* renderFrame, bool isSleeping, bool isRendererAccelerated)
+{
+    const LuaOverlay& luaOverlay = luaEngine.getOverlay();
+    bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
+    bool needsScreenshot = screenshotRenderer->isScreenshotPending();
+    // A screenshot taken mid-frame while a hidden half was skipped waits one frame (once, never in DS sleep) so both halves get drawn.
+    if (needsScreenshot && !isSleeping && isRendererAccelerated && (renderFrame->drawnHalves & 3) != 3 && !screenshotDeferredForFullFrame)
+    {
+        screenshotDeferredForFullFrame = true;
+        needsScreenshot = false;
+    }
+    else if (needsScreenshot)
+    {
+        screenshotDeferredForFullFrame = false;
+    }
+
+#ifdef MELONADE_DEBUG_TOOLS
+    auto captureStart = std::chrono::steady_clock::now();
+#endif
+    if (needsRewindCapture || needsScreenshot) [[unlikely]]
+    {
+        // The overlay only has drawings while a script runs
+        const LuaOverlay* screenshotOverlay = luaDrawingsInScreenshots.load(std::memory_order_relaxed) && luaOverlay.hasDrawings() ? &luaOverlay : nullptr;
+        // The last capture's screenshot came in long ago, unless the GPU is very far behind
+        if (needsRewindCapture)
+            finishRewindScreenshot(true);
+
+        // A rewind capture doesn't wait for the GPU, but a player's screenshot does.
+        if (needsScreenshot)
+            screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
+        else
+            screenshotRenderer->startScreenshotReadback(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
+    }
+
+    if (needsRewindCapture)
+    {
+        auto nextRewindState = rewindManager.GetNextRewindSaveState(frame);
+        saveRewindState(nextRewindState);
+#ifdef MELONADE_DEBUG_TOOLS
+        // Mostly the core's savestate copy (~20 MB in DSi mode)
+        double captureMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - captureStart).count();
+        LOG_INFO_QUEUED(LOG_TAG_DEBUG, "REWIND frame=%d capture_ms=%.3f size=%u", frame, captureMs, nextRewindState->bufferContentSize);
+#endif
+    }
 }
 
 #ifdef MELONADE_DEBUG_TOOLS

@@ -228,6 +228,8 @@ private:
     void setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer);
     // runFrame() step, after setFrameOutputLayout(): Lua's endFrame(), the drawings, then the frame queued or, in DS sleep, dropped; true while the DS sleeps.
     bool pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t presentDueTimeNs);
+    // runFrame() step, last, after frame++: the player's screenshot and the rewind capture of the frame just pushed, when due.
+    void captureFrame(Frame* renderFrame, bool isSleeping, bool isRendererAccelerated);
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
