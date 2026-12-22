@@ -2,7 +2,7 @@ package me.magnum.melonds.common.cheats
 
 import me.magnum.melonds.domain.model.CheatDatabase
 import me.magnum.melonds.domain.model.Game
-import me.magnum.melonds.impl.XmlCheatDatabaseSAXHandler
+import me.magnum.melonds.impl.cheats.XmlCheatDatabaseSAXHandler
 import javax.xml.parsers.SAXParserFactory
 
 class XmlCheatDatabaseParser : CheatDatabaseParser {

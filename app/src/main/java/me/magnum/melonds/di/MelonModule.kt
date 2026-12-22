@@ -30,6 +30,7 @@ import me.magnum.melonds.impl.*
 import me.magnum.melonds.impl.backgrounds.BackgroundThumbnailProvider
 import me.magnum.melonds.impl.backgrounds.InternalBackgroundsRepository
 import me.magnum.melonds.impl.backup.SettingsBackupManager
+import me.magnum.melonds.impl.cheats.RoomCheatsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
 import me.magnum.melonds.impl.emulator.SaveBackupManager
 import me.magnum.melonds.impl.emulator.SramProvider
