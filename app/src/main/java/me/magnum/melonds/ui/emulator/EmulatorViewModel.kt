@@ -237,6 +237,11 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
+    /** Leaves the lost-access error, so an activity recreated under the folder picker doesn't show its dialog again. */
+    fun onRomFolderPickerOpened() {
+        _emulatorState.value = EmulatorState.Uninitialized
+    }
+
     /** Stops the running game as a switch does, when the screen closes and a new screen starts the next game. */
     fun stopGame() {
         if (_emulatorState.value.isRunning()) {

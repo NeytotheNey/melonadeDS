@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.view.Display
@@ -35,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.lifecycle.withResumed
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -258,15 +260,13 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
     private val romFolderLauncher = registerForActivityResult(DirectoryPickerContract(Permission.READ_WRITE)) { uri ->
-        if (uri != null && directoryAccessValidator.getDirectoryAccessForPermission(uri, Permission.READ_WRITE) != DirectoryAccessValidator.DirectoryAccessResult.OK) {
-            showInvalidRomFolderDialog()
-            return@registerForActivityResult
+        when {
+            uri == null -> finishOnceResumed()
+            // Another URI, even of the same folder, would clear the library with its game settings
+            uri !in settingsRepository.getRomSearchDirectories() -> showRomLoadErrorDialog(R.string.error_rom_folder_different_message)
+            persistRomFolderAccess(uri) -> finishOnceResumed()
+            else -> showInvalidRomFolderDialog()
         }
-        if (uri != null) {
-            uriPermissionManager.persistDirectoryPermissions(uri, Permission.READ_WRITE)
-            settingsRepository.addRomSearchDirectory(uri)
-        }
-        finish()
     }
     private val permissionRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         lifecycleScope.launch {
@@ -1029,10 +1029,29 @@ class EmulatorActivity : AppCompatActivity() {
             .setPositiveButton(R.string.choose_folder) { _, _ ->
                 // The picker opens at a document, so the folder's tree URI is turned into one
                 val folder = settingsRepository.getRomSearchDirectories().firstOrNull()?.let { DocumentFile.fromTreeUri(this, it)?.uri }
+                viewModel.onRomFolderPickerOpened()
                 romFolderLauncher.launch(folder)
             }
             .setNegativeButton(R.string.cancel) { _, _ -> finish() }
             .show()
+    }
+
+    private fun persistRomFolderAccess(folder: Uri): Boolean {
+        if (directoryAccessValidator.getDirectoryAccessForPermission(folder, Permission.READ_WRITE) != DirectoryAccessValidator.DirectoryAccessResult.OK) {
+            return false
+        }
+        return try {
+            uriPermissionManager.persistDirectoryPermissions(folder, Permission.READ_WRITE)
+            true
+        } catch (e: SecurityException) {
+            DebugLog.warn(DebugLog.TAG, "The provider gives no lasting write access to $folder", e)
+            false
+        }
+    }
+
+    /** A picker's result comes before onResume(), and finishing there skips the onPause() that DualScreenLayoutController needs. */
+    private fun finishOnceResumed() {
+        lifecycleScope.launch { withResumed { finish() } }
     }
 
     private fun showInvalidRomFolderDialog() {
