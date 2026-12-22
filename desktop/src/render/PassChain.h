@@ -9,6 +9,12 @@
 namespace Frontend
 {
 
+// Bloom bright passes for light textures, and the shade and sun apply passes that leave the lights that are on lit.
+inline constexpr const char* LIGHTS_DEFINE = "LIGHTS";
+
+// the app's shader [name] from the embedded library; null if it isn't there
+const ShaderProgramSource* FindShader(const char* name);
+
 class PassChain
 {
 public:

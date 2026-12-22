@@ -7,6 +7,9 @@ import me.magnum.melonds.domain.model.render.TiltShift
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+// Bloom bright passes for light textures, and the shade and sun apply passes that leave the lights that are on lit.
+internal const val LIGHTS_DEFINE = "LIGHTS"
+
 /** The running input of a [VideoFilterPipeline]'s passes, their quad and the GL state saved around them; GL thread only. */
 internal class PassChain {
     // The next pass's input and whether the state below is saved yet, while VideoFilterPipeline.renderPrePasses() runs

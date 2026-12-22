@@ -1,20 +1,17 @@
 package me.magnum.melonds.common.opengl
 
 import android.opengl.GLES30
-import android.opengl.Matrix
 import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.BloomShaders
 import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.ShadeShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
-import me.magnum.melonds.common.opengl.shaders.SunShaders
 import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_PROJECTION
-import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_VIEWPORT
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
@@ -51,7 +48,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         const val HAZE_DEFINE = "HAZE"
         // Bloom bright passes for 3D-only pixels and for light textures.
         const val ONLY_3D_DEFINE = "ONLY_3D"
-        const val LIGHTS_DEFINE = "LIGHTS"
         // The bright pass's variants that read the frame's depth, as bits of an index into depthBrightPasses
         const val BRIGHT_ONLY_3D = 1
         const val BRIGHT_LIGHTS = 2
@@ -231,12 +227,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private var hasLoggedShadeTarget = false
     // Its apply pass that leaves the lights that are on lit, for bloom's lights
     private val shadeLightsApplyPass = BuiltOnce(::buildShadeLightsApplyPass, PrePass::delete)
-    // The same for a script's sun shadows, and the camera they're marched with, filled for each new frame
-    private val sunPasses = BuiltOnce(::buildSunPasses, SunPasses::delete)
-    private var hasLoggedSunTarget = false
-    private val sunCamera = SunCamera()
-    // Its apply pass that leaves the lights that are on lit, for bloom's lights
-    private val sunLightsApplyPass = BuiltOnce(::buildSunLightsApplyPass, PrePass::delete)
+    // The same for a script's sun shadows
+    private val sunEffect = SunEffect(gpuMemory)
 
     // Returned by renderPrePasses(), reused so that no garbage is created on every frame
     private val output = FilterOutput()
@@ -315,7 +307,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
         val shadePasses = if (shade != null && !shade.isOff && hasDepth) shadePasses.get() else null
         // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
-        val sunPasses = if (sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid) sunPasses.get() else null
+        val sunPasses = if (sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid) sunEffect.getPasses() else null
         val runsDeband = debandPass != null && !foldDeband
         val hasLuaPasses = tiltShiftPasses != null || tiltShiftColorPass != null || combineVariant != NO_COMBINE || depthOfFieldPasses != null ||
                 shadePasses != null || sunPasses != null
@@ -382,7 +374,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             renderShade(shadePasses, appliedShade, frame, isBottomScreenWide, lights)
         }
         if (isComplete && sunPasses != null && appliedSun != null) {
-            renderSun(sunPasses, appliedSun, frame, isBottomScreenWide, lights)
+            sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, lights)
         }
         if (isComplete && depthOfFieldPasses != null && appliedDepthOfField != null) {
             isComplete = renderDepthOfField(depthOfFieldPasses, appliedDepthOfField, frame, isBottomScreenWide)
@@ -687,91 +679,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         return PrePass(shader, 1, false, gpuMemory)
     }
 
-    /** Shadows the current input by [sun] through [passes]; a failed target or camera leaves it out. */
-    private fun renderSun(passes: SunPasses, sun: Sun, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
-        chain.beginPasses()
-        // Without its own apply pass, the lights are shadowed like the rest
-        val lightsApply = if (lights != null) sunLightsApplyPass.get() else null
-        val apply = lightsApply ?: passes.apply
-        // The depth texture's size at the internal scale, as for the shading
-        val scale = if (frame.frameHeight > 0) frame.textureHeight / frame.frameHeight else 0
-        val dsWidth = frame.topScreenWidth
-        val dsHeight = frame.topScreenHeight
-        val depthWidth = frame.textureWidth
-        val depthHeight = dsHeight * scale
-        // The blur's taps go out to the softness in whole DS pixels, so under 1 it has none
-        val hasSoftness = sun.softness >= 1f
-        val isReady = scale > 0 && dsWidth > 0 && sunCamera.set(frame) && passes.march.prepareTarget(dsWidth, dsHeight) &&
-                (!hasSoftness || passes.horizontal.prepareTarget(dsWidth, dsHeight) && passes.vertical.prepareTarget(dsWidth, dsHeight)) &&
-                apply.prepareTarget(chain.inputWidth, chain.inputHeight)
-        if (!isReady) {
-            if (!hasLoggedSunTarget) {
-                hasLoggedSunTarget = true
-                Log.e(TAG, "A sun shadow target can't be made or the camera can't be inverted, so the shadows are left out")
-            }
-            return
-        }
-
-        GLES30.glViewport(0, 0, dsWidth, dsHeight)
-        passes.march.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
-        }
-        var shadowTexture = passes.march.texture
-        if (hasSoftness) {
-            passes.horizontal.render(shadowTexture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-                it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
-            }
-            passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-                it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
-            }
-            shadowTexture = passes.vertical.texture
-        }
-
-        bindDepthTexture(GLES30.GL_TEXTURE1, frame.depthTextureId)
-        // Nearest too, as its RGB is a depth that can't be mixed
-        bindDepthTexture(GLES30.GL_TEXTURE2, shadowTexture)
-        GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
-        apply.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            if (lightsApply != null && lights != null) {
-                it.setBloom(lights)
-            }
-            it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
-        }
-        unbindTexture(GLES30.GL_TEXTURE1)
-        unbindTexture(GLES30.GL_TEXTURE2)
-        chain.inputTexture = apply.texture
-    }
-
-    private fun buildSunPasses(): SunPasses? {
-        val march = ShaderFactory.createShaderProgramOrNull(SunShaders.SunMarchPrePassShader)
-        val horizontal = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurHorizontalPrePassShader)
-        val vertical = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurVerticalPrePassShader)
-        val apply = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader)
-        if (march != null && horizontal != null && vertical != null && apply != null) {
-            return SunPasses(
-                PrePass(march, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
-                PrePass(apply, 1, false, gpuMemory),
-            )
-        }
-        // The frame is drawn without shadows rather than not at all
-        Log.e(TAG, "Sun shadow shaders failed to build, so the shadows are left out")
-        march?.delete()
-        horizontal?.delete()
-        vertical?.delete()
-        apply?.delete()
-        return null
-    }
-
-    private fun buildSunLightsApplyPass(): PrePass? {
-        val shader = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
-        if (shader == null) {
-            // The lights are shadowed like the rest rather than the shadows being left out
-            Log.e(TAG, "Sun shadow shader for lights failed to build, so the lights are shadowed too")
-            return null
-        }
-        return PrePass(shader, 1, false, gpuMemory)
-    }
-
     private fun logBloomTarget() {
         if (!hasLoggedBloomTarget) {
             hasLoggedBloomTarget = true
@@ -890,8 +797,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         depthOfFieldPasses.delete()
         shadePasses.delete()
         shadeLightsApplyPass.delete()
-        sunPasses.delete()
-        sunLightsApplyPass.delete()
+        sunEffect.delete()
         chain.delete()
     }
 
@@ -944,34 +850,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             horizontal.delete()
             vertical.delete()
             apply.delete()
-        }
-    }
-
-    // The sun shadows' march and two softening passes at DS resolution, then the apply pass at the input's
-    private class SunPasses(val march: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass) {
-        fun delete() {
-            march.delete()
-            horizontal.delete()
-            vertical.delete()
-            apply.delete()
-        }
-    }
-
-    // The frame's depth camera as the sun shadows' passes take it (Shader.setSun), allocated once and filled for each new frame
-    private class SunCamera {
-        val projection = FloatArray(16)
-        val inverse = FloatArray(16)
-        val viewport = FloatArray(4)
-
-        /** Takes [frame]'s depth camera in DS pixels of the top half; false if the viewport or projection is unusable. */
-        fun set(frame: PresentFrameWrapper): Boolean {
-            val camera = frame.depthCamera
-            camera.copyInto(projection, 0, DEPTH_CAMERA_PROJECTION, DEPTH_CAMERA_PROJECTION + 16)
-            viewport[0] = camera[DEPTH_CAMERA_VIEWPORT] + frame.nativeLeft
-            viewport[1] = camera[DEPTH_CAMERA_VIEWPORT + 1] + frame.nativeTop
-            viewport[2] = camera[DEPTH_CAMERA_VIEWPORT + 2]
-            viewport[3] = camera[DEPTH_CAMERA_VIEWPORT + 3]
-            return viewport[2] > 0f && viewport[3] > 0f && Matrix.invertM(inverse, 0, projection, 0)
         }
     }
 }

@@ -10,6 +10,7 @@
 #include "render/PresentFrame.h"
 #include "render/Shader.h"
 #include "render/ShaderLibrary.h"
+#include "render/SunEffect.h"
 
 namespace Frontend
 {
@@ -61,17 +62,12 @@ private:
     struct BloomPasses;
     struct DepthOfFieldPasses;
     struct ShadePasses;
-    struct SunPasses;
-    struct SunCamera;
 
     bool RenderDepthOfField(DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide);
     std::unique_ptr<DepthOfFieldPasses> BuildDepthOfFieldPasses();
     void RenderShade(ShadePasses& passes, const Shade& shade, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights);
     std::unique_ptr<ShadePasses> BuildShadePasses();
     std::unique_ptr<PrePass> BuildShadeLightsApplyPass();
-    void RenderSun(SunPasses& passes, const Sun& sun, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights);
-    std::unique_ptr<SunPasses> BuildSunPasses();
-    std::unique_ptr<PrePass> BuildSunLightsApplyPass();
 
     void RenderBloom(BloomPasses* passes, PrePass* depthBright, int variant, const Bloom& bloom, const FrameView& frame,
         bool isBottomScreenWide);
@@ -130,12 +126,8 @@ private:
     bool HasLoggedShadeTarget = false;
     // its apply pass that leaves the lights that are on lit, for bloom's lights
     BuiltOnce<PrePass> ShadeLightsApplyPass;
-    // the same for a script's sun shadows, and the camera they're marched with, filled for each new frame
-    BuiltOnce<SunPasses> SunPassesBuilt;
-    std::unique_ptr<SunCamera> SunCameraOfFrame;
-    bool HasLoggedSunTarget = false;
-    // its apply pass that leaves the lights that are on lit, for bloom's lights
-    BuiltOnce<PrePass> SunLightsApplyPass;
+    // the same for a script's sun shadows
+    SunEffect SunPart;
 
     FilterOutput Output;
 

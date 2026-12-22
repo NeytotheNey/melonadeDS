@@ -85,6 +85,12 @@ void PassChain::RestoreState()
         glEnable(GL_BLEND);
 }
 
+const ShaderProgramSource* FindShader(const char* name)
+{
+    const ShaderLibrary* library = ShaderLibrary::Get();
+    return library ? library->Find(name) : nullptr;
+}
+
 // the frame's depth texture [texture] on [unit], nearest since its values can't be mixed; leaves unit 0 active
 void BindDepthTexture(GLenum unit, GLuint texture)
 {

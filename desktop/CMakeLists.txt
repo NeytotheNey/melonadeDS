@@ -198,6 +198,8 @@ add_executable(melonade-desktop
     src/render/VideoFilterPipeline.h
     src/render/ScreenRenderer.cpp
     src/render/ScreenRenderer.h
+    src/render/SunEffect.cpp
+    src/render/SunEffect.h
     src/render/SvgBackground.cpp
     src/render/SvgBackground.h
     "${CMAKE_BINARY_DIR}/generated/shader_files.inc"
