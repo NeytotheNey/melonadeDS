@@ -25,7 +25,7 @@ Facts about the code that you can't easily see from reading it.
 | [Depth effects (Lua post effects)](#depth-effects-lua-post-effects) | The depth camera, depth texture flags and depth of field focus. |
 | [Desktop app](#desktop-app) | RetroAchievements threads, audio, icons and the library database. |
 | [2D line format and compositor](#2d-line-format-and-compositor) | Line buffer, control word bits, wings, Comp1x, output cap, hi-res capture, filtered 2D and the 2D shadow renderer. |
-| [Threaded 2D (`GPU.cpp`)](#threaded-2d-gpucpp) | The 2D job ring, held lines, barriers and capture read counts. |
+| [Threaded 2D (`GPU_Threaded2D.cpp`)](#threaded-2d-gpu_threaded2dcpp) | The 2D job ring, held lines, barriers and capture read counts. |
 | [OpenGL renderer](#opengl-renderer) | Shader layout, edge marking, floor seams, translucent passes and the texture cache. |
 | [Compute renderer](#compute-renderer) | Buffer memory, driver bugs, dithering, tile buffer packing, the program cache and SporkGL additions. |
 | [Frame interpolation (`GPU3D_HalfCamera`, Smooth 30 FPS)](#frame-interpolation-gpu3d_halfcamera-smooth-30-fps) | How Smooth 30 FPS builds the in-between scene and paces renders. |
@@ -407,7 +407,7 @@ The control words are column 256*3 of the screen texture. They are uploaded over
   - A margin pixel is its edge line's wing pixel, with the 3D at its own row and column. Lines that are all white (bit 21) get white wings.
 - `WeatherPixel` (`GPU_OpenGL_shaders.h`, `GPU::SetWideWeather`): a wing pixel reads the weather layer a screen's width away (the left wing's column x reads x + 256, the right wing's x - 256). Opaque (alpha not 0) means the layer's pixel replaces the wing's composite as a plane 0 pixel, with the line's master brightness. A margin row has no line, so it never shows weather. Nothing shows past the layer's sides when a wing is wider than 256. The shadow draw treats a weather pixel as 2D, as the middle does.
 - The edge's 3D is taken one native pixel in, because squeezed geometry ending at the screen's edge can miss column 255. The 2D renderer gives the edge columns their neighbor's window mask for the same reason. A squeezed screen-wide quad (Contra 4's fades) would otherwise leave the wing's 3D transparent where the edge's is not.
-- `PrepareWingHold` (`GPU_OpenGL.cpp`) decides which wing lines are held (`WingHoldLines`, and `WingHeldBit` in `WingCtrl` for the shader) and which halves are copied after drawing (`WingCopy`).
+- `PrepareWingHold` (`GPU_OpenGL_Wide.cpp`) decides which wing lines are held (`WingHoldLines`, and `WingHeldBit` in `WingCtrl` for the shader) and which halves are copied after drawing (`WingCopy`).
   - A half is held while unit A's 3D is in the other half this frame (bit 22), it had its own 3D in a copy made at most 2 frames ago, and it has not been held 2 frames in a row.
   - Only lines that had 3D wings (bit 18) in the copy and would be black now are held, so 2D-only and white lines stay. Bit 22 is set whatever the windows do, so a window that hides the wings on every line of unit A's screen still counts as unit A being there.
   - Games with 3D on one screen never have unit A's 3D in both halves, so they never copy or hold.
@@ -528,7 +528,7 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
   - Lines with BGs sampled at sub-pixels (`F_HiresShift`) go in `AffineQuads` for the affine composite (unless `debug.melonade.gpu2daffine` draws them as the others), in runs that share their first line's constants (`AffineRunContinues`), one `AffineRuns` entry and draw each.
   - A screen whose matrix changes every few lines (Animal Crossing's sky, a perspective floor) would take a draw a line. Past `MaxAffineRuns` (8) its runs only follow the lines and the shader reads each line's constants from its block (`AffineRun::PerLine`).
 
-## Threaded 2D (`GPU.cpp`)
+## Threaded 2D (`GPU_Threaded2D.cpp`)
 
 - `StartHBlank` queues each line's job in a ring (`Ring2DSize` 256) and the 2D thread draws them in order. The emulator thread still changes all state, so a queued job only needs the memory it reads to stay as it was.
   - Whatever writes LCDC banks it may read, the flat copies, the framebuffers or the renderer runs `Sync2D` first. Palette and OAM are copied into the job (`Start2DJob`).
@@ -592,10 +592,10 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
     - Each edge moves out along its normal and a corner goes where its two moved edges meet, capped at twice the distance for sharp corners (left where it is for a spike that turns back on itself).
     - The outer corner's depth, W, color and texcoords come from the plane of the corner's triangle with its two neighbors, perspective-correct as GL interpolates them (over 1/W, the Z-buffer's depth linear). Colors stay within the polygon's own range, depth and W within their range widened by its own span.
     - The skirt is new vertices (outer corners, with the rim vertex's edge info) and two triangles per edge between rim and outer corners in `SkirtIndexBuffer`.
-    - `RenderSceneChunk` draws skirts after the opaque polygons and only over the clear plane (by stencil), so they fill cracks and edge pixels against the background, the polygons stay as they were, and where two overlap on a surface nothing fights over the overlap.
+    - `RenderOpaquePass` (pass 1 of `RenderSceneChunk`) draws skirts after the opaque polygons and only over the clear plane (by stencil), so they fill cracks and edge pixels against the background, the polygons stay as they were, and where two overlap on a surface nothing fights over the overlap.
   - Skirt texcoords stay a 16th of a texel inside the polygon's own range on every axis. The range's ends are texel boundaries (a sprite's 0..80) and the texel just past one isn't the polygon's: on an axis that clamps it is the next row of a sprite sheet (Gen 4 battle sprites are cut from a 256x256 sheet and their skirts drew a line of the neighboring sprite), on one that repeats it is the texture's other side. The skirt's fragments lie between the rim's value and this one, so the lookup truncates to a texel the polygon has.
 - Compressed (4x4) textures (`TextureFetch_Compressed`): a block's 4 bytes hold 2-bit indices. Index 3 is transparent (`vec4(0)`) when the block's palette word has mode 0 or 1 (bits 14-15). That word is in slot 1 at `0x20000 + half the block's offset in its slot`, `+0x10000` from 0x40000 on. Inside one 128 KB slot that address grows with the block's, so the index data read is from the first block's word to the last one's.
-- `GLTransSkip` bit 2 (`FetchClear0`, set in `RenderFrame`, which also clears the stencil to 0xBF for it) drops pass 2.
+- `GLTransSkip` bit 2 (`FetchClear0`, set in `FillShaderConfig`; `DrawClearPlane` clears the stencil to 0xBF for it) drops pass 2.
   - Pass 3 draws in polygon order: non-shadow translucent draws use the framebuffer fetch program with blending off, which writes the source as it is where the destination alpha is 0 (the clear plane, so per pixel with a clear bitmap) and blends like the fixed-function state elsewhere (the attr target only gets the fog bit, 0 blended or not).
   - Pass 3's stencil test (`NOTEQUAL 0x40|id` over 0x7F) already keeps a polygon from drawing twice where it drew, and a later one with the same ID from drawing over it, as pass 2's marks did; the clear plane's 0xBF keeps 0x7F from looking like translucent ID 63.
   - A need-opaque polygon's opaque part is drawn by pass 3, so bit 0 doesn't apply. Shadows keep their pass 3 draws with fixed-function blending (pass 2 drew the ones with the clear plane's ID over shadowed clear pixels blended as well, and pass 3 then drew them there again).
@@ -678,7 +678,7 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
 
 ## WideMelon polygon list and savestates
 
-- `GP3W` savestate section (after `GP3D`, `GPU3D::DoSavestate`): what the wide list needs that upstream's `GP3D` layout doesn't have.
+- `GP3W` savestate section (after `GP3D`, `GPU3D::DoSavestate` in `GPU3D_Savestate.cpp`): what the wide list needs that upstream's `GP3D` layout doesn't have.
   - Always: whether the scene was being built into the wide list, the native view's counts, strip state and X, and the wing budget's counts.
   - Only when a bank holds more than `GP3D` can (extra): the real counts, each bank's high-water marks, the polygons and vertices past `GP3D`'s in each bank, the vertex indices of every polygon up to there as they are here, the whole render list and the last strip polygon (which `GP3D` has capped or as each bank's first).
   - Version 3 also has the native view's Y and the margin the scene was built with after the X (camera stage 2). Version 2 loads without them, with Y taken as `GP3D`'s. The margin is only checked, since the width isn't stored either.
@@ -726,7 +726,7 @@ The renderer makes the stats object at the first `RenderFrame` with a switch on,
 | `variants` a/b | of `MaxVariants` |
 | `polys`, `cut` | polygons drawn; frames that dropped polygons because variants or a span buffer ran out |
 
-### `COMPWHY` (compute, `GPU3D_Compute.cpp`, from `RenderFrame`)
+### `COMPWHY` (compute, `GPU3D_Compute.cpp`, from `DecideRender`)
 
 | Field | Meaning |
 |---|---|
@@ -821,7 +821,7 @@ Fields, per screen pixel (target width x height) and per counted frame:
 
 ### `COMPDEPTH` (compute, `GPU::ComputeDepthStats`)
 
-`DepthBlend` is rebuilt with three counters (`AddDepthStats` in `GPU3D_Compute.cpp`), summed per work group in shared memory and added to an SSBO once per group. Per screen pixel (the dispatch's tile-rounded width x height) and per counted frame:
+`DepthBlend` is rebuilt with three counters (`AddDepthStats` in `GPU3D_Compute_Programs.cpp`), summed per work group in shared memory and added to an SSBO once per group. Per screen pixel (the dispatch's tile-rounded width x height) and per counted frame:
 
 | Field | Meaning |
 |---|---|
