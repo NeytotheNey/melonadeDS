@@ -22,6 +22,12 @@ class MovedRomUris {
     @Synchronized
     fun getMovedUri(uri: String): String? = currentUris[uri]
 
+    /** Whether both URIs lead to the same ROM now, decided in one step so that a move can't come between them. */
+    @Synchronized
+    fun isSameRom(uri: String, otherUri: String): Boolean {
+        return (currentUris[uri] ?: uri) == (currentUris[otherUri] ?: otherUri)
+    }
+
     /** As [getMovedUri], for the old URI that [isOldUri] accepts. */
     @Synchronized
     fun findMovedUri(isOldUri: (String) -> Boolean): String? {

@@ -62,6 +62,7 @@ import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
+import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
 import me.magnum.melonds.ui.emulator.pause.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
@@ -103,6 +104,7 @@ class EmulatorViewModel @Inject constructor(
     private val luaScriptStorage: LuaScriptStorage,
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
     private val builtInPanels: BuiltInPanels,
+    private val movedRomUris: MovedRomUris,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -278,6 +280,11 @@ class EmulatorViewModel @Inject constructor(
         viewModelScope.launch {
             launchFirmware(consoleType)
         }
+    }
+
+    /** Whether the running game or firmware is the one [args] starts. */
+    fun isRunning(args: LaunchArgs): Boolean {
+        return args.matchesRunningState(_emulatorState.value, movedRomUris::isSameRom)
     }
 
     private fun launchEmulator(args: LaunchArgs) {

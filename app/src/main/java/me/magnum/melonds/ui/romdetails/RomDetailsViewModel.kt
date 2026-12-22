@@ -238,8 +238,6 @@ class RomDetailsViewModel @Inject constructor(
             // A copy, since the repository changes its ROMs in place
             val reloadedRom = repositoryRom.copy()
             if (reloadedRom != _rom.value) {
-                // Homebrew is keyed by its URI, which a folder change replaces
-                luaDataGameKey = null
                 _rom.value = reloadedRom
                 _romConfig.value = reloadedRom.config
                 savedStateHandle[RomDetailsActivity.KEY_ROM] = RomParcelable(reloadedRom)

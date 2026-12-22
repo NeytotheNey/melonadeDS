@@ -98,13 +98,32 @@ class MovedRomDataTest {
     }
 
     @Test
-    fun aFilledTargetFolderIsKept() {
+    fun theMovedDataReplacesWhatAnEarlierRomLeft() {
         luaData.write(newKey, "s.lua", byteArrayOf(9))
+        luaData.write(newKey, "other.lua", byteArrayOf(9))
         luaData.write(oldKey, "s.lua", byteArrayOf(1))
+        screenshot("new/a.nds").apply { parentFile!!.mkdirs() }.writeText("left")
+        screenshot("old/a.nds").apply { parentFile!!.mkdirs() }.writeText("old")
+
+        moveRom()
+
+        assertArrayEquals(byteArrayOf(1), luaData.read(newKey, "s.lua"))
+        assertNull(luaData.read(newKey, "other.lua"))
+        assertEquals("old", screenshot("new/a.nds").readText())
+    }
+
+    @Test
+    fun anAbsentOrEmptyOldFolderLeavesTheTargetAsItIs() {
+        // The script data's old folder is empty, and the screenshots have none
+        luaData.write(oldKey, "s.lua", byteArrayOf(1))
+        luaData.delete(oldKey, "s.lua")
+        luaData.write(newKey, "s.lua", byteArrayOf(9))
+        screenshot("new/a.nds").apply { parentFile!!.mkdirs() }.writeText("left")
 
         moveRom()
 
         assertArrayEquals(byteArrayOf(9), luaData.read(newKey, "s.lua"))
+        assertEquals("left", screenshot("new/a.nds").readText())
     }
 
     @Test
@@ -129,6 +148,16 @@ class MovedRomDataTest {
         assertNull(movedRomUris.getMovedUri("a"))
         assertEquals("a", movedRomUris.getMovedUri("b"))
         assertEquals("a", movedRomUris.getMovedUri("c"))
+    }
+
+    @Test
+    fun theOldAndTheNewUriAreTheSameRom() {
+        movedRomUris.move("a", "b")
+
+        assertTrue(movedRomUris.isSameRom("a", "b"))
+        assertTrue(movedRomUris.isSameRom("b", "a"))
+        assertTrue(movedRomUris.isSameRom("c", "c"))
+        assertFalse(movedRomUris.isSameRom("a", "c"))
     }
 
     @Test

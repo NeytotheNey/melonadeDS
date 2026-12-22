@@ -82,11 +82,7 @@ class SaveBackupManager(
 
     private fun isRunning(rom: Rom, target: SramTarget): Boolean {
         val game = runningGame.get() ?: return false
-        return getCurrentUri(game.romUri) == getCurrentUri(rom.uri) || (game.directoryUri == target.directoryUri && game.sramFileName == target.sramFileName)
-    }
-
-    private fun getCurrentUri(romUri: Uri): String {
-        return movedRomUris.getMovedUri(romUri.toString()) ?: romUri.toString()
+        return movedRomUris.isSameRom(game.romUri.toString(), rom.uri.toString()) || (game.directoryUri == target.directoryUri && game.sramFileName == target.sramFileName)
     }
 
     /** Backs up the running game's save, at game start or right after a state load. */

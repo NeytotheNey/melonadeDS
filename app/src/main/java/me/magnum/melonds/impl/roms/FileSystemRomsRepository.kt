@@ -170,8 +170,9 @@ class FileSystemRomsRepository(
     }
 
     override suspend fun getLibraryRom(rom: Rom): Rom? {
-        val allRoms = getRoms().first()
-        return allRoms.getOrNull(allRoms.indexOfRom(rom))
+        // Waits for the library to load; the lookup needs the list itself, since a scan changes it and the moved URIs under one lock
+        getRoms().first()
+        return synchronized(roms) { roms.getOrNull(roms.indexOfRom(rom)) }
     }
 
     /** The index of [rom]'s entry, also when a scan moved it since the caller got [rom]; -1 if there is none. */
@@ -257,6 +258,10 @@ class FileSystemRomsRepository(
 
     /** Reads the new and changed files of [listing] into the library; an entry of another directory moves to its file here, else it stays or, if [dropsRomsOfOldDirectories], goes by [selectRemovableOldRoms]. */
     private suspend fun addListedRoms(listing: RomListing, dropsRomsOfOldDirectories: Boolean) {
+        // The scan of a newer folder change waits, and it must still find the old entries
+        if (!isOfCurrentDirectories(listing)) {
+            return
+        }
         val directoryKeys = listing.directories.mapNotNullTo(HashSet()) { treeKey(it) }
         if (synchronized(roms) { roms.none { isOutsideDirectories(it, directoryKeys) } }) {
             addScannedRoms(readChangedRomFiles(listing.files))
@@ -265,8 +270,8 @@ class FileSystemRomsRepository(
 
         val scannedRoms = readChangedRomFiles(listing.files).toList()
         synchronized(roms) {
-            // The scan of a newer folder change waits, and it must still find the old entries
-            if (settingsRepository.getRomSearchDirectories().toList() != listing.directories) {
+            // Again, since reading the files can take minutes
+            if (!isOfCurrentDirectories(listing)) {
                 return
             }
             val hasMoved = moveRomsOfOldDirectories(scannedRoms, directoryKeys)
@@ -276,6 +281,10 @@ class FileSystemRomsRepository(
                 onRomsChanged()
             }
         }
+    }
+
+    private fun isOfCurrentDirectories(listing: RomListing): Boolean {
+        return settingsRepository.getRomSearchDirectories().toList() == listing.directories
     }
 
     /** Gives the old entries and their data to the scanned files of the same games; returns whether the list changed. */

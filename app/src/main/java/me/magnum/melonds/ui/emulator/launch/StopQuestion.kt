@@ -31,7 +31,7 @@ class StopQuestion(
         val currentState = viewModel.emulatorState.value
         if (currentState.isRunning()) {
             // If the same ROM/firmware is already running, ignore the intent; an open question is the player's older wish, so it closes as with No
-            if (launchArgs.matchesRunningState(currentState)) {
+            if (viewModel.isRunning(launchArgs)) {
                 cancelStopQuestion()
                 return
             }

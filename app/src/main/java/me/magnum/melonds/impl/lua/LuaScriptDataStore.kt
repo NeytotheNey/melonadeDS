@@ -3,7 +3,7 @@ package me.magnum.melonds.impl.lua
 import android.content.Context
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.roms.MovedRomUris
-import me.magnum.melonds.utils.moveFolderUnlessFilled
+import me.magnum.melonds.utils.moveFolderReplacing
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -89,11 +89,11 @@ class LuaScriptDataStore(private val context: Context, private val movedRomUris:
         }
     }
 
-    /** Gives the data of a homebrew ROM keyed by [oldRomUri] to its new URI, unless that has some already; a game code's key stays the same. */
+    /** Gives the data of a homebrew ROM keyed by [oldRomUri] to its new URI, in place of what an earlier ROM left there; a game code's key stays the same. */
     fun moveHomebrewData(oldRomUri: String, newRomUri: String) {
         synchronized(lock) {
             val dataFolder = File(context.filesDir, DATA_FOLDER)
-            if (!moveFolderUnlessFilled(File(dataFolder, getHomebrewKey(oldRomUri)), File(dataFolder, getHomebrewKey(newRomUri)))) {
+            if (!moveFolderReplacing(File(dataFolder, getHomebrewKey(oldRomUri)), File(dataFolder, getHomebrewKey(newRomUri)))) {
                 DebugLog.warn(LUA_LOG_TAG, "Could not move the saved script data of $oldRomUri")
             }
         }

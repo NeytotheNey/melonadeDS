@@ -8,7 +8,8 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.roms.MovedRomUris
-import me.magnum.melonds.utils.moveFolderUnlessFilled
+import me.magnum.melonds.utils.moveFolderReplacing
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 class SaveStateScreenshotProvider(
@@ -20,16 +21,17 @@ class SaveStateScreenshotProvider(
         private const val SAVE_STATE_SCREENSHOTS_DIR = "ss_screenshots"
     }
 
-    fun saveRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap): Unit = synchronized(movedRomUris) {
-        val screenshotFile = getRomSaveStateScreenshotFile(rom, saveState, true) ?: return
-        screenshotFile.outputStream().use {
-            screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+    fun saveRomSaveStateScreenshot(rom: Rom, saveState: SaveStateSlot, screenshot: Bitmap) {
+        // Compressed before the lock, which the main thread can wait for
+        val png = ByteArrayOutputStream().also { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        synchronized(movedRomUris) {
+            getRomSaveStateScreenshotFile(rom, saveState, true)?.writeBytes(png)
         }
     }
 
-    fun getRomSaveStateScreenshotUri(rom: Rom, saveState: SaveStateSlot): Uri? {
+    fun getRomSaveStateScreenshotUri(rom: Rom, saveState: SaveStateSlot): Uri? = synchronized(movedRomUris) {
         val screenshotFile = getRomSaveStateScreenshotFile(rom, saveState) ?: return null
-        return if (screenshotFile.isFile) {
+        if (screenshotFile.isFile) {
             DocumentFile.fromFile(screenshotFile).uri
         } else {
             null
@@ -40,9 +42,9 @@ class SaveStateScreenshotProvider(
         getRomSaveStateScreenshotFile(rom, saveState)?.delete()
     }
 
-    /** Gives the screenshots of [oldRomUri] to the same ROM's new URI, unless that has some already. */
-    fun moveRomScreenshots(oldRomUri: String, newRomUri: String) {
-        if (!moveFolderUnlessFilled(getRomScreenshotsDir(oldRomUri), getRomScreenshotsDir(newRomUri))) {
+    /** Gives the screenshots of [oldRomUri], if any, to the same ROM's new URI, in place of those an earlier ROM left there. */
+    fun moveRomScreenshots(oldRomUri: String, newRomUri: String): Unit = synchronized(movedRomUris) {
+        if (!moveFolderReplacing(getRomScreenshotsDir(oldRomUri), getRomScreenshotsDir(newRomUri))) {
             DebugLog.warn(DebugLog.TAG, "Could not move the save state screenshots of $oldRomUri")
         }
     }
