@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -124,6 +125,10 @@ class EmulatorViewModel @Inject constructor(
 
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
     val emulatorState = _emulatorState.asStateFlow()
+
+    /** The tree URI of the folder the last failed start had no access to, kept while the folder picker is open. */
+    var lostRomFolder: Uri? = null
+        private set
 
     val controllerConfiguration = settingsRepository.observeControllerConfiguration()
 
@@ -365,6 +370,8 @@ class EmulatorViewModel @Inject constructor(
                 _emulatorState.value = EmulatorState.RomFolderUnreadableError
             }
             is RomLaunchResult.LaunchFailedRomFolderAccessLost -> {
+                // A ROM's parentTreeUri can name a subfolder, but the access is given for the tree's root
+                lostRomFolder = rom.parentTreeUri?.let { DocumentsContract.buildTreeDocumentUri(it.authority, DocumentsContract.getTreeDocumentId(it)) }
                 _emulatorState.value = EmulatorState.RomFolderAccessLostError
             }
             is RomLaunchResult.LaunchSuccessful -> {

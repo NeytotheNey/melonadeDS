@@ -262,8 +262,8 @@ class EmulatorActivity : AppCompatActivity() {
     private val romFolderLauncher = registerForActivityResult(DirectoryPickerContract(Permission.READ_WRITE)) { uri ->
         when {
             uri == null -> finishOnceResumed()
-            // Another URI, even of the same folder, would clear the library with its game settings
-            uri !in settingsRepository.getRomSearchDirectories() -> showRomLoadErrorDialog(R.string.error_rom_folder_different_message)
+            // The folder setting can name another folder than the game's, and a change of it would clear the library
+            uri != viewModel.lostRomFolder -> showRomLoadErrorDialog(R.string.error_rom_folder_different_message)
             persistRomFolderAccess(uri) -> finishOnceResumed()
             else -> showInvalidRomFolderDialog()
         }
@@ -1028,7 +1028,7 @@ class EmulatorActivity : AppCompatActivity() {
             .setMessage(R.string.error_rom_folder_access_lost_message)
             .setPositiveButton(R.string.choose_folder) { _, _ ->
                 // The picker opens at a document, so the folder's tree URI is turned into one
-                val folder = settingsRepository.getRomSearchDirectories().firstOrNull()?.let { DocumentFile.fromTreeUri(this, it)?.uri }
+                val folder = viewModel.lostRomFolder?.let { DocumentFile.fromTreeUri(this, it)?.uri }
                 viewModel.onRomFolderPickerOpened()
                 romFolderLauncher.launch(folder)
             }
