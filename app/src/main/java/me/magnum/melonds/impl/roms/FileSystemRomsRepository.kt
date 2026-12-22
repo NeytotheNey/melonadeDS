@@ -133,7 +133,7 @@ class FileSystemRomsRepository(
         return withContext(Dispatchers.IO) { findRomBeforeScanEnds(uri) } ?: findRomAfterScan(uri)
     }
 
-    /** The library entry of [uri] when a running scan can neither drop nor move it; null leaves the decision to [findRomAfterScan]. */
+    /** The library entry of [uri] when a running scan normally neither drops nor moves it (its file opens and its folder is a current ROM folder); null leaves the decision to [findRomAfterScan]. */
     private fun findRomBeforeScanEnds(uri: Uri): Rom? {
         val rom = synchronized(roms) { roms.find { it.uri == uri } } ?: return null
         return rom.takeIf { !isOfOldDirectory(uri) && canOpen(uri) }
