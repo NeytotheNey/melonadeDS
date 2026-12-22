@@ -19,10 +19,15 @@ import me.magnum.melonds.domain.model.TerminalAccent
 import me.magnum.melonds.ui.common.terminal.terminalAccentColor
 import me.magnum.melonds.ui.settings.fragments.BasePreferenceFragment
 import me.magnum.melonds.ui.settings.preferences.AccentPreference
+import me.magnum.melonds.ui.settings.preferences.ChoiceListPreference
 import me.magnum.melonds.ui.settings.preferences.PageListPreference
 
 // List settings whose values go from less to more, which get a cell for each value
 private val SCALE_KEYS = setOf("video_internal_resolution", "audio_latency", PreferenceKeys.PERF_OVERLAY_TEXT_SIZE, PreferenceKeys.SAVE_BACKUPS_TO_KEEP)
+
+// Beside a selector or slider a long summary would make a tall, thin column; the few boxes of a choice go with short texts
+private const val MIN_TEXT_BY_WIDE_CONTROL_DP = 220f
+private const val MIN_TEXT_BY_CHOICES_DP = 150f
 
 /** Binds the rows as the preferences do, then gives them [fragment]'s colors and the Terminal look. */
 @SuppressLint("RestrictedApi") // The library's adapter is restricted to its group, but it is the one place every row of every page is bound
@@ -49,6 +54,7 @@ class TerminalPreferenceAdapter(group: PreferenceGroup, private val fragment: Ba
             preference is SeekBarPreference || listPreference != null -> TerminalRowLayout.ControlPlace.END_OR_BELOW
             else -> TerminalRowLayout.ControlPlace.END
         }
+        row.minTextDp = if (preference is ChoiceListPreference) MIN_TEXT_BY_CHOICES_DP else MIN_TEXT_BY_WIDE_CONTROL_DP
         // A row that only tells something opens nothing
         holder.findViewById(android.R.id.widget_frame)?.isVisible = preference.isSelectable
         row.showsDivider = fragment.hasDividers && (position + 1 >= itemCount || getItem(position + 1) !is PreferenceCategory)

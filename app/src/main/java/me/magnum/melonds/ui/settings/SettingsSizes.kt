@@ -1,10 +1,10 @@
 package me.magnum.melonds.ui.settings
 
-// The Duo's lower screen, about 555dp wide, is the smallest that has room for both sides
+// Between a phone held upright and the Duo's lower screen, 640dp by 480dp
 private const val TWO_SIDES_MIN_WIDTH = 520
-private const val COMPACT_MAX_HEIGHT = 480
+private const val COMPACT_MAX_HEIGHT = 560
 private const val MENU_WIDTH = 270
-private const val MENU_MAX_SHARE = 0.4f
+private const val MENU_MAX_SHARE = 0.36f
 private const val PREVIEW_WIDTH = 300
 private const val PAGE_WITH_PREVIEW_MIN_WIDTH = 560
 private const val PREVIEW_CARD_MIN_HEIGHT = 640

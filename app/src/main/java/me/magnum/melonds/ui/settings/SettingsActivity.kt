@@ -224,8 +224,13 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         // The pages have no views before the activity starts
         binding.root.post {
             if (valuePanel != null) return@post
-            val page = if (savedInstanceState.getBoolean(KEY_IS_FOCUS_ON_PAGE)) pageFragment else mainFragment
-            (page as? BasePreferenceFragment)?.focusPosition(position)
+            val wasOnPage = savedInstanceState.getBoolean(KEY_IS_FOCUS_ON_PAGE)
+            when {
+                wasOnPage -> (pageFragment as? BasePreferenceFragment)?.focusPosition(position)
+                binding.settingsMainContainer.isVisible -> mainFragment?.focusPosition(position)
+                // The window got too narrow for the menu beside the page
+                else -> focusPage(pageFragment)
+            }
         }
     }
 

@@ -4,12 +4,15 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.os.Bundle
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.annotation.ColorInt
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.ViewCompat
 import androidx.core.view.children
 import androidx.core.view.isVisible
 import me.magnum.melonds.ui.common.terminal.TerminalColors
@@ -20,8 +23,6 @@ private const val VALUE_DP = 13f
 private const val BAR_DP = 3f
 private const val CONTROL_GAP_DP = 12f
 private const val BELOW_GAP_DP = 8f
-// The least room a title keeps beside a control that can also go under it
-private const val MIN_TEXT_DP = 150f
 private const val MENU_CUT_DP = 12f
 private const val FOCUS_LINE_DP = 2f
 private const val FOCUS_INSET_DP = 4f
@@ -31,6 +32,9 @@ private const val DISABLED_SUMMARY_ALPHA = 0.65f
 
 /** Whether a control [control] pixels wide leaves the title at least [minText] beside it. */
 internal fun fitsBeside(width: Int, control: Int, gap: Int, minText: Int): Boolean = width - control - gap >= minText
+
+/** What a screen reader shows and does for a slider's row; [onStep] gets whether to raise the value. */
+class RowRange(val min: Int, val max: Int, val value: Int, val text: CharSequence?, val onStep: (isUp: Boolean) -> Unit, val onSet: (Float) -> Unit)
 
 /** A settings row: its first child has the texts, its second the control, which goes at the end or under the texts by [controlPlace]. */
 class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, attrs) {
@@ -58,6 +62,23 @@ class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(cont
             requestLayout()
         }
 
+    /** The least room in dp the texts keep beside a control that can also go under them. */
+    var minTextDp = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** The range of a slider's row, which makes the row a slider to screen readers. */
+    var range: RowRange? = null
+        set(value) {
+            field = value
+            // Read out as the row's state, so not again as its text
+            summary?.importantForAccessibility = if (value != null) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            ViewCompat.setStateDescription(this, value?.text)
+        }
+
     /** An item of the menu beside the open page: a cut block while it is that page's, and a frame for the focus. */
     var isMenuItem = false
         set(value) {
@@ -83,7 +104,7 @@ class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(cont
     private val control: ViewGroup? get() = getChildAt(1) as? ViewGroup
     private val title: TextView? get() = findViewById(android.R.id.title)
     private val summary: TextView? get() = findViewById(android.R.id.summary)
-    // A slider's summary is its value, beside the bar
+    // A slider's summary is its value, over the bar
     private val isSummaryInControl get() = summary?.parent === control
 
     init {
@@ -115,6 +136,34 @@ class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(cont
     override fun dispatchSetActivated(activated: Boolean) {
         super.dispatchSetActivated(activated)
         refreshInk()
+    }
+
+    // The preference library's list replaces a delegate on the row, so these are overridden
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val range = range ?: return
+        info.className = "android.widget.SeekBar"
+        @Suppress("DEPRECATION") // Its replacement needs API 30
+        info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, range.min.toFloat(), range.max.toFloat(), range.value.toFloat())
+        if (!isEnabled) return
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+        if (range.value < range.max) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (range.value > range.min) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val range = range?.takeIf { isEnabled } ?: return super.performAccessibilityAction(action, arguments)
+        when (action) {
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD.id -> range.onStep(true)
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD.id -> range.onStep(false)
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id -> {
+                val key = AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE
+                if (arguments == null || !arguments.containsKey(key)) return false
+                range.onSet(arguments.getFloat(key))
+            }
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        return true
     }
 
     private fun applyInk() {
@@ -152,7 +201,7 @@ class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(cont
             }
             isControlBelow = when (controlPlace) {
                 ControlPlace.END -> false
-                ControlPlace.END_OR_BELOW -> !fitsBeside(inner, shownControl.measuredWidth, gap, dpPx(MIN_TEXT_DP))
+                ControlPlace.END_OR_BELOW -> !fitsBeside(inner, shownControl.measuredWidth, gap, dpPx(minTextDp))
                 ControlPlace.BELOW -> true
             }
             if (isControlBelow) {

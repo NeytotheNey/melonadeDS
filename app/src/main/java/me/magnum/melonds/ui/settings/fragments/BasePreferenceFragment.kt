@@ -93,14 +93,18 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
             }
             val position = (list.adapter as? PreferenceGroup.PreferencePositionCallback)?.getPreferenceAdapterPosition(preference) ?: return@afterRowsLaidOut
             if (position == RecyclerView.NO_POSITION) return@afterRowsLaidOut
-            val row = list.findViewHolderForAdapterPosition(position)?.itemView
-            if (row != null) {
-                row.requestFocus()
-            } else {
-                // Off the screen: scroll to it first
-                list.scrollToPosition(position)
-                list.afterRowsLaidOut { list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
-            }
+            focusLaidOutRow(list, position)
+        }
+    }
+
+    private fun focusLaidOutRow(list: RecyclerView, position: Int) {
+        val row = list.findViewHolderForAdapterPosition(position)?.itemView
+        if (row != null) {
+            row.requestFocus()
+        } else {
+            // Off the screen: scroll to it first
+            list.scrollToPosition(position)
+            list.afterRowsLaidOut { list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
         }
     }
 
@@ -114,10 +118,12 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
     fun focusPosition(position: Int) {
         if (view == null) return
         val list = listView
-        list.afterRowsLaidOut { list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
+        // In touch mode no row takes the focus, and the list must keep its place
+        if (list.isInTouchMode) return
+        list.afterRowsLaidOut { focusLaidOutRow(list, position) }
     }
 
-    /** Called after [row] is bound to [preference], before it is colored, for the page's own changes to it. */
+    /** Called after [row] is bound to [preference], for the page's own changes to it. */
     open fun onBindRow(row: TerminalRowLayout, preference: Preference) {
         row.minimumHeight = resources.getDimensionPixelSize(if (settingsActivity.isTwoSides) R.dimen.terminal_row_min_height else R.dimen.terminal_row_min_height_narrow)
         val padding = resources.getDimensionPixelSize(if (hasDividers) R.dimen.terminal_divided_row_padding_vertical else R.dimen.terminal_row_padding_vertical)

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The header and the controller hints around the settings pages; margins, colors and panels are set in code.
-     Wide windows show the main page and the open page side by side, narrow ones one of them (SettingsActivity.updateSides). -->
+<!-- Wide windows show the main page and the open page side by side, narrow ones one of them (SettingsActivity.updateSides) -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
