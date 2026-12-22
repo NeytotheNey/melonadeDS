@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.isActive
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.RomMetadata
 import me.magnum.melonds.domain.model.SizeUnit

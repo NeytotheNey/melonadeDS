@@ -17,8 +17,8 @@ import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.DirectoryAccessValidator
 import me.magnum.melonds.common.PermissionHandler
 import me.magnum.melonds.common.UriPermissionManager
-import me.magnum.melonds.common.uridelegates.CompositeUriHandler
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.CompositeUriHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
 import me.magnum.melonds.impl.system.AppForegroundStateTracker
 import me.magnum.melonds.utils.UriTypeHierarchyAdapter

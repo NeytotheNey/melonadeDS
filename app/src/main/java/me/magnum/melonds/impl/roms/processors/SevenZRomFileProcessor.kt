@@ -3,7 +3,7 @@ package me.magnum.melonds.impl.roms.processors
 import android.app.ActivityManager
 import android.content.Context
 import androidx.core.content.getSystemService
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.SizeUnit
 import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.roms.NdsRomCache

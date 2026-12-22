@@ -1,6 +1,6 @@
 package me.magnum.melonds
 
-import me.magnum.melonds.common.UriFileHandler
+import me.magnum.melonds.impl.uridelegates.UriFileHandler
 
 object MelonDSAndroidInterface {
     external fun setup(uriFileHandler: UriFileHandler)

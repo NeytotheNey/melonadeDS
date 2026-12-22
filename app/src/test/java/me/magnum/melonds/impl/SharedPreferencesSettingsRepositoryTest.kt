@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
-import me.magnum.melonds.common.uridelegates.ChildDocument
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.ChildDocument
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.AudioLatency
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.MicSource

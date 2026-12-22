@@ -20,8 +20,8 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import me.magnum.melonds.common.UriFileHandler
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.UriFileHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.backup.PendingSettingsRestore

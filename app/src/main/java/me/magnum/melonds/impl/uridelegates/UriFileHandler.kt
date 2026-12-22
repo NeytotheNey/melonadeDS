@@ -1,9 +1,8 @@
-package me.magnum.melonds.common
+package me.magnum.melonds.impl.uridelegates
 
 import android.content.Context
 import android.util.Log
 import androidx.core.net.toUri
-import me.magnum.melonds.common.uridelegates.UriHandler
 import java.io.FileNotFoundException
 
 class UriFileHandler(private val context: Context, private val uriHandler: UriHandler) {

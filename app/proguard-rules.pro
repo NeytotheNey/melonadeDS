@@ -45,7 +45,7 @@
 -keep class me.magnum.melonds.domain.model.rewind.RewindSaveState { *; }
 -keep class me.magnum.melonds.domain.model.rewind.RewindWindow { *; }
 -keep class me.magnum.melonds.ui.settings.fragments.**
--keep class me.magnum.melonds.common.UriFileHandler {
+-keep class me.magnum.melonds.impl.uridelegates.UriFileHandler {
     public int open(java.lang.String, java.lang.String);
 }
 -keep interface me.magnum.melonds.common.camera.DSiCameraSource { *; }

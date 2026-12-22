@@ -1,4 +1,4 @@
-package me.magnum.melonds.common.uridelegates
+package me.magnum.melonds.impl.uridelegates
 
 import android.net.Uri
 import android.provider.DocumentsContract

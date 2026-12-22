@@ -1,4 +1,4 @@
-package me.magnum.melonds.common.uridelegates
+package me.magnum.melonds.impl.uridelegates
 
 import android.content.Context
 import android.database.Cursor

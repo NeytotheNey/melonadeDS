@@ -34,8 +34,8 @@ import kotlinx.serialization.json.encodeToStream
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.defaultRewindWindowSteps
-import me.magnum.melonds.common.uridelegates.ChildDocument
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.ChildDocument
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.AudioBitrate
 import me.magnum.melonds.domain.model.AudioInterpolation
 import me.magnum.melonds.domain.model.AudioLatency

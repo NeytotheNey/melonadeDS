@@ -3,7 +3,7 @@ package me.magnum.melonds.impl.roms.processors
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem

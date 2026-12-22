@@ -1,7 +1,7 @@
 package me.magnum.melonds.impl.roms.processors
 
 import android.content.Context
-import me.magnum.melonds.common.uridelegates.UriHandler
+import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.roms.NdsRomCache
 
