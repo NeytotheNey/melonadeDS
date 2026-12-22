@@ -282,7 +282,7 @@ internal class BackgroundLayer(private val context: Context) {
     }
 
     private fun decodeRasterBackground(uri: Uri): Bitmap? {
-        return BackgroundDecoder.decodeRaster(context, uri) { pictureWidth, pictureHeight ->
+        return BackgroundDecoder.decodeRaster(context, uri, sampleSizeWithoutBounds = 1) { pictureWidth, pictureHeight ->
             BitmapUtils.calculateMinimumSampleSize(pictureWidth, pictureHeight, width.roundToInt(), height.roundToInt())
         }
     }

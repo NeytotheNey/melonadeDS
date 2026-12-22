@@ -65,45 +65,62 @@ object BackgroundDecoder {
         }.getOrNull()
     }
 
-    /** Decodes the picture at [uri] upright, at the sample size [sampleSizeFor] picks from its upright width and height; null if it cannot. */
-    fun decodeRaster(context: Context, uri: Uri, sampleSizeFor: (width: Int, height: Int) -> Int): Bitmap? {
+    /** Decodes the picture at [uri] upright, sampled by its upright size, or by [sampleSizeWithoutBounds] if that can't be read; null if it cannot. */
+    fun decodeRaster(context: Context, uri: Uri, sampleSizeWithoutBounds: Int?, sampleSizeFor: (width: Int, height: Int) -> Int): Bitmap? {
         return runCatching {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            if (options.outWidth <= 0 || options.outHeight <= 0) {
-                return null
-            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            }.onFailure { it.printStackTrace() }
 
             // Of the types the background picker offers, Coil applies the EXIF orientation only to JPEG
-            val exif = if (options.outMimeType == JPEG_MIME_TYPE) context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) } else null
-            val (width, height) = BitmapUtils.displayedSize(options.outWidth, options.outHeight, exif?.rotationDegrees ?: 0)
+            val transform = if (bounds.outMimeType == JPEG_MIME_TYPE) readExifTransform(context, uri) else ExifTransform.NONE
+            val sampleSize = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                val (width, height) = BitmapUtils.displayedSize(bounds.outWidth, bounds.outHeight, transform.rotationDegrees)
+                sampleSizeFor(width, height)
+            } else {
+                sampleSizeWithoutBounds ?: return null
+            }
 
-            options.inJustDecodeBounds = false
-            options.inSampleSize = sampleSizeFor(width, height)
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            if (bitmap != null && exif != null) applyOrientation(bitmap, exif) else bitmap
+            bitmap?.let { applyTransform(it, transform) }
         }.onFailure {
             it.printStackTrace()
         }.getOrNull()
     }
 
-    /** Turns and mirrors [bitmap] as [exif] says; a changed copy replaces [bitmap], which is recycled. */
-    private fun applyOrientation(bitmap: Bitmap, exif: ExifInterface): Bitmap {
-        if (exif.rotationDegrees == 0 && !exif.isFlipped) {
+    /** The transform in the EXIF data of the picture at [uri]; none if it can't be read, so the picture still shows. */
+    private fun readExifTransform(context: Context, uri: Uri): ExifTransform {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                ExifTransform.of(ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED))
+            }
+        }.onFailure {
+            it.printStackTrace()
+        }.getOrNull() ?: ExifTransform.NONE
+    }
+
+    /** Mirrors and turns [bitmap] as [transform] says; a changed copy replaces [bitmap], which is recycled, also on a failure. */
+    private fun applyTransform(bitmap: Bitmap, transform: ExifTransform): Bitmap {
+        if (transform == ExifTransform.NONE) {
             return bitmap
         }
 
         val matrix = Matrix()
-        // ExifInterface's rotation is the one to apply after the mirroring
-        if (exif.isFlipped) {
+        if (transform.isFlipped) {
             matrix.postScale(-1f, 1f)
         }
-        matrix.postRotate(exif.rotationDegrees.toFloat())
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, false).also {
+        matrix.postRotate(transform.rotationDegrees.toFloat())
+        return runCatching {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, false)
+        }.onSuccess {
             if (it !== bitmap) {
                 bitmap.recycle()
             }
-        }
+        }.onFailure {
+            bitmap.recycle()
+        }.getOrThrow()
     }
 
     private fun getFileName(context: Context, uri: Uri): String? {
@@ -278,5 +295,25 @@ internal object SvgRasterSize {
         }
         val scale = maxSize / max(width, height).toFloat()
         return max(1, (width * scale).roundToInt()).coerceAtMost(maxSize) to max(1, (height * scale).roundToInt()).coerceAtMost(maxSize)
+    }
+}
+
+/** What makes a picture with an EXIF orientation upright: a horizontal mirroring if [isFlipped], then a clockwise turn. */
+internal data class ExifTransform(val rotationDegrees: Int, val isFlipped: Boolean) {
+    companion object {
+        val NONE = ExifTransform(0, false)
+
+        fun of(orientation: Int): ExifTransform {
+            return when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> ExifTransform(0, true)
+                ExifInterface.ORIENTATION_ROTATE_180 -> ExifTransform(180, false)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> ExifTransform(180, true)
+                ExifInterface.ORIENTATION_TRANSPOSE -> ExifTransform(270, true)
+                ExifInterface.ORIENTATION_ROTATE_90 -> ExifTransform(90, false)
+                ExifInterface.ORIENTATION_TRANSVERSE -> ExifTransform(90, true)
+                ExifInterface.ORIENTATION_ROTATE_270 -> ExifTransform(270, false)
+                else -> NONE
+            }
+        }
     }
 }

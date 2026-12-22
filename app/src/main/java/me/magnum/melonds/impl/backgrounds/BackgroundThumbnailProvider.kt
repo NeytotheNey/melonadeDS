@@ -92,7 +92,7 @@ class BackgroundThumbnailProvider(private val context: Context) {
             return generateSvgThumbnail(background, isSvgNanos)
         }
 
-        return BackgroundDecoder.decodeRaster(context, background.uri) { width, height ->
+        return BackgroundDecoder.decodeRaster(context, background.uri, sampleSizeWithoutBounds = null) { width, height ->
             // Find thumbnail dimensions limiting the largest side to THUMBNAIL_SIZE
             val (thumbnailWidth: Int, thumbnailHeight: Int) = if (width > height) {
                 (THUMBNAIL_SIZE to (THUMBNAIL_SIZE * (height / width.toFloat())).toInt())
