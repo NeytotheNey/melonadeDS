@@ -82,18 +82,21 @@ class GlContext(sharedEglContext: Long? = null) {
         return EGL14.eglSwapBuffers(display, surface)
     }
 
-    /** Frees the context for another thread to use; called last on a thread that ends. */
-    fun release() {
-        if (makeCurrent(display.nativeHandle, pbufferSurface.nativeHandle, context)) {
-            // A frame texture that the emulator's context deleted keeps its memory while it is bound here
+    /** Frees the context for another thread to use, called last on a thread that ends; false if EGL failed, so it can't be used again. */
+    fun release(): Boolean {
+        val isUsable = makeCurrent(display.nativeHandle, pbufferSurface.nativeHandle, context)
+        if (isUsable) {
+            // A deleted program or frame texture keeps its memory while it is in use here
+            GLES30.glUseProgram(0)
             for (unit in GLES30.GL_TEXTURE0..GLES30.GL_TEXTURE2) {
                 unbindTexture(unit)
             }
         } else {
-            Log.w(TAG, "Failed to make the context current to unbind its textures: ${EGL14.eglGetError()}")
+            Log.w(TAG, "Failed to make the context current to clear it: ${EGL14.eglGetError()}")
         }
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        val isReleased = EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         EGL14.eglReleaseThread()
+        return isUsable && isReleased
     }
 
     fun createWindowSurface(surface: Surface): EGLSurface {

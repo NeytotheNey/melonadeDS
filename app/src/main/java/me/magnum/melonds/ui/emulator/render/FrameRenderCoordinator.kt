@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class FrameRenderCoordinator {
 
     private val glContext: GlContext
+    // Written last by the render thread, read by the main thread after it has joined it
+    private var isContextReusable = false
 
     private val frameRenderThread = FrameRenderThread()
     // Started, stopped and called back on the render thread's looper, which then has its own Choreographer
@@ -32,7 +34,7 @@ class FrameRenderCoordinator {
     private val surfacesLock = Any()
     private val managedSurfaces = mutableListOf<EmulatorSurfaceView>()
     private val surfacesPendingRemoval = mutableListOf<EmulatorSurfaceView>()
-    // Surfaces whose renderer may still own GL objects, which are shared with the emulator's context and so outlive the render context
+    // Surfaces whose renderer may still own GL objects, which stay for the life of the process unless freed here, as the render context is kept
     private val surfacesToRelease = mutableSetOf<EmulatorSurfaceView>()
     private val surfacesPendingRelease = mutableListOf<EmulatorSurfaceView>()
     // Only accessed from the main thread
@@ -152,7 +154,9 @@ class FrameRenderCoordinator {
         frameRenderThread.requestStop()
         frameRenderThread.quitSafely()
         frameRenderThread.join()
-        idleContexts.add(glContext)
+        if (isContextReusable) {
+            idleContexts.add(glContext)
+        }
     }
 
     private inner class FrameRenderThread : HandlerThread("FrameRenderThread") {
@@ -444,7 +448,7 @@ class FrameRenderCoordinator {
                 surfacesPendingRemoval.forEach {
                     it.stop(glContext)
                 }
-                // The renderers are torn down for good, so free their GL objects while the render context still exists
+                // The renderers are torn down for good, so free their GL objects: the context is kept, and what is not freed here stays for the life of the process
                 (surfacesToRelease + surfacesPendingRelease).forEach {
                     it.releaseRenderer(glContext)
                 }
@@ -454,7 +458,7 @@ class FrameRenderCoordinator {
                 surfacesPendingRelease.clear()
             }
 
-            glContext.release()
+            isContextReusable = glContext.release()
         }
     }
 
