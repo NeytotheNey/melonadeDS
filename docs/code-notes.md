@@ -8,6 +8,7 @@ Facts about the code that you can't easily see from reading it.
 |---|---|
 | [Layout editor](#layout-editor) | Cover screen gestures, external displays, snapping and opacity in the layout editor. |
 | [App screens](#app-screens) | The order of the cheat write queue and of Back in Settings. |
+| [Kotlin packages](#kotlin-packages) | Why the workers stay in `common/workers/`, and package names that two places share. |
 | [Video filters](#video-filters) | Frame texture layout, filter pre-passes and color correction. |
 | [Frame pacing](#frame-pacing) | Vsync pacing, GPU fences and the repeat skip. |
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
@@ -51,6 +52,12 @@ Facts about the code that you can't easily see from reading it.
 - ROM library scan (`FileSystemRomsRepository`): a file is read again only when its size or last change differs from its `rom_data.json` entry, or one of them is unknown or 0. A change to what the scan reads from a ROM (name, hash, system) reaches unchanged files only after the file changes or the cache is cleared. A ROM the listing left out is checked with `exists()` before it is dropped, since a provider can list a folder as empty or in part.
 - Save states (`SaveStateActions.saveStateMutex`): each save or load holds one fair mutex from start to end: the pause, the slot file lookup, the state write or read (on `EmulatorControl`), the resume, and for a save the screenshot (delete, capture, PNG write). A slot delete and the slot listing take the same mutex. A quick load therefore finds the file a quick save before it made, two fast saves write one after the other, and a screenshot always shows the frame after its own save. The resume is skipped when another owner asked for a pause meanwhile (`pauseEmulator()`, which `onPause()`, the pause menu, Back, audio focus loss and the switch-ROM question call, or `onOpenRewind()`); that owner resumes the game when it closes, and `onResume()` after Home. The capture waits for the next emulated frame with the mutex held, so a listing asked while the game is paused before that frame waits until the game runs again. Exiting cancels the session scope, which can stop a save between the new slot file's creation and the state write and leave an empty slot file, as before the move to IO.
 - Settings Back (`SettingsActivity`): the value panel closes first, then a page the open page opened, wherever the focus is (a page with nothing to focus leaves it on the main page). On two sides Back then moves the keys from the open page to the main page, and from there leaves Settings. On one side it goes from the open page to the main page, unless Settings was started on that page.
+
+## Kotlin packages
+
+- `common/workers/` stays where it is: WorkManager stores each queued worker's full class name in its database on the device, so work queued before an app update that moved or renamed the class could no longer start.
+- Two packages are named `migrations`: `migrations/` changes the app's own data files and preferences when the app version changes (`Migrator`), and `database/migrations/` holds the Room schema migrations. Their numbers are app version codes in the first and database versions in the second, and both have a `Migration7to8`.
+- The Gradle module `common/` holds only `SuspendRunCatching.kt`, which `rcheevos-api` needs too. Its package, `me.magnum.melonds.common`, is also the name of the app's own `common/` folder, so an import from that package can come from either place.
 
 ## Video filters
 
