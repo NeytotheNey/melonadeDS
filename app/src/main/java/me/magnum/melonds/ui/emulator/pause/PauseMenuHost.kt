@@ -1,16 +1,25 @@
 package me.magnum.melonds.ui.emulator.pause
 
-import android.app.Activity
+import android.content.res.Configuration
 import android.os.Handler
 import android.view.KeyEvent
+import android.view.SurfaceView
 import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.launch
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.extensions.cancelTouches
-import me.magnum.melonds.ui.common.pixel.toPixelPalette
 import me.magnum.melonds.ui.emulator.EmulatorViewModel
+import me.magnum.melonds.ui.emulator.RuntimeLayoutView
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
 import me.magnum.melonds.ui.emulator.model.PauseMenu
@@ -19,18 +28,22 @@ import me.magnum.melonds.ui.emulator.render.ExternalPresentation
 
 /** The open pause menu and where it shows: on the presentation's display when there is one, on [activity]'s window otherwise. */
 internal class PauseMenuHost(
-    private val activity: Activity,
+    private val activity: ComponentActivity,
     private val handler: Handler,
     private val viewModel: EmulatorViewModel,
     private val activeOverlays: EmulatorOverlayTracker,
     private val settingsRepository: SettingsRepository,
     private val rootView: View,
+    private val mainLayoutView: RuntimeLayoutView,
+    private val mainSurfaceView: SurfaceView,
     private val presentation: () -> ExternalPresentation?,
     private val performanceOverlay: PerformanceOverlayController,
 ) {
     // A new state per open, kept here so the menu can move between the presentation and this window without losing it
-    private val pauseMenuState = mutableStateOf<PixelPauseMenuState?>(null)
+    private val pauseMenuState = mutableStateOf<PauseMenuState?>(null)
     private val isPauseMenuOnPresentation = mutableStateOf(false)
+    // The copy of the game's last frame for the open menu; main thread only
+    private var freezeJob: Job? = null
     // Ends a held on-screen button or drag under the menu
     private val cancelTouchesUnderPauseMenu = Runnable {
         if (pauseMenuState.value != null && !activity.isFinishing && !activity.isDestroyed) {
@@ -60,9 +73,21 @@ internal class PauseMenuHost(
                 PauseMenuTouchBlocker()
             } else {
                 key(menu) {
-                    PixelPauseMenu(menu, pauseMenuActions)
+                    SystemBarIcons(darkIcons = !menu.dark)
+                    TerminalPauseMenu(menu, pauseMenuActions)
                 }
             }
+        }
+    }
+
+    /** Makes a shown status bar readable on the menu, then puts it back as the game has it. */
+    @Composable
+    private fun SystemBarIcons(darkIcons: Boolean) {
+        DisposableEffect(darkIcons) {
+            val controller = WindowCompat.getInsetsController(activity.window, rootView)
+            val hadDarkIcons = controller.isAppearanceLightStatusBars
+            controller.isAppearanceLightStatusBars = darkIcons
+            onDispose { controller.isAppearanceLightStatusBars = hadDarkIcons }
         }
     }
 
@@ -80,8 +105,12 @@ internal class PauseMenuHost(
         return pauseMenuState.value?.handleKey(event, pauseMenuActions.onResume) == true
     }
 
-    fun updatePalette() {
-        pauseMenuState.value?.palette = currentPixelPalette()
+    /** Gives an open menu the theme and style the app has now. */
+    fun updateLook() {
+        pauseMenuState.value?.let {
+            it.style = settingsRepository.getTerminalStyle()
+            it.dark = isDarkTheme()
+        }
     }
 
     fun showPauseMenu(pauseMenu: PauseMenu) {
@@ -93,11 +122,26 @@ internal class PauseMenuHost(
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         // Posted, as the on-screen Pause button opens the menu mid-dispatch, before the touch targets are set
         handler.post(cancelTouchesUnderPauseMenu)
-        pauseMenuState.value = PixelPauseMenuState(pauseMenu, currentPixelPalette())
+        val screens = findShownScreens(pauseMenu.system)
+        val state = PauseMenuState(pauseMenu, settingsRepository.getTerminalStyle(), isDarkTheme(), screens.size)
+        pauseMenuState.value = state
         updatePauseMenuHost()
+        if (screens.isNotEmpty()) {
+            freezeJob = activity.lifecycleScope.launch {
+                // The menu's first frame goes first, since the copy and the UI take turns on the same render thread
+                repeat(2) { awaitFrame() }
+                state.frozenScreens = screens.map { captureFrozenScreen(it, handler) }
+            }
+        }
     }
 
-    private fun currentPixelPalette() = settingsRepository.getPixelPalette().toPixelPalette(activity)
+    // The DS screens can be spread over both displays
+    private fun findShownScreens(system: RomSystem?): List<ShownScreen> {
+        val lowerSurface = presentation()?.let { GameSurface(it.layoutView, it.surfaceView) }
+        return findShownScreens(listOfNotNull(GameSurface(mainLayoutView, mainSurfaceView), lowerSurface), system)
+    }
+
+    private fun isDarkTheme() = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     /** Shows the open pause menu full screen on the presentation's display when there is one, so it covers the lower screen, and on this window otherwise. */
     fun updatePauseMenuHost() {
@@ -106,7 +150,7 @@ internal class PauseMenuHost(
         isPauseMenuOnPresentation.value = hostPresentation != null
         presentation()?.setMenuContent(
             if (hostPresentation != null && pauseMenu != null) {
-                { key(pauseMenu) { PixelPauseMenu(pauseMenu, pauseMenuActions) } }
+                { key(pauseMenu) { TerminalPauseMenu(pauseMenu, pauseMenuActions) } }
             } else {
                 null
             },
@@ -121,6 +165,7 @@ internal class PauseMenuHost(
 
         action()
         handler.removeCallbacks(cancelTouchesUnderPauseMenu)
+        freezeJob?.cancel()
         pauseMenuState.value = null
         updatePauseMenuHost()
         activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)

@@ -277,7 +277,6 @@
     <string name="pause_menu_tab_states">States</string>
     <string name="pause_menu_tab_tools">Tools</string>
     <string name="pause_menu_tab_system">System</string>
-    <string name="pause_menu_quick_slots">QUICK SLOTS</string>
     <string name="pause_menu_quick_slot">Quick</string>
     <string name="pause_menu_slot">Slot %1$d</string>
     <string name="pause_menu_load">Load</string>
@@ -288,8 +287,6 @@
     <string name="pause_menu_mods_summary">Scripts running with this game</string>
     <string name="pause_menu_achievements_summary">RetroAchievements progress</string>
     <string name="pause_menu_performance_overlay_summary">FPS, CPU, GPU, RAM and temperature</string>
-    <string name="pause_menu_on">ON</string>
-    <string name="pause_menu_off">OFF</string>
     <string name="pause_menu_settings_summary">Video, audio and controls</string>
     <string name="pause_menu_game_settings">Game settings</string>
     <string name="pause_menu_game_settings_summary">Layout and mods for this game</string>

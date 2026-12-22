@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -27,17 +26,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.impl.diagnostics.DebugLog
-import me.magnum.melonds.ui.common.pixel.PixelButtonBadge
-import me.magnum.melonds.ui.common.pixel.PixelButtonColors
-import me.magnum.melonds.ui.common.pixel.PixelHint
-import me.magnum.melonds.ui.common.pixel.PixelHintRow
+import me.magnum.melonds.ui.common.terminal.TerminalHint
+import me.magnum.melonds.ui.common.terminal.TerminalHints
 import java.text.SimpleDateFormat
 
 private const val MAX_SCREENSHOT_WIDTH = 256
@@ -51,9 +47,9 @@ internal val LocalPauseMenuScreen = staticCompositionLocalOf { PauseMenuTab.GAME
 /** A menu item's controller focus, its click (which also moves the focus to it) and the modifier that tags it and tracks where it is. */
 internal class MenuItem(val focused: Boolean, val onClick: () -> Unit, val modifier: Modifier)
 
-/** Registers the item [tag] for D-pad navigation unless it's not [enabled], scrolling it into view while it has the focus. */
+/** Registers the item [tag] for D-pad navigation unless it's not [enabled], scrolling it into view while it has the focus; the D-pad aims from the first [aimShare] of its width. */
 @Composable
-internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolean = true): MenuItem {
+internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolean = true, aimShare: Float = 1f): MenuItem {
     val focus = LocalPauseMenuFocus.current
     val screen = LocalPauseMenuScreen.current
     val currentOnSelect by rememberUpdatedState(onSelect)
@@ -70,12 +66,12 @@ internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolea
             requester.bringIntoView()
         }
     }
-    val modifier = remember(focus, tag) {
+    val modifier = remember(focus, tag, aimShare) {
         Modifier
             .testTag(tag)
             .focusProperties { canFocus = false }
             .bringIntoViewRequester(requester)
-            .onGloballyPositioned { focus?.setBounds(tag, Rect(it.positionInRoot(), it.size.toSize())) }
+            .onGloballyPositioned { focus?.setBounds(tag, Rect(it.positionInRoot(), it.size.toSize().run { copy(width = width * aimShare) })) }
     }
     val onClick = remember(focus, tag) {
         {
@@ -147,19 +143,15 @@ private fun topScreen(bitmap: Bitmap): Bitmap {
 
 /** The controller hints along the bottom: A Select, B Back, L R Tabs, START Resume and Y Delete on a saved slot. */
 @Composable
-internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
-    PixelHintRow {
-        PixelHint(stringResource(R.string.pixel_hint_select)) { PixelButtonBadge("A", PixelButtonColors.A) }
-        PixelHint(stringResource(R.string.pixel_hint_back)) { PixelButtonBadge("B", PixelButtonColors.B) }
-        if (showTabs) {
-            PixelHint(stringResource(R.string.pause_menu_hint_tabs)) {
-                PixelButtonBadge("L")
-                PixelButtonBadge("R")
-            }
-        }
-        PixelHint(stringResource(R.string.pause_menu_resume)) { PixelButtonBadge("START") }
-        // Always laid out but only shown while Y would delete the focused slot, and last, so the other hints never move or rewrap
-        val deleteHint = if (showDelete) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
-        PixelHint(stringResource(R.string.delete), deleteHint) { PixelButtonBadge("Y", PixelButtonColors.Y) }
+internal fun PauseHints(showTabs: Boolean, showDelete: Boolean, modifier: Modifier = Modifier) {
+    val hints = buildList {
+        // First, so the room it keeps while hidden is at the open end of the row
+        add(TerminalHint("Y", stringResource(R.string.delete), shown = showDelete))
+        add(TerminalHint("A", stringResource(R.string.pixel_hint_select)))
+        add(TerminalHint("B", stringResource(R.string.pixel_hint_back)))
+        if (showTabs) add(TerminalHint("L R", stringResource(R.string.pause_menu_hint_tabs)))
+        add(TerminalHint("START", stringResource(R.string.pause_menu_resume)))
     }
+    // The menu gets its keys from the activity, so whether Compose saw one says nothing here
+    TerminalHints(hints, modifier, visible = true)
 }

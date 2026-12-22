@@ -545,10 +545,10 @@ class EmulatorViewModel @Inject constructor(
                         val options = RomPauseMenuOption.entries.filter {
                             filterRomPauseMenuOption(it, state.rom)
                         }
-                        PauseMenu(state.rom.name, options, settingsRepository.getPerformanceOverlaySettings().isEnabled)
+                        PauseMenu(state.rom.name, options, settingsRepository.getPerformanceOverlaySettings().isEnabled, state.rom.system)
                     }
                     is EmulatorState.RunningFirmware -> {
-                        PauseMenu(null, FirmwarePauseMenuOption.entries, null)
+                        PauseMenu(null, FirmwarePauseMenuOption.entries, null, null)
                     }
                     else -> null
                 }
