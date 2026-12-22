@@ -4,7 +4,7 @@ package me.magnum.melonds.ui.common.component.romlist
 sealed interface LibraryFocusTarget {
     data class Game(val key: String) : LibraryFocusTarget
 
-    /** The game if the open tab has it, else the same as [FirstResult]. */
+    /** The game if the open tab has it, else the last one selected in the tab, else the same as [FirstResult]. */
     data class GameOrFirstResult(val key: String) : LibraryFocusTarget
 
     /** The game that the open tab shows first, or "Show all" where a filter left none. */
@@ -14,8 +14,8 @@ sealed interface LibraryFocusTarget {
 /** One wish to move the library's focus; a repeated wish is a new object, so that nothing the old one started can end the new one. */
 class LibraryFocusRequest(val target: LibraryFocusTarget, val staysWithoutResults: Boolean = false)
 
-/** The open tab's games by key, the one it shows first, and whether it offers "Show all" in their place. */
-class ShownGames(val keys: Set<String>, val first: String?, val hasShowAll: Boolean)
+/** The open tab's games by key, the one it shows first, whether it offers "Show all" in their place, and the last one [remembered] as selected in it. */
+class ShownGames(val keys: Set<String>, val first: String?, val hasShowAll: Boolean, val remembered: String? = null)
 
 /** What a request comes to right now. */
 sealed interface LibraryFocusStep {
@@ -38,7 +38,7 @@ fun LibraryFocusRequest.step(games: ShownGames?, usesKeys: Boolean, isCovered: B
     if (games == null || isCovered) return LibraryFocusStep.WaitForLibrary
     val key = when (target) {
         is LibraryFocusTarget.Game -> target.key.takeIf { it in games.keys }
-        is LibraryFocusTarget.GameOrFirstResult -> target.key.takeIf { it in games.keys } ?: games.first
+        is LibraryFocusTarget.GameOrFirstResult -> target.key.takeIf { it in games.keys } ?: games.remembered ?: games.first
         LibraryFocusTarget.FirstResult -> games.first
     }
     return when {

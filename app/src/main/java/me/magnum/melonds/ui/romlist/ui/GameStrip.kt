@@ -1,0 +1,171 @@
+package me.magnum.melonds.ui.romlist.ui
+
+import android.content.res.Configuration.UI_MODE_NIGHT_YES
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import me.magnum.melonds.R
+import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
+import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
+import me.magnum.melonds.ui.common.component.romlist.GameArtSource
+import me.magnum.melonds.ui.common.component.romlist.GameEmblem
+import me.magnum.melonds.ui.common.component.romlist.focusKey
+import me.magnum.melonds.ui.common.component.romlist.rememberReturningFocusRequester
+import me.magnum.melonds.ui.common.component.romlist.rememberTint
+import me.magnum.melonds.ui.common.component.romlist.reportsRomFocus
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.linePx
+import me.magnum.melonds.ui.common.terminal.terminalBox
+import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
+import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
+
+private val WIDE_CHIP = 56.dp
+private val MAX_WIDE_CHIP = 96.dp
+private val TALL_CHIP = 66.dp
+private val CHIP_ART = 48.dp
+private val CHIP_ART_GAP = 8.dp
+
+/** What a tap and a long press on a game do. */
+internal class GameActions(val onTap: (Rom) -> Unit, val onSettings: (Rom) -> Unit)
+
+/** All [roms] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is twice as wide in a wide window, stays in view. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun GameStrip(
+    roms: List<Rom>,
+    selectedKey: () -> String?,
+    metadata: RomMetadataSnapshot,
+    art: GameArtSource,
+    actions: GameActions,
+    sizes: LibrarySizes,
+    resultsKey: Any?,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    KeepAtTop(resultsKey, roms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
+    val colors = TerminalTheme.colors
+    val line = if (colors.dark) colors.line else colors.ink
+    BoxWithConstraints(modifier.fillMaxWidth().height(sizes.strip).background(colors.ground)) {
+        // A short library fills the strip, with the selected chip counted twice
+        val chip = if (sizes.isWide) (maxWidth / (roms.size + 1)).coerceIn(WIDE_CHIP, MAX_WIDE_CHIP) else TALL_CHIP
+        val chipPx = with(LocalDensity.current) { chip.toPx() }
+        // The neighbors stay in sight, so there is always one to tap
+        KeepSelectedInView(listState, roms, selectedKey, margin = chipPx.toInt())
+        CompositionLocalProvider(LocalBringIntoViewSpec provides remember(chipPx) { PaddedListBringIntoViewSpec(chipPx, chipPx) }) {
+            LazyRow(Modifier.fillMaxSize().testTag("library_strip"), state = listState) {
+                items(roms, key = { it.focusKey }) { rom ->
+                    val key = rom.focusKey
+                    // Only the chips that change recompose
+                    val isSelected by remember(key, selectedKey) { derivedStateOf { selectedKey() == key } }
+                    GameChip(
+                        rom = rom,
+                        title = metadata.metadataFor(rom).displayTitle(rom),
+                        isSelected = isSelected,
+                        art = art,
+                        actions = actions,
+                        artSize = min(CHIP_ART, sizes.strip - CHIP_ART_GAP * 2),
+                        modifier = Modifier.width(if (isSelected && sizes.isWide) chip * 2 else chip).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+        // Over the chips, which reach the edges
+        Box(Modifier.fillMaxSize().stripLines(line, hasBottomLine = !sizes.isWide))
+    }
+}
+
+private fun Modifier.stripLines(color: Color, hasBottomLine: Boolean): Modifier = topLine(color).drawBehind {
+    val line = linePx()
+    if (hasBottomLine) drawRect(color, topLeft = Offset(0f, size.height - line), size = size.copy(height = line))
+}
+
+/** One game of the strip on black in its tint, or in black on its tint; the selected one has the two swapped. */
+@Composable
+private fun GameChip(rom: Rom, title: String, isSelected: Boolean, art: GameArtSource, actions: GameActions, artSize: Dp, modifier: Modifier) {
+    val colors = TerminalTheme.colors
+    val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+    val focus = rememberPixelFocus()
+    val isTintGround = isSelected == colors.dark
+    val ink = if (isTintGround) (if (colors.dark) colors.onAccent else colors.ink) else tint.value
+    Box(
+        modifier
+            .reportsRomFocus(rom)
+            .focusRequester(rememberReturningFocusRequester(rom))
+            .then(focus.modifier)
+            .drawBehind { drawRect(if (isTintGround) tint.value else if (colors.dark) colors.ground else colors.ink) }
+            .then(if (focus.showsRing) Modifier.terminalBox(border = ink, borderWidth = 2.dp, borderInset = 4.dp) else Modifier)
+            .combinedClickable(
+                interactionSource = null,
+                indication = null,
+                onClickLabel = stringResource(if (isSelected) R.string.play else R.string.pixel_hint_select),
+                role = Role.Button,
+                onLongClickLabel = stringResource(R.string.rom_tile_settings),
+                onLongClick = { actions.onSettings(rom) },
+                onClick = { actions.onTap(rom) },
+            )
+            .semantics {
+                contentDescription = title
+                selected = isSelected
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        GameEmblem(rom, title, art, ink, Modifier.size(artSize))
+    }
+}
+
+@Preview(widthDp = 900)
+@Preview(widthDp = 900, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun PreviewStripOfManyGames() {
+    val roms = remember { PreviewRomLibrary.manyRoms(500) }
+    val selected = remember { mutableStateOf(roms[250].focusKey) }
+    LibraryPreviewTheme {
+        GameStrip(
+            roms = roms,
+            selectedKey = { selected.value },
+            metadata = RomMetadataSnapshot.EMPTY,
+            art = GameArtSource.Preview,
+            actions = GameActions(onTap = { selected.value = it.focusKey }, onSettings = {}),
+            sizes = librarySizes(1280.dp, 720.dp),
+            resultsKey = null,
+        )
+    }
+}

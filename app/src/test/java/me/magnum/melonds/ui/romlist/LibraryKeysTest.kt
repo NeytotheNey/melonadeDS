@@ -35,6 +35,11 @@ class LibraryKeysTest {
     }
 
     @Test
+    fun selectOpensTheDetails() {
+        assertEquals(LibraryKeyAction.DETAILS, libraryKeyAction(KeyEvent.KEYCODE_BUTTON_SELECT))
+    }
+
+    @Test
     fun confirmBackAndDpadKeepTheirUsualMeaning() {
         listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_X).forEach {
             assertFalse(keys.handle(it, isDown = true, repeatCount = 0))

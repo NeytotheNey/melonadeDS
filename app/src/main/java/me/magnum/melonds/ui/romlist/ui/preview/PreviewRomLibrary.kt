@@ -1,17 +1,22 @@
 package me.magnum.melonds.ui.romlist.ui.preview
 
 import android.net.Uri
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.set
 import androidx.core.net.toUri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.magnum.melonds.domain.model.RomIconFiltering
+import me.magnum.melonds.domain.model.TerminalEffects
+import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.RomMetadataFetchStatus
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.domain.model.rom.config.RomConfig
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.romlist.RomIcon
 import java.io.File
 import java.util.Date
@@ -47,6 +52,9 @@ object PreviewRomLibrary {
         rom(8, "demo_final_v2", "", "demo_final_v2.nds"),
         rom(9, "Starfall Tactics", "Quadrant", "starfall_tactics.nds"),
     )
+
+    /** As many games as a large library has. */
+    fun manyRoms(count: Int): List<Rom> = List(count) { roms[it % roms.size].copy(uri = "content://preview/many/$it".toUri(), retroAchievementsHash = "many-$it") }
 
     private val metadata: Map<Uri, RomLibraryMetadata> = mapOf(
         roms[0].uri to known(1, "Nontendo", "Nontendo EAD", "Racing", "2008-03-14", "day", boxArt = true, inSet = 42, earned = 7),
@@ -108,4 +116,10 @@ object PreviewRomLibrary {
     }
 
     private fun boxArt(id: Int) = File("preview-box-$id.png")
+}
+
+/** The Terminal look in the preview's own light or dark, without motion, whose end a still picture never shows. */
+@Composable
+internal fun LibraryPreviewTheme(content: @Composable () -> Unit) {
+    TerminalTheme(isSystemInDarkTheme(), TerminalStyle(effects = TerminalEffects.OFF), content)
 }

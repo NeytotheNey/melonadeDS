@@ -1,11 +1,13 @@
 package me.magnum.melonds.ui.romlist
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.Normalizer
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,17 +32,28 @@ import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
+import me.magnum.melonds.domain.repositories.SaveStatesRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.utils.EventSharedFlow
 import me.magnum.melonds.utils.SubjectSharedFlow
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 
+private const val TAG = "RomListViewModel"
+
 private val COMBINING_MARKS_PATTERN = Regex("\\p{Mn}+")
 
 /** [text] without accents, as the library search compares names; other scripts stay, so their titles can be found. */
 internal fun normalizeForSearch(text: String): String {
     return Normalizer.normalize(text, Normalizer.Form.NFD).replace(COMBINING_MARKS_PATTERN, "")
+}
+
+/** How many of a game's save state slots, the quick one included, hold a state. */
+data class SavedSlots(val saved: Int, val total: Int) {
+    companion object {
+        /** The slots every game has. */
+        const val SLOTS = 9
+    }
 }
 
 @HiltViewModel
@@ -51,6 +64,7 @@ class RomListViewModel @Inject constructor(
     private val uriPermissionManager: UriPermissionManager,
     private val directoryAccessValidator: DirectoryAccessValidator,
     private val raWebApiKeyStore: RAWebApiKeyStore,
+    private val saveStatesRepository: SaveStatesRepository,
     romMetadataRepository: RomMetadataRepository,
 ) : ViewModel() {
 
@@ -177,6 +191,23 @@ class RomListViewModel @Inject constructor(
     /** The icon if the provider has it in memory, without a wait; null when [getRomIcon] must load it. */
     fun getCachedRomIcon(rom: Rom): RomIcon? {
         return romIconProvider.getCachedRomIcon(rom)?.let(::toRomIcon)
+    }
+
+    /** The game's tint if its icon is in memory, without a wait; null when [getGameTint] must load it. */
+    fun getCachedGameTint(rom: Rom): Int? = romIconProvider.getCachedGameTint(rom)
+
+    suspend fun getGameTint(rom: Rom): Int = romIconProvider.loadGameTint(rom)
+
+    /** Counts the game's saved slots off the main thread; null when its folder can't be found or read. */
+    suspend fun getSavedSlots(rom: Rom): SavedSlots? {
+        return try {
+            saveStatesRepository.getRomSaveStates(rom).takeIf { it.isNotEmpty() }?.let { slots -> SavedSlots(slots.count { it.exists }, slots.size) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not count the save states", e)
+            null
+        }
     }
 
     private fun toRomIcon(icon: RomIconProvider.CachedRomIcon): RomIcon {

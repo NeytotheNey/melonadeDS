@@ -7,26 +7,21 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.contracts.DirectoryPickerContract
-import me.magnum.melonds.ui.common.pixel.PixelText
-import me.magnum.melonds.ui.common.pixel.PixelTheme
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 
 private val DOCUMENT_PICKER_PACKAGES = listOf(
     "com.google.android.documentsui",
@@ -143,19 +138,10 @@ private fun NoDirectoriesLayout(
     buttonText: String?,
     onButtonClick: () -> Unit,
 ) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(horizontal = 24.dp),
-        ) {
-            PixelText(message, textAlign = TextAlign.Center)
-            if (buttonText != null) {
-                PixelTextButton(buttonText, onButtonClick)
-            }
+    LibraryMessage(stringResource(R.string.terminal_library_no_folder), message, modifier.fillMaxSize()) {
+        if (buttonText != null) {
+            val focus = rememberPixelFocus()
+            TerminalBoxButton(buttonText, onButtonClick, focus.modifier, focused = focus.showsRing)
         }
     }
 }
@@ -177,9 +163,9 @@ private fun findDisabledFilePicker(packageManager: PackageManager): ApplicationI
 @Preview(showBackground = true)
 @Composable
 private fun PreviewNoSearchDirectoriesAvailable() {
-    PixelTheme {
+    LibraryPreviewTheme {
         NoDirectoriesLayout(
-            modifier = Modifier.background(PixelTheme.palette.background),
+            modifier = Modifier.background(TerminalTheme.colors.ground),
             message = "No ROM search directory specified",
             buttonText = "Set ROM directory",
             onButtonClick = { },
@@ -190,9 +176,9 @@ private fun PreviewNoSearchDirectoriesAvailable() {
 @Preview(showBackground = true)
 @Composable
 private fun PreviewNoSearchDirectoriesNotFound() {
-    PixelTheme {
+    LibraryPreviewTheme {
         NoDirectoriesLayout(
-            modifier = Modifier.background(PixelTheme.palette.background),
+            modifier = Modifier.background(TerminalTheme.colors.ground),
             message = "Your device does not have a file picker. Without one, this emulator will not work",
             buttonText = null,
             onButtonClick = { },

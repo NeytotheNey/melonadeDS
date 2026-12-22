@@ -7,82 +7,52 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.StateFlow
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.ui.common.MelonPreviewSet
-import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
+import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.RomListTile
 import me.magnum.melonds.ui.common.component.romlist.focusKey
-import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.romlist.RomIcon
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.rememberTerminalMotion
+import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
-/** The library as a list of rows. */
+/** The library as a list of rows, with the one of [selectedKey] marked and in view. */
 @Composable
-fun RomRows(
+internal fun RomRows(
+    roms: List<Rom>,
+    selectedKey: () -> String?,
+    metadata: RomMetadataSnapshot,
+    art: GameArtSource,
+    actions: GameActions,
+    contentPadding: PaddingValues,
+    resultsKey: Any?,
     modifier: Modifier = Modifier,
-    roms: List<Rom>?,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    emptyMessage: String = "",
-    onShowAll: (() -> Unit)? = null,
-    resultsKey: Any? = null,
-    onRomClick: (Rom) -> Unit,
-    onRomConfigClick: (Rom) -> Unit,
-    retrieveRomIcon: suspend (Rom) -> RomIcon,
-    cachedRomIcon: (Rom) -> RomIcon?,
-    romMetadata: StateFlow<RomMetadataSnapshot>,
 ) {
-    RomLibraryContainer(
-        modifier = modifier,
-        roms = roms,
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        contentPadding = contentPadding,
-        emptyMessage = emptyMessage,
-        onShowAll = onShowAll,
-    ) { loadedRoms ->
-        // Stops with the activity, so this costs nothing during a game
-        val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
-        val listState = rememberLazyListState()
-
-        KeepAtTop(resultsKey, loadedRoms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
-
-        // The tile that's to take the focus back has to be there first, and all of it in view
-        val wantedGame = LocalLibraryFocus.current?.wantedGame
-        LaunchedEffect(wantedGame, loadedRoms) {
-            val index = loadedRoms.indexOfFirst { it.focusKey == wantedGame?.key }
-            if (index >= 0) {
-                listState.showWholeItem(index)
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = contentPadding,
-        ) {
-            items(
-                items = loadedRoms,
-                key = { it.uri.toString() },
-            ) { rom ->
-                RomListTile(
-                    modifier = Modifier.animateItem(),
-                    rom = rom,
-                    title = metadataSnapshot.metadataFor(rom).displayTitle(rom),
-                    onClick = { onRomClick(rom) },
-                    onConfigClick = { onRomConfigClick(rom) },
-                    retrieveTitleIcon = { retrieveRomIcon(rom) },
-                    cachedTitleIcon = { cachedRomIcon(rom) },
-                )
-            }
+    val listState = rememberLazyListState()
+    val moves = rememberTerminalMotion().wipes
+    KeepAtTop(resultsKey, roms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
+    KeepSelectedInView(listState, roms, selectedKey)
+    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
+        items(roms, key = { it.focusKey }) { rom ->
+            val key = rom.focusKey
+            // Only the rows that change recompose
+            val isSelected by remember(key, selectedKey) { derivedStateOf { selectedKey() == key } }
+            RomListTile(
+                rom = rom,
+                title = metadata.metadataFor(rom).displayTitle(rom),
+                isSelected = isSelected,
+                art = art,
+                onClick = { actions.onTap(rom) },
+                onConfigClick = { actions.onSettings(rom) },
+                modifier = if (moves) Modifier.animateItem() else Modifier,
+            )
         }
     }
 }
@@ -90,17 +60,16 @@ fun RomRows(
 @MelonPreviewSet
 @Composable
 private fun PreviewRomRows() {
-    PixelTheme {
+    LibraryPreviewTheme {
         RomRows(
-            modifier = Modifier.fillMaxSize().background(PixelTheme.palette.background),
             roms = PreviewRomLibrary.roms,
-            isRefreshing = false,
-            onRefresh = { },
-            onRomClick = { },
-            onRomConfigClick = { },
-            retrieveRomIcon = { PreviewRomLibrary.icon },
-            cachedRomIcon = { null },
-            romMetadata = PreviewRomLibrary.metadataSnapshot,
+            selectedKey = { PreviewRomLibrary.roms[2].focusKey },
+            metadata = PreviewRomLibrary.metadataSnapshot.value,
+            art = GameArtSource.Preview,
+            actions = GameActions({}, {}),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            resultsKey = null,
+            modifier = Modifier.background(TerminalTheme.colors.ground),
         )
     }
 }

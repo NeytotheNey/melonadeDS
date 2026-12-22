@@ -1,72 +1,42 @@
 package me.magnum.melonds.ui.common.component.romlist
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import coil.compose.AsyncImage
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
-import me.magnum.melonds.ui.common.pixel.LocalPixelInk
-import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
-import me.magnum.melonds.ui.common.pixel.PixelBadge
-import me.magnum.melonds.ui.common.pixel.PixelButton
-import me.magnum.melonds.ui.common.pixel.PixelIconImage
-import me.magnum.melonds.ui.common.pixel.PixelInk
-import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
-import me.magnum.melonds.ui.common.view.PixelIcons
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.romlist.RelativeAge
-import me.magnum.melonds.ui.romlist.RomIcon
-import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
+import me.magnum.melonds.ui.romlist.relativeAge
 
-// Sizes in cells
-private const val ART_PADDING = 2
-
-/** The button for a ROM's settings. */
+/** The picture on the details: the downloaded art, cropped, else [emblem]. */
 @Composable
-internal fun RomSettingsButton(onClick: () -> Unit, modifier: Modifier) {
-    val focus = rememberPixelFocus()
-    val description = stringResource(R.string.rom_settings)
-    PixelButton(onClick, modifier.then(focus.modifier).semantics { contentDescription = description }, focused = focus.showsRing) {
-        PixelIconImage(PixelIcons.GAME_SETTINGS)
+internal fun RomArtThumbnail(metadata: RomLibraryMetadata, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
+    val image = metadata.tileImage
+    var failedImage by remember(metadata.artModifiedAt) { mutableStateOf<Any?>(null) }
+    when {
+        image == null || image == failedImage -> emblem(modifier)
+        LocalInspectionMode.current -> {
+            // Previews can't load files, so a game's art is a color of its own
+            val hue = (image.hashCode() and 0xFF) / 255f * 360f
+            Box(modifier.background(Brush.linearGradient(listOf(Color.hsl(hue, 0.6f, 0.45f), Color.hsl((hue + 35f) % 360f, 0.7f, 0.22f)))))
+        }
+        else -> AsyncImage(modifier = modifier, model = image, contentDescription = null, contentScale = ContentScale.Crop, onError = { failedImage = image })
     }
-}
-
-/** The art on the details: the tile's picture or banner icon, with nothing drawn over it. */
-@Composable
-fun RomArtThumbnail(
-    modifier: Modifier,
-    rom: Rom,
-    retrieveTitleIcon: suspend () -> RomIcon,
-    metadata: RomLibraryMetadata,
-) {
-    val romIcon by rememberRomIcon(rom, retrieveTitleIcon)
-    val tileImage = rememberTileImage(metadata, metadata.tileImage)
-    RomTileArt(modifier, romIcon, tileImage.image, tileImage.onFailed)
 }
 
 @Composable
@@ -85,91 +55,17 @@ fun relativeAgeText(age: RelativeAge): String {
     }
 }
 
-internal class TileImage(val image: Any?, val onFailed: () -> Unit)
-
-/** The [image] to try for a tile; it becomes null after a failed load so the tile shows the banner icon. */
+/** How long ago [rom] was played, or that it never was. */
 @Composable
-internal fun rememberTileImage(metadata: RomLibraryMetadata, image: Any?): TileImage {
-    var failedImage by remember(metadata.artModifiedAt) { mutableStateOf<Any?>(null) }
-    return TileImage(image.takeIf { it != failedImage }) { failedImage = image }
+internal fun lastPlayedText(rom: Rom): String {
+    val lastPlayed = rom.lastPlayed ?: return stringResource(R.string.rom_filter_not_played)
+    return relativeAgeText(relativeAge(lastPlayed.time, System.currentTimeMillis()))
 }
 
-/** The picture on a tile: the downloaded art, cropped or whole by [contentScale], else the banner icon. */
-@Composable
-internal fun RomTileArt(
-    modifier: Modifier,
-    romIcon: RomIcon?,
-    image: Any?,
-    onImageFailed: () -> Unit,
-    contentScale: ContentScale = ContentScale.Crop,
-) {
-    when {
-        image != null && LocalInspectionMode.current -> {
-            // Previews can't load files, so a game's art is a color of its own
-            val hue = (image.hashCode() and 0xFF) / 255f * 360f
-            Box(modifier.background(Brush.linearGradient(listOf(Color.hsl(hue, 0.6f, 0.45f), Color.hsl((hue + 35f) % 360f, 0.7f, 0.22f)))))
-        }
-        image != null -> {
-            AsyncImage(
-                modifier = modifier,
-                model = image,
-                contentDescription = null,
-                contentScale = contentScale,
-                onError = { onImageFailed() },
-            )
-        }
-        else -> RomIconImage(romIcon, modifier.padding(cellsDp(ART_PADDING)))
-    }
-}
-
-@Composable
-internal fun AchievementsBadge(modifier: Modifier) {
-    val description = stringResource(R.string.rom_tile_has_achievements)
-    PixelBadge(TrophyGlyphs, PixelTheme.palette.accent, modifier.semantics { contentDescription = description })
-}
-
-private val TrophyGlyphs = listOf(PixelIcons.TROPHY)
-
-/** The ROM's banner icon in its own sharp pixels, or a cartridge if it has none; nothing is drawn while it loads. */
-@Composable
-internal fun RomIconImage(romIcon: RomIcon?, modifier: Modifier) {
-    val ink = LocalPixelInk.current.color
-    val cache = LocalPixelTileCache.current
-    val picture = remember(romIcon, ink, cache) { romIcon?.let { it.bitmap?.asImageBitmap() ?: cache.icon(PixelIcons.CARTRIDGE, PixelInk(ink, null), 1) } }
-    Spacer(
-        modifier.drawBehind {
-            if (picture == null) return@drawBehind
-            val box = IntSize(size.width.toInt(), size.height.toInt())
-            val fitted = wholePixelFit(box, IntSize(picture.width, picture.height))
-            drawImage(
-                image = picture,
-                dstOffset = IntOffset((box.width - fitted.width) / 2, (box.height - fitted.height) / 2),
-                dstSize = fitted,
-                filterQuality = FilterQuality.None,
-            )
-        },
-    )
-}
-
-/** The size at which a [picture] fits a [box] with each of its pixels a whole number of device pixels, or just fits if the box is too small for that. */
-internal fun wholePixelFit(box: IntSize, picture: IntSize): IntSize {
-    if (picture.width <= 0 || picture.height <= 0) return IntSize.Zero
-    val scale = minOf(box.width / picture.width, box.height / picture.height)
-    if (scale >= 1) return IntSize(picture.width * scale, picture.height * scale)
-    val shrink = minOf(box.width.toFloat() / picture.width, box.height.toFloat() / picture.height)
-    return IntSize((picture.width * shrink).toInt(), (picture.height * shrink).toInt())
-}
-
-/** The ROM's icon: one already in memory shows in the first frame, and only a miss starts a load. */
-@Composable
-internal fun rememberRomIcon(rom: Rom, retrieveTitleIcon: suspend () -> RomIcon, cachedTitleIcon: () -> RomIcon? = { null }): State<RomIcon?> {
-    // Effects don't run in a preview
-    val isPreview = LocalInspectionMode.current
-    val romIcon = remember(rom.uri) { mutableStateOf(if (isPreview) PreviewRomLibrary.icon else cachedTitleIcon()) }
-    if (romIcon.value == null) {
-        LaunchedEffect(rom.uri) {
-            romIcon.value = retrieveTitleIcon()
-        }
-    }
-    return romIcon
+/** The short name of the ROM's system. */
+@StringRes
+internal fun Rom.systemLabel(): Int = when {
+    isDsiWareTitle -> R.string.rom_system_dsiware
+    system == RomSystem.GBA -> R.string.rom_system_gba
+    else -> R.string.rom_system_ds
 }

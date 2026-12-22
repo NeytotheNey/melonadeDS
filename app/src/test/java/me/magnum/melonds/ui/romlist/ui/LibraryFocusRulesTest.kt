@@ -272,6 +272,17 @@ class LibraryFocusRulesTest {
     }
 
     @Test
+    fun aTabWithoutTheGameGoesBackToTheOneItShowedLast() {
+        val library = library("ds1", "ds2", focused = "ds2")
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.PREVIOUS_TAB, hasGames = true)
+        library.games = ShownGames(setOf("gba1", "gba2"), "gba1", hasShowAll = false, remembered = "gba2")
+        library.frame()
+
+        library.assertFocusOn("gba2")
+    }
+
+    @Test
     fun aTabWithoutGamesGivesTheFocusToShowAllOrTheOpenTab() {
         listOf(true, false).forEach { hasShowAll ->
             val library = library("ds", focused = "ds")

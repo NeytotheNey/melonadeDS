@@ -1104,4 +1104,22 @@
     <string name="about_source_code_upstream">melonDS-android (upstream)</string>
     <string name="about_link_open_failed">No app found to open this link</string>
     <string name="about_license_not_found">This license text couldn\'t be found.</string>
+
+    <!-- Terminal look: library -->
+    <string name="terminal_library_find">Find</string>
+    <string name="terminal_library_view">View</string>
+    <string name="terminal_library_view_art">Art</string>
+    <string name="terminal_library_details">Details</string>
+    <string name="terminal_library_no_games">No games</string>
+    <string name="terminal_library_no_folder">No folder</string>
+    <string name="terminal_library_scanning">Scanning</string>
+    <string name="terminal_library_refresh">Refresh</string>
+    <string name="terminal_library_system">System</string>
+    <string name="terminal_library_play_time">Play time</string>
+    <string name="terminal_library_play_time_hours">%1$d h %2$d min</string>
+    <string name="terminal_library_play_time_minutes">%1$d min</string>
+    <string name="terminal_library_play_time_short">Under 1 min</string>
+    <string name="terminal_library_save_states">Save states</string>
+    <string name="terminal_library_position" translatable="false">%1$02d / %2$02d</string>
+    <string name="terminal_library_count_of" translatable="false">%1$d / %2$d</string>
 </resources>

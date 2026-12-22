@@ -44,6 +44,10 @@ class LibraryFocus(
     var lastGame = lastGame
         private set
 
+    /** The game the library shows large: the one the focus came to last, or that a touch picked; null leaves it to the open tab. */
+    var selectedGame by mutableStateOf(lastGame)
+        private set
+
     // The game that had the focus before a new tab, while the focus rests on that tab
     private var restingGame: String? = null
 
@@ -62,6 +66,7 @@ class LibraryFocus(
         if (hasFocus) {
             focusedGame = key
             lastGame = key
+            selectedGame = key
             restingGame = null
         } else if (focusedGame == key) {
             focusedGame = null
@@ -74,12 +79,32 @@ class LibraryFocus(
         lastControl = control
     }
 
-    fun requestGame(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.Game(key)))
+    /** Shows [key] without any claim to the focus. */
+    fun show(key: String?) {
+        selectedGame = key
+    }
+
+    /** Takes a game picked by touch, which the focus goes to once keys are in use. */
+    fun pick(key: String) {
+        lastGame = key
+        restingGame = null
+        requestGame(key)
+    }
+
+    fun requestGame(key: String) {
+        selectedGame = key
+        start(LibraryFocusRequest(LibraryFocusTarget.Game(key)))
+    }
 
     fun requestGameOrFirstResult(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(key)))
 
     /** Asks for the first result; with [staysWithoutResults] the focus stays where it is when there is none, instead of going to the open tab. */
-    fun requestFirstResult(staysWithoutResults: Boolean = false) = start(LibraryFocusRequest(LibraryFocusTarget.FirstResult, staysWithoutResults))
+    fun requestFirstResult(staysWithoutResults: Boolean = false) {
+        // The game from before must not come back when the library resumes
+        lastGame = null
+        selectedGame = null
+        start(LibraryFocusRequest(LibraryFocusTarget.FirstResult, staysWithoutResults))
+    }
 
     /** Keeps the focus on [key] through a new order or view, unless a request already says where it goes. */
     fun keepOn(key: String?) {
