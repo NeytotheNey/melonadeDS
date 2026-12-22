@@ -6,7 +6,7 @@
         <item name="colorPrimaryInverse">?attr/terminalAccent</item>
     </style>
 
-    <!-- One of these is put on each activity's theme in code; the base theme sets no accent, as AppCompat applies it again on a theme change -->
+    <!-- One of these is put on the application's and each activity's theme in code; the base theme sets no accent, as AppCompat applies it again on a theme change -->
     <style name="ThemeOverlay.MelonDS.Accent" parent="" />
 
     <style name="ThemeOverlay.MelonDS.Accent.Melon">

@@ -122,9 +122,12 @@ class MelonDSApplication : Application(), Configuration.Provider {
 
     @OptIn(DelicateCoroutinesApi::class)
     private fun applyTerminalAccent() {
+        // Views made with the application context read this theme
+        theme.applyTerminalAccent(settingsRepository.getTerminalStyle().accent)
         // Changed in place, so that the settings screen keeps its place; dialogs opened later read the new color
         GlobalScope.launch(Dispatchers.Main) {
             settingsRepository.observeTerminalStyle().map { it.accent }.distinctUntilChanged().drop(1).collect { accent ->
+                theme.applyTerminalAccent(accent)
                 activeActivities.forEach { it.theme.applyTerminalAccent(accent) }
             }
         }
