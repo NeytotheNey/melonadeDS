@@ -86,6 +86,18 @@ class LuaScriptDataStore(private val context: Context) {
         }
     }
 
+    /** Gives the data of a homebrew ROM keyed by [oldRomUri] to its new URI, unless that has some already; a game code's key stays the same. */
+    fun moveHomebrewData(oldRomUri: String, newRomUri: String) {
+        synchronized(lock) {
+            val dataFolder = File(context.filesDir, DATA_FOLDER)
+            val oldFolder = File(dataFolder, getHomebrewKey(oldRomUri))
+            val newFolder = File(dataFolder, getHomebrewKey(newRomUri))
+            if (oldFolder.isDirectory && !newFolder.exists() && !oldFolder.renameTo(newFolder)) {
+                DebugLog.warn(LUA_LOG_TAG, "Could not move the saved script data of $oldRomUri")
+            }
+        }
+    }
+
     private fun getFile(gameKey: String, scriptName: String): File? {
         // The game key comes from getGameKey(), but native hands it back, so it's checked before it becomes a path
         if (!GAME_KEY.matches(gameKey)) {
@@ -120,6 +132,10 @@ class LuaScriptDataStore(private val context: Context) {
                 return gameCode
             }
 
+            return getHomebrewKey(romUri)
+        }
+
+        private fun getHomebrewKey(romUri: String): String {
             val uriHash = MessageDigest.getInstance("SHA-256").digest(romUri.toByteArray())
             return HOMEBREW_PREFIX + uriHash.toShortHex()
         }

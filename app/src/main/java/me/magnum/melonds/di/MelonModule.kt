@@ -122,8 +122,19 @@ object MelonModule {
         romFileProcessorFactory: RomFileProcessorFactory,
         romMetadataSyncScheduler: RomMetadataSyncScheduler,
         uriHandler: UriHandler,
+        saveStateScreenshotProvider: SaveStateScreenshotProvider,
+        luaScriptDataStore: LuaScriptDataStore,
     ): RomsRepository {
-        return FileSystemRomsRepository(context, gson, settingsRepository, romFileProcessorFactory, romMetadataSyncScheduler, uriHandler)
+        return FileSystemRomsRepository(
+            context,
+            gson,
+            settingsRepository,
+            romFileProcessorFactory,
+            romMetadataSyncScheduler,
+            uriHandler,
+            saveStateScreenshotProvider,
+            luaScriptDataStore,
+        )
     }
 
     @Provides
