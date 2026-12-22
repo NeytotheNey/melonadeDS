@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.common.component.dialog.dialogBorder
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -54,7 +55,7 @@ fun RetroAchievementsLoginDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Card(Modifier.widthIn(max = 450.dp).fillMaxWidth(0.85f)) {
+        Card(Modifier.widthIn(max = 450.dp).fillMaxWidth(0.85f), border = dialogBorder()) {
             Column {
                 Box(
                     modifier = Modifier
@@ -114,6 +115,7 @@ fun RetroAchievementsLoginDialog(
                 ) {
                     TextButton(
                         onClick = onDismiss,
+                        shape = MaterialTheme.shapes.small,
                     ) {
                         Text(
                             text = stringResource(id = R.string.cancel).uppercase(),
@@ -123,6 +125,7 @@ fun RetroAchievementsLoginDialog(
 
                     TextButton(
                         onClick = { onLogin(username, password) },
+                        shape = MaterialTheme.shapes.small,
                     ) {
                         Text(
                             text = stringResource(id = R.string.login).uppercase(),

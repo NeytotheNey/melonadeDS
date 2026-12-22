@@ -226,6 +226,7 @@ private fun InvalidSetup(modifier: Modifier, configurationStatus: ConfigurationD
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         val intent = Intent(context, SettingsActivity::class.java).apply {
                             putExtra(SettingsActivity.KEY_ENTRY_POINT, SettingsActivity.CUSTOM_FIRMWARE_ENTRY_POINT)
@@ -243,6 +244,7 @@ private fun InvalidSetup(modifier: Modifier, configurationStatus: ConfigurationD
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         val intent = Intent(context, SettingsActivity::class.java).apply {
                             putExtra(SettingsActivity.KEY_ENTRY_POINT, SettingsActivity.CUSTOM_FIRMWARE_ENTRY_POINT)

@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.romdetails.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
+import me.magnum.melonds.ui.common.component.dialog.dialogBorder
 import me.magnum.melonds.ui.common.component.text.CaptionText
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
 import me.magnum.melonds.ui.romdetails.model.SaveBackupUiModel
@@ -75,6 +77,7 @@ fun SaveBackupsItem(
     if (pendingBackup != null) {
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
+            modifier = Modifier.border(dialogBorder()),
             title = { Text(text = stringResource(id = R.string.save_backup_restore_title)) },
             text = { Text(text = stringResource(id = R.string.save_backup_restore_message, formatBackupTime(pendingBackup.time))) },
             confirmButton = {
@@ -84,12 +87,13 @@ fun SaveBackupsItem(
                         isListShown = false
                         onRestore(pendingBackup.fileName)
                     },
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Text(text = stringResource(id = R.string.save_backup_restore))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRestore = null }) {
+                TextButton(onClick = { pendingRestore = null }, shape = MaterialTheme.shapes.small) {
                     Text(text = stringResource(id = R.string.cancel))
                 }
             },

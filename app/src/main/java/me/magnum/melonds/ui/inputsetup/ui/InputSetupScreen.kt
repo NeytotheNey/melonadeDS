@@ -223,7 +223,7 @@ private fun WaitingForInputOverlay(onCancel: () -> Unit) {
                 style = MaterialTheme.typography.titleLarge,
             )
             Spacer(Modifier.height(16.dp))
-            TextButton(onClick = onCancel) {
+            TextButton(onClick = onCancel, shape = MaterialTheme.shapes.small) {
                 Text(stringResource(android.R.string.cancel))
             }
         }

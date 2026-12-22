@@ -228,6 +228,7 @@ fun RomAchievementUi(
                         start = bodyFocusRequester
                     },
                 onClick = onViewAchievement,
+                shape = MaterialTheme.shapes.small,
             ) {
                 Icon(
                     modifier = Modifier.size(18.dp),

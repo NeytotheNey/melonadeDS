@@ -110,6 +110,7 @@ private fun LuaScriptRow(
             TextButton(
                 modifier = Modifier.padding(end = 8.dp),
                 onClick = onOpenOptions,
+                shape = MaterialTheme.shapes.small,
             ) {
                 Text(stringResource(R.string.lua_script_options_button))
             }

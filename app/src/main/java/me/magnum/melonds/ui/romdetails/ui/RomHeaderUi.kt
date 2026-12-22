@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -251,7 +249,7 @@ private fun RomTitleRow(rom: Rom, metadata: RomLibraryMetadata?, content: @Compo
             Box(Modifier.size(42.dp).background(Color.Gray))
         } else if (art != null) {
             AsyncImage(
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)),
+                modifier = Modifier.size(42.dp),
                 model = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -277,7 +275,7 @@ private fun PlayButton(
 ) {
     Button(
         modifier = modifier.widthIn(min = 132.dp),
-        shape = RoundedCornerShape(50),
+        shape = MaterialTheme.shapes.small,
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor =MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
     ) {

@@ -363,6 +363,7 @@ private fun LoadError(
 
         Button(
             onClick = onRetry,
+            shape = MaterialTheme.shapes.small,
         ) {
             Text(text = stringResource(id = R.string.retry).uppercase())
         }
