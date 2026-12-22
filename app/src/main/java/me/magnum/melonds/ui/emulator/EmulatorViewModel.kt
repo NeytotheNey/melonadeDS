@@ -104,10 +104,11 @@ class EmulatorViewModel @Inject constructor(
     private val luaScriptStorage: LuaScriptStorage,
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
     private val builtInPanels: BuiltInPanels,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private companion object {
+        const val KEY_LOST_ROM_FOLDER = "lost_rom_folder"
         // One for the process, since all sessions share the emulator
         val startGate = EmulatorStartGate()
         // Outlives the view models, so a session's stop and clean finish after onCleared() returns
@@ -126,9 +127,9 @@ class EmulatorViewModel @Inject constructor(
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
     val emulatorState = _emulatorState.asStateFlow()
 
-    /** The tree URI of the folder the last failed start had no access to, kept while the folder picker is open. */
-    var lostRomFolder: Uri? = null
-        private set
+    /** The tree URI of the folder the last failed start had no access to; saved, since Android can kill the app under the folder picker. */
+    val lostRomFolder: Uri?
+        get() = savedStateHandle[KEY_LOST_ROM_FOLDER]
 
     val controllerConfiguration = settingsRepository.observeControllerConfiguration()
 
@@ -371,7 +372,7 @@ class EmulatorViewModel @Inject constructor(
             }
             is RomLaunchResult.LaunchFailedRomFolderAccessLost -> {
                 // A ROM's parentTreeUri can name a subfolder, but the access is given for the tree's root
-                lostRomFolder = rom.parentTreeUri?.let { DocumentsContract.buildTreeDocumentUri(it.authority, DocumentsContract.getTreeDocumentId(it)) }
+                savedStateHandle[KEY_LOST_ROM_FOLDER] = rom.parentTreeUri?.let { DocumentsContract.buildTreeDocumentUri(it.authority, DocumentsContract.getTreeDocumentId(it)) }
                 _emulatorState.value = EmulatorState.RomFolderAccessLostError
             }
             is RomLaunchResult.LaunchSuccessful -> {
