@@ -127,7 +127,9 @@ class FileSystemRomsRepository(
     }
 
     override suspend fun getRomAtUri(uri: Uri): Rom? = withContext(fileAccessDispatcher) {
-        val allRoms = getRoms().first()
+        getRoms().first()
+        // The list as it is now, since the scan holds this thread after its first list, which can have deleted files
+        val allRoms = synchronized(roms) { ArrayList(roms) }
 
         // Quick exact URI match first (no filename needed)
         allRoms.find { rom -> rom.uri == uri }?.let {
@@ -178,6 +180,10 @@ class FileSystemRomsRepository(
         }
     }
 
+    override suspend fun findMissingRoms(roms: List<Rom>): List<Rom> = withContext(Dispatchers.IO) {
+        findRemovableMissingRoms(roms, listedFiles = emptyList())
+    }
+
     /** The index of [rom]'s entry, also when a scan moved it since the caller got [rom]; -1 if there is none. */
     private fun List<Rom>.indexOfRom(rom: Rom): Int {
         val index = indexOfFirst { it.hasSameFileAsRom(rom) }
@@ -220,7 +226,7 @@ class FileSystemRomsRepository(
         }
     }
 
-    /** The scan only finds what's there, so this drops deleted ROMs; [loadCachedRoms] does the same check. */
+    /** The scan only finds what's there, so this drops deleted ROMs. */
     private fun removeMissingRoms(listedFiles: List<ListedFile>) {
         val missingRoms = findRemovableMissingRoms(synchronized(roms) { ArrayList(roms) }, listedFiles)
         if (missingRoms.isNotEmpty()) synchronized(roms) {
@@ -385,12 +391,19 @@ class FileSystemRomsRepository(
         scanningStatus.value = RomScanningStatus.SCANNING
 
         val cachedRoms = getCachedRoms()
-        val listing = listRomDirectories()
-        val missingRoms = findRemovableMissingRoms(cachedRoms, listing.files).mapTo(HashSet()) { it.uri }
-
         synchronized(roms) {
-            roms.addAll(cachedRoms.filterNot { it.uri in missingRoms })
+            roms.addAll(cachedRoms)
             romDataFile.allowSaves()
+            // Before the listing, which can take minutes for a large or slow folder; deleted ROMs go after it
+            if (cachedRoms.isNotEmpty()) {
+                onRomsChanged()
+            }
+        }
+
+        val listing = listRomDirectories()
+        removeMissingRoms(listing.files)
+        // With nothing cached the library counts as loading until the folders are listed
+        if (cachedRoms.isEmpty()) {
             onRomsChanged()
         }
         // Also after a restored backup, or when the app was killed during the scan of a new directory

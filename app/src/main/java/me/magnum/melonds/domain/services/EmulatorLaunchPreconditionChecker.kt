@@ -98,9 +98,11 @@ class EmulatorLaunchPreconditionChecker(
             return null
         }
 
+        // Until the first scan has listed the folders, the library can still hold a ROM that was deleted or renamed
+        val existingCandidates = candidates - romsRepository.findMissingRoms(candidates).toSet()
         val game = toSaveFileUser(rom)
-        val clash = SaveFileClash.findClash(game, candidates.map { toSaveFileUser(it) }) ?: return null
-        return candidates.firstOrNull { it.fileName == clash.fileName && it.system == clash.system }
+        val clash = SaveFileClash.findClash(game, existingCandidates.map { toSaveFileUser(it) }) ?: return null
+        return existingCandidates.firstOrNull { it.fileName == clash.fileName && it.system == clash.system }
     }
 
     private fun toSaveFileUser(rom: Rom): SaveFileClash.SaveFileUser {
