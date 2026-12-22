@@ -37,19 +37,14 @@ import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
 import me.magnum.melonds.ui.emulator.render.BackgroundLayer
 import me.magnum.melonds.ui.emulator.render.EmulatorRenderer
 import me.magnum.melonds.ui.emulator.render.FrontTimer
+import me.magnum.melonds.ui.emulator.render.ScreenShadowLayer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
 import java.nio.FloatBuffer
-import kotlin.math.roundToInt
-
-// Screen shadow: radius as a share of the screen's shorter side with a minimum in surface pixels, and alpha at the screen's edge
-private const val SHADOW_RADIUS_FACTOR = 0.06f
-private const val SHADOW_MIN_RADIUS = 8
-private const val SHADOW_STRENGTH = 0.6f
 
 // Screen and shadow vertices: position (2), UVs or distance outside the screen (2) and alpha (1)
-private const val FLOATS_PER_VERTEX = 5
+internal const val FLOATS_PER_VERTEX = 5
 private const val VERTICES_PER_SCREEN = 6
 // Both screens and their Lua drawings
 private const val MAX_SCREEN_VERTEX_FLOATS = 4 * VERTICES_PER_SCREEN * FLOATS_PER_VERTEX
@@ -68,6 +63,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     private var mustUpdateConfiguration = false
 
     private val backgroundLayer = BackgroundLayer(context)
+    private val screenShadowLayer = ScreenShadowLayer()
 
     private var screenFilter: VideoFilterPipeline? = null
     // Settings the screen filter was built with, so it's only rebuilt when they change; GL thread only
@@ -113,7 +109,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             field = value
             redrawListener?.run()
         }
-    private lateinit var shadowShader: Shader
     private lateinit var overlayShader: Shader
     // Whether the shaders above exist; program names are shared with the emulator's context, so deleting one twice could free a reused name
     private var areShadersCreated = false
@@ -152,9 +147,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         .asFloatBuffer()
     // Whether screensVbo has its storage yet (it's made again with the GL objects)
     private var isScreensVboAllocated = false
-    // The drawn rects the shadows were last built for, so a camera move that keeps them skips the shadows
-    private var shadowTopRect: Rect? = null
-    private var shadowBottomRect: Rect? = null
     // Top-screen width of the frame the quads were built for; GL thread only
     private var frameTopScreenWidth = SCREEN_WIDTH
     // The sun shadows' guard band of that frame (PresentFrameWrapper.topScreenGuard), which the quads leave out; GL thread only
@@ -169,10 +161,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     @Volatile
     var frameWideWindow: WideWindow? = null
         private set
-
-    private var shadowsVbo = 0
-    private var shadowsVao = 0
-    private var shadowIndices = 0
 
     private var topScreenRect: Rect? = null
     private var bottomScreenRect: Rect? = null
@@ -238,14 +226,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         }
     }
 
-    private fun screenXToViewportX(x: Int): Float {
-        return (x / width) * 2f - 1f
-    }
-
-    private fun screenYToViewportY(y: Int): Float {
-        return 1f - y / height * 2f
-    }
-
     override fun onSurfaceCreated() {
         GLES30.glClearColor(0f, 0f, 0f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
@@ -274,12 +254,11 @@ class DSRenderer(context: Context) : EmulatorRenderer {
 
         backgroundLayer.setBuffers(vbos[1], vaos[1])
 
-        shadowsVbo = vbos[2]
-        shadowsVao = vaos[2]
+        screenShadowLayer.setBuffers(vbos[2], vaos[2])
 
         // Create background, shadow and Lua overlay shaders
         backgroundLayer.createShader()
-        shadowShader = ShaderFactory.createShaderProgram(ScreenShaders.ScreenShadowShader)
+        screenShadowLayer.createShader()
         overlayShader = ShaderFactory.createShaderProgram(ScreenShaders.OverlayShader)
         areShadersCreated = true
 
@@ -295,17 +274,16 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     private fun deleteGlObjects() {
         backgroundLayer.deleteTexture()
         if (screensVbo != 0) {
-            GLES30.glDeleteBuffers(3, intArrayOf(screensVbo, backgroundLayer.backgroundVbo, shadowsVbo), 0)
-            GLES30.glDeleteVertexArrays(3, intArrayOf(screensVao, backgroundLayer.backgroundVao, shadowsVao), 0)
+            GLES30.glDeleteBuffers(3, intArrayOf(screensVbo, backgroundLayer.backgroundVbo, screenShadowLayer.shadowsVbo), 0)
+            GLES30.glDeleteVertexArrays(3, intArrayOf(screensVao, backgroundLayer.backgroundVao, screenShadowLayer.shadowsVao), 0)
             screensVbo = 0
             screensVao = 0
             backgroundLayer.setBuffers(0, 0)
-            shadowsVbo = 0
-            shadowsVao = 0
+            screenShadowLayer.setBuffers(0, 0)
         }
         if (areShadersCreated) {
             backgroundLayer.deleteShader()
-            shadowShader.delete()
+            screenShadowLayer.deleteShader()
             overlayShader.delete()
             areShadersCreated = false
         }
@@ -410,8 +388,8 @@ class DSRenderer(context: Context) : EmulatorRenderer {
 
         val topDrawRect = topScreen?.drawRect
         val bottomDrawRect = bottomScreen?.drawRect
-        if (!isWindowOnly || topDrawRect != shadowTopRect || bottomDrawRect != shadowBottomRect) {
-            updateShadowCoordinates(topDrawRect, bottomDrawRect, drawnTopAlpha)
+        if (!isWindowOnly || !screenShadowLayer.isBuiltFor(topDrawRect, bottomDrawRect)) {
+            screenShadowLayer.updateShadowCoordinates(topDrawRect, bottomDrawRect, drawnTopAlpha, bottomAlpha, rendererConfiguration?.screenShadow == true)
         }
     }
 
@@ -472,77 +450,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         buffer.put(right).put(bottom).put(rightU).put(bottomV).put(alpha)
     }
 
-    /** [drawnTopScreenRect] and [drawnBottomScreenRect]: where each screen is drawn, wider than its rect in widescreen. */
-    private fun updateShadowCoordinates(drawnTopScreenRect: Rect?, drawnBottomScreenRect: Rect?, drawnTopAlpha: Float) {
-        shadowTopRect = drawnTopScreenRect
-        shadowBottomRect = drawnBottomScreenRect
-        // Empty when the setting is off, so nothing is drawn
-        val shadowVertexData = if (rendererConfiguration?.screenShadow == true) {
-            listOfNotNull(
-                drawnTopScreenRect?.let { buildShadowVertexData(it, drawnTopAlpha) },
-                drawnBottomScreenRect?.let { buildShadowVertexData(it, bottomAlpha) },
-            )
-        } else {
-            emptyList()
-        }
-
-        val vertexBufferSize = shadowVertexData.sumOf { it.size } * Float.SIZE_BYTES
-        val vertexBuffer = ByteBuffer.allocateDirect(vertexBufferSize)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .apply {
-                shadowVertexData.forEach { put(it) }
-                position(0)
-            }
-
-        GLES30.glBindVertexArray(shadowsVao)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, shadowsVbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertexBufferSize, vertexBuffer, GLES30.GL_STATIC_DRAW)
-        shadowIndices = vertexBuffer.capacity() / FLOATS_PER_VERTEX
-    }
-
-    private fun buildShadowVertexData(rect: Rect, alpha: Float): FloatArray {
-        val radius = (minOf(rect.width, rect.height) * SHADOW_RADIUS_FACTOR).roundToInt().coerceAtLeast(SHADOW_MIN_RADIUS)
-        val shadowAlpha = alpha * SHADOW_STRENGTH
-
-        // 3x3 grid of cells around the screen minus the center; each vertex carries its distance outside the screen in radii
-        val xs = intArrayOf(rect.x - radius, rect.x, rect.x + rect.width, rect.x + rect.width + radius)
-        val ys = intArrayOf(rect.y - radius, rect.y, rect.y + rect.height, rect.y + rect.height + radius)
-        val distances = floatArrayOf(1f, 0f, 0f, 1f)
-
-        val vertexData = FloatArray(8 * 6 * FLOATS_PER_VERTEX) // 8 cells, 6 vertices each
-        var offset = 0
-        for (row in 0 until 3) {
-            for (column in 0 until 3) {
-                if (row == 1 && column == 1) {
-                    continue
-                }
-
-                val left = screenXToViewportX(xs[column])
-                val right = screenXToViewportX(xs[column + 1])
-                val top = screenYToViewportY(ys[row])
-                val bottom = screenYToViewportY(ys[row + 1])
-                val leftDistance = distances[column]
-                val rightDistance = distances[column + 1]
-                val topDistance = distances[row]
-                val bottomDistance = distances[row + 1]
-
-                // Same vertex order as the screens
-                floatArrayOf(
-                    // Position    Distance outside                Alpha
-                    left, bottom,  leftDistance, bottomDistance,   shadowAlpha,
-                    left, top,     leftDistance, topDistance,      shadowAlpha,
-                    right, top,    rightDistance, topDistance,     shadowAlpha,
-                    left, bottom,  leftDistance, bottomDistance,   shadowAlpha,
-                    right, top,    rightDistance, topDistance,     shadowAlpha,
-                    right, bottom, rightDistance, bottomDistance,  shadowAlpha,
-                ).copyInto(vertexData, offset)
-                offset += 6 * FLOATS_PER_VERTEX
-            }
-        }
-        return vertexData
-    }
-
     private fun updateShader() {
         val filtering = rendererConfiguration?.videoFiltering ?: VideoFiltering.NONE
         val screenColors = rendererConfiguration?.screenColors ?: ScreenColors.NONE
@@ -566,6 +473,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         synchronized(configurationLock) {
             this.width = width.toFloat()
             this.height = height.toFloat()
+            screenShadowLayer.onSurfaceChanged(width, height)
             mustUpdateConfiguration = true
         }
 
@@ -684,9 +592,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         backgroundLayer.loadBackgroundIfNeeded()
         backgroundLayer.draw()
 
-        if (shadowIndices > 0) {
-            renderScreenShadows()
-        }
+        screenShadowLayer.draw()
 
         // The 1x shader reads which texel the frame's sample picks from these (see VideoFilterPipeline.bindHalvesAt1xCoordinates)
         if (halvesAt1xShader != null) {
@@ -819,24 +725,11 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         setScreenVertexAttributes(shader)
         GLES30.glUniform1i(shader.uniformTex, 0)
     }
+}
 
-    private fun setScreenVertexAttributes(shader: Shader) {
-        GLES30.glVertexAttribPointer(shader.attribPos, 2, GLES30.GL_FLOAT, false, FLOATS_PER_VERTEX * Float.SIZE_BYTES, 0)
-        GLES30.glVertexAttribPointer(shader.attribUv, 2, GLES30.GL_FLOAT, false, FLOATS_PER_VERTEX * Float.SIZE_BYTES, 2 * Float.SIZE_BYTES)
-        GLES30.glVertexAttribPointer(shader.attribAlpha, 1, GLES30.GL_FLOAT, false, FLOATS_PER_VERTEX * Float.SIZE_BYTES, 4 * Float.SIZE_BYTES)
-    }
-
-    private fun renderScreenShadows() {
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-
-        GLES30.glBindVertexArray(shadowsVao)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, shadowsVbo)
-
-        shadowShader.use()
-        setScreenVertexAttributes(shadowShader)
-
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, shadowIndices)
-    }
+// The screen vertex format, which the shadows share
+internal fun setScreenVertexAttributes(shader: Shader) {
+    GLES30.glVertexAttribPointer(shader.attribPos, 2, GLES30.GL_FLOAT, false, FLOATS_PER_VERTEX * Float.SIZE_BYTES, 0)
+    GLES30.glVertexAttribPointer(shader.attribUv, 2, GLES30.GL_FLOAT, false, FLOATS_PER_VERTEX * Float.SIZE_BYTES, 2 * Float.SIZE_BYTES)
+    GLES30.glVertexAttribPointer(shader.attribAlpha, 1, GLES30.GL_FLOAT, false, FLOATS_PER_VERTEX * Float.SIZE_BYTES, 4 * Float.SIZE_BYTES)
 }
