@@ -2,10 +2,9 @@ package me.magnum.melonds.impl.camera
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Build
 import android.widget.Toast
-import androidx.annotation.RequiresApi
 import androidx.core.graphics.blue
+import androidx.core.graphics.get
 import androidx.core.graphics.green
 import androidx.core.graphics.red
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +33,6 @@ class StaticImageDSiCameraSource(
 
     override fun isAvailable() = true
 
-    @RequiresApi(Build.VERSION_CODES.P)
     override fun startCamera(camera: CameraType) {
         imageObserveJob = coroutineScope.launch {
             settingsRepository.observeDSiCameraStaticImage().collectLatest {
@@ -60,8 +58,8 @@ class StaticImageDSiCameraSource(
     private fun loadBitmapIntoBuffer(bitmap: Bitmap) {
         for (y in 0 until bitmap.height) {
             for (x in 0 until bitmap.width step 2) {
-                val pixel1 = bitmap.getPixel(x, y)
-                val pixel2 = bitmap.getPixel(x + 1, y)
+                val pixel1 = bitmap[x, y]
+                val pixel2 = bitmap[x + 1, y]
 
                 val y1 = ((66 * pixel1.red + 129 * pixel1.green +  25 * pixel1.blue + 128) shr 8) + 16
                 val y2 = ((66 * pixel2.red + 129 * pixel2.green +  25 * pixel2.blue + 128) shr 8) + 16

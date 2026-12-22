@@ -10,6 +10,8 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.view.View
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.ui.common.view.ControllerAppearance.Shading
 import kotlin.math.min
@@ -238,41 +240,40 @@ class RaisedButtonView(
         val partColors = colors[index]
         val pressed = pressedParts[index]
         val face = faces[index]
-        val save = canvas.save()
-        if (pressed) {
-            when (shading) {
-                Shading.RAISED -> canvas.translate(0f, travel * scale)
-                Shading.OUTLINE -> canvas.scale(OUTLINE_PRESSED_SCALE, OUTLINE_PRESSED_SCALE, centersX[index], centersY[index])
-                Shading.SOFT_TINT -> canvas.scale(SOFT_TINT_PRESSED_SCALE, SOFT_TINT_PRESSED_SCALE, centersX[index], centersY[index])
-                // Drawn by the pixel painter above
-                null -> Unit
+        canvas.withSave {
+            if (pressed) {
+                when (shading) {
+                    Shading.RAISED -> canvas.translate(0f, travel * scale)
+                    Shading.OUTLINE -> canvas.scale(OUTLINE_PRESSED_SCALE, OUTLINE_PRESSED_SCALE, centersX[index], centersY[index])
+                    Shading.SOFT_TINT -> canvas.scale(SOFT_TINT_PRESSED_SCALE, SOFT_TINT_PRESSED_SCALE, centersX[index], centersY[index])
+                    // Drawn by the pixel painter above
+                    null -> Unit
+                }
+            }
+
+            fillPaint.color = if (pressed) partColors.pressedFace else partColors.face
+            canvas.drawPath(face, fillPaint)
+            ringPaint.color = partColors.edge
+            if (shading == Shading.OUTLINE || (shading == Shading.SOFT_TINT && pressed)) {
+                canvas.withClip(face) {
+                    drawPath(face, ringPaint)
+                }
+            }
+
+            labelPaint.color = partColors.label
+            if (part.glyph != null) {
+                canvas.drawPath(glyphs[index], labelPaint)
+            }
+            val icon = part.iconFor(isToggledOn)
+            // Tinted here rather than in setParts, since pixel styles rasterize the icon as a mask and never need the tint
+            icon?.setTint(partColors.label)
+            icon?.draw(canvas)
+            if (part.label != null) {
+                labelPaint.textSize = part.labelSize * scale
+                val baseline = offsetY + part.labelY * scale - (labelPaint.ascent() + labelPaint.descent()) / 2f
+                canvas.drawText(part.label, offsetX + part.labelX * scale, baseline, labelPaint)
             }
         }
-
-        fillPaint.color = if (pressed) partColors.pressedFace else partColors.face
-        canvas.drawPath(face, fillPaint)
-        ringPaint.color = partColors.edge
-        if (shading == Shading.OUTLINE || (shading == Shading.SOFT_TINT && pressed)) {
-            val clipSave = canvas.save()
-            canvas.clipPath(face)
-            canvas.drawPath(face, ringPaint)
-            canvas.restoreToCount(clipSave)
-        }
-
-        labelPaint.color = partColors.label
-        if (part.glyph != null) {
-            canvas.drawPath(glyphs[index], labelPaint)
-        }
-        val icon = part.iconFor(isToggledOn)
-        // Tinted here rather than in setParts, since pixel styles rasterize the icon as a mask and never need the tint
-        icon?.setTint(partColors.label)
-        icon?.draw(canvas)
-        if (part.label != null) {
-            labelPaint.textSize = part.labelSize * scale
-            val baseline = offsetY + part.labelY * scale - (labelPaint.ascent() + labelPaint.descent()) / 2f
-            canvas.drawText(part.label, offsetX + part.labelX * scale, baseline, labelPaint)
-        }
-        canvas.restoreToCount(save)
     }
 
     companion object {

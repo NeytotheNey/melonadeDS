@@ -6,12 +6,9 @@ import android.graphics.ImageDecoder
 import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
-import android.os.Build
 import android.util.Log
-import androidx.annotation.RequiresApi
 import kotlin.math.roundToInt
 
-@RequiresApi(Build.VERSION_CODES.P)
 class ImageDecoderBitmapLoader(private val context: Context) : BitmapLoader {
 
     private companion object {

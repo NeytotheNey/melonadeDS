@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
-import android.os.Build
 import android.view.Display
 import android.view.Gravity
 import android.view.View
@@ -114,9 +113,7 @@ class ExternalPresentation(
 
     fun updateRendererScreenAreas() {
         val touchScreenArea = layoutView.applyScreenAreasTo(emulatorRenderer)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            layoutView.systemGestureExclusionRects = touchScreenArea
-        }
+        layoutView.systemGestureExclusionRects = touchScreenArea
     }
 
     fun setPauseOverlayVisibility(visible: Boolean) {

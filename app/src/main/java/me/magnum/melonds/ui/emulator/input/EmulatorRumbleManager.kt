@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import me.magnum.melonds.common.vibration.Api26VibratorDelegate
-import me.magnum.melonds.common.vibration.OldVibratorDelegate
 import me.magnum.melonds.common.vibration.VibratorDelegate
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -44,7 +43,7 @@ class EmulatorRumbleManager(
 
                 currentVibrator?.stopVibrating()
                 currentVibrator = if (vibrators.isEmpty()) {
-                    deviceVibrator?.let { buildSingleVibratorDelegate(it) }
+                    deviceVibrator?.let { Api26VibratorDelegate(it) }
                 } else {
                     buildCompositeVibratorDelegate(vibrators)
                 }
@@ -70,17 +69,9 @@ class EmulatorRumbleManager(
         vibrationMixer.onRumbleStop()
     }
 
-    private fun buildSingleVibratorDelegate(vibrator: Vibrator): VibratorDelegate {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Api26VibratorDelegate(vibrator)
-        } else {
-            OldVibratorDelegate(vibrator)
-        }
-    }
-
     private fun buildCompositeVibratorDelegate(vibrators: List<Vibrator>): VibratorDelegate {
         val delegates = vibrators.map {
-            buildSingleVibratorDelegate(it)
+            Api26VibratorDelegate(it)
         }
         return CompositeVibratorDelegate(delegates)
     }
