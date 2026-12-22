@@ -19,7 +19,7 @@ import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
 import java.nio.ByteBuffer
 
 object MelonEmulator {
-    // The perf frame sample layout and the flags must match PERF_FRAME_* and PERF_STATE_FLAG_* in MelonDSAndroidJNI.cpp (checked in init)
+    // The perf frame sample layout and the flags must match PERF_FRAME_* and PERF_STATE_FLAG_* in MelonDSAndroidJNI.cpp and PerfJNI.h (checked in init)
     const val PERF_FRAME_SAMPLE_FIELDS = 10
     const val PERF_FRAME_FLAG_FAST_FORWARD = 1L
     const val PERF_FRAME_FLAG_AFTER_PAUSE = 2L
@@ -63,7 +63,7 @@ object MelonEmulator {
 
     init {
         // The layouts above are mirrored by hand, so a mismatch fails here instead of producing garbled logs
-        check(getPerformanceFrameSampleFieldCount() == PERF_FRAME_SAMPLE_FIELDS) { "PERF_FRAME_SAMPLE_FIELDS doesn't match MelonDSAndroidJNI.cpp" }
+        check(getPerformanceFrameSampleFieldCount() == PERF_FRAME_SAMPLE_FIELDS) { "PERF_FRAME_SAMPLE_FIELDS doesn't match PerfJNI.h" }
         check(getAudioDiagnosticsTotalCount() == AUDIO_TOTAL_COUNT) { "AUDIO_TOTAL_COUNT doesn't match AudioDiagnostics.h" }
     }
 

@@ -19,10 +19,9 @@
 #include "MelonDSAndroidConfiguration.h"
 #include "MelonDSAndroidCameraHandler.h"
 #include "RetroAchievementsMapper.h"
+#include "PerfJNI.h"
 #include "performancehint/ThreadSafePerformanceHintSession.h"
 #include "performancehint/PerformanceHintManagerFactory.h"
-#include "perf/FrameSampleRing.h"
-#include "perf/GpuMemoryTracker.h"
 #include "debug/AudioDiagnostics.h"
 #include "debug/DebugLog.h"
 #include "renderer/FramePacing.h"
@@ -83,8 +82,7 @@ static int64_t getTargetFrameDurationNs()
 static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // Frame time while fast-forward is on
 ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
-// One sample per frame; field order and flags must match MelonEmulator.PERF_FRAME_*.
-static constexpr std::size_t PERF_FRAME_SAMPLE_FIELDS = 10;
+// The perf frame sample's flags; must match MelonEmulator.PERF_FRAME_*
 static const int64_t PERF_FRAME_FLAG_FAST_FORWARD = 1;
 static const int64_t PERF_FRAME_FLAG_AFTER_PAUSE = 2;
 // The frame's start was locked to the display's vsync grid (locked frames also store their refresh divisor N in the flags)
@@ -96,12 +94,6 @@ static const int PERF_FRAME_PACING_DIVISOR_SHIFT = 8;
 static const jint PERF_STATE_FLAG_PAUSED = 1;
 static const jint PERF_STATE_FLAG_DS_SLEEP = 2;
 static const jint PERF_STATE_FLAG_FAST_FORWARD = 4;
-static FrameSampleRing<16384, PERF_FRAME_SAMPLE_FIELDS> perfFrameSamples;
-static std::atomic_bool isPerfCaptureEnabled = false;
-// Frame intervals (ns) for the performance overlay's 1% low; pushed by the emulator thread, drained by the overlay's sampler thread
-static FrameSampleRing<2048, 1> overlayFrameIntervals;
-// The sampler that turned the overlay's capture on, or 0 while it's off; an older sampler's late stop then can't turn off a newer one's
-static std::atomic<int64_t> overlayFrameCaptureOwner = 0;
 
 // Vsync timestamps come from the render thread's vsync callback; the emulator and render threads use them to pace and pick frames.
 static DisplayVsyncTracker displayVsyncTracker;
@@ -460,18 +452,6 @@ Java_me_magnum_melonds_MelonEmulator_getShownShaderBuild(JNIEnv* env, jobject th
 }
 
 JNIEXPORT void JNICALL
-Java_me_magnum_melonds_MelonEmulator_setPerformanceCaptureEnabled(JNIEnv* env, jobject thiz, jboolean enabled)
-{
-    if (enabled)
-    {
-        // Drop samples left over from a previous capture, from the same thread that drains them
-        perfFrameSamples.discardAll();
-    }
-    AudioDiagnostics::setPerfCaptureEnabled(enabled);
-    isPerfCaptureEnabled = enabled;
-}
-
-JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_setDebugLogEnabled(JNIEnv* env, jobject thiz, jboolean enabled)
 {
     DebugLog::setEnabled(enabled);
@@ -505,112 +485,6 @@ Java_me_magnum_melonds_MelonEmulator_getActiveDebugSwitches(JNIEnv* env, jobject
 #else
     return env->NewStringUTF("");
 #endif
-}
-
-JNIEXPORT jint JNICALL
-Java_me_magnum_melonds_MelonEmulator_drainPerformanceFrameSamples(JNIEnv* env, jobject thiz, jlongArray buffer)
-{
-    const std::size_t fields = decltype(perfFrameSamples)::FIELDS;
-    std::size_t maxSamples = (std::size_t) env->GetArrayLength(buffer) / fields;
-
-    std::size_t count = perfFrameSamples.drain(maxSamples, [&](const int64_t* source, std::size_t sampleOffset, std::size_t sampleCount) {
-        env->SetLongArrayRegion(buffer, (jsize) (sampleOffset * fields), (jsize) (sampleCount * fields), (const jlong*) source);
-    });
-    return (jint) count;
-}
-
-JNIEXPORT jlong JNICALL
-Java_me_magnum_melonds_MelonEmulator_getDroppedPerformanceFrameSampleCount(JNIEnv* env, jobject thiz)
-{
-    return (jlong) perfFrameSamples.getDroppedSampleCount();
-}
-
-JNIEXPORT void JNICALL
-Java_me_magnum_melonds_MelonEmulator_setOverlayFrameCaptureEnabled(JNIEnv* env, jobject thiz, jboolean enabled, jlong owner)
-{
-    if (enabled)
-    {
-        // Intervals left over from before are stale, and this is the thread that drains them
-        overlayFrameIntervals.discardAll();
-        overlayFrameCaptureOwner = owner;
-        return;
-    }
-    int64_t expectedOwner = owner;
-    overlayFrameCaptureOwner.compare_exchange_strong(expectedOwner, 0);
-}
-
-JNIEXPORT jint JNICALL
-Java_me_magnum_melonds_MelonEmulator_drainOverlayFrameIntervals(JNIEnv* env, jobject thiz, jlongArray buffer)
-{
-    std::size_t count = overlayFrameIntervals.drain((std::size_t) env->GetArrayLength(buffer), [&](const int64_t* source, std::size_t offset, std::size_t sampleCount) {
-        env->SetLongArrayRegion(buffer, (jsize) offset, (jsize) sampleCount, (const jlong*) source);
-    });
-    // A full buffer may have left some behind; they're dropped, so the next drain starts from the newest frames
-    if (count == (std::size_t) env->GetArrayLength(buffer))
-        overlayFrameIntervals.discardAll();
-    return (jint) count;
-}
-
-JNIEXPORT jlong JNICALL
-Java_me_magnum_melonds_MelonEmulator_getGpuMemoryBytes(JNIEnv* env, jobject thiz)
-{
-    return (jlong) GpuMemoryTracker::getTotalBytes();
-}
-
-JNIEXPORT void JNICALL
-Java_me_magnum_melonds_MelonEmulator_addKotlinGpuMemoryBytes(JNIEnv* env, jobject thiz, jlong deltaBytes)
-{
-    GpuMemoryTracker::addKotlinBytes(deltaBytes);
-}
-
-JNIEXPORT jint JNICALL
-Java_me_magnum_melonds_MelonEmulator_getPerformanceFrameSampleFieldCount(JNIEnv* env, jobject thiz)
-{
-    return (jint) PERF_FRAME_SAMPLE_FIELDS;
-}
-
-JNIEXPORT jint JNICALL
-Java_me_magnum_melonds_MelonEmulator_getAudioDiagnosticsTotalCount(JNIEnv* env, jobject thiz)
-{
-    return (jint) AudioDiagnostics::TOTAL_COUNT;
-}
-
-JNIEXPORT void JNICALL
-Java_me_magnum_melonds_MelonEmulator_getAudioDiagnosticsTotals(JNIEnv* env, jobject thiz, jlongArray totals)
-{
-    int64_t values[AudioDiagnostics::TOTAL_COUNT];
-    AudioDiagnostics::getTotals(values);
-    jsize count = std::min(env->GetArrayLength(totals), (jsize) AudioDiagnostics::TOTAL_COUNT);
-    env->SetLongArrayRegion(totals, 0, count, (const jlong*) values);
-}
-
-JNIEXPORT jstring JNICALL
-Java_me_magnum_melonds_MelonEmulator_getAudioStreamInfo(JNIEnv* env, jobject thiz)
-{
-    char info[AudioDiagnostics::MAX_STREAM_INFO_LENGTH];
-    if (AudioDiagnostics::getStreamInfo(info, sizeof(info)) == 0)
-        return nullptr;
-    return env->NewStringUTF(info);
-}
-
-JNIEXPORT jint JNICALL
-Java_me_magnum_melonds_MelonEmulator_drainAudioStreamEvents(JNIEnv* env, jobject thiz, jlongArray timestamps, jobjectArray names, jobjectArray details)
-{
-    AudioDiagnostics::StreamEvent events[AudioDiagnostics::MAX_PENDING_EVENTS];
-    std::size_t maxEvents = std::min({ (std::size_t) env->GetArrayLength(timestamps), (std::size_t) env->GetArrayLength(names), (std::size_t) env->GetArrayLength(details), AudioDiagnostics::MAX_PENDING_EVENTS });
-    std::size_t count = AudioDiagnostics::takeEvents(events, maxEvents);
-    for (std::size_t i = 0; i < count; i++)
-    {
-        jlong timestamp = events[i].timestampNs;
-        env->SetLongArrayRegion(timestamps, (jsize) i, 1, &timestamp);
-        jstring name = env->NewStringUTF(events[i].name);
-        jstring detail = env->NewStringUTF(events[i].detail);
-        env->SetObjectArrayElement(names, (jsize) i, name);
-        env->SetObjectArrayElement(details, (jsize) i, detail);
-        env->DeleteLocalRef(name);
-        env->DeleteLocalRef(detail);
-    }
-    return (jint) count;
 }
 
 JNIEXPORT jint JNICALL
@@ -1105,7 +979,7 @@ static void pushPerfSample(double frameBeginTick, double frameEndTick, int64_t w
         audioSample.skewPpm,
         audioSample.achievedSpeedMilli,
     };
-    perfFrameSamples.push(sample);
+    PerfJNI::pushFrameSample(sample);
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
@@ -1320,14 +1194,11 @@ void* emulate(void*)
         if (isAudioDiagnosticsEnabled) [[unlikely]]
             audioSample = AudioDiagnostics::onFrame(audioFillAfterFrame, MelonDSAndroid::getAudioOutputBufferFill());
 
-        if (isPerfCaptureEnabled.load(std::memory_order_relaxed)) [[unlikely]]
+        if (PerfJNI::isFrameCaptureEnabled()) [[unlikely]]
             pushPerfSample(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFirstFrameAfterPause, isFrameLocked, frameDivisor, audioSample);
         // The frames the FPS value counts, except the first after a pause, whose interval is timed from the resume
-        if (overlayFrameCaptureOwner.load(std::memory_order_relaxed) != 0 && !isFirstFrameAfterPause) [[unlikely]]
-        {
-            const int64_t interval[1] = { (int64_t) ((lastTick - frameBeginTick) * 1000000.0) };
-            overlayFrameIntervals.push(interval);
-        }
+        if (PerfJNI::isOverlayFrameCaptureEnabled() && !isFirstFrameAfterPause) [[unlikely]]
+            PerfJNI::pushOverlayFrameInterval((int64_t) ((lastTick - frameBeginTick) * 1000000.0));
         isFirstFrameAfterPause = false;
 
         if (DebugLog::isEnabled()) [[unlikely]]
