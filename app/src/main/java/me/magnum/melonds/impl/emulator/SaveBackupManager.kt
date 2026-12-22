@@ -7,7 +7,7 @@ import androidx.documentfile.provider.DocumentFile
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.ExactNameFileCreation
+import me.magnum.melonds.impl.savestates.ExactNameFileCreation
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import java.io.File
 import java.time.LocalDateTime

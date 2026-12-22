@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.savestates
 
 import android.graphics.Bitmap
 import android.net.Uri

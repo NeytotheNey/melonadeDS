@@ -50,6 +50,8 @@ import me.magnum.melonds.impl.roms.FileSystemRomsRepository
 import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.roms.NdsRomCache
 import me.magnum.melonds.impl.roms.RomIconProvider
+import me.magnum.melonds.impl.savestates.FileSystemSaveStatesRepository
+import me.magnum.melonds.impl.savestates.SaveStateScreenshotProvider
 import me.magnum.melonds.ui.romdetails.RomDetailsUiMapper
 import me.magnum.rcheevosapi.RAApi
 import me.magnum.rcheevosapi.RAUserAuthStore

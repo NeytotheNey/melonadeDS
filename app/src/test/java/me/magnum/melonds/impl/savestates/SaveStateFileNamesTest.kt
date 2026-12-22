@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.savestates
 
 import me.magnum.melonds.domain.model.rom.RomSystem
 import org.junit.Assert.assertEquals

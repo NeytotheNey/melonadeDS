@@ -4,7 +4,7 @@ import android.net.Uri
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.ExactNameFileCreation
+import me.magnum.melonds.impl.savestates.ExactNameFileCreation
 
 /** A ROM's save file and its folder, kept for the session so each state load can back the save up. */
 data class SramLocation(val sramUri: Uri, val directoryUri: Uri, val sramFileName: String)

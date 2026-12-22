@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.savestates
 
 /** Creates a file with exactly the name asked; if the provider renames it, the new file is deleted again. */
 object ExactNameFileCreation {
