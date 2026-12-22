@@ -139,6 +139,8 @@ add_executable(melonade-desktop
     src/FileDialog.h
     src/FileUtil.cpp
     src/FileUtil.h
+    src/GameSession.cpp
+    src/GameSession.h
     src/Http.cpp
     src/Http.h
     src/ImageFile.cpp

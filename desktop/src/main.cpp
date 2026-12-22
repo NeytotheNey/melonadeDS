@@ -27,10 +27,7 @@
 #include <vector>
 
 #include "NDS.h"
-#include "NDSCart.h"
 #include "GBACart.h"
-#include "Args.h"
-#include "SPI_Firmware.h"
 #include "GPU.h"
 #include "GPU_Shadow2D.h"
 #include "GPU3D_Soft.h"
@@ -39,18 +36,15 @@
 #include "OpenGLSupport.h"
 #include "Platform.h"
 #include "Savestate.h"
-#include "net/Net.h"
 
 // the app's shared native code (app/src/main/cpp/SharedNative.cmake)
 #include "FrontendContext.h"
-#include "EmulatorArgsBuilder.h"
 #include "MelonInstance.h"
 #include "gamestate/GameState.h"
 #include "MonotonicClock.h"
 #include "renderer/FramePacing.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/GpuFence.h"
-#include "renderer/ScreenshotRenderer.h"
 #include "retroachievements/RetroAchievementsManager.h"
 
 #include "achievements/Achievements.h"
@@ -64,6 +58,7 @@
 #include "FileDialog.h"
 #include "FileUtil.h"
 #include "Frontend.h"
+#include "GameSession.h"
 #include "ImageFile.h"
 #include "Input.h"
 #include "Library.h"
@@ -84,9 +79,6 @@
 #include "UiScriptRunner.h"
 #include "VsyncSource.h"
 #include "camera/WideCameraController.h"
-#include "camera/WidescreenLaunch.h"
-#include "lua/LuaScriptDataStore.h"
-#include "lua/LuaScriptStorage.h"
 #include "lua/LuaSession.h"
 #include "version.h"
 #include "ui/Host.h"
@@ -118,7 +110,6 @@ constexpr ULONG kIgnoreTimerResolution = 0x4;
 #endif
 
 using Frontend::ApplySet;
-using Frontend::ReadFile;
 
 // the renderer's scale, which drops below --scale when that doesn't fit the GPU's limits; emulator thread
 int ActiveScale(MelonDSAndroid::MelonInstance& emu)
@@ -256,39 +247,6 @@ void DetachParentConsole(bool outConsole, bool errConsole)
 #endif
 }
 
-// the recent games in the settings (desktop_recent_roms), newest first
-constexpr size_t kMaxRecent = 10;
-
-std::vector<std::string> RecentRoms(const Frontend::Settings& settings)
-{
-    std::vector<std::string> list;
-    const picojson::value* value = settings.Find("desktop_recent_roms");
-    if (value && value->is<picojson::array>())
-    {
-        for (const picojson::value& item : value->get<picojson::array>())
-        {
-            if (item.is<std::string>() && !item.get<std::string>().empty())
-                list.push_back(item.get<std::string>());
-        }
-    }
-    return list;
-}
-
-void AddRecentRom(Frontend::Settings& settings, const std::string& path)
-{
-    std::error_code ec;
-    fs::path absolute = fs::absolute(Frontend::PathFromUtf8(path), ec);
-    std::string full = Frontend::PathToUtf8(ec ? Frontend::PathFromUtf8(path) : absolute.lexically_normal());
-    picojson::array list;
-    list.emplace_back(full);
-    for (const std::string& item : RecentRoms(settings))
-    {
-        if (_stricmp(item.c_str(), full.c_str()) != 0 && list.size() < kMaxRecent)
-            list.emplace_back(item);
-    }
-    settings.Set("desktop_recent_roms", picojson::value(list));
-}
-
 }
 
 int main(int argc, char** argv)
@@ -422,16 +380,15 @@ int main(int argc, char** argv)
     }
     Frontend::Backgrounds backgrounds;
     backgrounds.Load(profileDir);
-    const Frontend::LayoutChoice* runLayout = nullptr;
-    if (!opts.LayoutArg.empty() && !(runLayout = layouts.FindByName(opts.LayoutArg)))
+    Frontend::GameSession::LayoutPicks layoutPicks;
+    if (!opts.LayoutArg.empty() && !(layoutPicks.RunLayout = layouts.FindByName(opts.LayoutArg)))
     {
         fprintf(stderr, "no layout called %s; there are:\n", opts.LayoutArg.c_str());
         for (const Frontend::LayoutChoice& c : layouts.All())
             fprintf(stderr, "  %s  %s%s\n", c.Id().c_str(), c.DisplayName.c_str(), c.Alias.empty() ? "" : (" (" + c.Alias + ")").c_str());
         return 1;
     }
-    // its id too, to find it again after layouts.json changes (the layout editor, the list's copy and delete rebuild the list)
-    std::string runLayoutId = runLayout ? runLayout->Id() : "";
+    layoutPicks.RunLayoutId = layoutPicks.RunLayout ? layoutPicks.RunLayout->Id() : "";
     std::optional<std::string> runBackground;
     if (!opts.BackgroundArg.empty())
     {
@@ -443,43 +400,6 @@ int main(int argc, char** argv)
         }
         runBackground = key;
     }
-    // Layout priority: run's --layout, Lua script's, game's own, settings', then Default; a missing one falls through.
-    std::string gameLayoutId, gameConfigKey;
-    std::optional<std::string> gameRunLayoutId;
-    // the layout a Lua script holds (LuaSession's LuaLayoutRequests), none for the player's
-    std::optional<std::string> luaLayoutId;
-    enum class LayoutFrom { Run, Script, Game, Global, Default };
-    // [withScript] false: the player's layout, as a pick of theirs would change it
-    auto resolveLayout = [&](LayoutFrom* from, bool withScript = true) -> const Frontend::LayoutChoice&
-    {
-        LayoutFrom source = LayoutFrom::Default;
-        const Frontend::LayoutChoice* choice = runLayout;
-        if (choice)
-            source = LayoutFrom::Run;
-        // A Lua layout beats the game's and settings' but not --layout; a manual pick ends it.
-        if (!choice && withScript && luaLayoutId && (choice = layouts.Find(*luaLayoutId)))
-            source = LayoutFrom::Script;
-        bool runsGlobal = false;
-        if (!choice && gameRunLayoutId)
-        {
-            source = LayoutFrom::Run;
-            runsGlobal = gameRunLayoutId->empty() || !(choice = layouts.Find(*gameRunLayoutId));
-        }
-        if (!choice && !runsGlobal && !gameLayoutId.empty() && (choice = layouts.Find(gameLayoutId)))
-            source = LayoutFrom::Game;
-        if (!choice)
-        {
-            LayoutFrom global = runsGlobal ? LayoutFrom::Run : LayoutFrom::Global;
-            std::string id = settings.GetString("input_layout_id", "");
-            if (!id.empty() && (choice = layouts.Find(id)))
-                source = global;
-            else if (id.empty() && settings.Find("desktop_layout") && (choice = layouts.FindByName(settings.GetString("desktop_layout", ""))))
-                source = global;
-        }
-        if (from)
-            *from = source;
-        return choice ? *choice : layouts.Default();
-    };
 
     // the input mapping (input.json), with the controller mappings shipped next to the exe and the profile's own on top
     Frontend::Input input;
@@ -526,12 +446,12 @@ int main(int argc, char** argv)
     windowOptions.SaveHiddenPlaces = opts.SaveHiddenPlaces;
     {
         // the default window's shape: the desktop arrangement's, or both screens stacked (the app's Default in portrait) for the others
-        Frontend::BuiltInLayout shape = resolveLayout(nullptr).BuiltIn;
+        Frontend::BuiltInLayout shape = Frontend::GameSession::ResolveLayout(layoutPicks, layouts, settings, nullptr).BuiltIn;
         windowOptions.DefaultShape = shape == Frontend::BuiltInLayout::Horizontal ? Frontend::Layout::Horizontal
             : shape == Frontend::BuiltInLayout::TopOnly ? Frontend::Layout::TopOnly
             : shape == Frontend::BuiltInLayout::BottomOnly ? Frontend::Layout::BottomOnly : Frontend::Layout::Vertical;
     }
-    windows.SetLayout(resolveLayout(nullptr));
+    windows.SetLayout(Frontend::GameSession::ResolveLayout(layoutPicks, layouts, settings, nullptr));
     windows.SetBackgroundOverride(runBackground, opts.BackgroundMode);
     SDL_Window* window = windows.CreateMain(settings, windowOptions);
     if (!window)
@@ -672,95 +592,23 @@ int main(int argc, char** argv)
         input.OpenController(i);
     }
 
-    // The game running now (none on the start screen); only the command line's ROM gets --state, --at and the like.
-    MelonDSAndroid::MelonInstance* emu = nullptr;
-    std::string romPath;
-    bool commandLineGame = false;
-    Frontend::SaveSlots slots;
-
-    // Input the emulator thread applies before each frame, so scripted runs are frame exact.
-    std::atomic<u32> keyMask = 0;
-    std::atomic_bool stopRequested = false; // the core asked to stop (SignalStop)
-    std::atomic_bool stateFailed = false;   // an --at state load failed: the run stops
-    std::atomic_bool startFailed = false;   // the --state didn't load: nothing ran
-    // Set by the UI thread before the emulator thread starts; read there until BeginSession runs.
-    std::atomic_bool bootHardcore = false;
-    std::atomic<u32> currentFrame = 0;
     // UI frames while no game frame runs (the start screen, a menu over the paused game), which --frames counts too
     std::atomic<u32> uiFrames = 0;
-    bool touching = false, paused = false, running = true;
-    // the right stick's touch cursor is tapping; fast forward held and toggled (the input mapping's)
-    bool padTouching = false, ffHold = false, ffToggle = false;
+    bool running = true;
+    // fast forward held (the input mapping's)
+    bool ffHold = false;
     // the windows want drawing again (a layout, fit or filter change)
     bool redraw = false;
-    // Fast forward on while held or toggled with no menu up, at fast_forward_speed_multiplier.
-    std::function<void()> updateFastForward = [] {};
-    // Bottom screen rect in its window's drawable, for --touch on the emulator thread.
-    std::mutex touchLock;
-    Frontend::Rect touchRect;
-    bool scriptTouching = false; // emulator thread
-    u32 presented = 0, presentedThisGame = 0;
+    u32 presented = 0;
     // GPU::Comp1x: presented frames with a screen the compositor drew at 1x, and the first one's number, for the run's summary
     u32 presentedAt1x = 0, firstPresentedAt1x = 0;
-    FrameStats stats;
     // --gpu-sync: each game frame's present with its GPU work (the screen filters and the Lua passes), for the run's summary
     FrameStats presentStats;
     TitleStats titleStats;
-    std::string statsLabel = RendererName(opts.Renderer);
     auto runStart = std::chrono::steady_clock::now();
     auto secondStart = runStart;
-    // the renderer and scale of the game, which hotkeys, --at and the settings change; emulator thread (set before it starts)
-    RendererType renderer = opts.Renderer;
-    int scale = opts.Scale;
-    std::vector<u32> screenshotBuffer(256 * 384);
-
-    // WideMelon camera state wired as the app does (UI thread): launch, session, zoom, last render size.
-    Frontend::WidescreenLaunch wideLaunch;
-    int wideShowWidth = 0;
-    int wideSession = 0;
-    float wideStartZoom = 1.f;
-    int wideRenderWidth = 256, wideRenderMargin = 0;
-    std::optional<Frontend::WideWindow> lastWideWindow;
-    // the right stick pans the camera (true) or moves the touch cursor; R3 switches, and each boot starts on the camera
-    bool rightStickCamera = true;
-    // the mouse's left button dragging the top screen's camera window, and where it was last (window points)
-    bool cameraDragging = false;
+    // the mouse's left button dragging the top screen's camera window: where it was last (window points)
     int cameraDragX = 0, cameraDragY = 0;
-    Frontend::WideCameraCallbacks cameraCallbacks;
-    // The zoom last picked by the hotkey; the camera starts there and the game's settings remember it.
-    cameraCallbacks.OnZoomPicked = [&](int session, float zoom)
-    {
-        if (session != wideSession)
-            return;
-        wideStartZoom = zoom;
-        Frontend::RomConfig config = library.GetConfig(gameConfigKey);
-        if (config.WideCameraZoom != zoom)
-        {
-            config.WideCameraZoom = zoom;
-            if (!library.SetConfig(gameConfigKey, config))
-                fprintf(stderr, "wide camera: couldn't store the zoom in the game's settings\n");
-        }
-    };
-    cameraCallbacks.OnCameraChanged = [&](float x, float zoom, float y)
-    {
-        if (emu)
-            emu->updateWideCamera(x, zoom, y);
-    };
-    cameraCallbacks.GameScene = [&] { return emu ? emu->pollGameScene() : Frontend::GameScene::UNKNOWN; };
-    // Render width the camera's zoom needs; setWideView takes it from any thread before the next frame.
-    cameraCallbacks.OnRenderZoomNeeded = [&](int session, float zoom)
-    {
-        if (session != wideSession || !emu)
-            return;
-        int width = wideLaunch.GetRenderWidth(wideShowWidth, zoom), margin = wideLaunch.GetRenderMargin(wideShowWidth, zoom);
-        if (width == wideRenderWidth && margin == wideRenderMargin)
-            return;
-        wideRenderWidth = width;
-        wideRenderMargin = margin;
-        emu->setWideView(width, margin);
-        printf("wide camera: render zoom %g, width %d, margin %d\n", zoom, width, margin);
-    };
-    Frontend::WideCameraController camera(cameraCallbacks);
     // The game's Lua scripts: set up each boot, requests routed to arbiters on the UI thread.
     Frontend::LuaSession luaSession(profileDir);
     messenger->OnLuaScriptStopped = [&](int scriptId, const std::string& error) { luaSession.OnScriptStopped(scriptId, error); };
@@ -777,83 +625,7 @@ int main(int argc, char** argv)
     messenger->OnLuaStateLoaded = [&] { luaSession.OnStateLoaded(); };
     // on the emulator thread: wakes the session's writer
     messenger->OnLuaStorageSaved = [&] { luaSession.RequestDataSave(); };
-    luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { camera.SetScriptRequest(request); };
-    // Makes a camera session for the booting game from its settings, with command-line flags over them.
-    auto startWidescreen = [&](const Frontend::RomConfig& game)
-    {
-        std::optional<int> viewWidth = game.WideViewWidth;
-        if (opts.WideWidthArg)
-            viewWidth = *opts.WideWidthArg == 256 ? std::nullopt : opts.WideWidthArg;
-        bool cameraOn = opts.WideCameraArg.value_or(game.WideCamera);
-        std::optional<int> maxWidth = opts.WideCameraMaxArg ? opts.WideCameraMaxArg : game.WideCameraMaxWidth;
-        // the software renderer only does the normal width
-        wideLaunch = Frontend::ResolveWidescreenLaunch(viewWidth, cameraOn, maxWidth, game.WideCameraReturnToCenter, game.WideCameraZoomOnText,
-            renderer != RendererType::Software);
-        wideShowWidth = wideLaunch.IsWideSession() ? wideLaunch.ViewWidth : 0;
-        wideStartZoom = opts.WideCameraZoomArg.value_or(game.ValidWideCameraZoom());
-        wideSession++;
-        // the app's getWideCameraSettings: none while it's off or has no room to zoom out past the shown width
-        std::optional<Frontend::WideCameraSettings> settings;
-        int maxRenderWidth = wideLaunch.GetMaxRenderWidth(wideShowWidth);
-        if (wideLaunch.IsCameraOn() && wideShowWidth > 0 && maxRenderWidth > wideShowWidth)
-            settings = Frontend::WideCameraSettings {wideShowWidth, wideLaunch.CameraReturnsToCenter, wideLaunch.CameraZoomsInOnText, maxRenderWidth};
-        if (wideLaunch.IsCameraOn())
-        {
-            wideRenderWidth = wideLaunch.GetRenderWidth(wideShowWidth, wideStartZoom);
-            wideRenderMargin = wideLaunch.GetRenderMargin(wideShowWidth, wideStartZoom);
-        }
-        else
-        {
-            // --wide-margin's rows without the camera, as before it
-            wideRenderWidth = wideLaunch.IsWideSession() ? wideLaunch.ViewWidth : 256;
-            wideRenderMargin = opts.WideMarginArg;
-        }
-        opts.WideWidth = wideRenderWidth;
-        opts.WideMargin = wideRenderMargin;
-        lastWideWindow.reset();
-        camera.SetState({wideSession, settings, wideStartZoom});
-        // no script of this session has asked anything yet (the last one's requests went as it ended)
-        camera.SetScriptRequest(Frontend::WideCameraRequest());
-        // the right stick pans the camera from the start of each game
-        rightStickCamera = true;
-        input.RightStickMovesCursor = !settings;
-        if (!wideLaunch.IsWideSession())
-            printf("widescreen: off%s\n", viewWidth && renderer == RendererType::Software ? " (the software renderer)" : "");
-        else if (!settings)
-            printf("widescreen: %d wide%s\n", wideShowWidth, wideLaunch.IsCameraOn() ? ", the camera off (its widest view isn't wider)" : "");
-        else
-            printf("widescreen: %d wide, the camera on (up to %d, zoom %g: rendered %d wide, margin %d)\n", wideShowWidth, maxRenderWidth,
-                wideStartZoom, wideRenderWidth, wideRenderMargin);
-    };
 
-    // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
-    Platform::StopReason stopReason = Platform::StopReason::Unknown;
-    messenger->OnStop = [&](Platform::StopReason reason)
-    {
-        stopRequested = true;
-        stopReason = reason;
-        if (commandLineGame || opts.Hidden || opts.Frames != 0)
-            running = false;
-    };
-
-    // UI thread: saves the newest frame (the last one the emulator pushed) at the internal resolution
-    auto screenshot = [&](const std::string& path)
-    {
-        std::vector<u8> pixels;
-        int w = 0, h = 0;
-        Frame* frame = emu ? AcquireFrame(*emu, std::nullopt) : nullptr;
-        bool ok = false;
-        if (frame)
-        {
-            PrepareFrame(frame);
-            ok = presenter.ReadFrame(Frontend::FrameView::Of(*frame), pixels, w, h, LuaDrawingsInStatePictures(settings));
-            ReleaseFrame(frame);
-        }
-        if (ok && Frontend::WriteBMP(path.c_str(), pixels, w, h))
-            printf("screenshot %s (%dx%d)\n", path.c_str(), w, h);
-        else
-            fprintf(stderr, "screenshot %s failed\n", path.c_str());
-    };
 
     // emulator thread: [task] on the UI thread, waited for
     auto runOnUiThread = [&](std::function<void()> task)
@@ -863,13 +635,6 @@ int main(int argc, char** argv)
         done.get_future().wait();
     };
 
-    // emulator thread: a new configuration for the renderer and scale (applied at the next frame), and the renderer line printed after it
-    bool printRenderer = true;
-    auto updateConfiguration = [&](MelonDSAndroid::MelonInstance& instance)
-    {
-        instance.updateConfiguration(MakeConfiguration(opts, renderer, scale));
-        printRenderer = true;
-    };
 
     // UI thread: a hotkey pressed with [mod] in the window [windowId] (0: the main one); set below, also run by --at key=
     std::function<void(SDL_Keycode key, Uint16 mod, Uint32 windowId)> hotkey;
@@ -948,10 +713,6 @@ int main(int argc, char** argv)
     // the badge cache's workers, with RetroAchievements (none with --no-ra)
     if (achievements.IsEnabled())
         badges.Open(library.ProfileDir() / "media", "melonadeDS-desktop/" MELONADE_VERSION_NAME);
-    // the game stopped (stopGame): the menus drop its indicators and popups; set once the menus are there
-    std::function<void()> onAchievementSessionEnd = [] {};
-    // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
-    bool raLoadSettled = false;
     // Applies frame pacing (vsync thread, swap interval, emulator pacing) at start and on settings change.
     bool framePacingRan = false; // the vsync thread ran in this run: the summary has a pacing line
     auto applyFramePacing = [&]
@@ -967,6 +728,37 @@ int main(int argc, char** argv)
     };
     applyFramePacing();
     Frontend::EmulatorThread::Callbacks callbacks;
+    Frontend::GameSession session(opts, settings, layouts, library, windows, presenter, audio, input, emuThread, achievements, luaSession,
+        metadata, *messenger, profileDir, temporaryProfile, emuWindow, emuContext, callbacks, std::move(layoutPicks));
+    luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { session.Camera.SetScriptRequest(request); };
+    // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
+    Platform::StopReason stopReason = Platform::StopReason::Unknown;
+    messenger->OnStop = [&](Platform::StopReason reason)
+    {
+        session.StopRequested = true;
+        stopReason = reason;
+        if (session.CommandLineGame || opts.Hidden || opts.Frames != 0)
+            running = false;
+    };
+
+    // UI thread: saves the newest frame (the last one the emulator pushed) at the internal resolution
+    auto screenshot = [&](const std::string& path)
+    {
+        std::vector<u8> pixels;
+        int w = 0, h = 0;
+        Frame* frame = session.Emu ? AcquireFrame(*session.Emu, std::nullopt) : nullptr;
+        bool ok = false;
+        if (frame)
+        {
+            PrepareFrame(frame);
+            ok = presenter.ReadFrame(Frontend::FrameView::Of(*frame), pixels, w, h, LuaDrawingsInStatePictures(settings));
+            ReleaseFrame(frame);
+        }
+        if (ok && Frontend::WriteBMP(path.c_str(), pixels, w, h))
+            printf("screenshot %s (%dx%d)\n", path.c_str(), w, h);
+        else
+            fprintf(stderr, "screenshot %s failed\n", path.c_str());
+    };
     callbacks.OnStart = [&](MelonDSAndroid::MelonInstance& instance)
     {
         SetDateTime(opts, *instance.getNds());
@@ -987,35 +779,32 @@ int main(int argc, char** argv)
         // the savestates' achievement progress is rc_client's (before a --state loads, so its progress goes there)
         if (achievements.IsEnabled())
             instance.setAchievementsProgressHandler(&achievements);
-        if (commandLineGame && !opts.StatePath.empty() && bootHardcore)
+        if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
-        else if (commandLineGame && !opts.StatePath.empty() && !LoadStateFile(opts, instance, opts.StatePath))
+        else if (session.CommandLineGame && !opts.StatePath.empty() && !LoadStateFile(opts, instance, opts.StatePath))
         {
-            startFailed = true;
+            session.StartFailed = true;
             return false;
         }
         return true;
     };
-    // Hardcore state on any thread: the session's once begun, else what the game booted with.
-    auto hardcoreNow = [&] { return achievements.GetSession().Active ? achievements.IsHardcoreSession() : bootHardcore.load(); };
-    int lastShadowMode = 0, lastScene = -2;
     bool lastWideField = false;
     std::vector<s16> audioBuf(2 * 1024);
     callbacks.BeforeFrame = [&](MelonDSAndroid::MelonInstance& instance, u32 frame)
     {
-        if (stopRequested || (opts.Frames && frame + uiFrames >= opts.Frames))
+        if (session.StopRequested || (opts.Frames && frame + uiFrames >= opts.Frames))
             return false;
         // the trim a (re)started audio stream asked for, at the frame's start
         if (audio.IsOpen())
             audio.BeforeFrame(instance);
 
         // Send the whole key mask every frame; a reset or state load changes core keys behind the instance's back.
-        u32 mask = keyMask | (commandLineGame ? Frontend::PressMask(opts.Presses, frame) : 0);
+        u32 mask = session.KeyMask | (session.CommandLineGame ? Frontend::PressMask(opts.Presses, frame) : 0);
         for (u32 bit = 0; bit < 12; bit++)
             (mask & (1u << bit)) ? instance.pressKey(bit) : instance.releaseKey(bit);
 
         // --touch: a point of the bottom screen's window, through the same mapping as the mouse
-        if (commandLineGame && !opts.Touches.empty())
+        if (session.CommandLineGame && !opts.Touches.empty())
         {
             bool held = false;
             for (const Options::Touch& touch : opts.Touches)
@@ -1024,8 +813,8 @@ int main(int argc, char** argv)
                     continue;
                 Frontend::Rect r;
                 {
-                    std::lock_guard guard(touchLock);
-                    r = touchRect;
+                    std::lock_guard guard(session.TouchLock);
+                    r = session.TouchRect;
                 }
                 int tx = r.W > 0 ? (int)((touch.X - r.X) / r.W * 256) : -1, ty = r.H > 0 ? (int)((touch.Y - r.Y) / r.H * 192) : -1;
                 if (tx < 0 || tx > 255 || ty < 0 || ty > 191)
@@ -1040,14 +829,14 @@ int main(int argc, char** argv)
                 held = true;
                 break;
             }
-            if (!held && scriptTouching)
+            if (!held && session.ScriptTouching)
                 instance.releaseScreen();
-            scriptTouching = held;
+            session.ScriptTouching = held;
         }
 
         for (const Options::At& at : opts.Ats)
         {
-            if (!commandLineGame || at.Frame != frame)
+            if (!session.CommandLineGame || at.Frame != frame)
                 continue;
             if (at.Action == "reset")
             {
@@ -1058,12 +847,12 @@ int main(int argc, char** argv)
             {
                 if (opts.StatePath.empty())
                     fprintf(stderr, "--at %u:state: no state to load\n", at.Frame);
-                else if (hardcoreNow())
+                else if (session.HardcoreNow())
                     fprintf(stderr, "ra: --at %u:state ignored in hardcore mode\n", at.Frame);
                 else if (!LoadStateFile(opts, instance, opts.StatePath))
                 {
                     fprintf(stderr, "--at %u:state: the state didn't load, stopping\n", at.Frame);
-                    stateFailed = true;
+                    session.StateFailed = true;
                     return false;
                 }
             }
@@ -1071,8 +860,8 @@ int main(int argc, char** argv)
                 SaveStateToPath(instance, Frontend::PathFromUtf8(at.Action.substr(5)));
             else if (at.Action.rfind("scale=", 0) == 0)
             {
-                scale = std::clamp(atoi(at.Action.c_str() + 6), 1, 16);
-                updateConfiguration(instance);
+                session.Scale = std::clamp(atoi(at.Action.c_str() + 6), 1, 16);
+                session.UpdateConfiguration(instance);
             }
             else if (at.Action.rfind("shot=", 0) == 0)
             {
@@ -1099,9 +888,9 @@ int main(int argc, char** argv)
             }
             else if (at.Action == "renderer=soft" || at.Action == "renderer=gl" || at.Action == "renderer=compute")
             {
-                renderer = at.Action == "renderer=gl" ? RendererType::OpenGL
+                session.Renderer = at.Action == "renderer=gl" ? RendererType::OpenGL
                          : at.Action == "renderer=compute" ? RendererType::Compute : RendererType::Software;
-                updateConfiguration(instance);
+                session.UpdateConfiguration(instance);
             }
             else if (!ApplySet(instance.getNds()->GPU, at.Action))
                 fprintf(stderr, "unknown --at %u:%s (see --list-sets)\n", at.Frame, at.Action.c_str());
@@ -1118,20 +907,20 @@ int main(int argc, char** argv)
     {
         NDS& nds = *instance.getNds();
         RendererType current = DesktopRenderer(instance.getCurrentRenderer());
-        if (printRenderer)
+        if (session.PrintRenderer)
         {
             printf("renderer: %s, scale %d, width %d, margin %d\n", RendererName(current), ActiveScale(instance), opts.WideWidth, opts.WideMargin);
-            printRenderer = false;
+            session.PrintRenderer = false;
         }
-        stats.Add(workMs);
-        statsLabel = RendererName(current);
+        session.Stats.Add(workMs);
+        session.StatsLabel = RendererName(current);
         {
             std::lock_guard guard(titleStats.Lock);
             titleStats.Second.Add(workMs);
             titleStats.Renderer = current;
             titleStats.Scale = ActiveScale(instance);
         }
-        currentFrame = frame + 1;
+        session.CurrentFrame = frame + 1;
 
         if (cameraDump)
         {
@@ -1160,10 +949,10 @@ int main(int argc, char** argv)
         {
             // MelonInstance::applyShadow2DMode turns the GPU 2D shadow on and off around a Gen 4 game's battles before the frame
             int mode = nds.GPU.Shadow2D ? nds.GPU.Shadow2D->Mode : 0;
-            if (mode != lastShadowMode)
+            if (mode != session.LastShadowMode)
             {
                 printf("frame %u: GPU 2D shadow mode %d\n", frame, mode);
-                lastShadowMode = mode;
+                session.LastShadowMode = mode;
             }
             // and the field edge carry on the overworld
             if (nds.GPU.WideFieldEdges != lastWideField)
@@ -1173,11 +962,11 @@ int main(int argc, char** argv)
             }
             // Polled every frame, as the camera does
             int scene = instance.pollGameScene();
-            if (scene != lastScene)
+            if (scene != session.LastScene)
             {
                 const char* name = MelonDSAndroid::GameState::getSceneName(scene);
                 printf("frame %u: game state %s\n", frame, name ? name : "unknown");
-                lastScene = scene;
+                session.LastScene = scene;
             }
         }
 
@@ -1202,435 +991,12 @@ int main(int argc, char** argv)
     emuThread.SetLimitFps(!opts.Unthrottled);
     emuThread.SetGpuSync(opts.GpuSync);
 
-    // Recompute --touch's rect after anything that moves the bottom screen.
-    auto refreshTouchRect = [&]
-    {
-        Frontend::Rect r = windows.BottomRect();
-        std::lock_guard guard(touchLock);
-        touchRect = r;
-    };
-    // the windows on the layout resolveLayout picks now
-    auto applyLayout = [&]
-    {
-        windows.SetLayout(resolveLayout(nullptr));
-        refreshTouchRect();
-    };
-    // A layout picked while playing is stored where the active one came from; --layout stays run-only.
-    auto pickLayout = [&](const std::string& id)
-    {
-        const Frontend::LayoutChoice* choice = layouts.Find(id);
-        if (!choice)
-            return;
-        // the player's pick wins over a script's layout
-        luaSession.OnPlayerPickedLayout();
-        LayoutFrom from;
-        resolveLayout(&from, false);
-        if (from == LayoutFrom::Run && runLayout)
-        {
-            runLayout = choice;
-            runLayoutId = choice->Id();
-        }
-        else if (from == LayoutFrom::Run)
-            gameRunLayoutId = id;
-        else if (from == LayoutFrom::Game)
-        {
-            Frontend::RomConfig config = library.GetConfig(gameConfigKey);
-            config.LayoutId = id;
-            if (!library.SetConfig(gameConfigKey, config))
-                fprintf(stderr, "layout: couldn't store it in the game's settings; it holds for this run\n");
-            gameLayoutId = id;
-        }
-        else
-            settings.Set("input_layout_id", picojson::value(id));
-        printf("layout picked for the %s\n", from == LayoutFrom::Run ? "run" : from == LayoutFrom::Game ? "game" : "settings");
-        applyLayout();
-    };
-
-    // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
-    auto makeLuaLaunch = [&](bool commandLine, MelonDSAndroid::MelonInstance& instance)
-    {
-        Frontend::LuaLaunch launch;
-        if (commandLine && !opts.LuaScriptPaths.empty())
-        {
-            for (const std::string& file : opts.LuaScriptPaths)
-            {
-                fs::path scriptPath = Frontend::PathFromUtf8(file);
-                std::string name = Frontend::PathToUtf8(scriptPath.filename());
-                launch.Scripts.emplace_back(name, Frontend::LuaScriptStorage::ReadScriptFile(scriptPath));
-                launch.StoredOptions[name] = opts.LuaOptions;
-                // top-level names in the first one's folder, which aren't modules there either
-                launch.ContentScriptPaths.insert(name);
-                printf("Lua script: %s\n", file.c_str());
-            }
-            std::error_code pathError;
-            fs::path first = fs::absolute(Frontend::PathFromUtf8(opts.LuaScriptPaths[0]), pathError);
-            if (!pathError)
-                launch.ContentFolder = first.parent_path();
-            launch.SavesOptions = false;
-        }
-        else
-        {
-            Frontend::RomConfig config = library.GetConfig(gameConfigKey);
-            std::optional<fs::path> folder;
-            if (!config.LuaScriptFolder.empty())
-                folder = Frontend::PathFromUtf8(config.LuaScriptFolder);
-            std::optional<std::vector<std::string>> folderNames;
-            bool isListingComplete = true;
-            if (folder)
-            {
-                if (auto listed = Frontend::LuaScriptStorage::ListScripts(*folder))
-                {
-                    folderNames.emplace();
-                    for (const Frontend::LuaScriptStorage::ScriptFile& script : listed->Scripts)
-                        folderNames->push_back(script.Name);
-                    isListingComplete = listed->IsComplete;
-                    if (!isListingComplete)
-                        fprintf(stderr, "lua: the script folder couldn't be listed whole: scripts in its subfolders that aren't listed are kept\n");
-                }
-                else
-                    fprintf(stderr, "lua: the game's script folder %s can't be read, so its script list stays as it was\n",
-                        config.LuaScriptFolder.c_str());
-            }
-            std::vector<Frontend::RomLuaScript> synced =
-                Frontend::LuaScriptFolderSync::Sync(config.LuaScripts, folder.has_value(), folderNames, isListingComplete);
-            if (synced != config.LuaScripts)
-            {
-                config.LuaScripts = synced;
-                if (!library.SetConfig(gameConfigKey, config))
-                    fprintf(stderr, "lua: couldn't store the game's script list\n");
-            }
-            std::vector<std::string> enabled;
-            for (const Frontend::RomLuaScript& script : synced)
-            {
-                // every script the game has, enabled or not, is left out of the modules
-                launch.ContentScriptPaths.insert(script.FileName);
-                if (!script.Enabled)
-                    continue;
-                enabled.push_back(script.FileName);
-                launch.StoredOptions[script.FileName] = script.Options;
-            }
-            if (!enabled.empty())
-                launch.Scripts = Frontend::LuaScriptStorage::ReadScripts(folder, enabled);
-            launch.ContentFolder = folder;
-        }
-        // where the scripts' saved data is kept: by the cart's game code, or for homebrew's placeholder codes by the game's settings key
-        std::optional<std::string> gameCode;
-        if (NDSCart::CartCommon* cart = instance.getNds()->NDSCartSlot.GetCart())
-            gameCode = std::string(cart->GetHeader().GameCode, strnlen(cart->GetHeader().GameCode, 4));
-        launch.DataGameKey = Frontend::LuaScriptDataStore::GetGameKey(gameCode, gameConfigKey);
-        // the app's areSaveStateLoadsAllowed: not in hardcore (where no script runs at all, as in the app)
-        launch.AreStateLoadsAllowed = !bootHardcore.load();
-        return launch;
-    };
-
-    // The game's camera and layout undone: when it stops, or when its boot fails after it set them.
-    auto resetGameView = [&]
-    {
-        // the camera off, its session over (a pick or a resize still on its way is dropped), and the scripts' requests with it
-        wideSession++;
-        camera.SetState({wideSession, std::nullopt, 1.f});
-        lastWideWindow.reset();
-        cameraDragging = false;
-        input.RightStickMovesCursor = true;
-        gameLayoutId.clear();
-        gameRunLayoutId.reset();
-        applyLayout();
-    };
-    // Boots [path] (UTF-8); the command line's game also gets --gba, --state, --at, --press, --touch; false on failure.
-    auto stopGame = [&]
-    {
-        if (!emu)
-            return;
-        // the audio callback lets go of the instance first
-        audio.SetInstance(nullptr);
-        input.StopRumble();
-        // out of the frame loop, still serving what the emulator thread may wait for, then the instance goes on its thread
-        emuThread.RequestFinish();
-        while (!emuThread.IsFinished())
-        {
-            messenger->Drain();
-            SDL_Delay(1);
-        }
-        emuThread.Stop();
-        emu = nullptr;
-        // the achievements' game unloaded, now that no frame can run
-        achievements.EndSession();
-        onAchievementSessionEnd();
-        bootHardcore = false;
-        // the scripts' last storage saved, their requests undone, and their events still on the way dropped
-        messenger->EndLuaSession();
-        luaSession.End();
-        romPath.clear();
-        slots.Clear();
-        commandLineGame = false;
-        touching = false;
-        paused = false;
-        keyMask = 0;
-        padTouching = false;
-        ffToggle = false;
-        updateFastForward();
-        windows.UpdateTitles("");
-        resetGameView();
-        // back to the library: the sync that was held off, or asked for meanwhile
-        metadata.GameEnded();
-        // with the process's handle count, so a leak over many boots shows
-#ifdef _WIN32
-        DWORD handles = 0;
-        GetProcessHandleCount(GetCurrentProcess(), &handles);
-        printf("game stopped (%lu handles)\n", (unsigned long)handles);
-#else
-        printf("game stopped\n");
-#endif
-    };
-    // Why the last boot failed, in words for a toast.
-    std::string bootError;
-    // [romFile] is the file to load when it is not [path]; [path] names the game (its save and slots).
-    auto bootGame = [&](const std::string& path, bool commandLine, std::string romFile = "") -> bool
-    {
-        stopGame();
-        bootError.clear();
-        if (romFile.empty())
-        {
-            std::string error;
-            romFile = library.PrepareNow(path, error);
-            if (romFile.empty())
-            {
-                fprintf(stderr, "can't open %s: %s\n", path.c_str(), error.c_str());
-                return false;
-            }
-        }
-        // the settings as they are now (the menus may have changed them), with the command line's on top
-        ApplySettings(opts, settings);
-        renderer = opts.Renderer;
-        scale = opts.Scale;
-        presenter.SetRendererConfig(opts.Render);
-        // what the library waited to write (its last focused game)
-        settings.SaveIfChanged();
-
-        // Game settings from library.db, then --rom-config, --console, DSiWare DSi, then the game's own, in that order.
-        Frontend::Library::Identity identity = library.IdentityFor(path, romFile);
-        Frontend::RomConfig stored = library.GetConfig(Frontend::Library::ConfigKey(identity.RaHash, path));
-        Frontend::RomConfig game = stored;
-        bool consoleArg = false;
-        for (const auto& [key, value] : opts.RomConfigOverrides)
-        {
-            std::string error;
-            game.Apply(key, value, error);
-            consoleArg |= key == "console";
-        }
-        const char* consoleFrom = "the Console setting";
-        using Console = Frontend::RomConfig::Console;
-        if (consoleArg && game.ConsoleType != Console::Default)
-        {
-            opts.ConsoleType = game.ConsoleType == Console::Dsi ? 1 : 0;
-            consoleFrom = "--rom-config";
-        }
-        else if (consoleArg || settings.IsOverridden("console_type"))
-            consoleFrom = consoleArg ? "the Console setting (--rom-config console=default)" : "--console";
-        else if (identity.DsiWare)
-        {
-            opts.ConsoleType = 1;
-            consoleFrom = "DSiWare";
-        }
-        else if (stored.ConsoleType != Console::Default)
-        {
-            opts.ConsoleType = stored.ConsoleType == Console::Dsi ? 1 : 0;
-            consoleFrom = "the game's settings";
-        }
-        printf("game settings: %s%s (by %s); boots as %s (%s)\n", game.Describe().c_str(), opts.RomConfigOverrides.empty() ? "" : " with --rom-config",
-            identity.RaHash.empty() ? "path" : identity.RaHash.c_str(), opts.ConsoleType == 1 ? "DSi" : "DS", consoleFrom);
-        // The game's own layout while it runs; --layout still wins.
-        gameLayoutId = stored.LayoutId;
-        gameConfigKey = Frontend::Library::ConfigKey(identity.RaHash, path);
-        gameRunLayoutId.reset();
-        for (const auto& [key, value] : opts.RomConfigOverrides)
-        {
-            if (key == "layout")
-                gameRunLayoutId = game.LayoutId;
-        }
-        if (!gameLayoutId.empty() && !layouts.Find(gameLayoutId))
-            printf("game settings: its layout %s isn't in layouts.json, so the global one shows\n", gameLayoutId.c_str());
-        applyLayout();
-        startWidescreen(game);
-        // from here a failed boot undoes the game's layout and camera, as a stop does
-        auto bootFailed = [&]
-        {
-            resetGameView();
-            return false;
-        };
-
-        // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise
-        std::unique_ptr<NDSArgs> args;
-        if (opts.ConsoleType == 1)
-        {
-            // a DSi, as the app boots one (EmulatorArgsBuilder): BIOS, firmware and NAND from the DSi folder, the DS BIOS from the DS one
-            if (opts.DsiBiosDir.empty() || !settings.GetBool("use_custom_bios", false) || settings.GetString("bios_dir", "").empty())
-            {
-                fprintf(stderr, "DSi mode needs the custom BIOS on, with the DS BIOS folder and the DSi BIOS folder (bios9.bin, bios7.bin, "
-                    "firmware.bin, nand.bin) set\n");
-                bootError = "DSi mode needs the custom BIOS and the DSi BIOS folder (Settings > Emulation)";
-                return bootFailed();
-            }
-            std::string ds = settings.GetString("bios_dir", ""), dsi = opts.DsiBiosDir;
-            opts.Dsi = {dsi + "/bios9.bin", dsi + "/bios7.bin", dsi + "/firmware.bin", dsi + "/nand.bin", ds + "/bios9.bin", ds + "/bios7.bin"};
-            auto config = MakeConfiguration(opts, renderer, scale);
-            config->userInternalFirmwareAndBios = false;
-            std::optional<std::unique_ptr<NDSArgs>> built = MelonDSAndroid::BuildArgsFromConfiguration(*config, 0);
-            if (!built || !*built)
-            {
-                fprintf(stderr, "the DSi BIOS, firmware or NAND in %s didn't load\n", dsi.c_str());
-                bootError = "The DSi BIOS, firmware or NAND didn't load";
-                return bootFailed();
-            }
-            args = std::move(*built);
-        }
-        else
-            args = std::make_unique<NDSArgs>();
-#ifdef JIT_ENABLED
-        // the app's JIT settings (block size 32), but fast memory only on request
-        args->JIT = std::nullopt;
-        if (opts.Jit)
-        {
-            JITArgs jit;
-            jit.FastMemory = opts.FastMem;
-            args->JIT = jit;
-        }
-#else
-        args->JIT = std::nullopt;
-#endif
-        args->OutputSampleRate = 48000.0;
-        bool haveFirmware = opts.ConsoleType == 1;
-        if (opts.ConsoleType == 0 && !Frontend::LoadBiosDir(opts.BiosDir, *args, haveFirmware))
-            return bootFailed();
-        if (!haveFirmware)
-            args->Firmware = Firmware(0);
-        if (!haveFirmware && opts.BootScreen)
-        {
-            fprintf(stderr, "--boot-screen needs the official BIOS and firmware (--bios)\n");
-            opts.BootScreen = false;
-        }
-
-        // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
-        MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
-        auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeConfiguration(opts, renderer, scale), std::move(args),
-            std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(screenshotBuffer.data()), opts.ConsoleType);
-        instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
-
-        // Test runs copy the save into the temp profile so they never write a real save.
-        std::string savePath = Frontend::PathToUtf8(Frontend::PathFromUtf8(path).replace_extension(".sav"));
-        if (commandLine && !opts.SavePath.empty())
-            savePath = opts.SavePath;
-        else if (temporaryProfile)
-        {
-            fs::path copy = profileDir / "saves" / Frontend::PathFromUtf8(path).filename().replace_extension(".sav");
-            std::error_code saveError;
-            fs::create_directories(copy.parent_path(), saveError);
-            if (!fs::exists(copy, saveError) && fs::exists(Frontend::PathFromUtf8(savePath), saveError))
-                fs::copy_file(Frontend::PathFromUtf8(savePath), copy, saveError);
-            savePath = Frontend::PathToUtf8(copy);
-        }
-        std::vector<u8> sav;
-        if (ReadFile(savePath, sav) && !sav.empty())
-            printf("save: %s\n", savePath.c_str());
-        if (!EnsureSaveFile(savePath) || !instance->loadRom(romFile, savePath))
-        {
-            fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
-                romFile.c_str(), savePath.c_str());
-            return bootFailed();
-        }
-        // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
-        using Slot = Frontend::RomConfig::GbaSlot;
-        Slot slot = game.Gba;
-        std::string gbaRom = game.GbaRomPath;
-        if (commandLine && !opts.GbaRomPath.empty())
-        {
-            slot = opts.GbaRomPath == "rumble" ? Slot::RumblePak : Slot::GbaRom;
-            gbaRom = opts.GbaRomPath;
-        }
-        if (slot == Slot::RumblePak)
-        {
-            instance->loadRumblePak();
-            printf("GBA slot: Rumble Pak\n");
-        }
-        else if (slot == Slot::MemoryExpansion)
-        {
-            instance->loadGbaMemoryExpansion();
-            printf("GBA slot: Memory expansion\n");
-        }
-        else if (slot == Slot::GbaRom && gbaRom.empty())
-            fprintf(stderr, "GBA slot: no GBA ROM chosen, so it's empty\n");
-        else if (slot == Slot::GbaRom)
-        {
-            // its save next to it, as --gba has always done
-            std::string gbaSave = Frontend::PathToUtf8(Frontend::PathFromUtf8(gbaRom).replace_extension(".sav"));
-            if (!EnsureSaveFile(gbaSave) || !instance->loadGbaRom(gbaRom, gbaSave))
-                fprintf(stderr, "%s isn't a GBA ROM the core can parse\n", gbaRom.c_str());
-            else
-                printf("GBA slot: %s\n", gbaRom.c_str());
-        }
-        // hardcore is decided here, as BeginSession will decide it once the thread runs: no scripts and no state loads then, as the app
-        bootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
-        if (bootHardcore && commandLine && !opts.LuaScriptPaths.empty())
-            fprintf(stderr, "ra: --lua-script ignored in hardcore mode\n");
-        // the scripts, before the emulator thread starts, whose MelonInstance::start() loads them with the game
-        luaSession.Start(*instance, bootHardcore ? Frontend::LuaLaunch() : makeLuaLaunch(commandLine, *instance), windows.IsSwapped());
-        emu = instance.get();
-        romPath = path;
-        commandLineGame = commandLine;
-        // no sync while a game runs (one running stops), as the app's EmulatorViewModel
-        metadata.GameStarted();
-        // the slots: --state-dir for the command line's game only; otherwise next to the ROM, or in a test run in the profile
-        fs::path stateDir = commandLine && !opts.StateDir.empty() ? Frontend::PathFromUtf8(opts.StateDir)
-            : temporaryProfile ? profileDir / "states" : fs::path();
-        if (!stateDir.empty())
-        {
-            std::error_code dirError;
-            fs::create_directories(stateDir, dirError);
-        }
-        slots.SetGame(Frontend::PathFromUtf8(path), stateDir, profileDir);
-        currentFrame = 0;
-        presentedThisGame = 0;
-        stats = {};
-        statsLabel = RendererName(renderer);
-        printRenderer = true;
-        lastShadowMode = 0;
-        lastScene = -2;
-        scriptTouching = false;
-        stopRequested = false;
-        {
-            Frontend::FrameView planned;
-            bool wide = renderer != RendererType::Software && opts.WideWidth != 256;
-            planned.TopWidth = wide ? opts.WideWidth : 256;
-            planned.TopMargin = wide ? opts.WideMargin : 0;
-            // the camera's first window, the middle of the frame at its start zoom
-            if (wide && camera.IsEnabled())
-                planned.Window = Frontend::WideWindow::Centered(wideShowWidth, opts.WideWidth, planned.TopScreenHeight());
-            windows.SetFrameShape(planned);
-            refreshTouchRect();
-        }
-        AddRecentRom(settings, path);
-        library.MarkPlayed(path);
-        if (romFile != path)
-            printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
-        else
-            printf("game: %s\n", path.c_str());
-        MelonDSAndroid::MelonInstance* started = instance.get();
-        emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
-        emuThread.Start(emuWindow, emuContext, std::move(instance), callbacks);
-        // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
-        achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
-        raLoadSettled = false;
-        achievements.BeginSession(identity.RaHash, settings.GetBool("ra_hardcore_enabled", false));
-        audio.SetInstance(started);
-        audio.SetRunning(true);
-        return true;
-    };
 
     // the mouse at window point x,y of the window that shows the bottom screen
     auto touchAt = [&](int x, int y)
     {
         Frontend::Rect r = windows.BottomRect();
-        if (r.W <= 0 || !emu)
+        if (r.W <= 0 || !session.Emu)
             return;
         // window points to drawable pixels, as the rect is in the latter
         SDL_Window* bottom = windows.BottomWindow();
@@ -1639,10 +1005,10 @@ int main(int argc, char** argv)
         SDL_GL_GetDrawableSize(bottom, &dw, &dh);
         float px = x * (float)dw / ww, py = y * (float)dh / wh;
         int tx = (int)((px - r.X) / r.W * 256), ty = (int)((py - r.Y) / r.H * 192);
-        if (!touching && (tx < 0 || tx > 255 || ty < 0 || ty > 191))
+        if (!session.Touching && (tx < 0 || tx > 255 || ty < 0 || ty > 191))
             return;
-        touching = true;
-        emu->touchScreen((u16)std::clamp(tx, 0, 255), (u16)std::clamp(ty, 0, 191));
+        session.Touching = true;
+        session.Emu->touchScreen((u16)std::clamp(tx, 0, 255), (u16)std::clamp(ty, 0, 191));
     };
 
     // Menus draw over the game only when a screen, toast, keyboard or RA popup is up.
@@ -1654,14 +1020,14 @@ int main(int argc, char** argv)
     windows.BottomOverlay = [&](Frontend::Presenter& p, const Frontend::Rect& r, int w, int h)
     {
         Frontend::Input::Cursor cursor = input.GetCursor();
-        if (!emu || ui.IsOpen() || !cursor.Visible)
+        if (!session.Emu || ui.IsOpen() || !cursor.Visible)
             return;
         float px = r.X + (cursor.X + 0.5f) / 256 * r.W, py = r.Y + (cursor.Y + 0.5f) / 192 * r.H;
         p.DrawCursor(px, py, std::max(6.f, r.W / 256 * 6), cursor.Pressed, w, h);
     };
-    updateFastForward = [&]
+    session.UpdateFastForward = [&]
     {
-        bool on = emu && !ui.IsOpen() && (ffHold || ffToggle);
+        bool on = session.Emu && !ui.IsOpen() && (ffHold || session.FfToggle);
         emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
         emuThread.SetFastForward(on);
         audio.SetFastForward(on, opts.FastForwardSpeed);
@@ -1682,28 +1048,29 @@ int main(int argc, char** argv)
     };
     luaSession.Hooks.OnLayoutChanged = [&](const std::optional<std::string>& layoutId)
     {
-        luaLayoutId = layoutId;
-        applyLayout();
+        session.Picks.LuaLayoutId = layoutId;
+        session.ApplyLayout();
         redraw = true;
     };
     luaSession.Hooks.LayoutExists = [&](const std::string& id) { return layouts.Find(id) != nullptr; };
     // the swap and the fast forward toggle (not the held one), as getLuaUiSetting reads them; show_controls has no desktop equivalent
     luaSession.Hooks.GetUiSetting = [&](Frontend::LuaUiSetting setting)
     {
-        return setting == Frontend::LuaUiSetting::SwapScreens ? windows.IsSwapped() : setting == Frontend::LuaUiSetting::FastForward && ffToggle;
+        return setting == Frontend::LuaUiSetting::SwapScreens ? windows.IsSwapped()
+                                                              : setting == Frontend::LuaUiSetting::FastForward && session.FfToggle;
     };
     luaSession.Hooks.ApplyUiSetting = [&](Frontend::LuaUiSetting setting, bool value)
     {
         if (setting == Frontend::LuaUiSetting::SwapScreens)
         {
             windows.SetSwapped(value);
-            refreshTouchRect();
+            session.RefreshTouchRect();
             redraw = true;
         }
         else if (setting == Frontend::LuaUiSetting::FastForward)
         {
-            ffToggle = value;
-            updateFastForward();
+            session.FfToggle = value;
+            session.UpdateFastForward();
         }
     };
     luaSession.Hooks.OnScriptSwitchedOff = [&](const std::string& name, const std::string& error)
@@ -1714,8 +1081,8 @@ int main(int argc, char** argv)
     // the pause menu's Options dialog saves the values to the game's settings, into the newest config (the app's setLuaScriptOptions)
     luaSession.Hooks.SaveOptions = [&](const std::string& fileName, const std::map<std::string, std::string>& values)
     {
-        Frontend::RomConfig config = library.GetConfig(gameConfigKey);
-        if (Frontend::LuaSession::MergeOptions(config.LuaScripts, fileName, values) && !library.SetConfig(gameConfigKey, config))
+        Frontend::RomConfig config = library.GetConfig(session.GameConfigKey);
+        if (Frontend::LuaSession::MergeOptions(config.LuaScripts, fileName, values) && !library.SetConfig(session.GameConfigKey, config))
             fprintf(stderr, "lua: couldn't store %s's options in the game's settings\n", fileName.c_str());
     };
     // the app resets the achievements' indicators here; the desktop has none yet
@@ -1726,13 +1093,13 @@ int main(int argc, char** argv)
     host.Lua = &luaSession;
     host.Achievements = &achievements;
     host.Badges = achievements.IsEnabled() ? &badges : nullptr;
-    onAchievementSessionEnd = [&] { ui.EndAchievementSession(); };
-    host.HardcoreSession = [&] { return emu != nullptr && hardcoreNow(); };
+    session.OnAchievementSessionEnd = [&] { ui.EndAchievementSession(); };
+    host.HardcoreSession = [&] { return session.Emu != nullptr && session.HardcoreNow(); };
     host.HardcoreAtNextStart = [&] { return achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false)); };
     // the player stopping the game or quitting: asked first while an unlock or a score hasn't reached RetroAchievements yet
     auto confirmStop = [&](std::function<void()> stop)
     {
-        if (!emu || !achievements.HasPendingUnlocks())
+        if (!session.Emu || !achievements.HasPendingUnlocks())
         {
             stop();
             return;
@@ -1776,8 +1143,8 @@ int main(int argc, char** argv)
         metadata.SetApiKey("");
     };
     host.Hidden = opts.Hidden;
-    host.GameRunning = [&] { return emu != nullptr; };
-    host.GameTitle = [&] { return Frontend::PathToUtf8(Frontend::PathFromUtf8(romPath).stem()); };
+    host.GameRunning = [&] { return session.Emu != nullptr; };
+    host.GameTitle = [&] { return Frontend::PathToUtf8(Frontend::PathFromUtf8(session.RomPath).stem()); };
     host.RendererStatus = [&]
     {
         std::lock_guard guard(titleStats.Lock);
@@ -1787,7 +1154,7 @@ int main(int argc, char** argv)
     };
     host.Reset = [&]
     {
-        if (emu)
+        if (session.Emu)
             emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
             {
                 instance.reset();
@@ -1797,37 +1164,38 @@ int main(int argc, char** argv)
                 messenger->Post([&] { ui.AchievementsChanged(); });
             });
     };
-    host.ListSlots = [&] { return slots.List(); };
-    host.SlotFileNames = [&] { return slots.FileNames(); };
+    host.ListSlots = [&] { return session.Slots.List(); };
+    host.SlotFileNames = [&] { return session.Slots.FileNames(); };
     host.SaveSlot = [&](int slot, std::function<void(bool)> done)
     {
-        if (!emu)
+        if (!session.Emu)
         {
             done(false);
             return;
         }
-        fs::path file = slots.StatePath(slot);
+        fs::path file = session.Slots.StatePath(slot);
         // Saves the state between frames, then the slot screenshot from the newest pushed frame.
         emuThread.Post([&, slot, file, done](MelonDSAndroid::MelonInstance& instance)
         {
             bool ok = SaveStateToPath(instance, file);
             messenger->Post([&, slot, ok, done]
             {
-                if (ok && emu)
+                if (ok && session.Emu)
                 {
                     // the old picture goes first, as the app deletes it before it takes the new one
-                    slots.DeleteScreenshot(slot);
+                    session.Slots.DeleteScreenshot(slot);
                     std::vector<u8> pixels;
                     int w = 0, h = 0;
                     Frontend::FrameView view;
-                    if (Frame* frame = AcquireFrame(*emu, std::nullopt))
+                    if (Frame* frame = AcquireFrame(*session.Emu, std::nullopt))
                     {
                         PrepareFrame(frame);
                         view = Frontend::FrameView::Of(*frame);
                         bool read = presenter.ReadFrame(view, pixels, w, h, LuaDrawingsInStatePictures(settings));
                         ReleaseFrame(frame);
-                        if (read && slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()))
-                            printf("slot %d screenshot: %s\n", slot, Frontend::PathToUtf8(slots.ScreenshotPath(slot)).c_str());
+                        if (read
+                            && session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()))
+                            printf("slot %d screenshot: %s\n", slot, Frontend::PathToUtf8(session.Slots.ScreenshotPath(slot)).c_str());
                         else
                             fprintf(stderr, "slot %d: no screenshot\n", slot);
                     }
@@ -1838,19 +1206,19 @@ int main(int argc, char** argv)
     };
     host.LoadSlot = [&](int slot, std::function<void(bool)> done)
     {
-        if (!emu)
+        if (!session.Emu)
         {
             done(false);
             return;
         }
         // the menus and the hotkey don't offer it in hardcore; this is the last stop
-        if (hardcoreNow())
+        if (session.HardcoreNow())
         {
             fprintf(stderr, "ra: loading a state is off in hardcore mode\n");
             done(false);
             return;
         }
-        fs::path file = slots.StatePath(slot);
+        fs::path file = session.Slots.StatePath(slot);
         emuThread.Post([&, file, done](MelonDSAndroid::MelonInstance& instance)
         {
             std::vector<u8> data;
@@ -1869,7 +1237,7 @@ int main(int argc, char** argv)
         {
             messenger->Post([&]
             {
-                stopGame();
+                session.Stop();
                 ui.ShowStart();
             });
         });
@@ -1883,7 +1251,7 @@ int main(int argc, char** argv)
             host.Quit();
             return;
         }
-        if (emu && achievements.HasPendingUnlocks())
+        if (session.Emu && achievements.HasPendingUnlocks())
             printf("ra: a hidden run quits with an unlock or a score not sent yet\n");
         running = false;
     };
@@ -1893,16 +1261,17 @@ int main(int argc, char** argv)
     auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error)
     {
         menuBooting = false;
-        if (!file.empty() && bootGame(path, false, file))
+        if (!file.empty() && session.Boot(path, false, file))
             ui.CloseAll();
         else
         {
             if (!error.empty())
                 fprintf(stderr, "can't open %s: %s\n", path.c_str(), error.c_str());
             // back to the library (the game that ran before is stopped)
-            if (!emu && ui.TopId() != "library")
+            if (!session.Emu && ui.TopId() != "library")
                 ui.ShowStart();
-            ui.Toast(!bootError.empty() ? bootError : "Couldn't open " + Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()));
+            ui.Toast(!session.BootError.empty() ? session.BootError
+                                                : "Couldn't open " + Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()));
         }
     };
     host.BootRom = [&](const std::string& path) -> bool
@@ -1941,11 +1310,12 @@ int main(int argc, char** argv)
     host.LayoutSource = [&]() -> std::string
     {
         // where a pick goes, which a script's layout doesn't change
+        using LayoutFrom = Frontend::GameSession::LayoutFrom;
         LayoutFrom from;
-        resolveLayout(&from, false);
+        session.ResolveLayout(&from, false);
         return from == LayoutFrom::Run ? "run" : from == LayoutFrom::Game ? "game" : "global";
     };
-    host.PickLayoutInGame = [&](const std::string& id) { pickLayout(id); };
+    host.PickLayoutInGame = [&](const std::string& id) { session.PickLayout(id); };
     // the layout editor's window: together the main one; detached the one asked for, or the focused one
     host.LayoutEditTarget = [&](int surface)
     {
@@ -1966,8 +1336,8 @@ int main(int argc, char** argv)
     host.LayoutsChanged = [&]
     {
         // layouts.json changed and the list was made again: the run's layout found again by its id (gone: the next one in line)
-        runLayout = runLayoutId.empty() ? nullptr : layouts.Find(runLayoutId);
-        applyLayout();
+        session.Picks.RunLayout = session.Picks.RunLayoutId.empty() ? nullptr : layouts.Find(session.Picks.RunLayoutId);
+        session.ApplyLayout();
     };
     host.PickBackgroundFile = [&](std::function<void(const std::optional<std::string>&)> done)
     {
@@ -1983,17 +1353,17 @@ int main(int argc, char** argv)
     host.SetDetached = [&](bool detached)
     {
         windows.SetDetached(detached);
-        refreshTouchRect();
+        session.RefreshTouchRect();
     };
     host.IsSwapped = [&] { return windows.IsSwapped(); };
     host.ToggleSwap = [&]
     {
         luaSession.OnPlayerChanged(Frontend::LuaUiSetting::SwapScreens);
         windows.ToggleSwap();
-        refreshTouchRect();
+        session.RefreshTouchRect();
     };
     host.Input = &input;
-    host.DeleteSlot = [&](int slot) { return slots.Delete(slot); };
+    host.DeleteSlot = [&](int slot) { return session.Slots.Delete(slot); };
     host.PickFolder = [&](const std::string& start) -> std::optional<std::string>
     {
         if (opts.Hidden)
@@ -2010,8 +1380,8 @@ int main(int argc, char** argv)
     auto applyToggles = [&]
     {
         Options::RenderToggles toggles = ReadToggles(opts, settings);
-        if (emu)
-            emuThread.Post([&, toggles](MelonDSAndroid::MelonInstance& instance) { opts.Toggles = toggles; updateConfiguration(instance); });
+        if (session.Emu)
+            emuThread.Post([&, toggles](MelonDSAndroid::MelonInstance& instance) { opts.Toggles = toggles; session.UpdateConfiguration(instance); });
         else
             opts.Toggles = toggles;
     };
@@ -2030,13 +1400,13 @@ int main(int argc, char** argv)
         Frontend::RendererConfig config = ReadRendererConfig(settings);
         presenter.SetRendererConfig(config);
         sendPresentation();
-        if (emu)
+        if (session.Emu)
             emuThread.Post([&, config](MelonDSAndroid::MelonInstance& instance)
             {
                 bool ditherChanged = config.Deband != opts.Render.Deband;
                 opts.Render = config;
                 if (ditherChanged)
-                    updateConfiguration(instance);
+                    session.UpdateConfiguration(instance);
             });
         else
             opts.Render = config;
@@ -2051,7 +1421,7 @@ int main(int argc, char** argv)
         if (key == "desktop_screens")
         {
             windows.SetDetached(text() == "detached");
-            refreshTouchRect();
+            session.RefreshTouchRect();
             return true;
         }
         if (key == "desktop_swap_screens")
@@ -2061,7 +1431,7 @@ int main(int argc, char** argv)
                 luaSession.OnPlayerChanged(Frontend::LuaUiSetting::SwapScreens);
                 windows.ToggleSwap();
             }
-            refreshTouchRect();
+            session.RefreshTouchRect();
             return true;
         }
         if (key == "input_layout_id")
@@ -2069,7 +1439,7 @@ int main(int argc, char** argv)
             // the player's pick of the global layout wins over a script's
             luaSession.OnPlayerPickedLayout();
             settings.Set(key, value);
-            applyLayout();
+            session.ApplyLayout();
             return true;
         }
         if (key == "desktop_fit_top" || key == "desktop_fit_bottom")
@@ -2077,7 +1447,7 @@ int main(int argc, char** argv)
             std::string fit = text();
             windows.SetFit(key == "desktop_fit_top", fit == "integer" ? Frontend::Fit::Integer : fit == "stretch" ? Frontend::Fit::Stretch
                                                                                                                  : Frontend::Fit::Aspect);
-            refreshTouchRect();
+            session.RefreshTouchRect();
             return true;
         }
         settings.Set(key, value);
@@ -2096,16 +1466,20 @@ int main(int argc, char** argv)
         {
             std::string r = text();
             RendererType requested = RendererFromSetting(r);
-            if (emu)
-                emuThread.Post([&, requested](MelonDSAndroid::MelonInstance& instance) { renderer = requested; updateConfiguration(instance); });
+            if (session.Emu)
+                emuThread.Post([&, requested](MelonDSAndroid::MelonInstance& instance)
+                {
+                    session.Renderer = requested;
+                    session.UpdateConfiguration(instance);
+                });
             // the toggles shown for it change (edge marking for software, seams for OpenGL)
             return true;
         }
         if (key == "video_internal_resolution")
         {
             int value = std::clamp(settings.GetInt(key, 4), 1, 16);
-            if (emu)
-                emuThread.Post([&, value](MelonDSAndroid::MelonInstance& instance) { scale = value; updateConfiguration(instance); });
+            if (session.Emu)
+                emuThread.Post([&, value](MelonDSAndroid::MelonInstance& instance) { session.Scale = value; session.UpdateConfiguration(instance); });
             return true;
         }
         if (key == "video_hires_capture" || key == "video_filter_2d" || key == "video_sharper_rotated_2d" || key == "video_edge_marking"
@@ -2149,7 +1523,7 @@ int main(int argc, char** argv)
         if (key == "fast_forward_speed_multiplier")
         {
             opts.FastForwardSpeed = FastForwardSpeed(settings);
-            updateFastForward();
+            session.UpdateFastForward();
             return true;
         }
         if (key == "desktop_rumble")
@@ -2177,7 +1551,7 @@ int main(int argc, char** argv)
         || opts.OpenScreen == "library/settings" || opts.OpenScreen == "library/settings/mods";
     if (!opts.RomPath.empty() && !openLibrary)
     {
-        if (!bootGame(opts.RomPath, true))
+        if (!session.Boot(opts.RomPath, true))
             return 1;
     }
     else
@@ -2198,13 +1572,13 @@ int main(int argc, char** argv)
             shotConfig.Filtering = Frontend::VideoFiltering::Linear;
             presenter.SetRendererConfig(shotConfig);
         }
-        Frame* frame = emu ? AcquireFrame(*emu, std::nullopt) : nullptr;
+        Frame* frame = session.Emu ? AcquireFrame(*session.Emu, std::nullopt) : nullptr;
         if (frame)
         {
             PrepareFrame(frame);
             // the camera's window as last presented, without moving it on (a frame of another width draws without it)
             Frontend::FrameView view = Frontend::FrameView::Of(*frame);
-            view.Window = lastWideWindow;
+            view.Window = session.LastWideWindow;
             windows.WindowShot(presenter, view, path);
             ReleaseFrame(frame);
         }
@@ -2221,9 +1595,9 @@ int main(int argc, char** argv)
             PrepareFrame(frame);
             Frontend::FrameView view = Frontend::FrameView::Of(*frame);
             // the WideMelon camera moves once per presented frame, here, so every window shows the same window (FrameRenderCoordinator)
-            camera.SetScreensSwapped(windows.IsBottomScreenWide());
-            view.Window = camera.OnFrame(monotonicNanos(), view.TopWidth, view.TopMargin, view.TopWingLines, view.TopGuard);
-            lastWideWindow = view.Window;
+            session.Camera.SetScreensSwapped(windows.IsBottomScreenWide());
+            view.Window = session.Camera.OnFrame(monotonicNanos(), view.TopWidth, view.TopMargin, view.TopWingLines, view.TopGuard);
+            session.LastWideWindow = view.Window;
             if (cameraShown && view.Sequence != cameraShownSequence)
             {
                 // the top screen's render size and the guard band in it too (left, right, top, bottom), following the sun's requests
@@ -2247,7 +1621,7 @@ int main(int argc, char** argv)
                 glFinish();
                 presentStats.Add(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - presentStart).count());
             }
-            presentedThisGame++;
+            session.PresentedThisGame++;
             if (frame->halvesAt1x != 0 && presentedAt1x++ == 0)
                 firstPresentedAt1x = presented + 1;
         }
@@ -2257,7 +1631,7 @@ int main(int argc, char** argv)
         vsyncSource.OnSwap(monotonicNanos());
         sendPresentation();
         presented++;
-        refreshTouchRect();
+        session.RefreshTouchRect();
     };
 
     u64 lastSequence = 0;
@@ -2266,17 +1640,17 @@ int main(int argc, char** argv)
         switch (key)
         {
         case SDLK_p:
-            if (!emu || ui.IsOpen())
+            if (!session.Emu || ui.IsOpen())
                 break;
-            paused = !paused;
-            paused ? emuThread.Pause() : emuThread.Resume();
-            audio.SetRunning(!paused);
+            session.Paused = !session.Paused;
+            session.Paused ? emuThread.Pause() : emuThread.Resume();
+            audio.SetRunning(!session.Paused);
             // the camera's sticks, keys and drag, whose releases may come while it's paused
-            camera.ReleaseHeldInput();
-            cameraDragging = false;
+            session.Camera.ReleaseHeldInput();
+            session.CameraDragging = false;
             break;
         case SDLK_r:
-            if ((mod & KMOD_CTRL) && emu)
+            if ((mod & KMOD_CTRL) && session.Emu)
             {
                 emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
                 {
@@ -2292,15 +1666,19 @@ int main(int argc, char** argv)
         {
             RendererType requested = key == SDLK_F5 ? RendererType::Software : key == SDLK_F6 ? RendererType::OpenGL : RendererType::Compute;
             settings.Set("video_renderer", picojson::value(std::string(RendererSettingValue(requested))));
-            if (emu)
-                emuThread.Post([&, requested](MelonDSAndroid::MelonInstance& instance) { renderer = requested; updateConfiguration(instance); });
+            if (session.Emu)
+                emuThread.Post([&, requested](MelonDSAndroid::MelonInstance& instance)
+                {
+                    session.Renderer = requested;
+                    session.UpdateConfiguration(instance);
+                });
             break;
         }
         case SDLK_F3:
         case SDLK_F4:
         {
             int step = key == SDLK_F3 ? -1 : 1;
-            if (!emu)
+            if (!session.Emu)
             {
                 int value = std::clamp(settings.GetInt("video_internal_resolution", 4) + step, 1, 16);
                 settings.Set("video_internal_resolution", picojson::value(std::to_string(value)));
@@ -2308,10 +1686,10 @@ int main(int argc, char** argv)
             }
             emuThread.Post([&, step](MelonDSAndroid::MelonInstance& instance)
             {
-                scale = std::clamp(scale + step, 1, 16);
-                updateConfiguration(instance);
+                session.Scale = std::clamp(session.Scale + step, 1, 16);
+                session.UpdateConfiguration(instance);
                 // the settings are the UI thread's
-                messenger->Post([&, value = scale] { settings.Set("video_internal_resolution", picojson::value(std::to_string(value))); });
+                messenger->Post([&, value = session.Scale] { settings.Set("video_internal_resolution", picojson::value(std::to_string(value))); });
             });
             break;
         }
@@ -2328,7 +1706,7 @@ int main(int argc, char** argv)
             size_t i = 0;
             while (i < all.size() && all[i].Id() != windows.GetLayout().Id())
                 i++;
-            pickLayout(all[(i + 1) % all.size()].Id());
+            session.PickLayout(all[(i + 1) % all.size()].Id());
             redraw = true;
             break;
         }
@@ -2343,7 +1721,7 @@ int main(int argc, char** argv)
         case SDLK_F10: windows.CycleFit(windowId); redraw = true; break;
         default: break;
         }
-        refreshTouchRect();
+        session.RefreshTouchRect();
     };
 
     // Hotkeys come from the input mapping; the defaults are in InputProfiles.cpp.
@@ -2357,25 +1735,25 @@ int main(int argc, char** argv)
         switch (action)
         {
         case Action::Pause:
-            if (emu && !ui.IsOpen())
+            if (session.Emu && !ui.IsOpen())
                 ui.OpenPause();
             break;
         case Action::FastForwardHold:
             ffHold = down;
-            updateFastForward();
+            session.UpdateFastForward();
             break;
         case Action::FastForward:
-            if (!emu || ui.IsOpen())
+            if (!session.Emu || ui.IsOpen())
                 break;
             luaSession.OnPlayerChanged(Frontend::LuaUiSetting::FastForward);
-            ffToggle = !ffToggle;
-            updateFastForward();
-            ui.Toast(ffToggle ? "Fast forward on" : "Fast forward off");
+            session.FfToggle = !session.FfToggle;
+            session.UpdateFastForward();
+            ui.Toast(session.FfToggle ? "Fast forward on" : "Fast forward off");
             break;
         case Action::QuickSave:
         case Action::QuickLoad:
         {
-            if (!emu || ui.IsOpen() || quickBusy)
+            if (!session.Emu || ui.IsOpen() || quickBusy)
                 break;
             bool save = action == Action::QuickSave;
             if (!save && host.HardcoreSession())
@@ -2383,7 +1761,7 @@ int main(int argc, char** argv)
                 ui.Toast("Loading states is off in hardcore mode");
                 break;
             }
-            if (!save && !std::filesystem::exists(slots.StatePath(0), ec))
+            if (!save && !std::filesystem::exists(session.Slots.StatePath(0), ec))
             {
                 ui.Toast("The quick slot is empty");
                 break;
@@ -2418,7 +1796,7 @@ int main(int argc, char** argv)
         case Action::Fullscreen: windows.ToggleFullscreen(focusId); redraw = true; break;
         case Action::Screenshot:
         {
-            if (!emu)
+            if (!session.Emu)
                 break;
             if (screenshotDir.empty())
             {
@@ -2427,18 +1805,18 @@ int main(int argc, char** argv)
             }
             fs::create_directories(Frontend::PathFromUtf8(screenshotDir), ec);
             char name[64];
-            snprintf(name, sizeof(name), "/frame%06u.bmp", currentFrame.load());
+            snprintf(name, sizeof(name), "/frame%06u.bmp", session.CurrentFrame.load());
             screenshot(screenshotDir + name);
             break;
         }
         case Action::Rewind:
-            if (emu && !ui.IsOpen())
+            if (session.Emu && !ui.IsOpen())
                 ui.Toast("Rewind comes in a later version");
             break;
         case Action::WideCameraZoom:
             // the next zoom step, applied by the camera's next frame (none while it's off)
-            if (emu && !ui.IsOpen())
-                camera.OnZoomPress();
+            if (session.Emu && !ui.IsOpen())
+                session.Camera.OnZoomPress();
             break;
         default:
             // the DS buttons go through GameMask(), the touch tap through the cursor below
@@ -2447,12 +1825,12 @@ int main(int argc, char** argv)
         if (action >= Action::Pause)
             printf("hotkey: %s%s\n", Frontend::ActionKey(action), IsHeldAction(action) ? (down ? " down" : " up") : "");
         fflush(stdout);
-        refreshTouchRect();
+        session.RefreshTouchRect();
     };
 
     // --ui-script's steps, one after each UI frame drawn
-    Frontend::UiScriptRunner scriptRunner(std::move(script), emu, presentedThisGame, ui, library, metadata, emuThread, running, window, input,
-        currentFrame, paused, windowShot, screenshot);
+    Frontend::UiScriptRunner scriptRunner(std::move(script), session.Emu, session.PresentedThisGame, ui, library, metadata, emuThread, running,
+        window, input, session.CurrentFrame, session.Paused, windowShot, screenshot);
 
     // the menus over a running game pause it and take its input; closing them resumes it
     bool menuOverGame = false;
@@ -2513,7 +1891,7 @@ int main(int argc, char** argv)
     // Whether the camera takes the mouse at x,y of [windowId]: on, no menu, point on the top screen.
     auto cameraTakesMouse = [&](Uint32 windowId, int x, int y)
     {
-        if (!emu || ui.IsOpen() || !camera.IsEnabled() || windowId != SDL_GetWindowID(windows.TopWindow()))
+        if (!session.Emu || ui.IsOpen() || !session.Camera.IsEnabled() || windowId != SDL_GetWindowID(windows.TopWindow()))
             return false;
         Frontend::Rect r = windows.TopRect();
         float sx, sy;
@@ -2558,8 +1936,8 @@ int main(int argc, char** argv)
                 // the camera's held input, whose releases go to the window that has the focus now
                 if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
                 {
-                    camera.ReleaseHeldInput();
-                    cameraDragging = false;
+                    session.Camera.ReleaseHeldInput();
+                    session.CameraDragging = false;
                 }
                 // the main window on another monitor: the vsync thread waits on that one's output (Linux)
                 if (ev.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && ev.window.windowID == SDL_GetWindowID(window))
@@ -2568,7 +1946,7 @@ int main(int argc, char** argv)
                     || ev.window.event == SDL_WINDOWEVENT_CLOSE)
                 {
                     redraw = true;
-                    refreshTouchRect();
+                    session.RefreshTouchRect();
                 }
                 break;
             }
@@ -2591,43 +1969,44 @@ int main(int argc, char** argv)
                 if (!menus && ev.button.button == SDL_BUTTON_LEFT && ev.button.windowID == SDL_GetWindowID(windows.BottomWindow()))
                     touchAt(ev.button.x, ev.button.y);
                 // and a drag on the top screen's picture moves the camera, as a finger does (WideCameraTouchHandler)
-                if (!menus && ev.button.button == SDL_BUTTON_LEFT && !touching && cameraTakesMouse(ev.button.windowID, ev.button.x, ev.button.y))
+                if (!menus && ev.button.button == SDL_BUTTON_LEFT && !session.Touching
+                    && cameraTakesMouse(ev.button.windowID, ev.button.x, ev.button.y))
                 {
-                    cameraDragging = true;
+                    session.CameraDragging = true;
                     cameraDragX = ev.button.x;
                     cameraDragY = ev.button.y;
-                    camera.SetTouching(true);
+                    session.Camera.SetTouching(true);
                 }
                 break;
             case SDL_MOUSEMOTION:
                 mouseX = ev.motion.x;
                 mouseY = ev.motion.y;
                 mouseWindow = ev.motion.windowID;
-                if (!menus && touching && ev.motion.windowID == SDL_GetWindowID(windows.BottomWindow()))
+                if (!menus && session.Touching && ev.motion.windowID == SDL_GetWindowID(windows.BottomWindow()))
                     touchAt(ev.motion.x, ev.motion.y);
-                if (cameraDragging)
+                if (session.CameraDragging)
                 {
                     // as fractions of the drawn picture, so it follows the pointer
                     Frontend::Rect r = windows.TopRect();
                     float sx, sy;
                     drawableScale(ev.motion.windowID, sx, sy);
                     if (r.W > 0 && r.H > 0)
-                        camera.OnTouchMove((ev.motion.x - cameraDragX) * sx / r.W, 1.f, (ev.motion.y - cameraDragY) * sy / r.H);
+                        session.Camera.OnTouchMove((ev.motion.x - cameraDragX) * sx / r.W, 1.f, (ev.motion.y - cameraDragY) * sy / r.H);
                     cameraDragX = ev.motion.x;
                     cameraDragY = ev.motion.y;
                 }
                 break;
             case SDL_MOUSEBUTTONUP:
-                if (ev.button.button == SDL_BUTTON_LEFT && touching)
+                if (ev.button.button == SDL_BUTTON_LEFT && session.Touching)
                 {
-                    touching = false;
-                    if (emu)
-                        emu->releaseScreen();
+                    session.Touching = false;
+                    if (session.Emu)
+                        session.Emu->releaseScreen();
                 }
-                if (ev.button.button == SDL_BUTTON_LEFT && cameraDragging)
+                if (ev.button.button == SDL_BUTTON_LEFT && session.CameraDragging)
                 {
-                    cameraDragging = false;
-                    camera.SetTouching(false);
+                    session.CameraDragging = false;
+                    session.Camera.SetTouching(false);
                 }
                 break;
             case SDL_MOUSEWHEEL:
@@ -2635,7 +2014,7 @@ int main(int argc, char** argv)
                 if (!menus && ev.wheel.windowID == mouseWindow && cameraTakesMouse(ev.wheel.windowID, mouseX, mouseY))
                 {
                     float steps = ev.wheel.preciseY * (ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.f : 1.f);
-                    camera.OnTouchMove(0.f, std::pow(CAMERA_WHEEL_PINCH, std::clamp(steps, -10.f, 10.f)), 0.f);
+                    session.Camera.OnTouchMove(0.f, std::pow(CAMERA_WHEEL_PINCH, std::clamp(steps, -10.f, 10.f)), 0.f);
                 }
                 break;
             case SDL_JOYDEVICEADDED:
@@ -2655,15 +2034,15 @@ int main(int argc, char** argv)
             case SDL_CONTROLLERBUTTONDOWN:
             case SDL_CONTROLLERBUTTONUP:
                 // With the camera on, the right stick click toggles camera or touch cursor.
-                if (!menus && emu && camera.IsEnabled() && ev.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
+                if (!menus && session.Emu && session.Camera.IsEnabled() && ev.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
                 {
                     if (ev.type == SDL_CONTROLLERBUTTONDOWN)
                     {
-                        rightStickCamera = !rightStickCamera;
-                        input.RightStickMovesCursor = !rightStickCamera;
-                        camera.OnSticks(0.f, 0.f, false);
-                        ui.Toast(rightStickCamera ? "Right stick: camera" : "Right stick: touch cursor");
-                        printf("right stick: %s\n", rightStickCamera ? "camera" : "touch cursor");
+                        session.RightStickCamera = !session.RightStickCamera;
+                        input.RightStickMovesCursor = !session.RightStickCamera;
+                        session.Camera.OnSticks(0.f, 0.f, false);
+                        ui.Toast(session.RightStickCamera ? "Right stick: camera" : "Right stick: touch cursor");
+                        printf("right stick: %s\n", session.RightStickCamera ? "camera" : "touch cursor");
                     }
                     break;
                 }
@@ -2679,44 +2058,44 @@ int main(int argc, char** argv)
         }
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
-        keyMask = emu && !ui.IsOpen() ? input.GameMask() : 0;
+        session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;
         // Camera sticks and D-pad input, not while a menu is up.
-        if (emu && !ui.IsOpen() && camera.IsEnabled())
+        if (session.Emu && !ui.IsOpen() && session.Camera.IsEnabled())
         {
             float rightX = 0.f, rightY = 0.f;
             bool isLeftStickPushed = false;
             input.CameraSticks(rightX, rightY, isLeftStickPushed, CAMERA_LEFT_STICK_MOVE_THRESHOLD);
-            camera.OnSticks(rightStickCamera ? rightX : 0.f, rightStickCamera ? rightY : 0.f, isLeftStickPushed);
+            session.Camera.OnSticks(session.RightStickCamera ? rightX : 0.f, session.RightStickCamera ? rightY : 0.f, isLeftStickPushed);
         }
         {
             using Frontend::WideCameraDirection;
             const std::pair<Frontend::Action, WideCameraDirection> directions[] = {{Frontend::Action::Up, WideCameraDirection::Up},
                 {Frontend::Action::Down, WideCameraDirection::Down}, {Frontend::Action::Left, WideCameraDirection::Left},
                 {Frontend::Action::Right, WideCameraDirection::Right}};
-            u32 held = keyMask;
+            u32 held = session.KeyMask;
             for (const auto& [action, direction] : directions)
             {
                 u32 bit = 1u << (int)action;
                 if ((held & bit) != (cameraDirections & bit))
-                    camera.OnKey(direction, (held & bit) != 0);
+                    session.Camera.OnKey(direction, (held & bit) != 0);
             }
             cameraDirections = held;
         }
         {
             // the touch cursor taps where it is, as long as the tap is held
             Frontend::Input::Cursor cursor = input.GetCursor();
-            if (emu && !ui.IsOpen() && cursor.Pressed)
+            if (session.Emu && !ui.IsOpen() && cursor.Pressed)
             {
-                if (!padTouching)
+                if (!session.PadTouching)
                     printf("touch cursor: tap at DS %d,%d\n", (int)cursor.X, (int)cursor.Y);
-                emu->touchScreen((u16)cursor.X, (u16)cursor.Y);
-                padTouching = true;
+                session.Emu->touchScreen((u16)cursor.X, (u16)cursor.Y);
+                session.PadTouching = true;
             }
-            else if (padTouching)
+            else if (session.PadTouching)
             {
-                padTouching = false;
-                if (emu && !touching)
-                    emu->releaseScreen();
+                session.PadTouching = false;
+                if (session.Emu && !session.Touching)
+                    session.Emu->releaseScreen();
             }
             if (cursor.Visible != lastCursor.Visible || cursor.Pressed != lastCursor.Pressed
                 || (cursor.Visible && (cursor.X != lastCursor.X || cursor.Y != lastCursor.Y)))
@@ -2734,16 +2113,16 @@ int main(int argc, char** argv)
             if (event.Kind != RaEvent::LeaderboardTrackerUpdate)
                 printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
             if (event.Kind == RaEvent::GameLoaded || event.Kind == RaEvent::GameHasNoAchievements || event.Kind == RaEvent::GameLoadFailed)
-                raLoadSettled = true;
+                session.RaLoadSettled = true;
             ui.OnAchievementEvent(event);
         }
         if (!achievementEvents.empty())
             fflush(stdout);
         // a game from the menus that the core stopped: back to the library, with the app's toast for the reason
-        if (running && emu && stopRequested && emuThread.IsFinished())
+        if (running && session.Emu && session.StopRequested && emuThread.IsFinished())
         {
             printf("the core stopped the game (reason %d)\n", (int)stopReason);
-            stopGame();
+            session.Stop();
             if (ui.TopId() != "library")
                 ui.ShowStart();
             if (stopReason == Platform::StopReason::GBAModeNotSupported)
@@ -2751,16 +2130,17 @@ int main(int argc, char** argv)
             else if (stopReason == Platform::StopReason::BadExceptionRegion)
                 ui.Toast("An error was encountered during the ROM's execution");
         }
-        if (!running || (emu && emuThread.IsFinished()))
+        if (!running || (session.Emu && emuThread.IsFinished()))
             break;
 
         // --open and pause/achievements waits, for about ten seconds of frames at most.
-        bool waitForRa = pendingOpen == "pause/achievements" && emu && achievements.IsEnabled() && !raLoadSettled && presentedThisGame < 600;
-        if (!pendingOpen.empty() && (!emu || presentedThisGame > 0) && !waitForRa)
+        bool waitForRa = pendingOpen == "pause/achievements" && session.Emu && achievements.IsEnabled() && !session.RaLoadSettled
+            && session.PresentedThisGame < 600;
+        if (!pendingOpen.empty() && (!session.Emu || session.PresentedThisGame > 0) && !waitForRa)
         {
             if (!ui.OpenPath(pendingOpen))
             {
-                fprintf(stderr, "--open %s: no such screen%s\n", pendingOpen.c_str(), emu ? "" : " without a game");
+                fprintf(stderr, "--open %s: no such screen%s\n", pendingOpen.c_str(), session.Emu ? "" : " without a game");
                 openFailed = true;
                 running = false;
                 break;
@@ -2769,7 +2149,7 @@ int main(int argc, char** argv)
         }
 
         // a menu opened over the game pauses it, with its held keys let go; closed, the game goes on
-        bool overGame = emu && ui.IsOpen();
+        bool overGame = session.Emu && ui.IsOpen();
         if (overGame != menuOverGame)
         {
             menuOverGame = overGame;
@@ -2777,32 +2157,32 @@ int main(int argc, char** argv)
             {
                 // the menus take the input from here: nothing stays held for the game
                 input.ReleaseAll();
-                keyMask = 0;
+                session.KeyMask = 0;
                 // and the camera's, whose releases the menus take (the app's onOverlaysPresent)
-                camera.ReleaseHeldInput();
-                cameraDragging = false;
-                if (touching || padTouching)
+                session.Camera.ReleaseHeldInput();
+                session.CameraDragging = false;
+                if (session.Touching || session.PadTouching)
                 {
-                    touching = padTouching = false;
-                    emu->releaseScreen();
+                    session.Touching = session.PadTouching = false;
+                    session.Emu->releaseScreen();
                 }
                 emuThread.Pause();
                 audio.SetRunning(false);
             }
             else
             {
-                paused = false;
+                session.Paused = false;
                 emuThread.Resume();
                 audio.SetRunning(true);
             }
-            updateFastForward();
+            session.UpdateFastForward();
         }
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
 
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
-        bool gameIdle = !emu || emuThread.IsParked();
+        bool gameIdle = !session.Emu || emuThread.IsParked();
         // idle menus and a minimized lone main window draw only on a change; --ui-script and --frames count UI frames, so they draw each pass
         bool scripted = opts.Frames || scriptRunner.WantsFrames();
         bool minimized = !scripted && !windows.IsDetached() && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED);
@@ -2812,7 +2192,7 @@ int main(int argc, char** argv)
             // what other threads change for the menus, polled; the pass after it stops draws its last result too
             bool workersBusy = library.Busy() || metadata.Busy() || badges.Pending() || ui.ArtPending() || input.Capturing();
             uint64_t libraryGeneration = library.Generation();
-            Frame* shown = emu ? AcquireFrame(*emu, std::nullopt) : nullptr;
+            Frame* shown = session.Emu ? AcquireFrame(*session.Emu, std::nullopt) : nullptr;
             // and every 10 s for the text that follows the clock ("Played 5 minutes ago")
             bool changed = events > 0 || redraw || drained || !achievementEvents.empty() || ui.NeedsFrames() || workersBusy
                 || menuWorkersBusy || libraryGeneration != menuLibraryGeneration || (shown && shown->sequence != lastSequence)
@@ -2825,18 +2205,18 @@ int main(int argc, char** argv)
         }
         PresentVsync vsync = waitIdle ? PresentVsync() : waitForPresentVsync();
         Frame* frame = nullptr;
-        if (emu && vsync.On)
+        if (session.Emu && vsync.On)
         {
             // Wait only while nothing due is queued and the emulating frame can still be due on this vsync.
             int64_t toleranceNs = vsync.PeriodNs / PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR;
             int64_t deadlineNs = vsync.Ns + vsync.PeriodNs - 2 * renderTime.MeanNs;
-            frame = AcquireFrame(*emu, std::nullopt, vsync.Ns, toleranceNs);
+            frame = AcquireFrame(*session.Emu, std::nullopt, vsync.Ns, toleranceNs);
             while (!gameIdle && !(frame && frame->sequence != acquiredSequence)
                 && IsDueOn(emuThread.UpcomingFrameDueNs(), vsync.Ns, toleranceNs) && emuThread.WaitForFrame(deadlineNs))
-                frame = AcquireFrame(*emu, std::nullopt, vsync.Ns, toleranceNs);
+                frame = AcquireFrame(*session.Emu, std::nullopt, vsync.Ns, toleranceNs);
         }
-        else if (emu && !waitIdle)
-            frame = AcquireFrame(*emu, std::chrono::steady_clock::now() + std::chrono::milliseconds(8));
+        else if (session.Emu && !waitIdle)
+            frame = AcquireFrame(*session.Emu, std::chrono::steady_clock::now() + std::chrono::milliseconds(8));
         if (frame)
             acquiredSequence = frame->sequence;
         auto renderStart = std::chrono::steady_clock::now();
@@ -2872,7 +2252,7 @@ int main(int argc, char** argv)
             if (gameIdle)
             {
                 uiFrames++;
-                if (opts.Frames && currentFrame + uiFrames >= opts.Frames)
+                if (opts.Frames && session.CurrentFrame + uiFrames >= opts.Frames)
                     running = false;
             }
         }
@@ -2884,7 +2264,7 @@ int main(int argc, char** argv)
             if (vsyncSource.IsRunning())
                 presentVsyncCount = vsyncSource.Count();
         }
-        else if (!emu && !vsync.On)
+        else if (!session.Emu && !vsync.On)
             SDL_Delay(5);
         // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
         scriptRunner.Tick();
@@ -2898,11 +2278,11 @@ int main(int argc, char** argv)
             double sum = 0;
             for (double ms : work)
                 sum += ms;
-            if (emu)
+            if (session.Emu)
             {
                 char title[256];
                 snprintf(title, sizeof(title), " - %s %dx - %.1f fps - %.2f ms%s", RendererName(titleStats.Renderer),
-                    titleStats.Scale, work.size() / secs, work.empty() ? 0.0 : sum / work.size(), paused || menuOverGame ? " (paused)" : "");
+                    titleStats.Scale, work.size() / secs, work.empty() ? 0.0 : sum / work.size(), session.Paused || menuOverGame ? " (paused)" : "");
                 windows.UpdateTitles(title);
             }
             if (opts.AudioLog)
@@ -2917,7 +2297,7 @@ int main(int argc, char** argv)
     }
 
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
-    if (emu)
+    if (session.Emu)
     {
         emuThread.RequestFinish();
         while (!emuThread.IsFinished())
@@ -2929,12 +2309,12 @@ int main(int argc, char** argv)
     double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
 
     // --frames or the UI script ended the run: the window as it was last drawn, menus included
-    bool reachedFrames = opts.Frames && currentFrame + uiFrames >= opts.Frames;
+    bool reachedFrames = opts.Frames && session.CurrentFrame + uiFrames >= opts.Frames;
     if ((reachedFrames || scriptRunner.Ended()) && !opts.WindowShotPath.empty())
         windowShot(opts.WindowShotPath);
     if ((reachedFrames || scriptRunner.Ended()) && (!opts.DepthShotPath.empty() || !opts.DepthRawPath.empty()))
     {
-        Frame* frame = emu ? AcquireFrame(*emu, std::nullopt) : nullptr;
+        Frame* frame = session.Emu ? AcquireFrame(*session.Emu, std::nullopt) : nullptr;
         if (frame)
         {
             PrepareFrame(frame);
@@ -2945,7 +2325,7 @@ int main(int argc, char** argv)
             fprintf(stderr, "--depth-shot: no frame\n");
     }
 
-    stats.Print(statsLabel.c_str(), wall);
+    session.Stats.Print(session.StatsLabel.c_str(), wall);
     presentStats.Print("present (--gpu-sync)", wall);
     printf("presented: %u frames in %.2f s (%.1f per second), %s\n", presented, wall, presented / wall,
         windows.IsDetached() ? "detached (two windows)" : "together");
@@ -2965,14 +2345,14 @@ int main(int argc, char** argv)
             periodNs > 0 ? 1e9 / (double)periodNs : 0.0, (unsigned long long)pacing.TimerWithPacing, (unsigned long long)presentVsyncPasses,
             (unsigned long long)presentVsyncsMissed);
     }
-    if (!opts.ScreenshotPath.empty() && !startFailed && emu)
+    if (!opts.ScreenshotPath.empty() && !session.StartFailed && session.Emu)
         screenshot(opts.ScreenshotPath);
 
     // The instance goes on the emulator thread with its context current; audio lets go of it first.
     audio.SetInstance(nullptr);
     input.StopRumble();
     emuThread.Stop();
-    emu = nullptr;
+    session.Emu = nullptr;
     achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox
     messenger->EndLuaSession();
@@ -3008,5 +2388,5 @@ int main(int argc, char** argv)
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);
     fflush(stdout);
-    return startFailed || openFailed ? 1 : stateFailed ? 2 : 0;
+    return session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
 }
