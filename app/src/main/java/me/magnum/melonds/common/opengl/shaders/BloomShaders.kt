@@ -140,7 +140,7 @@ object BloomShaders {
         )
     }
 
-    // Built when a script first asks for a glow (see VideoFilterPipeline), which runs them after the bright pass in this order
+    // Built when a script first asks for a glow (see BloomEffect), which runs them after the bright pass in this order
     val BloomBlurHorizontalPrePassShader get() = bloomBlurPrePassShader("vec2(1.0, 0.0)")
     val BloomBlurVerticalPrePassShader get() = bloomBlurPrePassShader("vec2(0.0, 1.0)")
 

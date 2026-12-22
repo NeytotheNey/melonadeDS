@@ -5,6 +5,7 @@ import android.os.HandlerThread
 import android.os.Message
 import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_BOTTOM
 import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_TOP
@@ -25,6 +26,8 @@ class FrameRenderCoordinator {
     private val vsyncRenderer: ChoreographerFrameRenderer
     private val renderHandler: Handler
     private val presentFrameWrapper = PresentFrameWrapper()
+    // A surface's pre-pass output for the present being drawn, which a later surface with the same filter and inputs draws; render thread only
+    private val sharedPrePassOutput = SharedPrePassOutput()
     private val surfacesLock = Any()
     private val managedSurfaces = mutableListOf<EmulatorSurfaceView>()
     private val surfacesPendingRemoval = mutableListOf<EmulatorSurfaceView>()
@@ -87,6 +90,7 @@ class FrameRenderCoordinator {
         synchronized(surfacesLock) {
             surface.setSurfaceRenderer(SurfaceBackRenderer(), glContext)
             surface.setRedrawListener(redrawRequester)
+            surface.setSharedPrePassOutput(sharedPrePassOutput)
             managedSurfaces.add(surface)
             surfacesToRelease.add(surface)
         }
@@ -245,6 +249,7 @@ class FrameRenderCoordinator {
                     surfaceOutputScaleNeeds = IntArray(managedSurfaces.size)
                 }
                 var skippedSurfaces = 0
+                sharedPrePassOutput.clear()
                 managedSurfaces.forEachIndexed { index, surface ->
                     if (surface.doFrame(glContext, presentFrameWrapper)) {
                         skippedSurfaces++

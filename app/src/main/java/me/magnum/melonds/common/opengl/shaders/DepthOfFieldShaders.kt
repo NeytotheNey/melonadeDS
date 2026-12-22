@@ -207,7 +207,7 @@ object DepthOfFieldShaders {
         )
     }
 
-    // Built when a script first asks for a depth of field (see VideoFilterPipeline), which runs them in this order
+    // Built when a script first asks for a depth of field (see DepthOfFieldEffect), which runs them in this order
     val DepthOfFieldHorizontalPrePassShader get() = depthOfFieldPrePassShader("vec2(1.0, 0.0)")
     val DepthOfFieldVerticalPrePassShader get() = depthOfFieldPrePassShader("vec2(0.0, 1.0)")
 }

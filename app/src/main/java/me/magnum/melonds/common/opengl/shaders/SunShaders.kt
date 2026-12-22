@@ -190,7 +190,7 @@ object SunShaders {
         )
     }
 
-    // Built when a script first asks for sun shadows with some softness (see VideoFilterPipeline), which runs them after the march
+    // Built when a script first asks for sun shadows with some softness (see SunEffect), which runs them after the march
     val SunBlurHorizontalPrePassShader get() = sunBlurPrePassShader("vec2(1.0, 0.0)")
     val SunBlurVerticalPrePassShader get() = sunBlurPrePassShader("vec2(0.0, 1.0)")
 

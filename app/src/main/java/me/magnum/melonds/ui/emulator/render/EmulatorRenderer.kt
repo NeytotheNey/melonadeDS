@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.render
 
+import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
 
@@ -8,6 +9,9 @@ interface EmulatorRenderer {
 
     /** [listener] runs after each change to what the renderer draws, on the thread that made it. */
     fun setRedrawListener(listener: Runnable) {}
+
+    /** [shared] holds the pre-pass output of the present being drawn, which surfaces of one present draw in turn. */
+    fun setSharedPrePassOutput(shared: SharedPrePassOutput) {}
     fun onSurfaceCreated()
     fun onSurfaceChanged(width: Int, height: Int)
     /** Draws the frame, or skips it as a repeat when [mayKeepLastDraw] and skiprepeat allow; returns true if skipped. */

@@ -114,7 +114,7 @@ object ShadeShaders {
         )
     }
 
-    // Built when a script first asks for shading (see VideoFilterPipeline), which runs them after the downsample pass in this order
+    // Built when a script first asks for shading (see ShadeEffect), which runs them after the downsample pass in this order
     val ShadeBlurHorizontalPrePassShader get() = shadeBlurPrePassShader("vec2(1.0, 0.0)")
     val ShadeBlurVerticalPrePassShader get() = shadeBlurPrePassShader("vec2(0.0, 1.0)")
 

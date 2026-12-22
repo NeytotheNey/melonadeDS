@@ -39,20 +39,14 @@ class Shader(
     private val uniformTiltShiftBoost: Int
     private val uniformBloom: Int
     private val uniformVignette: Int
-    private val uniformGlowTex: Int
     private val uniformHaze: Int
     private val uniformHazeColor: Int
-    private val uniformHazeDepthTex: Int
     private val uniformBloomLights: Int
     private val uniformDepthOfField: Int
     private val uniformDepthFocus: Int
     private val uniformDepthProjection: Int
-    private val uniformDepthTex: Int
-    private val uniformFocusTex: Int
     private val uniformShade: Int
     private val uniformShadeColor: Int
-    private val uniformShadeDepthTex: Int
-    private val uniformShadeBlurTex: Int
     private val uniformSun: Int
     private val uniformSunDirection: Int
     private val uniformSunSoftness: Int
@@ -61,12 +55,8 @@ class Shader(
     private val uniformSunNear: Int
     private val uniformSunInverse: Int
     private val uniformSunViewport: Int
-    private val uniformSunDepthTex: Int
-    private val uniformSunMaskTex: Int
-    // Only declared by ScreenShaders.NoFilterHalvesAt1xShader, with its coordinate textures.
+    // Only declared by ScreenShaders.NoFilterHalvesAt1xShader and the expand pass.
     private val uniformHalvesAt1x: Int
-    private val uniformCoordXTex: Int
-    private val uniformCoordYTex: Int
 
     init {
         GLES30.glUseProgram(programId)
@@ -83,20 +73,14 @@ class Shader(
         uniformTiltShiftBoost = GLES30.glGetUniformLocation(programId, "tiltShiftBoost")
         uniformBloom = GLES30.glGetUniformLocation(programId, "bloom")
         uniformVignette = GLES30.glGetUniformLocation(programId, "vignette")
-        uniformGlowTex = GLES30.glGetUniformLocation(programId, "glowTex")
         uniformHaze = GLES30.glGetUniformLocation(programId, "haze")
         uniformHazeColor = GLES30.glGetUniformLocation(programId, "hazeColor")
-        uniformHazeDepthTex = GLES30.glGetUniformLocation(programId, "hazeDepthTex")
         uniformBloomLights = GLES30.glGetUniformLocation(programId, "bloomLights")
         uniformDepthOfField = GLES30.glGetUniformLocation(programId, "depthOfField")
         uniformDepthFocus = GLES30.glGetUniformLocation(programId, "depthFocus")
         uniformDepthProjection = GLES30.glGetUniformLocation(programId, "depthProjection")
-        uniformDepthTex = GLES30.glGetUniformLocation(programId, "depthTex")
-        uniformFocusTex = GLES30.glGetUniformLocation(programId, "focusTex")
         uniformShade = GLES30.glGetUniformLocation(programId, "shade")
         uniformShadeColor = GLES30.glGetUniformLocation(programId, "shadeColor")
-        uniformShadeDepthTex = GLES30.glGetUniformLocation(programId, "shadeDepthTex")
-        uniformShadeBlurTex = GLES30.glGetUniformLocation(programId, "shadeBlurTex")
         uniformSun = GLES30.glGetUniformLocation(programId, "sun")
         uniformSunDirection = GLES30.glGetUniformLocation(programId, "sunDirection")
         uniformSunSoftness = GLES30.glGetUniformLocation(programId, "sunSoftness")
@@ -105,12 +89,27 @@ class Shader(
         uniformSunNear = GLES30.glGetUniformLocation(programId, "sunNear")
         uniformSunInverse = GLES30.glGetUniformLocation(programId, "sunInverse")
         uniformSunViewport = GLES30.glGetUniformLocation(programId, "sunViewport")
-        uniformSunDepthTex = GLES30.glGetUniformLocation(programId, "sunDepthTex")
-        uniformSunMaskTex = GLES30.glGetUniformLocation(programId, "sunMaskTex")
         uniformHalvesAt1x = GLES30.glGetUniformLocation(programId, "halvesAt1x")
-        uniformCoordXTex = GLES30.glGetUniformLocation(programId, "coordXTex")
-        uniformCoordYTex = GLES30.glGetUniformLocation(programId, "coordYTex")
+        // Each sampler always reads the same texture unit, so the units are set once here rather than on each draw
+        setSamplerUnit("tex", 0)
+        setSamplerUnit("glowTex", 1)
+        setSamplerUnit("depthTex", 1)
+        setSamplerUnit("hazeDepthTex", 2)
+        setSamplerUnit("focusTex", 2)
+        setSamplerUnit("shadeDepthTex", 1)
+        setSamplerUnit("shadeBlurTex", 2)
+        setSamplerUnit("sunDepthTex", 1)
+        setSamplerUnit("sunMaskTex", 2)
+        setSamplerUnit("coordXTex", 1)
+        setSamplerUnit("coordYTex", 2)
         GLES30.glUseProgram(0)
+    }
+
+    private fun setSamplerUnit(name: String, unit: Int) {
+        val location = GLES30.glGetUniformLocation(programId, name)
+        if (location != INVALID_UNIFORM) {
+            GLES30.glUniform1i(location, unit)
+        }
     }
 
     fun use() {
@@ -176,19 +175,13 @@ class Shader(
         }
     }
 
-    /** Sets the bloom, vignette, haze and lights values and their texture units; call after [use]. */
+    /** Sets the bloom, vignette, haze and lights values; call after [use]. */
     fun setBloom(bloom: Bloom) {
         if (uniformBloom != INVALID_UNIFORM) {
             GLES30.glUniform3f(uniformBloom, bloom.strength, bloom.threshold, bloom.radius)
         }
         if (uniformVignette != INVALID_UNIFORM) {
             GLES30.glUniform2f(uniformVignette, bloom.vignette, bloom.vignetteSize)
-        }
-        if (uniformGlowTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformGlowTex, 1)
-        }
-        if (uniformDepthTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformDepthTex, 1)
         }
         if (uniformHaze != INVALID_UNIFORM) {
             GLES30.glUniform3f(uniformHaze, bloom.haze, bloom.hazeStart, bloom.hazeFalloff)
@@ -198,9 +191,6 @@ class Shader(
             GLES30.glUniform3f(
                 uniformHazeColor, (color shr 16 and 0xFF) / 255f, (color shr 8 and 0xFF) / 255f, (color and 0xFF) / 255f,
             )
-        }
-        if (uniformHazeDepthTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformHazeDepthTex, 2)
         }
         if (uniformBloomLights != INVALID_UNIFORM) {
             GLES30.glUniform2f(uniformBloomLights, bloom.lightThreshold, bloom.lightStrength)
@@ -218,15 +208,9 @@ class Shader(
         if (uniformDepthProjection != INVALID_UNIFORM) {
             GLES30.glUniform4f(uniformDepthProjection, depthProjection[0], depthProjection[1], depthProjection[2], depthProjection[3])
         }
-        if (uniformDepthTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformDepthTex, 1)
-        }
-        if (uniformFocusTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformFocusTex, 2)
-        }
     }
 
-    /** Sets the shading values and its texture units; call after [use]. */
+    /** Sets the shading values; call after [use]. */
     fun setShade(shade: Shade) {
         if (uniformShade != INVALID_UNIFORM) {
             GLES30.glUniform3f(uniformShade, shade.strength, shade.radius, shade.range)
@@ -236,12 +220,6 @@ class Shader(
             GLES30.glUniform3f(
                 uniformShadeColor, (color shr 16 and 0xFF) / 255f, (color shr 8 and 0xFF) / 255f, (color and 0xFF) / 255f,
             )
-        }
-        if (uniformShadeDepthTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformShadeDepthTex, 1)
-        }
-        if (uniformShadeBlurTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformShadeBlurTex, 2)
         }
     }
 
@@ -274,24 +252,12 @@ class Shader(
         if (uniformSunViewport != INVALID_UNIFORM) {
             GLES30.glUniform4f(uniformSunViewport, viewport[0], viewport[1], viewport[2], viewport[3])
         }
-        if (uniformSunDepthTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformSunDepthTex, 1)
-        }
-        if (uniformSunMaskTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformSunMaskTex, 2)
-        }
     }
 
     /** Sets which screens the frame has at 1x and their scales; call after [use]. */
     fun setHalvesAt1x(halvesAt1x: Int, scale: Int, halfScale: Int) {
         if (uniformHalvesAt1x != INVALID_UNIFORM) {
             GLES30.glUniform3i(uniformHalvesAt1x, halvesAt1x, scale, halfScale)
-        }
-        if (uniformCoordXTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformCoordXTex, 1)
-        }
-        if (uniformCoordYTex != INVALID_UNIFORM) {
-            GLES30.glUniform1i(uniformCoordYTex, 2)
         }
     }
 

@@ -184,18 +184,34 @@ add_executable(melonade-desktop
     src/Presenter.h
     src/render/Backgrounds.cpp
     src/render/Backgrounds.h
+    src/render/BloomEffect.cpp
+    src/render/BloomEffect.h
     "${CMAKE_BINARY_DIR}/generated/background_files.inc"
+    src/render/Comp1xExpander.cpp
+    src/render/Comp1xExpander.h
+    src/render/DepthOfFieldEffect.cpp
+    src/render/DepthOfFieldEffect.h
+    src/render/PassChain.cpp
+    src/render/PassChain.h
+    src/render/PrePass.cpp
+    src/render/PrePass.h
     src/render/PresentFrame.h
     src/render/Shader.cpp
     src/render/Shader.h
+    src/render/ShadeEffect.cpp
+    src/render/ShadeEffect.h
     src/render/ShaderLibrary.cpp
     src/render/ShaderLibrary.h
     src/render/VideoFilterPipeline.cpp
     src/render/VideoFilterPipeline.h
     src/render/ScreenRenderer.cpp
     src/render/ScreenRenderer.h
+    src/render/SunEffect.cpp
+    src/render/SunEffect.h
     src/render/SvgBackground.cpp
     src/render/SvgBackground.h
+    src/render/TiltShiftEffect.cpp
+    src/render/TiltShiftEffect.h
     "${CMAKE_BINARY_DIR}/generated/shader_files.inc"
     src/Resources.h
     src/RomFile.cpp
@@ -450,6 +466,10 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DReplayTraces.h
     "${APP_CPP}/renderer/Adaptive3DController.cpp"
     "${APP_CPP}/renderer/Adaptive3DController.h")
+# the core's adaptive 3D skip guards (GPU3D_Adaptive.h's AdaptiveSharedWhy), header-only with no GL
+target_sources(melonade-desktop-tests PRIVATE
+    tests/AdaptiveSharedWhyTests.cpp
+    "${CORE_LIB}/src/GPU3D_Adaptive.h")
 # the app's GBA save state file layout (GbaStateFile), plain byte handling with no mGBA
 target_sources(melonade-desktop-tests PRIVATE
     tests/GbaStateFileTests.cpp

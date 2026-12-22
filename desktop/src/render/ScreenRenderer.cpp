@@ -80,7 +80,7 @@ int GetOutputScaleNeed(float width, float height)
     return std::max((int)std::ceil(std::max(width / (double)SCREEN_WIDTH, height / (double)SCREEN_HEIGHT) - 1e-3), 1);
 }
 
-// DSRenderer.getBackgroundCoords: the background quad in NDC for [mode].
+// BackgroundLayer.getBackgroundCoords: the background quad in NDC for [mode].
 void GetBackgroundCoords(BackgroundMode mode, int backgroundWidth, int backgroundHeight, float width, float height, float coords[12])
 {
     float backgroundAspectRatio = backgroundWidth / (float)backgroundHeight;
