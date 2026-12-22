@@ -19,7 +19,6 @@ import me.magnum.melonds.domain.model.layout.ScreenLayout
 import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.layout.UILayoutVariant
 import me.magnum.melonds.domain.model.ui.Orientation
-import me.magnum.melonds.impl.ScreenUnitsConverter
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt

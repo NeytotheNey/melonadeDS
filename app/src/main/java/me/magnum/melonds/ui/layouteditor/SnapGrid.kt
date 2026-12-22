@@ -2,7 +2,7 @@ package me.magnum.melonds.ui.layouteditor
 
 import android.content.Context
 import android.content.SharedPreferences
-import me.magnum.melonds.impl.dpToPixels
+import me.magnum.melonds.impl.layout.dpToPixels
 import kotlin.math.max
 import kotlin.math.roundToInt
 

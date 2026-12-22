@@ -3,7 +3,7 @@ package me.magnum.melonds.ui.layouteditor
 import android.content.Context
 import android.util.AttributeSet
 import android.widget.ScrollView
-import me.magnum.melonds.impl.dpToPixels
+import me.magnum.melonds.impl.layout.dpToPixels
 import kotlin.math.min
 
 /** Scroll view for the item panel, capped at 480dp wide and half its parent's height. */

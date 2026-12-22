@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.layout
 
 import android.content.Context
 import android.util.DisplayMetrics
