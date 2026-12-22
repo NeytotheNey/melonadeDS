@@ -420,17 +420,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     updateOutputNeed();
 
-    FrameSize frameSize = getFrameSize();
-
-    // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
-    bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
-    // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
-    int depthRows = isDepthWanted ? frameSize.height / (386 + 2 * frameSize.topScreenMargin) * (192 + 2 * frameSize.topScreenMargin) : 0;
-    Frame* renderFrame = frameQueue.beginRenderFrame(frameSize.width, frameSize.height, depthRows);
-    renderFrame->topScreenWidth = frameSize.topScreenWidth;
-    renderFrame->topScreenMargin = frameSize.topScreenMargin;
-    renderFrame->topScreenGuard = frameSize.topScreenGuard;
-    renderFrame->oneScreenHeight = 0;
+    Frame* renderFrame = beginFrame(getFrameSize());
 
     [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
     {
@@ -690,6 +680,20 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         frameHeight = 192 + 2 + 192;
     }
     return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenGuard };
+}
+
+Frame* MelonInstance::beginFrame(const FrameSize& frameSize)
+{
+    // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
+    bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
+    // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
+    int depthRows = isDepthWanted ? frameSize.height / (386 + 2 * frameSize.topScreenMargin) * (192 + 2 * frameSize.topScreenMargin) : 0;
+    Frame* renderFrame = frameQueue.beginRenderFrame(frameSize.width, frameSize.height, depthRows);
+    renderFrame->topScreenWidth = frameSize.topScreenWidth;
+    renderFrame->topScreenMargin = frameSize.topScreenMargin;
+    renderFrame->topScreenGuard = frameSize.topScreenGuard;
+    renderFrame->oneScreenHeight = 0;
+    return renderFrame;
 }
 
 #ifdef MELONADE_DEBUG_TOOLS

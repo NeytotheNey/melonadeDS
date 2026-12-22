@@ -220,6 +220,8 @@ private:
     };
     // runFrame() step, after updateOutputNeed(): gives the GL or Compute renderer the output need, then the frame's size at its scale.
     FrameSize getFrameSize();
+    // runFrame() step, after getFrameSize(): the frame to render to at [frameSize], with depth when an effect wants it.
+    Frame* beginFrame(const FrameSize& frameSize);
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
