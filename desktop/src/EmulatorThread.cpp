@@ -430,8 +430,8 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
 
     if (Hooks.OnStop)
         Hooks.OnStop(*Emu);
+    // Both with the context current: stop() frees the renderer's GL objects, the reset the frame queue's textures
     Emu->stop();
-    // With the context current, as the frame queue's textures and the renderer's GL objects go with it
     Emu.reset();
     SDL_GL_MakeCurrent(window, nullptr);
 }
