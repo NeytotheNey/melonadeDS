@@ -1,4 +1,4 @@
-// Port of PrePass.kt: one pass of a VideoFilterPipeline into a texture of its own; UI thread, GL current.
+// Port of PrePass.kt: one pass of a VideoFilterPipeline into its own target or one of PassChain's shared targets; UI thread, GL current.
 #pragma once
 
 #include <memory>

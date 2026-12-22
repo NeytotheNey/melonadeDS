@@ -15,7 +15,7 @@ internal class BloomEffect(private val gpuMemory: KotlinGpuMemory) {
         // The bloom's last pass without the glow, and with the haze (BloomShaders.BloomCombinePrePassShader)
         private const val NO_GLOW_DEFINE = "NO_GLOW"
         private const val HAZE_DEFINE = "HAZE"
-        // Bloom bright passes for 3D-only pixels and for light textures.
+        // Bloom bright passes for 3D-only pixels.
         private const val ONLY_3D_DEFINE = "ONLY_3D"
         // The bright pass's variants that read the frame's depth, as bits of an index into depthBrightPasses
         const val BRIGHT_ONLY_3D = 1

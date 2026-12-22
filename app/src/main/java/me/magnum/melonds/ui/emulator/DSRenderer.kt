@@ -74,7 +74,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     private var screenFilterScreenColors = ScreenColors.NONE
     private var screenFilterDeband = false
     private var mustRebuildScreenFilter = true
-    // The present's pre-pass output that FrameRenderCoordinator's surfaces share, and this renderer's inputs to it; GL thread only
+    // The present's pre-pass output that FrameRenderCoordinator's surfaces share (set on the main thread, read on the GL thread), and this renderer's inputs to it (GL thread only)
     @Volatile
     private var sharedPrePassOutput: SharedPrePassOutput? = null
     private val prePassInputs = PrePassInputs()

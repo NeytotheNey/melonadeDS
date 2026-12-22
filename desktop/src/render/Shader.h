@@ -51,7 +51,7 @@ public:
     void SetShade(const Shade& shade) const;
     // Sun shadow uniforms and depth camera (column-major matrices, viewport); direction is normalized here.
     void SetSun(const Sun& sun, const float* projection, const float* inverse, const float* viewport) const;
-    // GPU::Comp1x: which screens are at 1x, the frame's scale and theirs, and the coordinate textures on units 1 and 2
+    // GPU::Comp1x: which screens are at 1x, the frame's scale and theirs
     void SetHalvesAt1x(int halvesAt1x, int scale, int halfScale) const;
 
 private:
