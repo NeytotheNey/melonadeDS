@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.view.Display
@@ -29,11 +30,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.lifecycle.withResumed
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -48,7 +51,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.R
+import me.magnum.melonds.common.DirectoryAccessValidator
+import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.PermissionHandler
+import me.magnum.melonds.common.UriPermissionManager
+import me.magnum.melonds.common.contracts.DirectoryPickerContract
 import me.magnum.melonds.databinding.ActivityEmulatorBinding
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.ControllerConfiguration
@@ -186,6 +193,12 @@ class EmulatorActivity : AppCompatActivity() {
     @Inject
     lateinit var dualScreenLayoutController: DualScreenLayoutController
 
+    @Inject
+    lateinit var uriPermissionManager: UriPermissionManager
+
+    @Inject
+    lateinit var directoryAccessValidator: DirectoryAccessValidator
+
     private lateinit var gameTaskStarter: GameTaskStarter
     private lateinit var stopQuestion: StopQuestion
     private lateinit var gbaScreenMover: GbaScreenMover
@@ -244,6 +257,17 @@ class EmulatorActivity : AppCompatActivity() {
         viewModel.onCheatsChanged()
         if (!activeOverlays.hasActiveOverlays()) {
             viewModel.resumeEmulator()
+        }
+    }
+    private val romFolderLauncher = registerForActivityResult(DirectoryPickerContract(Permission.READ_WRITE)) { uri ->
+        val lostRomFolder = viewModel.lostRomFolder
+        when {
+            // Without a known folder there is nothing to check the picked one against
+            uri == null || lostRomFolder == null -> finishOnceResumed()
+            // The folder setting can name another folder than the game's, and a change of it would clear the library
+            uri != lostRomFolder -> showRomLoadErrorDialog(R.string.error_rom_folder_different_message)
+            persistRomFolderAccess(uri) -> finishOnceResumed()
+            else -> showInvalidRomFolderDialog()
         }
     }
     private val permissionRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -635,6 +659,10 @@ class EmulatorActivity : AppCompatActivity() {
                     showStoppedState()
                     showRomLoadErrorDialog(R.string.error_rom_folder_unreadable_message)
                 }
+                is EmulatorState.RomFolderAccessLostError -> {
+                    showStoppedState()
+                    showRomFolderAccessLostDialog()
+                }
                 is EmulatorState.FirmwareLoadError -> {
                     showStoppedState()
                     showFirmwareLoadErrorDialog(it)
@@ -991,6 +1019,49 @@ class EmulatorActivity : AppCompatActivity() {
                 dialog.dismiss()
                 finish()
             }
+            .show()
+    }
+
+    private fun showRomFolderAccessLostDialog() {
+        activeOverlays.addActiveOverlay(EmulatorOverlay.ROM_LOAD_ERROR_DIALOG)
+        MaterialAlertDialogBuilder(this)
+            .setCancelable(false)
+            .setTitle(R.string.error_load_rom)
+            .setMessage(R.string.error_rom_folder_access_lost_message)
+            .setPositiveButton(R.string.choose_folder) { _, _ ->
+                // The picker opens at a document, so the folder's tree URI is turned into one
+                val folder = viewModel.lostRomFolder?.let { DocumentFile.fromTreeUri(this, it)?.uri }
+                viewModel.onRomFolderPickerOpened()
+                romFolderLauncher.launch(folder)
+            }
+            .setNegativeButton(R.string.cancel) { _, _ -> finish() }
+            .show()
+    }
+
+    private fun persistRomFolderAccess(folder: Uri): Boolean {
+        if (directoryAccessValidator.getDirectoryAccessForPermission(folder, Permission.READ_WRITE) != DirectoryAccessValidator.DirectoryAccessResult.OK) {
+            return false
+        }
+        return try {
+            uriPermissionManager.persistDirectoryPermissions(folder, Permission.READ_WRITE)
+            true
+        } catch (e: SecurityException) {
+            DebugLog.warn(DebugLog.TAG, "The provider gives no lasting write access to $folder", e)
+            false
+        }
+    }
+
+    /** A picker's result comes before onResume(), and finishing there skips the onPause() that DualScreenLayoutController needs. */
+    private fun finishOnceResumed() {
+        lifecycleScope.launch { withResumed { finish() } }
+    }
+
+    private fun showInvalidRomFolderDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setCancelable(false)
+            .setTitle(R.string.error_invalid_directory)
+            .setMessage(R.string.error_invalid_directory_description)
+            .setPositiveButton(R.string.ok) { _, _ -> finish() }
             .show()
     }
 

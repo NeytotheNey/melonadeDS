@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.common.PermissionHandler
+import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.Cheat
@@ -54,6 +55,7 @@ class AndroidEmulatorManager(
     private val screenshotFrameBufferProvider: ScreenshotFrameBufferProvider,
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val permissionHandler: PermissionHandler,
+    private val uriPermissionManager: UriPermissionManager,
     private val cameraManager: DSiCameraSourceMultiplexer,
     private val luaScriptStorage: LuaScriptStorage,
     private val luaScriptDataStore: LuaScriptDataStore,
@@ -123,7 +125,11 @@ class AndroidEmulatorManager(
         return withContext(Dispatchers.IO) {
             val fileRomDocument = DocumentFile.fromSingleUri(context, rom.uri) ?: return@withContext RomLaunchResult.LaunchFailedRomNotFound
             val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(fileRomDocument)
-            val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
+            val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext if (uriPermissionManager.isRomFolderAccessLost(rom)) {
+                RomLaunchResult.LaunchFailedRomFolderAccessLost
+            } else {
+                RomLaunchResult.LaunchFailedRomNotSupported
+            }
             if (rom.system == RomSystem.GBA) {
                 return@withContext loadGbaRom(rom, romUri, luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
                     LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())

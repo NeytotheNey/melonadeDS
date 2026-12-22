@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -103,10 +104,11 @@ class EmulatorViewModel @Inject constructor(
     private val luaScriptStorage: LuaScriptStorage,
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
     private val builtInPanels: BuiltInPanels,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private companion object {
+        const val KEY_LOST_ROM_FOLDER = "lost_rom_folder"
         // One for the process, since all sessions share the emulator
         val startGate = EmulatorStartGate()
         // Outlives the view models, so a session's stop and clean finish after onCleared() returns
@@ -124,6 +126,10 @@ class EmulatorViewModel @Inject constructor(
 
     private val _emulatorState = MutableStateFlow<EmulatorState>(EmulatorState.Uninitialized)
     val emulatorState = _emulatorState.asStateFlow()
+
+    /** The tree URI of the folder the last failed start had no access to; saved, since Android can kill the app under the folder picker. */
+    val lostRomFolder: Uri?
+        get() = savedStateHandle[KEY_LOST_ROM_FOLDER]
 
     val controllerConfiguration = settingsRepository.observeControllerConfiguration()
 
@@ -235,6 +241,11 @@ class EmulatorViewModel @Inject constructor(
         if (!isStarted) {
             DebugLog.event { "The game waits for the older session's cleanup" }
         }
+    }
+
+    /** Leaves the lost-access error, so an activity recreated under the folder picker doesn't show its dialog again. */
+    fun onRomFolderPickerOpened() {
+        _emulatorState.value = EmulatorState.Uninitialized
     }
 
     /** Stops the running game as a switch does, when the screen closes and a new screen starts the next game. */
@@ -358,6 +369,11 @@ class EmulatorViewModel @Inject constructor(
             }
             is RomLaunchResult.LaunchFailedRomFolderUnreadable -> {
                 _emulatorState.value = EmulatorState.RomFolderUnreadableError
+            }
+            is RomLaunchResult.LaunchFailedRomFolderAccessLost -> {
+                // A ROM's parentTreeUri can name a subfolder, but the access is given for the tree's root
+                savedStateHandle[KEY_LOST_ROM_FOLDER] = rom.parentTreeUri?.let { DocumentsContract.buildTreeDocumentUri(it.authority, DocumentsContract.getTreeDocumentId(it)) }
+                _emulatorState.value = EmulatorState.RomFolderAccessLostError
             }
             is RomLaunchResult.LaunchSuccessful -> {
                 if (!result.isGbaLoadSuccessful) {

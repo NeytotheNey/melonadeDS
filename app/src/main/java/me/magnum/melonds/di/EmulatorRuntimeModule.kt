@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.scopes.ActivityRetainedScoped
 import dagger.multibindings.IntoMap
 import me.magnum.melonds.common.PermissionHandler
+import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.common.camera.BlackDSiCameraSource
 import me.magnum.melonds.common.camera.DSiCameraSource
 import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
@@ -107,6 +108,7 @@ object EmulatorRuntimeModule {
         screenshotFrameBufferProvider: ScreenshotFrameBufferProvider,
         romFileProcessorFactory: RomFileProcessorFactory,
         permissionHandler: PermissionHandler,
+        uriPermissionManager: UriPermissionManager,
         cameraManagerMultiplexer: DSiCameraSourceMultiplexer,
         luaScriptStorage: LuaScriptStorage,
         luaScriptDataStore: LuaScriptDataStore,
@@ -119,6 +121,7 @@ object EmulatorRuntimeModule {
             screenshotFrameBufferProvider,
             romFileProcessorFactory,
             permissionHandler,
+            uriPermissionManager,
             cameraManagerMultiplexer,
             luaScriptStorage,
             luaScriptDataStore,
