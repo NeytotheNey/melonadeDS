@@ -66,7 +66,7 @@ interface EmulatorManager {
 
     suspend fun resumeEmulator()
 
-    /** Adds the running game's play time so far to its library entry, as each pause and the stop do; nothing while paused. */
+    /** Adds the running game's play time so far to its library entry, as the stop does, and a pause with enough unsaved time. */
     suspend fun savePlayTime()
 
     suspend fun resetEmulator()

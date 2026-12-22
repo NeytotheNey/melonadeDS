@@ -113,7 +113,7 @@ class EmulatorViewModel @Inject constructor(
 
     private companion object {
         const val KEY_LOST_ROM_FOLDER = "lost_rom_folder"
-        // The most play time a killed process loses. Each save writes the whole library file and sorts the list again, so not shorter
+        // The most play time a killed process loses during play; after a short pause it's up to 30 seconds (PlayTimeTracker). Each save writes the whole library file and sorts the list again, so not shorter
         val PLAY_TIME_SAVE_INTERVAL = 5.minutes
         // One for the process, since all sessions share the emulator
         val startGate = EmulatorStartGate()
@@ -408,7 +408,7 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
-    /** For a kill in the middle of a long game; the emulator manager saves the play time on each pause and stop by itself. */
+    /** For a kill in the middle of a long game; the emulator manager saves the play time on longer pauses and each stop by itself. */
     private fun startSavingPlayTime() {
         sessionCoroutineScope.launch {
             while (true) {

@@ -36,32 +36,62 @@ class PlayTimeTrackerTest {
     }
 
     @Test
-    fun aPauseSavesAtOnceAndThePausedTimeDoesNotCount() {
+    fun aLongPartIsSavedAtThePauseAndThePausedTimeDoesNotCount() {
         tracker.start(rom("a"))
-        time += 10.seconds
+        time += 30.seconds
         tracker.pause()
-        assertEquals(listOf("a" to 10.seconds), saved)
+        assertEquals(listOf("a" to 30.seconds), saved)
 
         time += 100.seconds
         tracker.resume()
         time += 5.seconds
         tracker.stop()
 
-        assertEquals(listOf("a" to 10.seconds, "a" to 5.seconds), saved)
+        assertEquals(listOf("a" to 30.seconds, "a" to 5.seconds), saved)
+    }
+
+    @Test
+    fun aShortPartIsNotSavedAtThePauseButAtTheStop() {
+        tracker.start(rom("a"))
+        time += 20.seconds
+        // A quick save
+        tracker.pause()
+        time += 1.seconds
+        tracker.resume()
+        assertEquals(emptyList<Pair<String, Duration>>(), saved)
+
+        time += 5.seconds
+        tracker.stop()
+
+        assertEquals(listOf("a" to 25.seconds), saved)
+    }
+
+    @Test
+    fun shortPartsAddUpAndAreSavedOnceTogether() {
+        tracker.start(rom("a"))
+        repeat(4) {
+            time += 10.seconds
+            tracker.pause()
+            time += 100.seconds
+            tracker.resume()
+        }
+
+        // At the third pause; the fourth part waits for the next save
+        assertEquals(listOf("a" to 30.seconds), saved)
     }
 
     @Test
     fun aSecondPauseSavesNothing() {
         tracker.start(rom("a"))
-        time += 10.seconds
+        time += 40.seconds
         // The pause menu, then Home, then an exit
         tracker.pause()
-        time += 3.seconds
+        time += 40.seconds
         tracker.pause()
-        time += 3.seconds
+        time += 40.seconds
         tracker.stop()
 
-        assertEquals(listOf("a" to 10.seconds), saved)
+        assertEquals(listOf("a" to 40.seconds), saved)
     }
 
     @Test
@@ -88,16 +118,18 @@ class PlayTimeTrackerTest {
     }
 
     @Test
-    fun aSaveWhilePausedSavesNothingAndDoesNotResume() {
+    fun aSaveWhilePausedSavesTheShortPartAndDoesNotResume() {
         tracker.start(rom("a"))
+        time += 10.seconds
         tracker.pause()
-        saved.clear()
-        time += 10.seconds
+        time += 40.seconds
         tracker.save()
-        time += 10.seconds
+        assertEquals(listOf("a" to 10.seconds), saved)
+
+        time += 40.seconds
         tracker.stop()
 
-        assertEquals(emptyList<Pair<String, Duration>>(), saved)
+        assertEquals(listOf("a" to 10.seconds), saved)
     }
 
     @Test
