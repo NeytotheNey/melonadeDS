@@ -112,7 +112,6 @@ class RomListActivity : AppCompatActivity() {
 
         val emulatorLauncherValidatorDelegate = EmulatorLaunchValidatorDelegate(this, object : EmulatorLaunchValidatorDelegate.Callback {
             override fun onRomValidated(rom: Rom) {
-                viewModel.setRomLastPlayedNow(rom)
                 romLauncher.startRom(this@RomListActivity, rom)
             }
 
