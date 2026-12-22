@@ -466,6 +466,10 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DReplayTraces.h
     "${APP_CPP}/renderer/Adaptive3DController.cpp"
     "${APP_CPP}/renderer/Adaptive3DController.h")
+# the core's adaptive 3D skip guards (GPU3D_Adaptive.h's AdaptiveSharedWhy), header-only with no GL
+target_sources(melonade-desktop-tests PRIVATE
+    tests/AdaptiveSharedWhyTests.cpp
+    "${CORE_LIB}/src/GPU3D_Adaptive.h")
 # the app's GBA save state file layout (GbaStateFile), plain byte handling with no mGBA
 target_sources(melonade-desktop-tests PRIVATE
     tests/GbaStateFileTests.cpp
