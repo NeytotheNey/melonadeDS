@@ -4,6 +4,7 @@ import android.content.Context
 import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.GLES30
+import me.magnum.melonds.common.opengl.FilterOutput
 import me.magnum.melonds.common.opengl.Shader
 import me.magnum.melonds.common.opengl.ScreenColors
 import me.magnum.melonds.common.opengl.ShaderFactory
@@ -482,6 +483,95 @@ class DSRenderer(context: Context) : EmulatorRenderer {
 
     override fun drawFrame(presentFrameWrapper: PresentFrameWrapper, mayKeepLastDraw: Boolean): Boolean {
         // Whether the layout, the settings, the surface size or the camera's window changed for this frame
+        val hasLayoutChanged = applyFrameShape(presentFrameWrapper)
+
+        // debug.melonade.comp1x: a 1x-composited frame uses the 1x shader when only the no-filter shader would run, else it is expanded
+        val currentTiltShift = tiltShift
+        val currentBloom = bloom
+        val currentDepthOfField = depthOfField
+        val currentShade = shade
+        val currentSun = sun
+        val filter = screenFilter
+        val halvesAt1xShader = if (
+            presentFrameWrapper.isValidFrame && presentFrameWrapper.halvesAt1x != 0 && currentTiltShift == null && currentBloom == null &&
+            currentDepthOfField == null && currentShade == null && currentSun == null && filter?.canDrawHalvesAt1x == true
+        ) {
+            filter.getHalvesAt1xShader()
+        } else {
+            null
+        }
+
+        // debug.melonade.debandfold: deband in the screen shader once per drawn pixel when allowed, else in the pre-pass
+        if (switchesGeneration != DebugSwitches.generation) {
+            switchesGeneration = DebugSwitches.generation
+            isDebandFoldOn = DebugSwitches.readInt("debandfold", 1) != 0
+            isFrontTimeOn = DebugSwitches.readInt("gltimers", 0) != 0
+            isSkipRepeatOn = DebugSwitches.readInt("skiprepeat", 1) != 0
+            // A new game restarts the frame sequence and can reuse texture names
+            drawnFrameSequence = 0L
+        }
+        if (isSkipRepeatOn && mayKeepLastDraw && !hasLayoutChanged &&
+            isLastDrawRepeated(presentFrameWrapper, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun)) {
+            if (isFrontTimeOn) {
+                frontTimer.skip(width.toInt(), height.toInt())
+            }
+            return true
+        }
+        val debandScreenShader = pickScreenShader(presentFrameWrapper, filter, halvesAt1xShader, currentTiltShift, currentBloom, currentDepthOfField,
+            currentShade, currentSun)
+
+        val isTiming = isFrontTimeOn && frontTimer.begin(presentFrameWrapper, width.toInt(), height.toInt())
+        // Pre-passes must run before anything is drawn to the surface; also called for invalid frames to clear the cache
+        val screenTexture = if (halvesAt1xShader == null) {
+            filter?.renderPrePasses(presentFrameWrapper, isBottomScreenWideInQuads, currentTiltShift, currentBloom, currentDepthOfField,
+                currentShade, currentSun, foldDeband = debandScreenShader != null)
+        } else {
+            null
+        }
+        if (isTiming) {
+            frontTimer.startScreenDraw()
+        }
+
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        if (!presentFrameWrapper.isValidFrame) {
+            if (isTiming) {
+                frontTimer.end()
+            }
+            drawnFrameSequence = 0L
+            return false
+        }
+
+        backgroundLayer.loadBackgroundIfNeeded()
+        backgroundLayer.draw()
+
+        screenShadowLayer.draw()
+
+        // The 1x shader reads which texel the frame's sample picks from these (see VideoFilterPipeline.bindHalvesAt1xCoordinates)
+        if (halvesAt1xShader != null) {
+            filter?.bindHalvesAt1xCoordinates(presentFrameWrapper.textureWidth, presentFrameWrapper.textureHeight)
+        }
+
+        drawScreens(presentFrameWrapper, filter, halvesAt1xShader, debandScreenShader, screenTexture)
+        if (isTiming) {
+            frontTimer.end()
+        }
+        // A pass that couldn't draw is tried again on the next present, so a frame drawn without it isn't one to repeat
+        if (isSkipRepeatOn && screenTexture?.isComplete == false) {
+            drawnFrameSequence = 0L
+        } else if (isSkipRepeatOn) {
+            drawnFrameSequence = presentFrameWrapper.frameSequence
+            drawnTextureId = presentFrameWrapper.textureId
+            drawnTiltShift = currentTiltShift
+            drawnBloom = currentBloom
+            drawnDepthOfField = currentDepthOfField
+            drawnShade = currentShade
+            drawnSun = currentSun
+        }
+        return false
+    }
+
+    /** Takes the presented frame's width, guard, layout and camera window and rebuilds the quads they change; true if anything changed. */
+    private fun applyFrameShape(presentFrameWrapper: PresentFrameWrapper): Boolean {
         var hasLayoutChanged = false
         synchronized(configurationLock) {
             // The screens' UVs and the top screen's rect follow the width of the frame being presented
@@ -517,39 +607,20 @@ class DSRenderer(context: Context) : EmulatorRenderer {
                 hasLayoutChanged = true
             }
         }
+        return hasLayoutChanged
+    }
 
-        // debug.melonade.comp1x: a 1x-composited frame uses the 1x shader when only the no-filter shader would run, else it is expanded
-        val currentTiltShift = tiltShift
-        val currentBloom = bloom
-        val currentDepthOfField = depthOfField
-        val currentShade = shade
-        val currentSun = sun
-        val filter = screenFilter
-        val halvesAt1xShader = if (
-            presentFrameWrapper.isValidFrame && presentFrameWrapper.halvesAt1x != 0 && currentTiltShift == null && currentBloom == null &&
-            currentDepthOfField == null && currentShade == null && currentSun == null && filter?.canDrawHalvesAt1x == true
-        ) {
-            filter.getHalvesAt1xShader()
-        } else {
-            null
-        }
-
-        // debug.melonade.debandfold: deband in the screen shader once per drawn pixel when allowed, else in the pre-pass
-        if (switchesGeneration != DebugSwitches.generation) {
-            switchesGeneration = DebugSwitches.generation
-            isDebandFoldOn = DebugSwitches.readInt("debandfold", 1) != 0
-            isFrontTimeOn = DebugSwitches.readInt("gltimers", 0) != 0
-            isSkipRepeatOn = DebugSwitches.readInt("skiprepeat", 1) != 0
-            // A new game restarts the frame sequence and can reuse texture names
-            drawnFrameSequence = 0L
-        }
-        if (isSkipRepeatOn && mayKeepLastDraw && !hasLayoutChanged &&
-            isLastDrawRepeated(presentFrameWrapper, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun)) {
-            if (isFrontTimeOn) {
-                frontTimer.skip(width.toInt(), height.toInt())
-            }
-            return true
-        }
+    /** debug.melonade.debandfold: the deband screen shader when deband folds into the screen draw, else null. */
+    private fun pickScreenShader(
+        presentFrameWrapper: PresentFrameWrapper,
+        filter: VideoFilterPipeline?,
+        halvesAt1xShader: Shader?,
+        currentTiltShift: TiltShift?,
+        currentBloom: Bloom?,
+        currentDepthOfField: DepthOfField?,
+        currentShade: Shade?,
+        currentSun: Sun?,
+    ): Shader? {
         val frameTexels = presentFrameWrapper.textureWidth.toLong() * presentFrameWrapper.textureHeight
         // Only a Lua effect that adds passes keeps deband in the pre-pass
         val isLuaEffectActive = currentTiltShift?.let { it.hasBlur || it.hasColorBoost } == true || currentBloom?.isOff == false ||
@@ -567,38 +638,17 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             DebugLog.info(LogTags.DEBUG, "DEBANDFOLD: ${if (wasDebandFolded) "screen shader" else "pre-pass or none"} (switch ${if (isDebandFoldOn) 1 else 0}, " +
                 "filter ${filter?.canFoldDeband == true}, Lua effect $isLuaEffectActive, drawn $screensDrawnPixels px, frame $frameTexels texels)")
         }
+        return debandScreenShader
+    }
 
-        val isTiming = isFrontTimeOn && frontTimer.begin(presentFrameWrapper, width.toInt(), height.toInt())
-        // Pre-passes must run before anything is drawn to the surface; also called for invalid frames to clear the cache
-        val screenTexture = if (halvesAt1xShader == null) {
-            filter?.renderPrePasses(presentFrameWrapper, isBottomScreenWideInQuads, currentTiltShift, currentBloom, currentDepthOfField,
-                currentShade, currentSun, foldDeband = debandScreenShader != null)
-        } else {
-            null
-        }
-        if (isTiming) {
-            frontTimer.startScreenDraw()
-        }
-
-        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        if (!presentFrameWrapper.isValidFrame) {
-            if (isTiming) {
-                frontTimer.end()
-            }
-            drawnFrameSequence = 0L
-            return false
-        }
-
-        backgroundLayer.loadBackgroundIfNeeded()
-        backgroundLayer.draw()
-
-        screenShadowLayer.draw()
-
-        // The 1x shader reads which texel the frame's sample picks from these (see VideoFilterPipeline.bindHalvesAt1xCoordinates)
-        if (halvesAt1xShader != null) {
-            filter?.bindHalvesAt1xCoordinates(presentFrameWrapper.textureWidth, presentFrameWrapper.textureHeight)
-        }
-
+    /** Draws the screen quads and each screen's Lua drawings with the picked shader, leaving out the halves the frame didn't draw. */
+    private fun drawScreens(
+        presentFrameWrapper: PresentFrameWrapper,
+        filter: VideoFilterPipeline?,
+        halvesAt1xShader: Shader?,
+        debandScreenShader: Shader?,
+        screenTexture: FilterOutput?,
+    ) {
         val drawnHalves = presentFrameWrapper.drawnHalves
         val allShownDrawn = (screensShownMask and drawnHalves) == screensShownMask
         (halvesAt1xShader ?: debandScreenShader ?: filter?.screenShader)?.let { shader ->
@@ -640,22 +690,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             GLES30.glBindVertexArray(0)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         }
-        if (isTiming) {
-            frontTimer.end()
-        }
-        // A pass that couldn't draw is tried again on the next present, so a frame drawn without it isn't one to repeat
-        if (isSkipRepeatOn && screenTexture?.isComplete == false) {
-            drawnFrameSequence = 0L
-        } else if (isSkipRepeatOn) {
-            drawnFrameSequence = presentFrameWrapper.frameSequence
-            drawnTextureId = presentFrameWrapper.textureId
-            drawnTiltShift = currentTiltShift
-            drawnBloom = currentBloom
-            drawnDepthOfField = currentDepthOfField
-            drawnShade = currentShade
-            drawnSun = currentSun
-        }
-        return false
     }
 
     // The checks drawFrame() makes before its skip, without the updates it would make on a change
