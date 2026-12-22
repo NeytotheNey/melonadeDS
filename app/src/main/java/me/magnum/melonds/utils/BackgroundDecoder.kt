@@ -84,7 +84,9 @@ object BackgroundDecoder {
 
             val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            bitmap?.let { applyTransform(it, transform) }
+            // After a failed bounds read the type is only known now
+            val isLateJpeg = bounds.outMimeType == null && options.outMimeType == JPEG_MIME_TYPE
+            bitmap?.let { applyTransform(it, if (isLateJpeg) readExifTransform(context, uri) else transform) }
         }.onFailure {
             it.printStackTrace()
         }.getOrNull()

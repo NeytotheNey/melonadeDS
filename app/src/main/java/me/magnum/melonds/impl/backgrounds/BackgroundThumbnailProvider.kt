@@ -56,7 +56,7 @@ class BackgroundThumbnailProvider(private val context: Context) {
 
     private fun getThumbnailFile(backgroundId: UUID?): File? {
         val externalCacheDir = context.externalCacheDir ?: return null
-        // The thumbnails of an earlier build can be sideways, saved without the EXIF orientation, so they moved to THUMBNAIL_CACHE_DIR
+        // An earlier build's thumbnails can be sideways, so they moved to THUMBNAIL_CACHE_DIR; a failed delete is tried again at the next call
         File(externalCacheDir, OLD_THUMBNAIL_CACHE_DIR).deleteRecursively()
         val cacheDir = File(externalCacheDir, THUMBNAIL_CACHE_DIR)
         return if (cacheDir.isDirectory || cacheDir.mkdirs()) {
