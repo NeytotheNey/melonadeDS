@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The colors that differ in more than their value between the themes: the accent is too pale for text in the light one -->
+    <style name="Platform.AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/terminalInk</item>
+        <item name="colorPrimaryInverse">?attr/terminalAccent</item>
+    </style>
+
+    <!-- One of these is put on each activity's theme in code; the base theme sets no accent, as AppCompat applies it again on a theme change -->
+    <style name="ThemeOverlay.MelonDS.Accent" parent="" />
+
+    <style name="ThemeOverlay.MelonDS.Accent.Melon">
+        <item name="terminalAccent">@color/terminalMelon</item>
+        <item name="terminalAccentOverlay">@style/ThemeOverlay.MelonDS.Accent.Melon</item>
+    </style>
+
+    <style name="ThemeOverlay.MelonDS.Accent.Orange">
+        <item name="terminalAccent">@color/terminalOrange</item>
+        <item name="terminalAccentOverlay">@style/ThemeOverlay.MelonDS.Accent.Orange</item>
+    </style>
+
+    <style name="ThemeOverlay.MelonDS.Accent.Cyan">
+        <item name="terminalAccent">@color/terminalCyan</item>
+        <item name="terminalAccentOverlay">@style/ThemeOverlay.MelonDS.Accent.Cyan</item>
+    </style>
+
+    <style name="ThemeOverlay.MelonDS.Accent.Pink">
+        <item name="terminalAccent">@color/terminalPink</item>
+        <item name="terminalAccentOverlay">@style/ThemeOverlay.MelonDS.Accent.Pink</item>
+    </style>
+
+    <!-- The system font, for views laid out for its narrower letters -->
+    <style name="ThemeOverlay.MelonDS.SystemFont" parent="">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+    </style>
+
+    <style name="ThemeOverlay.MelonDS.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="materialAlertDialogTitleTextStyle">@style/MaterialAlertDialog.MelonDS.Title</item>
+        <item name="buttonBarButtonStyle">@style/Button.Dialog</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Button.Dialog</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Button.Dialog</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Button.Dialog.Neutral</item>
+    </style>
+
+    <!-- The mono font is wide, so titles are smaller than Material's -->
+    <style name="MaterialAlertDialog.MelonDS.Title" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <!-- Material's buttons are pills whatever the theme's corner sizes are -->
+    <style name="Button.Dialog" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.None</item>
+    </style>
+
+    <style name="Button.Dialog.Neutral" parent="Widget.Material3.Button.TextButton.Dialog.Flush">
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.None</item>
+    </style>
+
+    <style name="Button.EditorChoice.Square">
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.None</item>
+    </style>
+</resources>

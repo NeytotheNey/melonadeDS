@@ -16,6 +16,7 @@ import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
 import me.magnum.melonds.ui.emulator.model.RAEventUi
 import me.magnum.melonds.ui.emulator.model.RewindWindowState
 import me.magnum.melonds.domain.model.rewind.RewindWindow
+import me.magnum.melonds.ui.theme.GameOverlayTheme
 
 /** The emulator screen's Compose overlays and dialogs, with the state that shows them. */
 class EmulatorOverlays(
@@ -37,16 +38,18 @@ class EmulatorOverlays(
             }
         }
 
-        AchievementUpdatesUi(viewModel)
+        GameOverlayTheme {
+            AchievementUpdatesUi(viewModel)
 
-        RewindWindowUi(
-            state = rewindWindowState.value,
-            onRewindSaveStateSelected = { state ->
-                viewModel.rewindToState(state)
-                closeRewindWindow()
-            },
-            onDismiss = ::closeRewindWindow,
-        )
+            RewindWindowUi(
+                state = rewindWindowState.value,
+                onRewindSaveStateSelected = { state ->
+                    viewModel.rewindToState(state)
+                    closeRewindWindow()
+                },
+                onDismiss = ::closeRewindWindow,
+            )
+        }
 
         if (isAchievementListShown.value) {
             AchievementListDialog(

@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.magnum.melonds.impl.uridelegates.UriFileHandler
 import me.magnum.melonds.impl.uridelegates.UriHandler
@@ -27,6 +28,7 @@ import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.backup.PendingSettingsRestore
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
 import me.magnum.melonds.ui.common.DualScreenLayoutController
+import me.magnum.melonds.ui.theme.applyTerminalAccent
 import me.magnum.melonds.migrations.Migrator
 import javax.inject.Inject
 
@@ -69,6 +71,8 @@ class MelonDSApplication : Application(), Configuration.Provider {
         debugLogRecorder.start()
         createNotificationChannels()
         applyTheme()
+        trackActivities()
+        applyTerminalAccent()
         applyDynamicColors()
         dualScreenLayoutController.register(this)
         performMigrations()
@@ -94,15 +98,12 @@ class MelonDSApplication : Application(), Configuration.Provider {
         }
     }
 
-    @OptIn(DelicateCoroutinesApi::class)
-    private fun applyDynamicColors() {
-        DynamicColors.applyToActivitiesIfAvailable(this, dynamicColorsOptions)
-
-        if (!DynamicColors.isDynamicColorAvailable()) {
-            return
-        }
-
+    private fun trackActivities() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
+                activity.theme.applyTerminalAccent(settingsRepository.getTerminalStyle().accent)
+            }
+
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 activeActivities.add(activity)
             }
@@ -117,6 +118,25 @@ class MelonDSApplication : Application(), Configuration.Provider {
             override fun onActivityStopped(activity: Activity) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
         })
+    }
+
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun applyTerminalAccent() {
+        // Changed in place, so that the settings screen keeps its place; dialogs opened later read the new color
+        GlobalScope.launch(Dispatchers.Main) {
+            settingsRepository.observeTerminalStyle().map { it.accent }.distinctUntilChanged().drop(1).collect { accent ->
+                activeActivities.forEach { it.theme.applyTerminalAccent(accent) }
+            }
+        }
+    }
+
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun applyDynamicColors() {
+        DynamicColors.applyToActivitiesIfAvailable(this, dynamicColorsOptions)
+
+        if (!DynamicColors.isDynamicColorAvailable()) {
+            return
+        }
 
         // Dynamic colors apply at creation, so recreate activities on change except those handling UI mode changes
         GlobalScope.launch(Dispatchers.Main) {

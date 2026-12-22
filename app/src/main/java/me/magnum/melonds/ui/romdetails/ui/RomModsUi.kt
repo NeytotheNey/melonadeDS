@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.RomModsConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.component.dialog.dialogBorder
 import me.magnum.melonds.ui.common.layoutDisplayName
 import me.magnum.melonds.ui.common.component.LuaScriptOptionControl
 import me.magnum.melonds.ui.common.component.LuaScriptOptionSectionHeading
@@ -409,7 +411,7 @@ private fun LuaScriptDataItem(
             text = stringResource(id = R.string.lua_script_saved_data, sizeInKb),
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { isConfirmationShown = true }) {
+        TextButton(onClick = { isConfirmationShown = true }, shape = MaterialTheme.shapes.small) {
             Text(text = stringResource(id = R.string.lua_script_saved_data_clear))
         }
     }
@@ -417,6 +419,7 @@ private fun LuaScriptDataItem(
     if (isConfirmationShown) {
         AlertDialog(
             onDismissRequest = { isConfirmationShown = false },
+            modifier = Modifier.border(dialogBorder()),
             title = { Text(text = stringResource(id = R.string.lua_script_saved_data_clear_title)) },
             text = { Text(text = stringResource(id = R.string.lua_script_saved_data_clear_message, scriptName)) },
             confirmButton = {
@@ -425,12 +428,13 @@ private fun LuaScriptDataItem(
                         isConfirmationShown = false
                         onClear()
                     },
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Text(text = stringResource(id = R.string.lua_script_saved_data_clear))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { isConfirmationShown = false }) {
+                TextButton(onClick = { isConfirmationShown = false }, shape = MaterialTheme.shapes.small) {
                     Text(text = stringResource(id = R.string.cancel))
                 }
             },

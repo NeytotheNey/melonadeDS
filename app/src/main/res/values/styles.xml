@@ -1,42 +1,52 @@
 <resources>
-    <!-- Base for AppTheme and EmulatorTheme: the colors used when dynamic colors are off or unavailable -->
-    <style name="Base.AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/m3Primary</item>
-        <item name="colorOnPrimary">@color/m3OnPrimary</item>
-        <item name="colorPrimaryContainer">@color/m3PrimaryContainer</item>
-        <item name="colorOnPrimaryContainer">@color/m3OnPrimaryContainer</item>
-        <item name="colorPrimaryInverse">@color/m3InversePrimary</item>
-        <item name="colorSecondary">@color/m3Secondary</item>
-        <item name="colorOnSecondary">@color/m3OnSecondary</item>
-        <item name="colorSecondaryContainer">@color/m3SecondaryContainer</item>
-        <item name="colorOnSecondaryContainer">@color/m3OnSecondaryContainer</item>
-        <item name="colorTertiary">@color/m3Tertiary</item>
-        <item name="colorOnTertiary">@color/m3OnTertiary</item>
-        <item name="colorTertiaryContainer">@color/m3TertiaryContainer</item>
-        <item name="colorOnTertiaryContainer">@color/m3OnTertiaryContainer</item>
-        <item name="colorError">@color/m3Error</item>
-        <item name="colorOnError">@color/m3OnError</item>
-        <item name="colorErrorContainer">@color/m3ErrorContainer</item>
-        <item name="colorOnErrorContainer">@color/m3OnErrorContainer</item>
-        <item name="android:colorBackground">@color/m3Background</item>
-        <item name="colorOnBackground">@color/m3OnBackground</item>
-        <item name="colorSurface">@color/m3Surface</item>
-        <item name="colorOnSurface">@color/m3OnSurface</item>
-        <item name="colorSurfaceVariant">@color/m3SurfaceVariant</item>
-        <item name="colorOnSurfaceVariant">@color/m3OnSurfaceVariant</item>
-        <item name="colorSurfaceInverse">@color/m3InverseSurface</item>
-        <item name="colorOnSurfaceInverse">@color/m3InverseOnSurface</item>
-        <item name="colorOutline">@color/m3Outline</item>
-        <item name="colorOutlineVariant">@color/m3OutlineVariant</item>
-        <item name="colorSurfaceBright">@color/m3SurfaceBright</item>
-        <item name="colorSurfaceDim">@color/m3SurfaceDim</item>
-        <item name="colorSurfaceContainerLowest">@color/m3SurfaceContainerLowest</item>
-        <item name="colorSurfaceContainerLow">@color/m3SurfaceContainerLow</item>
-        <item name="colorSurfaceContainer">@color/m3SurfaceContainer</item>
-        <item name="colorSurfaceContainerHigh">@color/m3SurfaceContainerHigh</item>
-        <item name="colorSurfaceContainerHighest">@color/m3SurfaceContainerHighest</item>
+    <!-- Base for AppTheme and EmulatorTheme: the Terminal look, whose colors are used when dynamic colors are off or unavailable -->
+    <style name="Base.AppTheme" parent="Platform.AppTheme">
+        <item name="colorOnPrimary">@color/terminalGround</item>
+        <item name="colorPrimaryContainer">?attr/terminalAccent</item>
+        <item name="colorOnPrimaryContainer">@color/terminalOnAccent</item>
+        <item name="colorSecondary">?attr/colorPrimary</item>
+        <item name="colorOnSecondary">?attr/colorOnPrimary</item>
+        <item name="colorSecondaryContainer">?attr/terminalAccent</item>
+        <item name="colorOnSecondaryContainer">@color/terminalOnAccent</item>
+        <item name="colorTertiary">?attr/colorPrimary</item>
+        <item name="colorOnTertiary">?attr/colorOnPrimary</item>
+        <item name="colorTertiaryContainer">?attr/terminalAccent</item>
+        <item name="colorOnTertiaryContainer">@color/terminalOnAccent</item>
+        <item name="colorError">@color/terminalDanger</item>
+        <item name="colorOnError">@color/terminalGround</item>
+        <item name="colorErrorContainer">@color/terminalDanger</item>
+        <item name="colorOnErrorContainer">@color/terminalGround</item>
+        <item name="android:colorBackground">@color/terminalGround</item>
+        <item name="colorOnBackground">@color/terminalText</item>
+        <item name="colorSurface">@color/terminalGround</item>
+        <item name="colorOnSurface">@color/terminalText</item>
+        <item name="colorSurfaceVariant">@color/terminalCellOff</item>
+        <item name="colorOnSurfaceVariant">@color/terminalDim</item>
+        <item name="colorSurfaceInverse">@color/terminalInk</item>
+        <item name="colorOnSurfaceInverse">@color/terminalGround</item>
+        <item name="colorOutline">@color/terminalDim</item>
+        <item name="colorOutlineVariant">@color/terminalLine</item>
+        <item name="colorSurfaceBright">@color/terminalRaised</item>
+        <item name="colorSurfaceDim">@color/terminalGround</item>
+        <item name="colorSurfaceContainerLowest">@color/terminalGround</item>
+        <item name="colorSurfaceContainerLow">@color/terminalGround</item>
+        <item name="colorSurfaceContainer">@color/terminalRaised</item>
+        <item name="colorSurfaceContainerHigh">@color/terminalRaised</item>
+        <item name="colorSurfaceContainerHighest">@color/terminalRaised</item>
         <item name="colorAccent">?attr/colorPrimary</item>
         <item name="android:colorAccent">?attr/colorPrimary</item>
+        <item name="android:fontFamily">@font/jetbrains_mono_regular</item>
+        <item name="fontFamily">@font/jetbrains_mono_regular</item>
+        <item name="android:fontFeatureSettings">\"calt\" 0</item>
+        <item name="shapeCornerSizeExtraSmall">0dp</item>
+        <item name="shapeCornerSizeSmall">0dp</item>
+        <item name="shapeCornerSizeMedium">0dp</item>
+        <item name="shapeCornerSizeLarge">0dp</item>
+        <item name="shapeCornerSizeLargeIncreased">0dp</item>
+        <item name="shapeCornerSizeExtraLarge">0dp</item>
+        <item name="shapeCornerSizeExtraLargeIncreased">0dp</item>
+        <item name="shapeCornerSizeExtraExtraLarge">0dp</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.MelonDS.AlertDialog</item>
     </style>
 
     <style name="AppTheme" parent="Base.AppTheme">
@@ -197,6 +207,7 @@
     </style>
 
     <style name="Button.Birthday" parent="Widget.Material3.Button.TonalButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.None</item>
         <item name="android:minWidth">0dp</item>
         <item name="android:paddingStart">0dp</item>
         <item name="android:paddingEnd">0dp</item>

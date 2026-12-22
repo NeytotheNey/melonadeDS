@@ -22,7 +22,8 @@
     <FrameLayout
         android:id="@+id/layout_item_panel_container"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:theme="@style/ThemeOverlay.MelonDS.SystemFont">
 
         <me.magnum.melonds.ui.layouteditor.LayoutEditorPanelScrollView
             android:id="@+id/layout_item_panel"

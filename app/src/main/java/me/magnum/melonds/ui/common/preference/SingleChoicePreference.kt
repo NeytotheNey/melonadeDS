@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.DetachedDialog
 import me.magnum.melonds.ui.common.ProvideEnabledContentColor
+import me.magnum.melonds.ui.common.component.dialog.dialogBorder
 import me.magnum.melonds.ui.common.component.text.CaptionText
 
 @Composable
@@ -89,6 +90,7 @@ private fun SingleChoiceDialog(
             modifier = Modifier.fillMaxWidth(),
             shape = AlertDialogDefaults.shape,
             colors = CardDefaults.cardColors(containerColor = AlertDialogDefaults.containerColor),
+            border = dialogBorder(),
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Box(
@@ -140,6 +142,7 @@ private fun SingleChoiceDialog(
                 ) {
                     TextButton(
                         onClick = { onDismissRequest() },
+                        shape = MaterialTheme.shapes.small,
                     ) {
                         Text(
                             text = stringResource(id = R.string.cancel).uppercase(),

@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.common.component.dialog
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ fun BaseDialog(
             modifier = Modifier.fillMaxWidth().safeDrawingPadding(),
             shape = AlertDialogDefaults.shape,
             colors = CardDefaults.cardColors(containerColor = AlertDialogDefaults.containerColor),
+            border = dialogBorder(),
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Box(
@@ -82,6 +84,10 @@ fun BaseDialog(
     }
 }
 
+/** The line around dialogs, which keeps them apart from a black screen. */
+@Composable
+fun dialogBorder() = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+
 @Composable
 fun DialogButton(
     text: String,
@@ -91,6 +97,7 @@ fun DialogButton(
     TextButton(
         onClick = onClick,
         enabled = enabled,
+        shape = MaterialTheme.shapes.small,
     ) {
         Text(text.uppercase())
     }

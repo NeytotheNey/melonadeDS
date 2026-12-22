@@ -23,6 +23,7 @@ import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import me.magnum.melonds.ui.layouteditor.model.ScreenEditorState
+import me.magnum.melonds.ui.theme.copyTerminalAccent
 
 class ExternalLayoutEditorPresentation(
     context: Context,
@@ -40,6 +41,7 @@ class ExternalLayoutEditorPresentation(
         init {
             // The presentation's resources don't get the app's night mode, which AppCompat only applies to the activity
             applyOverrideConfiguration(Configuration().apply { uiMode = activityContext.resources.configuration.uiMode })
+            theme.copyTerminalAccent(activityContext.theme)
             // Same check as MelonTheme: the dynamic colors overlay is on the activity's theme only if it was applied at its creation
             val typedValue = TypedValue()
             if (activityContext.theme.resolveAttribute(R.attr.melonDynamicColorsApplied, typedValue, true) && typedValue.data != 0) {

@@ -125,6 +125,7 @@ private fun LoggedOut(
 
             Button(
                 onClick = { showLoginPopup = true },
+                shape = MaterialTheme.shapes.small,
             ) {
                 Text(
                     text = stringResource(id = R.string.login_with_retro_achievements).uppercase(),
@@ -333,6 +334,7 @@ private fun LoginError(
 
             Button(
                 onClick = { showLoginPopup = true },
+                shape = MaterialTheme.shapes.small,
             ) {
                 Text(text = stringResource(id = R.string.login_with_retro_achievements).uppercase())
             }
@@ -371,6 +373,7 @@ private fun LoadError(
 
             Button(
                 onClick = onRetry,
+                shape = MaterialTheme.shapes.small,
             ) {
                 Text(text = stringResource(id = R.string.retry).uppercase())
             }

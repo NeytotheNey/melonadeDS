@@ -9,11 +9,58 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.common.terminal.TerminalColors
 
 val gameMasteryColor: Color get() = Color(0xFFFFD700)
 
-/** The melonDS color scheme seeded from #F44336, read from colors.xml so Compose and Views match. */
-fun Context.melonColorScheme(isDarkTheme: Boolean): ColorScheme {
+/** The Terminal colors as a Material scheme; res/values/styles.xml has the same roles for Views. */
+internal fun terminalColorScheme(colors: TerminalColors): ColorScheme {
+    // Menus and dialogs lie over a black screen in the dark theme, so they are a little lighter
+    val raised = if (colors.dark) colors.rowFill else colors.ground
+    val baseScheme = if (colors.dark) darkColorScheme() else lightColorScheme()
+    return baseScheme.copy(
+        primary = colors.selected,
+        onPrimary = colors.onSelected,
+        primaryContainer = colors.accent,
+        onPrimaryContainer = colors.onAccent,
+        inversePrimary = if (colors.dark) colors.ground else colors.accent,
+        secondary = colors.selected,
+        onSecondary = colors.onSelected,
+        // Unlike in the XML theme, as Compose draws the empty part of sliders and progress bars in it
+        secondaryContainer = colors.cellOff,
+        onSecondaryContainer = colors.ink,
+        tertiary = colors.selected,
+        onTertiary = colors.onSelected,
+        tertiaryContainer = colors.accent,
+        onTertiaryContainer = colors.onAccent,
+        error = colors.danger,
+        onError = colors.ground,
+        errorContainer = colors.danger,
+        onErrorContainer = colors.ground,
+        background = colors.ground,
+        onBackground = colors.text,
+        surface = colors.ground,
+        onSurface = colors.text,
+        surfaceVariant = colors.cellOff,
+        onSurfaceVariant = colors.dim,
+        // Raised surfaces are not tinted
+        surfaceTint = colors.ground,
+        inverseSurface = colors.ink,
+        inverseOnSurface = colors.ground,
+        outline = colors.dim,
+        outlineVariant = colors.line,
+        surfaceBright = raised,
+        surfaceDim = colors.ground,
+        surfaceContainer = raised,
+        surfaceContainerHigh = raised,
+        surfaceContainerHighest = raised,
+        surfaceContainerLow = colors.ground,
+        surfaceContainerLowest = colors.ground,
+    )
+}
+
+/** The colors of the overlays over a running game, seeded from the melonDS red #F44336. */
+internal fun Context.gameOverlayColorScheme(isDarkTheme: Boolean): ColorScheme {
     // The requested mode isn't always the mode of this context, like for the achievement list, which is always dark
     val nightMode = if (isDarkTheme) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
     val colorContext = if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == nightMode) {

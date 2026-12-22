@@ -179,6 +179,7 @@ private fun CheatFormFullscreenDialog(
                     actions = {
                         TextButton(
                             onClick = validateAndSaveCheat,
+                            shape = MaterialTheme.shapes.small,
                         ) {
                             Text(
                                 text = stringResource(R.string.save).uppercase(),

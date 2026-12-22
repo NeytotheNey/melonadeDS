@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="terminalGround">#000000</color>
+    <color name="terminalText">#D6D6D0</color>
+    <color name="terminalInk">#F0F0EA</color>
+    <color name="terminalDim">#9A9A93</color>
+    <color name="terminalLine">#2E2E2E</color>
+    <color name="terminalCellOff">#222222</color>
+    <color name="terminalRaised">#121212</color>
+    <color name="terminalOnAccent">#000000</color>
+    <color name="terminalDanger">#FF5A5A</color>
+</resources>
