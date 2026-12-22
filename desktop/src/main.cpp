@@ -1465,159 +1465,157 @@ int main(int argc, char** argv)
     int menuFrames = 0;
     bool menuWorkersBusy = false;
     uint64_t menuLibraryGeneration = 0;
-    while (running)
+    // one SDL event: the input setup's capture takes it first, then the menus, and what they leave goes to the game and the windows
+    auto handleEvent = [&](const SDL_Event& ev)
     {
-        SDL_Event ev;
-        int events = 0;
-        while (SDL_PollEvent(&ev))
+        // The device each press comes from, for the input setup's first page.
+        if (ev.type == SDL_KEYDOWN && !ev.key.repeat)
+            input.NoteDevice(Frontend::Input::kKeyboard);
+        else if (ev.type == SDL_CONTROLLERBUTTONDOWN)
+            input.NoteDevice(ev.cbutton.which);
+        else if (ev.type == SDL_CONTROLLERAXISMOTION && std::abs(ev.caxis.value) > Frontend::kStickDeadZone)
+            input.NoteDevice(ev.caxis.which);
+        // The "press a button" capture in the input setup takes every input first.
+        if (input.Capturing() && input.CaptureEvent(ev))
+            return;
+        // the menus next: what they take, the game doesn't see
+        bool menus = ui.ProcessEvent(ev);
+        switch (ev.type)
         {
-            events++;
-            // The device each press comes from, for the input setup's first page.
-            if (ev.type == SDL_KEYDOWN && !ev.key.repeat)
-                input.NoteDevice(Frontend::Input::kKeyboard);
-            else if (ev.type == SDL_CONTROLLERBUTTONDOWN)
-                input.NoteDevice(ev.cbutton.which);
-            else if (ev.type == SDL_CONTROLLERAXISMOTION && std::abs(ev.caxis.value) > Frontend::kStickDeadZone)
-                input.NoteDevice(ev.caxis.which);
-            // The "press a button" capture in the input setup takes every input first.
-            if (input.Capturing() && input.CaptureEvent(ev))
-                continue;
-            // the menus next: what they take, the game doesn't see
-            bool menus = ui.ProcessEvent(ev);
-            switch (ev.type)
-            {
-            case SDL_QUIT:
+        case SDL_QUIT:
+            quitFromSystem();
+            break;
+        case SDL_WINDOWEVENT:
+        {
+            bool quit = false;
+            windows.OnWindowEvent(ev.window, quit);
+            if (quit)
                 quitFromSystem();
-                break;
-            case SDL_WINDOWEVENT:
+            // the camera's held input, whose releases go to the window that has the focus now
+            if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
             {
-                bool quit = false;
-                windows.OnWindowEvent(ev.window, quit);
-                if (quit)
-                    quitFromSystem();
-                // the camera's held input, whose releases go to the window that has the focus now
-                if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
-                {
-                    session.Camera.ReleaseHeldInput();
-                    session.CameraDragging = false;
-                }
-                // the main window on another monitor: the vsync thread waits on that one's output (Linux)
-                if (ev.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && ev.window.windowID == SDL_GetWindowID(window))
-                    vsyncSource.OnDisplayChanged(window);
-                if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev.window.event == SDL_WINDOWEVENT_EXPOSED
-                    || ev.window.event == SDL_WINDOWEVENT_CLOSE)
-                {
-                    redraw = true;
-                    session.RefreshTouchRect();
-                }
-                break;
+                session.Camera.ReleaseHeldInput();
+                session.CameraDragging = false;
             }
-            case SDL_KEYDOWN:
-            case SDL_KEYUP:
+            // the main window on another monitor: the vsync thread waits on that one's output (Linux)
+            if (ev.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && ev.window.windowID == SDL_GetWindowID(window))
+                vsyncSource.OnDisplayChanged(window);
+            if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev.window.event == SDL_WINDOWEVENT_EXPOSED
+                || ev.window.event == SDL_WINDOWEVENT_CLOSE)
             {
-                if (menus)
-                    break;
-                // the keys work in whichever window has the focus: the input mapping's, then the fixed F-keys
-                input.OnEvent(ev);
-                if (ev.type == SDL_KEYDOWN && !ev.key.repeat)
-                    hotkey(ev.key.keysym.sym, ev.key.keysym.mod, ev.key.windowID);
-                break;
+                redraw = true;
+                session.RefreshTouchRect();
             }
-            case SDL_MOUSEBUTTONDOWN:
-                mouseX = ev.button.x;
-                mouseY = ev.button.y;
-                mouseWindow = ev.button.windowID;
-                // touch comes from the window that shows the bottom screen
-                if (!menus && ev.button.button == SDL_BUTTON_LEFT && ev.button.windowID == SDL_GetWindowID(windows.BottomWindow()))
-                    touchAt(ev.button.x, ev.button.y);
-                // and a drag on the top screen's picture moves the camera, as a finger does (WideCameraTouchHandler)
-                if (!menus && ev.button.button == SDL_BUTTON_LEFT && !session.Touching
-                    && cameraTakesMouse(ev.button.windowID, ev.button.x, ev.button.y))
-                {
-                    session.CameraDragging = true;
-                    cameraDragX = ev.button.x;
-                    cameraDragY = ev.button.y;
-                    session.Camera.SetTouching(true);
-                }
-                break;
-            case SDL_MOUSEMOTION:
-                mouseX = ev.motion.x;
-                mouseY = ev.motion.y;
-                mouseWindow = ev.motion.windowID;
-                if (!menus && session.Touching && ev.motion.windowID == SDL_GetWindowID(windows.BottomWindow()))
-                    touchAt(ev.motion.x, ev.motion.y);
-                if (session.CameraDragging)
-                {
-                    // as fractions of the drawn picture, so it follows the pointer
-                    Frontend::Rect r = windows.TopRect();
-                    float sx, sy;
-                    drawableScale(ev.motion.windowID, sx, sy);
-                    if (r.W > 0 && r.H > 0)
-                        session.Camera.OnTouchMove((ev.motion.x - cameraDragX) * sx / r.W, 1.f, (ev.motion.y - cameraDragY) * sy / r.H);
-                    cameraDragX = ev.motion.x;
-                    cameraDragY = ev.motion.y;
-                }
-                break;
-            case SDL_MOUSEBUTTONUP:
-                if (ev.button.button == SDL_BUTTON_LEFT && session.Touching)
-                {
-                    session.Touching = false;
-                    if (session.Emu)
-                        session.Emu->releaseScreen();
-                }
-                if (ev.button.button == SDL_BUTTON_LEFT && session.CameraDragging)
-                {
-                    session.CameraDragging = false;
-                    session.Camera.SetTouching(false);
-                }
-                break;
-            case SDL_MOUSEWHEEL:
-                // a wheel step on the top screen's picture zooms as a pinch would: away from you in, towards you out
-                if (!menus && ev.wheel.windowID == mouseWindow && cameraTakesMouse(ev.wheel.windowID, mouseX, mouseY))
-                {
-                    float steps = ev.wheel.preciseY * (ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.f : 1.f);
-                    session.Camera.OnTouchMove(0.f, std::pow(CAMERA_WHEEL_PINCH, std::clamp(steps, -10.f, 10.f)), 0.f);
-                }
-                break;
-            case SDL_JOYDEVICEADDED:
-            {
-                // a pad SDL has no mapping for shows up as a joystick only: logged, and said, so it doesn't look ignored
-                std::string name;
-                if (!input.DescribeJoystick(ev.jdevice.which, name) && (!opts.Hidden || SDL_JoystickIsVirtual(ev.jdevice.which)))
-                    ui.Toast(name + " has no controller mapping");
-                break;
-            }
-            case SDL_CONTROLLERDEVICEADDED:
-                input.OpenController(ev.cdevice.which);
-                break;
-            case SDL_CONTROLLERDEVICEREMOVED:
-                input.CloseController(ev.cdevice.which);
-                break;
-            case SDL_CONTROLLERBUTTONDOWN:
-            case SDL_CONTROLLERBUTTONUP:
-                // With the camera on, the right stick click toggles camera or touch cursor.
-                if (!menus && session.Emu && session.Camera.IsEnabled() && ev.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
-                {
-                    if (ev.type == SDL_CONTROLLERBUTTONDOWN)
-                    {
-                        session.RightStickCamera = !session.RightStickCamera;
-                        input.RightStickMovesCursor = !session.RightStickCamera;
-                        session.Camera.OnSticks(0.f, 0.f, false);
-                        ui.Toast(session.RightStickCamera ? "Right stick: camera" : "Right stick: touch cursor");
-                        printf("right stick: %s\n", session.RightStickCamera ? "camera" : "touch cursor");
-                    }
-                    break;
-                }
-                if (!menus)
-                    input.OnEvent(ev);
-                break;
-            case SDL_CONTROLLERAXISMOTION:
-                if (!menus)
-                    input.OnEvent(ev);
-                break;
-            default: break;
-            }
+            break;
         }
+        case SDL_KEYDOWN:
+        case SDL_KEYUP:
+        {
+            if (menus)
+                break;
+            // the keys work in whichever window has the focus: the input mapping's, then the fixed F-keys
+            input.OnEvent(ev);
+            if (ev.type == SDL_KEYDOWN && !ev.key.repeat)
+                hotkey(ev.key.keysym.sym, ev.key.keysym.mod, ev.key.windowID);
+            break;
+        }
+        case SDL_MOUSEBUTTONDOWN:
+            mouseX = ev.button.x;
+            mouseY = ev.button.y;
+            mouseWindow = ev.button.windowID;
+            // touch comes from the window that shows the bottom screen
+            if (!menus && ev.button.button == SDL_BUTTON_LEFT && ev.button.windowID == SDL_GetWindowID(windows.BottomWindow()))
+                touchAt(ev.button.x, ev.button.y);
+            // and a drag on the top screen's picture moves the camera, as a finger does (WideCameraTouchHandler)
+            if (!menus && ev.button.button == SDL_BUTTON_LEFT && !session.Touching
+                && cameraTakesMouse(ev.button.windowID, ev.button.x, ev.button.y))
+            {
+                session.CameraDragging = true;
+                cameraDragX = ev.button.x;
+                cameraDragY = ev.button.y;
+                session.Camera.SetTouching(true);
+            }
+            break;
+        case SDL_MOUSEMOTION:
+            mouseX = ev.motion.x;
+            mouseY = ev.motion.y;
+            mouseWindow = ev.motion.windowID;
+            if (!menus && session.Touching && ev.motion.windowID == SDL_GetWindowID(windows.BottomWindow()))
+                touchAt(ev.motion.x, ev.motion.y);
+            if (session.CameraDragging)
+            {
+                // as fractions of the drawn picture, so it follows the pointer
+                Frontend::Rect r = windows.TopRect();
+                float sx, sy;
+                drawableScale(ev.motion.windowID, sx, sy);
+                if (r.W > 0 && r.H > 0)
+                    session.Camera.OnTouchMove((ev.motion.x - cameraDragX) * sx / r.W, 1.f, (ev.motion.y - cameraDragY) * sy / r.H);
+                cameraDragX = ev.motion.x;
+                cameraDragY = ev.motion.y;
+            }
+            break;
+        case SDL_MOUSEBUTTONUP:
+            if (ev.button.button == SDL_BUTTON_LEFT && session.Touching)
+            {
+                session.Touching = false;
+                if (session.Emu)
+                    session.Emu->releaseScreen();
+            }
+            if (ev.button.button == SDL_BUTTON_LEFT && session.CameraDragging)
+            {
+                session.CameraDragging = false;
+                session.Camera.SetTouching(false);
+            }
+            break;
+        case SDL_MOUSEWHEEL:
+            // a wheel step on the top screen's picture zooms as a pinch would: away from you in, towards you out
+            if (!menus && ev.wheel.windowID == mouseWindow && cameraTakesMouse(ev.wheel.windowID, mouseX, mouseY))
+            {
+                float steps = ev.wheel.preciseY * (ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.f : 1.f);
+                session.Camera.OnTouchMove(0.f, std::pow(CAMERA_WHEEL_PINCH, std::clamp(steps, -10.f, 10.f)), 0.f);
+            }
+            break;
+        case SDL_JOYDEVICEADDED:
+        {
+            // a pad SDL has no mapping for shows up as a joystick only: logged, and said, so it doesn't look ignored
+            std::string name;
+            if (!input.DescribeJoystick(ev.jdevice.which, name) && (!opts.Hidden || SDL_JoystickIsVirtual(ev.jdevice.which)))
+                ui.Toast(name + " has no controller mapping");
+            break;
+        }
+        case SDL_CONTROLLERDEVICEADDED:
+            input.OpenController(ev.cdevice.which);
+            break;
+        case SDL_CONTROLLERDEVICEREMOVED:
+            input.CloseController(ev.cdevice.which);
+            break;
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP:
+            // With the camera on, the right stick click toggles camera or touch cursor.
+            if (!menus && session.Emu && session.Camera.IsEnabled() && ev.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
+            {
+                if (ev.type == SDL_CONTROLLERBUTTONDOWN)
+                {
+                    session.RightStickCamera = !session.RightStickCamera;
+                    input.RightStickMovesCursor = !session.RightStickCamera;
+                    session.Camera.OnSticks(0.f, 0.f, false);
+                    ui.Toast(session.RightStickCamera ? "Right stick: camera" : "Right stick: touch cursor");
+                    printf("right stick: %s\n", session.RightStickCamera ? "camera" : "touch cursor");
+                }
+                break;
+            }
+            if (!menus)
+                input.OnEvent(ev);
+            break;
+        case SDL_CONTROLLERAXISMOTION:
+            if (!menus)
+                input.OnEvent(ev);
+            break;
+        default: break;
+        }
+    };
+    auto updateInput = [&]
+    {
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;
@@ -1664,84 +1662,10 @@ int main(int argc, char** argv)
                 redraw = true;
             lastCursor = cursor;
         }
-
-        // Drain emulator events, emulator-thread waits and the menus' queued actions.
-        bool drained = messenger->Drain();
-        // the achievements' events, printed (a tracker's every change left out) and shown by the menus (popups, indicators, the list)
-        achievements.DrainEvents(achievementEvents);
-        for (const Frontend::AchievementEvent& event : achievementEvents)
-        {
-            using RaEvent = Frontend::AchievementEvent::Type;
-            if (event.Kind != RaEvent::LeaderboardTrackerUpdate)
-                printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
-            if (event.Kind == RaEvent::GameLoaded || event.Kind == RaEvent::GameHasNoAchievements || event.Kind == RaEvent::GameLoadFailed)
-                session.RaLoadSettled = true;
-            ui.OnAchievementEvent(event);
-        }
-        if (!achievementEvents.empty())
-            fflush(stdout);
-        // a game from the menus that the core stopped: back to the library, with the app's toast for the reason
-        if (running && session.Emu && session.StopRequested && emuThread.IsFinished())
-        {
-            printf("the core stopped the game (reason %d)\n", (int)stopReason);
-            session.Stop();
-            if (ui.TopId() != "library")
-                ui.ShowStart();
-            if (stopReason == Platform::StopReason::GBAModeNotSupported)
-                ui.Toast("GBA mode is not supported");
-            else if (stopReason == Platform::StopReason::BadExceptionRegion)
-                ui.Toast("An error was encountered during the ROM's execution");
-        }
-        if (!running || (session.Emu && emuThread.IsFinished()))
-            break;
-
-        // --open and pause/achievements waits, for about ten seconds of frames at most.
-        bool waitForRa = pendingOpen == "pause/achievements" && session.Emu && achievements.IsEnabled() && !session.RaLoadSettled
-            && session.PresentedThisGame < 600;
-        if (!pendingOpen.empty() && (!session.Emu || session.PresentedThisGame > 0) && !waitForRa)
-        {
-            if (!ui.OpenPath(pendingOpen))
-            {
-                fprintf(stderr, "--open %s: no such screen%s\n", pendingOpen.c_str(), session.Emu ? "" : " without a game");
-                openFailed = true;
-                running = false;
-                break;
-            }
-            pendingOpen.clear();
-        }
-
-        // a menu opened over the game pauses it, with its held keys let go; closed, the game goes on
-        bool overGame = session.Emu && ui.IsOpen();
-        if (overGame != menuOverGame)
-        {
-            menuOverGame = overGame;
-            if (overGame)
-            {
-                // the menus take the input from here: nothing stays held for the game
-                input.ReleaseAll();
-                session.KeyMask = 0;
-                // and the camera's, whose releases the menus take (the app's onOverlaysPresent)
-                session.Camera.ReleaseHeldInput();
-                session.CameraDragging = false;
-                if (session.Touching || session.PadTouching)
-                {
-                    session.Touching = session.PadTouching = false;
-                    session.Emu->releaseScreen();
-                }
-                emuThread.Pause();
-                audio.SetRunning(false);
-            }
-            else
-            {
-                session.Paused = false;
-                emuThread.Resume();
-                audio.SetRunning(true);
-            }
-            session.UpdateFastForward();
-        }
-        // no game or a paused one, and the sound faded out: the audio device pauses
-        audio.PauseWhenSilent();
-
+    };
+    // [events] and [drained]: this pass took SDL events and messenger tasks, which wake idle menus
+    auto presentPass = [&](int events, bool drained)
+    {
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !session.Emu || emuThread.IsParked();
@@ -1828,9 +1752,10 @@ int main(int argc, char** argv)
         }
         else if (!session.Emu && !vsync.On)
             SDL_Delay(5);
-        // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
-        scriptRunner.Tick();
-
+    };
+    // the title's renderer, speed and work time, once a second, and --audio-log's line
+    auto updateTitle = [&]
+    {
         auto now = std::chrono::steady_clock::now();
         double secs = std::chrono::duration<double>(now - secondStart).count();
         if (secs >= 1.0)
@@ -1856,6 +1781,100 @@ int main(int argc, char** argv)
             titleStats.Second.WorkMs.clear();
             secondStart = now;
         }
+    };
+    while (running)
+    {
+        SDL_Event ev;
+        int events = 0;
+        while (SDL_PollEvent(&ev))
+        {
+            events++;
+            handleEvent(ev);
+        }
+        updateInput();
+
+        // Drain emulator events, emulator-thread waits and the menus' queued actions.
+        bool drained = messenger->Drain();
+        // the achievements' events, printed (a tracker's every change left out) and shown by the menus (popups, indicators, the list)
+        achievements.DrainEvents(achievementEvents);
+        for (const Frontend::AchievementEvent& event : achievementEvents)
+        {
+            using RaEvent = Frontend::AchievementEvent::Type;
+            if (event.Kind != RaEvent::LeaderboardTrackerUpdate)
+                printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
+            if (event.Kind == RaEvent::GameLoaded || event.Kind == RaEvent::GameHasNoAchievements || event.Kind == RaEvent::GameLoadFailed)
+                session.RaLoadSettled = true;
+            ui.OnAchievementEvent(event);
+        }
+        if (!achievementEvents.empty())
+            fflush(stdout);
+        // a game from the menus that the core stopped: back to the library, with the app's toast for the reason
+        if (running && session.Emu && session.StopRequested && emuThread.IsFinished())
+        {
+            printf("the core stopped the game (reason %d)\n", (int)stopReason);
+            session.Stop();
+            if (ui.TopId() != "library")
+                ui.ShowStart();
+            if (stopReason == Platform::StopReason::GBAModeNotSupported)
+                ui.Toast("GBA mode is not supported");
+            else if (stopReason == Platform::StopReason::BadExceptionRegion)
+                ui.Toast("An error was encountered during the ROM's execution");
+        }
+        if (!running || (session.Emu && emuThread.IsFinished()))
+            break;
+
+        // --open and pause/achievements waits, for about ten seconds of frames at most.
+        bool waitForRa = pendingOpen == "pause/achievements" && session.Emu && achievements.IsEnabled() && !session.RaLoadSettled
+            && session.PresentedThisGame < 600;
+        if (!pendingOpen.empty() && (!session.Emu || session.PresentedThisGame > 0) && !waitForRa)
+        {
+            if (!ui.OpenPath(pendingOpen))
+            {
+                fprintf(stderr, "--open %s: no such screen%s\n", pendingOpen.c_str(), session.Emu ? "" : " without a game");
+                openFailed = true;
+                running = false;
+                break;
+            }
+            pendingOpen.clear();
+        }
+
+        // a menu opened over the game pauses it, with its held keys let go; closed, the game goes on
+        bool overGame = session.Emu && ui.IsOpen();
+        if (overGame != menuOverGame)
+        {
+            menuOverGame = overGame;
+            if (overGame)
+            {
+                // the menus take the input from here: nothing stays held for the game
+                input.ReleaseAll();
+                session.KeyMask = 0;
+                // and the camera's, whose releases the menus take (the app's onOverlaysPresent)
+                session.Camera.ReleaseHeldInput();
+                session.CameraDragging = false;
+                if (session.Touching || session.PadTouching)
+                {
+                    session.Touching = session.PadTouching = false;
+                    session.Emu->releaseScreen();
+                }
+                emuThread.Pause();
+                audio.SetRunning(false);
+            }
+            else
+            {
+                session.Paused = false;
+                emuThread.Resume();
+                audio.SetRunning(true);
+            }
+            session.UpdateFastForward();
+        }
+        // no game or a paused one, and the sound faded out: the audio device pauses
+        audio.PauseWhenSilent();
+
+        presentPass(events, drained);
+        // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
+        scriptRunner.Tick();
+
+        updateTitle();
     }
 
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
