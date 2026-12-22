@@ -1,7 +1,6 @@
 package me.magnum.melonds.ui.emulator.render
 
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Handler
 import android.view.Display
 import androidx.appcompat.app.AppCompatActivity
@@ -128,8 +127,6 @@ internal class EmulatorDisplays(
     fun updateRendererScreenAreas() {
         wideCameraController.setScreensSwapped(mainLayoutView.areScreensSwapped())
         val touchScreenArea = mainLayoutView.applyScreenAreasTo(mainScreenRenderer)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            activity.window?.systemGestureExclusionRects = touchScreenArea
-        }
+        activity.window?.systemGestureExclusionRects = touchScreenArea
     }
 }
