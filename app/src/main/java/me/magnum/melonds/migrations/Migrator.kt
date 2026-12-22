@@ -6,7 +6,13 @@ import androidx.core.content.edit
 import androidx.core.content.pm.PackageInfoCompat
 import me.magnum.melonds.utils.PackageManagerCompat
 
-class Migrator(private val context: Context, private val sharedPreferences: SharedPreferences) {
+class Migrator(
+    context: Context,
+    private val sharedPreferences: SharedPreferences,
+    private val getCurrentVersion: () -> Long = {
+        PackageInfoCompat.getLongVersionCode(PackageManagerCompat.getPackageInfo(context.packageManager, context.packageName, 0))
+    },
+) {
     private val migrations = mutableListOf<Migration>()
 
     fun registerMigration(migration: Migration) {
@@ -30,7 +36,7 @@ class Migrator(private val context: Context, private val sharedPreferences: Shar
     }
 
     private fun mustPerformMigrations(): Boolean {
-        return getLastVersion() < getCurrentVersion()
+        return !sharedPreferences.contains("last_version") || getLastVersion() < getCurrentVersion()
     }
 
     private fun getMigrationsToPerform(): List<Migration> {
@@ -43,12 +49,7 @@ class Migrator(private val context: Context, private val sharedPreferences: Shar
     }
 
     private fun getLastVersion(): Long {
-        // 6 is the version at which migrations started being supported
-        return sharedPreferences.getLong("last_version", 6)
-    }
-
-    private fun getCurrentVersion(): Long {
-        val packageInfo = PackageManagerCompat.getPackageInfo(context.packageManager, context.packageName, 0)
-        return PackageInfoCompat.getLongVersionCode(packageInfo)
+        // Without a stored version the data files are in the current format, and an old migration would empty them
+        return sharedPreferences.getLong("last_version", getCurrentVersion())
     }
 }
