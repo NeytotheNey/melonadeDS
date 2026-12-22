@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.lua
 
 /** Rules for which files in a linked folder are scripts, modules and PNG images, free of Android for unit tests. */
 object LuaScriptFolderContent {

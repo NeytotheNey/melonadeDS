@@ -17,9 +17,9 @@ import me.magnum.melonds.domain.model.emulator.LuaScriptSetup
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
 import me.magnum.melonds.domain.model.emulator.resolveValues
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
-import me.magnum.melonds.impl.LuaScriptDataStore
-import me.magnum.melonds.impl.LuaScriptHeaderParser
-import me.magnum.melonds.impl.LuaScriptStorage
+import me.magnum.melonds.impl.lua.LuaScriptDataStore
+import me.magnum.melonds.impl.lua.LuaScriptHeaderParser
+import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.diagnostics.DebugLog
 
 /** The running game's Lua scripts: their state, the player's script actions and the writes of their storage. */

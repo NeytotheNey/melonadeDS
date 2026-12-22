@@ -36,8 +36,8 @@ import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.model.rom.config.RuntimeEnum
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
-import me.magnum.melonds.impl.LuaScriptDataStore
-import me.magnum.melonds.impl.LuaScriptStorage
+import me.magnum.melonds.impl.lua.LuaScriptDataStore
+import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.camera.DSiCameraSourceMultiplexer
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches

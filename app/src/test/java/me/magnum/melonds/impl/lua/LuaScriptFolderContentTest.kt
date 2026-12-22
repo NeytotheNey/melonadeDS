@@ -1,6 +1,6 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.lua
 
-import me.magnum.melonds.impl.LuaScriptFolderContent.Child
+import me.magnum.melonds.impl.lua.LuaScriptFolderContent.Child
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

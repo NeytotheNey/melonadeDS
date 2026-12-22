@@ -39,9 +39,9 @@ import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.LuaScriptDataStore
-import me.magnum.melonds.impl.LuaScriptFolderSync
-import me.magnum.melonds.impl.LuaScriptStorage
+import me.magnum.melonds.impl.lua.LuaScriptDataStore
+import me.magnum.melonds.impl.lua.LuaScriptFolderSync
+import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.impl.emulator.SaveBackup
 import me.magnum.melonds.impl.emulator.SaveBackupManager

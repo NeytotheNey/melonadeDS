@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.lua
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

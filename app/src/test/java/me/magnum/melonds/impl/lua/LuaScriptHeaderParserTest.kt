@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.lua
 
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
 import org.junit.Assert.assertEquals

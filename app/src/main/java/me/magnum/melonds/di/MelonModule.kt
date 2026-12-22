@@ -40,6 +40,8 @@ import me.magnum.melonds.impl.layout.DefaultLayoutProvider
 import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.layout.devicemapper.AynThorLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.devicemapper.DefaultLayoutDisplayMapper
+import me.magnum.melonds.impl.lua.LuaScriptDataStore
+import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.impl.romprocessors.Api24RomFileProcessorFactory

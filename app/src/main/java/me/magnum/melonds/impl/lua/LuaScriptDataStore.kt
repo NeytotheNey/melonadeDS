@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.lua
 
 import android.content.Context
 import me.magnum.melonds.impl.diagnostics.DebugLog
