@@ -9,7 +9,10 @@ import androidx.core.content.withStyledAttributes
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SeekBarPreference
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.settings.rows.RowRange
+import me.magnum.melonds.ui.settings.rows.TerminalRowLayout
 import me.magnum.melonds.ui.settings.rows.TerminalSliderView
+import me.magnum.melonds.ui.settings.rows.sliderValueAt
 
 /** SeekBarPreference drawn as a bar of cells; every change goes through [setValue] so both always show the stored value. */
 class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreference(context, attrs) {
@@ -46,6 +49,8 @@ class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreferen
             summaryView?.visibility = View.VISIBLE
         }
 
+        (holder.itemView as TerminalRowLayout).range = if (isAdjustable) rowRange(sliderMax, step, summaryView?.text) else null
+
         // Set again on each bind, since the view can be bound again while the player drags the slider
         slider.onValueChange = { newValue ->
             if (summary.isNullOrEmpty()) {
@@ -69,6 +74,21 @@ class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreferen
         }
     }
 
+    // A screen reader's actions go the same way as the keys and the bar
+    private fun rowRange(sliderMax: Int, step: Int, text: CharSequence?) = RowRange(
+        min = min,
+        max = sliderMax,
+        value = value,
+        text = text,
+        onStep = ::stepValue,
+        onSet = { commitValue(sliderValueAt((it - min) / (sliderMax - min), min, sliderMax, step)) },
+    )
+
+    private fun stepValue(isUp: Boolean) {
+        val step = seekBarIncrement.coerceAtLeast(1)
+        commitValue((if (isUp) value + step else value - step).coerceIn(min, max))
+    }
+
     private fun onRowKey(view: View, keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
             return false
@@ -82,10 +102,7 @@ class SliderPreference(context: Context, attrs: AttributeSet?) : SeekBarPreferen
         }
 
         val isRtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val increases = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != isRtl
-        val step = seekBarIncrement.coerceAtLeast(1)
-        val newValue = (if (increases) value + step else value - step).coerceIn(min, max)
-        commitValue(newValue)
+        stepValue(isUp = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != isRtl)
         return true
     }
 

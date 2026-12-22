@@ -9,7 +9,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import androidx.annotation.ColorInt
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.view.isNotEmpty
 import me.magnum.melonds.ui.common.terminal.terminalCaps
+import kotlin.math.ceil
 
 private const val SEGMENT_GAP_DP = 5f
 private const val SWATCH_GAP_DP = 8f
@@ -18,10 +20,22 @@ private const val SWATCH_PADDING_DP = 6f
 private const val SWATCH_HEIGHT_DP = 80f
 private const val PICKED_SWATCH_LINE_DP = 2f
 
+/** Widths that fill [room]: the [wanted] ones and an equal share of the rest, or less where names can wrap, down to their longest words in [least]. */
+internal fun boxWidths(wanted: List<Int>, least: List<Int>, room: Int): List<Int> {
+    val spare = room - wanted.sum()
+    if (spare >= 0) return wanted.map { it + spare / wanted.size }
+    val spareOverLeast = room - least.sum()
+    // Too narrow even for the longest words
+    if (spareOverLeast < 0) return List(wanted.size) { room / wanted.size }
+    val wrappable = (wanted.sum() - least.sum()).coerceAtLeast(1)
+    return wanted.indices.map { least[it] + (wanted[it] - least[it]) * spareOverLeast / wrappable }
+}
+
 /** All values of a list setting side by side, one of them picked: a box with its name each, or a swatch of its color over the name. */
 class TerminalChoicesView(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs), RowPart {
 
     private var ink: RowInk? = null
+    private var hasSwatches = false
 
     init {
         isBaselineAligned = false
@@ -29,9 +43,10 @@ class TerminalChoicesView(context: Context, attrs: AttributeSet?) : LinearLayout
 
     /** Shows [labels] with number [picked] picked, and with a swatch over each one if there are [swatches]; a tap calls [onPick]. */
     fun show(labels: List<String>, picked: Int, swatches: List<Int>?, onPick: (Int) -> Unit) {
-        if (childCount != labels.size) {
+        if (childCount != labels.size || hasSwatches != (swatches != null)) {
+            hasSwatches = swatches != null
             removeAllViews()
-            repeat(labels.size) { addView(ChoiceBox(context), boxLayoutParams(isFirst = it == 0, isSwatch = swatches != null)) }
+            repeat(labels.size) { addView(ChoiceBox(context), boxLayoutParams(isFirst = it == 0)) }
         }
         labels.forEachIndexed { index, label ->
             val box = getChildAt(index) as ChoiceBox
@@ -44,9 +59,27 @@ class TerminalChoicesView(context: Context, attrs: AttributeSet?) : LinearLayout
         ink?.let(::applyInk)
     }
 
-    // Swatches are equally wide; the boxes share only the room their names leave
-    private fun boxLayoutParams(isFirst: Boolean, isSwatch: Boolean) = LayoutParams(if (isSwatch) 0 else LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, 1f).apply {
-        if (!isFirst) marginStart = dpPx(if (isSwatch) SWATCH_GAP_DP else SEGMENT_GAP_DP)
+    // Swatches are equally wide; the boxes get their widths when they are measured
+    private fun boxLayoutParams(isFirst: Boolean) = LayoutParams(0, LayoutParams.MATCH_PARENT, if (hasSwatches) 1f else 0f).apply {
+        if (!isFirst) marginStart = dpPx(if (hasSwatches) SWATCH_GAP_DP else SEGMENT_GAP_DP)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!hasSwatches && isNotEmpty()) shareWidth(widthMeasureSpec)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun shareWidth(widthMeasureSpec: Int) {
+        val boxes = List(childCount) { getChildAt(it) as ChoiceBox }
+        val wanted = boxes.map { it.widthFor(it.text.toString()) }
+        val room = MeasureSpec.getSize(widthMeasureSpec) - (childCount - 1) * dpPx(SEGMENT_GAP_DP)
+        val widths = when {
+            MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY || wanted.sum() > room -> {
+                boxWidths(wanted, boxes.map { box -> box.text.split(' ').maxOf { box.widthFor(it) } }, room.coerceAtLeast(0))
+            }
+            else -> wanted
+        }
+        boxes.forEachIndexed { index, box -> box.layoutParams.width = widths[index] }
     }
 
     override fun applyInk(ink: RowInk) {
@@ -88,6 +121,9 @@ private class ChoiceBox(context: Context) : AppCompatTextView(context) {
             setPadding(dpPx(SEGMENT_PADDING_DP), 0, dpPx(SEGMENT_PADDING_DP), 0)
         }
     }
+
+    /** The width of the box with [label] on one line. */
+    fun widthFor(label: String): Int = ceil(getPaint().measureText(label)).toInt() + paddingLeft + paddingRight
 
     fun applyInk(ink: RowInk) {
         this.ink = ink

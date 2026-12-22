@@ -27,11 +27,22 @@ class SettingsSizesTest {
 
     @Test
     fun theDuosLowerScreenHasTwoSidesWithANarrowMenu() {
-        val sizes = SettingsSizes(555, 416)
+        val sizes = SettingsSizes(640, 480)
 
         assertTrue(sizes.isTwoSides)
         assertTrue(sizes.isCompact)
-        assertEquals(222, sizes.menuWidth)
+        assertEquals(230, sizes.menuWidth)
+        assertFalse(sizes.hasPreviewColumn)
+        assertFalse(sizes.hasPreviewCard)
+    }
+
+    @Test
+    fun theDuosUpperScreenHasTheFullMenuAndASmallHeader() {
+        val sizes = SettingsSizes(833, 468)
+
+        assertTrue(sizes.isTwoSides)
+        assertTrue(sizes.isCompact)
+        assertEquals(270, sizes.menuWidth)
         assertFalse(sizes.hasPreviewColumn)
     }
 

@@ -23,6 +23,22 @@ class TerminalRowsTest {
     }
 
     @Test
+    fun aScrollThatStartsOnASliderIsNotADrag() {
+        assertEquals(SliderTouch.UNDECIDED, sliderTouch(dx = 8f, dy = -8f, slop = 8))
+        assertEquals(SliderTouch.SCROLL, sliderTouch(dx = 3f, dy = -9f, slop = 8))
+        assertEquals(SliderTouch.SCROLL, sliderTouch(dx = 12f, dy = 12f, slop = 8))
+        assertEquals(SliderTouch.DRAG, sliderTouch(dx = -9f, dy = 3f, slop = 8))
+        assertEquals(SliderTouch.DRAG, sliderTouch(dx = 20f, dy = 12f, slop = 8))
+    }
+
+    @Test
+    fun choicesShareTheRoomAndOnlyWrapBetweenWords() {
+        assertEquals(listOf(80, 70, 150), boxWidths(wanted = listOf(70, 60, 140), least = listOf(70, 60, 90), room = 300))
+        assertEquals(listOf(70, 60, 120), boxWidths(wanted = listOf(70, 60, 140), least = listOf(70, 60, 90), room = 250))
+        assertEquals(listOf(50, 50, 50), boxWidths(wanted = listOf(70, 60, 140), least = listOf(70, 60, 90), room = 150))
+    }
+
+    @Test
     fun aControlGoesUnderATitleItWouldSqueeze() {
         assertTrue(fitsBeside(width = 590, control = 288, gap = 12, minText = 150))
         assertTrue(fitsBeside(width = 450, control = 288, gap = 12, minText = 150))
