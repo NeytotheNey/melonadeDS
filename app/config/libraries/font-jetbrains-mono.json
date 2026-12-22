@@ -1,0 +1,14 @@
+{
+  "uniqueId": "font:jetbrains-mono",
+  "name": "JetBrains Mono",
+  "description": "Monospaced font for the app's menus. Copyright 2020 The JetBrains Mono Project Authors.",
+  "website": "https://github.com/JetBrains/JetBrainsMono",
+  "developers": [
+    {
+      "name": "The JetBrains Mono Project Authors"
+    }
+  ],
+  "licenses": [
+    "OFL-1.1"
+  ]
+}

@@ -88,6 +88,7 @@ The app lists its open source licenses in Settings > About > Licenses.
 | Name | By | License | Used for |
 |---|---|---|---|
 | [Jersey 10](https://github.com/scfried/soft-type-jersey) | The Soft Type Project Authors | OFL-1.1 | In-game menu |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | The JetBrains Mono Project Authors | OFL-1.1 | Menus |
 | [Roboto](https://github.com/googlefonts/roboto-3-classic) | The Roboto Project Authors | OFL-1.1 | Desktop menus |
 | [Material Symbols](https://github.com/google/material-design-icons) | Google | Apache-2.0 | Desktop menu icons |
 
