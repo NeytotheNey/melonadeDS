@@ -11,7 +11,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.exclude
@@ -133,7 +132,7 @@ private fun ShortcutSetupScreen(
             roms = roms,
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+            contentPadding = padding,
         ) { modifier, rom ->
             RomItem(
                 modifier = modifier.fillMaxWidth(),
