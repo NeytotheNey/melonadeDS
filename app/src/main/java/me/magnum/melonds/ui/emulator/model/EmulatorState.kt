@@ -15,6 +15,7 @@ sealed class EmulatorState {
     data object RomLoadError : EmulatorState()
     // The game's save folder can't be read right, which Android does for a few minutes when it hides a folder
     data object RomFolderUnreadableError : EmulatorState()
+    data object RomFolderAccessLostError : EmulatorState()
     data class FirmwareLoadError(val reason: MelonEmulator.FirmwareLoadResult) : EmulatorState()
     data class RomNotFoundError(val romPath: String) : EmulatorState()
 

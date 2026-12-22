@@ -1,6 +1,8 @@
 package me.magnum.melonds.impl.emulator
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
@@ -123,7 +125,11 @@ class AndroidEmulatorManager(
         return withContext(Dispatchers.IO) {
             val fileRomDocument = DocumentFile.fromSingleUri(context, rom.uri) ?: return@withContext RomLaunchResult.LaunchFailedRomNotFound
             val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(fileRomDocument)
-            val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
+            val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext if (isRomFolderAccessLost(rom)) {
+                RomLaunchResult.LaunchFailedRomFolderAccessLost
+            } else {
+                RomLaunchResult.LaunchFailedRomNotSupported
+            }
             if (rom.system == RomSystem.GBA) {
                 return@withContext loadGbaRom(rom, romUri, luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
                     LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
@@ -190,6 +196,12 @@ class AndroidEmulatorManager(
                 }
             }
         }
+    }
+
+    /** Only for a ROM from the library's folder, since picking that folder again can't give access to any other file. */
+    private fun isRomFolderAccessLost(rom: Rom): Boolean {
+        return rom.parentTreeUri != null &&
+            context.checkCallingOrSelfUriPermission(rom.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED
     }
 
     /** The GBA core takes the game and its save in one setup call; no GBA slot, and its cheats come after the launch, keyed by the loaded ROM's CRC32. */

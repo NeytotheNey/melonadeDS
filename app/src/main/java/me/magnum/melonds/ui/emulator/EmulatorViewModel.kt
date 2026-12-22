@@ -359,6 +359,9 @@ class EmulatorViewModel @Inject constructor(
             is RomLaunchResult.LaunchFailedRomFolderUnreadable -> {
                 _emulatorState.value = EmulatorState.RomFolderUnreadableError
             }
+            is RomLaunchResult.LaunchFailedRomFolderAccessLost -> {
+                _emulatorState.value = EmulatorState.RomFolderAccessLostError
+            }
             is RomLaunchResult.LaunchSuccessful -> {
                 if (!result.isGbaLoadSuccessful) {
                     _toastEvent.tryEmit(ToastEvent.GbaLoadFailed)

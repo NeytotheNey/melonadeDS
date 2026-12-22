@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -48,7 +49,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.R
+import me.magnum.melonds.common.DirectoryAccessValidator
+import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.PermissionHandler
+import me.magnum.melonds.common.UriPermissionManager
+import me.magnum.melonds.common.contracts.DirectoryPickerContract
 import me.magnum.melonds.databinding.ActivityEmulatorBinding
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.ControllerConfiguration
@@ -186,6 +191,12 @@ class EmulatorActivity : AppCompatActivity() {
     @Inject
     lateinit var dualScreenLayoutController: DualScreenLayoutController
 
+    @Inject
+    lateinit var uriPermissionManager: UriPermissionManager
+
+    @Inject
+    lateinit var directoryAccessValidator: DirectoryAccessValidator
+
     private lateinit var gameTaskStarter: GameTaskStarter
     private lateinit var stopQuestion: StopQuestion
     private lateinit var gbaScreenMover: GbaScreenMover
@@ -245,6 +256,17 @@ class EmulatorActivity : AppCompatActivity() {
         if (!activeOverlays.hasActiveOverlays()) {
             viewModel.resumeEmulator()
         }
+    }
+    private val romFolderLauncher = registerForActivityResult(DirectoryPickerContract(Permission.READ_WRITE)) { uri ->
+        if (uri != null && directoryAccessValidator.getDirectoryAccessForPermission(uri, Permission.READ_WRITE) != DirectoryAccessValidator.DirectoryAccessResult.OK) {
+            showInvalidRomFolderDialog()
+            return@registerForActivityResult
+        }
+        if (uri != null) {
+            uriPermissionManager.persistDirectoryPermissions(uri, Permission.READ_WRITE)
+            settingsRepository.addRomSearchDirectory(uri)
+        }
+        finish()
     }
     private val permissionRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         lifecycleScope.launch {
@@ -635,6 +657,10 @@ class EmulatorActivity : AppCompatActivity() {
                     showStoppedState()
                     showRomLoadErrorDialog(R.string.error_rom_folder_unreadable_message)
                 }
+                is EmulatorState.RomFolderAccessLostError -> {
+                    showStoppedState()
+                    showRomFolderAccessLostDialog()
+                }
                 is EmulatorState.FirmwareLoadError -> {
                     showStoppedState()
                     showFirmwareLoadErrorDialog(it)
@@ -991,6 +1017,30 @@ class EmulatorActivity : AppCompatActivity() {
                 dialog.dismiss()
                 finish()
             }
+            .show()
+    }
+
+    private fun showRomFolderAccessLostDialog() {
+        activeOverlays.addActiveOverlay(EmulatorOverlay.ROM_LOAD_ERROR_DIALOG)
+        MaterialAlertDialogBuilder(this)
+            .setCancelable(false)
+            .setTitle(R.string.error_load_rom)
+            .setMessage(R.string.error_rom_folder_access_lost_message)
+            .setPositiveButton(R.string.choose_folder) { _, _ ->
+                // The picker opens at a document, so the folder's tree URI is turned into one
+                val folder = settingsRepository.getRomSearchDirectories().firstOrNull()?.let { DocumentFile.fromTreeUri(this, it)?.uri }
+                romFolderLauncher.launch(folder)
+            }
+            .setNegativeButton(R.string.cancel) { _, _ -> finish() }
+            .show()
+    }
+
+    private fun showInvalidRomFolderDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setCancelable(false)
+            .setTitle(R.string.error_invalid_directory)
+            .setMessage(R.string.error_invalid_directory_description)
+            .setPositiveButton(R.string.ok) { _, _ -> finish() }
             .show()
     }
 
