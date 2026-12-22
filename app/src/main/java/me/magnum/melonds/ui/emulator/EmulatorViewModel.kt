@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +86,7 @@ import java.util.Date
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration.Companion.minutes
 
 @HiltViewModel
 class EmulatorViewModel @Inject constructor(
@@ -111,6 +113,8 @@ class EmulatorViewModel @Inject constructor(
 
     private companion object {
         const val KEY_LOST_ROM_FOLDER = "lost_rom_folder"
+        // The most play time a killed process loses. Each save writes the whole library file and sorts the list again, so not shorter
+        val PLAY_TIME_SAVE_INTERVAL = 5.minutes
         // One for the process, since all sessions share the emulator
         val startGate = EmulatorStartGate()
         // Outlives the view models, so a session's stop and clean finish after onCleared() returns
@@ -394,11 +398,22 @@ class EmulatorViewModel @Inject constructor(
                 }
                 _emulatorState.value = EmulatorState.RunningRom(rom)
                 romsRepository.setRomLastPlayed(rom, Date())
+                startSavingPlayTime()
                 updatePerformanceLoggingSession(_emulatorState.value)
                 // A GBA game's cheat key needs the loaded core, so its cheats go on after the launch
                 if (rom.system == RomSystem.GBA) {
                     onCheatsChanged()
                 }
+            }
+        }
+    }
+
+    /** For a kill in the middle of a long game; the emulator manager saves the play time on each pause and stop by itself. */
+    private fun startSavingPlayTime() {
+        sessionCoroutineScope.launch {
+            while (true) {
+                delay(PLAY_TIME_SAVE_INTERVAL)
+                emulatorManager.savePlayTime()
             }
         }
     }

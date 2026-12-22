@@ -40,6 +40,7 @@ import java.io.File
 import java.lang.reflect.Type
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration
 
 class FileSystemRomsRepository(
     private val context: Context,
@@ -238,6 +239,16 @@ class FileSystemRomsRepository(
 
         // The list's own entry, since the caller's copy can hold a config from before a scan or an update
         roms[romIndex] = roms[romIndex].copy(lastPlayed = lastPlayed)
+        onRomsChanged()
+    }
+
+    override fun addRomPlayTime(rom: Rom, playTime: Duration): Unit = synchronized(roms) {
+        val romIndex = roms.indexOfRom(rom)
+        if (romIndex < 0)
+            return
+
+        // Added to the list's own entry, since the caller's copy holds the total from the launch
+        roms[romIndex] = roms[romIndex].let { it.copy(totalPlayTime = it.totalPlayTime + playTime) }
         onRomsChanged()
     }
 

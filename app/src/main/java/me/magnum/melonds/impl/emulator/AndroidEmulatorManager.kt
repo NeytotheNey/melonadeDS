@@ -35,6 +35,7 @@ import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.model.rom.config.RuntimeEnum
+import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
@@ -59,6 +60,7 @@ class AndroidEmulatorManager(
     private val cameraManager: DSiCameraSourceMultiplexer,
     private val luaScriptStorage: LuaScriptStorage,
     private val luaScriptDataStore: LuaScriptDataStore,
+    romsRepository: RomsRepository,
 ) : EmulatorManager {
 
     private companion object {
@@ -72,6 +74,8 @@ class AndroidEmulatorManager(
     private val achievementsSharedFlow = MutableSharedFlow<RAEvent>(replay = 0, extraBufferCapacity = Int.MAX_VALUE)
 
     private val luaScriptSession = LuaScriptSession(context, luaScriptStorage, luaScriptDataStore, _emulatorEvents)
+
+    private val playTimeTracker = PlayTimeTracker(addPlayTime = romsRepository::addRomPlayTime)
 
     // Held by a launch from the native setup to the start, and by stopEmulator(), so a stop never runs in the middle of a launch
     private val sessionLock = Any()
@@ -191,6 +195,7 @@ class AndroidEmulatorManager(
                         LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
                     }
                     MelonEmulator.startEmulation()
+                    playTimeTracker.start(rom)
 
                     RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)
                 }
@@ -239,6 +244,7 @@ class AndroidEmulatorManager(
             // After the core exists and before start(), which loads the scripts
             luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed, getLuaDataGameKey)
             MelonEmulator.startEmulation()
+            playTimeTracker.start(rom)
             return RomLaunchResult.LaunchSuccessful(true)
         }
     }
@@ -314,16 +320,24 @@ class AndroidEmulatorManager(
     override suspend fun pauseEmulator() = withContext(controlDispatcher) {
         DebugLog.event { "Pause" }
         MelonEmulator.pauseEmulation()
+        playTimeTracker.pause()
     }
 
     override suspend fun resumeEmulator() = withContext(controlDispatcher) {
         DebugLog.event { "Resume" }
         MelonEmulator.resumeEmulation()
+        playTimeTracker.resume()
+    }
+
+    override suspend fun savePlayTime() = withContext(controlDispatcher) {
+        playTimeTracker.save()
     }
 
     override suspend fun resetEmulator() = withContext(controlDispatcher) {
         DebugLog.event { "Reset" }
         MelonEmulator.resetEmulation()
+        // A reset from the pause menu also resumes the game
+        playTimeTracker.resume()
     }
 
     override suspend fun updateCheats(cheats: List<Cheat>, romInfo: RomInfo) {
@@ -424,6 +438,8 @@ class AndroidEmulatorManager(
     override suspend fun stopEmulator() = withContext(controlDispatcher) {
         synchronized(sessionLock) {
             DebugLog.event { "Stop" }
+            // First, since the native stop can take seconds
+            playTimeTracker.stop()
             MelonEmulator.stopEmulation()
             endSramSession()
             // Written before this returns, so the ROM details screen sees the newest data and a Clear can't be undone by a late write.

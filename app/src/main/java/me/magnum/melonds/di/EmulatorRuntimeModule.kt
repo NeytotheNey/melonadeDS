@@ -16,6 +16,7 @@ import me.magnum.melonds.common.camera.DSiCameraSource
 import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
+import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
@@ -112,6 +113,7 @@ object EmulatorRuntimeModule {
         cameraManagerMultiplexer: DSiCameraSourceMultiplexer,
         luaScriptStorage: LuaScriptStorage,
         luaScriptDataStore: LuaScriptDataStore,
+        romsRepository: RomsRepository,
     ): EmulatorManager {
         return AndroidEmulatorManager(
             context,
@@ -125,6 +127,7 @@ object EmulatorRuntimeModule {
             cameraManagerMultiplexer,
             luaScriptStorage,
             luaScriptDataStore,
+            romsRepository,
         )
     }
 
