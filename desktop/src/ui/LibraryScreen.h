@@ -47,14 +47,16 @@ private:
     void ClaimFocus();
     void BeginGames(App& app, const char* id, ImVec2 pos, float width, float height);
     void EndGames();
-    bool DrawList(App& app, ImVec2 pos, ImVec2 area);
-    bool DrawGrid(App& app, ImVec2 pos, ImVec2 area);
     void DrawEmpty(App& app, const Frontend::Library::Progress& progress, const std::vector<std::string>& folders, size_t total, ImVec2 pos,
         ImVec2 area);
     void AddFolder(App& app);
     void OpenMenu();
     void CloseMenu();
     void DrawMenu(App& app, float y);
+
+    // LibraryListGrid.cpp
+    bool DrawList(App& app, ImVec2 pos, ImVec2 area);
+    bool DrawGrid(App& app, ImVec2 pos, ImVec2 area);
 
     // LibraryMosaic.cpp
     void PackMosaicFor(int columns, Frontend::Library* lib);

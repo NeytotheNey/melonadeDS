@@ -260,6 +260,7 @@ add_executable(melonade-desktop
     src/ui/LayoutsScreen.cpp
     src/ui/LibraryCards.cpp
     src/ui/LibraryCards.h
+    src/ui/LibraryListGrid.cpp
     src/ui/LibraryMosaic.cpp
     src/ui/LibraryScreen.cpp
     src/ui/LibraryScreen.h
