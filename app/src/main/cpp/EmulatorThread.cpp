@@ -28,22 +28,22 @@
 
 void* emulate(void*);
 
-pthread_t emuThread;
+static pthread_t emuThread;
 // Static and never destroyed, so a thread that locks them while a stop runs never finds them gone
-pthread_mutex_t emuThreadMutex = PTHREAD_MUTEX_INITIALIZER;
-pthread_cond_t emuThreadCond = PTHREAD_COND_INITIALIZER;
+static pthread_mutex_t emuThreadMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t emuThreadCond = PTHREAD_COND_INITIALIZER;
 
 // Atomic because a launch or a stop writes it and other threads read it; paused and stop change only under emuThreadMutex.
-std::atomic_bool started = false;
-bool stop;
-std::atomic_bool paused = false;
-std::atomic_bool isThreadReallyPaused = false;
-int observedFrames = 0;
-float fps = 0;
-std::atomic_int targetFps = 0;
-std::atomic<float> fastForwardSpeedMultiplier = 0.0f;
-std::atomic_bool limitFps = true;
-std::atomic_bool isFastForwardEnabled = false;
+static std::atomic_bool started = false;
+static bool stop;
+static std::atomic_bool paused = false;
+static std::atomic_bool isThreadReallyPaused = false;
+static int observedFrames = 0;
+static float fps = 0;
+static std::atomic_int targetFps = 0;
+static std::atomic<float> fastForwardSpeedMultiplier = 0.0f;
+static std::atomic_bool limitFps = true;
+static std::atomic_bool isFastForwardEnabled = false;
 
 // The running core's frame rate without fast-forward; the DS value until the first core starts, so early readers never see 0
 static std::atomic_int coreTargetFps = EMULATOR_TARGET_FPS;
@@ -54,7 +54,7 @@ static int64_t getTargetFrameDurationNs()
 }
 
 static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // Frame time while fast-forward is on
-ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
+static ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
 // The perf frame sample's flags; must match MelonEmulator.PERF_FRAME_*
 static const int64_t PERF_FRAME_FLAG_FAST_FORWARD = 1;

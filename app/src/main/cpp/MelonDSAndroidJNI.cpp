@@ -41,8 +41,8 @@ enum GbaSlotType {
 
 MelonDSAndroid::RomGbaSlotConfig* buildGbaSlotConfig(GbaSlotType slotType, const char* romPath, const char* savePath);
 
-jobject globalCameraManager;
-MelonDSAndroidCameraHandler* androidCameraHandler;
+static jobject globalCameraManager;
+static MelonDSAndroidCameraHandler* androidCameraHandler;
 
 // Returned by getPerformanceEmulationStateFlags(); must match MelonEmulator.PERF_STATE_FLAG_*
 static const jint PERF_STATE_FLAG_PAUSED = 1;

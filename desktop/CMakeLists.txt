@@ -472,6 +472,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp
     "${APP_CPP}/AudioDriftController.cpp"
     "${APP_CPP}/AudioDriftController.h")
+# the app's and the desktop's frame pacing (renderer/FramePacing), plain logic over the timestamps passed in
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FramePacingTests.cpp
+    "${APP_CPP}/renderer/FramePacing.cpp"
+    "${APP_CPP}/renderer/FramePacing.h")
 # the app's Adaptive 3D controller (renderer/Adaptive3DController), plain logic with no GL or JNI
 target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DControllerTests.cpp
