@@ -63,6 +63,10 @@ private:
     bool DrawMosaic(App& app, ImVec2 pos, ImVec2 area);
     void KeepRowForSideMoves(ImVec2 t0, ImVec2 t1);
     bool DrawMosaicTile(App& app, const LibraryEntry& e, const MosaicPlacement& tile, ImVec2 t0, ImVec2 t1, bool isDefault, bool lastInRow);
+    bool DrawContinuePill(App& app, const LibraryEntry& e, ImVec2 t0, ImVec2 t1, bool inside, ImGuiID tileId, ImGuiID pillId,
+        ImGuiID menuId);
+    bool DrawTileMenuButton(App& app, const LibraryEntry& e, ImVec2 t1, bool art, bool inside, ImGuiID tileId, ImGuiID pillId,
+        ImGuiID menuId);
 
     LibraryOpen OpenFirst = LibraryOpen::None;
     bool MenuOpen = false, MenuFocus = false;

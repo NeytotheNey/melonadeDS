@@ -253,9 +253,6 @@ void LibraryScreen::KeepRowForSideMoves(ImVec2 t0, ImVec2 t1)
 bool LibraryScreen::DrawMosaicTile(App& app, const LibraryEntry& e, const MosaicPlacement& tile, ImVec2 t0, ImVec2 t1, bool isDefault,
     bool lastInRow)
 {
-    const Palette& p = app.Colors();
-    Host& host = app.GetHost();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
     bool featured = tile.Size == MosaicSize::Featured;
     bool showContinue = featured && tile.Item == FirstFeatured;
     ImVec2 size(t1.x - t0.x, t1.y - t0.y);
@@ -300,98 +297,112 @@ bool LibraryScreen::DrawMosaicTile(App& app, const LibraryEntry& e, const Mosaic
         return any;
     }
 
-    float pad = app.Px(kFeaturedPad), pillH = app.Px(kPillHeight), menuD = app.Px(kTileMenuSize);
     bool inside = InsideTile == tileId;
-    // the Continue pill: starts the game at once
     if (showContinue)
-    {
-        ImVec2 ts = TextSize(app, app.Medium, 15, "Continue");
-        ImVec2 c0(t0.x + pad, t1.y - pad - pillH), c1(c0.x + app.Px(14 + 20 + 8 + 16) + ts.x, t1.y - pad);
-        ImGui::SetCursorScreenPos(c0);
-        if (!inside)
-            ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        bool go = ImGui::InvisibleButton("##continue", ImVec2(c1.x - c0.x, pillH), ImGuiButtonFlags_EnableNav);
-        if (!inside)
-            ImGui::PopItemFlag();
-        app.TrackFocus(false);
-        ClaimFocus();
-        bool pf = ImGui::IsItemFocused(), ph = ImGui::IsItemHovered(), pa = ImGui::IsItemActive();
-        if (pf)
-        {
-            InsideTile = tileId;
-            InsidePill = pillId;
-            InsideMenu = menuId;
-            Focused(app, e, Part::Continue);
-            any = true;
-            if (UpPressed())
-            {
-                ImGui::NavMoveRequestCancel();
-                PendingFocus = tileId;
-            }
-            else if (RightPressed())
-            {
-                ImGui::NavMoveRequestCancel();
-                PendingFocus = menuId;
-            }
-        }
-        ImU32 bg = pa ? Blend(p.PrimaryContainer, p.OnPrimaryContainer, 0.12f) : ph ? Blend(p.PrimaryContainer, p.OnPrimaryContainer, 0.08f)
-                                                                                     : p.PrimaryContainer;
-        draw->AddRectFilled(c0, c1, bg, pillH / 2);
-        IconAt(app, Icon::PlayArrow, 22, ImVec2(c0.x + app.Px(14 + 10), (c0.y + c1.y) / 2), p.OnPrimaryContainer);
-        TextAt(app, app.Medium, 15, ImVec2(c0.x + app.Px(14 + 20 + 8), (c0.y + c1.y - ts.y) / 2), p.OnPrimaryContainer, "Continue");
-        if (pf)
-            FocusRing(app, draw, c0, c1, pillH / 2);
-        if (go && host.BootRom)
-        {
-            Focused(app, e, Part::Continue);
-            printf("ui: continue %s\n", e.Path.c_str());
-            fflush(stdout);
-            host.BootRom(e.Path);
-        }
-    }
-    // the menu button: the game's settings
-    {
-        ImVec2 m0(t1.x - app.Px(8) - menuD, t1.y - app.Px(8) - menuD);
-        ImGui::SetCursorScreenPos(m0);
-        if (!inside)
-            ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        bool chosen = ImGui::InvisibleButton("##tilemenu", ImVec2(menuD, menuD), ImGuiButtonFlags_EnableNav);
-        if (!inside)
-            ImGui::PopItemFlag();
-        app.TrackFocus(false);
-        ClaimFocus();
-        bool mf = ImGui::IsItemFocused(), mh = ImGui::IsItemHovered();
-        if (mf)
-        {
-            InsideTile = tileId;
-            InsidePill = pillId;
-            InsideMenu = menuId;
-            Focused(app, e, Part::Menu);
-            any = true;
-            if (UpPressed() || (LeftPressed() && !pillId))
-            {
-                ImGui::NavMoveRequestCancel();
-                PendingFocus = tileId;
-            }
-            else if (LeftPressed())
-            {
-                ImGui::NavMoveRequestCancel();
-                PendingFocus = pillId;
-            }
-        }
-        ImVec2 c(m0.x + menuD / 2, m0.y + menuD / 2);
-        if (mf)
-            draw->AddCircleFilled(c, menuD / 2, p.SecondaryContainer);
-        else if (mh)
-            draw->AddCircleFilled(c, menuD / 2, WithAlpha(p.OnSurface, 0.08f));
-        if (mf)
-            draw->AddCircle(c, menuD / 2 + app.Px(4), p.Primary, 0, std::max(2.f, IM_ROUND(app.Px(3))));
-        IconAt(app, Icon::MoreVert, 24, c, mf ? p.OnSecondaryContainer : art ? kOnArt : p.OnSurfaceVariant);
-        if (chosen)
-            OpenSettings(app, e);
-    }
+        any |= DrawContinuePill(app, e, t0, t1, inside, tileId, pillId, menuId);
+    any |= DrawTileMenuButton(app, e, t1, art, inside, tileId, pillId, menuId);
     ImGui::PopID();
     return any;
+}
+
+// A featured tile's Continue pill, which starts the game at once; true if it has the focus.
+bool LibraryScreen::DrawContinuePill(App& app, const LibraryEntry& e, ImVec2 t0, ImVec2 t1, bool inside, ImGuiID tileId, ImGuiID pillId,
+    ImGuiID menuId)
+{
+    const Palette& p = app.Colors();
+    Host& host = app.GetHost();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float pad = app.Px(kFeaturedPad), pillH = app.Px(kPillHeight);
+    ImVec2 ts = TextSize(app, app.Medium, 15, "Continue");
+    ImVec2 c0(t0.x + pad, t1.y - pad - pillH), c1(c0.x + app.Px(14 + 20 + 8 + 16) + ts.x, t1.y - pad);
+    ImGui::SetCursorScreenPos(c0);
+    if (!inside)
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    bool go = ImGui::InvisibleButton("##continue", ImVec2(c1.x - c0.x, pillH), ImGuiButtonFlags_EnableNav);
+    if (!inside)
+        ImGui::PopItemFlag();
+    app.TrackFocus(false);
+    ClaimFocus();
+    bool pf = ImGui::IsItemFocused(), ph = ImGui::IsItemHovered(), pa = ImGui::IsItemActive();
+    if (pf)
+    {
+        InsideTile = tileId;
+        InsidePill = pillId;
+        InsideMenu = menuId;
+        Focused(app, e, Part::Continue);
+        if (UpPressed())
+        {
+            ImGui::NavMoveRequestCancel();
+            PendingFocus = tileId;
+        }
+        else if (RightPressed())
+        {
+            ImGui::NavMoveRequestCancel();
+            PendingFocus = menuId;
+        }
+    }
+    ImU32 bg = pa ? Blend(p.PrimaryContainer, p.OnPrimaryContainer, 0.12f) : ph ? Blend(p.PrimaryContainer, p.OnPrimaryContainer, 0.08f)
+                                                                                 : p.PrimaryContainer;
+    draw->AddRectFilled(c0, c1, bg, pillH / 2);
+    IconAt(app, Icon::PlayArrow, 22, ImVec2(c0.x + app.Px(14 + 10), (c0.y + c1.y) / 2), p.OnPrimaryContainer);
+    TextAt(app, app.Medium, 15, ImVec2(c0.x + app.Px(14 + 20 + 8), (c0.y + c1.y - ts.y) / 2), p.OnPrimaryContainer, "Continue");
+    if (pf)
+        FocusRing(app, draw, c0, c1, pillH / 2);
+    if (go && host.BootRom)
+    {
+        Focused(app, e, Part::Continue);
+        printf("ui: continue %s\n", e.Path.c_str());
+        fflush(stdout);
+        host.BootRom(e.Path);
+    }
+    return pf;
+}
+
+// A featured tile's menu button, which opens the game's settings; true if it has the focus.
+bool LibraryScreen::DrawTileMenuButton(App& app, const LibraryEntry& e, ImVec2 t1, bool art, bool inside, ImGuiID tileId, ImGuiID pillId,
+    ImGuiID menuId)
+{
+    const Palette& p = app.Colors();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float menuD = app.Px(kTileMenuSize);
+    ImVec2 m0(t1.x - app.Px(8) - menuD, t1.y - app.Px(8) - menuD);
+    ImGui::SetCursorScreenPos(m0);
+    if (!inside)
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    bool chosen = ImGui::InvisibleButton("##tilemenu", ImVec2(menuD, menuD), ImGuiButtonFlags_EnableNav);
+    if (!inside)
+        ImGui::PopItemFlag();
+    app.TrackFocus(false);
+    ClaimFocus();
+    bool mf = ImGui::IsItemFocused(), mh = ImGui::IsItemHovered();
+    if (mf)
+    {
+        InsideTile = tileId;
+        InsidePill = pillId;
+        InsideMenu = menuId;
+        Focused(app, e, Part::Menu);
+        if (UpPressed() || (LeftPressed() && !pillId))
+        {
+            ImGui::NavMoveRequestCancel();
+            PendingFocus = tileId;
+        }
+        else if (LeftPressed())
+        {
+            ImGui::NavMoveRequestCancel();
+            PendingFocus = pillId;
+        }
+    }
+    ImVec2 c(m0.x + menuD / 2, m0.y + menuD / 2);
+    if (mf)
+        draw->AddCircleFilled(c, menuD / 2, p.SecondaryContainer);
+    else if (mh)
+        draw->AddCircleFilled(c, menuD / 2, WithAlpha(p.OnSurface, 0.08f));
+    if (mf)
+        draw->AddCircle(c, menuD / 2 + app.Px(4), p.Primary, 0, std::max(2.f, IM_ROUND(app.Px(3))));
+    IconAt(app, Icon::MoreVert, 24, c, mf ? p.OnSecondaryContainer : art ? kOnArt : p.OnSurfaceVariant);
+    if (chosen)
+        OpenSettings(app, e);
+    return mf;
 }
 
 }
