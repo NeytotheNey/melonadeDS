@@ -28,6 +28,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -40,14 +41,13 @@ import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.common.pixel.blockTouchesBehind
 import me.magnum.melonds.ui.common.terminal.ShearedTitle
+import me.magnum.melonds.ui.common.terminal.TerminalHints
 import me.magnum.melonds.ui.common.terminal.TerminalSegment
 import me.magnum.melonds.ui.common.terminal.TerminalTabRow
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalCaps
-
-private val SECTION_GAP = 12.dp
 
 /** What the menu's items do; all but the overlay switch and slot delete close the menu, and delete returns the slots after it, null if it failed. */
 class PauseMenuActions(
@@ -117,12 +117,17 @@ private fun PauseMenuScreen(state: PauseMenuState, actions: PauseMenuActions, mo
             size = layout.titleSize,
         )
         Column(
-            Modifier.fillMaxSize().padding(top = insets.top + layout.bodyTop, bottom = insets.bottom + SECTION_GAP),
-            verticalArrangement = Arrangement.spacedBy(SECTION_GAP),
+            Modifier.fillMaxSize().padding(top = insets.top + layout.bodyTop, bottom = insets.bottom + layout.gap),
+            verticalArrangement = Arrangement.spacedBy(layout.gap),
         ) {
             val sides = Modifier.padding(start = insets.start + layout.bodyStart, end = insets.end + layout.bodyEnd)
             PauseHeader(state.content, sides)
-            PauseTabRow(state, showSteps = layout.sideBySide, sides)
+            val barWidth = width - layout.bodyStart - layout.bodyEnd
+            val fontScale = LocalDensity.current.fontScale
+            val longestTab = state.tabs.maxOf { stringResource(it.label).length }
+            // Set here, since Compose never sees the menu's keys and so can't tell that they are in use
+            val showSteps = layout.sideBySide && tabStepsFit(barWidth, state.tabs.size, longestTab, fontScale)
+            PauseTabRow(state, showSteps, sides)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(LocalPauseMenuFocus provides state.focus) {
                     val tab = state.tab
@@ -133,7 +138,13 @@ private fun PauseMenuScreen(state: PauseMenuState, actions: PauseMenuActions, mo
                     }
                 }
             }
-            if (layout.sideBySide) PauseHints(showTabs = state.tabs.size > 1, showDelete = state.canDeleteFocusedSlot, sides)
+            if (layout.sideBySide) {
+                val hints = pauseHints(showTabs = state.tabs.size > 1, showDelete = state.canDeleteFocusedSlot)
+                // Resume carries its START chip, and the L and R boxes stand beside the tabs
+                val spare = if (showSteps) listOf("START", "L R") else listOf("START")
+                // The menu gets its keys from the activity, so whether Compose saw one says nothing here
+                TerminalHints(fitHints(hints, spare, barWidth, fontScale), sides, visible = true)
+            }
         }
     }
 }
@@ -157,7 +168,7 @@ private fun safeInsets(): SafeInsets {
 private fun PauseHeader(content: PauseMenuContent, modifier: Modifier) {
     val colors = TerminalTheme.colors
     val style = TerminalTheme.typography.mono13.spaced()
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TerminalText((content.title ?: stringResource(R.string.pause_menu_firmware)).terminalCaps(), Modifier.weight(1f), style, colors.ink, maxLines = 1)
         when (content.system) {
             RomSystem.DS -> TerminalText(stringResource(R.string.rom_system_ds), style = style, color = colors.dsTag, maxLines = 1)
@@ -169,7 +180,6 @@ private fun PauseHeader(content: PauseMenuContent, modifier: Modifier) {
 
 @Composable
 private fun PauseTabRow(state: PauseMenuState, showSteps: Boolean, modifier: Modifier) {
-    // Set here, since Compose never sees the menu's keys and so can't tell that they are in use
     TerminalTabRow("pause_tab_prev", "pause_tab_next", onStep = state::switchTab, modifier, showSteps) {
         state.tabs.forEach { tab ->
             TerminalSegment(
@@ -199,12 +209,14 @@ private fun PauseTabBody(
     BoxWithConstraints(Modifier.fillMaxSize().padding(start = resumeStart, end = resumeEnd)) {
         val sides = Modifier.padding(start = start - resumeStart, end = end - resumeEnd)
         val room = TabRoom(maxWidth - (start - resumeStart) - (end - resumeEnd), maxHeight)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TAB_GAP)) {
+        val scroll = rememberScrollState()
+        val rowHeight = if (layout.sideBySide) fitMenuRow(layout.rowHeight, maxHeight) else layout.rowHeight
+        Column(Modifier.fillMaxWidth().steppedScrollEdges(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(TAB_GAP)) {
             when (tab) {
                 PauseMenuTab.GAME -> GameTab(state, actions, screenshots, layout, room, sides)
                 PauseMenuTab.STATES -> StatesTab(state, actions, screenshots, room, sides)
-                PauseMenuTab.TOOLS -> ToolsTab(state, actions, layout.rowHeight, sides)
-                PauseMenuTab.SYSTEM -> SystemTab(state, actions, layout.rowHeight, sides)
+                PauseMenuTab.TOOLS -> ToolsTab(state, actions, rowHeight, sides)
+                PauseMenuTab.SYSTEM -> SystemTab(state, actions, rowHeight, sides)
             }
         }
     }

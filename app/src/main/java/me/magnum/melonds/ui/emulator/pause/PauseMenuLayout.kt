@@ -3,6 +3,9 @@ package me.magnum.melonds.ui.emulator.pause
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import me.magnum.melonds.ui.common.terminal.MAX_MONO_FONT_SCALE
+import me.magnum.melonds.ui.common.terminal.TerminalHint
 
 private val SIDE_BY_SIDE_MIN_WIDTH = 600.dp
 
@@ -13,9 +16,16 @@ private val PORTRAIT_WIDTH = 412.dp
 private val PORTRAIT_HEIGHT = 915.dp
 
 private const val MIN_SCALE = 0.5f
+private const val MAX_SCALE = 1.5f
 
 // How much more than the width the big pieces may grow, for a tall screen like the Duo's lower one
 private const val TALL_GROWTH = 1.35f
+
+// Below LANDSCAPE_HEIGHT the title and gaps shrink, down to their smallest at this height
+private val LOW_HEIGHT = 480.dp
+
+// The title's box is 12 of its font's pixels tall
+private const val TITLE_BOX = 0.657f
 
 /** Sizes and places of the pause menu's parts, measured from the edges of the space that is safe to draw in. */
 internal class PauseMenuLayout(
@@ -30,6 +40,8 @@ internal class PauseMenuLayout(
     val bodyStart: Dp,
     val bodyTop: Dp,
     val bodyEnd: Dp,
+    /** Between the header, the tabs, the open tab and the hints. */
+    val gap: Dp,
     /** How far Resume reaches over the frame. */
     val resumeOverlap: Dp,
     val resumeHeight: Dp,
@@ -44,28 +56,34 @@ internal fun pauseMenuLayout(width: Dp, height: Dp): PauseMenuLayout {
 }
 
 private fun landscapeLayout(width: Dp, height: Dp): PauseMenuLayout {
-    val across = (width / LANDSCAPE_WIDTH).coerceIn(MIN_SCALE, 1.5f)
-    val scale = minOf(across * TALL_GROWTH, height / LANDSCAPE_HEIGHT).coerceIn(MIN_SCALE, 1.5f)
+    val across = (width / LANDSCAPE_WIDTH).coerceIn(MIN_SCALE, MAX_SCALE)
+    val scale = minOf(across * TALL_GROWTH, height / LANDSCAPE_HEIGHT).coerceIn(MIN_SCALE, MAX_SCALE)
+    // The title gives way faster than the rest, as the rows under it can't get smaller than a finger
+    val roominess = ((height - LOW_HEIGHT) / (LANDSCAPE_HEIGHT - LOW_HEIGHT)).coerceIn(0f, 1f)
+    val growth = minOf(across * TALL_GROWTH, maxOf(height / LANDSCAPE_HEIGHT, 1f)).coerceAtMost(MAX_SCALE)
+    val titleSize = lerp(72.dp, 168.dp * growth, roominess)
+    val titleTop = lerp(6.dp, 34.dp * growth, roominess)
     return PauseMenuLayout(
         sideBySide = true,
         frameExtent = 480.dp * across,
         titleStart = 392.dp * across,
-        titleTop = 34.dp * scale,
-        titleSize = 168.dp * scale,
-        titleOffset = 12.dp * scale,
+        titleTop = titleTop,
+        titleSize = titleSize,
+        titleOffset = titleSize / 14,
         bodyStart = 530.dp * across,
-        bodyTop = 150.dp * scale,
+        bodyTop = titleTop + titleSize * TITLE_BOX + lerp(2.dp, 5.6.dp * growth, roominess),
         bodyEnd = 20.dp,
+        gap = lerp(8.dp, 12.dp, roominess),
         resumeOverlap = 110.dp * across,
         resumeHeight = 142.dp * scale,
         resumeSize = 132.dp * scale,
         resumeCut = 40.dp * scale,
-        rowHeight = (88.dp * scale).coerceIn(64.dp, 96.dp),
+        rowHeight = (88.dp * scale).coerceIn(88.dp, 96.dp),
     )
 }
 
 private fun portraitLayout(width: Dp, height: Dp): PauseMenuLayout {
-    val scale = minOf(width / PORTRAIT_WIDTH, height / PORTRAIT_HEIGHT).coerceIn(MIN_SCALE, 1.5f)
+    val scale = minOf(width / PORTRAIT_WIDTH, height / PORTRAIT_HEIGHT).coerceIn(MIN_SCALE, MAX_SCALE)
     return PauseMenuLayout(
         sideBySide = false,
         frameExtent = 236.dp * scale,
@@ -76,6 +94,7 @@ private fun portraitLayout(width: Dp, height: Dp): PauseMenuLayout {
         bodyStart = 12.dp,
         bodyTop = 296.dp * scale,
         bodyEnd = 12.dp,
+        gap = 12.dp,
         resumeOverlap = 0.dp,
         resumeHeight = 128.dp * scale,
         resumeSize = 108.dp * scale,
@@ -86,19 +105,95 @@ private fun portraitLayout(width: Dp, height: Dp): PauseMenuLayout {
 
 private val MIN_SLOT_HEIGHT = 110.dp
 
+// The least in a grid that scrolls anyway
+private val MIN_SCROLLED_SLOT_HEIGHT = 100.dp
+
 // A slot card's name line and paddings under its 4:3 picture
 private val SLOT_LABEL_HEIGHT = 40.dp
 internal val SLOT_GAP = 8.dp
 
+/** How much of the next row a grid that scrolls shows under its last whole one, so its edge reads as more to come. */
+internal val SCROLL_PEEK = 24.dp
+
 /** The height of a slot card so that [rows] of them fill [room], but no taller than its picture needs and not too low to see it. */
 internal fun slotCardHeight(cardWidth: Dp, rows: Int, room: Dp): Dp {
-    val natural = cardWidth * 3 / 4 + SLOT_LABEL_HEIGHT
-    val fitting = (room - SLOT_GAP * (rows - 1)) / rows
-    return minOf(natural, maxOf(fitting, MIN_SLOT_HEIGHT))
+    return minOf(naturalSlotHeight(cardWidth), maxOf(fittingSlotHeight(rows, room), MIN_SLOT_HEIGHT))
+}
+
+private fun naturalSlotHeight(cardWidth: Dp): Dp = cardWidth * 3 / 4 + SLOT_LABEL_HEIGHT
+
+private fun fittingSlotHeight(rows: Int, room: Dp): Dp = (room - SLOT_GAP * (rows - 1)) / rows
+
+/** As [slotCardHeight], but when [rows] don't all fit, the ones in view are whole and the next one shows by [SCROLL_PEEK]. */
+internal fun slotGridCardHeight(cardWidth: Dp, rows: Int, room: Dp): Dp {
+    if (fittingSlotHeight(rows, room) >= MIN_SLOT_HEIGHT) return slotCardHeight(cardWidth, rows, room)
+    val whole = ((room - SCROLL_PEEK) / (MIN_SCROLLED_SLOT_HEIGHT + SLOT_GAP)).toInt().coerceIn(1, rows)
+    val height = (room - SCROLL_PEEK) / whole - SLOT_GAP
+    return minOf(naturalSlotHeight(cardWidth), maxOf(height, MIN_SCROLLED_SLOT_HEIGHT))
+}
+
+/** The heights on the Game tab, with one of [buttons] for each row of them. */
+internal class GameTabHeights(val resume: Dp, val gap: Dp, val buttons: List<Dp>, val buttonGap: Dp, val card: Dp) {
+    val aboveCards get() = resume + gap + buttons.fold(0.dp) { sum, height -> sum + height } + buttonGap * (buttons.size - 1).coerceAtLeast(0) + gap
+}
+
+private val MIN_RESUME_HEIGHT = 48.dp
+internal val BUTTON_HEIGHT = 60.dp
+
+/** The Game tab as drawn where [room] has the height for it, else everything shrinks alike, down to [minButtons] and [minCard], so one row of quick slots stays in view; without slots [minCard] is null. */
+internal fun fitGameTab(room: Dp, resume: Dp, minButtons: List<Dp>, cardWidth: Dp, minCard: Dp?): GameTabHeights {
+    fun heights(share: Float) = GameTabHeights(
+        resume = lerp(minOf(MIN_RESUME_HEIGHT, resume), resume, share),
+        gap = lerp(8.dp, 10.dp, share),
+        buttons = minButtons.map { lerp(it, BUTTON_HEIGHT, share) },
+        buttonGap = lerp(6.dp, 8.dp, share),
+        card = if (minCard == null) 0.dp else lerp(minCard, MIN_SLOT_HEIGHT, share),
+    )
+    val low = heights(0f)
+    val full = heights(1f)
+    val lowest = low.aboveCards + low.card
+    val share = ((room - lowest) / (full.aboveCards + full.card - lowest)).coerceIn(0f, 1f)
+    val fitted = heights(share)
+    if (share < 1f || minCard == null) return fitted
+    return GameTabHeights(fitted.resume, fitted.gap, fitted.buttons, fitted.buttonGap, slotCardHeight(cardWidth, 1, room - fitted.aboveCards))
 }
 
 /** How many buttons go in each row of the Game tab: two, or three in the first of two rows when five have the [wide] room for it. */
 internal fun actionRows(count: Int, wide: Boolean): List<Int> {
     if (wide && count == 5) return listOf(3, 2)
     return List(count / 2) { 2 } + List(count % 2) { 1 }
+}
+
+private const val MENU_ROWS = 4
+
+/** The height of a Tools or System row so that four of them fit in [room], but not under what its two lines take. */
+internal fun fitMenuRow(full: Dp, room: Dp): Dp = ((room - 2.dp) / MENU_ROWS).coerceIn(56.dp, full)
+
+// JetBrains Mono's characters are all this wide, as a share of the font size
+private const val MONO_ADVANCE = 0.6f
+
+/** The width of [characters] of mono text [size] dp large with [spacing] em between them. */
+internal fun monoWidth(characters: Int, size: Float, spacing: Float, fontScale: Float): Dp {
+    return (characters * size * (MONO_ADVANCE + spacing) * fontScale.coerceAtMost(MAX_MONO_FONT_SCALE)).dp
+}
+
+/** Whether [tabs] tabs keep a label of [longestLabel] characters whole in [width] with the L and R boxes beside them. */
+internal fun tabStepsFit(width: Dp, tabs: Int, longestLabel: Int, fontScale: Float): Boolean {
+    val gap = 6.dp
+    val steps = (44.dp + gap) * 2
+    return (width - steps - gap * (tabs - 1)) / tabs >= monoWidth(longestLabel, 13f, 0.06f, fontScale) + 16.dp
+}
+
+/** Leaves out hints until the rest fit on one line of [width], in the order of the keys in [spare]; what the screen says elsewhere is spare. */
+internal fun fitHints(hints: List<TerminalHint>, spare: List<String>, width: Dp, fontScale: Float): List<TerminalHint> {
+    fun lineWidth(line: List<TerminalHint>): Dp {
+        val words = line.fold(0.dp) { sum, hint -> sum + monoWidth(hint.key.length + hint.label.length, 12f, 0f, fontScale) + 7.dp }
+        return words + 18.dp * (line.size - 1)
+    }
+    var line = hints
+    for (key in spare) {
+        if (lineWidth(line) <= width) break
+        line = line.filter { it.key != key }
+    }
+    return line
 }

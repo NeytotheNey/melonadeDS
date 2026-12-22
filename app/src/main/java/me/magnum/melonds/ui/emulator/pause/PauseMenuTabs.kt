@@ -2,9 +2,11 @@ package me.magnum.melonds.ui.emulator.pause
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -21,17 +24,13 @@ import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.ui.common.terminal.ResumeButton
-import me.magnum.melonds.ui.common.terminal.TERMINAL_ARROW
 import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
-import me.magnum.melonds.ui.common.terminal.TerminalFlatRow
-import me.magnum.melonds.ui.common.terminal.TerminalRowEnd
 import me.magnum.melonds.ui.common.terminal.TerminalSegment
 import me.magnum.melonds.ui.common.terminal.TerminalSlotCard
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 
 internal val TAB_GAP = 10.dp
-private val BUTTON_HEIGHT = 60.dp
 private val BUTTON_GAP = 8.dp
 private val MODE_WIDTH = 104.dp
 private val MODE_HEIGHT = 44.dp
@@ -45,7 +44,7 @@ internal class TabRoom(val width: Dp, val height: Dp) {
 
     val slotColumns get() = if (width >= FOUR_COLUMNS_MIN_WIDTH) 4 else if (isWide) 3 else 2
 
-    fun slotHeight(columns: Int, rows: Int, used: Dp): Dp = slotCardHeight((width - SLOT_GAP * (columns - 1)) / columns, rows, height - used)
+    fun cellWidth(columns: Int, gap: Dp = SLOT_GAP): Dp = (width - gap * (columns - 1)) / columns
 }
 
 /** Resume over the whole width, and the rest within [modifier]. */
@@ -53,28 +52,55 @@ internal class TabRoom(val width: Dp, val height: Dp) {
 internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, layout: PauseMenuLayout, room: TabRoom, modifier: Modifier) {
     val buttons = gameButtons(state, actions)
     val rows = actionRows(buttons.size, room.isWide)
-    // Aimed from its letters, so down goes to the first button and not to the middle one
-    val resume = rememberMenuItem(PauseMenuState.TAG_RESUME, actions.onResume, aimShare = 0.5f)
-    ResumeButton(
-        stringResource(R.string.pause_menu_resume),
-        resume.onClick,
-        resume.modifier.fillMaxWidth().height(layout.resumeHeight),
-        chip = if (layout.sideBySide) "START" else null,
-        focused = resume.focused,
-        size = layout.resumeSize,
-        cut = layout.resumeCut,
-    )
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
+    val buttonRows = buildList {
         var first = 0
         rows.forEach { count ->
-            GameButtonRow(buttons.subList(first, first + count))
+            add(buttons.subList(first, first + count))
             first += count
         }
     }
-    if (state.quickSlots.isNotEmpty()) {
-        QuickSlots(state, actions, screenshots, room, layout.resumeHeight + (BUTTON_HEIGHT + BUTTON_GAP) * rows.size - BUTTON_GAP + TAB_GAP * 2, modifier)
+    val slotColumns = if (layout.sideBySide || room.isWide) QUICK_STRIP_SIZE else 2
+    val slotRows = (state.quickSlots.size + slotColumns - 1) / slotColumns
+    val slotWidth = room.cellWidth(slotColumns)
+    val fontScale = LocalDensity.current.fontScale
+    val slotLabelFits = slotLabelFits(slotWidth, fontScale)
+    val heights = if (layout.sideBySide) {
+        val minButtons = buttonRows.map { row -> row.maxOf { minActionHeight(stringResource(it.text), room.cellWidth(row.size, BUTTON_GAP), fontScale) } }
+        val minCard = if (slotRows == 0) null else if (slotLabelFits) 77.dp else 90.dp
+        fitGameTab(room.height, layout.resumeHeight, minButtons, slotWidth, minCard)
+    } else {
+        val above = GameTabHeights(layout.resumeHeight, TAB_GAP, rows.map { BUTTON_HEIGHT }, BUTTON_GAP, 0.dp)
+        GameTabHeights(above.resume, above.gap, above.buttons, above.buttonGap, slotCardHeight(slotWidth, slotRows.coerceAtLeast(1), room.height - above.aboveCards))
+    }
+    val resumeScale = heights.resume / layout.resumeHeight
+    // Aimed from its letters, so down goes to the first button and not to the middle one
+    val resume = rememberMenuItem(PauseMenuState.TAG_RESUME, actions.onResume, aimShare = 0.5f)
+    Column(verticalArrangement = Arrangement.spacedBy(heights.gap)) {
+        ResumeButton(
+            stringResource(R.string.pause_menu_resume),
+            resume.onClick,
+            resume.modifier.fillMaxWidth().height(heights.resume),
+            chip = if (layout.sideBySide) "START" else null,
+            focused = resume.focused,
+            size = layout.resumeSize * resumeScale,
+            cut = layout.resumeCut * resumeScale,
+        )
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(heights.buttonGap)) {
+            buttonRows.forEachIndexed { index, row -> GameButtonRow(row, heights.buttons[index]) }
+        }
+        if (state.quickSlots.isNotEmpty()) {
+            QuickSlots(state, actions, screenshots, slotColumns, heights.card, briefDates = layout.sideBySide && !slotLabelFits(slotWidth, fontScale, LONG_DATE), modifier)
+        }
     }
 }
+
+// The characters of a slot's name and of its date, the way they come out longest
+private const val LONGEST_SLOT_NAME = 6
+private const val BRIEF_DATE = 8
+private const val LONG_DATE = 14
+
+/** Whether a slot card [width] wide has its name and a date of [date] characters on one line. */
+private fun slotLabelFits(width: Dp, fontScale: Float, date: Int = BRIEF_DATE): Boolean = width - 26.dp >= monoWidth(LONGEST_SLOT_NAME + date, 12f, 0f, fontScale)
 
 private class GameButton(val tag: String, val text: Int, val onClick: () -> Unit)
 
@@ -93,20 +119,26 @@ private fun gameButtons(state: PauseMenuState, actions: PauseMenuActions): List<
 }
 
 @Composable
-private fun GameButtonRow(buttons: List<GameButton>) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
+private fun GameButtonRow(buttons: List<GameButton>, height: Dp) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
         buttons.forEach { button ->
             val item = rememberMenuItem(button.tag, button.onClick)
-            TerminalBoxButton(stringResource(button.text), item.onClick, item.modifier.weight(1f), trailing = TERMINAL_ARROW, focused = item.focused)
+            PauseActionButton(stringResource(button.text), item.onClick, item.focused, height, item.modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
 @Composable
-private fun QuickSlots(state: PauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, room: TabRoom, used: Dp, modifier: Modifier) {
-    val columns = if (room.isWide) state.quickSlots.size else 2
+private fun QuickSlots(
+    state: PauseMenuState,
+    actions: PauseMenuActions,
+    screenshots: Map<Int, ImageBitmap>,
+    columns: Int,
+    cardHeight: Dp,
+    briefDates: Boolean,
+    modifier: Modifier,
+) {
     val rows = state.quickSlots.withIndex().chunked(columns)
-    val cardHeight = room.slotHeight(columns, rows.size, used)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SLOT_GAP)) {
         rows.forEach { row ->
             SlotRow {
@@ -120,7 +152,7 @@ private fun QuickSlots(state: PauseMenuState, actions: PauseMenuActions, screens
                     })
                     TerminalSlotCard(
                         name = slotName(slot),
-                        date = slotDateOrStandIn(state, slot),
+                        date = slotDateOrStandIn(state, slot, briefDates),
                         picture = screenshots[slot.slot],
                         onClick = item.onClick,
                         modifier = item.modifier.weight(1f).height(cardHeight),
@@ -170,7 +202,7 @@ private fun SlotGrid(state: PauseMenuState, actions: PauseMenuActions, screensho
     val loading = state.mode == SaveStateMode.LOAD
     val columns = room.slotColumns
     val rows = state.slots.chunked(columns)
-    val cardHeight = room.slotHeight(columns, rows.size, MODE_HEIGHT + TAB_GAP)
+    val cardHeight = slotGridCardHeight(room.cellWidth(columns), rows.size, room.height - MODE_HEIGHT - TAB_GAP)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SLOT_GAP)) {
         rows.forEach { row ->
             SlotRow {
@@ -204,8 +236,8 @@ private fun SlotGrid(state: PauseMenuState, actions: PauseMenuActions, screensho
 
 // Until the slots are listed, a saved-looking card with a blank date line: it claims nothing, and the real card's text lands in the same place
 @Composable
-private fun slotDateOrStandIn(state: PauseMenuState, slot: SaveStateSlot): String? {
-    val date = slotDate(slot)
+private fun slotDateOrStandIn(state: PauseMenuState, slot: SaveStateSlot, brief: Boolean = false): String? {
+    val date = slotDate(slot, brief)
     return if (state.slotsLoaded) date else " "
 }
 
@@ -246,7 +278,7 @@ internal fun ToolsTab(state: PauseMenuState, actions: PauseMenuActions, rowHeigh
         MenuRow("pause_achievements", R.string.achievements, R.string.pause_menu_achievements_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     state.isPerformanceOverlayEnabled?.let { enabled ->
-        MenuRow("pause_perf_overlay", R.string.performance_overlay, R.string.pause_menu_performance_overlay_summary, rowHeight, TerminalRowEnd.Toggle(enabled)) {
+        MenuRow("pause_perf_overlay", R.string.performance_overlay, R.string.pause_menu_performance_overlay_summary, rowHeight, enabled) {
             state.isPerformanceOverlayEnabled = !enabled
             actions.onPerformanceOverlayChanged(!enabled)
         }
@@ -271,7 +303,7 @@ internal fun SystemTab(state: PauseMenuState, actions: PauseMenuActions, rowHeig
 }
 
 @Composable
-private fun MenuRow(tag: String, title: Int, summary: Int, height: Dp, end: TerminalRowEnd = TerminalRowEnd.Arrow, onClick: () -> Unit) {
+private fun MenuRow(tag: String, title: Int, summary: Int, height: Dp, on: Boolean? = null, onClick: () -> Unit) {
     val item = rememberMenuItem(tag, onClick)
-    TerminalFlatRow(stringResource(title), item.onClick, item.modifier, stringResource(summary), end, focused = item.focused, minHeight = height)
+    PauseMenuRow(stringResource(title), stringResource(summary), on, item.onClick, item.focused, height, item.modifier)
 }

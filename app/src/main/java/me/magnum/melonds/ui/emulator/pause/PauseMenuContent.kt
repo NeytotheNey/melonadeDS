@@ -69,7 +69,7 @@ internal class PauseMenuContent(menu: PauseMenu) {
     }
 }
 
-private const val QUICK_STRIP_SIZE = 4
+internal const val QUICK_STRIP_SIZE = 4
 
 /** The fixed quick strip: the quick slot and slots 1 to 3, whether saved or not. */
 internal fun pickQuickSlots(slots: List<SaveStateSlot>): List<SaveStateSlot> {
