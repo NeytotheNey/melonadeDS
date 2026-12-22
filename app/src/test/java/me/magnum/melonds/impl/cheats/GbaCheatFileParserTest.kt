@@ -1,7 +1,7 @@
-package me.magnum.melonds.utils
+package me.magnum.melonds.impl.cheats
 
-import me.magnum.melonds.utils.GbaCheatFileParser.FileCheat
-import me.magnum.melonds.utils.GbaCheatFileParser.Result
+import me.magnum.melonds.impl.cheats.GbaCheatFileParser.FileCheat
+import me.magnum.melonds.impl.cheats.GbaCheatFileParser.Result
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

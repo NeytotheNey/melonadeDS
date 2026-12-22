@@ -1,4 +1,4 @@
-package me.magnum.melonds.utils
+package me.magnum.melonds.impl.cheats
 
 /** A GBA cheat code as the user typed it, read as the lines mGBA takes. */
 object GbaCheatCode {

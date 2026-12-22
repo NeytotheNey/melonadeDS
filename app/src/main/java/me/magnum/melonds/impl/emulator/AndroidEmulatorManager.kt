@@ -43,7 +43,7 @@ import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
 import me.magnum.melonds.domain.model.rewind.RewindWindow
-import me.magnum.melonds.utils.GbaCheatCode
+import me.magnum.melonds.impl.cheats.GbaCheatCode
 import java.util.concurrent.Executors
 
 class AndroidEmulatorManager(

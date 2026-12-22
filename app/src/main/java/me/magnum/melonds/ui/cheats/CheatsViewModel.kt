@@ -52,7 +52,7 @@ import me.magnum.melonds.ui.cheats.model.CheatsScreenUiState
 import me.magnum.melonds.ui.cheats.model.DeletedCheat
 import me.magnum.melonds.ui.cheats.model.DeletedFolder
 import me.magnum.melonds.ui.cheats.model.OpenScreenEvent
-import me.magnum.melonds.utils.GbaCheatFileParser
+import me.magnum.melonds.impl.cheats.GbaCheatFileParser
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)

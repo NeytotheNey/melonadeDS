@@ -1,4 +1,4 @@
-package me.magnum.melonds.utils
+package me.magnum.melonds.impl.cheats
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
