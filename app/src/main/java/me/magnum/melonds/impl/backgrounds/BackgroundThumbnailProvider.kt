@@ -14,8 +14,8 @@ import java.util.UUID
 class BackgroundThumbnailProvider(private val context: Context) {
     companion object {
         private const val THUMBNAIL_SIZE = 256
-        // Thumbnails in the older "background_thumbnails" folder can be sideways, since they were saved without the EXIF orientation
         private const val THUMBNAIL_CACHE_DIR = "background_thumbnails_upright"
+        private const val OLD_THUMBNAIL_CACHE_DIR = "background_thumbnails"
     }
 
     fun getBackgroundThumbnail(background: Background): Bitmap? {
@@ -55,7 +55,10 @@ class BackgroundThumbnailProvider(private val context: Context) {
     }
 
     private fun getThumbnailFile(backgroundId: UUID?): File? {
-        val cacheDir = context.externalCacheDir?.let { File(it, THUMBNAIL_CACHE_DIR) } ?: return null
+        val externalCacheDir = context.externalCacheDir ?: return null
+        // The thumbnails of an earlier build can be sideways, saved without the EXIF orientation, so they moved to THUMBNAIL_CACHE_DIR
+        File(externalCacheDir, OLD_THUMBNAIL_CACHE_DIR).deleteRecursively()
+        val cacheDir = File(externalCacheDir, THUMBNAIL_CACHE_DIR)
         return if (cacheDir.isDirectory || cacheDir.mkdirs()) {
             File(cacheDir, backgroundId.toString())
         } else {
