@@ -128,7 +128,7 @@ class FileSystemRomsRepository(
 
     override suspend fun getRomAtUri(uri: Uri): Rom? = withContext(fileAccessDispatcher) {
         getRoms().first()
-        // The list as it is now, since the scan holds this thread after its first list, which can have deleted files
+        // The list as it is now, since the scan holds this thread after its first list, which can have deleted files and entries from before a move
         val allRoms = synchronized(roms) { ArrayList(roms) }
 
         // Quick exact URI match first (no filename needed)
@@ -147,11 +147,21 @@ class FileSystemRomsRepository(
         // Try to find matching ROM by path, then by size (filename already pre-filtered)
         val cachedRom = findRomByPath(candidateRoms, uri)
             ?: findRomBySize(candidateRoms, uri)
+        val fileRom = if (cachedRom == null) romFileProcessorFactory.getFileRomProcessorForDocument(uri)?.getRomFromUri(uri, null) else null
+        if (fileRom != null || !isOfOldDirectory(uri))
+            return@withContext cachedRom ?: fileRom
 
-        if (cachedRom != null)
-            return@withContext cachedRom
+        // With the old file unreadable, only the path in its URI can tell the game
+        val movedRom = cachedRom ?: findRomByFilePath(allRoms, filePath(uri)) { filePath(it.uri) }
+        // So a second tap on the shortcut finds its game running
+        movedRom?.let { movedRomUris.move(uri.toString(), it.uri.toString()) }
+        movedRom
+    }
 
-        romFileProcessorFactory.getFileRomProcessorForDocument(uri)?.getRomFromUri(uri, null)
+    /** Whether [uri] is from a folder that is no ROM folder now, as in a home screen shortcut made before a folder change. */
+    private fun isOfOldDirectory(uri: Uri): Boolean {
+        val key = treeKey(uri) ?: return false
+        return settingsRepository.getRomSearchDirectories().none { treeKey(it) == key }
     }
 
     private fun findRomByPath(roms: List<Rom>, uri: Uri): Rom? {
@@ -165,10 +175,12 @@ class FileSystemRomsRepository(
         val incomingDoc = DocumentFile.fromSingleUri(context, uri)?.takeIf { it.exists() } ?: return null
         val incomingSize = incomingDoc.length()
 
-        return roms.find { rom ->
+        val sameSizeRoms = roms.filter { rom ->
             val romDoc = DocumentFile.fromSingleUri(context, rom.uri)
             romDoc?.length() == incomingSize
         }
+        // Different games can share a name and a size; without a clear match the file itself is read
+        return sameSizeRoms.singleOrNull() ?: findRomByFilePath(sameSizeRoms, filePath(uri)) { filePath(it.uri) }
     }
 
     override suspend fun getLibraryRom(rom: Rom): Rom? {
@@ -302,7 +314,7 @@ class FileSystemRomsRepository(
         val movedRoms = matchMovedRoms(
             oldRoms = roms.filter { isOutsideDirectories(it, directoryKeys) },
             scannedRoms = scannedRoms.filter { it.uri !in libraryUris },
-            pathOf = { documentPath(it.uri) },
+            pathOf = { filePath(it.uri).names },
         )
         movedRoms.forEach { moved ->
             val oldUri = moved.old.uri.toString()
@@ -334,9 +346,9 @@ class FileSystemRomsRepository(
         return treeKey(rom.uri)?.let { it !in directoryKeys } == true
     }
 
-    /** The folder names and file name in a document ID like "primary:ROMs/DS/game.nds"; other providers' IDs give one meaningless name. */
-    private fun documentPath(uri: Uri): List<String> {
-        return uri.lastPathSegment.orEmpty().substringAfter(':').split('/')
+    /** Other providers' document IDs give one meaningless name. */
+    private fun filePath(uri: Uri): RomFilePath {
+        return RomFilePath(uri.lastPathSegment.orEmpty(), if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri) else null)
     }
 
     private suspend fun addScannedRoms(scannedRoms: Flow<Rom>) {
