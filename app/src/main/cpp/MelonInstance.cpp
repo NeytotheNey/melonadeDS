@@ -484,33 +484,15 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         frameHeight = 192 + 2 + 192;
     }
 
-    Frame* renderFrame = frameQueue.getRenderFrame();
-
-    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
-    // Delete old render fence
-    if (renderFrame->renderFence)
-    {
-        destroyGpuFence(currentDisplay, renderFrame->renderFence);
-        renderFrame->renderFence = 0;
-    }
-
-    // Ensure presentation is finished
-    if (renderFrame->presentFence)
-    {
-        waitGpuFence(currentDisplay, renderFrame->presentFence);
-    }
-
-    // Validate frame after ensuring that the frame has finished presenting
-    frameQueue.validateRenderFrame(renderFrame, screenWidth, frameHeight);
-    renderFrame->topScreenWidth = topScreenWidth;
-    renderFrame->topScreenMargin = topScreenMargin;
-    renderFrame->topScreenGuard = topScreenGuard;
-    renderFrame->oneScreenHeight = 0;
     // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
     bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
     // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
     int depthRows = isDepthWanted ? frameHeight / (386 + 2 * topScreenMargin) * (192 + 2 * topScreenMargin) : 0;
-    frameQueue.validateDepthTexture(renderFrame, depthRows);
+    Frame* renderFrame = frameQueue.beginRenderFrame(screenWidth, frameHeight, depthRows);
+    renderFrame->topScreenWidth = topScreenWidth;
+    renderFrame->topScreenMargin = topScreenMargin;
+    renderFrame->topScreenGuard = topScreenGuard;
+    renderFrame->oneScreenHeight = 0;
 
     [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
     {
@@ -637,9 +619,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     sleeping.store(isSleeping, std::memory_order_relaxed);
     if (!isSleeping) [[likely]]
     {
-        renderFrame->renderFence = createGpuFence(currentDisplay);
-        glFlush();
-        frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+        frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
     }
     else
     {
@@ -734,18 +714,7 @@ static void fillOneScreenTestPattern(u32* pixels, int width, int height, int fra
 
 u32 MelonInstance::runOneScreenTestPatternFrame(int64_t presentDueTimeNs)
 {
-    Frame* renderFrame = frameQueue.getRenderFrame();
-    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
-    if (renderFrame->renderFence)
-    {
-        destroyGpuFence(currentDisplay, renderFrame->renderFence);
-        renderFrame->renderFence = 0;
-    }
-    if (renderFrame->presentFence)
-        waitGpuFence(currentDisplay, renderFrame->presentFence);
-
-    frameQueue.validateRenderFrame(renderFrame, ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT);
-    frameQueue.validateDepthTexture(renderFrame, 0);
+    Frame* renderFrame = frameQueue.beginRenderFrame(ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, 0);
     renderFrame->topScreenWidth = ONE_SCREEN_TEST_WIDTH;
     renderFrame->topScreenMargin = 0;
     renderFrame->topScreenGuard = {};
@@ -764,9 +733,7 @@ u32 MelonInstance::runOneScreenTestPatternFrame(int64_t presentDueTimeNs)
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ONE_SCREEN_TEST_WIDTH, ONE_SCREEN_TEST_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, oneScreenTestPattern.data());
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    renderFrame->renderFence = createGpuFence(currentDisplay);
-    glFlush();
-    frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+    frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
     frame++;
 
     // A save state's screenshot; rewind captures don't run, as the DS doesn't

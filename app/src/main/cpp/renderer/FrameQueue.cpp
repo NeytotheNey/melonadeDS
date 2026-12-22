@@ -18,6 +18,37 @@ FrameQueue::FrameQueue()
     }
 }
 
+Frame* FrameQueue::beginRenderFrame(int width, int height, int depthRows)
+{
+    Frame* frame = getRenderFrame();
+
+    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
+    // Delete old render fence
+    if (frame->renderFence)
+    {
+        destroyGpuFence(currentDisplay, frame->renderFence);
+        frame->renderFence = 0;
+    }
+
+    // Ensure presentation is finished
+    if (frame->presentFence)
+    {
+        waitGpuFence(currentDisplay, frame->presentFence);
+    }
+
+    // Validate frame after ensuring that the frame has finished presenting
+    validateRenderFrame(frame, width, height);
+    validateDepthTexture(frame, depthRows);
+    return frame;
+}
+
+void FrameQueue::finishRenderFrame(Frame* frame, int64_t presentDueTimeNs)
+{
+    frame->renderFence = createGpuFence(getCurrentGpuFenceDisplay());
+    glFlush();
+    pushRenderedFrame(frame, presentDueTimeNs);
+}
+
 // Must be called with the queue lock held
 void FrameQueue::addFreeFrame(Frame* frame)
 {

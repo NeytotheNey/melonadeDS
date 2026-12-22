@@ -552,18 +552,7 @@ int GbaCore::getAudioOutputBufferFill()
 
 void GbaCore::pushFrame(int64_t presentDueTimeNs)
 {
-    Frame* renderFrame = frameQueue.getRenderFrame();
-    GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
-    if (renderFrame->renderFence)
-    {
-        destroyGpuFence(currentDisplay, renderFrame->renderFence);
-        renderFrame->renderFence = 0;
-    }
-    if (renderFrame->presentFence)
-        waitGpuFence(currentDisplay, renderFrame->presentFence);
-
-    frameQueue.validateRenderFrame(renderFrame, SCREEN_WIDTH, SCREEN_HEIGHT);
-    frameQueue.validateDepthTexture(renderFrame, 0);
+    Frame* renderFrame = frameQueue.beginRenderFrame(SCREEN_WIDTH, SCREEN_HEIGHT, 0);
     renderFrame->topScreenWidth = SCREEN_WIDTH;
     renderFrame->topScreenMargin = 0;
     renderFrame->topScreenGuard = {};
@@ -593,9 +582,7 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
         frameQueue.updateOverlay(renderFrame, luaOverlay.getPixels(), LuaOverlay::kWidth, LuaOverlay::kHeight, overlayRows);
     }
 
-    renderFrame->renderFence = createGpuFence(currentDisplay);
-    glFlush();
-    frameQueue.pushRenderedFrame(renderFrame, presentDueTimeNs);
+    frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
 }
 
 Frame* GbaCore::getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs)
