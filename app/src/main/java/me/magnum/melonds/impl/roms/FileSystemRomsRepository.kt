@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
+import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.common.uridelegates.ChildDocument
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.RomScanningStatus

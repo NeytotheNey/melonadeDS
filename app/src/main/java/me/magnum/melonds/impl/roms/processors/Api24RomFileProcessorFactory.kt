@@ -1,11 +1,6 @@
-package me.magnum.melonds.impl.romprocessors
+package me.magnum.melonds.impl.roms.processors
 
 import android.content.Context
-import me.magnum.melonds.common.romprocessors.GbaRomFileProcessor
-import me.magnum.melonds.common.romprocessors.NdsRomFileProcessor
-import me.magnum.melonds.common.romprocessors.RomFileProcessor
-import me.magnum.melonds.common.romprocessors.SevenZRomFileProcessor
-import me.magnum.melonds.common.romprocessors.ZipRomFileProcessor
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.roms.NdsRomCache

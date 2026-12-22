@@ -8,7 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
+import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.romlist.isBlankIcon

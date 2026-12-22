@@ -12,7 +12,7 @@ import dagger.multibindings.IntoMap
 import me.magnum.melonds.common.PermissionHandler
 import me.magnum.melonds.common.camera.BlackDSiCameraSource
 import me.magnum.melonds.common.camera.DSiCameraSource
-import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
+import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
 import me.magnum.melonds.domain.repositories.SettingsRepository

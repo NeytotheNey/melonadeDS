@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.UriPermissionManager
-import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
+import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.emulator.LuaScriptHeader
 import me.magnum.melonds.domain.model.emulator.toLuaLayoutChoices

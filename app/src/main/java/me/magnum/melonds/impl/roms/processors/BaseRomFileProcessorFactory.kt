@@ -1,10 +1,8 @@
-package me.magnum.melonds.impl.romprocessors
+package me.magnum.melonds.impl.roms.processors
 
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import me.magnum.melonds.common.romprocessors.RomFileProcessor
-import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 
 abstract class BaseRomFileProcessorFactory(private val context: Context) : RomFileProcessorFactory {
     /** Returns the RomFileProcessor for [extension] (lowercase), or null if none supports it. */
