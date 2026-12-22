@@ -5,14 +5,17 @@ import android.opengl.EGLConfig
 import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
+import android.opengl.GLES30
+import android.util.Log
 import android.view.Surface
+import me.magnum.melonds.common.opengl.unbindTexture
 
 class GlContext(sharedEglContext: Long? = null) {
 
-    private var display: EGLDisplay
-    private var config: EGLConfig
-    private var context: Long
-    private var pbufferSurface: EGLSurface
+    private val display: EGLDisplay
+    private val config: EGLConfig
+    private val context: Long
+    private val pbufferSurface: EGLSurface
     /** The window config picked, as a GLCONFIG log line; logged by the caller once debug switches such as logaserror are read. */
     val windowConfigDescription: String
 
@@ -79,23 +82,21 @@ class GlContext(sharedEglContext: Long? = null) {
         return EGL14.eglSwapBuffers(display, surface)
     }
 
-    fun release() {
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-    }
-
-    fun destroy() {
-        destroyContext(display.nativeHandle, context)
-
-        if (pbufferSurface != EGL14.EGL_NO_SURFACE) {
-            EGL14.eglDestroySurface(display, pbufferSurface)
-            pbufferSurface = EGL14.EGL_NO_SURFACE
+    /** Frees the context for another thread to use, called last on a thread that ends; false if EGL failed, so it can't be used again. */
+    fun release(): Boolean {
+        val isUsable = makeCurrent(display.nativeHandle, pbufferSurface.nativeHandle, context)
+        if (isUsable) {
+            // A deleted program or frame texture keeps its memory while it is in use here
+            GLES30.glUseProgram(0)
+            for (unit in GLES30.GL_TEXTURE0..GLES30.GL_TEXTURE2) {
+                unbindTexture(unit)
+            }
+        } else {
+            Log.w(TAG, "Failed to make the context current to clear it: ${EGL14.eglGetError()}")
         }
-
-        EGL14.eglTerminate(display)
+        val isReleased = EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         EGL14.eglReleaseThread()
-
-        display = EGL14.EGL_NO_DISPLAY
-        context = 0L
+        return isUsable && isReleased
     }
 
     fun createWindowSurface(surface: Surface): EGLSurface {
@@ -169,11 +170,11 @@ class GlContext(sharedEglContext: Long? = null) {
 
     private external fun createContext(display: Long, config: Long, sharedGlContext: Long): Long
     private external fun makeCurrent(display: Long, surface: Long, context: Long): Boolean
-    private external fun destroyContext(display: Long, context: Long)
 
     class GlContextException(message: String) : Exception(message)
 
     private companion object {
+        const val TAG = "GlContext"
         const val MAX_CONFIGS = 32
     }
 }
