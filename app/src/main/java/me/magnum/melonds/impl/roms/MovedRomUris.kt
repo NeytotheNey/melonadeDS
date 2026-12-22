@@ -1,6 +1,6 @@
 package me.magnum.melonds.impl.roms
 
-/** The new URI of each ROM a scan moved in this process, or an old home screen shortcut started, for screens, games and shortcuts that still hold the old one; its monitor guards the data keyed by these URIs. */
+/** The new URI of each ROM a scan moved in this process, for screens and games that still hold the old one; its monitor guards the data keyed by these URIs. */
 class MovedRomUris {
 
     private val currentUris = HashMap<String, String>()

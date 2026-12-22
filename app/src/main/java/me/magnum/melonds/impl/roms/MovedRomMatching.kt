@@ -34,13 +34,14 @@ class RomFilePath(documentId: String, treeId: String?) {
 
 /** The one of [roms] with the file name of [path], for a URI from before a folder change. Of several, the longest shared end of the path decides, then the same place in the chosen folder; null if they still tie, as the wrong game must not start. */
 fun findRomByFilePath(roms: List<Rom>, path: RomFilePath, pathOf: (Rom) -> RomFilePath): Rom? {
-    val sameNameRoms = roms.filter { it.fileName == path.names.last() }.map { it to pathOf(it) }
+    val fileName = path.names.last().ifEmpty { return null }
+    val sameNameRoms = roms.filter { it.fileName == fileName }.map { it to pathOf(it) }
     if (sameNameRoms.size <= 1) {
         return sameNameRoms.firstOrNull()?.first
     }
     val closestRoms = sameNameRoms.groupBy { (_, romPath) -> countSharedPathEnd(romPath.names, path.names) }.maxBy { it.key }.value
     return closestRoms.singleOrNull()?.first
-        ?: closestRoms.singleOrNull { (_, romPath) -> romPath.namesInTree == path.namesInTree }?.first
+        ?: closestRoms.singleOrNull { (_, romPath) -> romPath.namesInTree != null && romPath.namesInTree == path.namesInTree }?.first
 }
 
 /** [scanned] with the data the user built up in [old]: the config, the last play and the play time. */

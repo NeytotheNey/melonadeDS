@@ -136,6 +136,11 @@ class FileSystemRomsRepository(
             return@withContext it
         }
 
+        // A move by a scan compared the files, so it goes before the guesses below
+        movedRomUris.getMovedUri(uri.toString())?.let { movedUri ->
+            allRoms.find { it.uri.toString() == movedUri }?.let { return@withContext it }
+        }
+
         // Pre-filter by filename for performance
         val incomingFileName = DocumentFile.fromSingleUri(context, uri)?.name
         val candidateRoms = if (incomingFileName != null) {
@@ -147,15 +152,23 @@ class FileSystemRomsRepository(
         // Try to find matching ROM by path, then by size (filename already pre-filtered)
         val cachedRom = findRomByPath(candidateRoms, uri)
             ?: findRomBySize(candidateRoms, uri)
-        val fileRom = if (cachedRom == null) romFileProcessorFactory.getFileRomProcessorForDocument(uri)?.getRomFromUri(uri, null) else null
-        if (fileRom != null || !isOfOldDirectory(uri))
-            return@withContext cachedRom ?: fileRom
+
+        if (cachedRom != null)
+            return@withContext cachedRom
 
         // With the old file unreadable, only the path in its URI can tell the game
-        val movedRom = cachedRom ?: findRomByFilePath(allRoms, filePath(uri)) { filePath(it.uri) }
-        // So a second tap on the shortcut finds its game running
-        movedRom?.let { movedRomUris.move(uri.toString(), it.uri.toString()) }
-        movedRom
+        if (isOfOldDirectory(uri) && !canOpen(uri))
+            return@withContext findRomByFilePath(allRoms, filePath(uri)) { filePath(it.uri) }
+
+        romFileProcessorFactory.getFileRomProcessorForDocument(uri)?.getRomFromUri(uri, null)
+    }
+
+    private fun canOpen(uri: Uri): Boolean {
+        return try {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Whether [uri] is from a folder that is no ROM folder now, as in a home screen shortcut made before a folder change. */
@@ -179,8 +192,8 @@ class FileSystemRomsRepository(
             val romDoc = DocumentFile.fromSingleUri(context, rom.uri)
             romDoc?.length() == incomingSize
         }
-        // Different games can share a name and a size; without a clear match the file itself is read
-        return sameSizeRoms.singleOrNull() ?: findRomByFilePath(sameSizeRoms, filePath(uri)) { filePath(it.uri) }
+        // On a tie the first one, since the file itself would start without a library entry
+        return findRomByFilePath(sameSizeRoms, filePath(uri)) { filePath(it.uri) } ?: sameSizeRoms.firstOrNull()
     }
 
     override suspend fun getLibraryRom(rom: Rom): Rom? {

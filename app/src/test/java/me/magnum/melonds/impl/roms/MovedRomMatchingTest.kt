@@ -176,6 +176,21 @@ class MovedRomMatchingTest {
     }
 
     @Test
+    fun aPathWithoutAFileNameFindsNone() {
+        assertNull(findRomByFilePath(listOf(rom("New/")), RomFilePath("primary:", null)) { RomFilePath("primary:New/", "primary:New") })
+    }
+
+    @Test
+    fun aPathOutsideAnyTreeDoesNotWinATie() {
+        val inTree = rom("New/a.nds")
+        val outsideTree = rom("Other/a.nds")
+
+        assertNull(findRomByFilePath(listOf(inTree, outsideTree), RomFilePath("primary:Old/a.nds", null)) {
+            if (it === inTree) RomFilePath("primary:New/a.nds", "primary:New") else RomFilePath("primary:Other/a.nds", null)
+        })
+    }
+
+    @Test
     fun aShortcutFindsNoneWhenSeveralGamesFitEquallyWell() {
         assertNull(findByShortcut("Old|z/a.nds", "New|x/a.nds", "New|y/a.nds"))
         assertNull(findByShortcut("Old|a.nds", "New|x/a.nds", "New|y/a.nds"))
