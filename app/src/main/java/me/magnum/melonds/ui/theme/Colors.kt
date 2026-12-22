@@ -61,7 +61,7 @@ internal fun terminalColorScheme(colors: TerminalColors): ColorScheme {
 
 /** The colors of the overlays over a running game, seeded from the melonDS red #F44336. */
 internal fun Context.gameOverlayColorScheme(isDarkTheme: Boolean): ColorScheme {
-    // The requested mode isn't always the mode of this context, like for the achievement list, which is always dark
+    // Reads the colors of the requested mode, whichever mode this context is in
     val nightMode = if (isDarkTheme) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
     val colorContext = if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == nightMode) {
         this
