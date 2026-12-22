@@ -6,7 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.result.contract.ActivityResultContract
-import me.magnum.melonds.impl.system.DualScreenLayoutController
+import me.magnum.melonds.ui.common.DualScreenLayoutController
 import me.magnum.melonds.common.Permission
 
 /** Picks a directory and returns its URI permission, or null if none is picked. */

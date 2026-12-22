@@ -26,7 +26,7 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.backup.PendingSettingsRestore
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
-import me.magnum.melonds.impl.system.DualScreenLayoutController
+import me.magnum.melonds.ui.common.DualScreenLayoutController
 import me.magnum.melonds.migrations.Migrator
 import javax.inject.Inject
 

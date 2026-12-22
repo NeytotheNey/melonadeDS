@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContract
-import me.magnum.melonds.impl.system.DualScreenLayoutController
+import me.magnum.melonds.ui.common.DualScreenLayoutController
 
 class CreateFileContract : ActivityResultContract<String, Uri?>() {
     override fun createIntent(context: Context, input: String): Intent {

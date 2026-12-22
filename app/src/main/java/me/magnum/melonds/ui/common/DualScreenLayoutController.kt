@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl.system
+package me.magnum.melonds.ui.common
 
 import android.app.Activity
 import android.app.ActivityManager
@@ -25,8 +25,6 @@ import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
-import me.magnum.melonds.ui.common.DualScreenNameActivity
-import me.magnum.melonds.ui.common.SecondScreenSplashPresentation
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.emulator.model.LaunchArgs
 import me.magnum.melonds.ui.layouteditor.LayoutEditorActivity
