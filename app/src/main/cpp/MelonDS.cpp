@@ -42,11 +42,11 @@ namespace MelonDSAndroid
     AndroidFileHandler* fileHandler;
     AndroidCameraHandler* cameraHandler;
     // Written by setup() and updateEmulatorConfiguration() under presentationMutex
-    std::shared_ptr<EmulatorConfiguration> currentConfiguration;
-    std::shared_ptr<Net> net;
+    static std::shared_ptr<EmulatorConfiguration> currentConfiguration;
+    static std::shared_ptr<Net> net;
 
     // The running DS, or null while a GBA game runs
-    std::shared_ptr<MelonInstance> instance;
+    static std::shared_ptr<MelonInstance> instance;
     // The running core, DS or GBA, for the calls any core answers; set by setup() or setupGba() and cleared by destroyInstance(), under presentationMutex
     static std::shared_ptr<EmulatorCore> core;
     // A call that holds this for its whole run cannot become the last owner of core, so only destroyInstance() destroys it
