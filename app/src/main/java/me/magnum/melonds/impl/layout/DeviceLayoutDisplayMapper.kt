@@ -1,5 +1,6 @@
 package me.magnum.melonds.impl.layout
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Point
 import android.os.Build
@@ -22,8 +23,9 @@ abstract class DeviceLayoutDisplayMapper(private val context: Context) {
     protected fun mapDisplayToLayoutDisplay(display: Display, displayType: LayoutDisplay.Type): LayoutDisplay {
         // WindowMetrics API is available since API 30 (Android R), but there seems to be some issues regarding window context creation on that API version
         val (width, height) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val typePresentation = 2037 // This is equal to WindowManager.LayoutParams.TYPE_PRESENTATION, but the constant can't be used for some reason
+            val typePresentation = 2037 // WindowManager.LayoutParams.TYPE_PRESENTATION, a valid window type that the SDK hides, so lint rejects it
             val displayContextType = if ((display.flags and Display.FLAG_PRIVATE) != 0) WindowManager.LayoutParams.TYPE_PRIVATE_PRESENTATION else typePresentation
+            @SuppressLint("WrongConstant")
             val displayWindowContext = context.createDisplayContext(display).createWindowContext(displayContextType, null)
             val displayWindowManager = displayWindowContext.getSystemService<WindowManager>()!!
 
