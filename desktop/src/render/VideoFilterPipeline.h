@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "render/BloomEffect.h"
 #include "render/DepthOfFieldEffect.h"
 #include "render/PassChain.h"
 #include "render/PrePass.h"
@@ -61,19 +62,7 @@ public:
 
 private:
     struct TiltShiftPasses;
-    struct BloomPasses;
 
-
-    void RenderBloom(BloomPasses* passes, PrePass* depthBright, int variant, const Bloom& bloom, const FrameView& frame,
-        bool isBottomScreenWide);
-    GLuint RenderGlow(BloomPasses& passes, PrePass* depthBright, const Bloom& bloom, const FrameView& frame, bool isBottomScreenWide);
-    void LogBloomTarget();
-    std::unique_ptr<BloomPasses> BuildBloomPasses();
-    PrePass* GetDepthBrightPass(int variant);
-    std::unique_ptr<PrePass> BuildDepthBrightPass(int variant);
-    int PickCombineVariant(bool hasGlow, bool hasHaze, bool hasVignette);
-    PrePass* GetCombinePass(int variant) { return CombinePasses[variant].Get(); }
-    std::unique_ptr<PrePass> BuildCombinePass(int variant);
     GLuint ExpandHalvesAt1x(const FrameView& frame);
     std::unique_ptr<PrePass> BuildExpandPass();
     std::unique_ptr<TiltShiftPasses> BuildTiltShiftPasses();
@@ -107,13 +96,8 @@ private:
     BuiltOnce<TiltShiftPasses> TiltShiftPassesBuilt;
     // the same for a script that only asks for the color boost right now, which needs none of the above
     BuiltOnce<PrePass> TiltShiftColorPass;
-    // The same for a script's glow: bright and combine pass variants; failed targets are logged once.
-    static constexpr int COMBINE_VARIANTS = 4;
-    static constexpr int BRIGHT_VARIANTS = 4;
-    BuiltOnce<BloomPasses> BloomPassesBuilt;
-    std::vector<BuiltOnce<PrePass>> DepthBrightPasses;
-    std::vector<BuiltOnce<PrePass>> CombinePasses;
-    bool HasLoggedBloomTarget = false;
+    // the same for a script's glow, haze and vignette
+    BloomEffect BloomPart;
     // the same for a script's depth of field
     DepthOfFieldEffect DepthOfFieldPart;
     // the same for a script's shading

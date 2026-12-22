@@ -184,6 +184,8 @@ add_executable(melonade-desktop
     src/Presenter.h
     src/render/Backgrounds.cpp
     src/render/Backgrounds.h
+    src/render/BloomEffect.cpp
+    src/render/BloomEffect.h
     "${CMAKE_BINARY_DIR}/generated/background_files.inc"
     src/render/DepthOfFieldEffect.cpp
     src/render/DepthOfFieldEffect.h
