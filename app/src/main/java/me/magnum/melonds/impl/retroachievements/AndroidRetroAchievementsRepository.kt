@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.retroachievements
 
 import android.content.Context
 import android.content.SharedPreferences

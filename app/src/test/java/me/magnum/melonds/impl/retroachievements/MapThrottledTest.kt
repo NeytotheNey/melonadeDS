@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.retroachievements
 
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.toList

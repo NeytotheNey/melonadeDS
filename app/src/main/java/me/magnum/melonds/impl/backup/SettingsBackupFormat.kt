@@ -3,7 +3,7 @@ package me.magnum.melonds.impl.backup
 import android.content.SharedPreferences
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.retroachievements.AndroidRAUserAuthStore
-import me.magnum.melonds.impl.AndroidRetroAchievementsRepository
+import me.magnum.melonds.impl.retroachievements.AndroidRetroAchievementsRepository
 import org.json.JSONArray
 import org.json.JSONObject
 

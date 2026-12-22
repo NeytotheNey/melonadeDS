@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.retroachievements
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,9 +24,6 @@ import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
-import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
-import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner
-import me.magnum.melonds.impl.retroachievements.buildRomMetadataSnapshot
 import me.magnum.rcheevosapi.model.RAGameListEntry
 
 class RoomRomMetadataRepository(

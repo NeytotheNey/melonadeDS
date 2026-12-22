@@ -46,8 +46,10 @@ import me.magnum.melonds.impl.layout.devicemapper.AynThorLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.devicemapper.DefaultLayoutDisplayMapper
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
 import me.magnum.melonds.impl.lua.LuaScriptStorage
+import me.magnum.melonds.impl.retroachievements.AndroidRetroAchievementsRepository
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
+import me.magnum.melonds.impl.retroachievements.RoomRomMetadataRepository
 import me.magnum.melonds.impl.romprocessors.Api24RomFileProcessorFactory
 import me.magnum.melonds.impl.roms.FileSystemRomsRepository
 import me.magnum.melonds.impl.roms.GbaRomHashCache
