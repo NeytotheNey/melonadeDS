@@ -774,6 +774,13 @@ void MelonInstance::stop()
 
     // Keep the manager until the instance is destroyed, because other threads use it under presentationMutex.
     screenshotRenderer->cleanup();
+
+    // Freed on this thread, which used it: NVIDIA never gives back the buffers of the last dispatch when another thread deletes them
+    if (currentRenderer != Renderer::Software)
+    {
+        nds->GPU.SetRenderer3D(nullptr);
+        currentRenderer = Renderer::Software;
+    }
 }
 
 void MelonInstance::updateMotionData(float ax, float ay, float az, float rx, float ry, float rz)
