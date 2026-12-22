@@ -460,6 +460,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp
     src/achievements/AchievementsLogic.cpp
     src/achievements/AchievementsLogic.h)
+# the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
+target_sources(melonade-desktop-tests PRIVATE
+    tests/AudioDriftControllerTests.cpp
+    "${APP_CPP}/AudioDriftController.cpp"
+    "${APP_CPP}/AudioDriftController.h")
 # the app's Adaptive 3D controller (renderer/Adaptive3DController), plain logic with no GL or JNI
 target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DControllerTests.cpp
