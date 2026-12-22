@@ -1,4 +1,4 @@
-package me.magnum.melonds.common.cheats
+package me.magnum.melonds.utils
 
 import java.io.FilterInputStream
 import java.io.InputStream

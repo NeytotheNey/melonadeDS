@@ -3,6 +3,7 @@ package me.magnum.melonds.common.cheats
 import me.magnum.melonds.domain.model.CheatDatabase
 import me.magnum.melonds.domain.model.Game
 import me.magnum.melonds.impl.cheats.XmlCheatDatabaseSAXHandler
+import me.magnum.melonds.utils.ProgressTrackerInputStream
 import javax.xml.parsers.SAXParserFactory
 
 class XmlCheatDatabaseParser : CheatDatabaseParser {

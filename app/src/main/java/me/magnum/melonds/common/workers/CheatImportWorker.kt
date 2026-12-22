@@ -27,7 +27,7 @@ import me.magnum.melonds.MelonDSApplication
 import me.magnum.melonds.R
 import me.magnum.melonds.common.cheats.CheatDatabaseParser
 import me.magnum.melonds.common.cheats.CheatDatabaseParserListener
-import me.magnum.melonds.common.cheats.ProgressTrackerInputStream
+import me.magnum.melonds.utils.ProgressTrackerInputStream
 import me.magnum.melonds.common.cheats.UsrCheatDatabaseParser
 import me.magnum.melonds.common.cheats.XmlCheatDatabaseParser
 import me.magnum.melonds.domain.model.CheatDatabase

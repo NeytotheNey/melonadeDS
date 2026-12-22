@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import me.magnum.melonds.common.Crc32
-import me.magnum.melonds.common.cheats.ProgressTrackerInputStream
+import me.magnum.melonds.utils.ProgressTrackerInputStream
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.RomMetadata
 import me.magnum.melonds.domain.model.rom.Rom
