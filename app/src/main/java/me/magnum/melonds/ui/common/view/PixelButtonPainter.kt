@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
 import java.nio.ByteBuffer
 import kotlin.math.floor
 import kotlin.math.max
@@ -309,7 +310,7 @@ class PixelButtonPainter(private val art: PixelArt, private val density: Float) 
 
     /** Rasterizes [draw] onto a [width] by [height] grid of [size]-pixel cells; a cell is in when half-covered. */
     private fun rasterize(width: Int, height: Int, originX: Float, originY: Float, size: Int, draw: (Canvas) -> Unit): PixelMask {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
+        val bitmap = createBitmap(width, height, Bitmap.Config.ALPHA_8)
         val canvas = Canvas(bitmap)
         canvas.scale(1f / size, 1f / size)
         canvas.translate(-originX, -originY)

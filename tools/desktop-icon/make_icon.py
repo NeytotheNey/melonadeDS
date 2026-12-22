@@ -2,7 +2,7 @@
 
     python -I tools/desktop-icon/make_icon.py app/src/main/res desktop/src/app.ico
 
-The launcher icon is an adaptive icon (res/mipmap-anydpi-v26/ic_launcher.xml): a flat background color and a vector drawable
+The launcher icon is an adaptive icon (res/mipmap-anydpi/ic_launcher.xml): a flat background color and a vector drawable
 foreground (res/drawable/ic_launcher_foreground.xml) on a 108 x 108 canvas, of which a launcher shows the middle. This draws the
 foreground's paths (M, L, H, V, Q, C, A and Z, fills and round-capped strokes, groups rotated about a pivot) over a rounded square of the
 background color, the middle 68 x 68 of the canvas, at 16 to 256 pixels, each drawn at 8x and scaled down for smooth edges, and writes
@@ -227,7 +227,7 @@ def main():
         return 1
     res, output = sys.argv[1], sys.argv[2]
     colors = read_colors(res)
-    launcher = ET.parse(f'{res}/mipmap-anydpi-v26/ic_launcher.xml').getroot()
+    launcher = ET.parse(f'{res}/mipmap-anydpi/ic_launcher.xml').getroot()
     background = parse_color(launcher.find('background').get(ANDROID + 'drawable'), colors)
     foreground_name = launcher.find('foreground').get(ANDROID + 'drawable').split('/')[-1]
     foreground = ET.parse(f'{res}/drawable/{foreground_name}.xml').getroot()
