@@ -172,7 +172,10 @@ class FileSystemRomsRepository(
     override suspend fun getLibraryRom(rom: Rom): Rom? {
         // Waits for the library to load; the lookup needs the list itself, since a scan changes it and the moved URIs under one lock
         getRoms().first()
-        return synchronized(roms) { roms.getOrNull(roms.indexOfRom(rom)) }
+        // Off the caller's main thread, and not on the scan's thread, which can be busy for minutes
+        return withContext(Dispatchers.IO) {
+            synchronized(roms) { roms.getOrNull(roms.indexOfRom(rom)) }
+        }
     }
 
     /** The index of [rom]'s entry, also when a scan moved it since the caller got [rom]; -1 if there is none. */
