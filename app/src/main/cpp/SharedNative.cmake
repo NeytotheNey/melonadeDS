@@ -1,7 +1,7 @@
 # The app's portable native code as the static library melonade-shared, for the Android app (app/CMakeLists.txt) and the desktop
 # (desktop/CMakeLists.txt): MelonInstance and what it runs (saves, rewind, RetroAchievements, the Lua engine, the game state reads, the frame
-# queue and screenshots). Included, not added as a subdirectory, so it gets the includer's compile flags; the core (the core and net-utils
-# targets) must be added first.
+# queue and screenshots), and the audio output's drift control. Included, not added as a subdirectory, so it gets the includer's compile
+# flags; the core (the core and net-utils targets) must be added first.
 #
 # Each frontend brings the rest: the core's Platform layer (Platform.h, plus OpenInternalFile and GetThreadTid from PlatformAndroid.h), the
 # MelonEventMessenger it fills FrontendContext with, and debug/: DebugLog and LogQueue (logcat, Oboe and system properties on Android; a
@@ -27,6 +27,7 @@ add_library(
 
         STATIC
 
+        "${MELONADE_SHARED_DIR}/AudioDriftController.cpp"
         "${MELONADE_SHARED_DIR}/DSiSupport.cpp"
         "${MELONADE_SHARED_DIR}/EmulatorArgsBuilder.cpp"
         "${MELONADE_SHARED_DIR}/FrontendContext.cpp"

@@ -8,38 +8,12 @@
 #include <string>
 #include <vector>
 
+#include "AudioDriftController.h"
+
 namespace MelonDSAndroid { class MelonInstance; }
 
 namespace Frontend
 {
-
-// the app's AudioDriftController (OboeCallback.h), with the starving fraction a setting
-class AudioDriftController
-{
-public:
-    static constexpr double FILL_FILTER_SECONDS = 0.5;
-    static constexpr double PROPORTIONAL_GAIN = 0.01;
-    static constexpr double INTEGRAL_SECONDS = 20.0;
-    static constexpr double MAX_ADJUSTMENT = 0.005;
-
-    void reset();
-    void setTargetFill(double frames) { targetFill = frames; }
-    double getTargetFill() const { return targetFill; }
-    void setStarvingFraction(double fraction) { starvingFraction = fraction; }
-    // [fill] is the ring's fill after this callback read [numFrames] from it; returns the new adjustment
-    double update(int fill, int numFrames, int sampleRate);
-    double getFilteredFill() const { return filteredFill; }
-
-private:
-    double targetFill = 960.0;
-    double starvingFraction = 0.5;
-    bool hasFill = false;
-    double filteredFill = 0;
-    double integral = 0;
-    int filterFrames = 0;
-    int filterSampleRate = 0;
-    double filterCoefficient = 0;
-};
 
 class AudioOutput
 {
