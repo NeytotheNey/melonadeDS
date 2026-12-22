@@ -40,7 +40,7 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.PendingSettingsRestore
+import me.magnum.melonds.impl.backup.PendingSettingsRestore
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.impl.system.DualScreenLayoutController

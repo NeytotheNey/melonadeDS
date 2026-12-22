@@ -67,7 +67,7 @@ import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.SettingsBackupFormat.CONTROLLER_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
 import me.magnum.melonds.impl.emulator.SaveBackupNames
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory

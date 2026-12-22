@@ -24,7 +24,7 @@ import me.magnum.melonds.common.UriFileHandler
 import me.magnum.melonds.common.uridelegates.UriHandler
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.lua.LuaScriptStorage
-import me.magnum.melonds.impl.PendingSettingsRestore
+import me.magnum.melonds.impl.backup.PendingSettingsRestore
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
 import me.magnum.melonds.impl.system.DualScreenLayoutController
 import me.magnum.melonds.migrations.Migrator

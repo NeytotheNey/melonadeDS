@@ -1,5 +1,6 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.backup
 
+import me.magnum.melonds.impl.FakeSharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

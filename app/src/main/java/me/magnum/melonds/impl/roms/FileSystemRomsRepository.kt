@@ -29,7 +29,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.SettingsBackupFormat.ROM_DATA_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.ROM_DATA_FILE
 import me.magnum.melonds.impl.dtos.rom.RomDto
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.utils.FileUtils

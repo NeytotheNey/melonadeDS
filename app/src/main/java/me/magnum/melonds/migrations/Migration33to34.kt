@@ -7,7 +7,7 @@ import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.InputConfig
-import me.magnum.melonds.impl.SettingsBackupFormat.CONTROLLER_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
 import me.magnum.melonds.impl.input.withDefaultCameraZoomKey
 import me.magnum.melonds.migrations.legacy.input.ControllerConfigurationDto33

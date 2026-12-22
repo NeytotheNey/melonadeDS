@@ -1,8 +1,9 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.backup
 
 import android.content.ContextWrapper
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.retroachievements.AndroidRAUserAuthStore
+import me.magnum.melonds.impl.FakeSharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule

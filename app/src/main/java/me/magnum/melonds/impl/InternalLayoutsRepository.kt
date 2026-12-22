@@ -21,8 +21,8 @@ import me.magnum.melonds.common.filterNotDeleted
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.LayoutsRepository
-import me.magnum.melonds.impl.SettingsBackupFormat.GBA_LAYOUTS_FILE
-import me.magnum.melonds.impl.SettingsBackupFormat.LAYOUTS_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.GBA_LAYOUTS_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.LAYOUTS_FILE
 import me.magnum.melonds.impl.dtos.layout.LayoutConfigurationDto
 import me.magnum.melonds.utils.writeFileAtomically
 import java.io.File

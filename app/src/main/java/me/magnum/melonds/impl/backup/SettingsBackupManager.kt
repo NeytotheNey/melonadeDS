@@ -1,4 +1,4 @@
-package me.magnum.melonds.impl
+package me.magnum.melonds.impl.backup
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -10,18 +10,18 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import kotlinx.serialization.json.Json
-import me.magnum.melonds.impl.SettingsBackupFormat.CONTROLLER_FILE
-import me.magnum.melonds.impl.SettingsBackupFormat.DATA_FILES
-import me.magnum.melonds.impl.SettingsBackupFormat.GBA_LAYOUTS_FILE
-import me.magnum.melonds.impl.SettingsBackupFormat.KEPT_PREF_KEYS
-import me.magnum.melonds.impl.SettingsBackupFormat.LAST_VERSION_KEY
-import me.magnum.melonds.impl.SettingsBackupFormat.LAYOUTS_FILE
-import me.magnum.melonds.impl.SettingsBackupFormat.READY_MARKER
-import me.magnum.melonds.impl.SettingsBackupFormat.ROM_DATA_FILE
-import me.magnum.melonds.impl.SettingsBackupFormat.SETTINGS_FILE
-import me.magnum.melonds.impl.SettingsBackupFormat.STAGING_DIR
-import me.magnum.melonds.impl.SettingsBackupFormat.getBackupLong
-import me.magnum.melonds.impl.SettingsBackupFormat.preferencesToJson
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.DATA_FILES
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.GBA_LAYOUTS_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.KEPT_PREF_KEYS
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.LAST_VERSION_KEY
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.LAYOUTS_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.READY_MARKER
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.ROM_DATA_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.SETTINGS_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.STAGING_DIR
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.getBackupLong
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.preferencesToJson
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
 import me.magnum.melonds.impl.dtos.layout.LayoutConfigurationDto
 import me.magnum.melonds.impl.dtos.rom.RomDto

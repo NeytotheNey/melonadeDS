@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.impl.SettingsBackupManager
+import me.magnum.melonds.impl.backup.SettingsBackupManager
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.system.CompanionApps
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
