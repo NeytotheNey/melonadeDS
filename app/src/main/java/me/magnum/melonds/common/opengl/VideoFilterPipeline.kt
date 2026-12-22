@@ -5,7 +5,6 @@ import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.BloomShaders
 import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
-import me.magnum.melonds.common.opengl.shaders.ShadeShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.common.opengl.shaders.TiltShiftShaders
 import me.magnum.melonds.domain.model.render.Bloom
@@ -222,11 +221,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private var hasLoggedBloomTarget = false
     // The same for a script's depth of field
     private val depthOfFieldPasses = BuiltOnce(::buildDepthOfFieldPasses, DepthOfFieldPasses::delete)
-    // The same for a script's shading; a target that can't be made is only logged once
-    private val shadePasses = BuiltOnce(::buildShadePasses, ShadePasses::delete)
-    private var hasLoggedShadeTarget = false
-    // Its apply pass that leaves the lights that are on lit, for bloom's lights
-    private val shadeLightsApplyPass = BuiltOnce(::buildShadeLightsApplyPass, PrePass::delete)
+    // The same for a script's shading
+    private val shadeEffect = ShadeEffect(gpuMemory)
     // The same for a script's sun shadows
     private val sunEffect = SunEffect(gpuMemory)
 
@@ -305,7 +301,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             // The focus it held is from before the depth of field stopped, so turning it back on starts fresh
             this.depthOfFieldPasses.value?.isFocusStale = true
         }
-        val shadePasses = if (shade != null && !shade.isOff && hasDepth) shadePasses.get() else null
+        val shadePasses = if (shade != null && !shade.isOff && hasDepth) shadeEffect.getPasses() else null
         // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
         val sunPasses = if (sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid) sunEffect.getPasses() else null
         val runsDeband = debandPass != null && !foldDeband
@@ -371,7 +367,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
 
         if (isComplete && shadePasses != null && appliedShade != null) {
-            renderShade(shadePasses, appliedShade, frame, isBottomScreenWide, lights)
+            shadeEffect.render(chain, shadePasses, appliedShade, frame, isBottomScreenWide, lights)
         }
         if (isComplete && sunPasses != null && appliedSun != null) {
             sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, lights)
@@ -600,85 +596,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         return null
     }
 
-    /** Shades the current input by [shade] through [passes]; a failed target leaves the shading out. */
-    private fun renderShade(passes: ShadePasses, shade: Shade, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
-        chain.beginPasses()
-        // Without its own apply pass, the lights are shaded like the rest
-        val lightsApply = if (lights != null) shadeLightsApplyPass.get() else null
-        val apply = lightsApply ?: passes.apply
-        // The depth texture over the internal scale is the top half in DS pixels, wings and margin included.
-        val scale = if (frame.frameHeight > 0) frame.textureHeight / frame.frameHeight else 0
-        val dsWidth = frame.topScreenWidth
-        val dsHeight = frame.topScreenHeight
-        val depthWidth = frame.textureWidth
-        val depthHeight = dsHeight * scale
-        val isReady = scale > 0 && dsWidth > 0 && passes.downsample.prepareTarget(dsWidth, dsHeight) &&
-                passes.horizontal.prepareTarget(dsWidth, dsHeight) && passes.vertical.prepareTarget(dsWidth, dsHeight) &&
-                apply.prepareTarget(chain.inputWidth, chain.inputHeight)
-        if (!isReady) {
-            if (!hasLoggedShadeTarget) {
-                hasLoggedShadeTarget = true
-                Log.e(TAG, "A shading target can't be made, so the shading is left out")
-            }
-            return
-        }
-
-        GLES30.glViewport(0, 0, dsWidth, dsHeight)
-        passes.downsample.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            it.setShade(shade)
-        }
-        passes.horizontal.render(passes.downsample.texture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            it.setShade(shade)
-        }
-        passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            it.setShade(shade)
-        }
-
-        bindDepthTexture(GLES30.GL_TEXTURE1, frame.depthTextureId)
-        // Nearest too, as its bytes are a depth that can't be mixed
-        bindDepthTexture(GLES30.GL_TEXTURE2, passes.vertical.texture)
-        GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
-        apply.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            if (lightsApply != null && lights != null) {
-                it.setBloom(lights)
-            }
-            it.setShade(shade)
-        }
-        unbindTexture(GLES30.GL_TEXTURE1)
-        unbindTexture(GLES30.GL_TEXTURE2)
-        chain.inputTexture = apply.texture
-    }
-
-    private fun buildShadePasses(): ShadePasses? {
-        val downsample = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeDownsamplePrePassShader)
-        val horizontal = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurHorizontalPrePassShader)
-        val vertical = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurVerticalPrePassShader)
-        val apply = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader)
-        if (downsample != null && horizontal != null && vertical != null && apply != null) {
-            return ShadePasses(
-                PrePass(downsample, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
-                PrePass(apply, 1, false, gpuMemory),
-            )
-        }
-        // The frame is drawn unshaded rather than not at all
-        Log.e(TAG, "Shading shaders failed to build, so the shading is left out")
-        downsample?.delete()
-        horizontal?.delete()
-        vertical?.delete()
-        apply?.delete()
-        return null
-    }
-
-    private fun buildShadeLightsApplyPass(): PrePass? {
-        val shader = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
-        if (shader == null) {
-            // The lights are shaded like the rest rather than the shading being left out
-            Log.e(TAG, "Shading shader for lights failed to build, so the lights are shaded too")
-            return null
-        }
-        return PrePass(shader, 1, false, gpuMemory)
-    }
-
     private fun logBloomTarget() {
         if (!hasLoggedBloomTarget) {
             hasLoggedBloomTarget = true
@@ -795,8 +712,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         depthBrightPasses.forEach { it.delete() }
         combinePasses.forEach { it.delete() }
         depthOfFieldPasses.delete()
-        shadePasses.delete()
-        shadeLightsApplyPass.delete()
+        shadeEffect.delete()
         sunEffect.delete()
         chain.delete()
     }
@@ -840,16 +756,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             bright.delete()
             horizontal.delete()
             vertical.delete()
-        }
-    }
-
-    // The shading's downsample and two blur passes at DS resolution, then the apply pass at the input's
-    private class ShadePasses(val downsample: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass) {
-        fun delete() {
-            downsample.delete()
-            horizontal.delete()
-            vertical.delete()
-            apply.delete()
         }
     }
 }

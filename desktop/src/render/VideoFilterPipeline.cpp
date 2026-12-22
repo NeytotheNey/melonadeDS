@@ -49,12 +49,6 @@ struct VideoFilterPipeline::BloomPasses
     std::unique_ptr<PrePass> Bright, Horizontal, Vertical;
 };
 
-// the shading's downsample and two blur passes at DS resolution, then the apply pass at the input's
-struct VideoFilterPipeline::ShadePasses
-{
-    std::unique_ptr<PrePass> Downsample, Horizontal, Vertical, Apply;
-};
-
 VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCorrection)
     : Filter(filter), ColorCorrection(colorCorrection),
       DebandScreenShader([this] { return BuildDebandScreenShader(); }),
@@ -63,9 +57,7 @@ VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCo
       TiltShiftPassesBuilt([this] { return BuildTiltShiftPasses(); }),
       TiltShiftColorPass([this] { return BuildTiltShiftColorPass(); }),
       BloomPassesBuilt([this] { return BuildBloomPasses(); }),
-      DepthOfFieldPassesBuilt([this] { return BuildDepthOfFieldPasses(); }),
-      ShadePassesBuilt([this] { return BuildShadePasses(); }),
-      ShadeLightsApplyPass([this] { return BuildShadeLightsApplyPass(); })
+      DepthOfFieldPassesBuilt([this] { return BuildDepthOfFieldPasses(); })
 {
     // A pre-pass that fails to build is left out, so the screen shader gets its input instead
     ScreenShaderProgram = CreateScreenShaderProgram(filter.ScreenShader, colorCorrection, IsScreenShaderFallback);
@@ -242,7 +234,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     DepthOfFieldPasses* depthOfFieldPasses = depthOfField && !depthOfField->IsOff() && hasDepth ? DepthOfFieldPassesBuilt.Get() : nullptr;
     if (!depthOfFieldPasses && DepthOfFieldPassesBuilt.Value())
         DepthOfFieldPassesBuilt.Value()->NeedsFocusClear = true;
-    ShadePasses* shadePasses = shade && !shade->IsOff() && hasDepth ? ShadePassesBuilt.Get() : nullptr;
+    ShadeEffect::ShadePasses* shadePasses = shade && !shade->IsOff() && hasDepth ? ShadePart.GetPasses() : nullptr;
     // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
     SunEffect::SunPasses* sunPasses = sun && !sun->IsOff() && hasDepth && frame.DepthCameraValid ? SunPart.GetPasses() : nullptr;
     bool runsDeband = DebandPass && !foldDeband;
@@ -295,7 +287,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     }
 
     if (isComplete && shadePasses && appliedShade)
-        RenderShade(*shadePasses, *appliedShade, frame, isBottomScreenWide, lights);
+        ShadePart.Render(Chain, *shadePasses, *appliedShade, frame, isBottomScreenWide, lights);
     if (isComplete && sunPasses && appliedSun)
         SunPart.Render(Chain, *sunPasses, *appliedSun, frame, isBottomScreenWide, lights);
     if (isComplete && depthOfFieldPasses && appliedDepthOfField)
@@ -485,85 +477,6 @@ std::unique_ptr<VideoFilterPipeline::DepthOfFieldPasses> VideoFilterPipeline::Bu
     passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
     passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
     return passes;
-}
-
-// Shading through [passes]: depth downsampled and blurred, then compared per pixel; a failed target skips it.
-void VideoFilterPipeline::RenderShade(ShadePasses& passes, const Shade& shade, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights)
-{
-    Chain.BeginPasses();
-    // Without its own apply pass, the lights are shaded like the rest
-    PrePass* lightsApply = lights ? ShadeLightsApplyPass.Get() : nullptr;
-    PrePass& apply = lightsApply ? *lightsApply : *passes.Apply;
-    // The depth texture is the frame's width by the top half's rows at internal scale, wings and margin included.
-    int scale = frame.FrameHeight() > 0 ? frame.Height / frame.FrameHeight() : 0;
-    int dsWidth = frame.TopWidth;
-    int dsHeight = frame.TopScreenHeight();
-    int depthWidth = frame.Width;
-    int depthHeight = dsHeight * scale;
-    bool isReady = scale > 0 && dsWidth > 0 && passes.Downsample->PrepareTarget(dsWidth, dsHeight) && passes.Horizontal->PrepareTarget(dsWidth, dsHeight)
-        && passes.Vertical->PrepareTarget(dsWidth, dsHeight) && apply.PrepareTarget(Chain.InputWidth, Chain.InputHeight);
-    if (!isReady)
-    {
-        if (!HasLoggedShadeTarget)
-        {
-            HasLoggedShadeTarget = true;
-            fprintf(stderr, "a shading target can't be made, so the shading is left out\n");
-        }
-        return;
-    }
-
-    glViewport(0, 0, dsWidth, dsHeight);
-    passes.Downsample->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, Chain.InputFrame, isBottomScreenWide,
-        [&](const Shader& shader) { shader.SetShade(shade); });
-    passes.Horizontal->Render(passes.Downsample->Texture, dsWidth, dsHeight, dsWidth, Chain.InputFrame, isBottomScreenWide,
-        [&](const Shader& shader) { shader.SetShade(shade); });
-    passes.Vertical->Render(passes.Horizontal->Texture, dsWidth, dsHeight, dsWidth, Chain.InputFrame, isBottomScreenWide,
-        [&](const Shader& shader) { shader.SetShade(shade); });
-
-    BindDepthTexture(GL_TEXTURE1, frame.DepthTexture);
-    // Nearest too, as its bytes are a depth that can't be mixed
-    BindDepthTexture(GL_TEXTURE2, passes.Vertical->Texture);
-    glViewport(0, 0, Chain.InputWidth, Chain.InputHeight);
-    apply.Render(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, frame.TopWidth, Chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
-        if (lightsApply && lights)
-            shader.SetBloom(*lights);
-        shader.SetShade(shade);
-    });
-    UnbindTexture(GL_TEXTURE1);
-    UnbindTexture(GL_TEXTURE2);
-    Chain.InputTexture = apply.Texture;
-}
-
-std::unique_ptr<VideoFilterPipeline::ShadePasses> VideoFilterPipeline::BuildShadePasses()
-{
-    std::unique_ptr<Shader> downsample = CreateShaderProgramOrNull(FindShader("ShadeDownsamplePrePassShader"));
-    std::unique_ptr<Shader> horizontal = CreateShaderProgramOrNull(FindShader("ShadeBlurHorizontalPrePassShader"));
-    std::unique_ptr<Shader> vertical = CreateShaderProgramOrNull(FindShader("ShadeBlurVerticalPrePassShader"));
-    std::unique_ptr<Shader> apply = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"));
-    if (!downsample || !horizontal || !vertical || !apply)
-    {
-        // The frame is drawn unshaded rather than not at all (what did build goes with the unique_ptrs)
-        fprintf(stderr, "shading shaders failed to build, so the shading is left out\n");
-        return nullptr;
-    }
-    auto passes = std::make_unique<ShadePasses>();
-    passes->Downsample = std::make_unique<PrePass>(std::move(downsample), 1, false);
-    passes->Horizontal = std::make_unique<PrePass>(std::move(horizontal), 1, false);
-    passes->Vertical = std::make_unique<PrePass>(std::move(vertical), 1, false);
-    passes->Apply = std::make_unique<PrePass>(std::move(apply), 1, false);
-    return passes;
-}
-
-std::unique_ptr<PrePass> VideoFilterPipeline::BuildShadeLightsApplyPass()
-{
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"), false, {LIGHTS_DEFINE});
-    if (!shader)
-    {
-        // The lights are shaded like the rest rather than the shading being left out
-        fprintf(stderr, "shading shader for lights failed to build, so the lights are shaded too\n");
-        return nullptr;
-    }
-    return std::make_unique<PrePass>(std::move(shader), 1, false);
 }
 
 void VideoFilterPipeline::LogBloomTarget()

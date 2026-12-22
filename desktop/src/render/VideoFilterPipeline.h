@@ -9,6 +9,7 @@
 #include "render/PrePass.h"
 #include "render/PresentFrame.h"
 #include "render/Shader.h"
+#include "render/ShadeEffect.h"
 #include "render/ShaderLibrary.h"
 #include "render/SunEffect.h"
 
@@ -61,13 +62,9 @@ private:
     struct TiltShiftPasses;
     struct BloomPasses;
     struct DepthOfFieldPasses;
-    struct ShadePasses;
 
     bool RenderDepthOfField(DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide);
     std::unique_ptr<DepthOfFieldPasses> BuildDepthOfFieldPasses();
-    void RenderShade(ShadePasses& passes, const Shade& shade, const FrameView& frame, bool isBottomScreenWide, const Bloom* lights);
-    std::unique_ptr<ShadePasses> BuildShadePasses();
-    std::unique_ptr<PrePass> BuildShadeLightsApplyPass();
 
     void RenderBloom(BloomPasses* passes, PrePass* depthBright, int variant, const Bloom& bloom, const FrameView& frame,
         bool isBottomScreenWide);
@@ -121,11 +118,8 @@ private:
     bool HasLoggedBloomTarget = false;
     // the same for a script's depth of field
     BuiltOnce<DepthOfFieldPasses> DepthOfFieldPassesBuilt;
-    // the same for a script's shading; a target that can't be made is only logged once
-    BuiltOnce<ShadePasses> ShadePassesBuilt;
-    bool HasLoggedShadeTarget = false;
-    // its apply pass that leaves the lights that are on lit, for bloom's lights
-    BuiltOnce<PrePass> ShadeLightsApplyPass;
+    // the same for a script's shading
+    ShadeEffect ShadePart;
     // the same for a script's sun shadows
     SunEffect SunPart;
 

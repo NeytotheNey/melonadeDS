@@ -192,6 +192,8 @@ add_executable(melonade-desktop
     src/render/PresentFrame.h
     src/render/Shader.cpp
     src/render/Shader.h
+    src/render/ShadeEffect.cpp
+    src/render/ShadeEffect.h
     src/render/ShaderLibrary.cpp
     src/render/ShaderLibrary.h
     src/render/VideoFilterPipeline.cpp
