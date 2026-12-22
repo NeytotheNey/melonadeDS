@@ -49,7 +49,7 @@ class Migrator(
     }
 
     private fun getLastVersion(): Long {
-        // Without a stored version the data files are in the current format, and an old migration would empty them
+        // Without a stored version no migration runs: an old one would empty current-format data files
         return sharedPreferences.getLong("last_version", getCurrentVersion())
     }
 }

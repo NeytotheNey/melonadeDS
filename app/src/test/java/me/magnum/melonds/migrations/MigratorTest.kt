@@ -67,4 +67,27 @@ class MigratorTest {
             assertEquals(lastVersion, preferences.all["last_version"])
         }
     }
+
+    @Test
+    fun anOlderLastVersionRunsOnlyTheMigrationsFromItAndIsSetToTheCurrentVersion() {
+        val preferences = FakeSharedPreferences(mapOf("last_version" to 33L))
+        val ran = mutableListOf<Int>()
+        fun migration(from: Int, to: Int) = object : Migration {
+            override val from = from
+            override val to = to
+            override fun migrate() {
+                ran += from
+            }
+        }
+
+        Migrator(context, preferences, getCurrentVersion = { CURRENT_VERSION }).apply {
+            registerMigration(migration(41, 42))
+            registerMigration(migration(25, 26))
+            registerMigration(migration(33, 34))
+            registerMigration(migration(42, 43))
+        }.performMigrations()
+
+        assertEquals(listOf(33, 41), ran)
+        assertEquals(CURRENT_VERSION, preferences.all["last_version"])
+    }
 }
