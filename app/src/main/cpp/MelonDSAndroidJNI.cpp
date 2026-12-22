@@ -520,7 +520,7 @@ Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, 
     // Not loaded, and false, while the emulation is stopping or was resumed before the thread parked
     bool wasPaused = false;
     if (EmulatorThread::pauseAndWait(wasPaused)) {
-        jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/ui/emulator/rewind/model/RewindSaveState");
+        jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/domain/model/rewind/RewindSaveState");
         jfieldID bufferField = env->GetFieldID(rewindSaveStateClass, "buffer", "Ljava/nio/ByteBuffer;");
         jfieldID bufferContentSizeField = env->GetFieldID(rewindSaveStateClass, "bufferContentSize", "J");
         jfieldID screenshotBufferField = env->GetFieldID(rewindSaveStateClass, "screenshotBuffer", "Ljava/nio/ByteBuffer;");
@@ -557,7 +557,7 @@ Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) 
 
     auto currentRewindWindow = MelonDSAndroid::getRewindWindow();
 
-    jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/ui/emulator/rewind/model/RewindSaveState");
+    jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/domain/model/rewind/RewindSaveState");
     jmethodID rewindSaveStateConstructor = env->GetMethodID(rewindSaveStateClass, "<init>", "(Ljava/nio/ByteBuffer;JLjava/nio/ByteBuffer;III)V");
 
     jclass listClass = env->FindClass("java/util/ArrayList");
@@ -574,7 +574,7 @@ Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) 
         env->CallVoidMethod(rewindStateList, listAddMethod, index++, rewindSaveState);
     }
 
-    jclass rewindWindowClass = env->FindClass("me/magnum/melonds/ui/emulator/rewind/model/RewindWindow");
+    jclass rewindWindowClass = env->FindClass("me/magnum/melonds/domain/model/rewind/RewindWindow");
     jmethodID rewindWindowConstructor = env->GetMethodID(rewindWindowClass, "<init>", "(ILjava/util/ArrayList;)V");
     jobject rewindWindow = env->NewObject(rewindWindowClass, rewindWindowConstructor, currentRewindWindow.currentFrame, rewindStateList);
     return rewindWindow;

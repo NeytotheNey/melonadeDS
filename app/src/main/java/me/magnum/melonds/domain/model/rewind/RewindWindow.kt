@@ -1,4 +1,4 @@
-package me.magnum.melonds.ui.emulator.rewind.model
+package me.magnum.melonds.domain.model.rewind
 
 import java.util.*
 import kotlin.time.Duration

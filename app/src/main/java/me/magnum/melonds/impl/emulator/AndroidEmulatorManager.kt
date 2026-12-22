@@ -41,8 +41,8 @@ import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.camera.DSiCameraSourceMultiplexer
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
-import me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState
-import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
+import me.magnum.melonds.domain.model.rewind.RewindSaveState
+import me.magnum.melonds.domain.model.rewind.RewindWindow
 import me.magnum.melonds.utils.GbaCheatCode
 import java.util.concurrent.Executors
 

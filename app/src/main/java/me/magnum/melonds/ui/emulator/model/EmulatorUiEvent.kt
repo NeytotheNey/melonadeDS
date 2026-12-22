@@ -4,7 +4,7 @@ import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
 import me.magnum.melonds.domain.model.rom.Rom
-import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
+import me.magnum.melonds.domain.model.rewind.RewindWindow
 
 sealed class EmulatorUiEvent {
     sealed class OpenScreen : EmulatorUiEvent() {

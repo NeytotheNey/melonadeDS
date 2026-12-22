@@ -13,8 +13,8 @@ import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
 import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
-import me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState
-import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
+import me.magnum.melonds.domain.model.rewind.RewindSaveState
+import me.magnum.melonds.domain.model.rewind.RewindWindow
 
 interface EmulatorManager {
 

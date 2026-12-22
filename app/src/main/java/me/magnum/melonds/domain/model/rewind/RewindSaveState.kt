@@ -1,4 +1,4 @@
-package me.magnum.melonds.ui.emulator.rewind.model
+package me.magnum.melonds.domain.model.rewind
 
 import android.graphics.Bitmap
 import me.magnum.melonds.utils.DsScreenshotConverter

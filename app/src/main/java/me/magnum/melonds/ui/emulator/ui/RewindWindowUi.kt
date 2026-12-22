@@ -56,8 +56,8 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rewind.RewindWindowPosition
 import me.magnum.melonds.ui.common.CenteredBringIntoViewSpec
 import me.magnum.melonds.ui.emulator.model.RewindWindowState
-import me.magnum.melonds.ui.emulator.rewind.model.RewindSaveState
-import me.magnum.melonds.ui.emulator.rewind.model.RewindWindow
+import me.magnum.melonds.domain.model.rewind.RewindSaveState
+import me.magnum.melonds.domain.model.rewind.RewindWindow
 import java.text.DecimalFormat
 import kotlin.math.roundToInt
 import kotlin.time.Duration
