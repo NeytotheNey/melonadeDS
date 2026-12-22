@@ -124,7 +124,7 @@ class EmulatorViewModel @Inject constructor(
     private var pauseMenuJob: Job? = null
     // Main thread only; a relaunch waits for the one before it, so its stop can't land after the earlier relaunch started a game
     private var relaunchJob: Job? = null
-    /** The last launch URI that was looked up and the URI its ROM has in the library, as a shortcut can hold an old one. */
+    /** The URI this session was started with and the one its ROM has in the library, as a shortcut can hold an old one; null for other starts. */
     @Volatile
     private var resolvedRomUri: Pair<Uri, Uri>? = null
     private val cheatUpdateMutex = Mutex()
@@ -288,7 +288,8 @@ class EmulatorViewModel @Inject constructor(
 
     /** Whether the running game or firmware is the one [args] starts. */
     fun isRunning(args: LaunchArgs): Boolean {
-        val resolvedArgs = resolvedRomUri?.takeIf { (uri, _) -> args == LaunchArgs.RomUri(uri) }?.let { (_, libraryUri) -> LaunchArgs.RomUri(libraryUri) }
+        // Once a scan finds another ROM at the launch URI, that URI starts the other ROM
+        val resolvedArgs = resolvedRomUri?.takeIf { (uri, _) -> args == LaunchArgs.RomUri(uri) && !romsRepository.hasRomWithUri(uri) }?.let { (_, libraryUri) -> LaunchArgs.RomUri(libraryUri) }
         return (resolvedArgs ?: args).matchesRunningState(_emulatorState.value, movedRomUris::isSameRom)
     }
 
@@ -731,6 +732,7 @@ class EmulatorViewModel @Inject constructor(
     private fun resetEmulatorState(newState: EmulatorState) {
         endSessionTracking()
         sessionCoroutineScope.notifyNewSessionStarted()
+        resolvedRomUri = null
         emulatorSession.reset()
         retroAchievementsGameSession.forgetSessionJob()
         _emulatorState.value = newState

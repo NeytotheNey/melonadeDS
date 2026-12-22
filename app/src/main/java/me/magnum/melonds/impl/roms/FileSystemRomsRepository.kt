@@ -149,9 +149,9 @@ class FileSystemRomsRepository(
             allRoms
         }
 
-        // Try to find matching ROM by path, then by size (filename already pre-filtered)
+        // Try to find matching ROM by path, then by name and size; without the name a size alone says nothing
         val cachedRom = findRomByPath(candidateRoms, uri)
-            ?: findRomBySize(candidateRoms, uri)
+            ?: if (incomingFileName != null) findRomBySize(candidateRoms, uri) else null
 
         if (cachedRom != null)
             return@withContext cachedRom
@@ -162,6 +162,8 @@ class FileSystemRomsRepository(
 
         romFileProcessorFactory.getFileRomProcessorForDocument(uri)?.getRomFromUri(uri, null)
     }
+
+    override fun hasRomWithUri(uri: Uri): Boolean = synchronized(roms) { roms.any { it.uri == uri } }
 
     private fun canOpen(uri: Uri): Boolean {
         return try {
@@ -184,6 +186,7 @@ class FileSystemRomsRepository(
         }
     }
 
+    /** Of [roms], which all have the file name of [uri], the one with its size. */
     private fun findRomBySize(roms: List<Rom>, uri: Uri): Rom? {
         val incomingDoc = DocumentFile.fromSingleUri(context, uri)?.takeIf { it.exists() } ?: return null
         val incomingSize = incomingDoc.length()
