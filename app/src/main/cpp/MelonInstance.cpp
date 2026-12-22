@@ -45,7 +45,7 @@ using namespace melonDS::Platform;
 namespace MelonDSAndroid
 {
 
-// GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::runFrame)
+// GPU::OutputCap: the frames a new need from the frontend has to hold for before the renderer gets it (MelonInstance::updateOutputNeed)
 const int OUTPUT_NEED_STABLE_FRAMES = 30;
 #ifdef MELONADE_DEBUG_TOOLS
 // debug.melonade.onescreen's frame, a GBA screen's size
@@ -418,28 +418,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
         applyPendingCheats();
 
-    // The screens' size counts only once it held for a while, so fold, rotation or layout changes resize once.
-    int frontendOutputNeed = MelonDSAndroid::getOutputScaleNeed();
-    bool frontendDeband = MelonDSAndroid::getOutputDeband();
-    // Each change logs a line (debug), so a frontend that flips between two values shows up as a run of them with no "accepted"
-    if (frontendOutputNeed != pendingOutputScaleNeed || frontendDeband != pendingOutputDeband)
-    {
-        LOG_INFO(LOG_TAG_DEBUG, "OUTCAP: frontend need %d deband %d pending (was %d deband %d, accepted %d deband %d)", frontendOutputNeed,
-                 frontendDeband, pendingOutputScaleNeed, pendingOutputDeband, outputScaleNeed, outputDeband);
-        pendingOutputScaleNeed = frontendOutputNeed;
-        pendingOutputDeband = frontendDeband;
-        pendingOutputScaleNeedFrames = 0;
-    }
-    else if ((pendingOutputScaleNeed != outputScaleNeed || pendingOutputDeband != outputDeband)
-             && ++pendingOutputScaleNeedFrames >= OUTPUT_NEED_STABLE_FRAMES)
-    {
-        LOG_INFO(LOG_TAG_DEBUG, "OUTCAP: frontend need %d deband %d accepted after %d frames (was %d deband %d)", pendingOutputScaleNeed,
-                 pendingOutputDeband, pendingOutputScaleNeedFrames, outputScaleNeed, outputDeband);
-        outputScaleNeed = pendingOutputScaleNeed;
-        outputDeband = pendingOutputDeband;
-    }
-    // Before the renderers' SetOutputNeed, which re-asks the scale when it changes what the cap may pick
-    nds->GPU.OutputCapDeband = outputDeband;
+    updateOutputNeed();
 
     int screenWidth;
     // The whole frame's height: the top half (192 + 2 * margin rows), the 2 row gap and the bottom screen's 192, at the frame's scale.
@@ -679,6 +658,32 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     }
 
     return nLines;
+}
+
+void MelonInstance::updateOutputNeed()
+{
+    // The screens' size counts only once it held for a while, so fold, rotation or layout changes resize once.
+    int frontendOutputNeed = MelonDSAndroid::getOutputScaleNeed();
+    bool frontendDeband = MelonDSAndroid::getOutputDeband();
+    // Each change logs a line (debug), so a frontend that flips between two values shows up as a run of them with no "accepted"
+    if (frontendOutputNeed != pendingOutputScaleNeed || frontendDeband != pendingOutputDeband)
+    {
+        LOG_INFO(LOG_TAG_DEBUG, "OUTCAP: frontend need %d deband %d pending (was %d deband %d, accepted %d deband %d)", frontendOutputNeed,
+                 frontendDeband, pendingOutputScaleNeed, pendingOutputDeband, outputScaleNeed, outputDeband);
+        pendingOutputScaleNeed = frontendOutputNeed;
+        pendingOutputDeband = frontendDeband;
+        pendingOutputScaleNeedFrames = 0;
+    }
+    else if ((pendingOutputScaleNeed != outputScaleNeed || pendingOutputDeband != outputDeband)
+             && ++pendingOutputScaleNeedFrames >= OUTPUT_NEED_STABLE_FRAMES)
+    {
+        LOG_INFO(LOG_TAG_DEBUG, "OUTCAP: frontend need %d deband %d accepted after %d frames (was %d deband %d)", pendingOutputScaleNeed,
+                 pendingOutputDeband, pendingOutputScaleNeedFrames, outputScaleNeed, outputDeband);
+        outputScaleNeed = pendingOutputScaleNeed;
+        outputDeband = pendingOutputDeband;
+    }
+    // Before the renderers' SetOutputNeed, which re-asks the scale when it changes what the cap may pick
+    nds->GPU.OutputCapDeband = outputDeband;
 }
 
 #ifdef MELONADE_DEBUG_TOOLS

@@ -207,6 +207,8 @@ private:
     // Before each frame and updateRenderer(): the sun guard band, then the render view from it; emulator thread.
     void updateSunGuard();
     void updateRenderView();
+    // runFrame() step, after applyShadow2DMode(): the screens' output need and deband the renderer gets, once they held for a while.
+    void updateOutputNeed();
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
