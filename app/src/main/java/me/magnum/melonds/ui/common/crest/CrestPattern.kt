@@ -52,7 +52,7 @@ data class CrestPattern(val strong: List<CrestCell>, val faint: List<CrestCell>)
     }
 }
 
-/** What a [rom]'s crest and its fallback tint are made from: the hash of its content, else its file name. */
+/** What a [rom]'s crest and its fallback tint are made from: the hash of its content, else its file name, else its name. */
 fun crestSeed(rom: Rom): String = rom.retroAchievementsHash.ifBlank { rom.fileName.ifBlank { rom.name } }
 
 /** The mockup's generator: an FNV-1a hash of the seed, then mulberry32. */

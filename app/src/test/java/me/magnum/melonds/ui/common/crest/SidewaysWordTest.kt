@@ -36,6 +36,8 @@ class SidewaysWordTest {
     fun aTitleWithoutLettersIsNotEmpty() {
         assertEquals("!!!", sidewaysWord(" !!! "))
         assertEquals("? ?", sidewaysWord("? ?"))
+        // A full-width space and a no-break space
+        assertEquals("!!!", sidewaysWord("\u3000!!!\u00A0"))
         assertEquals(" ", sidewaysWord(" "))
         assertEquals("", sidewaysWord(""))
     }

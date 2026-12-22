@@ -1,12 +1,17 @@
 package me.magnum.melonds.ui.common.crest
 
-import androidx.compose.animation.Animatable
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import me.magnum.melonds.domain.model.rom.Rom
 import kotlin.math.abs
 import kotlin.math.pow
@@ -125,12 +130,21 @@ fun rememberGameTint(
     fadeMillis: Int = 120,
 ): State<Color> {
     val seed = crestSeed(rom)
-    val cached = remember(rom.uri, seed, placeholder) { cachedTint(rom) }
-    val tint = remember(rom.uri, seed, placeholder) { Animatable(cached?.let { Color(it) } ?: placeholder) }
+    val currentPlaceholder by rememberUpdatedState(placeholder)
+    val cached = remember(rom.uri, seed) { cachedTint(rom) }
+    val tint = remember(rom.uri, seed) { mutableStateOf(cached) }
+    val fade = remember(rom.uri, seed) { Animatable(if (cached == null) 0f else 1f) }
     if (cached == null) {
-        LaunchedEffect(tint) {
-            tint.animateTo(Color(loadTint(rom)), tween(fadeMillis))
+        LaunchedEffect(rom.uri, seed) {
+            tint.value = loadTint(rom)
+            fade.animateTo(1f, tween(fadeMillis))
         }
     }
-    return tint.asState()
+    return remember(rom.uri, seed) {
+        derivedStateOf {
+            val color = tint.value?.let { Color(it) } ?: currentPlaceholder
+            // A mix goes through another color space, so the final tint is not left to it
+            if (fade.value == 1f) color else lerp(currentPlaceholder, color, fade.value)
+        }
+    }
 }
