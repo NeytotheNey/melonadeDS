@@ -267,6 +267,14 @@ void MelonInstance::reportVulkanFailure()
         frontendContext.eventMessenger->onVulkanFailed(wasVulkanRunning, isOpenGlUsed);
 }
 
+void MelonInstance::savePipelineCache()
+{
+#ifdef VKRENDERER_ENABLED
+    if (currentRenderer == Renderer::Vulkan)
+        static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D()).SavePipelineCache();
+#endif
+}
+
 void MelonInstance::updateRenderer()
 {
     // One configuration for all of this, as the renderer it asks for decides the type of its render settings

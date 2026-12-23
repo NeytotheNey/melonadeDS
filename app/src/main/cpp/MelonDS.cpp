@@ -357,6 +357,12 @@ namespace MelonDSAndroid
             core->finishRewindScreenshot(true);
     }
 
+    void savePipelineCache()
+    {
+        if (instance)
+            instance->savePipelineCache();
+    }
+
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY)
     {
         if (core)

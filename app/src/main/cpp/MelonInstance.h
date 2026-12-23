@@ -164,6 +164,7 @@ public:
     // Emulator thread, between frames
     void flushLuaStorage() { luaEngine.flushStorage(); }
     void finishRewindScreenshot(bool wait) override;
+    void savePipelineCache();
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }
     void updateWideCamera(float x, float zoom, float y) { luaEngine.updateWideCamera(x, zoom, y); }
     LuaEngine& getLuaEngine() override { return luaEngine; }
