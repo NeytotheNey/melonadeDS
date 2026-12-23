@@ -356,7 +356,7 @@ std::vector<VkPipelineKey> AllSceneKeys()
     return keys;
 }
 
-// Makes a call of the driver's fail from the test, one at a time: the call after skip others returns result.
+// Makes calls of the driver's fail from the test, for one function at a time: times calls after skip others return result.
 template <class Function>
 struct Fault;
 
@@ -365,24 +365,29 @@ struct Fault<VkResult (VKAPI_PTR*)(Args...)>
 {
     using Function = VkResult (VKAPI_PTR*)(Args...);
     static inline Function Real = nullptr;
-    static inline int Skip = 0;
+    static inline int Skip = 0, Times = 0;
     static inline VkResult Result = VK_SUCCESS;
 
-    static VKAPI_ATTR VkResult VKAPI_CALL Call(Args... args) { return Skip-- == 0 ? Result : Real(args...); }
+    static VKAPI_ATTR VkResult VKAPI_CALL Call(Args... args)
+    {
+        const int call = Skip--;
+        return call <= 0 && call > -Times ? Result : Real(args...);
+    }
 
-    static void Set(Function& function, int skip, VkResult result)
+    static void Set(Function& function, int skip, VkResult result, int times)
     {
         Real = function;
         Skip = skip;
+        Times = times;
         Result = result;
         function = Call;
     }
 };
 
 template <class Function>
-void Break(Function& function, int skip, VkResult result)
+void Break(Function& function, int skip, VkResult result, int times = 1)
 {
-    Fault<Function>::Set(function, skip, result);
+    Fault<Function>::Set(function, skip, result, times);
 }
 
 std::vector<char> ReadAll(const std::string& path)
@@ -799,7 +804,7 @@ TEST(Frames, FailsCleanly)
         VulkanApi& vk = device->Vk;
         switch (call)
         {
-        case 0: Break(vk.vkWaitForFences, 0, result); break;
+        case 0: Break(vk.vkWaitForFences, 0, result, result == VK_TIMEOUT ? VulkanDevice::kWaitTries : 1); break;
         case 1: Break(vk.vkResetFences, 0, result); break;
         case 2: Break(vk.vkResetCommandPool, 0, result); break;
         case 3: Break(vk.vkBeginCommandBuffer, 0, result); break;
@@ -816,6 +821,22 @@ TEST(Frames, FailsCleanly)
     CHECK(frameFailsAt(5, VK_ERROR_DEVICE_LOST, VulkanError::DeviceLost));
     CHECK(frameFailsAt(0, VK_ERROR_DEVICE_LOST, VulkanError::DeviceLost));
     CHECK(frameFailsAt(0, VK_TIMEOUT, VulkanError::Timeout));
+}
+
+// one timeout, as after the PC slept, isn't a failure
+TEST(Frames, WaitsAgainAfterATimeout)
+{
+    const auto device = MakeTestDevice();
+    CHECK(device);
+    Rig rig(*device);
+    CHECK(rig.Create());
+    rig.ClearScene();
+    const std::vector<VkDraw> draws {rig.Triangle(OpaqueKey(), 200, 31, 0, 0)};
+    CHECK(rig.Render(draws, {}) && rig.Render(draws, {}));
+    Break(device->Vk.vkWaitForFences, 0, VK_TIMEOUT, VulkanDevice::kWaitTries - 1);
+    CHECK(rig.Render(draws, {}) && rig.Frames.WaitAll());
+    CHECK(!device->HasFailed() && device->CanDestroy());
+    CHECK_EQ(0, (int)LayerErrors(*device));
 }
 
 TEST(Frames, TimesOutWithWorkOnTheGpu)
@@ -845,10 +866,10 @@ TEST(Frames, TimesOutWithWorkOnTheGpu)
     CHECK(!rig.Frames.WaitAll());
     CHECK(device->GetError() == VulkanError::Timeout);
     CHECK(!device->CanDestroy());
-    // nothing waits again, as that could take a second each time
+    // nothing waits again, as that could take seconds each time
     CHECK(!rig.Frames.WaitAll());
     CHECK(!rig.Frames.Begin());
-    CHECK_EQ(1, waits);
+    CHECK_EQ(VulkanDevice::kWaitTries, waits);
     CHECK(longest == VulkanDevice::kWaitNs);
     CHECK_EQ(0, (int)LayerErrors(*device));
 }

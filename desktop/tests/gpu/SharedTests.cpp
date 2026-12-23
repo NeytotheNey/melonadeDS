@@ -200,7 +200,10 @@ struct SwapGL
         };
         pcgl_glFenceSync = [](GLenum condition, GLbitfield flags) { return Fails("glFenceSync") ? (GLsync)nullptr : FenceSync(condition, flags); };
         pcgl_glClientWaitSync = [](GLsync sync, GLbitfield flags, GLuint64 ns) {
-            return Fails("glClientWaitSync") ? (GLenum)GL_TIMEOUT_EXPIRED : ClientWaitSync(sync, flags, ns);
+            const bool once = Fails("glClientWaitSync once");
+            if (once)
+                Faults().Name.clear();
+            return once || Fails("glClientWaitSync") ? (GLenum)GL_TIMEOUT_EXPIRED : ClientWaitSync(sync, flags, ns);
         };
         pcgl_glGetStringi = [](GLenum name, GLuint index) {
             const GLubyte* text = GetStringi(name, index);
@@ -961,6 +964,24 @@ TEST(VulkanShared, NothingWaitsAfterAFailure)
     CHECK_EQ((int)handoff.Images[0]->Texture, bound);
     CHECK(!handoff.Images[0]->EndGLUse());
     CHECK(!handoff.Sharing->CreateImage(256, 192));
+}
+
+// one timeout, as after the PC slept, isn't a failure
+TEST(VulkanShared, WaitsAgainAfterATimeout)
+{
+    auto device = MakeSharingDevice();
+    CHECK(device != nullptr);
+    Faults() = {};
+    SwapGL swap;
+    auto sharing = VulkanSharing::New(*device);
+    CHECK(sharing != nullptr);
+    auto image = sharing->CreateImage(256, 192);
+    CHECK(image != nullptr);
+    CHECK(image->BindForGL() && image->EndGLUse());
+    Faults().Name = "glClientWaitSync once";
+    VkSemaphore wait, signal;
+    CHECK(image->BeforeSubmit(wait, signal));
+    CHECK(Faults().Name.empty() && !device->HasFailed());
 }
 
 // OpenGL never answers: the wait ends, and nothing it may still use is destroyed, which leaks in this test alone.
