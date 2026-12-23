@@ -314,6 +314,7 @@ class EmulatorActivity : AppCompatActivity() {
             emulatorDisplays.presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
             frameRenderCoordinator.setPausedByOverlay(true)
+            launchCardHost.onGamePaused()
             isGamePausedByOverlay.value = true
         }
     )
@@ -486,6 +487,7 @@ class EmulatorActivity : AppCompatActivity() {
             mainLayoutView = binding.viewLayoutControls,
             mainSurfaceView = binding.surfaceMain,
             presentation = { emulatorDisplays.presentation },
+            expectedLayout = { emulatorViewModel.expectedLayout.value },
             // The first frame can wait for a shader build, whose text then has to show over the card
             onCardShownChanged = { isShown -> binding.textShaderBuild.translationZ = if (isShown) 1f else 0f },
         )

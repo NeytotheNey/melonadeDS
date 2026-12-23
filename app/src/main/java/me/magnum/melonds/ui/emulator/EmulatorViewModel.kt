@@ -216,6 +216,7 @@ class EmulatorViewModel @Inject constructor(
         ::ensureEmulatorIsRunning,
     )
     val runtimeLayout = sessionLayouts.runtimeLayout
+    val expectedLayout = sessionLayouts.expectedLayout
     val runtimeRendererConfiguration = sessionLayouts.runtimeRendererConfiguration
     val mainScreenBackground = sessionLayouts.mainScreenBackground
     val secondaryScreenBackground = sessionLayouts.secondaryScreenBackground
@@ -362,7 +363,7 @@ class EmulatorViewModel @Inject constructor(
         val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else wideViewSession.getWidescreenLaunch(rom)
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideViewSession.renderZoom
-        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch.wideLayoutId)
+        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
