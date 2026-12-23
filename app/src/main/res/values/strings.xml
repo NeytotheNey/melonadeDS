@@ -1097,6 +1097,13 @@
     <string name="terminal_crests_summary">A pattern made from the game file</string>
     <string name="terminal_preview_game">Your game</string>
 
+    <!-- Terminal look: the big words over the reason where a page has nothing to show -->
+    <string name="terminal_no_cheats">No cheats</string>
+    <string name="terminal_no_titles">No titles</string>
+    <string name="terminal_no_roms">No ROMs</string>
+    <string name="terminal_dsi_setup">DSi setup</string>
+    <string name="terminal_error">Error</string>
+
     <!-- Terminal look: library -->
     <string name="terminal_library_find">Find</string>
     <string name="terminal_library_view">View</string>
