@@ -43,6 +43,7 @@
 #include "MelonInstance.h"
 #include "gamestate/GameState.h"
 #include "MonotonicClock.h"
+#include "PlatformAndroid.h"
 #include "renderer/FramePacing.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/GpuFence.h"
@@ -1766,6 +1767,15 @@ int main(int argc, char** argv)
         else if (!session.Emu && !vsync.On)
             SDL_Delay(5);
     };
+    // a toast for each shader build that takes over a second, as the game stands still until it's done
+    bool isShaderBuildShown = false;
+    auto showShaderBuild = [&]
+    {
+        bool isBuilding = Platform::GetShownShaderBuild() != 0;
+        if (isBuilding && !isShaderBuildShown)
+            ui.Toast("Building shaders (first launch only)");
+        isShaderBuildShown = isBuilding;
+    };
     // the title's renderer, speed and work time, once a second, and --audio-log's line
     auto updateTitle = [&]
     {
@@ -1887,6 +1897,7 @@ int main(int argc, char** argv)
         // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
         scriptRunner.Tick();
 
+        showShaderBuild();
         updateTitle();
     }
 

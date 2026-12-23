@@ -540,6 +540,22 @@ TEST(VulkanDevice, AWaitThatLosesTheDevice)
     CHECK_EQ(0, Fault.Live);
 }
 
+TEST(VulkanDevice, AllocatedBytesFollowWhatIsHeld)
+{
+    auto device = MakeTestDevice();
+    CHECK(device);
+    const u64 before = VulkanDevice::GetAllocatedBytes();
+    VulkanBuffer buffer;
+    CHECK(device->CreateBuffer(buffer, 4096, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VulkanDevice::BufferKind::Upload));
+    CHECK(VulkanDevice::GetAllocatedBytes() >= before + 4096);
+    VulkanImage image;
+    CHECK(device->CreateImage(image, 256, 192, kVkColorFormat, VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT));
+    CHECK(VulkanDevice::GetAllocatedBytes() >= before + 4096 + 256 * 192 * 4);
+    device->DestroyImage(image);
+    device->DestroyBuffer(buffer);
+    CHECK(VulkanDevice::GetAllocatedBytes() == before);
+}
+
 TEST(VulkanDevice, ValidationSeesMistakes)
 {
     auto device = MakeTestDevice();
