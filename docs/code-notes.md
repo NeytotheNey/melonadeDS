@@ -702,7 +702,7 @@ The files, all in the core's `src/`:
 
 A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.
 
-**A size change** waits for all frames (`WaitAll`), makes new shared images and targets, and clears the image the next Blit shows (`RecordVkTransparent`), as a Blit can come before the next render.
+**A size change** waits for all frames (`WaitAll`), makes new shared images and targets, and clears the image the next Blit shows (`RecordVkTransparent`), as a Blit can come before the next render. If that fails, the old picture and its size stay.
 
 **The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On Windows it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
 
