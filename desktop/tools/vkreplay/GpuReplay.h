@@ -10,6 +10,7 @@
 #include "Compare.h"
 #include "GPU3D_Vulkan_Readback.h"
 #include "GPU3D_Vulkan_Record.h"
+#include "GPU3D_Vulkan_TexScan.h"
 #include "SceneDumpFormat.h"
 
 class GpuReplay
@@ -135,6 +136,8 @@ public:
         Clock::time_point start = Clock::now();
         Frames.Upload(*frame, scene);
         Textures.Upload(frame->Cmd, frame->Index, input.Texture, input.Palette, dirty);
+        if (input.Input.Heap)
+            Textures.UploadHeap(frame->Cmd, frame->Index, *input.Input.Heap);
         times.Upload = Step(start);
 
         const VkImage color = Colors[frame->Index].Image;
@@ -179,6 +182,9 @@ public:
     }
 
     std::unique_ptr<melonDS::VulkanDevice> Device;
+    // what the renderer keeps from frame to frame to draw faster, here from scene to scene
+    std::unique_ptr<melonDS::VkTextureScan> Scan = std::make_unique<melonDS::VkTextureScan>();
+    std::unique_ptr<melonDS::VkTexelHeap> Heap = std::make_unique<melonDS::VkTexelHeap>();
 
 private:
     static uint32_t FloatDepth(uint32_t bits)

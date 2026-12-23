@@ -502,7 +502,7 @@ TEST(VulkanDevice, AWaitThatRunsOutOfMemory)
         VulkanPipelines pipelines;
         VulkanTextures textures;
         VulkanFrames frames;
-        for (VulkanImage* image : {&textures.Memory, &textures.Palette})
+        for (VulkanImage* image : {&textures.Memory, &textures.Palette, &textures.HeapRecords, &textures.HeapColors})
             CHECK(device->CreateImage(*image, 16, 16, kVkColorFormat, VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT));
         CHECK(pipelines.Create(*device, "") && frames.Create(*device, pipelines, textures));
         VkFrame* frame = frames.Begin();
@@ -513,8 +513,8 @@ TEST(VulkanDevice, AWaitThatRunsOutOfMemory)
         CHECK(device->GetError() == VulkanError::OutOfMemory && !device->CanDestroy() && frame->Pending);
         const int before = Fault.Live;
         frames.Destroy();
-        device->DestroyImage(textures.Memory);
-        device->DestroyImage(textures.Palette);
+        for (VulkanImage* image : {&textures.Memory, &textures.Palette, &textures.HeapRecords, &textures.HeapColors})
+            device->DestroyImage(*image);
         pipelines.Destroy();
         CHECK_EQ(before, Fault.Live);
         CHECK_EQ(0, (int)device->ValidationErrors);

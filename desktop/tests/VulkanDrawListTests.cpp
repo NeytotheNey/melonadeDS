@@ -683,6 +683,9 @@ static void FillRandom(TestScene& s, std::mt19937& random, u32 numPolygons)
             s.Add(kind, id, attr, lines, top, top + (int)pick(100));
             VkScenePolygon& polygon = scene.Polygons[scene.NumPolygons - 1];
             if (pick(16) == 0) polygon.NumIndices = 0;
+            // as BuildVkScene sets them
+            if (kind == Kind_Opaque && !scene.WBuffer && pick(2)) polygon.RenderKey |= kVkRenderKeyNoDiscard;
+            if (kind != Kind_Mask && !scene.WBuffer && pick(2)) polygon.RenderKey |= kVkRenderKeyTexPlane;
             polygon.FirstSkirtIndex = skirtIndex;
             if (kind == Kind_Opaque && !lines && !(attr & EQUAL) && pick(2)) polygon.NumSkirtIndices = 24;
             skirtIndex += polygon.NumSkirtIndices;
