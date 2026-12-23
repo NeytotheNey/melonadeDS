@@ -172,7 +172,7 @@ class DualScreenLayoutController @Inject constructor(
             ownerAliveInTask(activity.taskId) -> lowerPanel.takeIf { activity.currentDisplayId == Display.DEFAULT_DISPLAY && !gbaGameKeepsScreenFree() }
             activity.currentDisplayId != Display.DEFAULT_DISPLAY -> {
                 // A game in the background (Home during a game) doesn't own display 0, so only a visible one keeps the name activity away
-                if (!ownerStarted()) {
+                if (!ownerStarted() && !ownerCoveredByMenu()) {
                     showNameActivity(activity)
                 }
                 null
@@ -477,6 +477,11 @@ class DualScreenLayoutController @Inject constructor(
 
     /** Whether an emulator or a layout editor is started, so it's visible (on display 0, or on its own display for a GBA game). */
     private fun ownerStarted() = startedActivities.any { it.ownsSecondDisplay() && !it.isFinishing }
+
+    /** Whether a menu opened from an emulator or a layout editor (settings, cheats) is started over it on display 0, which stops the owner. */
+    private fun ownerCoveredByMenu() = startedActivities.any {
+        it.isMenu() && !it.isFinishing && it.currentDisplayId == Display.DEFAULT_DISPLAY && ownerAliveInTask(it.taskId)
+    }
 
     private fun Activity.ownsSecondDisplay() = this is EmulatorActivity || this is LayoutEditorActivity
 
