@@ -46,7 +46,7 @@ public:
                 Device.Vk.vkDestroyFramebuffer(Device.Device, framebuffer, nullptr);
         if (DepthOnly && Device.CanDestroy())
             Device.Vk.vkDestroyImageView(Device.Device, DepthOnly, nullptr);
-        for (VulkanImage* image : {&Color[0], &Color[1], &Attr, &Depth, &Textures.Memory, &Textures.Palette})
+        for (VulkanImage* image : {&Color[0], &Color[1], &Attr, &Depth, &Textures.Memory, &Textures.Palette, &Textures.HeapRecords, &Textures.HeapColors})
             Device.DestroyImage(*image);
         for (VulkanBuffer& buffer : Copies)
             Device.DestroyBuffer(buffer);
@@ -62,6 +62,8 @@ public:
                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, both)
             && Device.CreateImage(Textures.Memory, 1024, 512, VK_FORMAT_R8_UINT, VK_IMAGE_USAGE_SAMPLED_BIT, color)
             && Device.CreateImage(Textures.Palette, 1024, 48, VK_FORMAT_A1R5G5B5_UNORM_PACK16, VK_IMAGE_USAGE_SAMPLED_BIT, color)
+            && Device.CreateImage(Textures.HeapRecords, 1024, 16, VK_FORMAT_R8G8B8A8_UINT, VK_IMAGE_USAGE_SAMPLED_BIT, color)
+            && Device.CreateImage(Textures.HeapColors, 1024, 16, VK_FORMAT_A1R5G5B5_UNORM_PACK16, VK_IMAGE_USAGE_SAMPLED_BIT, color)
             && Frames.Create(Device, Pipelines, Textures);
         for (u32 i = 0; i < kVkFrames && ok; i++)
         {
@@ -121,7 +123,7 @@ public:
         Frames.Upload(*frame, *Scene);
         const VkCommandBuffer cmd = frame->Cmd;
         if (Fresh)
-            for (const VulkanImage* image : {&Textures.Memory, &Textures.Palette})
+            for (const VulkanImage* image : {&Textures.Memory, &Textures.Palette, &Textures.HeapRecords, &Textures.HeapColors})
                 Barrier(cmd, image->Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
         Fresh = false;
@@ -755,7 +757,9 @@ TEST(Frames, FailsCleanly)
         VulkanPipelines pipelines;
         if (!pipelines.Create(*device, "")
             || !device->CreateImage(textures.Memory, 1024, 512, VK_FORMAT_R8_UINT, usage, VK_IMAGE_ASPECT_COLOR_BIT)
-            || !device->CreateImage(textures.Palette, 1024, 48, VK_FORMAT_A1R5G5B5_UNORM_PACK16, usage, VK_IMAGE_ASPECT_COLOR_BIT))
+            || !device->CreateImage(textures.Palette, 1024, 48, VK_FORMAT_A1R5G5B5_UNORM_PACK16, usage, VK_IMAGE_ASPECT_COLOR_BIT)
+            || !device->CreateImage(textures.HeapRecords, 1024, 16, VK_FORMAT_R8G8B8A8_UINT, usage, VK_IMAGE_ASPECT_COLOR_BIT)
+            || !device->CreateImage(textures.HeapColors, 1024, 16, VK_FORMAT_A1R5G5B5_UNORM_PACK16, usage, VK_IMAGE_ASPECT_COLOR_BIT))
             return false;
         constexpr VkResult oom = VK_ERROR_OUT_OF_DEVICE_MEMORY;
         switch (call)
@@ -769,8 +773,8 @@ TEST(Frames, FailsCleanly)
         }
         VulkanFrames frames;
         const bool failed = !frames.Create(*device, pipelines, textures) && !frames.Begin() && frames.WaitAll();
-        device->DestroyImage(textures.Memory);
-        device->DestroyImage(textures.Palette);
+        for (VulkanImage* image : {&textures.Memory, &textures.Palette, &textures.HeapRecords, &textures.HeapColors})
+            device->DestroyImage(*image);
         return failed && device->GetError() == VulkanError::OutOfMemory && !LayerErrors(*device);
     };
     for (int call = 0; call < 6; call++)

@@ -129,6 +129,20 @@ public:
         CaptureCompared = true;
     }
 
+    // The renderer's shortcuts may not change a bit of the picture.
+    void CheckShortcuts(const Pixels (&plain)[SD::Image_Count], const Pixels (&fast)[SD::Image_Count], int frame, const std::string& what)
+    {
+        for (uint32_t kind = 0; kind < SD::Image_Count; kind++)
+        {
+            size_t count = 0;
+            for (size_t i = 0; i < plain[kind].size(); i++)
+                count += plain[kind][i] != fast[kind][i];
+            if (count)
+                Fail("GPU3D_Vulkan_TexelHeap.cpp or GPU3D_Vulkan_TexScan.cpp",
+                     "  frame " + std::to_string(frame) + " with " + what + ": " + std::to_string(count) + " pixels of " + KIND_NAMES[kind] + " differ");
+        }
+    }
+
     void Problem(const std::string& text)
     {
         if (!Quiet)
@@ -257,6 +271,43 @@ void DrawStages(const Options& options, Scene& scene, GpuReplay& gpu, SceneCheck
     draws.NumDraws = numDraws;
     from.EdgePass = edgePass;
     from.FogPass = fogPass;
+}
+
+// The scene as the app draws it against the plain way, a few frames long, as the heap decodes only so many texels in one.
+void DrawShortcuts(Scene& scene, GpuReplay& gpu, SceneCheck& check)
+{
+    VkSceneInput& input = scene.Input.Input;
+    Pixels plain[SD::Image_Count], fast[SD::Image_Count], capture;
+    if (!gpu.Resize(scene.Own->Width, scene.Own->Height, true) || !gpu.Draw(scene.Input, *scene.Own, *scene.OwnDraws, plain, capture))
+        return check.Problem(gpu.Device->GetErrorPlace());
+
+    input.NoDiscard = true;
+    input.Scan = gpu.Scan.get();
+    input.Heap = gpu.Heap.get();
+    for (int frame = 0; frame < 3; frame++)
+    {
+        const VkTextureDirty dirty = frame ? VkTextureDirty {} : GpuReplay::AllDirty();
+        gpu.Scan->BeginFrame(scene.Input.Texture, dirty);
+        gpu.Heap->BeginFrame(scene.Input.Texture, scene.Input.Palette, dirty);
+        BuildVkScene(input, *scene.Own);
+        BuildVkDrawList(*scene.Own, *scene.OwnDraws);
+        u32 noDiscard = 0, plane = 0;
+        for (u32 i = 0; i < scene.Own->NumPolygons; i++)
+        {
+            noDiscard += (scene.Own->Polygons[i].RenderKey & kVkRenderKeyNoDiscard) != 0;
+            plane += (scene.Own->Polygons[i].RenderKey & kVkRenderKeyTexPlane) != 0;
+        }
+        const std::string what = std::to_string(noDiscard) + " polygons without a discard and " + std::to_string(plane) + " from the color plane, of "
+            + std::to_string(scene.Own->NumPolygons);
+        if (!gpu.Draw(scene.Input, *scene.Own, *scene.OwnDraws, fast, capture))
+            return check.Problem(gpu.Device->GetErrorPlace());
+        check.CheckShortcuts(plain, fast, frame, what);
+        if (frame == 2)
+            std::printf("  %s\n", what.c_str());
+    }
+    input.NoDiscard = false;
+    input.Scan = nullptr;
+    input.Heap = nullptr;
 }
 
 // The draws one more at a time; an opaque one alone too, for the depth of those that lose.
@@ -565,7 +616,10 @@ Exit CompareAll(const Options& options, GpuReplay* gpu)
         BuildVkDrawList(*scene->Own, *scene->OwnDraws);
         check.CheckParts(*scene->Own, *scene->OwnDraws);
         if (gpu)
+        {
             DrawStages(options, *scene, *gpu, check);
+            DrawShortcuts(*scene, *gpu, check);
+        }
         result = std::max(result, check.Result);
         checks.push_back(check);
         // hundreds of MB at large scales, and the table only needs the name

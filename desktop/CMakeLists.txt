@@ -509,6 +509,12 @@ target_sources(melonade-desktop-tests PRIVATE
     "${CORE_LIB}/src/GPU3D_Vulkan_Edges.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_Scene.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_Scene.h"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexScan.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexScan.h"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexelHeap.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexelHeap.h"
+    "${CORE_LIB}/src/GPU3D_OpenGLTexHeap.cpp"
+    "${CORE_LIB}/src/xxhash/xxhash.c"
     "${CORE_LIB}/src/GPU3D_Vulkan_Types.h"
     tools/vkreplay/SceneDumpFormat.h
     tools/vkreplay/SceneDumpInput.h)
