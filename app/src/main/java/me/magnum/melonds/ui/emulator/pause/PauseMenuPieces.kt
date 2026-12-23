@@ -46,21 +46,26 @@ private val ACTION_ARROW_GAP = 10.dp
 private const val ACTION_FONT = 14f
 private const val ACTION_SPACING = 0.08f
 
-/** The least height of an action box [width] wide that keeps [label] whole: 44dp, or more when it wraps. */
-internal fun minActionHeight(label: String, width: Dp, fontScale: Float): Dp {
-    val room = width - ACTION_SIDE * 2 - ACTION_ARROW_GAP - monoWidth(1, ACTION_FONT, ACTION_SPACING, fontScale)
-    return if (monoWidth(label.length, ACTION_FONT, ACTION_SPACING, fontScale) <= room) 44.dp else 50.dp
+/** How an action's label is set, and the least height its box then needs. */
+internal class ActionLabel(val spacing: Float, val minHeight: Dp)
+
+/** Sets [label] in one line of a box [width] wide, without letter spacing if it takes that, else in two. */
+internal fun fitActionLabel(label: String, width: Dp, fontScale: Float): ActionLabel {
+    fun fits(spacing: Float): Boolean = monoWidth(label.length + 1, ACTION_FONT, spacing, fontScale) <= width - ACTION_SIDE * 2 - ACTION_ARROW_GAP
+    val spacing = if (!fits(ACTION_SPACING) && fits(0f)) 0f else ACTION_SPACING
+    val textHeight = monoHeight(if (fits(spacing)) 1 else 2, ACTION_FONT, fontScale)
+    return ActionLabel(spacing, maxOf(44.dp, textHeight + 13.dp))
 }
 
 /** The kit's box button with an arrow, but as low as [minHeight] and with a long label on two lines. */
 @Composable
-internal fun PauseActionButton(text: String, onClick: () -> Unit, focused: Boolean, minHeight: Dp, modifier: Modifier = Modifier) {
+internal fun PauseActionButton(text: String, spacing: Float, onClick: () -> Unit, focused: Boolean, minHeight: Dp, modifier: Modifier = Modifier) {
     val colors = TerminalTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val active = focused || pressed
     val fill = if (pressed && colors.dark) colors.pressed else if (active) colors.rowFill else Color.Transparent
-    val style = TerminalTheme.typography.mono14.spaced(ACTION_SPACING)
+    val style = TerminalTheme.typography.mono14.spaced(spacing)
     Row(
         modifier
             .terminalBox(fill, if (active) colors.rowBar else colors.line, borderWidth = if (active) FOCUS_WIDTH else 1.dp)
