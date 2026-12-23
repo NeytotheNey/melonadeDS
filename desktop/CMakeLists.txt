@@ -30,6 +30,13 @@ add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-DMELONDS_GL_HEADER=<pc_gl.h$<A
 set(BUILD_QT_SDL OFF CACHE BOOL "" FORCE)
 set(ENABLE_GDBSTUB OFF CACHE BOOL "" FORCE)
 set(ENABLE_OGLRENDERER ON CACHE BOOL "" FORCE)
+# the Vulkan 3D renderer, Windows only for now, with the headers in third_party as MSYS2 may not have them
+if (WIN32)
+    set(ENABLE_VKRENDERER ON CACHE BOOL "" FORCE)
+    set(VULKAN_HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan-headers")
+else()
+    set(ENABLE_VKRENDERER OFF CACHE BOOL "" FORCE)
+endif()
 # LTO through MinGW's ld is slow and gains little for a test build
 set(ENABLE_LTO_RELEASE OFF CACHE BOOL "" FORCE)
 add_subdirectory("${CORE_LIB}" "${CMAKE_BINARY_DIR}/melonDS-android-lib")
@@ -491,6 +498,22 @@ target_sources(melonade-desktop-tests PRIVATE
 target_sources(melonade-desktop-tests PRIVATE
     tests/HalfCameraLockTests.cpp
     "${CORE_LIB}/src/GPU3D_HalfCamera.h")
+# the core's Vulkan renderer up to its draw list, which has no Vulkan in it; on Linux too, where the renderer isn't built
+target_sources(melonade-desktop-tests PRIVATE
+    tests/VulkanDrawListTests.cpp
+    tests/VulkanEdgesTests.cpp
+    tests/VulkanSceneTests.cpp
+    tests/VulkanTypesTests.cpp
+    "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.h"
+    "${CORE_LIB}/src/GPU3D_Vulkan_Edges.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_Scene.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_Scene.h"
+    "${CORE_LIB}/src/GPU3D_Vulkan_Types.h"
+    tools/vkreplay/SceneDumpFormat.h
+    tools/vkreplay/SceneDumpInput.h)
+# scene dumps read back, for tests against what OpenGL made of a frame
+target_include_directories(melonade-desktop-tests PRIVATE tools/vkreplay)
 # the app's GBA save state file layout (GbaStateFile), plain byte handling with no mGBA
 target_sources(melonade-desktop-tests PRIVATE
     tests/GbaStateFileTests.cpp
@@ -578,4 +601,36 @@ if (MINGW)
     # a console program that runs without MSYS2 on PATH, as the exe does
     target_link_options(melonade-desktop-tests PRIVATE -static-libgcc -static-libstdc++)
     target_link_libraries(melonade-desktop-tests PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+endif()
+
+# The Vulkan renderer's own tools, built only by name: vkreplay draws a dumped 3D frame and compares it with OpenGL's images (no window, no
+# emulator), vktest runs the tests that need a GPU, whose number comes from MELONADE_VK_GPU
+if (ENABLE_VKRENDERER)
+    add_executable(vkreplay EXCLUDE_FROM_ALL
+        tools/vkreplay/main.cpp
+        tools/vkreplay/Compare.cpp
+        tools/vkreplay/Compare.h
+        tools/vkreplay/SceneDumpFormat.h
+        tools/vkreplay/SceneDumpInput.h)
+    add_executable(vktest EXCLUDE_FROM_ALL
+        tests/Test.h
+        tests/TestMain.cpp
+        tests/gpu/DeviceTests.cpp
+        tests/gpu/GpuTest.h
+        tests/gpu/PipelinesTests.cpp
+        tests/gpu/SharedTests.cpp
+        tests/gpu/TargetsTests.cpp
+        tests/gpu/TexturesTests.cpp)
+    foreach (tool vkreplay vktest)
+        # what the core's Vulkan files need of a frontend: its log and files, and the GL functions
+        target_sources(${tool} PRIVATE src/PlatformBase.cpp "${APP_CPP}/PlatformCommon.cpp" gl/pc_gl_loader.cpp)
+        target_include_directories(${tool} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party" "${CORE_LIB}/src" "${APP_CPP}")
+        target_compile_options(${tool} PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+        target_link_libraries(${tool} PRIVATE core)
+        target_link_options(${tool} PRIVATE -static-libgcc -static-libstdc++)
+        target_link_libraries(${tool} PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+    endforeach()
+    # a hidden window for the tests that share images with OpenGL
+    target_link_libraries(vktest PRIVATE SDL2::SDL2)
 endif()

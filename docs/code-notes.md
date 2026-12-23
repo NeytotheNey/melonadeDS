@@ -29,6 +29,7 @@ Facts about the code that you can't easily see from reading it.
 | [Threaded 2D (`GPU_Threaded2D.cpp`)](#threaded-2d-gpu_threaded2dcpp) | The 2D job ring, held lines, barriers and capture read counts. |
 | [OpenGL renderer](#opengl-renderer) | Shader layout, edge marking, floor seams, translucent passes and the texture cache. |
 | [Compute renderer](#compute-renderer) | Buffer memory, driver bugs, dithering, tile buffer packing, the program cache and SporkGL additions. |
+| [Vulkan renderer](#vulkan-renderer) | Its parts, the order of a frame, the waits between Vulkan and OpenGL, and errors. |
 | [Frame interpolation (`GPU3D_HalfCamera`, Smooth 30 FPS)](#frame-interpolation-gpu3d_halfcamera-smooth-30-fps) | How Smooth 30 FPS builds the in-between scene and paces renders. |
 | [WideMelon polygon list and savestates](#widemelon-polygon-list-and-savestates) | The `GP3W` savestate section and the wide polygon list. |
 | [Debug log lines](#debug-log-lines) | The fields of each debug log line. |
@@ -670,6 +671,50 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
   - None of this needs the polygon convex; the fill rules, wireframe and the bin test only cover less.
   - Drawn as boxes (not shown): flat polygons (`YBot` was made `YTop + 1`, their spans are dummies), `VTop` or `VBottom` off the top or bottom row (hi-res and wide coordinates can order ties unlike the native ones that picked them, so the walk would use an edge outside its rows), and vertices 4096 or more pixels apart (the slope math's 32-bit headroom isn't shown for them).
 - Divide B (`GPU3D_Compute_SporkShaders.h`): the quotient `(x*W0 << 8) / den` is at most 256, so a float estimate is within 1 of it and one 64-bit multiply-back decides the correction (`a = x*W0`, `num = (numHi, numLo) = a << 8`). `tools/divcheck/divcheck.cpp` in the app repo checked it equal to `Div64_32_32` for W0 and W1 up to 0xFFFF and spans up to 4096 pixels. Outside that `CalcYFactorXB` keeps the exact divide.
+
+## Vulkan renderer
+
+Vulkan draws the 3D, pass for pass like the OpenGL renderer, into a color image that is also a GL texture. The OpenGL compositor finishes the frame as for the other renderers. `ENABLE_VKRENDERER` turns it on (Android and the Windows desktop). It needs Vulkan 1.1 and the `independentBlend` feature, and opens the library at run time.
+
+The files, all in the core's `src/`:
+
+| Files | What they do |
+|---|---|
+| `GPU3D_Vulkan_Types.h` | what the parts hand each other: vertex, constants, pipeline key, stencil and blend tables, input, scene, draws |
+| `GPU3D_Vulkan_Scene`, `_Edges`, `_DrawList` | the DS's polygons to vertices and constants, outlines and skirts, and draws. No Vulkan, so the desktop's unit tests build them |
+| `VulkanApi`, `VulkanDevice` | function table, GPU, queue, memory, and the failure record |
+| `VulkanShared`, `_Android`, `_Win32` | the shared color image and the waits between the two APIs |
+| `GPU3D_Vulkan_Textures`, `_Readback`, `_Pipelines`, `_Frames`, `_Targets`, `_Record` | texture memory, display capture, pipelines, frames in flight, attribute and depth images, commands |
+| `GPU3D_Vulkan`, `_Present` | `VulkanRenderer`: sizes, the order of a frame, pacing, Blit |
+| `shaders_vk/` | GLSL and its generated headers, see `build_shaders.py` under [Tools](#tools). `Common.glsl` has the bindings |
+
+**Threads.** Everything runs on the emulator thread with its GL context current, but `VulkanRenderer::IsSupported`, which any thread can call without a context.
+
+**A drawn frame**, all in `RenderFrame`:
+
+1. `BuildVkScene`, `BuildVkDrawList`.
+2. `VulkanFrames::Begin` waits for the render before the last, then `Upload` copies the scene. Frame i always draws into shared image i.
+3. `VulkanTextures::Upload` records the changed rows. The first upload has to have every dirty bit set.
+4. `VulkanSharedImage::RecordAcquire`: the color image is in `COLOR_ATTACHMENT_OPTIMAL` from here to step 7, with no content.
+5. `RecordVkScene`: the scene pass, then edge marking and fog. With either, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth.
+6. `VulkanReadback::Record`, in every render, as display capture may ask after the image went to GL. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
+7. `RecordRelease`, then `BeforeSubmit`, `VulkanFrames::Submit` and `AfterSubmit`.
+
+A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.
+
+**A size change** waits for all frames (`WaitAll`), makes new shared images and targets, and clears the image the next Blit shows (`RecordVkTransparent`), as a Blit can come before the next render.
+
+**The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On Windows it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
+
+**Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every wait has a limit of a second. After a timeout the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
+
+**Where Vulkan differs from GL:**
+
+- Clip space z goes from 0 to w, so the vertex shader writes depth / 2^24, not depth / 2^23 - 1.
+- There is no Y flip: both put DS line 0 in row 0.
+- `vkCmdClearAttachments` ignores the stencil write mask, so the shadow bit is cleared with a drawn triangle (`VkProgram_StencilClear`), scissored to the mask's rows.
+- Edge marking and fog don't run in a frame without polygons (`VkScene::HasPolygons`), as in GL.
+- The color image keeps red and blue swapped, as the compositor expects.
 
 ## Frame interpolation (`GPU3D_HalfCamera`, Smooth 30 FPS)
 

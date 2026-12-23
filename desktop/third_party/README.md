@@ -11,6 +11,7 @@
 | LZMA SDK | 25.01 (2025-08) | https://www.7-zip.org/a/lzma2501.7z, the 7z decoder's C files from `C/` (the ones `C/Util/7z/makefile.gcc` builds, without `7zMain.c`) and the headers they include, plus `DOC/lzma-sdk.txt` | public domain (`lzma/lzma-sdk.txt`) | 7z files in the library and on the command line (`src/RomFile.cpp`) |
 | stb_image | 2.34 (commit `1da9ade1e66195252114f5da497f244704a6c58d`, 2026-11-19, the release bump) | https://github.com/nothings/stb, `stb_image.h` and `LICENSE` at that commit | public domain or MIT, either (`stb/LICENSE`) | the downloaded art in the library (`src/ArtImage.cpp`) |
 | nanosvg | commit `239e102ec2c691f2902e20ace2ed36ee4a35cfe6` (2026-07-09; the repo has no tagged releases) | https://github.com/memononen/nanosvg, `src/nanosvg.h`, `src/nanosvgrast.h` and `LICENSE.txt` at that commit | zlib (`nanosvg/LICENSE.txt`) | the layouts' SVG backgrounds (`src/render/SvgBackground.cpp`) |
+| Vulkan headers | 1.3.275 (`VK_HEADER_VERSION` 275), from the Android NDK 28.0.13004108 | https://github.com/KhronosGroup/Vulkan-Headers, copied from the NDK's `toolchains/llvm/prebuilt/<host>/sysroot/usr/include`: `vulkan/vk_platform.h`, `vulkan_core.h`, `vulkan_win32.h` and all of `vk_video/` | Apache 2.0 (`vulkan-headers/LICENSE`, named by each header) | the core's Vulkan renderer (`../melonDS-android-lib/src/Vulkan*`, `GPU3D_Vulkan*`) |
 | SDL_GameControllerDB | commit `4e87e3c6c2574f49e1cdf8526b6f829b61e5ccb3` (2026-11-17; the repo has no tags) | https://github.com/mdqinc/SDL_GameControllerDB, `gamecontrollerdb.txt` and `LICENSE` at that commit | zlib (`gamecontrollerdb/LICENSE`) | controller mappings SDL lacks, read at start from next to the exe (`src/main.cpp`), shipped in the release folder |
 
 ImGui: the core files (`imgui*.cpp`, `imgui*.h`, `imconfig.h`, `imstb_*.h`, `LICENSE.txt`) and the SDL2 and OpenGL3 backends
@@ -41,6 +42,9 @@ nanosvg: the two headers as they are at that commit, unchanged, built once as C 
 our warnings, like the other vendored code). What it can't read of the app's built-in backgrounds is rewritten before it parses them, in
 `src/render/SvgBackground.cpp` (see there and `desktop/README-details.md`, SVG backgrounds), so the headers stay as released.
 
+Vulkan headers: the files as the NDK has them, unchanged, so the desktop and the app build against the same version. Only the types are used:
+the library is opened at run time (`VulkanApi.cpp`). To update them, copy them from the newer NDK and change the version and hash here.
+
 SDL_GameControllerDB: the file as it is at that commit, unchanged; `build.sh` copies it next to the exe. To update it, take the file at a newer
 commit and change the commit and hash here.
 
@@ -57,6 +61,7 @@ SHA-256:
 | `nanosvg.h` | `e34fd5d084be106cea972d19ce5d27fd96d17ba89f8d06bdceee058420c8b2b0` |
 | `nanosvgrast.h` | `79a9c5f4db19debf9f3a648a1589e96d92854f245a5cb4f3d823f263785234d8` |
 | `gamecontrollerdb.txt` | `a9994e85b0d608cfcb4df0e1424523e488829acb1017b6a2a2adf8df6478cb26` |
+| `vulkan_core.h` | `3dba3ef8adaff8f24e9080e74d365fc64b5fe53ec8bda607c29c103e15888fcf` |
 | `sqlite-amalgamation-3540100.zip` (the download) | `0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9` |
 | `sqlite3.c` | `0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52` |
 | `miniz-3.1.2.zip` (the download) | `f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a` |

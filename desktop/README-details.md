@@ -91,6 +91,10 @@ console's memory as `rc_client` reads it, the ping's rich presence shim, the eve
 titles), which need only `rc_client.h`'s types. It's built from those sources alone, with no SDL, GL or core, and lives in `tests/` (a tiny harness in
 `tests/Test.h`, no test library).
 
+The core's Vulkan renderer is tested there up to its draw list, which has no Vulkan in it. What needs a GPU is in `tests/gpu/`, a program
+of its own that only builds by name: `cmake --build build-desktop --target vktest`. `MELONADE_VK_GPU` picks the GPU by its number. The
+target `vkreplay` (`tools/vkreplay/`) draws a dumped 3D frame with Vulkan and compares it with OpenGL's images.
+
 ## Running
 
 ### Console output
