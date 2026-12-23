@@ -16,9 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -33,8 +33,6 @@ import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.impl.roms.RomIconProvider
-import me.magnum.melonds.ui.common.crest.crestSeed
-import me.magnum.melonds.ui.common.crest.gameTint
 import me.magnum.melonds.ui.common.terminal.TerminalMotion
 import me.magnum.melonds.ui.common.terminal.terminalMotion
 import me.magnum.melonds.ui.emulator.RuntimeLayoutView
@@ -133,14 +131,13 @@ internal class LaunchCardHost(
         val style = settingsRepository.getTerminalStyle()
         val splits = terminalMotion(style.effects, if (ValueAnimator.areAnimatorsEnabled()) 1f else 0f).splits
         val isDark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val card = rom?.takeIf { splits }?.let { GameCard(it, Color(getTint(it))) }
+        val card = rom?.takeIf { splits }?.let { GameCard(it, romIconProvider::getCachedGameTint, romIconProvider::loadGameTint) }
+        // Beside the load and ahead of the card's first frame, as a start from outside the app finds no tint in memory
+        if (card != null) activity.lifecycleScope.launch { romIconProvider.loadGameTint(card.rom) }
         launch.value = GameLaunch(card, style, isDark, if (isLookup && splits) LOOKUP_TEXT_DELAY_MILLIS else 0L)
         if (card != null) mainSurfaceView.addOnLayoutChangeListener(surfaceLayoutListener)
         onCardShownChanged(card != null)
     }
-
-    // Never read from the ROM here, as the emulator may be unpacking the same archive now
-    private fun getTint(rom: Rom): Int = romIconProvider.getCachedGameTint(rom) ?: gameTint(null, crestSeed(rom))
 
     private fun onRunning() {
         // None for an activity made again over a running game
