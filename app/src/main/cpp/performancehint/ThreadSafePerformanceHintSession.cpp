@@ -4,13 +4,13 @@ ThreadSafePerformanceHintSession::ThreadSafePerformanceHintSession(std::unique_p
 {
 }
 
-void ThreadSafePerformanceHintSession::createSession(pid_t threadId, int64_t targetDurationNs)
+bool ThreadSafePerformanceHintSession::createSession(pid_t threadId, int64_t targetDurationNs)
 {
     std::lock_guard<std::mutex> lock(sessionMutex);
     mainThreadId = threadId;
     this->targetDurationNs = targetDurationNs;
-    manager->createSession(getSessionThreadIds(), targetDurationNs);
-    sessionActive = true;
+    sessionActive = manager->createSession(getSessionThreadIds(), targetDurationNs);
+    return sessionActive;
 }
 
 void ThreadSafePerformanceHintSession::setHelperThreads(const std::vector<pid_t>& helperThreadIds)

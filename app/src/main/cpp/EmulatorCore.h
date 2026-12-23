@@ -92,7 +92,7 @@ public:
     virtual int getTargetFps() const = 0;
     /** Scanlines in one frame, the unit of runFrame()'s result. */
     virtual int getLinesPerFrame() const = 0;
-    /** How long before the pacer's grid point a paced frame starts, on time to a fraction of a ms; 0 starts it there with a plain sleep. */
+    /** How long before the pacer's grid point a paced frame starts, on time to a fraction of a ms; 0 leaves it to emulate(). */
     virtual int64_t getFrameStartLeadNs() const { return 0; }
     /** Frames a second of the real console. */
     virtual double getNativeFrameRate() const = 0;
