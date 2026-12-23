@@ -311,6 +311,7 @@ private fun Content(
                         modifier = Modifier.fillMaxWidth(),
                         achievementModel = it,
                         onViewAchievement = { onViewAchievement(it.actualAchievement()) },
+                        isPending = bucket.bucket == AchievementBucketUiModel.Bucket.PendingSubmissions,
                     )
                 }
             }
