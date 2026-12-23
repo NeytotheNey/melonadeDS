@@ -790,9 +790,21 @@ static bool FillFromDump(const SceneDump::Reader& dump, const SceneDumpInput& in
     return true;
 }
 
-// The scene pass's draws as GL's own state had them; empty with ok false for one that isn't like any here.
-static std::vector<std::string> DumpDraws(const SceneDump::Reader& dump, bool& ok)
+// Where OpenGL has the one index of a line on a single pixel, which BuildVkScene leaves out on purpose.
+static std::vector<u32> StrayIndices(const SceneDump::Reader& dump)
 {
+    size_t count;
+    const auto* polygons = dump.Get<SceneDump::DrawPolygon>(SceneDump::Tag_DrawPolygons, count);
+    std::vector<u32> strays;
+    for (size_t i = 0; i < count; i++)
+        if (polygons[i].Topology == SceneDump::Topology_Lines && polygons[i].NumIndices == 1) strays.push_back(polygons[i].FirstIndex);
+    return strays;
+}
+
+// The scene pass's draws as GL's own state had them, without the indices in strays; ok is false for one that isn't like any here.
+static std::vector<std::string> DumpDraws(const SceneDump::Reader& dump, const std::vector<u32>& strays, bool& ok)
+{
+    const auto straysBefore = [&strays](u32 index) { return (u32)(std::lower_bound(strays.begin(), strays.end(), index) - strays.begin()); };
     size_t count;
     const auto* draws = dump.Get<SceneDump::Draw>(SceneDump::Tag_Draws, count);
     const auto* view = dump.GetOne<SceneDump::View>(SceneDump::Tag_View);
@@ -832,7 +844,9 @@ static std::vector<std::string> DumpDraws(const SceneDump::Reader& dump, bool& o
         {
             s.WBuffer = d.WBuffer; s.Mode = d.RenderMode; s.EdgeMark = d.EdgeVariant;
             s.Lines = d.Topology == SceneDump::Topology_Lines;
-            s.First = d.First; s.Count = d.Count; s.DepthBias = d.DepthBias;
+            s.First = d.First - straysBefore(d.First);
+            s.Count = d.Count - (straysBefore(d.First + d.Count) - straysBefore(d.First));
+            s.DepthBias = d.DepthBias;
         }
         s.DepthFunc = d.DepthCompare; s.DepthMask = d.DepthWrite;
         s.StencilFunc = d.StencilCompare; s.StencilRef = d.StencilRef; s.StencilRead = d.StencilReadMask;
@@ -841,13 +855,13 @@ static std::vector<std::string> DumpDraws(const SceneDump::Reader& dump, bool& o
         s.SrcColor = d.Blend[0].SrcColor; s.DstColor = d.Blend[0].DstColor;
         s.SrcAlpha = d.Blend[0].SrcAlpha; s.DstAlpha = d.Blend[0].DstAlpha; s.AlphaOp = d.Blend[0].AlphaOp;
         s.ColorMask = d.Blend[0].WriteMask; s.AttrMask = d.Blend[1].WriteMask;
-        if (bitmap || d.Count) texts.push_back(Describe(s));
+        if (bitmap || s.Count) texts.push_back(Describe(s));
     }
     return texts;
 }
 
-// Every dump's draws; build makes the scene, or gives false when it can't.
-static void CheckDumps(bool (*build)(const SceneDump::Reader&, const SceneDumpInput&, VkScene&), int line)
+// Every dump's draws; build makes the scene, with OpenGL's stray indices or without, or gives false when it can't.
+static void CheckDumps(bool (*build)(const SceneDump::Reader&, const SceneDumpInput&, VkScene&), bool withStrays, int line)
 {
     const char* folder = std::getenv("MELONADE_SCENE_DUMPS");
     if (!folder) return;
@@ -861,7 +875,7 @@ static void CheckDumps(bool (*build)(const SceneDump::Reader&, const SceneDumpIn
         SceneDumpInput input;
         const auto scene = std::make_unique<VkScene>();
         bool ok = dump.Load(path) && input.Load(dump) && build(dump, input, *scene);
-        const std::vector<std::string> expected = ok ? DumpDraws(dump, ok) : std::vector<std::string>();
+        const std::vector<std::string> expected = ok ? DumpDraws(dump, withStrays ? std::vector<u32>() : StrayIndices(dump), ok) : std::vector<std::string>();
         if (!ok) { Fail(__FILE__, line, "can't use " + path); continue; }
 
         Same(expected, DescribeAll(*scene), path + " draw", line);
@@ -875,7 +889,7 @@ static void CheckDumps(bool (*build)(const SceneDump::Reader&, const SceneDumpIn
 
 TEST(VulkanDrawList, dumpsDrawLikeOpenGL)
 {
-    CheckDumps(FillFromDump, __LINE__);
+    CheckDumps(FillFromDump, true, __LINE__);
 }
 
 TEST(VulkanDrawList, dumpsDrawLikeOpenGLThroughBuildVkScene)
@@ -885,7 +899,7 @@ TEST(VulkanDrawList, dumpsDrawLikeOpenGLThroughBuildVkScene)
         BuildVkScene(input.Input, scene);
         return true;
     };
-    CheckDumps(build, __LINE__);
+    CheckDumps(build, false, __LINE__);
 }
 
 }
