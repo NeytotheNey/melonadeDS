@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Handler
 import android.os.SystemClock
 import android.view.SurfaceView
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -19,8 +20,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +38,7 @@ import me.magnum.melonds.ui.common.crest.gameTint
 import me.magnum.melonds.ui.common.terminal.TerminalMotion
 import me.magnum.melonds.ui.common.terminal.terminalMotion
 import me.magnum.melonds.ui.emulator.RuntimeLayoutView
+import me.magnum.melonds.ui.emulator.model.ConnectedControllersState
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 import me.magnum.melonds.ui.emulator.pause.GameSurface
 import me.magnum.melonds.ui.emulator.pause.findShownScreens
@@ -53,9 +57,6 @@ private const val LOOKUP_TEXT_DELAY_MILLIS = 500L
 // UI frames the screens have to stay in place before the card opens toward them, as the two displays lay out one after the other
 private const val SETTLED_FRAMES = 2
 
-// Between two looks at the screens once the halves wait over them
-private const val WAITING_CHECK_MILLIS = 100L
-
 /** Covers the emulator screen while a game loads: with the game's card that splits into the two screens, or a plain screen; it only watches the loading and holds nothing back. Main thread only. */
 internal class LaunchCardHost(
     private val activity: ComponentActivity,
@@ -66,13 +67,17 @@ internal class LaunchCardHost(
     private val mainLayoutView: RuntimeLayoutView,
     private val mainSurfaceView: SurfaceView,
     private val presentation: () -> ExternalPresentation?,
-    private val expectedLayout: () -> ExpectedLayout?,
+    private val expectedLayout: StateFlow<ExpectedLayout?>,
+    private val controllersState: StateFlow<ConnectedControllersState>,
     private val onLaunchShown: () -> Unit,
     private val onCardShownChanged: (Boolean) -> Unit,
 ) {
     private val launch = mutableStateOf<GameLaunch?>(null)
     // The presentation that shows its part of the card
     private var cardPresentation: ExternalPresentation? = null
+    // Whether something the card's targets hang on may have changed, so nothing polls while the game loads
+    private val areaChanges = Channel<Unit>(Channel.CONFLATED)
+    private val surfaceLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> areaChanges.trySend(Unit) }
     private val stopWaiting = Runnable { launch.value?.firstFrame?.complete(false) }
 
     @Composable
@@ -107,13 +112,18 @@ internal class LaunchCardHost(
         if (launch.value?.isRunning == true) hide()
     }
 
+    /** The presentation may have come, gone or been made again. */
+    fun onDisplaysChanged() {
+        areaChanges.trySend(Unit)
+    }
+
     /** Drops the card and what waits for the first frame, also for the activity's onDestroy(). */
     fun hide() {
         if (launch.value?.isRunning == true) onLaunchShown()
         handler.removeCallbacks(stopWaiting)
         frameRenderCoordinator.setFirstFrameListener(null)
-        cardPresentation?.setLaunchContent(null)
-        cardPresentation = null
+        mainSurfaceView.removeOnLayoutChangeListener(surfaceLayoutListener)
+        leavePresentation()
         launch.value = null
         onCardShownChanged(false)
     }
@@ -125,6 +135,7 @@ internal class LaunchCardHost(
         val isDark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val card = rom?.takeIf { splits }?.let { GameCard(it, Color(getTint(it))) }
         launch.value = GameLaunch(card, style, isDark, if (isLookup && splits) LOOKUP_TEXT_DELAY_MILLIS else 0L)
+        if (card != null) mainSurfaceView.addOnLayoutChangeListener(surfaceLayoutListener)
         onCardShownChanged(card != null)
     }
 
@@ -152,7 +163,10 @@ internal class LaunchCardHost(
         // The system's animator scale may not make the game wait longer
         withContext(UnscaledMotion) {
             coroutineScope {
-                val watching = launch { watchAreas(current, card) }
+                val watching = launch {
+                    launch { combine(expectedLayout, controllersState) { _, _ -> }.collect { areaChanges.trySend(Unit) } }
+                    watchAreas(current, card)
+                }
                 val opening = launch {
                     current.animateTo(LAUNCH_HOLD_END)
                     snapshotFlow { current.areas }.first { it.isNotEmpty() }
@@ -196,16 +210,17 @@ internal class LaunchCardHost(
             val areas = findExpectedAreas(card.rom)
             settledFrames = if (areas == last) settledFrames + 1 else 0
             last = areas
-            if (areas.isNotEmpty() && settledFrames >= SETTLED_FRAMES) {
-                current.areas = areas
-                if (current.progress.value == LAUNCH_OPEN_END) delay(WAITING_CHECK_MILLIS)
+            if (settledFrames >= SETTLED_FRAMES) {
+                if (areas.isNotEmpty()) current.areas = areas
+                areaChanges.receive()
+                settledFrames = 0
             }
         }
     }
 
     /** Where the settings of [rom] put its screens. Not asked of the layout's views: before the first frame they have no place, or the last game's width and swap. */
     private fun findExpectedAreas(rom: Rom): List<LaunchArea> {
-        val expected = expectedLayout() ?: return emptyList()
+        val expected = expectedLayout.value ?: return emptyList()
         // The surfaces' sizes, as the second display's layout view is gone until it has a layout
         val main = IntSize(mainSurfaceView.width, mainSurfaceView.height)
         val second = presentation()?.surfaceView?.let { IntSize(it.width, it.height) }
@@ -225,9 +240,16 @@ internal class LaunchCardHost(
     private fun showOnPresentation(current: GameLaunch, card: GameCard) {
         val shown = presentation()
         if (shown === cardPresentation) return
-        cardPresentation?.setLaunchContent(null)
+        leavePresentation()
         cardPresentation = shown
+        shown?.surfaceView?.addOnLayoutChangeListener(surfaceLayoutListener)
         shown?.setLaunchContent { LaunchCard(current, card, LaunchDisplay.SECOND) }
+    }
+
+    private fun leavePresentation() {
+        cardPresentation?.surfaceView?.removeOnLayoutChangeListener(surfaceLayoutListener)
+        cardPresentation?.setLaunchContent(null)
+        cardPresentation = null
     }
 
     private object UnscaledMotion : MotionDurationScale {

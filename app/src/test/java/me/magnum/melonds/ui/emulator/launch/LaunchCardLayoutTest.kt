@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.launch
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
@@ -90,6 +91,29 @@ class LaunchCardLayoutTest {
         assertTrue(launchClosingAreas(expected, listOf(left), hasOpened = true).isEmpty())
         assertTrue(launchClosingAreas(expected, listOf(left, right.copy(display = LaunchDisplay.SECOND)), hasOpened = true).isEmpty())
         assertTrue(launchClosingAreas(emptyList(), emptyList(), hasOpened = false).isEmpty())
+    }
+
+    @Test
+    fun theHalvesShareOneCrestAtTheHinge() {
+        val side = launchCrestSide(size)
+        val whole = launchCrestOffset(LaunchPiece(LaunchPart.WHOLE, card), side)
+
+        assertEquals(320, side)
+        assertEquals(IntOffset(480, 200), whole)
+        assertEquals(whole, launchCrestOffset(LaunchPiece(LaunchPart.TOP, card.copy(bottom = 360)), side))
+        assertEquals(whole, launchCrestOffset(LaunchPiece(LaunchPart.BOTTOM, card.copy(top = 360)), side))
+        // An odd side, whose halves still meet
+        assertEquals(
+            launchCrestOffset(LaunchPiece(LaunchPart.TOP, card.copy(bottom = 360)), 321),
+            launchCrestOffset(LaunchPiece(LaunchPart.BOTTOM, card.copy(top = 360)), 321),
+        )
+    }
+
+    @Test
+    fun aHalfAloneOnItsDisplayStandsStillUntilItGrows() {
+        val areas = listOf(left, LaunchArea(LaunchDisplay.SECOND, IntRect(0, 0, 1280, 720)))
+
+        listOf(0.18f, 0.2f, 0.3f, 0.42f).forEach { assertEquals(pieces(0.18f, areas), pieces(it, areas)) }
     }
 
     @Test
