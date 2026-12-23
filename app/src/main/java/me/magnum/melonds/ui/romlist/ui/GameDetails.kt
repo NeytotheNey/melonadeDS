@@ -249,7 +249,7 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
     }
 }
 
-/** The facts in [columns], then the full-width match line and note, and where it all came from. */
+/** The facts in [columns], then the full-width description, match line and note, and where it all came from. */
 @Composable
 private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modifier) {
     Column(modifier.padding(bottom = SectionGap), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -263,6 +263,9 @@ private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modif
                 }
             }
         }
+        content.description?.let {
+            DetailsFact(stringResource(R.string.rom_sheet_fact_description), it, Modifier.fillMaxWidth())
+        }
         content.manualMatchTitle?.let {
             DetailsFact(stringResource(R.string.rom_sheet_fact_match), stringResource(R.string.rom_sheet_manual_match, it), Modifier.fillMaxWidth())
         }
@@ -270,6 +273,9 @@ private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modif
             DetailsFact(stringResource(R.string.rom_sheet_fact_metadata), sheetNoteText(it), Modifier.fillMaxWidth())
         }
         TerminalText(sheetCreditText(content.credit), Modifier.fillMaxWidth(), TerminalTheme.typography.mono12, TerminalTheme.colors.dim)
+        if (content.creditsLibretro) {
+            TerminalText(stringResource(R.string.rom_sheet_credit_libretro), Modifier.fillMaxWidth(), TerminalTheme.typography.mono12, TerminalTheme.colors.dim)
+        }
     }
 }
 
