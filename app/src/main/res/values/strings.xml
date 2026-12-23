@@ -375,7 +375,7 @@
     <string name="frame_pacing_lock_60hz_summary">Stops refresh rate switches that cause stutter</string>
     <string name="frame_pacing_buffer">Triple buffering</string>
     <string name="frame_pacing_buffer_summary">Smoother in heavy scenes, increases lag</string>
-    <string name="frame_pacing_smooth_30fps">Frame interpolation (Experimental)</string>
+    <string name="frame_pacing_smooth_30fps">Frame interpolation</string>
     <string name="frame_pacing_smooth_30fps_summary">Fills in frames in many 30 FPS games, with one frame of delay</string>
     <string name="sustained_performance_mode">Sustained performance mode</string>
     <string name="sustained_performance_mode_summary">Lower peak speed, but less throttling</string>

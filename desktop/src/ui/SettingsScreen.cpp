@@ -331,7 +331,7 @@ private:
         Toggle(app, "frame_pacing_vsync", Icon::Sync, "VSync", "Times frames to the screen for smoother motion", true);
         Toggle(app, "frame_pacing_lock_60hz", Icon::Speed, "Force 60 Hz", "Exclusive fullscreen runs the monitor at a multiple of 60 Hz", false);
         Toggle(app, "frame_pacing_buffer", Icon::Layers, "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
-        Toggle(app, "frame_pacing_smooth_30fps", Icon::AutoAwesome, "Frame interpolation (Experimental)",
+        Toggle(app, "frame_pacing_smooth_30fps", Icon::AutoAwesome, "Frame interpolation",
             soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
         SectionLabel(app, "Performance");
         Toggle(app, "enable_jit", Icon::Bolt, "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
