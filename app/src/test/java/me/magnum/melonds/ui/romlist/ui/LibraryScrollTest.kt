@@ -1,5 +1,11 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,6 +28,40 @@ class LibraryScrollTest {
     fun theMarginKeepsTheNeighborsInSight() {
         assertEquals(-50, distanceToWhole(offset = 0, size = 50, contentEnd = 300, margin = 50))
         assertEquals(50, distanceToWhole(offset = 250, size = 50, contentEnd = 300, margin = 50))
+    }
+
+    @Test
+    fun aScrollThatWasCutShortDoesNotCountAsDone() = runBlocking {
+        val last = mutableStateOf("0 a")
+        val scrolls = mutableListOf<String>()
+        val cut = launch(start = CoroutineStart.UNDISPATCHED) { scrollToNewPlace("5 b", last) { awaitCancellation() } }
+        cut.cancelAndJoin()
+
+        scrollToNewPlace("0 a", last) { scrolls += "a" }
+        scrollToNewPlace("0 a", last) { scrolls += "a again" }
+
+        assertEquals(listOf("a"), scrolls)
+    }
+
+    @Test
+    fun capitalsOfThePixelFontTakeWholeFontPixels() {
+        val capital = 10 * 75f / 1400f
+        assertEquals(WordFit(fontPx = 15 * 1400f / 75f, baseline = 150f), fitWord(room = 158f, inkTop = capital, inkBottom = 0f))
+    }
+
+    @Test
+    fun lettersOfAnotherFontFitWholeIntoTheColumn() {
+        val fit = fitWord(room = 100f, inkTop = 0.9f, inkBottom = 0.1f)
+
+        assertEquals(100f, fit.fontPx, 0.01f)
+        assertEquals(90f, fit.baseline, 0.01f)
+    }
+
+    @Test
+    fun theTitleLosesItsVersionFirstAndThenItsSuffix() {
+        assertEquals(TitleParts(suffix = true, version = true), titleParts(room = 198, name = 100, suffix = 50, version = 40, gap = 8))
+        assertEquals(TitleParts(suffix = true, version = false), titleParts(room = 197, name = 100, suffix = 50, version = 40, gap = 8))
+        assertEquals(TitleParts(suffix = false, version = false), titleParts(room = 149, name = 100, suffix = 50, version = 40, gap = 8))
     }
 
     @Test

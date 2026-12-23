@@ -26,12 +26,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -50,7 +50,6 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
-import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.component.romlist.libraryControlFocus
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.terminal.CellBar
@@ -163,27 +162,33 @@ internal fun KeepAtTop(resultsKey: Any?, items: Any, isAtTop: () -> Boolean, sho
 
 /** Scrolls to the selected game when that or its place changes, and to the game that is to take the focus, whose tile has to be there first; [margin] px around it stay in view too. */
 @Composable
-internal fun KeepSelectedInView(listState: LazyListState, roms: List<Rom>, selectedKey: () -> String?, margin: Int = 0) {
+internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, selectedKey: () -> String?, margin: Int = 0) {
     val animates = rememberTerminalMotion().wipes
     // Saved with the scroll position, so that a tab comes back the way it was left
-    var lastPlace by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(listState, roms, selectedKey, margin, animates) {
+    val lastPlace = rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(listState, page, selectedKey, margin, animates) {
         snapshotFlow(selectedKey).collectLatest { key ->
-            val index = roms.indexOfFirst { it.focusKey == key }
-            val place = "$index $key"
-            if (index >= 0 && place != lastPlace) {
-                listState.bringWhole(index, margin, animates)
-                lastPlace = place
+            val index = key?.let(page::indexOf) ?: -1
+            if (index >= 0) {
+                scrollToNewPlace("$index $key", lastPlace) { listState.bringWhole(index, margin, animates) }
             }
         }
     }
     val wantedGame = LocalLibraryFocus.current?.wantedGame
-    LaunchedEffect(wantedGame, roms) {
-        val index = roms.indexOfFirst { it.focusKey == wantedGame?.key }
+    LaunchedEffect(wantedGame, page) {
+        val index = wantedGame?.let { page.indexOf(it.key) } ?: -1
         if (index >= 0) {
             listState.bringWhole(index, margin, animates = false)
         }
     }
+}
+
+/** Runs [scroll] unless [last] is already [place]; one that is cut short leaves no place, as the list then stands anywhere. */
+internal suspend fun scrollToNewPlace(place: String, last: MutableState<String>, scroll: suspend () -> Unit) {
+    if (place == last.value) return
+    last.value = ""
+    scroll()
+    last.value = place
 }
 
 /** Scrolls no further than it takes to show all of the item at [index] with [margin] px around it; one out of sight comes at once. */

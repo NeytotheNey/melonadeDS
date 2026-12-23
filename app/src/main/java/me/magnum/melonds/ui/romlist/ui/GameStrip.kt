@@ -54,6 +54,7 @@ import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.linePx
 import me.magnum.melonds.ui.common.terminal.terminalBox
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
@@ -66,11 +67,11 @@ private val CHIP_ART_GAP = 8.dp
 /** What a tap and a long press on a game do. */
 internal class GameActions(val onTap: (Rom) -> Unit, val onSettings: (Rom) -> Unit)
 
-/** All [roms] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is twice as wide in a wide window, stays in view. */
+/** All games of [page] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is twice as wide in a wide window, stays in view. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GameStrip(
-    roms: List<Rom>,
+    page: LibraryPage,
     selectedKey: () -> String?,
     metadata: RomMetadataSnapshot,
     art: GameArtSource,
@@ -79,6 +80,7 @@ internal fun GameStrip(
     resultsKey: Any?,
     modifier: Modifier = Modifier,
 ) {
+    val roms = page.roms.orEmpty()
     val listState = rememberLazyListState()
     KeepAtTop(resultsKey, roms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
     val colors = TerminalTheme.colors
@@ -88,7 +90,7 @@ internal fun GameStrip(
         val chip = if (sizes.isWide) (maxWidth / (roms.size + 1)).coerceIn(WIDE_CHIP, MAX_WIDE_CHIP) else TALL_CHIP
         val chipPx = with(LocalDensity.current) { chip.toPx() }
         // The neighbors stay in sight, so there is always one to tap
-        KeepSelectedInView(listState, roms, selectedKey, margin = chipPx.toInt())
+        KeepSelectedInView(listState, page, selectedKey, margin = chipPx.toInt())
         CompositionLocalProvider(LocalBringIntoViewSpec provides remember(chipPx) { PaddedListBringIntoViewSpec(chipPx, chipPx) }) {
             LazyRow(Modifier.fillMaxSize().testTag("library_strip"), state = listState) {
                 items(roms, key = { it.focusKey }) { rom ->
@@ -159,7 +161,7 @@ private fun PreviewStripOfManyGames() {
     val selected = remember { mutableStateOf(roms[250].focusKey) }
     LibraryPreviewTheme {
         GameStrip(
-            roms = roms,
+            page = remember { LibraryPage(LibraryTab.ALL, hasRomsBeforeFilter = true, roms) },
             selectedKey = { selected.value },
             metadata = RomMetadataSnapshot.EMPTY,
             art = GameArtSource.Preview,

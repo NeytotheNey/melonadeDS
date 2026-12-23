@@ -85,6 +85,12 @@ class LibraryFocus(
         selectedGame = key
     }
 
+    /** Forgets the game from before, so that new results start at their first one and nothing brings it back later. */
+    fun startOver() {
+        lastGame = null
+        selectedGame = null
+    }
+
     /** Takes a game picked by touch, which the focus goes to once keys are in use. */
     fun pick(key: String) {
         lastGame = key
@@ -101,9 +107,7 @@ class LibraryFocus(
 
     /** Asks for the first result; with [staysWithoutResults] the focus stays where it is when there is none, instead of going to the open tab. */
     fun requestFirstResult(staysWithoutResults: Boolean = false) {
-        // The game from before must not come back when the library resumes
-        lastGame = null
-        selectedGame = null
+        startOver()
         start(LibraryFocusRequest(LibraryFocusTarget.FirstResult, staysWithoutResults))
     }
 

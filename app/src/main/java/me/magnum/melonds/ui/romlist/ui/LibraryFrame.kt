@@ -86,14 +86,18 @@ internal fun libraryStatus(sortingMode: SortingMode, sortingOrder: SortingOrder,
 /** The room that the games have: [padding] keeps them clear of the controls and the system's bars, and [word] is the width of the sideways word's column, 0 for none. */
 internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val word: Dp)
 
-/** The place of the shown game in its tab and the library's order; [position] is null while there is no game. */
-internal class LibraryStatus(val position: String?, val order: String?)
+/** The place of the shown game in its tab, null while there is no game, and the library's order; only what draws the [position] recomposes with the selection. */
+internal class LibraryStatus(val order: String?, val position: @Composable () -> String?) {
+    @Composable
+    fun text(): String = listOfNotNull(position(), order?.terminalCaps()).joinToString(" · ")
+}
 
-/** The controls, the details of the shown game and the hints around [content]; the [details] take the width or height they are given, and without [hasLibrary] there are none. */
+/** The controls, the details of the shown game and the hints around [content]; [hasShownGame] says whether the [details] have a game, without which a tall window leaves them out. */
 @Composable
 internal fun LibraryFrame(
     state: LibraryScreenState,
     hasLibrary: Boolean,
+    hasShownGame: Boolean,
     controls: LibraryControls,
     status: LibraryStatus,
     details: @Composable (sizes: LibrarySizes, bottomInset: Dp, modifier: Modifier) -> Unit,
@@ -121,16 +125,18 @@ internal fun LibraryFrame(
             val word = if (!isArt) 0.dp else if (sizes.isWide) minOf(width * WIDE_WORD_WIDTH, pictureHeight * WIDE_WORD_HEIGHT) else minOf(width * TALL_WORD_WIDTH, pictureHeight * TALL_WORD_HEIGHT)
             val plan = planControls(
                 width = width - sizes.margin,
-                word = word,
+                wantedWord = word,
                 margin = sizes.margin,
                 labels = rememberControlLabels(controls.tabCounts, controls.viewMode),
                 mayUseOneRow = sizes.isWide,
                 wantsSteps = terminalKeysInUse(),
             )
             val top = insets.top + if (sizes.isWide) WIDE_TOP else TALL_TOP + TITLE_HEIGHT + TITLE_GAP
+            // The keyboard would hide the parts under a list, which needs their room
+            val hasFoot = if (sizes.isWide) isArt || insets.keyboard == 0.dp else hasLibrary && hasShownGame && (isArt || insets.keyboard == 0.dp)
             val room = ContentRoom(
                 sizes = sizes,
-                padding = PaddingValues(start = insets.start, top = top + if (hasLibrary) plan.height else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = insets.keyboard),
+                padding = PaddingValues(start = insets.start, top = top + if (hasLibrary) plan.height else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = if (hasFoot) 0.dp else maxOf(insets.keyboard, insets.bottom)),
                 word = plan.word,
             )
             val header = @Composable {
@@ -140,8 +146,7 @@ internal fun LibraryFrame(
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f)) {
                         GamesArea(Modifier.weight(1f), isArt, room, header, content)
-                        // The keyboard would hide it, and the list needs the room
-                        if (isArt || insets.keyboard == 0.dp) LibraryBar(hasLibrary, status, sizes, insets)
+                        if (hasFoot) LibraryBar(hasLibrary, status, sizes, insets)
                     }
                     val line = TerminalTheme.colors.line
                     details(sizes, insets.bottom, Modifier.fillMaxHeight().width(sizes.side + insets.end).startLine(line).padding(top = insets.top, end = insets.end))
@@ -149,7 +154,7 @@ internal fun LibraryFrame(
             } else {
                 Column(Modifier.fillMaxSize()) {
                     GamesArea(Modifier.weight(1f), isArt, room, header, content)
-                    if (hasLibrary && (isArt || insets.keyboard == 0.dp)) {
+                    if (hasFoot) {
                         details(sizes, insets.bottom, Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end))
                     }
                 }
@@ -236,8 +241,8 @@ private fun LibraryBar(hasLibrary: Boolean, status: LibraryStatus, sizes: Librar
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val text = if (keysInUse) status.position else listOfNotNull(status.position, status.order?.terminalCaps()).joinToString(" · ")
-        TerminalText(text.orEmpty(), Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
+        val text = if (keysInUse) status.position().orEmpty() else status.text()
+        TerminalText(text, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
         TerminalHints(libraryHints(hasLibrary), Modifier.weight(1f), rule = false)
     }
 }
@@ -277,7 +282,7 @@ internal fun FocusRow(modifier: Modifier = Modifier, downFocusRequester: FocusRe
     }
 }
 
-/** A line along the top edge, over what is drawn there. */
+/** A line along the top edge, over the backgrounds before it and under the content. */
 internal fun Modifier.topLine(color: Color): Modifier = drawBehind { drawRect(color, size = Size(size.width, linePx())) }
 
 private fun Modifier.startLine(color: Color): Modifier = drawBehind {

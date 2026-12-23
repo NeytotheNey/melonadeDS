@@ -129,7 +129,7 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
             val shownKey = rememberShownKey(state, page)
             Column(Modifier.fillMaxSize()) {
                 ShownPicture(roms, page, shownKey, view, room, Modifier.weight(1f).fillMaxWidth())
-                GameStrip(roms, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
+                GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
             }
         }
     }
@@ -207,8 +207,8 @@ private fun LibraryLists(state: LibraryScreenState, pages: List<LibraryPage>, vi
             // A page out of sight neither asks for the focus nor tells of it
             CompositionLocalProvider(LocalLibraryFocus provides libraryFocus.takeIf { isOpen }) {
                 val libraryPage = pages[page]
-                LibraryPageContainer(libraryPage, view, room) { roms ->
-                    RomRows(roms, rememberShownKey(state, libraryPage), view.metadata, view.art, view.actions, room.padding, view.resultsKey)
+                LibraryPageContainer(libraryPage, view, room) {
+                    RomRows(libraryPage, rememberShownKey(state, libraryPage), view.metadata, view.art, view.actions, room.padding, view.resultsKey)
                 }
             }
         }

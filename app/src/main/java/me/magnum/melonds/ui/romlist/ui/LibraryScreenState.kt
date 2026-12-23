@@ -16,6 +16,21 @@ import me.magnum.melonds.ui.romlist.LibraryKeyAction
 import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 
+/** What a tap on a game does. */
+internal enum class GameTap {
+    /** For a game that is not in the open tab, whose list may still slide out of sight. */
+    IGNORE,
+    SELECT,
+    START,
+}
+
+/** A tap on the game at [place] in the open tab, or -1 when it isn't there, while the one at [shownPlace] is shown large. */
+internal fun gameTap(place: Int, shownPlace: Int): GameTap = when {
+    place < 0 -> GameTap.IGNORE
+    place == shownPlace -> GameTap.START
+    else -> GameTap.SELECT
+}
+
 /** What the library shows around and over its tiles, and what that asks of its [focus]. */
 @Stable
 class LibraryScreenState(
@@ -78,8 +93,7 @@ class LibraryScreenState(
     fun changeQuery(query: String) {
         focus.dropRequest()
         searchQuery = query
-        // Other results start at their first game
-        focus.show(null)
+        focus.startOver()
         selectedByTab.clear()
     }
 
@@ -99,6 +113,15 @@ class LibraryScreenState(
         val game = focus.lastGame ?: gameBeforeSearch
         // Not back to the search field, which is about to go
         if (game != null) focus.requestGame(game) else if (usesKeys) focus.focusOpenTab()
+    }
+
+    /** Goes to a [game] that starts or just ended, which then also stays when a search closes. */
+    fun goToPlayedGame(game: String) {
+        if (isSearchActive) {
+            gameBeforeSearch = game
+            selectedBeforeSearch = game
+        }
+        focus.requestGame(game)
     }
 
     fun openPanel(panel: LibraryPanel) {
@@ -169,7 +192,7 @@ class LibraryScreenState(
                 if (isSearchActive) focus.focusSearch() else openSearch()
             }
             LibraryKeyAction.SORT_FILTER -> if (hasGames) togglePanel(LibraryPanel.SORT_FILTER)
-            LibraryKeyAction.DETAILS -> if (panel == null) shownGame?.let(::openDetails)
+            LibraryKeyAction.DETAILS -> if (hasGames && panel == null) shownGame?.let(::openDetails)
             LibraryKeyAction.MORE -> togglePanel(LibraryPanel.MORE)
         }
     }

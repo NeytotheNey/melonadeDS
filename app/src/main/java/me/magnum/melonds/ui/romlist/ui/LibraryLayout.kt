@@ -65,8 +65,9 @@ internal data class ControlPlan(val rows: Int, val word: Dp, val padding: Dp, va
     val height: Dp get() = CONTROL_HEIGHT * rows + CONTROL_GAP * (rows - 1)
 }
 
-/** Fits the controls into [width], from the start edge to the end margin, beside a [word]; they come first, so the word gets narrower or goes, and then the counts go. */
-internal fun planControls(width: Dp, word: Dp, margin: Dp, labels: ControlLabels, mayUseOneRow: Boolean, wantsSteps: Boolean): ControlPlan {
+/** Fits the controls into [width], from the start edge to the end margin, beside a word of [wantedWord] width; they come first, so the word gets narrower or goes, and then the counts go. */
+internal fun planControls(width: Dp, wantedWord: Dp, margin: Dp, labels: ControlLabels, mayUseOneRow: Boolean, wantsSteps: Boolean): ControlPlan {
+    val word = if (wantedWord >= MIN_WORD_WIDTH) wantedWord else 0.dp
     val beside = width - word.coerceAtLeast(margin)
     if (mayUseOneRow) {
         for (isRoomy in listOf(true, false)) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +72,7 @@ private val ArtHeight = 107.dp
 private val ScrollStep = 96.dp
 private val SectionGap = 16.dp
 private val PlayHeight = 84.dp
+private val TwoPanesMinWidth = 560.dp
 
 /** The match actions of the details; [onRemove] is null unless the user picked the game. */
 class RomMatchActions(val isChange: Boolean, val onFixOrChange: () -> Unit, val onRemove: (() -> Unit)?)
@@ -109,14 +111,28 @@ fun GameDetails(
         modifier = Modifier.onPreviewKeyEvent(keys::onPreviewKey),
         header = { DetailsHeader(it, rom, content, metadata, art) },
     ) { modifier ->
-        Column(modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(SectionGap)) {
-            DetailsPlayButton(rom, art, onPlay, Modifier.focusRequester(playFocusRequester).onFocusChanged { if (it.isFocused) keys.focusedAction = 0 })
-            Column {
-                DetailsRows(onSettings, matchActions) { index ->
-                    Modifier.focusRequester(rowFocusRequesters[index]).onFocusChanged { if (it.isFocused) keys.focusedAction = index + 1 }
+        val actionList = @Composable { listModifier: Modifier ->
+            Column(listModifier, verticalArrangement = Arrangement.spacedBy(SectionGap)) {
+                DetailsPlayButton(rom, art, onPlay, Modifier.focusRequester(playFocusRequester).onFocusChanged { if (it.isFocused) keys.focusedAction = 0 })
+                Column {
+                    DetailsRows(onSettings, matchActions) { index ->
+                        Modifier.focusRequester(rowFocusRequesters[index]).onFocusChanged { if (it.isFocused) keys.focusedAction = index + 1 }
+                    }
                 }
             }
-            DetailsFacts(content)
+        }
+        val window = LocalWindowInfo.current.containerDpSize
+        // Side by side, all of it fits into a low window
+        if (window.width > window.height && window.width >= TwoPanesMinWidth) {
+            Row(modifier.verticalScroll(scrollState), horizontalArrangement = Arrangement.spacedBy(SectionGap * 2)) {
+                actionList(Modifier.weight(1f))
+                DetailsFacts(content, columns = 1, Modifier.weight(1f))
+            }
+        } else {
+            Column(modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(SectionGap)) {
+                actionList(Modifier)
+                DetailsFacts(content, columns = 2, Modifier)
+            }
         }
     }
 }
@@ -233,16 +249,16 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
     }
 }
 
-/** The facts two in a row, then the full-width match line and note, and where it all came from. */
+/** The facts in [columns], then the full-width match line and note, and where it all came from. */
 @Composable
-private fun DetailsFacts(content: RomSheetContent) {
-    Column(Modifier.padding(bottom = SectionGap), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        content.facts.chunked(2).forEach { rowFacts ->
+private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modifier) {
+    Column(modifier.padding(bottom = SectionGap), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        content.facts.chunked(columns).forEach { rowFacts ->
             Row(horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
                 rowFacts.forEach { fact ->
                     DetailsFact(stringResource(fact.label.stringRes()), sheetFactValueText(fact.value), Modifier.weight(1f), maxLines = 1)
                 }
-                if (rowFacts.size == 1) {
+                if (rowFacts.size < columns) {
                     Spacer(Modifier.weight(1f))
                 }
             }

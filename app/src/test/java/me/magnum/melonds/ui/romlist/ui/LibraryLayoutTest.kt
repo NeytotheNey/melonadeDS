@@ -46,6 +46,11 @@ class LibraryLayoutTest {
     }
 
     @Test
+    fun aLowWindowHasNoWordInOneRowEither() {
+        listOf(40f, 0f, -20f).forEach { assertEquals(0.dp, plan(width = 880f, word = it, margin = 20f, oneRow = true).word) }
+    }
+
+    @Test
     fun theStepsOnlyShowWhereTheyFit() {
         assertTrue(plan(width = 880f, word = 195f, margin = 20f, oneRow = true, steps = true).steps)
         assertFalse(plan(width = 800f, word = 195f, margin = 20f, fontScale = 1.3f, count = "500", oneRow = true, steps = true).steps)
