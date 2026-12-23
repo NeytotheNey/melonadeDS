@@ -56,12 +56,30 @@
             android:name=".ui.romlist.RomListActivity"
             android:theme="@style/SplashTheme"
             android:launchMode="singleTop"
-            android:exported="true">
+            android:exported="true" />
+        <!-- The launcher icons, one enabled at a time; aliases, since frontends start RomListActivity by name, so it always stays on -->
+        <activity-alias
+            android:name=".ui.romlist.MelonIconActivity"
+            android:targetActivity=".ui.romlist.RomListActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".ui.romlist.BlackIconActivity"
+            android:targetActivity=".ui.romlist.RomListActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_black">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".ui.romdetails.RomDetailsActivity"
             android:parentActivityName=".ui.romlist.RomListActivity"

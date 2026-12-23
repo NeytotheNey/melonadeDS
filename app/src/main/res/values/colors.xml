@@ -39,10 +39,8 @@
     <color name="textLayoutEditor">@android:color/black</color>
     <color name="layoutEditorPanelBackground">#AFFF</color>
 
-    <!-- Launcher icon colors; nightly overrides the liquid ones -->
-    <color name="launcherBackground">#FFD54A</color>
-    <color name="launcherLiquid">#FF6B7A</color>
-    <color name="launcherLiquidTop">#FF95A0</color>
+    <!-- Launcher icon color; nightly overrides it -->
+    <color name="launcherAccent">#C8FF2E</color>
 
     <color name="statusOk">#4A4</color>
     <color name="statusWarn">#FF9800</color>

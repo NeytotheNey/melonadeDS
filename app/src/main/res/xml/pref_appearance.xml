@@ -21,6 +21,14 @@
                 android:entryValues="@array/terminal_accent_values"
                 android:defaultValue="melon" />
 
+        <me.magnum.melonds.ui.settings.preferences.ChoiceListPreference
+                android:key="app_icon"
+                android:title="@string/app_icon"
+                android:summary="@string/app_icon_summary"
+                android:entries="@array/app_icon_options"
+                android:entryValues="@array/app_icon_values"
+                android:defaultValue="melon" />
+
         <!-- The summary explains the picked value (set up in AppearancePreferencesFragment) -->
         <me.magnum.melonds.ui.settings.preferences.ChoiceListPreference
                 android:key="terminal_effects"

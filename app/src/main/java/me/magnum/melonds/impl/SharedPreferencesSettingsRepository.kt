@@ -35,6 +35,7 @@ import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.defaultRewindWindowSteps
 import me.magnum.melonds.impl.uridelegates.ChildDocument
 import me.magnum.melonds.impl.uridelegates.UriHandler
+import me.magnum.melonds.domain.model.AppIcon
 import me.magnum.melonds.domain.model.AudioBitrate
 import me.magnum.melonds.domain.model.AudioInterpolation
 import me.magnum.melonds.domain.model.AudioLatency
@@ -303,6 +304,10 @@ class SharedPreferencesSettingsRepository(
             effects = TerminalEffects.fromPreferenceValue(preferences.getString(PreferenceKeys.TERMINAL_EFFECTS, null)),
             crests = preferences.getBoolean(PreferenceKeys.TERMINAL_CRESTS, true),
         )
+    }
+
+    override fun getAppIcon(): AppIcon {
+        return AppIcon.fromPreferenceValue(preferences.getString(PreferenceKeys.APP_ICON, null))
     }
 
     override fun isDualScreenLayoutEnabled(): Boolean {

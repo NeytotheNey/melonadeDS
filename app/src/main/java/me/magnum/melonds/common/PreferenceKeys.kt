@@ -68,6 +68,7 @@ object PreferenceKeys {
 
     // pref_appearance.xml
     const val TERMINAL_ACCENT = "terminal_accent"
+    const val APP_ICON = "app_icon"
     const val TERMINAL_EFFECTS = "terminal_effects"
     const val TERMINAL_CRESTS = "terminal_crests"
     const val DUAL_SCREEN_LAYOUT = "second_screen_splash"

@@ -20,11 +20,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import me.magnum.melonds.domain.model.AppIcon
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
+import me.magnum.melonds.impl.system.launcherClassName
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.emulator.model.LaunchArgs
 import me.magnum.melonds.ui.layouteditor.LayoutEditorActivity
@@ -268,7 +270,7 @@ class DualScreenLayoutController @Inject constructor(
         val taskInfo = findAppTaskInfo(activity, taskId)
 
         if (taskInfo == null) {
-            // The launcher's ROM list intent equals the task's base intent, so Android moves that task unchanged
+            // Android compares the target of the launcher's alias, so it takes this for the task's base intent and moves that task unchanged
             if (createdActivities.none { it is RomListActivity && it.taskId == taskId }) {
                 return null
             }
@@ -277,11 +279,15 @@ class DualScreenLayoutController @Inject constructor(
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
-        if (taskInfo.baseIntent.component?.className != RomListActivity::class.java.name) {
+        // A task started from the launcher has the icon's alias in its base intent
+        val libraryClassNames = AppIcon.entries.map { it.launcherClassName } + RomListActivity::class.java.name
+        if (taskInfo.baseIntent.component?.className !in libraryClassNames) {
             return null
         }
         // The flags of the base intent (such as CLEAR_TASK) could clear the task, and a frontend's VIEW intent would start the ROM again
         return Intent(taskInfo.baseIntent).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+            // Android matches the task by the alias's target too, and the alias itself may be off by now
+            component = ComponentName(activity, RomListActivity::class.java)
             // All extras go (task matching ignores them): the library takes the ended game only at its own start, and removing one alone would unparcel the rest, which throws before Android 13 for another app's class
             replaceExtras(null as Bundle?)
             if (action == Intent.ACTION_VIEW) {
@@ -464,6 +470,9 @@ class DualScreenLayoutController @Inject constructor(
     private fun dismiss(activity: Activity) {
         presentations.remove(activity)?.dismiss()
     }
+
+    /** Whether the app was left with no game, layout editor or file picker open, so that closing its tasks loses nothing. */
+    fun canCloseTasks() = startedActivities.isEmpty() && !ownerAlive() && !otherAppOpened
 
     /** Whether an emulator or a layout editor is created and not finishing. */
     private fun ownerAlive() = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing }
