@@ -503,6 +503,7 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/VulkanDrawListTests.cpp
     tests/VulkanEdgesTests.cpp
     tests/VulkanSceneTests.cpp
+    tests/VulkanTexelsTests.cpp
     tests/VulkanTypesTests.cpp
     "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.h"

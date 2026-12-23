@@ -471,6 +471,7 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
     CHECK(!pipelines.NeedsCompile());
     CHECK(pipelines.Create(*device, ""));
     int current = 0, count = 0, steps = 0;
+    const auto start = std::chrono::steady_clock::now();
     while (pipelines.NeedsCompile())
     {
         pipelines.CompileStep(current, count);
@@ -478,6 +479,8 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
         CHECK(steps <= count);
     }
     CHECK_EQ(count, steps);
+    // a first start's time, but the driver may have a cache of its own
+    std::printf("pipelines: %d made ahead in %.1f ms\n", count, Seconds(start) * 1000);
     pipelines.CompileStep(current, count);
     CHECK_EQ(count, current);
 

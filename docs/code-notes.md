@@ -685,6 +685,7 @@ The files, all in the core's `src/`:
 |---|---|
 | `GPU3D_Vulkan_Types.h` | what the parts hand each other: vertex, constants, pipeline key, stencil and blend tables, input, scene, draws |
 | `GPU3D_Vulkan_Scene`, `_Edges`, `_DrawList` | the DS's polygons to vertices and constants, outlines and skirts, and draws. No Vulkan, so the desktop's unit tests build them |
+| `GPU3D_Vulkan_TexScan`, `_TexelHeap` | what the textures let the draws leave out, kept from frame to frame. No Vulkan either |
 | `VulkanApi`, `VulkanDevice` | function table, GPU, queue, memory, and the failure record |
 | `VulkanShared`, `_Android`, `_Win32` | the shared color image and the waits between the two APIs |
 | `GPU3D_Vulkan_Textures`, `_Readback`, `_Pipelines`, `_Frames`, `_Targets`, `_Record` | texture memory, display capture, pipelines, frames in flight, attribute and depth images, commands |
@@ -697,7 +698,7 @@ The files, all in the core's `src/`:
 
 1. `BuildVkScene`, `BuildVkDrawList`.
 2. `VulkanFrames::Begin` waits for the render before the last, then `Upload` copies the scene. Frame i always draws into shared image i.
-3. `VulkanTextures::Upload` records the changed rows. The first upload has to have every dirty bit set.
+3. `VulkanTextures::Upload` records the changed rows, `UploadHeap` what the texel heap decoded in step 1. The first upload has to have every dirty bit set.
 4. `VulkanSharedImage::RecordAcquire`: the color image is in `COLOR_ATTACHMENT_OPTIMAL` from here to step 7, with no content.
 5. `RecordVkScene`: the scene pass, then edge marking and fog. With either, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth. The render passes carry all external dependencies, also between two frames in flight, and `RecordVkScene` adds no barriers around them.
 6. `VulkanReadback::Record`, in every render, as display capture may ask after the image went to GL. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
@@ -710,6 +711,12 @@ A render that is left out does none of this, and the next Blit reads the same im
 **The pipeline cache** is written when the pipelines built ahead are done, when the emulator pauses (Android can kill the app then) and in `Destroy`, each time only if pipelines were made since.
 
 **The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On Windows it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
+
+**Faster draws with the same pixels.** Without these three, which OpenGL has too, Vulkan took 40 to 50% more GPU cycles than OpenGL in White 2 on a Pixel 8. `vkreplay` draws every scene with and without the first two and wants the same bits.
+
+- No discard (`GLNoDiscard`, `VkPipelineKey::NoDiscard`): opaque, Z-buffered polygons that can't be see-through get a shader without `discard`, so the GPU can test the depth before it. `VkTextureScan` looks for see-through texels where the texture decides.
+- Texel heap (`GLTexCache`, any value but 0; its bits only count for OpenGL): `VkTexelHeap` has a `GLTexHeap` of its own decode textures into two images, GLTexHeap's records and a color plane of palette words, so a pixel needs one or two fetches. The images take 24 MB and their staging 3 MB. A vertex's `TexWord` says where a texture is, or that the shader has to decode it: changed too often, no budget left in this frame, or too large.
+- Edges: the vertex shader hands on a polygon's first four edges as flat varyings, as reading the storage buffer for each pixel is slow. The fragment shader reads the fifth and later ones itself.
 
 **Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every CPU wait has a limit of a second. After a timeout, or a wait that failed for any reason but a lost device, the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
 

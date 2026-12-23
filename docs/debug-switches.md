@@ -125,11 +125,11 @@ The experiments are in `notes/plans/plan-gpu-discovery.md`. All of these except 
 | `gledgemark` | setting | Edge marking. Overrides the "Edge marking" setting (on by default). `0` no edge flags, `1` flags at polygon outlines, `2` flags every opaque fragment. [more](debug-switches-details.md#gledgemark) |
 | `gledgefast` | 2 | A sum of bits that speeds up edge marking. `1` early discard and scissor (no gain, off). `2` flat varyings for polygons with up to 4 edges. `4` makes those programs fail, to test the fallback. [more](debug-switches-details.md#gledgefast) |
 | `glclear` | 3 | A sum of bits. `1` clears with `glClearBuffer` instead of a quad. `2` invalidates the attr and depth/stencil targets after the frame. |
-| `glnodiscard` | 3 | A sum of bits. `1` draws opaque polygons that can't discard with a program without `discard`. `2` adds textures that need a scan. `4` drops that scan cache every frame: `7` against `3` must hash the same. [more](debug-switches-details.md#glnodiscard) |
+| `glnodiscard` | 3 | A sum of bits. `1` draws opaque polygons that can't discard with a program without `discard`. `2` adds textures that need a scan. `4` drops that scan cache every frame: `7` against `3` must hash the same. Vulkan reads `1` and `2`. [more](debug-switches-details.md#glnodiscard) |
 | `glbuforphan` | 1 | Orphans `ShaderConfigUBO` before each map, which removes a ~3.5 ms/frame stall on Tegra. `0` is the old path. |
 | `glseams` | setting | Closes floor seams (T-junction cracks). A sum of bits: `1` keeps vertex sub-pixel positions, `2` draws a one-pixel skirt under the clear plane. The "Fix floor seams" setting sets `3` or `0`. See `notes/plans/plan-gl-floor-seams.md`. [more](debug-switches-details.md#glseams) |
 | `gltexprobe` | 0 | Renders wrong on purpose. Measures how much a texture cache could save. `1`-`4` are probe kinds. Never use it with `hash3d` or image checks. [more](debug-switches-details.md#gltexprobe) |
-| `gltexcache` | 449 | Decodes textures once on the CPU into a 16 MB heap. A sum of bits. `0` draws as before; `1` is the A/B baseline. `193` against `65`, or `129` against `1`, is exact. See `notes/plans/plan-t2-texcache.md`. [more](debug-switches-details.md#gltexcache) |
+| `gltexcache` | 449 | Decodes textures once on the CPU into a 16 MB heap. A sum of bits. `0` draws as before; `1` is the A/B baseline. `193` against `65`, or `129` against `1`, is exact. Vulkan only knows `0` and on. [more](debug-switches-details.md#gltexcache) |
 
 ## Compositor and output
 
