@@ -157,6 +157,8 @@ struct Rig
         }
         for (const u32 i : {0, 1, 2, 2, 1, 3})
             s.Indices[s.NumIndices++] = (u16)(first + i);
+        // without it the frame leaves EdgeInfo out, and the edge builds of the shaders would read what nobody wrote
+        s.EdgeMark |= key.EdgeMark;
         const VkStencil stencil = (VkStencil)key.Stencil;
         VkDraw& draw = Draws->Draws[Draws->NumDraws++];
         draw = {key, firstIndex, 6, 0, 0, s.Height, VkStencilRef(stencil, polyID), kVkStencilStates[stencil].ReadMask,
@@ -644,7 +646,7 @@ TEST(VulkanRecord, EdgeAndFog)
         rig.ClearScene(32, 16, 2);
         VkScene& s = *rig.Scene;
         rig.SetClear({31, 0, 0, 31}, 63, false, 0x7FFFFF);
-        s.EdgeMark = s.EdgePass = edge;
+        s.EdgePass = edge;
         s.FogPass = fog;
         s.Config.DispCnt = (edge << 5) | (fog << 7) | (alphaOnly << 6);
         const float edgeColor[3] = {0, 0.4f, 1};
@@ -779,7 +781,7 @@ TEST(VulkanTargets, ResizesWithFramesInFlight)
         CHECK(rig.Finish());
         CHECK(rig.ColorIs(width - 1, height - 1, {0, 0, 0, 0}, 0));
         rig.SetClear({0, 0, 0, 0}, 63, false, 0x7FFFFF);
-        rig.Scene->EdgeMark = rig.Scene->EdgePass = true;
+        rig.Scene->EdgePass = true;
         rig.Scene->Config.EdgeColors[1][0] = 1;
         rig.Add({0, 0, width, height, kMiddle, {0, 255, 0, 31}, 8}, OpaqueKey(true), 8);
         CHECK(rig.Render());
