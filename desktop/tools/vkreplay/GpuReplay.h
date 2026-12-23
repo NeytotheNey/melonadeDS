@@ -93,7 +93,7 @@ public:
         for (melonDS::u32 i = 0; i < melonDS::kVkFrames; i++)
         {
             Device->DestroyImage(Colors[i]);
-            constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
             if (!Device->CreateImage(Colors[i], (melonDS::u32)width, (melonDS::u32)height, melonDS::kVkColorFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT))
                 return false;
             views[i] = Colors[i].View;
@@ -140,7 +140,7 @@ public:
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         if (!RecordVkScene(*Device, Pipelines, Targets, *frame, scene, draws))
             return false;
-        Readback.Record(*frame, color, input.Input.TargetLeft(), input.Input.TargetTop(), scene.Scale);
+        Readback.Record(*frame, color, Colors[frame->Index].View, input.Input.TargetLeft(), input.Input.TargetTop(), scene.Scale);
         if (copy)
             RecordCopies(frame->Cmd, color);
         vk.vkCmdWriteTimestamp(frame->Cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, Times, query + 1);
