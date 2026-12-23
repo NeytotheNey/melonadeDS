@@ -142,7 +142,7 @@ internal fun GameFoot(info: ShownGameInfo, status: LibraryStatus, sizes: Library
 private val SMALL_TITLE = 20.dp
 
 /** A text style for a title and the lines it may take in it. */
-private class TitleSize(val style: TextStyle, val maxLines: Int)
+private data class TitleSize(val style: TextStyle, val maxLines: Int)
 
 /** A game's title in the first of [sizes] that shows all of it without breaking a word, else cut off in the last one. */
 @Composable
@@ -150,7 +150,7 @@ private fun GameTitle(title: String, sizes: List<TitleSize>, modifier: Modifier)
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth
-        val size = remember(title, sizes.map { it.style }, width) {
+        val size = remember(title, sizes, width) {
             sizes.firstOrNull { size ->
                 val text = measurer.measure(title, size.style, maxLines = size.maxLines, constraints = Constraints(maxWidth = width))
                 !text.hasVisualOverflow && title.split(' ').all { measurer.measure(it, size.style, softWrap = false).size.width <= width }

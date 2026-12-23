@@ -164,6 +164,31 @@ class LibrarySelectionTest {
     }
 
     @Test
+    fun aGameThatEndsBesideAPickedResultStaysAfterTheSearch() {
+        state.openSearch()
+        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.changeQuery("x")
+        state.focus.pick("b")
+
+        state.goToPlayedGame("c")
+        state.closeSearch()
+
+        assertEquals("c", shown(LibraryTab.ALL, "a", "b", "c"))
+    }
+
+    @Test
+    fun startingOverAlsoForgetsTheGameThatWaitedForANewTab() {
+        listOf<() -> Unit>({ state.showNewResults() }, { state.changeQuery("x") }).forEach { change ->
+            state.focus.pick("b")
+            state.focus.restOnOpenTab()
+
+            change()
+
+            assertNull(state.focus.gameForNewTab)
+        }
+    }
+
+    @Test
     fun onlyATapOnTheShownGameStartsIt() {
         assertEquals(GameTap.START, gameTap(place = 2, shownPlace = 2))
         assertEquals(GameTap.SELECT, gameTap(place = 0, shownPlace = 2))

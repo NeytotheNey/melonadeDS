@@ -88,10 +88,11 @@ class LibraryFocus(
     /** Forgets the game from before, so that new results start at their first one and nothing brings it back later. */
     fun startOver() {
         lastGame = null
+        restingGame = null
         selectedGame = null
     }
 
-    /** Takes a game picked by touch, which the focus goes to once keys are in use. */
+    /** Takes a game picked by touch or played, which the focus goes to once keys are in use. */
     fun pick(key: String) {
         lastGame = key
         restingGame = null

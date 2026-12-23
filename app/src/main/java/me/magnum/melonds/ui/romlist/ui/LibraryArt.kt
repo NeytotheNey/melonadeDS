@@ -72,6 +72,7 @@ import me.magnum.melonds.ui.common.terminal.linePx
 import me.magnum.melonds.ui.common.terminal.rememberTerminalMotion
 import me.magnum.melonds.ui.common.terminal.terminalBigFontPx
 import me.magnum.melonds.ui.common.terminal.terminalCaps
+import java.text.BreakIterator
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -213,20 +214,29 @@ private const val TAIL_SHARE = 0.12f
 private val MARKS = Regex("\\p{M}+")
 
 /** The text size of a word, and how far its baseline is from where its letters' tops may reach. */
-internal data class WordFit(val fontPx: Float, val baseline: Float)
+internal data class WordFit(val fontPx: Float, val baseline: Float, val isPixelFont: Boolean)
 
 /** Fits a word into a column [room] px wide, going by the ink above and below the baseline at 1 px of text size: capitals of the pixel font get whole font pixels, and another font's letters all of the room. */
 internal fun fitWord(room: Float, inkTop: Float, inkBottom: Float): WordFit {
     val pixelCapitals = CAPITAL_FONT_PIXELS / terminalBigFontPx(1)
     if (inkTop + inkBottom <= pixelCapitals * (1 + 2 * TAIL_SHARE)) {
         val fontPixel = (room / CAPITAL_FONT_PIXELS).toInt().coerceAtLeast(1)
-        return WordFit(terminalBigFontPx(fontPixel), (CAPITAL_FONT_PIXELS * fontPixel).toFloat())
+        return WordFit(terminalBigFontPx(fontPixel), (CAPITAL_FONT_PIXELS * fontPixel).toFloat(), isPixelFont = true)
     }
     val fontPx = room / (inkTop + inkBottom)
-    return WordFit(fontPx, inkTop * fontPx)
+    return WordFit(fontPx, inkTop * fontPx, isPixelFont = false)
 }
 
-/** [word] from the bottom edge up, cut off at the top, with letters about as tall as [letters] is wide. */
+/** How many characters fit whole into [room], given where each ends; at least one, so that something shows. */
+internal fun wholeCharacters(ends: List<Float>, room: Float): Int = ends.count { it <= room }.coerceAtLeast(1)
+
+/** The offsets in [text] where a character ends, with its marks and both halves of a surrogate pair. */
+private fun characterEnds(text: String): List<Int> {
+    val breaks = BreakIterator.getCharacterInstance().apply { setText(text) }
+    return generateSequence { breaks.next().takeIf { it != BreakIterator.DONE } }.toList()
+}
+
+/** [word] from the bottom edge up, cut off at the top, in another font after a whole character, with letters about as tall as [letters] is wide. */
 @Composable
 private fun SidewaysWord(word: String, letters: Dp, isOutline: Boolean, color: () -> Color, modifier: Modifier) {
     val measurer = rememberTextMeasurer(cacheSize = 1)
@@ -240,7 +250,14 @@ private fun SidewaysWord(word: String, letters: Dp, isOutline: Boolean, color: (
             val shown = word.take(MAX_WORD_LENGTH)
             val fit = wordInk(shown, typeface as? Typeface).let { fitWord(letters.toPx(), -it.top.toFloat() / INK_TEXT_PX, it.bottom.toFloat() / INK_TEXT_PX) }
             val wordStyle = style.copy(fontSize = fit.fontPx.toSp(), lineHeight = TextUnit.Unspecified)
-            val layout = measurer.measure(AnnotatedString(shown), wordStyle, softWrap = false, maxLines = 1, layoutDirection = LayoutDirection.Ltr, density = this)
+            fun measured(text: String) = measurer.measure(AnnotatedString(text), wordStyle, softWrap = false, maxLines = 1, layoutDirection = LayoutDirection.Ltr, density = this)
+            var layout = measured(shown)
+            if (!fit.isPixelFont && layout.size.width > size.height) {
+                // Half of a full-width character reads as another one, while the pixel letters stay readable
+                val ends = characterEnds(shown)
+                val count = wholeCharacters(ends.map { layout.getHorizontalPosition(it, usePrimaryDirection = true) }, size.height - stroke)
+                layout = measured(shown.take(ends[count - 1]))
+            }
             val drawStyle = if (isOutline) Stroke(stroke) else Fill
             onDrawBehind {
                 // Turned to the left, the letters' tops point at the start of the column and their baseline is at its end
