@@ -27,7 +27,8 @@ namespace
 constexpr const char* STAGE_NAMES[SD::Stage_Count] = {"clear", "opaque", "clear0", "translucent", "edge", "final"};
 constexpr const char* KIND_NAMES[SD::Image_Count] = {"color", "attributes", "depth", "stencil"};
 constexpr const char* USAGE = R"(usage: vkreplay [options] FILE|FOLDER...
-Draws dumped 3D frames with Vulkan and compares every step with OpenGL's. MELONADE_VK_GPU picks the GPU by its number.
+Draws dumped 3D frames with Vulkan and compares every step with OpenGL's. MELONADE_VK_GPU picks the GPU by its number,
+MELONADE_VK_DEPTH_RANGE the best VulkanDepthRange to use, also by its number.
   --color N, --attr N, --depth N, --stencil N
                    the difference a pixel may have: of 255 for colors and attributes, of 2^24 for depth (default 0)
   --pixels N       how many pixels of an image may differ by more (default 0)

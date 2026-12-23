@@ -637,6 +637,45 @@ TEST(VulkanRecord, DepthBias)
     CHECK(rig.Clean());
 }
 
+// The near and the far plane, all depths between them, and a bias past them, which only VulkanDepthRange::ClipOff draws.
+TEST(VulkanRecord, DepthAtTheEndsOfItsRange)
+{
+    for (const VulkanDepthRange range : {VulkanDepthRange::ZeroToOne, VulkanDepthRange::ClipOff, VulkanDepthRange::Control})
+    {
+        Rig rig;
+        rig.Device = MakeTestDevice(range);
+        if (!rig.Device || rig.Device->Caps.DepthRange != range)
+        {
+            std::printf("this GPU doesn't have depth range %d\n", (int)range);
+            continue;
+        }
+        CHECK(rig.Start(16, 8));
+        rig.SetClear({0, 0, 0, 0}, 0, false, 0x400000);
+        VkPipelineKey key = OpaqueKey();
+        key.DepthCompare = VkCompare_Always;
+        rig.Add({0, 0, 4, 4, 0}, key, 1);
+        rig.Add({4, 0, 8, 4, 0xFFFFFF}, key, 1);
+        rig.Add({8, 0, 12, 4, 0x100}, key, 1).DepthBias = -512;
+        rig.Add({12, 0, 16, 4, 0xFFFF00}, key, 1).DepthBias = 512;
+        rig.Add({0, 4, 16, 8, 0}, key, 1);
+        u32 z, bits;
+        VkPackDepth(0xFFFFFF, true, z, bits);
+        for (const u32 right : {1, 3})
+        {
+            VkSceneVertex& v = rig.Scene->Vertices[rig.Scene->NumVertices - 4 + right];
+            v.Position[2] = (u16)z;
+            v.Attr |= bits;
+        }
+        CHECK(rig.Render());
+        CHECK(rig.DepthIs(1, 1, 0, 0) && rig.DepthIs(5, 1, StoredDepth(0xFFFFFF)));
+        const bool clips = range != VulkanDepthRange::ClipOff;
+        CHECK(rig.DepthIs(9, 1, clips ? 0x400000 : 0, 0) && rig.DepthIs(13, 1, clips ? 0x400000 : StoredDepth(0xFFFFFF)));
+        for (int x = 0; x < 16; x++)
+            CHECK(rig.DepthIs(x, 5, (u32)(x * 2 + 1) << 19, 256));
+        CHECK(rig.Clean());
+    }
+}
+
 // Polygon 8 in the middle and at the left border, and 63, which is the clear plane's ID too, at the right one, at twice the DS's size.
 TEST(VulkanRecord, EdgeAndFog)
 {

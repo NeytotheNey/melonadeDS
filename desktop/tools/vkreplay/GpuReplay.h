@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 
@@ -65,6 +66,8 @@ public:
         options.ShareWithGL = false;
         options.Gpu = gpu;
         options.Validation = validation;
+        if (const char* range = std::getenv("MELONADE_VK_DEPTH_RANGE"))
+            options.DepthRange = (melonDS::VulkanDepthRange)std::atoi(range);
         Device = melonDS::VulkanDevice::New(options);
         if (!Device)
             return false;
