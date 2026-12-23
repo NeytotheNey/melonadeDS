@@ -429,6 +429,7 @@ static bool parkWhilePaused(FramePacingState& pacing, double& frameLimitError, d
         pthread_mutex_unlock(&emuThreadMutex);
         MelonDSAndroid::flushLuaStorage();
         MelonDSAndroid::finishRewindScreenshot();
+        MelonDSAndroid::savePipelineCache();
         // Done here so the core's counters are written between frames; empty unless this is a PGO generate build.
         PgoDump::onPause();
         pthread_mutex_lock(&emuThreadMutex);
