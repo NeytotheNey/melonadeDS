@@ -19,8 +19,6 @@ interface SettingsRepository {
     suspend fun getEmulatorConfiguration(isDsBiosRequired: Boolean = true): EmulatorConfiguration
 
     fun getTheme(): Theme
-    fun isDynamicColorsEnabled(): Boolean
-    fun getPixelPalette(): PixelPaletteChoice
     fun getTerminalStyle(): TerminalStyle
     fun isDualScreenLayoutEnabled(): Boolean
     fun getGbaGameScreen(): GbaGameScreen
@@ -112,8 +110,6 @@ interface SettingsRepository {
     fun areCheatsEnabled(): Boolean
 
     fun observeTheme(): Flow<Theme>
-    fun observeDynamicColorsEnabled(): Flow<Boolean>
-    fun observePixelPalette(): Flow<PixelPaletteChoice>
     fun observeTerminalStyle(): Flow<TerminalStyle>
     fun observeDualScreenLayoutEnabled(): Flow<Boolean>
     fun observeDebugLogEnabled(): Flow<Boolean>

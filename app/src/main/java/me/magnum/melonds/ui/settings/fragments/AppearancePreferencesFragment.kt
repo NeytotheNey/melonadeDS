@@ -6,8 +6,6 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
-import androidx.preference.SwitchPreference
-import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,10 +40,6 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
         findPreference<ListPreference>(PreferenceKeys.TERMINAL_EFFECTS)!!.summaryProvider = Preference.SummaryProvider<ListPreference> {
             getString(TerminalEffects.fromPreferenceValue(it.value).summaryRes)
         }
-
-        val dynamicColorsPreference = findPreference<SwitchPreference>(PreferenceKeys.DYNAMIC_COLORS)!!
-        // Dynamic colors are not supported by every Android 12 device, so this can't be decided from the API level alone
-        dynamicColorsPreference.isVisible = DynamicColors.isDynamicColorAvailable()
 
         val gbaGameScreenPreference = findPreference<ListPreference>(PreferenceKeys.GBA_GAME_SCREEN)!!
         val hasTwoPanels = builtInPanels.getBottomPanelId() != null

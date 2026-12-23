@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
-import android.util.TypedValue
 import android.view.Display
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -42,11 +41,6 @@ class ExternalLayoutEditorPresentation(
             // The presentation's resources don't get the app's night mode, which AppCompat only applies to the activity
             applyOverrideConfiguration(Configuration().apply { uiMode = activityContext.resources.configuration.uiMode })
             theme.copyTerminalAccent(activityContext.theme)
-            // Same check as MelonTheme: the dynamic colors overlay is on the activity's theme only if it was applied at its creation
-            val typedValue = TypedValue()
-            if (activityContext.theme.resolveAttribute(R.attr.melonDynamicColorsApplied, typedValue, true) && typedValue.data != 0) {
-                theme.applyStyle(R.style.ThemeOverlay_MelonDS_DynamicColors, true)
-            }
         }
     }
 
