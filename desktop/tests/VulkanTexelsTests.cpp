@@ -197,6 +197,39 @@ TEST(VulkanTexelHeap, leavesToTheShaderWhatDoesntFit)
     CHECK((direct & kVkTexWordHeap) && !(direct & kVkTexWordColor));
 }
 
+TEST(VulkanTexelHeap, makesRoomForNewTextures)
+{
+    const Memory memory(4);
+    Images images;
+    const auto heap = std::make_unique<VkTexelHeap>();
+    // 64 of 256 x 256 texels, told apart by their palettes, are the whole heap
+    const u32 param = TexParam(4, 0x10000, 5, 5);
+    const auto palette = [](u32 i) { return i * 32; };
+    std::vector<u32> words;
+    for (u32 i = 0; i < 64; i++)
+    {
+        // a frame each, so that one of them is the oldest
+        heap->BeginFrame(memory.Texture.data(), memory.Palette.data(), i ? VkTextureDirty {} : AllDirty());
+        words.push_back(heap->Use(param, palette(i)));
+        CHECK(words.back());
+        images.Upload(*heap);
+    }
+
+    // one more takes the place of the one used longest ago, which is no longer the first
+    heap->BeginFrame(memory.Texture.data(), memory.Palette.data(), {});
+    CHECK_EQ((int)words[0], (int)heap->Use(param, palette(0)));
+    CHECK(heap->Records.Rects.empty());
+    CHECK_EQ((int)words[1], (int)heap->Use(param, palette(64)));
+    images.Upload(*heap);
+    CHECK(SameTexels(memory, images, words[0], param, palette(0)) && SameTexels(memory, images, words[1], param, palette(64)));
+
+    // and the one that had to go comes back in the next one's
+    heap->BeginFrame(memory.Texture.data(), memory.Palette.data(), {});
+    CHECK_EQ((int)words[2], (int)heap->Use(param, palette(1)));
+    images.Upload(*heap);
+    CHECK(SameTexels(memory, images, words[2], param, palette(1)) && SameTexels(memory, images, words[63], param, palette(63)));
+}
+
 TEST(VulkanTextureScan, findsClearTexels)
 {
     // a byte, or a word for direct colors, that has none and one that has

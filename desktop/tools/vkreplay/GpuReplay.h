@@ -10,7 +10,6 @@
 #include "Compare.h"
 #include "GPU3D_Vulkan_Readback.h"
 #include "GPU3D_Vulkan_Record.h"
-#include "GPU3D_Vulkan_TexScan.h"
 #include "SceneDumpFormat.h"
 
 class GpuReplay
@@ -182,9 +181,6 @@ public:
     }
 
     std::unique_ptr<melonDS::VulkanDevice> Device;
-    // what the renderer keeps from frame to frame to draw faster, here from scene to scene
-    std::unique_ptr<melonDS::VkTextureScan> Scan = std::make_unique<melonDS::VkTextureScan>();
-    std::unique_ptr<melonDS::VkTexelHeap> Heap = std::make_unique<melonDS::VkTexelHeap>();
 
 private:
     static uint32_t FloatDepth(uint32_t bits)
