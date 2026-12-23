@@ -22,6 +22,7 @@ struct SoftwareRenderSettings : public RenderSettings
     bool threadedRendering;
 };
 
+// Vulkan's too, so its fallback to OpenGL has them; it ignores betterPolygons
 struct OpenGlRenderSettings : public RenderSettings
 {
     bool betterPolygons;
@@ -153,7 +154,7 @@ typedef struct
     bool preciseDepth;
     // OpenGL and compute: draw the games' edge marking; software always draws it.
     bool edgeMarking;
-    // OpenGL only: the "Fix floor seams" setting, 0 on other renderers.
+    // OpenGL and Vulkan only: the "Fix floor seams" setting, 0 on other renderers.
     bool glSeams;
     // Puts the Lua scripts' drawings into savestate and rewind pictures
     bool luaDrawingsInScreenshots;

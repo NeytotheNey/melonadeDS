@@ -697,7 +697,7 @@ The files, all in the core's `src/`:
 3. `VulkanTextures::Upload` records the changed rows. The first upload has to have every dirty bit set.
 4. `VulkanSharedImage::RecordAcquire`: the color image is in `COLOR_ATTACHMENT_OPTIMAL` from here to step 7, with no content.
 5. `RecordVkScene`: the scene pass, then edge marking and fog. With either, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth. The render passes carry all external dependencies, also between two frames in flight, and `RecordVkScene` adds no barriers around them.
-6. `VulkanReadback::Record`, in every render, as display capture may ask after the image went to GL. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
+6. `VulkanReadback::Record`, in every render, as display capture may ask after the image went to GL. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
 7. `RecordRelease`, then `BeforeSubmit`, `VulkanFrames::Submit` and `AfterSubmit`.
 
 A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.
@@ -706,11 +706,16 @@ A render that is left out does none of this, and the next Blit reads the same im
 
 **The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On Windows it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
 
-**Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every wait has a limit of a second. After a timeout the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
+**Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every CPU wait has a limit of a second. After a timeout, or a wait that failed for any reason but a lost device, the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
+
+**In the app.** Kotlin's `VideoRenderer.VULKAN` and the native `Renderer::Vulkan` are 4, as 3 is SporkGL. The settings offer it only where `VulkanRenderer::IsSupported` says yes (`VulkanSupport` on Android, `Host::IsVulkanSupported` on the desktop, both off the UI thread and asked once per process, as the check can take over 200 ms). A stored `vulkan` that can't run stays in the list, and its row says so. It gets `OpenGlRenderSettings`, so its fallback has them too. It draws the edge marking and floor seams settings; dynamic resolution, adaptive 3D, the depth effects and sun shadows do nothing with it.
+
+**The fallback to OpenGL** is in `MelonInstanceRender.cpp`. `updateRenderer` finds out that Vulkan doesn't start, `checkVulkanFailure` that it failed since the last frame. Either way `noteVulkanFailure` logs why and sends `onVulkanFailed` (a toast), and OpenGL draws until the game ends or another renderer was asked for in between. The stored setting stays. If OpenGL fails as well, software takes over as for the other renderers.
 
 **Where Vulkan differs from GL:**
 
 - Clip space z goes from 0 to w, so the vertex shader writes depth / 2^24, not depth / 2^23 - 1.
+- At even scales a nearest blit to the native size samples between two texels. GL takes texel scale / 2 of each pixel (NVIDIA and AMD), but NVIDIA's `vkCmdBlitImage` takes the one before for many, so the readback picks its texels itself.
 - There is no Y flip: both put DS line 0 in row 0.
 - `vkCmdClearAttachments` ignores the stencil write mask, so the shadow bit is cleared with a drawn triangle (`VkProgram_StencilClear`), scissored to the mask's rows.
 - Edge marking and fog don't run in a frame without polygons (`VkScene::HasPolygons`), as in GL.
@@ -1080,7 +1085,7 @@ Fields, per screen pixel (target width x height) and per counted frame:
   - `GpuMemorySizesTest`: `g++ -std=c++20 -O2 -Wall -Wextra -Isrc/main/cpp -idirafter <ndk>/toolchains/llvm/prebuilt/<host>/sysroot/usr/include src/test/cpp/GpuMemorySizesTest.cpp src/main/cpp/perf/GpuMemorySizes.cpp -o gpu-memory-sizes-test && ./gpu-memory-sizes-test`. The NDK's include folder goes last, as it only has to supply the GLES headers.
 - `tools/divcheck/divcheck.cpp` checks SporkGL's `DivB` (`GPU3D_Compute_SporkShaders.h`) against `Div64_32_32` over the operand ranges of `CalcYFactorX`: W0 and W1 in [0, 0xFFFF], span width up to 4096 hi-res pixels, x in [0, width). It prints 0 mismatches when `DivB` is exact. Build and run (about 20 s): `c++ -O2 -std=c++17 -ffp-contract=off divcheck.cpp -o /tmp/divcheck && /tmp/divcheck`
 - `tools/rowbincheck/rowbincheck.cpp` checks SporkGL's row bin ranges (`GPU::SporkRowBin`) against `BinnedPixel`'s two `BinPolygon` tests, pixel by pixel, with GLSL's wrapping int math. It covers the tile sizes of `TileSizeFor` at scales 1 to 16 (and the forced 8, 16, 32), rows on and off the polygon, and X spans and extremes from tile edges to INT_MIN and INT_MAX. It prints 0 mismatches when the ranges are exact. Build and run (about 30 s): `c++ -O2 -std=c++17 rowbincheck.cpp -o /tmp/rowbincheck && /tmp/rowbincheck`
-- `build_shaders.py` (core `src/shaders_vk/`) turns each Vulkan shader (`.vert`, `.frag`) into a committed header with its SPIR-V, so no build needs `glslc`. `Render.vert` becomes `Render.vert.h` with `melonDS::kRenderVert`. Set `ANDROID_HOME` first.
+- `build_shaders.py` (core `src/shaders_vk/`) turns each Vulkan shader (`.vert`, `.frag`, `.comp`) into a committed header with its SPIR-V, so no build needs `glslc`. `Render.vert` becomes `Render.vert.h` with `melonDS::kRenderVert`. Set `ANDROID_HOME` first.
   - After a shader change, run `python melonDS-android-lib/src/shaders_vk/build_shaders.py <name>...` and commit the header with it. After a change to `Common.glsl`, run it without a name, which builds all.
   - `build_shaders.py check` fails when a header doesn't match its source, its includes or the script, or when the SPIR-V doesn't validate. `tools/shadercheck/glslcheck.py` and `.claude/shadercheck/check.sh` run it too.
   - Both also compare each shader's descriptor bindings, push constants, config block and vertex inputs with the tables at the top of the script. These mirror `GPU3D_Vulkan_Types.h`, so a layout change has to be made in both.

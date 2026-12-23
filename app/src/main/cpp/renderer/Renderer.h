@@ -9,6 +9,7 @@ enum class Renderer {
     OpenGl = 1,
     Compute = 2,
     // 3 is the setting's SporkGL, a mode of Compute
+    // Falls back to OpenGL when it fails (MelonInstance::noteVulkanFailure)
     Vulkan = 4
 };
 

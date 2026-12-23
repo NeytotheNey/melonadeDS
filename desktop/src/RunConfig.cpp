@@ -26,6 +26,7 @@ const char* RendererName(RendererType type)
     {
     case RendererType::OpenGL: return "OpenGL";
     case RendererType::Compute: return "Compute";
+    case RendererType::Vulkan: return "Vulkan";
     default: return "Software";
     }
 }
@@ -73,7 +74,8 @@ float FastForwardSpeed(const Frontend::Settings& settings)
 // video_renderer's value as the renderer; anything else is Compute
 RendererType RendererFromSetting(const std::string& value)
 {
-    return value == "software" ? RendererType::Software : value == "opengl" ? RendererType::OpenGL : RendererType::Compute;
+    return value == "software" ? RendererType::Software : value == "opengl" ? RendererType::OpenGL
+         : value == "vulkan" ? RendererType::Vulkan : RendererType::Compute;
 }
 
 // Settings-backed options; desktop defaults stay the test frontend's, not the app's.
@@ -109,6 +111,7 @@ const char* RendererSettingValue(RendererType type)
     {
     case RendererType::OpenGL: return "opengl";
     case RendererType::Compute: return "compute";
+    case RendererType::Vulkan: return "vulkan";
     default: return "software";
     }
 }
@@ -134,6 +137,7 @@ MelonDSAndroid::Renderer SharedRenderer(RendererType type)
     {
     case RendererType::OpenGL: return MelonDSAndroid::Renderer::OpenGl;
     case RendererType::Compute: return MelonDSAndroid::Renderer::Compute;
+    case RendererType::Vulkan: return MelonDSAndroid::Renderer::Vulkan;
     default: return MelonDSAndroid::Renderer::Software;
     }
 }
@@ -146,6 +150,7 @@ RendererType DesktopRenderer(MelonDSAndroid::Renderer renderer)
     {
     case MelonDSAndroid::Renderer::OpenGl: return RendererType::OpenGL;
     case MelonDSAndroid::Renderer::Compute: return RendererType::Compute;
+    case MelonDSAndroid::Renderer::Vulkan: return RendererType::Vulkan;
     default: return RendererType::Software;
     }
 }
@@ -187,6 +192,7 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     switch (renderer)
     {
     case RendererType::OpenGL:
+    case RendererType::Vulkan:
     {
         auto settings = std::make_unique<OpenGlRenderSettings>();
         settings->betterPolygons = opts.BetterPolygons;

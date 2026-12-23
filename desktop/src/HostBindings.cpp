@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <future>
 #include <utility>
 #include <vector>
 
+#include "GPU3D_Vulkan.h"
 #include "MelonInstance.h"
 
 #include "achievements/Achievements.h"
@@ -35,6 +37,20 @@ namespace fs = std::filesystem;
 
 namespace Frontend
 {
+
+namespace
+{
+
+bool IsVulkanSupported()
+{
+#ifdef VKRENDERER_ENABLED
+    return melonDS::VulkanRenderer::IsSupported();
+#else
+    return false;
+#endif
+}
+
+}
 
 void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, Settings& settings, Library& library, MetadataSync& metadata,
     LuaSession& luaSession, Achievements& achievements, BadgeCache& badges, Layouts& layouts, Backgrounds& backgrounds, ScreenWindows& windows,
@@ -98,6 +114,15 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.Hidden = opts.Hidden;
     host.GameRunning = [&] { return session.Emu != nullptr; };
     host.GameTitle = [&] { return Frontend::PathToUtf8(Frontend::PathFromUtf8(session.RomPath).stem()); };
+    // off the UI thread, as it loads the driver
+    host.IsVulkanSupported = [check = std::shared_future<bool>()]() mutable -> std::optional<bool>
+    {
+        if (!check.valid())
+            check = std::async(std::launch::async, IsVulkanSupported).share();
+        if (check.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return std::nullopt;
+        return check.get();
+    };
     host.RendererStatus = [&]
     {
         std::lock_guard guard(titleStats.Lock);

@@ -2,6 +2,7 @@
 #include "UriFileHandler.h"
 #include "MelonDS.h"
 #include "OpenGLContext.h"
+#include "GPU3D_Vulkan.h"
 
 JniEnvHandler* jniEnvHandler;
 
@@ -30,6 +31,12 @@ JNIEXPORT jlong JNICALL
 Java_me_magnum_melonds_MelonDSAndroidInterface_getEmulatorGlContext(JNIEnv* env, jobject thiz)
 {
     return (jlong) MelonDSAndroid::openGlContext->GetContext();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonDSAndroidInterface_isVulkanSupported(JNIEnv* env, jobject thiz)
+{
+    return melonDS::VulkanRenderer::IsSupported();
 }
 
 JNIEXPORT void JNICALL
