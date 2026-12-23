@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.impl.uridelegates.ChildDocument
 import me.magnum.melonds.impl.uridelegates.UriHandler
+import me.magnum.melonds.domain.model.AppIcon
 import me.magnum.melonds.domain.model.AudioLatency
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.MicSource
@@ -95,6 +96,13 @@ class SharedPreferencesSettingsRepositoryTest {
 
         val unknown = mapOf(PreferenceKeys.TERMINAL_ACCENT to "green", PreferenceKeys.TERMINAL_EFFECTS to "some")
         assertEquals(TerminalStyle(), repository(FakeSharedPreferences(unknown)).getTerminalStyle())
+    }
+
+    @Test
+    fun theAppIconIsMelonUnlessAKnownOneIsStored() {
+        assertEquals(AppIcon.MELON, repository(FakeSharedPreferences(emptyMap())).getAppIcon())
+        assertEquals(AppIcon.BLACK, repository(FakeSharedPreferences(mapOf(PreferenceKeys.APP_ICON to "black"))).getAppIcon())
+        assertEquals(AppIcon.MELON, repository(FakeSharedPreferences(mapOf(PreferenceKeys.APP_ICON to "green"))).getAppIcon())
     }
 
     @Test

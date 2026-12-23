@@ -28,6 +28,16 @@
         <item>pink</item>
     </string-array>
 
+    <string-array name="app_icon_options">
+        <item>@string/app_icon_melon</item>
+        <item>@string/app_icon_black</item>
+    </string-array>
+
+    <string-array name="app_icon_values" translatable="false">
+        <item>melon</item>
+        <item>black</item>
+    </string-array>
+
     <string-array name="terminal_effects_options">
         <item>@string/terminal_effects_full</item>
         <item>@string/terminal_effects_low</item>

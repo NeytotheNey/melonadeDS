@@ -132,7 +132,7 @@ private fun AppHeader() {
 @Composable
 private fun AppIcon() {
     val iconSize = 80.dp
-    Box(Modifier.size(iconSize).clipToBounds().background(colorResource(R.color.launcherBackground)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(iconSize).clipToBounds().background(colorResource(R.color.launcherAccent)), contentAlignment = Alignment.Center) {
         Image(
             modifier = Modifier.requiredSize(iconSize * 1.5f),
             painter = painterResource(R.drawable.ic_launcher_foreground),

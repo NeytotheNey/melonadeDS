@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.impl.uridelegates.UriFileHandler
 import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.Theme
@@ -29,6 +30,8 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.backup.PendingSettingsRestore
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
+import me.magnum.melonds.impl.system.AppForegroundStateObserver
+import me.magnum.melonds.impl.system.AppIconSwitcher
 import me.magnum.melonds.ui.common.DualScreenLayoutController
 import me.magnum.melonds.ui.theme.applyTerminalAccent
 import me.magnum.melonds.migrations.Migrator
@@ -51,6 +54,8 @@ class MelonDSApplication : Application(), Configuration.Provider {
     @Inject lateinit var debugLogRecorder: DebugLogRecorder
     @Inject lateinit var luaScriptStorage: LuaScriptStorage
     @Inject lateinit var dualScreenLayoutController: DualScreenLayoutController
+    @Inject lateinit var appForegroundStateObserver: AppForegroundStateObserver
+    @Inject lateinit var appIconSwitcher: AppIconSwitcher
 
     private val activeActivities = mutableSetOf<Activity>()
 
@@ -69,6 +74,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
         trackActivities()
         applyTerminalAccent()
         dualScreenLayoutController.register(this)
+        applyAppIcon()
         performMigrations()
         deleteOldLuaScriptCopies()
         MelonDSAndroidInterface.setup(UriFileHandler(this, uriHandler))
@@ -139,6 +145,18 @@ class MelonDSApplication : Application(), Configuration.Provider {
             settingsRepository.observeTerminalStyle().map { it.accent }.distinctUntilChanged().drop(1).collect { accent ->
                 theme.applyTerminalAccent(accent)
                 activeActivities.forEach { it.theme.applyTerminalAccent(accent) }
+            }
+        }
+    }
+
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun applyAppIcon() {
+        GlobalScope.launch(Dispatchers.Main) {
+            // Not at once: Android closes the task started from the old icon, with the game in it
+            appForegroundStateObserver.onAppMovedToBackgroundEvent.collect {
+                if (dualScreenLayoutController.canCloseTasks()) {
+                    withContext(Dispatchers.IO) { appIconSwitcher.show(settingsRepository.getAppIcon()) }
+                }
             }
         }
     }

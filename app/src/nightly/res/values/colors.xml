@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Blue raspberry lemonade for nightly builds -->
-    <color name="launcherLiquid">#4FA8F0</color>
-    <color name="launcherLiquidTop">#8CCBFA</color>
+    <!-- Cyan launcher icon for nightly builds -->
+    <color name="launcherAccent">#2EE6F0</color>
 </resources>

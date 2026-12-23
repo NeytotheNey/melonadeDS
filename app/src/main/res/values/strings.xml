@@ -1085,6 +1085,10 @@
     <string name="terminal_accent_orange">Orange</string>
     <string name="terminal_accent_cyan">Cyan</string>
     <string name="terminal_accent_pink">Pink</string>
+    <string name="app_icon">App icon</string>
+    <string name="app_icon_summary">%s. Changes after you leave the app; the launcher may take it off the home screen</string>
+    <string name="app_icon_melon">Melon</string>
+    <string name="app_icon_black">Black</string>
     <string name="terminal_effects">Effects</string>
     <string name="terminal_effects_full">Full</string>
     <string name="terminal_effects_low">Low</string>
