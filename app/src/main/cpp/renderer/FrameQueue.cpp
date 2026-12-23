@@ -20,7 +20,7 @@ FrameQueue::FrameQueue()
 
 Frame* FrameQueue::beginRenderFrame(int width, int height, int depthRows)
 {
-    Frame* frame = getRenderFrame();
+    Frame* frame = getRenderFrame(width, height);
 
     GpuFenceDisplay currentDisplay = getCurrentGpuFenceDisplay();
     // Delete old render fence
@@ -56,7 +56,7 @@ void FrameQueue::addFreeFrame(Frame* frame)
     freeFrames.push_back(frame);
 }
 
-Frame* FrameQueue::getRenderFrame()
+Frame* FrameQueue::getRenderFrame(int requiredWidth, int requiredHeight)
 {
     std::unique_lock lock(frameLock);
 
@@ -70,7 +70,7 @@ Frame* FrameQueue::getRenderFrame()
     }
 
     renderFrameCount++;
-    releaseIdleFrame();
+    releaseIdleFrame(requiredWidth, requiredHeight);
 
     return frame;
 }
@@ -115,12 +115,14 @@ bool FrameQueue::isPresentFinished(const Frame& frame) const
     return !frame.presentFence || isGpuFenceSignaled(display, frame.presentFence);
 }
 
-// At most one frame per call, only one the GPU finished presenting; call with the queue lock held on the emulator thread.
-void FrameQueue::releaseIdleFrame()
+// At most one free frame per call, long unused or of another size, that the GPU finished presenting; call with the queue lock held on the emulator thread.
+void FrameQueue::releaseIdleFrame(int requiredWidth, int requiredHeight)
 {
     for (Frame* frame : freeFrames)
     {
-        if (frame->frameTexture && renderFrameCount - frame->freeSinceRenderCount >= IDLE_FRAME_RELEASE_COUNT && isPresentFinished(*frame))
+        bool isLongUnused = renderFrameCount - frame->freeSinceRenderCount >= IDLE_FRAME_RELEASE_COUNT;
+        bool isOtherSize = frame->width != (u32) requiredWidth || frame->height != (u32) requiredHeight;
+        if (frame->frameTexture && (isLongUnused || isOtherSize) && isPresentFinished(*frame))
         {
 #ifdef MELONADE_DEBUG_TOOLS
             u32 width = frame->width;
@@ -276,7 +278,7 @@ static bool clearTexture(GLuint texture)
 
 void FrameQueue::validateRenderFrame(Frame* frame, int requiredWidth, int requiredHeight)
 {
-    if (frame->width != requiredWidth || frame->height != requiredHeight)
+    if (frame->width != (u32) requiredWidth || frame->height != (u32) requiredHeight)
     {
         // Update frame texture to have the required size
         if (!frame->frameTexture)
