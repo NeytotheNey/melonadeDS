@@ -31,10 +31,8 @@ import androidx.core.content.getSystemService
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
-import me.magnum.melonds.MelonDSApplication
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.DownloadProgress
@@ -97,8 +95,6 @@ class RomListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        // installSplashScreen() switches to the post-splash theme, which overrides the dynamic colors applied when the activity was created
-        DynamicColors.applyToActivityIfAvailable(this, (application as MelonDSApplication).dynamicColorsOptions)
         super.onCreate(savedInstanceState)
 
         // Return before the view models and library UI exist, so a frontend launch starts no scan; finishing makes Back go to the frontend
