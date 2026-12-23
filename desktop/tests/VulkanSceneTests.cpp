@@ -1,8 +1,518 @@
 // The core's vertices, keys and constants for the Vulkan renderer (GPU3D_Vulkan_Scene.cpp)
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <memory>
+#include <utility>
+
 #include "GPU3D_Vulkan_Scene.h"
+#include "SceneDumpInput.h"
 #include "Test.h"
 
 namespace Tests
 {
+
+using namespace melonDS;
+
+// ---- scene dumps: the same bytes as OpenGL made of the frame, but for the lines in DumpedIndices
+
+template <class T>
+static bool SameBytes(const SceneDump::Reader& dump, SceneDump::Tag tag, const T* data, u32 count)
+{
+    size_t dumped;
+    const T* bytes = dump.Get<T>(tag, dumped);
+    return dumped == count && (!count || memcmp(bytes, data, count * sizeof(T)) == 0);
+}
+
+// OpenGL's polygons and indices, less the index of each line that has only one, which BuildVkScene leaves out on purpose
+struct DumpedIndices
+{
+    std::vector<SceneDump::DrawPolygon> Polygons;
+    std::vector<u16> Indices;
+
+    explicit DumpedIndices(const SceneDump::Reader& dump)
+    {
+        size_t numPolygons, numIndices;
+        const auto* polygons = dump.Get<SceneDump::DrawPolygon>(SceneDump::Tag_DrawPolygons, numPolygons);
+        const u16* indices = dump.Get<u16>(SceneDump::Tag_GLIndices, numIndices);
+        Polygons.assign(polygons, polygons + numPolygons);
+        Indices.assign(indices, indices + numIndices);
+        u32 removed = 0;
+        for (SceneDump::DrawPolygon& polygon : Polygons)
+        {
+            polygon.FirstIndex -= removed;
+            if (polygon.Topology != SceneDump::Topology_Lines || polygon.NumIndices != 1 || polygon.FirstIndex >= Indices.size()) continue;
+            Indices.erase(Indices.begin() + polygon.FirstIndex);
+            polygon.NumIndices = 0;
+            removed++;
+        }
+        for (SceneDump::DrawPolygon& polygon : Polygons)
+            polygon.FirstSkirtIndex -= removed;
+    }
+};
+
+static bool SamePolygons(const std::vector<SceneDump::DrawPolygon>& polygons, const SceneDumpInput& input, const VkScene& scene)
+{
+    int firstTranslucent = -1;
+    for (size_t i = 0; i < polygons.size() && i < scene.NumPolygons; i++)
+    {
+        const VkScenePolygon& p = scene.Polygons[i];
+        const SceneDump::DrawPolygon made = {(u32)(p.PolyData - input.Polygons.data()), p.FirstIndex, p.NumIndices, p.FirstSkirtIndex,
+            p.NumSkirtIndices, p.Lines ? SceneDump::Topology_Lines : SceneDump::Topology_Triangles, p.RenderKey, p.TexWord};
+        if (memcmp(&made, &polygons[i], sizeof(made)) != 0) return false;
+        if (firstTranslucent < 0 && p.PolyData->Translucent) firstTranslucent = (int)i;
+    }
+    return polygons.size() == scene.NumPolygons && firstTranslucent == scene.FirstTranslucent;
+}
+
+static bool SameView(const SceneDump::Reader& dump, const VkScene& scene)
+{
+    const auto& view = *dump.GetOne<SceneDump::View>(SceneDump::Tag_View);
+    return view.ScreenW == scene.Width && view.ScreenH == scene.Height && view.Scale == scene.Scale && view.PosFrac == scene.PosFrac
+        && (view.PosGrow != 0) == scene.PosGrow && (view.WideFrameY != 0) == scene.WideFrameY && view.FrameMargin == scene.FrameMargin
+        && view.FrameTop == scene.FrameTop && view.TargetTop == scene.TargetTop;
+}
+
+static bool SameClear(const SceneDump::Draw& draw, const VkScene& scene)
+{
+    if (draw.Kind == SceneDump::Draw_ClearTargets)
+        return !scene.ClearBitmap && memcmp(draw.ClearColor, scene.ClearColor, sizeof(scene.ClearColor)) == 0
+            && memcmp(draw.ClearAttr, scene.ClearAttr, sizeof(scene.ClearAttr)) == 0 && draw.ClearDepth == scene.ClearDepth;
+    return draw.Program == SceneDump::Program_ClearBitmap && scene.ClearBitmap && draw.BitmapScale == scene.Push.Scale
+        && draw.BitmapOffset[0] == scene.Push.OffsetX && draw.BitmapOffset[1] == scene.Push.OffsetY
+        && (s32)draw.BitmapPolyID == scene.Push.PolyID;
+}
+
+static bool SameEdgePass(const SceneDump::Draw& draw, const VkPush& push)
+{
+    return draw.EdgeScale == push.Scale && draw.EdgeDepthUnbias == push.DepthUnbias && draw.EdgeClearPolyID == push.PolyID
+        && draw.EdgeClearDepth == push.ClearDepth;
+}
+
+// the clear plane's and the final pass's draws; the scene's are the draw list's
+static bool SamePasses(const SceneDump::Reader& dump, const VkScene& scene)
+{
+    size_t count;
+    const auto* draws = dump.Get<SceneDump::Draw>(SceneDump::Tag_Draws, count);
+    bool clear = false, edge = false, fog = false;
+    for (size_t i = 0; i < count; i++)
+    {
+        const SceneDump::Draw& draw = draws[i];
+        if (draw.Pass == SceneDump::Pass_Clear)
+        {
+            clear = true;
+            if (!SameClear(draw, scene)) return false;
+        }
+        else if (draw.Pass == SceneDump::Pass_Edge)
+        {
+            edge = true;
+            if (!SameEdgePass(draw, scene.Push)) return false;
+        }
+        else if (draw.Pass == SceneDump::Pass_Fog)
+            fog = true;
+        else if (draw.Kind == SceneDump::Draw_Indexed && (draw.WBuffer != 0) != scene.WBuffer)
+            return false;
+    }
+    return clear && edge == scene.EdgePass && fog == scene.FogPass;
+}
+
+// the parts of one dump that differ, empty when there are none
+static std::string DumpDifferences(const std::string& path)
+{
+    SceneDump::Reader dump;
+    SceneDumpInput input;
+    if (!dump.Load(path)) return " " + dump.Error;
+    if (!input.Load(dump)) return " not a whole scene";
+    const auto scene = std::make_unique<VkScene>();
+    // what the frame before this one could have left
+    memset(static_cast<void*>(scene.get()), 0xA5, sizeof(VkScene));
+    BuildVkScene(input.Input, *scene);
+
+    std::string different;
+    const auto part = [&different](const char* name, bool same) { if (!same) different += std::string(" ") + name; };
+    part("view", SameView(dump, *scene));
+    part("config", SameBytes(dump, SceneDump::Tag_GLConfig, &scene->Config, 1));
+    part("passes", SamePasses(dump, *scene));
+    const DumpedIndices dumped(dump);
+    part("polygons", SamePolygons(dumped.Polygons, input, *scene));
+    part("vertices", SameBytes(dump, SceneDump::Tag_GLVertices, scene->Vertices, scene->NumVertices));
+    part("indices", std::equal(dumped.Indices.begin(), dumped.Indices.end(), scene->Indices, scene->Indices + scene->NumIndices));
+    part("edgeinfo", SameBytes(dump, SceneDump::Tag_GLEdgeInfo, scene->EdgeInfo, scene->EdgeMark ? scene->NumVertices : 0));
+    part("edges", SameBytes(dump, SceneDump::Tag_GLEdges, scene->Edges, scene->NumEdges));
+    return different;
+}
+
+// MELONADE_SCENE_DUMPS is a folder of .scn files; dumps hold game data, so there are none here and the test does nothing without it
+TEST(VulkanScene, sceneDumpsAreOpenGLsBytes)
+{
+    const char* folder = std::getenv("MELONADE_SCENE_DUMPS");
+    if (!folder) return;
+    int dumps = 0;
+    std::string different;
+    std::error_code error;
+    for (const auto& file : std::filesystem::directory_iterator(folder, error))
+    {
+        if (file.path().extension() != ".scn") continue;
+        dumps++;
+        const std::string parts = DumpDifferences(file.path().string());
+        if (!parts.empty()) different += "\n    " + file.path().filename().string() + ":" + parts;
+    }
+    std::printf("%d scene dumps\n", dumps);
+    if (!dumps || !different.empty())
+        Fail(__FILE__, __LINE__, "scene dumps that differ:" + (dumps ? different : " none in the folder"));
+}
+
+// ---- hand-made scenes
+
+static constexpr u32 OPAQUE_ATTR = 31 << 16;
+static constexpr u32 HALF_ATTR = 16 << 16;
+
+// Polygons with their own vertices, and the input that names them.
+struct MadeScene
+{
+    std::vector<std::unique_ptr<Vertex[]>> Vertices;
+    std::vector<std::unique_ptr<Polygon>> Polygons;
+    std::vector<const Polygon*> List;
+    u16 Toon[32] {}, Edge[8] {};
+    u8 FogDensity[34] {};
+    VkSceneInput Input;
+    std::unique_ptr<VkScene> Scene = std::make_unique<VkScene>();
+
+    // corners in DS pixels, also as the hi-res position
+    Polygon& Add(std::initializer_list<std::pair<int, int>> corners, u32 attr)
+    {
+        auto polygon = std::make_unique<Polygon>();
+        auto vertices = std::make_unique<Vertex[]>(corners.size());
+        for (const auto& [x, y] : corners)
+        {
+            Vertex& vertex = vertices[polygon->NumVertices];
+            vertex.FinalPosition[0] = x;
+            vertex.FinalPosition[1] = y;
+            vertex.HiresPosition[0] = x * 16;
+            vertex.HiresPosition[1] = y * 16;
+            polygon->FinalW[polygon->NumVertices] = 0x1000;
+            polygon->Vertices[polygon->NumVertices++] = &vertex;
+        }
+        polygon->Attr = attr;
+        Vertices.push_back(std::move(vertices));
+        Polygons.push_back(std::move(polygon));
+        List.push_back(Polygons.back().get());
+        return *Polygons.back();
+    }
+
+    const VkScene& Build()
+    {
+        Input.Polygons = List.data();
+        Input.NumPolygons = (u32)List.size();
+        Input.ToonTable = Toon;
+        Input.EdgeTable = Edge;
+        Input.FogDensityTable = FogDensity;
+        // what the frame before this one could have left
+        memset(static_cast<void*>(Scene.get()), 0xA5, sizeof(VkScene));
+        BuildVkScene(Input, *Scene);
+        return *Scene;
+    }
+
+    // the target pixel, in 1 / (1 << PosFrac), of the first polygon's first vertex with this hi-res position
+    std::pair<int, int> Position(int hiresX, int hiresY)
+    {
+        Vertex& vertex = *List[0]->Vertices[0];
+        vertex.HiresPosition[0] = hiresX;
+        vertex.HiresPosition[1] = hiresY;
+        const VkScene& scene = Build();
+        return {scene.Vertices[0].Position[0], scene.Vertices[0].Position[1]};
+    }
+};
+
+static std::vector<int> Indices(const VkScene& scene, u32 polygon)
+{
+    const u16* first = &scene.Indices[scene.Polygons[polygon].FirstIndex];
+    return {first, first + scene.Polygons[polygon].NumIndices};
+}
+
+TEST(VulkanScene, vertexWords)
+{
+    MadeScene made;
+    Polygon& polygon = made.Add({{10, 20}, {30, 20}, {30, 40}}, 0x3F000000 | 13 << 16 | 0xFFFF);
+    polygon.Vertices[1]->FinalColor[0] = 0x1FF;
+    polygon.Vertices[1]->FinalColor[2] = 0x101;
+    polygon.Vertices[1]->TexCoords[0] = -5;
+    polygon.Vertices[1]->TexCoords[1] = 300;
+    polygon.FinalZ[1] = 0xABCDEF;
+    polygon.FinalW[1] = 0xFEDC;
+    polygon.PreciseDepth = true;
+    polygon.FacingView = polygon.WBuffer = true;
+    polygon.TexParam = 0x12345678;
+    polygon.TexPalette = 0x1ABC;
+    const VkScene& scene = made.Build();
+    CHECK_EQ(3, (int)scene.NumVertices);
+    const VkSceneVertex expected = {{30, 20, 0xABCD, 0xFEDC}, {0xFF, 0, 0x80, 13}, {-5, 300},
+        0x1F00C8F0 | 1 << 8 | 1 << 9 | 8 << 16 | 0xE0 << 16 | 0xF, 0x5678, 0x1ABC1234};
+    CHECK(memcmp(&expected, &scene.Vertices[1], sizeof(expected)) == 0);
+}
+
+TEST(VulkanScene, polygonsAreFans)
+{
+    MadeScene made;
+    made.Add({{0, 0}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+    made.Add({{0, 0}, {8, 0}, {12, 4}, {8, 8}, {0, 8}}, OPAQUE_ATTR);
+    const VkScene& scene = made.Build();
+    CHECK_EQ((std::vector<int> {0, 1, 2}), Indices(scene, 0));
+    CHECK_EQ((std::vector<int> {3, 4, 5, 3, 5, 6, 3, 6, 7}), Indices(scene, 1));
+    CHECK_EQ(8, (int)scene.NumVertices);
+    CHECK_EQ(12, (int)scene.NumIndices);
+    CHECK(!scene.Polygons[1].Lines && scene.Polygons[1].NumSkirtIndices == 0 && scene.Polygons[1].FirstSkirtIndex == 12);
+}
+
+TEST(VulkanScene, linesSkipVerticesOnTheSamePixel)
+{
+    MadeScene made;
+    made.Add({{5, 5}, {5, 5}, {9, 5}, {5, 5}}, OPAQUE_ATTR).Type = 1;
+    // all on one pixel: its vertex stays, but no index that would pair with the next line's
+    made.Add({{7, 7}, {7, 7}, {7, 7}}, OPAQUE_ATTR).Type = 1;
+    made.Add({{1, 1}, {3, 1}}, OPAQUE_ATTR).Type = 1;
+    const VkScene& scene = made.Build();
+    CHECK_EQ((std::vector<int> {0, 1}), Indices(scene, 0));
+    CHECK_EQ(0, (int)scene.Polygons[1].NumIndices);
+    CHECK_EQ((std::vector<int> {3, 4}), Indices(scene, 2));
+    CHECK_EQ(4, (int)scene.NumIndices);
+    CHECK_EQ(5, (int)scene.NumVertices);
+    CHECK_EQ(9, (int)scene.Vertices[1].Position[0]);
+    CHECK(scene.Polygons[0].Lines && scene.Polygons[1].Lines);
+}
+
+TEST(VulkanScene, degeneratePolygonsOnlyPickTheDepthMode)
+{
+    MadeScene made;
+    Polygon& first = made.Add({{0, 0}, {8, 0}, {8, 8}}, HALF_ATTR);
+    first.Degenerate = first.WBuffer = first.Translucent = true;
+    made.Add({{0, 0}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+    made.Add({{0, 0}, {8, 0}, {8, 8}}, HALF_ATTR).Translucent = true;
+    const VkScene& scene = made.Build();
+    CHECK_EQ(2, (int)scene.NumPolygons);
+    CHECK_EQ(1, scene.FirstTranslucent);
+    CHECK(scene.Polygons[0].PolyData == made.List[1]);
+    CHECK(scene.WBuffer && scene.Push.WBuffer == 1 && scene.Push.DepthUnbias == 255.0f / 16777216.0f);
+    CHECK(scene.Vertices[0].Attr == 0);
+
+    // with nothing else fog still runs, as in GL
+    made.List.resize(1);
+    made.Input.DispCnt = 1<<5 | 1<<7;
+    made.Build();
+    CHECK(scene.HasPolygons && scene.FogPass && !scene.EdgePass);
+    CHECK(scene.NumPolygons == 0 && scene.NumVertices == 0 && scene.NumIndices == 0 && scene.FirstTranslucent == -1);
+}
+
+TEST(VulkanScene, renderKeys)
+{
+    // depth-equal, depth write and fog, polygon ID 0x2A; the alpha is each case's
+    constexpr u32 attr = 0x2A000000 | 1<<14 | 1<<11 | 1<<15;
+    MadeScene made;
+    const auto add = [&made](u32 polyattr, bool translucent, bool shadow, bool mask)
+    {
+        Polygon& polygon = made.Add({{0, 0}, {8, 0}, {8, 8}}, polyattr);
+        polygon.Translucent = translucent;
+        polygon.IsShadow = shadow;
+        polygon.IsShadowMask = mask;
+    };
+    add(attr | OPAQUE_ATTR, false, false, false);
+    add(attr, false, false, false); // wireframe
+    add(attr | HALF_ATTR, true, false, false);
+    add(attr | OPAQUE_ATTR, true, false, false); // also drawn opaque
+    add(attr | HALF_ATTR, true, true, false);
+    add(attr | HALF_ATTR, true, false, true);
+    add(HALF_ATTR, true, false, true);
+    const VkScene& scene = made.Build();
+    constexpr u32 keys[] = {0x2A01, 0x2A03, 0x12A07, 0x16A07, 0x22A07, 0x30001, 0x30000};
+    for (u32 i = 0; i < std::size(keys); i++)
+        CHECK_EQ((int)keys[i], (int)scene.Polygons[i].RenderKey);
+    CHECK_EQ(2, scene.FirstTranslucent);
+}
+
+TEST(VulkanScene, positionsAtAScale)
+{
+    MadeScene made;
+    made.Add({{2, 3}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+    // at 1x the DS's own pixel, whatever the hi-res position says
+    CHECK_EQ(std::pair(2, 3), made.Position(47, 63));
+    made.Input.Scale = 3;
+    CHECK_EQ(std::pair(6, 9), made.Position(35, 48));
+    CHECK_EQ(576, made.Scene->Height);
+    made.Input.Seams = 1;
+    CHECK_EQ(std::pair(105, 144), made.Position(35, 48));
+    CHECK(made.Scene->PosFrac == 4 && made.Scene->Config.PosScale == 1.0f / 16);
+    // skirts alone: the fraction bits are there, but the positions are still whole target pixels
+    made.Input.Seams = 2;
+    CHECK_EQ(std::pair(96, 144), made.Position(35, 48));
+    CHECK(made.Scene->PosGrow);
+    // less than 4 fraction bits round
+    made.Input.Seams = 1;
+    made.Input.Scale = 16;
+    CHECK_EQ(std::pair(280, 384), made.Position(35, 48));
+    CHECK_EQ(3, made.Scene->PosFrac);
+    // what doesn't fit ends at the last position
+    made.Input.Scale = 1;
+    made.List[0]->Vertices[0]->FinalPosition[0] = -1;
+    CHECK_EQ(std::pair(0xFFFF, 48), made.Position(0, 0));
+}
+
+TEST(VulkanScene, positionsInAWideViewWithMarginAndShift)
+{
+    MadeScene made;
+    made.Add({{2, 3}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+    made.Input.Scale = 2;
+    made.Input.RenderViewWidth = 342;
+    made.Input.RenderViewMargin = 16;
+    made.Input.RenderViewShiftX = 2;
+    made.Input.RenderViewShiftY = 1;
+    made.Input.TargetWidth = 460;
+    made.Input.TargetMargin = 32;
+    made.Input.TargetShiftX = 8;
+    made.Input.TargetShiftY = -4;
+    // 65 columns and 11 rows of the target are before the polygons' first
+    CHECK_EQ(std::pair(150, 62), made.Position(160, 320));
+    CHECK_EQ(std::pair(0, 0), made.Position(-2000, -177));
+    const VkScene& scene = *made.Scene;
+    CHECK(scene.Width == 920 && scene.Height == 512);
+    CHECK(scene.WideFrameY && scene.FrameMargin == 16 && scene.FrameTop == 17 && scene.TargetTop == 28);
+
+    made.Input.Scale = 8;
+    made.Input.Seams = 1;
+    CHECK_EQ(std::pair(600 * 4, 248 * 4), made.Position(160, 320));
+    CHECK_EQ(2, scene.PosFrac);
+
+    // a native target can still get polygons of a wide view, at 1x from the hi-res position too
+    made.Input.TargetWidth = 256;
+    made.Input.TargetMargin = made.Input.TargetShiftX = made.Input.TargetShiftY = made.Input.Seams = 0;
+    made.Input.Scale = 1;
+    CHECK_EQ(std::pair(15, 3), made.Position(60 * 16, 20 * 16));
+}
+
+TEST(VulkanScene, edgeAndFogPasses)
+{
+    MadeScene made;
+    Polygon& polygon = made.Add({{0, 0}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+    const VkScene& scene = made.Build();
+    CHECK(!scene.EdgeMark && !scene.EdgePass && !scene.FogPass);
+    made.Input.DispCnt = 1<<5 | 1<<7;
+    made.Build();
+    CHECK(scene.EdgeMark && scene.EdgePass && scene.FogPass);
+    // a translucent polygon with alpha 31 is drawn opaque too, one with less can't set the flag
+    polygon.Translucent = true;
+    made.Build();
+    CHECK(scene.EdgeMark);
+    polygon.Attr = HALF_ATTR;
+    made.Build();
+    CHECK(!scene.EdgeMark && !scene.EdgePass);
+    made.Input.EdgeSkip = false;
+    made.Build();
+    CHECK(!scene.EdgeMark && scene.EdgePass);
+    polygon.Attr = OPAQUE_ATTR;
+    polygon.IsShadowMask = true;
+    made.Input.EdgeSkip = true;
+    made.Build();
+    CHECK(!scene.EdgeMark);
+}
+
+TEST(VulkanScene, emptySceneIsTheClearPlane)
+{
+    MadeScene made;
+    made.Input.DispCnt = 1<<5 | 1<<7 | 1<<14;
+    made.Input.ClearAttr1 = 0x3F000000 | 31 << 16 | 1<<15 | 31;
+    made.Input.ClearAttr2 = 0x0205FFFF;
+    made.Input.TargetWidth = 276;
+    made.Input.TargetMargin = 4;
+    made.Input.FogColor = 5 << 16 | 31 << 10 | 10;
+    made.FogDensity[33] = 127;
+    const VkScene& scene = made.Build();
+    CHECK(!scene.HasPolygons && !scene.WBuffer && !scene.EdgeMark && !scene.EdgePass && !scene.FogPass);
+    CHECK(scene.ClearBitmap && !scene.Clear0 && scene.FirstTranslucent == -1);
+    CHECK(scene.NumPolygons == 0 && scene.NumVertices == 0 && scene.NumEdges == 0 && scene.NumIndices == 0 && scene.NumSkirtIndices == 0);
+    CHECK(scene.ClearColor[0] == 0 && scene.ClearColor[1] == 0 && scene.ClearColor[2] == 1 && scene.ClearColor[3] == 1);
+    CHECK(scene.ClearAttr[0] == 1 && scene.ClearAttr[1] == 0 && scene.ClearAttr[2] == 1 && scene.ClearAttr[3] == 0);
+    CHECK(scene.ClearDepth == 16777215.0f / 16777216.0f);
+    // the bitmap's scroll of 5 and 2, 10 columns and 4 rows into the target
+    CHECK(scene.Push.OffsetX == 251 && scene.Push.OffsetY == 254 && scene.Push.PolyID == 63 && scene.Push.DepthBias == 0);
+    CHECK(scene.Config.FogColor[0] == (float)(10 / 31.0) && scene.Config.FogColor[2] == 1 && scene.Config.FogColor[3] == (float)(5 / 31.0));
+    CHECK(scene.Config.FogDensity[33][0] == 1 && scene.Config.FogDensity[33][1] == 0 && scene.Config.PosScale == 1);
+
+    made.Input.ClearAttr1 = 0;
+    made.Build();
+    CHECK(scene.Clear0);
+}
+
+// every index is of a vertex, and the polygons' ranges follow each other
+static bool InBounds(const VkScene& scene)
+{
+    u32 next = 0;
+    for (u32 i = 0; i < scene.NumPolygons; i++)
+    {
+        if (scene.Polygons[i].FirstIndex != next) return false;
+        next += scene.Polygons[i].NumIndices;
+    }
+    return scene.NumVertices <= kVkMaxVertices && scene.NumEdges <= kVkMaxEdges && scene.NumIndices <= kVkMaxIndices
+        && next + scene.NumSkirtIndices == scene.NumIndices
+        && std::all_of(scene.Indices, scene.Indices + scene.NumIndices, [&scene](u16 index) { return index < scene.NumVertices; });
+}
+
+TEST(VulkanScene, theMostPolygonsAndCornersFit)
+{
+    MadeScene made;
+    const Polygon& polygon = made.Add({{4, 0}, {8, 0}, {12, 2}, {14, 5}, {14, 9}, {12, 12}, {8, 14}, {4, 14}, {1, 10}, {1, 4}}, OPAQUE_ATTR);
+    // one too many
+    made.List.assign(PolygonRAMSize + 1, &polygon);
+    made.Input.DispCnt = 1<<5;
+    const VkScene& scene = made.Build();
+    CHECK_EQ((int)PolygonRAMSize, (int)scene.NumPolygons);
+    CHECK_EQ((int)kVkMaxVertices, (int)scene.NumVertices);
+    CHECK_EQ((int)PolygonRAMSize * 24, (int)scene.NumIndices);
+    CHECK(InBounds(scene));
+}
+
+// a damaged savestate can hold any count
+TEST(VulkanScene, moreCornersThanAPolygonHoldsAreLeftOut)
+{
+    MadeScene made;
+    const std::initializer_list<std::pair<int, int>> corners = {{4, 0}, {8, 0}, {12, 2}, {14, 5}, {14, 9}, {12, 12}, {8, 14}, {4, 14}, {1, 10}, {1, 4}};
+    Polygon& polygon = made.Add(corners, OPAQUE_ATTR);
+    made.Add({{0, 0}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+    made.Input.DispCnt = 1<<5;
+    made.Input.Seams = 3;
+    for (u32 count : {11u, 0x7FFFFFFFu, 0xFFFFFFFFu})
+    {
+        polygon.NumVertices = count;
+        polygon.Type = 0;
+        const VkScene& scene = made.Build();
+        CHECK(InBounds(scene));
+        CHECK_EQ(24, (int)scene.Polygons[0].NumIndices);
+        CHECK_EQ(3, (int)scene.Polygons[1].NumIndices);
+        polygon.Type = 1;
+        made.Build();
+        CHECK(InBounds(scene));
+        CHECK_EQ(2, (int)scene.Polygons[0].NumIndices);
+    }
+}
+
+TEST(VulkanScene, polygonsWithoutRoomDrawNothing)
+{
+    MadeScene made;
+    const Polygon& polygon = made.Add({{4, 0}, {8, 0}, {12, 4}, {12, 6}, {8, 8}, {4, 8}, {0, 4}}, OPAQUE_ATTR);
+    made.List.assign(PolygonRAMSize, &polygon);
+    made.Input.DispCnt = 1<<5;
+    made.Input.Seams = 3;
+    const VkScene& scene = made.Build();
+    CHECK(InBounds(scene));
+    // with 7 corners each, the first skirts take the last polygons' room
+    bool full = false;
+    for (u32 i = 0; i < scene.NumPolygons; i++)
+    {
+        full |= scene.Polygons[i].NumIndices == 0;
+        CHECK_EQ(full ? 0 : 15, (int)scene.Polygons[i].NumIndices);
+    }
+    CHECK_EQ(scene.NumSkirtIndices != 0, full);
+    CHECK(!full || scene.NumVertices + 7 > kVkMaxVertices);
+}
 
 }
