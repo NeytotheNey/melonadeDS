@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -60,11 +61,15 @@ class PauseMenuActions(
     val loadSlots: suspend () -> List<SaveStateSlot>,
 )
 
-/** The pause menu in the Terminal look, filling its host; the host forwards its keys to [PauseMenuState.handleKey]. */
+/** The pause menu in the Terminal look, filling its host, which forwards its keys to [PauseMenuState.handleKey]; [dimWhileCovered] is for a display that shows nothing else meanwhile. */
 @Composable
-fun TerminalPauseMenu(state: PauseMenuState, actions: PauseMenuActions, modifier: Modifier = Modifier) {
+fun TerminalPauseMenu(state: PauseMenuState, actions: PauseMenuActions, modifier: Modifier = Modifier, dimWhileCovered: Boolean = false) {
     TerminalTheme(state.dark, state.style) {
         PauseMenuScreen(state, actions, modifier)
+        if (state.isCovered) {
+            val scrim = if (dimWhileCovered) TerminalTheme.colors.ground.copy(alpha = 0.6f) else Color.Transparent
+            Box(Modifier.fillMaxSize().background(scrim).blockTouchesBehind())
+        }
     }
 }
 
@@ -72,7 +77,7 @@ fun TerminalPauseMenu(state: PauseMenuState, actions: PauseMenuActions, modifier
 @Composable
 private fun PauseMenuScreen(state: PauseMenuState, actions: PauseMenuActions, modifier: Modifier) {
     // The slots arrive after the menu shows, so opening it never waits on the save folder; leaving the menu cancels the listing
-    LaunchedEffect(state) {
+    LaunchedEffect(state, state.slotListing) {
         if (state.content.hasSlots) {
             state.onSlotsLoaded(actions.loadSlots())
         }
@@ -88,6 +93,7 @@ private fun PauseMenuScreen(state: PauseMenuState, actions: PauseMenuActions, mo
             state.onSlotDeleted(slot, result)
         }
     }
+    LaunchedEffect(state, state.content) { state.ensureFocus() }
     val screenshots = rememberSlotScreenshots(state.slots)
 
     BoxWithConstraints(

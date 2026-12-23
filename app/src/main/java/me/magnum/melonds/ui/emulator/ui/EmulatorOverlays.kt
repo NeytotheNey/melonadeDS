@@ -18,10 +18,11 @@ import me.magnum.melonds.ui.emulator.model.RewindWindowState
 import me.magnum.melonds.domain.model.rewind.RewindWindow
 import me.magnum.melonds.ui.theme.GameOverlayTheme
 
-/** The emulator screen's Compose overlays and dialogs, with the state that shows them. */
+/** The emulator screen's Compose overlays and dialogs, with the state that shows them; [returnToSession] goes back to the pause menu a dialog was opened from, or resumes the game. */
 class EmulatorOverlays(
     private val viewModel: EmulatorViewModel,
     private val activeOverlays: EmulatorOverlayTracker,
+    private val returnToSession: () -> Unit,
 ) {
     private val rewindWindowState = mutableStateOf<RewindWindowState>(RewindWindowState.Hidden)
     private val isAchievementListShown = mutableStateOf(false)
@@ -56,7 +57,7 @@ class EmulatorOverlays(
                 viewModel = achievementsViewModel,
                 onDismiss = {
                     activeOverlays.removeActiveOverlay(EmulatorOverlay.ACHIEVEMENTS_DIALOG)
-                    viewModel.resumeEmulator()
+                    returnToSession()
                     isAchievementListShown.value = false
                 }
             )
@@ -118,7 +119,7 @@ class EmulatorOverlays(
     private fun closeLuaScriptsDialog() {
         luaScriptsDialogState.value = null
         activeOverlays.removeActiveOverlay(EmulatorOverlay.LUA_SCRIPTS_DIALOG)
-        viewModel.resumeEmulator()
+        returnToSession()
     }
 
     private fun openLuaScriptOptionsDialog(scriptId: Int, script: LuaScriptStatus) {
@@ -133,7 +134,7 @@ class EmulatorOverlays(
     private fun closeLuaScriptOptionsDialog() {
         luaScriptOptionsDialogState.value = null
         activeOverlays.removeActiveOverlay(EmulatorOverlay.LUA_SCRIPT_OPTIONS_DIALOG)
-        viewModel.resumeEmulator()
+        returnToSession()
     }
 
     fun showRewindWindow(rewindWindow: RewindWindow, windowPosition: RewindWindowPosition) {

@@ -53,7 +53,13 @@ internal class PauseMenuHost(
     }
     private val pauseMenuActions = PauseMenuActions(
         onResume = { runFromPauseMenu { viewModel.resumeEmulator() } },
-        onOptionSelected = { option -> runFromPauseMenu { viewModel.onPauseMenuOptionSelected(option) } },
+        onOptionSelected = { option ->
+            if (option.returnsToMenu) {
+                if (pauseMenuState.value?.cover() == true) viewModel.onPauseMenuOptionSelected(option)
+            } else {
+                runFromPauseMenu { viewModel.onPauseMenuOptionSelected(option) }
+            }
+        },
         onSaveToSlot = { slot -> runFromPauseMenu { viewModel.saveStateToSlot(slot) } },
         onLoadFromSlot = { slot -> runFromPauseMenu { viewModel.loadStateFromSlot(slot) } },
         onPerformanceOverlayChanged = { enabled ->
@@ -95,6 +101,9 @@ internal class PauseMenuHost(
         val pauseMenu = pauseMenuState.value
         if (pauseMenu == null) {
             viewModel.pauseEmulator(true)
+        } else if (pauseMenu.isCovered) {
+            // What is over the menu gets its Back itself, so nothing is
+            returnToPauseMenu()
         } else if (!pauseMenu.back()) {
             pauseMenuActions.onResume()
         }
@@ -103,6 +112,34 @@ internal class PauseMenuHost(
     /** Sends [event] to the open menu and returns true if it used it. */
     fun handleKey(event: KeyEvent): Boolean {
         return pauseMenuState.value?.handleKey(event, pauseMenuActions.onResume) == true
+    }
+
+    /** Shows the menu that was open before the activity was made again; call before onStart(). */
+    fun restorePauseMenu() {
+        val menu = viewModel.openPauseMenu ?: return
+        pauseMenuState.value = menu
+        activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
+        updatePauseMenuHost()
+        returnToPauseMenu()
+    }
+
+    /** Gives an open menu the player back once nothing it opened is over it, with what can have changed meanwhile; false when no menu is open. */
+    fun returnToPauseMenu(): Boolean {
+        val menu = pauseMenuState.value ?: return false
+        if (!activeOverlays.isOnlyActiveOverlay(EmulatorOverlay.PAUSE_MENU)) return true
+        menu.uncover()
+        activity.lifecycleScope.launch {
+            viewModel.getPauseMenuAfterChanges()?.let { if (pauseMenuState.value === menu) menu.refresh(it) }
+        }
+        return true
+    }
+
+    /** Back from a screen the menu opened, or from another app; a dialog the menu opened can still be there. */
+    fun onActivityResumed() {
+        if (pauseMenuState.value?.isCovered == true) {
+            returnToPauseMenu()
+        }
+        updateLook()
     }
 
     /** Gives an open menu the theme and style the app has now. */
@@ -124,6 +161,7 @@ internal class PauseMenuHost(
         handler.post(cancelTouchesUnderPauseMenu)
         val state = PauseMenuState(pauseMenu, settingsRepository.getTerminalStyle(), isDarkTheme(), findShownScreens(pauseMenu.system).size)
         pauseMenuState.value = state
+        viewModel.openPauseMenu = state
         updatePauseMenuHost()
         freezeJob = activity.lifecycleScope.launch {
             // The menu's first frame goes first, since the copy and the UI take turns on the same render thread
@@ -149,7 +187,7 @@ internal class PauseMenuHost(
         isPauseMenuOnPresentation.value = hostPresentation != null
         presentation()?.setMenuContent(
             if (hostPresentation != null && pauseMenu != null) {
-                { key(pauseMenu) { TerminalPauseMenu(pauseMenu, pauseMenuActions) } }
+                { key(pauseMenu) { TerminalPauseMenu(pauseMenu, pauseMenuActions, dimWhileCovered = true) } }
             } else {
                 null
             },
@@ -158,14 +196,24 @@ internal class PauseMenuHost(
 
     /** Closes the pause menu after [action], once: a second tap that lands before the menu is gone does nothing. */
     private fun runFromPauseMenu(action: () -> Unit) {
-        if (pauseMenuState.value == null) {
+        if (pauseMenuState.value?.isCovered != false) {
             return
         }
 
         action()
+        closePauseMenu()
+    }
+
+    /** Closes a menu whose game has ended, as when another one takes its place; it does not touch the emulator. */
+    fun closePauseMenu() {
+        if (pauseMenuState.value == null) {
+            return
+        }
+
         handler.removeCallbacks(cancelTouchesUnderPauseMenu)
         freezeJob?.cancel()
         pauseMenuState.value = null
+        viewModel.openPauseMenu = null
         updatePauseMenuHost()
         activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
     }
