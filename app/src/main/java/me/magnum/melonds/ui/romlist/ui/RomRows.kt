@@ -44,11 +44,13 @@ internal fun RomRows(
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         items(roms, key = { it.focusKey }) { rom ->
             val key = rom.focusKey
+            val romMetadata = metadata.metadataFor(rom)
             // Only the rows that change recompose
             val isSelected by remember(key, selectedKey) { derivedStateOf { selectedKey() == key } }
             RomListTile(
                 rom = rom,
-                title = metadata.metadataFor(rom).displayTitle(rom),
+                title = romMetadata.displayTitle(rom),
+                cover = romMetadata.cover,
                 isSelected = isSelected,
                 art = art,
                 onClick = { actions.onTap(rom) },

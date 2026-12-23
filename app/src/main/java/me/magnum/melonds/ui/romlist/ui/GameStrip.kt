@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.romlist.ui
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -37,16 +39,20 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import coil.size.Scale
 import me.magnum.melonds.R
+import me.magnum.melonds.domain.model.rom.GameCover
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
 import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.GameEmblem
 import me.magnum.melonds.ui.common.component.romlist.focusKey
+import me.magnum.melonds.ui.common.component.romlist.rememberCover
 import me.magnum.melonds.ui.common.component.romlist.rememberReturningFocusRequester
 import me.magnum.melonds.ui.common.component.romlist.rememberTint
 import me.magnum.melonds.ui.common.component.romlist.reportsRomFocus
@@ -95,11 +101,13 @@ internal fun GameStrip(
             LazyRow(Modifier.fillMaxSize().testTag("library_strip"), state = listState) {
                 items(roms, key = { it.focusKey }) { rom ->
                     val key = rom.focusKey
+                    val romMetadata = metadata.metadataFor(rom)
                     // Only the chips that change recompose
                     val isSelected by remember(key, selectedKey) { derivedStateOf { selectedKey() == key } }
                     GameChip(
                         rom = rom,
-                        title = metadata.metadataFor(rom).displayTitle(rom),
+                        title = romMetadata.displayTitle(rom),
+                        cover = romMetadata.cover,
                         isSelected = isSelected,
                         art = art,
                         actions = actions,
@@ -121,7 +129,7 @@ private fun Modifier.stripLines(color: Color, hasBottomLine: Boolean): Modifier 
 
 /** One game of the strip on black in its tint, or in black on its tint; the selected one has the two swapped. */
 @Composable
-private fun GameChip(rom: Rom, title: String, isSelected: Boolean, art: GameArtSource, actions: GameActions, artSize: Dp, modifier: Modifier) {
+private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boolean, art: GameArtSource, actions: GameActions, artSize: Dp, modifier: Modifier) {
     val colors = TerminalTheme.colors
     val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
     val focus = rememberPixelFocus()
@@ -149,7 +157,12 @@ private fun GameChip(rom: Rom, title: String, isSelected: Boolean, art: GameArtS
             },
         contentAlignment = Alignment.Center,
     ) {
-        GameEmblem(rom, title, art, ink, Modifier.size(artSize))
+        val picture = rememberCover(cover, DpSize(artSize, artSize), Scale.FILL)
+        if (picture != null) {
+            Image(picture, contentDescription = null, Modifier.size(artSize), contentScale = ContentScale.Crop)
+        } else {
+            GameEmblem(rom, title, art, ink, Modifier.size(artSize))
+        }
     }
 }
 

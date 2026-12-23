@@ -32,11 +32,16 @@ internal fun RomArtThumbnail(metadata: RomLibraryMetadata, modifier: Modifier, e
         image == null || image == failedImage -> emblem(modifier)
         LocalInspectionMode.current -> {
             // Previews can't load files, so a game's art is a color of its own
-            val hue = (image.hashCode() and 0xFF) / 255f * 360f
-            Box(modifier.background(Brush.linearGradient(listOf(Color.hsl(hue, 0.6f, 0.45f), Color.hsl((hue + 35f) % 360f, 0.7f, 0.22f)))))
+            Box(modifier.background(previewArtBrush(image)))
         }
         else -> AsyncImage(modifier = modifier, model = image, contentDescription = null, contentScale = ContentScale.Crop, onError = { failedImage = image })
     }
+}
+
+/** What stands for the art [image] in a preview. */
+internal fun previewArtBrush(image: Any): Brush {
+    val hue = (image.hashCode() and 0xFF) / 255f * 360f
+    return Brush.linearGradient(listOf(Color.hsl(hue, 0.6f, 0.45f), Color.hsl((hue + 35f) % 360f, 0.7f, 0.22f)))
 }
 
 @Composable
