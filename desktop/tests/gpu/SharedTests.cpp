@@ -12,6 +12,7 @@
 #include <map>
 
 #include "GpuTest.h"
+#include "GPU3D_Vulkan_Readback.h"
 #include "VulkanShared.h"
 #include <vulkan/vulkan_win32.h>
 
@@ -378,14 +379,19 @@ VkClearValue PatternClear(int frame, int part)
     return value;
 }
 
+Color PatternAt(int y, int height, int frame)
+{
+    const int band = y * kBands / height;
+    // a band's first row is rounded down, so the row before the next band can already be in it
+    const int next = band + 1 < kBands && y >= (band + 1) * height / kBands ? band + 1 : band;
+    return PatternColor(frame, y - next * height / kBands < height / kBands / 2 ? next + 1 : 0);
+}
+
 bool IsPattern(const u8* pixels, int width, int height, int frame)
 {
     for (int y = 0; y < height; y++)
     {
-        const int band = y * kBands / height;
-        // a band's first row is rounded down, so the row before the next band can already be in it
-        const int next = band + 1 < kBands && y >= (band + 1) * height / kBands ? band + 1 : band;
-        const Color want = PatternColor(frame, y - next * height / kBands < height / kBands / 2 ? next + 1 : 0);
+        const Color want = PatternAt(y, height, frame);
         for (int x = 0; x < width; x++, pixels += 4)
         {
             if (std::memcmp(pixels, want.data(), 4))
@@ -438,12 +444,10 @@ public:
             return;
         const VulkanApi& vk = Device->Vk;
         vk.vkDestroyRenderPass(Device->Device, Pass, nullptr);
-        for (VkFence fence : Fences)
-            vk.vkDestroyFence(Device->Device, fence, nullptr);
+        for (const VkFrame& frame : Frames)
+            vk.vkDestroyFence(Device->Device, frame.Done, nullptr);
         vk.vkDestroyCommandPool(Device->Device, Pool, nullptr);
         Device->DestroyBuffer(LoadBuffer);
-        Device->DestroyBuffer(Readback);
-        Device->DestroyImage(Native);
     }
 
     bool Create()
@@ -478,29 +482,29 @@ public:
         return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
 
-    // Draws frame's pattern into image i and reads it back at 256x192; without BeforeSubmit, AfterSubmit and semaphores when synced is false.
+    // Draws frame's pattern into image i with the renderer's readback; without the piece's calls and semaphores when synced is false.
     bool Render(int i, int frame, bool synced = true)
     {
         const VulkanApi& vk = Device->Vk;
         VkSemaphore wait = VK_NULL_HANDLE, signal = VK_NULL_HANDLE;
         if (!WaitVulkan() || (synced && !Images[i]->BeforeSubmit(wait, signal)))
             return false;
-        const VkCommandBuffer cmd = Commands[i];
+        const VkCommandBuffer cmd = Frames[i].Cmd;
         const VkCommandBufferBeginInfo begin {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
         if (!Device->Check(vk.vkBeginCommandBuffer(cmd, &begin), "test begin"))
             return false;
         Images[i]->RecordAcquire(cmd);
         RecordPattern(cmd, i, frame);
-        RecordReadback(cmd, Images[i]->Image);
+        Readback.Record(Frames[i], Images[i]->Image, Images[i]->View, 0, 0, Height / 192);
         Images[i]->RecordRelease(cmd);
 
         const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         const VkSubmitInfo submit {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, wait != VK_NULL_HANDLE, &wait, &stage, 1, &cmd,
             signal != VK_NULL_HANDLE, &signal};
         if (!Device->Check(vk.vkEndCommandBuffer(cmd), "test end") || !SubmitLoad()
-            || !Device->Check(vk.vkQueueSubmit(Device->Queue, 1, &submit, Fences[i]), "test submit"))
+            || !Device->Check(vk.vkQueueSubmit(Device->Queue, 1, &submit, Frames[i].Done), "test submit"))
             return false;
-        Pending[i] = true;
+        Frames[i].Pending = true;
         LastRender = frame;
         return !synced || Images[i]->AfterSubmit();
     }
@@ -536,10 +540,21 @@ public:
         return IsPattern(Pixels.data(), Width, Height, frame);
     }
 
-    // Whether the last render's readback shows it.
-    bool ReadBack()
+    // Whether display capture gets the last render, which is in image i; before the next render, as that resets the fence.
+    bool ReadsBack(int i)
     {
-        return WaitVulkan() && Device->InvalidateBuffer(Readback) && IsPattern((const u8*)Readback.Mapped, 256, 192, LastRender);
+        for (int y = 0; y < 192; y++)
+        {
+            const Color color = PatternAt(y, 192, LastRender);
+            const u32 want = color[2] >> 2 | color[1] >> 2 << 8 | color[0] >> 2 << 16 | (u32)(color[3] >> 3) << 24;
+            const u32* line = Frames[i].Pending ? Readback.GetLine(y) : nullptr;
+            for (int x = 0; x < 256; x++)
+            {
+                if (!line || line[x] != want)
+                    return false;
+            }
+        }
+        return !Device->HasFailed();
     }
 
     // Every render, or every Blit, takes at least ms of GPU time from here on.
@@ -571,14 +586,14 @@ public:
 
     bool WaitVulkan()
     {
-        for (int i = 0; i < 2; i++)
+        for (VkFrame& frame : Frames)
         {
-            if (!Pending[i])
+            if (!frame.Pending)
                 continue;
-            if (!Device->WaitFence(Fences[i], "test fence")
-                || !Device->Check(Device->Vk.vkResetFences(Device->Device, 1, &Fences[i]), "test reset"))
+            if (!Device->WaitFence(frame.Done, "test fence")
+                || !Device->Check(Device->Vk.vkResetFences(Device->Device, 1, &frame.Done), "test reset"))
                 return false;
-            Pending[i] = false;
+            frame.Pending = false;
         }
         return true;
     }
@@ -610,21 +625,23 @@ private:
         const VkFenceCreateInfo fence {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         if (!Device->Check(vk.vkCreateRenderPass(Device->Device, &pass, nullptr, &Pass), "test pass")
             || !Device->Check(vk.vkCreateCommandPool(Device->Device, &pool, nullptr, &Pool), "test pool")
-            || !Device->Check(vk.vkCreateFence(Device->Device, &fence, nullptr, &Fences[0]), "test fence")
-            || !Device->Check(vk.vkCreateFence(Device->Device, &fence, nullptr, &Fences[1]), "test fence"))
+            || !Device->Check(vk.vkCreateFence(Device->Device, &fence, nullptr, &Frames[0].Done), "test fence")
+            || !Device->Check(vk.vkCreateFence(Device->Device, &fence, nullptr, &Frames[1].Done), "test fence"))
             return false;
-        const VkCommandBufferAllocateInfo commands {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, Pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 3};
+        const VkCommandBufferAllocateInfo allocate {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, Pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 3};
         ClearAttachments = (PFN_vkCmdClearAttachments)vk.vkGetDeviceProcAddr(Device->Device, "vkCmdClearAttachments");
         FillBuffer = (PFN_vkCmdFillBuffer)vk.vkGetDeviceProcAddr(Device->Device, "vkCmdFillBuffer");
-        const auto kind = VulkanDevice::BufferKind::Readback;
-        // sampled only because CreateImage makes a view
-        const VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-        return ClearAttachments && FillBuffer
-            && Device->Check(vk.vkAllocateCommandBuffers(Device->Device, &commands, Commands), "test commands")
-            && Device->CreateBuffer(LoadBuffer, 64 << 20, VK_BUFFER_USAGE_TRANSFER_DST_BIT, kind)
-            && Device->CreateBuffer(Readback, 256 * 192 * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, kind)
-            && Device->CreateImage(Native, 256, 192, kVkColorFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT)
-            && RecordLoad(Commands[2]);
+        VkCommandBuffer commands[3] {};
+        if (!ClearAttachments || !FillBuffer || !Device->Check(vk.vkAllocateCommandBuffers(Device->Device, &allocate, commands), "test commands"))
+            return false;
+        for (u32 i = 0; i < 2; i++)
+        {
+            Frames[i].Index = i;
+            Frames[i].Cmd = commands[i];
+        }
+        LoadCmd = commands[2];
+        return Readback.Create(*Device)
+            && Device->CreateBuffer(LoadBuffer, 64 << 20, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VulkanDevice::BufferKind::Readback) && RecordLoad(LoadCmd);
     }
 
     bool CreateGL()
@@ -649,14 +666,6 @@ private:
         }
     }
 
-    void Barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags srcAccess, VkAccessFlags dstAccess,
-        VkPipelineStageFlags src, VkPipelineStageFlags dst)
-    {
-        const VkImageMemoryBarrier barrier {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, srcAccess, dstAccess, from, to,
-            VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, image, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
-        Device->Vk.vkCmdPipelineBarrier(cmd, src, dst, 0, 0, nullptr, 0, nullptr, 1, &barrier);
-    }
-
     // work the pattern has to wait for
     bool RecordLoad(VkCommandBuffer cmd)
     {
@@ -674,7 +683,7 @@ private:
     // One submit each, so OpenGL's work can get between them as the GPU runs a submit to its end.
     bool SubmitLoad()
     {
-        const VkSubmitInfo submit {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &Commands[2]};
+        const VkSubmitInfo submit {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &LoadCmd};
         for (int i = 0; i < VulkanFills; i++)
         {
             if (!Device->Check(Device->Vk.vkQueueSubmit(Device->Queue, 1, &submit, VK_NULL_HANDLE), "test load"))
@@ -698,37 +707,16 @@ private:
         Device->Vk.vkCmdEndRenderPass(cmd);
     }
 
-    // as display capture's: color is in COLOR_ATTACHMENT_OPTIMAL before and after
-    void RecordReadback(VkCommandBuffer cmd, VkImage color)
-    {
-        const VulkanApi& vk = Device->Vk;
-        const VkPipelineStageFlags transfer = VK_PIPELINE_STAGE_TRANSFER_BIT, output = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        const VkImageLayout attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        const VkImageLayout source = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        const VkImageSubresourceLayers layer {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        Barrier(cmd, color, attachment, source, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, output, transfer);
-        Barrier(cmd, Native.Image, VK_IMAGE_LAYOUT_UNDEFINED, target, 0, VK_ACCESS_TRANSFER_WRITE_BIT, transfer, transfer);
-        const VkImageBlit blit {layer, {{0, 0, 0}, {Width, Height, 1}}, layer, {{0, 0, 0}, {256, 192, 1}}};
-        vk.vkCmdBlitImage(cmd, color, source, Native.Image, target, 1, &blit, VK_FILTER_NEAREST);
-        Barrier(cmd, Native.Image, target, source, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, transfer, transfer);
-        const VkBufferImageCopy copy {0, 0, 0, layer, {0, 0, 0}, {256, 192, 1}};
-        vk.vkCmdCopyImageToBuffer(cmd, Native.Image, source, Readback.Buffer, 1, &copy);
-        const VkMemoryBarrier host {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT};
-        vk.vkCmdPipelineBarrier(cmd, transfer, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &host, 0, nullptr, 0, nullptr);
-        Barrier(cmd, color, source, attachment, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, transfer, output);
-    }
-
     PFN_vkCmdClearAttachments ClearAttachments = nullptr;
     PFN_vkCmdFillBuffer FillBuffer = nullptr;
     VkRenderPass Pass = VK_NULL_HANDLE;
     VkCommandPool Pool = VK_NULL_HANDLE;
-    // one for each image, and the load
-    VkCommandBuffer Commands[3] {};
-    VkFence Fences[2] {};
+    VkCommandBuffer LoadCmd = VK_NULL_HANDLE;
+    // one for each image
+    VkFrame Frames[2];
     VkFramebuffer Framebuffers[2] {};
-    bool Pending[2] {};
-    VulkanBuffer LoadBuffer, Readback;
-    VulkanImage Native;
+    VulkanBuffer LoadBuffer;
+    VulkanReadback Readback;
     GLuint Output = 0, OutputTexture = 0, Sample = 0, Load = 0;
     int Width = 0, Height = 0, LastRender = 0;
     std::vector<u8> Pixels;
@@ -773,12 +761,12 @@ TEST(VulkanShared, ColorsAtEveryScale)
             CHECK(handoff.Render(frame & 1, frame));
             CHECK(handoff.Blit(frame & 1));
             CHECK(handoff.Shows(frame));
-            CHECK(handoff.ReadBack());
+            CHECK(handoff.ReadsBack(frame & 1));
         }
     }
     // an odd size, as a wide view can have
     CHECK(handoff.Resize(1371, 577));
-    CHECK(handoff.Render(0, 5) && handoff.Blit(0) && handoff.Shows(5));
+    CHECK(handoff.Render(0, 5) && handoff.Blit(0) && handoff.Shows(5) && handoff.ReadsBack(0));
     CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
     CHECK_EQ(0, (int)glGetError());
 }
