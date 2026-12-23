@@ -674,18 +674,31 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
   - Recording commands was picked over a per-vertex record so lighting, texture coordinates, matrix stacks and strips come out of the same code as the real scene, and a matrix pushed or multiplied after the camera load picks up the halfway camera by itself.
   - The commands touch nothing outside it: the FIFOs, IRQs and DMAs are in `ExecuteCommand`'s FIFO read, which replay doesn't go through.
 - The camera is found from the data: the position-mode `MTX_LOAD_4x3` with the most vertices under it, counted over the recorded stream at the swap. Every load of it in scene B is replaced by the average with scene A's, which puts each vertex at the midpoint of its two view-space positions. Other 4x3 loads close to the camera move by the same amount (the character scene sends its own load).
-- Characters (mode 2 and up): `BillboardActorScene_Draw` (White 2 0x0204ebdc) sends per actor `PUSH`, `MTX_MULT_4x3` (billboard rotation and position), `MTX_MULT_3x3`, `SCALE`, material, `BEGIN`, a quad by the 0x488 and 0x48C ports, `END`, `POP`.
+- Characters in modes 2 and 3: `BillboardActorScene_Draw` (White 2 0x0204ebdc) sends per actor `PUSH`, `MTX_MULT_4x3` (billboard rotation and position), `MTX_MULT_3x3`, `SCALE`, material, `BEGIN`, a quad by the 0x488 and 0x48C ports, `END`, `POP`.
   - A batch is the few vertices drawn after an `MTX_MULT_4x3` in a position mode under a camera load.
   - Batches whose words aren't in the other scene are moving ones. They are paired by order of appearance, by shape (primitive type and vertex count), within a distance on screen and with close rotation words, and the paired ones get the average of the `MTX_MULT_4x3`'s 12 words.
   - Scale and vertices stay B's, other batches stay at B's placement. Static geometry is never paired (its words are the same in both scenes).
-- Billboards (mode 4 = mode 3 plus this): NitroSystem's SBC BB and BBY commands (Platinum 0x020b0d7c and 0x020b1084) send `MTX_MODE 0`, `PUSH`, `IDENTITY`, read `CLIPMTX_RESULT` on the CPU for the position matrix, then send `POP`, `MTX_MODE 2` and an `MTX_LOAD_4x3` whose translation is that matrix's (the packed write leaves NOPs in between).
+- Objects (mode 4, `FindObjects`): the batches above miss any model with more than a quad or two, one placed with `TRANS` and `MULT_3x3`, and one with its own load, and what isn't paired jumps by the camera's half step on every in-between frame.
+  - An object runs from the first position matrix multiply made on the bare camera to the return to it (a POP or RESTORE of a slot that holds it), an IDENTITY or another load. A `SCALE` alone doesn't start one, as it only sets the units: White sends one before all of its sprites.
+  - A 4x3 load that isn't close to the camera starts one too, for games that multiply model and camera on the CPU. None of the recorded games has a moving one.
+  - A skinned model stays one object across its skin matrices. NitroSystem works those out on the CPU (Dragon Quest IX's player): with the projection set to `IDENTITY` it reads joint matrices back, sends an `MTX_LOAD_4x3` for the vector matrix in mode 2 and one for the position matrix in mode 1, and stores them for later (`FindSkinLoad`). Only a RESTORE or POP of the projection may come before that STORE, and no other load after it. Mario Kart DS stores its camera load too, but not under an identity projection.
+  - Phantom Hourglass: camera load, then per object `PUSH`, `TRANS`, `MULT_3x3`, `SCALE`, a skeleton of `MULT_4x3` with STORE and RESTORE, `POP`. Mario Kart DS: `MULT_4x3` and a skeleton, 865 vertices for a kart.
+  - Two objects can be a pair when their position matrix commands, primitives, vertex counts between those and drawing state match (`Batch::Shape`, `Attr`, `TexFormat`). Alpha and the polygon ID are left out: Phantom Hourglass swaps the IDs of its translucent objects every scene.
+  - An object whose matrix words and drawing state are all in the other scene as often didn't move and isn't paired (`FindExtraBatches`). The rest are paired closest first, up to 10 by 8 native pixels apart (`MatchMoving`). One whose place didn't change always counts as near, as the root of a large model can be behind the camera. 8 words of rounding are allowed (`MaxPlaceRounding`), as a still load comes out of `CameraStep` 1 or 2 off. A load is in view space, so the last scene's is first taken along with the camera (`CameraStep`).
+  - In a pair each matrix command gets the average with its counterpart (`MoveObjectMatrix`), so limbs move too. A 3x3 part or scale that changed by more than 1/8, or by a quarter of its largest word if that's less, stays B's, as a mirrored one would be flat halfway. So does a translation over the distance limit.
+  - The counterpart's words come from the last scene's records, which are kept for this. Only camera and readback loads are patched in place there, and neither is compared.
+  - A skin load's 3x3 part may change by up to 3/4 of its largest word: averaging two skin matrices puts each vertex at its midpoint, and running characters often go over the usual limit. The position matrix goes halfway whole or not at all, as its translation holds the joint's offset turned by the 3x3 part. The mode 2 load before it only counts for normals, and its translation is garbage.
+  - Skin loads have no distance limit. Their translation is where the model's origin would go, not the limb: with a limit, a third of Dragon Quest IX's were refused in one scene for an origin behind the camera, though they had hardly moved. The object's own place has passed the limit by then.
+  - Normals keep B's lighting when a game loads the vector matrix on its own.
+- Billboards (mode 4): NitroSystem's SBC BB and BBY commands (Platinum 0x020b0d7c and 0x020b1084) send `MTX_MODE 0`, `PUSH`, `IDENTITY`, read `CLIPMTX_RESULT` on the CPU for the position matrix, then send `POP`, `MTX_MODE 2` and an `MTX_LOAD_4x3` whose translation is that matrix's (the packed write leaves NOPs in between).
   - Replay can't see the read, so those words carry scene B's camera, and modes 1-3 draw the object at B's view position in a world that is halfway: half a camera step off every in-between frame.
   - An object the camera follows (the player) hardly moves in view space, so it doesn't show on those.
-  - Mode 4 reads the shadow's matrix at that point instead of using the sent translation (`NextReadbackStep`; step 5 is the load) and keeps the batch open through that load, so walking objects are paired by their placement as well.
+  - Mode 4 reads the shadow's matrix at that point instead of using the sent translation (`NextReadbackStep`; step 5 is the load) and keeps the object open through that load, so walking objects are paired by their placement as well.
   - The loads themselves aren't paired. Their rotation and scale stay B's. A pair now moves the object for real, so mode 4 doesn't pair by order either (`MatchMoving`); in modes 2 and 3 the load hides a wrong pair.
 - Pacing (`GPU::ComputePace` 2, `ComputeOpt` bit 6): whether the render at line 215 can be left out.
   - What a missing render can break is what is on screen around an in-between frame: the in-between scene, the real scene that replaces it the next frame (or after a load, `IsMidPictureStale`), and the real scene before it, which the in-between one is halfway from.
-  - An in-between scene needs the swaps on every other frame for 8 VBlanks (`Decide`), so the frame before one always has 7 of those behind it. While the last 7 VBlanks alternate nothing is left out, which also keeps a game that runs at 30 waiting instead of skipping.
+  - An in-between scene needs 8 VBlanks with no swaps on neighboring ones and never more than 3 from one swap to the next (`IsSwapRhythmSteady`, `Decide`), so the frame before one always has 7 of those behind it. While the last 7 VBlanks are like that nothing is left out, which also keeps a game that runs at 30 waiting instead of skipping.
+  - Exactly every other VBlank was too strict: Phantom Hourglass takes 3 for every fifth scene or so, which lost more than half of its in-between scenes. A scene that lasts 3 shows the in-between one once and the real one twice.
   - A game that swaps every frame, or never, can skip as it does without HalfCamera.
   - While paused, anything can be left out whatever `History` says (it keeps running): pausing went through `Invalidate` and nothing is recorded meanwhile, so the first swap after it has no stream (`Analyze`, `HasStart`) and the second has none to go from (`Reason_Stream`).
   - An in-between scene takes a third, and the frame before that one is no longer paused, so it falls under the rule above.
@@ -956,7 +969,7 @@ Fields, per screen pixel (target width x height) and per counted frame:
 
 | Reason | Meaning |
 |---|---|
-| `nolock` | the swaps aren't on every other frame |
+| `nolock` | the last 8 VBlanks had two swaps in a row or more than 3 VBlanks between swaps |
 | `render` | the renderer can't draw it (only compute and OpenGL do) |
 | `cap` | display capture ran recently, is armed, or was armed by line 215 (`capab`) or line 0 (`capre`). A line 0 redraw reads VRAM later than line 215 would, so with `capre` above 0, or `loadre` (the redraw after a state load or reset that interrupted an in-between frame), a run can't be treated as bit-exact. |
 | `stream` | no full stream for A or B: after a reset or state load, or an overflow (`recovf`) |
@@ -972,9 +985,9 @@ Fields, per screen pixel (target width x height) and per counted frame:
 |---|---|
 | `sharepct minshare` | vertices under the top load over this second, and the lowest scene's |
 | `near nearstatic` | commands of other 4x3 loads close to the camera, moved with it and left alone because the same load is in the previous scene, added up |
-| `paired unpaired` | moving batches of B with and without a partner |
-| `pairrot` | of unpaired, those that only failed on the rotation words: a mirrored sprite |
-| `batchovf` | batches over the table size |
+| `paired unpaired` | moving batches (mode 4: objects) of B with and without a partner |
+| `pairrot` | modes 2 and 3: of unpaired, those that only failed on the rotation words: a mirrored sprite |
+| `batchovf` | batches or objects over the table size, and scenes with too many moving ones to compare |
 | `anaus replayus maxus` | average analysis time per scene, average and worst replay time |
 | `subv poly` | average vertices submitted and polygons kept per replay |
 
@@ -982,13 +995,13 @@ Fields, per screen pixel (target width x height) and per counted frame:
   - `HALFCAM diag` (once a second, mode 3 and up, as batches/vertices):
     - `dom same chg noload` (runs of vertices under the top load, under another load also in the last scene, under another load that isn't, and vertices under no load of this scene)
     - `pair unp` (moving batches paired and not)
-    - mode 4: `pairid pairpos` (of `pair`, with the same palette and texture format, and with only the format), `pairfar pairmax` (nearest partner still too far on screen, and the longest pair in the batch's matrix units, world units if nothing scaled it)
+    - mode 4: `pairid pairpos` (of `pair`, with the same palette and texture format, and with only the format), `pairfar pairmax` (nearest partner still too far on screen, and the longest pair in the object's matrix units, world units if nothing scaled it, without the camera's own step)
     - `bb` (readback loads)
     - `bbcam bbstill bbother` (of those matched by order in the last scene with a moved camera: moved exactly like the camera, which is a world position from B's camera and what mode 4 fixes; didn't move, following the camera; anything else, walking or culling shifted the order)
     - mode 4: `bbfix bbmax` (translations replaced, and the largest change to a word in view units; should be about half the camera step plus half the object's own step, capped at half the camera step plus 6)
     - `bbunp bbrej` (left at B's because the object moved and has no partner, and because they were over that cap, which probably means it isn't what was read back)
     - `bbflush bbovf` (the billboard path of the other flush types where the load isn't the read-back matrix and nothing is fixed, and loads over the table size).
-  - `HALFCAM pair` (mode 5, per in-between scene with anything moving): `n=<scene> m=<moving in B>/<moving in A>`, then per moving batch of B (at most 8) `v<vertices>g<billboard loads>@<x,y,z of its placement, in its matrix's units>`, then `:<tier><index in A>,d<distance>` for a pair (tier `a` same palette and texture address, `p` same palette, `i` only the same texture format) or `:far`, `:rot`, `:none` for none. After `|` come the moving batches of A nobody took (at most 4), the ones that vanished: `<index in A>v<vertices>g<billboard loads>@<x,y,z>`.
+  - `HALFCAM pair` (mode 5, per in-between scene with anything moving): `n=<scene> m=<moving in B>/<moving in A>`, then per moving batch of B (at most 8) `v<vertices>g<billboard loads>@<x,y,z of its placement, in its matrix's units>`, then `:<tier><index in A>,d<distance>` for a pair (tier `a` same palette and texture address, `p` same palette, `i` only the same texture format) or `:far`, `:none` for none. An object with its own load has view positions, camera step included. After `|` come the moving batches of A nobody took (at most 4), the ones that vanished: `<index in A>v<vertices>g<billboard loads>@<x,y,z>`.
 - `CAPREADS`, `CAPFLUSH`, `CAPTRACE`, `CAPDIRTY`: see "Threaded 2D" (`GPU_CaptureReads.h`).
 
 ## Tools
