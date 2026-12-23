@@ -12,7 +12,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.rows.TerminalRowLayout
-import me.magnum.melonds.ui.settings.rows.useMonoFont
+import me.magnum.melonds.ui.settings.rows.useMonoFontForWords
 
 private const val ITEM_FONT_DP = 14f
 private const val ITEM_SPACING_EM = 0.04f
@@ -22,6 +22,9 @@ private const val ITEM_SPACING_EM = 0.04f
 class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitleProvider {
 
     override val groupLabelInset = 0
+
+    // In the gap beside the menu, so the bar never crosses the open page's block
+    override val scrollBarRoom get() = if (settingsActivity.isTwoSides) settingsActivity.menuScrollBarRoom else 0
 
     override fun getTitle() = getString(R.string.settings)
 
@@ -39,10 +42,10 @@ class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
         if (!isMenuItem) return
         row.findViewById<View>(android.R.id.summary).isVisible = false
         row.findViewById<TextView>(android.R.id.title).apply {
-            useMonoFont(ITEM_FONT_DP, ITEM_SPACING_EM)
             // Screen readers spell out some words in capitals
             contentDescription = preference.title
             text = preference.title?.toString()?.terminalCaps()
+            useMonoFontForWords(settingsActivity.menuItemWidth - 2 * padding, ITEM_FONT_DP, ITEM_SPACING_EM)
         }
     }
 

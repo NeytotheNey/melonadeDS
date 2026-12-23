@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -58,7 +59,19 @@ import me.magnum.melonds.ui.settings.rows.afterRowsLaidOut
 import me.magnum.melonds.ui.settings.rows.dpPx
 import me.magnum.melonds.ui.settings.rows.linePx
 import me.magnum.melonds.ui.settings.rows.pickValueAt
+import me.magnum.melonds.ui.settings.rows.useThinScrollBar
 import javax.inject.Inject
+
+// The keys that bring the focus back after a touch
+private val FOCUS_KEYS = setOf(
+    KeyEvent.KEYCODE_DPAD_UP,
+    KeyEvent.KEYCODE_DPAD_DOWN,
+    KeyEvent.KEYCODE_DPAD_LEFT,
+    KeyEvent.KEYCODE_DPAD_RIGHT,
+    KeyEvent.KEYCODE_DPAD_CENTER,
+    KeyEvent.KEYCODE_ENTER,
+    KeyEvent.KEYCODE_TAB,
+)
 
 /** The settings pages under a header, as the main page beside the open one in a wide window and one page in a narrow window. */
 @AndroidEntryPoint
@@ -76,6 +89,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         private const val KEY_IS_FOCUS_ON_PAGE = "is_focus_on_page"
 
         private const val HINTS_GAP_DP = 10f
+
+        // The strip of the gap beside the menu that its scroll bar is in
+        private const val MENU_SCROLL_BAR_DP = 8f
     }
 
     @Inject
@@ -96,6 +112,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     private lateinit var sizes: SettingsSizes
 
+    /** The width of the menu's items beside the open page, in pixels. */
+    val menuItemWidth get() = binding.root.dpPx(sizes.menuWidth.toFloat())
+
+    /** The room for the menu's scroll bar beside its items, in pixels. */
+    val menuScrollBarRoom get() = binding.root.dpPx(MENU_SCROLL_BAR_DP)
+
     /** Whether the window is wide enough for the main page and the open page side by side. */
     val isTwoSides get() = sizes.isTwoSides
 
@@ -114,13 +136,23 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     // The list setting whose panel was open before a width change, until its page loads its values, another panel opens or the page changes
     private var pendingValuePanelKey: String? = null
 
+    // When the focus was placed because keys came into use; the press that did it must not move it on
+    private var focusPlacedAt = 0L
+
     private var headerTitle by mutableStateOf(SettingsTitle(""))
     private var hintSet by mutableStateOf(SettingsHintSet.PAGE)
 
     // Asks each time, since the system bars are also set up again on some configuration changes
     private val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { isDark }
 
-    private val touchModeListener = ViewTreeObserver.OnTouchModeChangeListener { updateHints() }
+    private val touchModeListener = ViewTreeObserver.OnTouchModeChangeListener { isInTouchMode ->
+        // Before the hints, whose appearance lays the lists out again
+        if (!isInTouchMode && currentFocus == null && valuePanel == null) {
+            focusPlacedAt = SystemClock.uptimeMillis()
+            focusStart()
+        }
+        updateHints()
+    }
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateHintSet() }
 
     private val mainFragment get() = supportFragmentManager.findFragmentById(R.id.settings_main_container) as? MainPreferencesFragment
@@ -174,9 +206,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         updateTitle()
         if (savedInstanceState == null) {
             // Keys start on the main page unless Settings was opened on a page, posted since the pages have no views before the activity starts
-            binding.root.post {
-                if (isEntryPage) focusPage(pageFragment) else mainFragment?.focusPageRow(openPage)
-            }
+            binding.root.post { focusStart() }
         }
 
         savedInstanceState?.let(::restoreFocus)
@@ -255,14 +285,16 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         binding.settingsContainer.setPadding(padding, verticalPadding, padding, verticalPadding)
         binding.settingsValuePanel.setPadding(padding, verticalPadding, padding, verticalPadding)
 
+        binding.settingsValuePanel.useThinScrollBar(colors)
+
         val gap = binding.root.dpPx(sizes.gap.toFloat())
         binding.settingsPreviewColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = gap }
         if (!isTwoSides) return
         binding.settingsMainContainer.updateLayoutParams<LinearLayout.LayoutParams> {
-            width = binding.root.dpPx(sizes.menuWidth.toFloat())
+            width = menuItemWidth + menuScrollBarRoom
             weight = 0f
         }
-        binding.settingsPageSide.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = gap }
+        binding.settingsPageSide.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = gap - menuScrollBarRoom }
     }
 
     private fun applyInsets(windowInsets: WindowInsetsCompat): WindowInsetsCompat {
@@ -478,6 +510,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.eventTime <= focusPlacedAt && event.keyCode in FOCUS_KEYS) return true
         if (super.dispatchKeyEvent(event)) return true
         if (!isTwoSides || event.action != KeyEvent.ACTION_DOWN) return false
         val focus = currentFocus ?: return false
@@ -499,6 +532,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             }
             else -> false
         }
+    }
+
+    // Keys start on the main page, at the open page's row, unless Settings was opened on a page or the main page is hidden
+    private fun focusStart() {
+        val page = pageFragment
+        if (page == null || (isTwoSides && !isEntryPage)) mainFragment?.focusPageRow(openPage) else focusPage(page)
     }
 
     // While keys are in use, the focus goes to the first row of the page, or into a Compose page

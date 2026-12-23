@@ -9,6 +9,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.updatePadding
+import androidx.core.view.updatePaddingRelative
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -24,6 +25,7 @@ import me.magnum.melonds.ui.settings.rows.TerminalPreferenceAdapter
 import me.magnum.melonds.ui.settings.rows.TerminalRowLayout
 import me.magnum.melonds.ui.settings.rows.afterRowsLaidOut
 import me.magnum.melonds.ui.settings.rows.dpPx
+import me.magnum.melonds.ui.settings.rows.useThinScrollBar
 
 abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
 
@@ -38,20 +40,24 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
     /** How far the group labels are in from the list's sides, in pixels. */
     open val groupLabelInset: Int get() = resources.getDimensionPixelSize(R.dimen.terminal_row_padding)
 
+    /** The room for the scroll bar beside the rows, in pixels; without it the bar is over their end padding. */
+    open val scrollBarRoom: Int get() = 0
+
     override fun onCreateAdapter(preferenceScreen: PreferenceScreen): RecyclerView.Adapter<*> = TerminalPreferenceAdapter(preferenceScreen, this)
 
     override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView {
         return super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply {
             clipToPadding = false
             scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY
+            useThinScrollBar(colors)
 
             // The page's panel or the menu's margin is around the list
             val margin = dpPx(LIST_END_MARGIN_DP)
-            updatePadding(left = 0, right = 0, bottom = margin)
+            updatePaddingRelative(start = 0, end = scrollBarRoom, bottom = margin)
 
             ViewCompat.setOnApplyWindowInsetsListener(this) { view, windowInsets ->
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                view.updatePadding(bottom = insets.bottom + margin)
+                view.updatePaddingRelative(bottom = insets.bottom + margin)
 
                 WindowInsetsCompat.CONSUMED
             }
