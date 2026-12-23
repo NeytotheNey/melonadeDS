@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
@@ -59,18 +61,19 @@ internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screensho
             first += count
         }
     }
-    val slotColumns = if (layout.sideBySide || room.isWide) QUICK_STRIP_SIZE else 2
-    val slotRows = (state.quickSlots.size + slotColumns - 1) / slotColumns
-    val slotWidth = room.cellWidth(slotColumns)
     val fontScale = LocalDensity.current.fontScale
-    val slotLabelFits = slotLabelFits(slotWidth, fontScale)
+    val labels = buttonRows.map { row -> row.map { fitActionLabel(stringResource(it.text), room.cellWidth(row.size, BUTTON_GAP), fontScale) } }
+    val slotGrid = if (layout.sideBySide) quickSlotGrid(room.width, fontScale) else QuickSlotGrid(if (room.isWide) QUICK_STRIP_SIZE else 2, SLOT_GAP)
+    val slotWidth = slotGrid.cardWidth(room.width)
+    val slotRows = state.quickSlots.chunked(slotGrid.columns).size
     val heights = if (layout.sideBySide) {
-        val minButtons = buttonRows.map { row -> row.maxOf { minActionHeight(stringResource(it.text), room.cellWidth(row.size, BUTTON_GAP), fontScale) } }
-        val minCard = if (slotRows == 0) null else if (slotLabelFits) 77.dp else 90.dp
-        fitGameTab(room.height, layout.resumeHeight, minButtons, slotWidth, minCard)
+        val slotSize = QuickSlotSize(slotWidth, slotLabelHeight(if (slotDateFits(slotWidth, full = false, fontScale)) 1 else 2, fontScale), slotLabelHeight(1, fontScale))
+        // A second row of slots scrolls, and shows that it is there
+        val firstRowRoom = if (slotRows > 1) room.height - SCROLL_PEEK else room.height
+        fitGameTab(firstRowRoom, layout.resumeHeight, labels.map { row -> row.maxOf { it.minHeight } }, slotSize.takeIf { slotRows > 0 })
     } else {
         val above = GameTabHeights(layout.resumeHeight, TAB_GAP, rows.map { BUTTON_HEIGHT }, BUTTON_GAP, 0.dp)
-        GameTabHeights(above.resume, above.gap, above.buttons, above.buttonGap, slotCardHeight(slotWidth, slotRows.coerceAtLeast(1), room.height - above.aboveCards))
+        above.withCard(slotCardHeight(slotWidth, slotRows.coerceAtLeast(1), room.height - above.aboveCards))
     }
     val resumeScale = heights.resume / layout.resumeHeight
     // Aimed from its letters, so down goes to the first button and not to the middle one
@@ -86,21 +89,18 @@ internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screensho
             cut = layout.resumeCut * resumeScale,
         )
         Column(modifier, verticalArrangement = Arrangement.spacedBy(heights.buttonGap)) {
-            buttonRows.forEachIndexed { index, row -> GameButtonRow(row, heights.buttons[index]) }
+            buttonRows.forEachIndexed { index, row -> GameButtonRow(row, labels[index], heights.buttons[index]) }
         }
         if (state.quickSlots.isNotEmpty()) {
-            QuickSlots(state, actions, screenshots, slotColumns, heights.card, briefDates = layout.sideBySide && !slotLabelFits(slotWidth, fontScale, LONG_DATE), modifier)
+            val dates = when {
+                !heights.showsDates -> SlotDates.NONE
+                layout.sideBySide && !slotDateFits(slotWidth, full = true, fontScale) -> SlotDates.BRIEF
+                else -> SlotDates.FULL
+            }
+            QuickSlots(state, actions, screenshots, slotGrid, heights.card, dates, modifier)
         }
     }
 }
-
-// The characters of a slot's name and of its date, the way they come out longest
-private const val LONGEST_SLOT_NAME = 6
-private const val BRIEF_DATE = 8
-private const val LONG_DATE = 14
-
-/** Whether a slot card [width] wide has its name and a date of [date] characters on one line. */
-private fun slotLabelFits(width: Dp, fontScale: Float, date: Int = BRIEF_DATE): Boolean = width - 26.dp >= monoWidth(LONGEST_SLOT_NAME + date, 12f, 0f, fontScale)
 
 private class GameButton(val tag: String, val text: Int, val onClick: () -> Unit)
 
@@ -119,30 +119,36 @@ private fun gameButtons(state: PauseMenuState, actions: PauseMenuActions): List<
 }
 
 @Composable
-private fun GameButtonRow(buttons: List<GameButton>, height: Dp) {
+private fun GameButtonRow(buttons: List<GameButton>, labels: List<ActionLabel>, height: Dp) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
-        buttons.forEach { button ->
+        buttons.forEachIndexed { index, button ->
             val item = rememberMenuItem(button.tag, button.onClick)
-            PauseActionButton(stringResource(button.text), item.onClick, item.focused, height, item.modifier.weight(1f).fillMaxHeight())
+            PauseActionButton(stringResource(button.text), labels[index].spacing, item.onClick, item.focused, height, item.modifier.weight(1f).fillMaxHeight())
         }
     }
 }
+
+/** How much of a quick slot's date there is room for. */
+private enum class SlotDates { FULL, BRIEF, NONE }
 
 @Composable
 private fun QuickSlots(
     state: PauseMenuState,
     actions: PauseMenuActions,
     screenshots: Map<Int, ImageBitmap>,
-    columns: Int,
+    grid: QuickSlotGrid,
     cardHeight: Dp,
-    briefDates: Boolean,
+    dates: SlotDates,
     modifier: Modifier,
 ) {
-    val rows = state.quickSlots.withIndex().chunked(columns)
+    val rows = state.quickSlots.withIndex().chunked(grid.columns)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SLOT_GAP)) {
         rows.forEach { row ->
-            SlotRow {
+            SlotRow(grid.gap) {
                 row.forEach { (index, slot) ->
+                    val date = slotDateOrStandIn(state, slot, brief = dates != SlotDates.FULL)
+                    // Without room for the date on the card a screen reader still says it
+                    val spokenDate = date ?: stringResource(R.string.pixel_slot_empty)
                     val item = rememberMenuItem("pause_quick_$index", {
                         when {
                             state.isSlotBusy(slot) -> Unit
@@ -152,10 +158,10 @@ private fun QuickSlots(
                     })
                     TerminalSlotCard(
                         name = slotName(slot),
-                        date = slotDateOrStandIn(state, slot, briefDates),
+                        date = if (dates == SlotDates.NONE) "" else date,
                         picture = screenshots[slot.slot],
                         onClick = item.onClick,
-                        modifier = item.modifier.weight(1f).height(cardHeight),
+                        modifier = item.modifier.weight(1f).height(cardHeight).then(if (dates == SlotDates.NONE) Modifier.semantics { stateDescription = spokenDate } else Modifier),
                         selected = item.focused,
                         fillHeight = true,
                     )
@@ -166,8 +172,8 @@ private fun QuickSlots(
 }
 
 @Composable
-private fun SlotRow(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SLOT_GAP), content = content)
+private fun SlotRow(gap: Dp = SLOT_GAP, content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), content = content)
 }
 
 @Composable

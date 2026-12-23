@@ -132,30 +132,45 @@ internal fun slotGridCardHeight(cardWidth: Dp, rows: Int, room: Dp): Dp {
     return minOf(naturalSlotHeight(cardWidth), maxOf(height, MIN_SCROLLED_SLOT_HEIGHT))
 }
 
-/** The heights on the Game tab, with one of [buttons] for each row of them. */
-internal class GameTabHeights(val resume: Dp, val gap: Dp, val buttons: List<Dp>, val buttonGap: Dp, val card: Dp) {
+/** The heights on the Game tab, with one of [buttons] for each row of them; without [showsDates] the cards have room for the slots' names only. */
+internal class GameTabHeights(val resume: Dp, val gap: Dp, val buttons: List<Dp>, val buttonGap: Dp, val card: Dp, val showsDates: Boolean = true) {
     val aboveCards get() = resume + gap + buttons.fold(0.dp) { sum, height -> sum + height } + buttonGap * (buttons.size - 1).coerceAtLeast(0) + gap
+
+    fun withCard(height: Dp) = GameTabHeights(resume, gap, buttons, buttonGap, height, showsDates)
 }
+
+/** The quick slots' cards: their [width], and what the name and date under the picture take together and the name alone. */
+internal class QuickSlotSize(val width: Dp, val datedLabel: Dp, val nameLabel: Dp)
 
 private val MIN_RESUME_HEIGHT = 48.dp
 internal val BUTTON_HEIGHT = 60.dp
+private val MIN_PICTURE_HEIGHT = 37.dp
 
-/** The Game tab as drawn where [room] has the height for it, else everything shrinks alike, down to [minButtons] and [minCard], so one row of quick slots stays in view; without slots [minCard] is null. */
-internal fun fitGameTab(room: Dp, resume: Dp, minButtons: List<Dp>, cardWidth: Dp, minCard: Dp?): GameTabHeights {
-    fun heights(share: Float) = GameTabHeights(
+/** The Game tab as drawn where [room] has the height for it, else everything shrinks alike, down to [minButtons]; the dates go before the quick [slots] would have to scroll. */
+internal fun fitGameTab(room: Dp, resume: Dp, minButtons: List<Dp>, slots: QuickSlotSize?): GameTabHeights {
+    fun heights(share: Float, label: Dp, showsDates: Boolean) = GameTabHeights(
         resume = lerp(minOf(MIN_RESUME_HEIGHT, resume), resume, share),
         gap = lerp(8.dp, 10.dp, share),
-        buttons = minButtons.map { lerp(it, BUTTON_HEIGHT, share) },
+        buttons = minButtons.map { lerp(it, maxOf(it, BUTTON_HEIGHT), share) },
         buttonGap = lerp(6.dp, 8.dp, share),
-        card = if (minCard == null) 0.dp else lerp(minCard, MIN_SLOT_HEIGHT, share),
+        card = if (slots == null) 0.dp else (label + MIN_PICTURE_HEIGHT).let { lerp(it, maxOf(it, MIN_SLOT_HEIGHT), share) },
+        showsDates = showsDates,
     )
-    val low = heights(0f)
-    val full = heights(1f)
-    val lowest = low.aboveCards + low.card
-    val share = ((room - lowest) / (full.aboveCards + full.card - lowest)).coerceIn(0f, 1f)
-    val fitted = heights(share)
-    if (share < 1f || minCard == null) return fitted
-    return GameTabHeights(fitted.resume, fitted.gap, fitted.buttons, fitted.buttonGap, slotCardHeight(cardWidth, 1, room - fitted.aboveCards))
+    fun lowest(label: Dp) = heights(0f, label, true).let { it.aboveCards + it.card }
+
+    val showsDates = slots == null || lowest(slots.datedLabel) <= room
+    val label = if (slots == null) 0.dp else if (showsDates) slots.datedLabel else slots.nameLabel
+    val low = lowest(label)
+    val full = heights(1f, label, showsDates)
+    val share = ((room - low) / (full.aboveCards + full.card - low)).coerceIn(0f, 1f)
+    val fitted = heights(share, label, showsDates)
+    return when {
+        slots == null || share in 0.001f..0.999f -> fitted
+        share > 0.5f -> fitted.withCard(slotCardHeight(slots.width, 1, room - fitted.aboveCards).coerceAtLeast(fitted.card))
+        low <= room -> fitted
+        // They scroll, so the names have room again and the edge cuts through the pictures, not through the text
+        else -> heights(0f, slots.datedLabel, true).let { it.withCard(maxOf(MIN_SLOT_HEIGHT, room - it.aboveCards + slots.datedLabel)) }
+    }
 }
 
 /** How many buttons go in each row of the Game tab: two, or three in the first of two rows when five have the [wide] room for it. */
@@ -171,11 +186,15 @@ internal fun fitMenuRow(full: Dp, room: Dp): Dp = ((room - 2.dp) / MENU_ROWS).co
 
 // JetBrains Mono's characters are all this wide, as a share of the font size
 private const val MONO_ADVANCE = 0.6f
+private const val MONO_LINE = 1.32f
 
 /** The width of [characters] of mono text [size] dp large with [spacing] em between them. */
 internal fun monoWidth(characters: Int, size: Float, spacing: Float, fontScale: Float): Dp {
     return (characters * size * (MONO_ADVANCE + spacing) * fontScale.coerceAtMost(MAX_MONO_FONT_SCALE)).dp
 }
+
+/** The height of [lines] lines of mono text [size] dp large. */
+internal fun monoHeight(lines: Int, size: Float, fontScale: Float): Dp = (lines * size * MONO_LINE * fontScale.coerceAtMost(MAX_MONO_FONT_SCALE)).dp
 
 /** Whether [tabs] tabs keep a label of [longestLabel] characters whole in [width] with the L and R boxes beside them. */
 internal fun tabStepsFit(width: Dp, tabs: Int, longestLabel: Int, fontScale: Float): Boolean {
@@ -197,3 +216,38 @@ internal fun fitHints(hints: List<TerminalHint>, spare: List<String>, width: Dp,
     }
     return line
 }
+
+// The characters of a slot's name and of its short and full date, the way they come out longest
+private const val LONGEST_SLOT_NAME = 6
+private const val BRIEF_DATE = 8
+private const val FULL_DATE = 14
+
+// A card's paddings beside its name, and the space between the name and the date
+private val SLOT_LABEL_SIDES = 20.dp
+private val SLOT_NAME_GAP = 6.dp
+
+// Card widths are rounded to pixels
+private val WIDTH_SLACK = 1.dp
+
+/** Whether a slot card [width] wide shows its whole name, alone in its line. */
+private fun slotNameFits(width: Dp, fontScale: Float): Boolean {
+    return width - SLOT_LABEL_SIDES - SLOT_NAME_GAP - WIDTH_SLACK >= monoWidth(LONGEST_SLOT_NAME, 12f, 0f, fontScale)
+}
+
+/** Whether a slot card [width] wide has its name and a [full] or short date in one line. */
+internal fun slotDateFits(width: Dp, full: Boolean, fontScale: Float): Boolean {
+    return width - SLOT_LABEL_SIDES - SLOT_NAME_GAP - WIDTH_SLACK >= monoWidth(LONGEST_SLOT_NAME + if (full) FULL_DATE else BRIEF_DATE, 12f, 0f, fontScale)
+}
+
+/** The columns of the quick slots and the space between them. */
+internal class QuickSlotGrid(val columns: Int, val gap: Dp) {
+    fun cardWidth(width: Dp): Dp = (width - gap * (columns - 1)) / columns
+}
+
+/** Four quick slots in a row where [width] keeps their names whole, moved closer together if that does it, else two. */
+internal fun quickSlotGrid(width: Dp, fontScale: Float): QuickSlotGrid {
+    return listOf(SLOT_GAP, SLOT_GAP / 2).map { QuickSlotGrid(QUICK_STRIP_SIZE, it) }.firstOrNull { slotNameFits(it.cardWidth(width), fontScale) } ?: QuickSlotGrid(2, SLOT_GAP)
+}
+
+/** A slot card's height without its picture, for [lines] lines under it. */
+internal fun slotLabelHeight(lines: Int, fontScale: Float): Dp = 21.dp + monoHeight(lines, 12f, fontScale)
