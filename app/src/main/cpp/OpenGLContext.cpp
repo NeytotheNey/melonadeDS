@@ -1,6 +1,8 @@
 #include "OpenGLContext.h"
 #include "MelonLog.h"
 #include "Platform.h"
+#include "debug/DebugProperties.h"
+#include <cstring>
 
 void logEglError()
 {
@@ -55,6 +57,17 @@ void logEglError()
             melonDS::Platform::Log(melonDS::Platform::LogLevel::Error, "Unknown EGL error: 0x%x", error);
             break;
     }
+}
+
+// glpriority, where the driver can give a context a priority
+static bool wantsHighPriority(EGLDisplay display)
+{
+#ifdef MELONADE_DEBUG_TOOLS
+    const char* extensions = eglQueryString(display, EGL_EXTENSIONS);
+    return DebugProperties::readBool("glpriority") == 1 && extensions && strstr(extensions, "EGL_IMG_context_priority");
+#else
+    return false;
+#endif
 }
 
 bool OpenGLContext::InitContext(long sharedGlContext)
@@ -171,8 +184,10 @@ bool OpenGLContext::InitContext(long sharedGlContext)
         return false;
     }
 
+    bool isHighPriority = wantsHighPriority(display);
     int contextAttributes[] = {
         EGL_CONTEXT_CLIENT_VERSION, 3,
+        isHighPriority ? EGL_CONTEXT_PRIORITY_LEVEL_IMG : EGL_NONE, EGL_CONTEXT_PRIORITY_HIGH_IMG,
         EGL_NONE
     };
 
@@ -188,6 +203,14 @@ bool OpenGLContext::InitContext(long sharedGlContext)
         melonDS::Platform::Log(melonDS::Platform::LogLevel::Error, "Failed to create context");
         logEglError();
         return false;
+    }
+
+    if (isHighPriority)
+    {
+        // The driver may give a lower one than asked for
+        EGLint priority = 0;
+        eglQueryContext(display, glContext, EGL_CONTEXT_PRIORITY_LEVEL_IMG, &priority);
+        melonDS::Platform::Log(melonDS::Platform::LogLevel::Info, "GLPRIORITY asked for high, got %s", priority == EGL_CONTEXT_PRIORITY_HIGH_IMG ? "high" : "less");
     }
 
     return true;

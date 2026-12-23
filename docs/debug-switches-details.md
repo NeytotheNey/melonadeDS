@@ -87,6 +87,12 @@ The Vulkan renderer paces the same way. Its line is `VKPACE`, which also comes w
 
 Kept on by default after the 11-17 A/B on all three phones (free while the GPU keeps up; see `PERF-NOTES.md`, "OpenGL render pacing").
 
+## glpriority
+
+The context is made when the app's process starts, so force-stop the app first; a pair typed in the app comes too late. The Duo's log drops the `GLPRIORITY` line, as it comes before `logaserror` is read.
+
+It is for a GPU that is full: the frame then doesn't queue behind the presenter's draws, and `glpace` holds the emulator thread less. The price is a less smooth system UI, so it is off until it is measured with the Vulkan renderer.
+
 ## computepace
 
 Keeps the emulator from queueing 3D renders faster than the GPU finishes them (`GPU::ComputePace`).
