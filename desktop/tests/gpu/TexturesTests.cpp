@@ -637,7 +637,7 @@ TEST(VulkanReadback, KeepsThePictureAfterAFailure)
             CHECK_EQ(0, CountWrong(readback, view, 2, 1));
         const float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
         // AMD's driver doesn't even wait for a fence without a submit
-        CHECK(seconds < (failure == NoSubmit ? 1.5f : 0.3f));
+        CHECK(seconds < (failure == NoSubmit ? VulkanDevice::kWaitTries + 0.5f : 0.3f));
         CHECK(device->GetError() == (failure == NoSubmit ? VulkanError::Timeout : VulkanError::DeviceLost));
         CHECK_EQ(failure != NoSubmit, device->CanDestroy());
         CHECK_EQ(0, (int)device->ValidationErrors);

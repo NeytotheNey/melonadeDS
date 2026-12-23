@@ -565,7 +565,7 @@ TEST(VulkanDevice, AFenceThatNeverComes)
     CHECK(!device->WaitFence(fence, "a fence nobody signals"));
     const u64 ms = GetTickCount64() - start;
     // AMD's driver answers at once for a fence that no submit has
-    CHECK(ms < 1500);
+    CHECK(ms < 1000 * VulkanDevice::kWaitTries + 500);
     CHECK(device->GetError() == VulkanError::Timeout && !device->CanDestroy());
     // all but the messenger stays: the GPU may still use it
     const int before = Fault.Live;

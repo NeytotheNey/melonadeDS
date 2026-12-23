@@ -119,11 +119,11 @@ The experiments are in `notes/plans/plan-gpu-discovery.md`. All of these except 
 | Switch | Default | What it does |
 |---|---|---|
 | `shadowfix` | 1 | `0` clears the shadow mask over the whole screen for every mask, instead of per line like software. |
-| `maskdepth` | 1 | `0`: depth-equal shadow masks and shadows use plain `GL_LESS`/`GL_LEQUAL`, without the DS margin. |
+| `maskdepth` | 1 | `0`: depth-equal shadow masks and shadows use plain `GL_LESS`/`GL_LEQUAL`, without the DS margin. Vulkan ignores it. |
 | `equaldepth` | 1 | `0`: the same for all other depth-equal polygons. |
 | `gltrans` | 3 | A sum of bits. `1` skips pass 3's opaque redraw after the clear0 pass. `2` skips need-opaque draws their texture can't pass. `4` drops the clear0 pass when clear alpha is 0 and the GPU has framebuffer fetch. A/B `3` against `7`. `0` draws as before. [more](debug-switches-details.md#gltrans) |
 | `gledgeskip` | 1 | Leaves out the final pass's edge-marking draw (and the whole final pass with fog off) when nothing set the edge flag. A/B `gledgeskip=0 glclear=0` against the defaults. |
-| `gledgemark` | setting | Edge marking. Overrides the "Edge marking" setting (on by default). `0` no edge flags, `1` flags at polygon outlines, `2` flags every opaque fragment. [more](debug-switches-details.md#gledgemark) |
+| `gledgemark` | setting | Edge marking. Overrides the "Edge marking" setting (on by default). `0` no edge flags, `1` flags at polygon outlines, `2` flags every opaque fragment (Vulkan treats it as `1`). [more](debug-switches-details.md#gledgemark) |
 | `gledgefast` | 2 | A sum of bits that speeds up edge marking. `1` early discard and scissor (no gain, off). `2` flat varyings for polygons with up to 4 edges. `4` makes those programs fail, to test the fallback. [more](debug-switches-details.md#gledgefast) |
 | `glclear` | 3 | A sum of bits. `1` clears with `glClearBuffer` instead of a quad. `2` invalidates the attr and depth/stencil targets after the frame. |
 | `glnodiscard` | 3 | A sum of bits. `1` draws opaque polygons that can't discard with a program without `discard`. `2` adds textures that need a scan. `4` drops that scan cache every frame: `7` against `3` must hash the same. Vulkan reads `1` and `2`. [more](debug-switches-details.md#glnodiscard) |
