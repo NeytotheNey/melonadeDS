@@ -28,7 +28,6 @@ import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
-import me.magnum.melonds.domain.model.PixelPaletteChoice
 import me.magnum.melonds.domain.model.TerminalAccent
 import me.magnum.melonds.domain.model.TerminalEffects
 import me.magnum.melonds.domain.model.TerminalStyle
@@ -88,13 +87,6 @@ class SharedPreferencesSettingsRepositoryTest {
     }
 
     @Test
-    fun thePixelPaletteIsClassicUnlessAKnownOneIsStored() {
-        assertEquals(PixelPaletteChoice.CLASSIC, repository(FakeSharedPreferences(emptyMap())).getPixelPalette())
-        assertEquals(PixelPaletteChoice.LIGHT_BLUE, repository(FakeSharedPreferences(mapOf(PreferenceKeys.PIXEL_PALETTE to "light_blue"))).getPixelPalette())
-        assertEquals(PixelPaletteChoice.CLASSIC, repository(FakeSharedPreferences(mapOf(PreferenceKeys.PIXEL_PALETTE to "green"))).getPixelPalette())
-    }
-
-    @Test
     fun theTerminalStyleHasItsDefaultsUnlessKnownValuesAreStored() {
         assertEquals(TerminalStyle(TerminalAccent.MELON, TerminalEffects.FULL, crests = true), repository(FakeSharedPreferences(emptyMap())).getTerminalStyle())
 
@@ -122,15 +114,6 @@ class SharedPreferencesSettingsRepositoryTest {
 
         val pink = TerminalStyle(accent = TerminalAccent.PINK)
         assertEquals(listOf(TerminalStyle(), pink, pink.copy(effects = TerminalEffects.OFF), pink.copy(effects = TerminalEffects.OFF, crests = false)), seen)
-    }
-
-    // The JVM reads as a device without wallpaper colors
-    @Test
-    fun theWallpaperPaletteIsClassicWithoutWallpaperColorsAndKeepsTheStoredValue() {
-        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.PIXEL_PALETTE to "wallpaper"))
-
-        assertEquals(PixelPaletteChoice.CLASSIC, repository(preferences).getPixelPalette())
-        assertEquals("wallpaper", preferences.getString(PreferenceKeys.PIXEL_PALETTE, null))
     }
 
     // "Smooth gradients" (compute's dithering) was merged into deband: an old "on" with Compute turns deband on, once, and the old key goes

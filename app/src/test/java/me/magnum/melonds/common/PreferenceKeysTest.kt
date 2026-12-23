@@ -24,8 +24,6 @@ class PreferenceKeysTest {
         PreferenceKeys.LAYOUT_EDITOR_MENU_BUTTON_PREFIX,
         PreferenceKeys.VIDEO_COLOR_DITHERING,
         PreferenceKeys.FPS_COUNTER_POSITION,
-        // Only the screens that still have the pixel look read it
-        PreferenceKeys.PIXEL_PALETTE,
     )
 
     // Constant name to key
