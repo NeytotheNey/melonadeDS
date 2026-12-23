@@ -4,6 +4,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <GLES3/gl32.h>
+#include "GPU3D_Vulkan.h"
 #include "GpuMemorySizes.h"
 #include "MelonLog.h"
 
@@ -209,7 +210,12 @@ void bindBuffer(GLenum target, GLuint buffer)
 
 int64_t getTotalBytes()
 {
-    return trackedBytes.load(std::memory_order_relaxed) + kotlinBytes.load(std::memory_order_relaxed);
+    int64_t vulkanBytes = 0;
+#ifdef VKRENDERER_ENABLED
+    // The images shared with OpenGL are only in here, as they reach GL through an eglGetProcAddress pointer
+    vulkanBytes = (int64_t) melonDS::VulkanRenderer::GetGpuMemoryBytes();
+#endif
+    return trackedBytes.load(std::memory_order_relaxed) + kotlinBytes.load(std::memory_order_relaxed) + vulkanBytes;
 }
 
 void addKotlinBytes(int64_t deltaBytes)

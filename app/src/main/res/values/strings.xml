@@ -611,7 +611,7 @@
     <string name="widescreen_aspect_ratio">Aspect ratio</string>
     <string name="widescreen_default">Widescreen by default</string>
     <string name="widescreen_default_summary">%s. For games without their own widescreen choice in the Mods tab. Applies the next time a game starts.</string>
-    <string name="widescreen_needs_hardware_renderer">Needs the OpenGL, Compute or SporkGL renderer. With the software renderer the game shows at its normal width.</string>
+    <string name="widescreen_needs_hardware_renderer">Needs the OpenGL, Compute, SporkGL or Vulkan renderer. With the software renderer the game shows at its normal width.</string>
     <string name="wide_layout">Wide layout</string>
     <string name="wide_layout_automatic">Automatic</string>
     <string name="wide_layout_none">To place the wide screen yourself, tap Wide layout and add one with +. Or copy a layout you use and pick a ratio with the top screen\'s Wide button in the copy, so your usual layout stays as it is.</string>

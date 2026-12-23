@@ -5,7 +5,7 @@ Long notes for [README.md](README.md): how the code does it, exact rules, limits
 ## How it works
 
 The Windows app, growing out of the desktop test frontend (`notes/plans/plan-desktop-app.md`): it runs the
-same core and the same OpenGL and Compute renderers as the Android app (`melonDS-android-lib`), in an
+same core and the same OpenGL, Compute and Vulkan renderers as the Android app (`melonDS-android-lib`), in an
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
 

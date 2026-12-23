@@ -16,7 +16,7 @@ import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.utils.VulkanSupport
-import me.magnum.melonds.utils.enumValueOfIgnoreCase
+import me.magnum.melonds.utils.enumValueOfIgnoreCaseOrNull
 
 @AndroidEntryPoint
 class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitleProvider {
@@ -112,7 +112,8 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
     }
 
     private fun onRendererPreferenceChanged(rendererValue: String) {
-        val newRenderer = enumValueOfIgnoreCase<VideoRenderer>(rendererValue)
+        // A name only a newer version knows runs as software, like in a game
+        val newRenderer = enumValueOfIgnoreCaseOrNull<VideoRenderer>(rendererValue) ?: VideoRenderer.SOFTWARE
         val isSoftwareRenderer = newRenderer == VideoRenderer.SOFTWARE
         internalResolutionPreference.isVisible = !isSoftwareRenderer
         hiresCapturePreference.isVisible = !isSoftwareRenderer

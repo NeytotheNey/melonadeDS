@@ -36,7 +36,11 @@ Java_me_magnum_melonds_MelonDSAndroidInterface_getEmulatorGlContext(JNIEnv* env,
 JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonDSAndroidInterface_isVulkanSupported(JNIEnv* env, jobject thiz)
 {
+#ifdef VKRENDERER_ENABLED
     return melonDS::VulkanRenderer::IsSupported();
+#else
+    return JNI_FALSE;
+#endif
 }
 
 JNIEXPORT void JNICALL

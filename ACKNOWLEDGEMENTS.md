@@ -135,3 +135,4 @@ The app downloads these for the game library; they aren't part of it.
 | [nanosvg](https://github.com/memononen/nanosvg) | zlib | SVG backgrounds |
 | [picojson](https://github.com/kazuho/picojson) | BSD-2-Clause | Settings file |
 | [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) | zlib | Controller mappings |
+| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) by Khronos | Apache-2.0 | The Vulkan renderer |
