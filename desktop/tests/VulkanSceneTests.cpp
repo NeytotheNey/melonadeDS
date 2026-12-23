@@ -16,7 +16,7 @@ namespace Tests
 
 using namespace melonDS;
 
-// ---- scene dumps: the same bytes as OpenGL made of the frame
+// ---- scene dumps: the same bytes as OpenGL made of the frame, but for the lines in DumpedIndices
 
 template <class T>
 static bool SameBytes(const SceneDump::Reader& dump, SceneDump::Tag tag, const T* data, u32 count)
@@ -26,12 +26,37 @@ static bool SameBytes(const SceneDump::Reader& dump, SceneDump::Tag tag, const T
     return dumped == count && (!count || memcmp(bytes, data, count * sizeof(T)) == 0);
 }
 
-static bool SamePolygons(const SceneDump::Reader& dump, const SceneDumpInput& input, const VkScene& scene)
+// OpenGL's polygons and indices, less the index of each line that has only one, which BuildVkScene leaves out on purpose
+struct DumpedIndices
 {
-    size_t count;
-    const auto* polygons = dump.Get<SceneDump::DrawPolygon>(SceneDump::Tag_DrawPolygons, count);
+    std::vector<SceneDump::DrawPolygon> Polygons;
+    std::vector<u16> Indices;
+
+    explicit DumpedIndices(const SceneDump::Reader& dump)
+    {
+        size_t numPolygons, numIndices;
+        const auto* polygons = dump.Get<SceneDump::DrawPolygon>(SceneDump::Tag_DrawPolygons, numPolygons);
+        const u16* indices = dump.Get<u16>(SceneDump::Tag_GLIndices, numIndices);
+        Polygons.assign(polygons, polygons + numPolygons);
+        Indices.assign(indices, indices + numIndices);
+        u32 removed = 0;
+        for (SceneDump::DrawPolygon& polygon : Polygons)
+        {
+            polygon.FirstIndex -= removed;
+            if (polygon.Topology != SceneDump::Topology_Lines || polygon.NumIndices != 1 || polygon.FirstIndex >= Indices.size()) continue;
+            Indices.erase(Indices.begin() + polygon.FirstIndex);
+            polygon.NumIndices = 0;
+            removed++;
+        }
+        for (SceneDump::DrawPolygon& polygon : Polygons)
+            polygon.FirstSkirtIndex -= removed;
+    }
+};
+
+static bool SamePolygons(const std::vector<SceneDump::DrawPolygon>& polygons, const SceneDumpInput& input, const VkScene& scene)
+{
     int firstTranslucent = -1;
-    for (size_t i = 0; i < count && i < scene.NumPolygons; i++)
+    for (size_t i = 0; i < polygons.size() && i < scene.NumPolygons; i++)
     {
         const VkScenePolygon& p = scene.Polygons[i];
         const SceneDump::DrawPolygon made = {(u32)(p.PolyData - input.Polygons.data()), p.FirstIndex, p.NumIndices, p.FirstSkirtIndex,
@@ -39,7 +64,7 @@ static bool SamePolygons(const SceneDump::Reader& dump, const SceneDumpInput& in
         if (memcmp(&made, &polygons[i], sizeof(made)) != 0) return false;
         if (firstTranslucent < 0 && p.PolyData->Translucent) firstTranslucent = (int)i;
     }
-    return count == scene.NumPolygons && firstTranslucent == scene.FirstTranslucent;
+    return polygons.size() == scene.NumPolygons && firstTranslucent == scene.FirstTranslucent;
 }
 
 static bool SameView(const SceneDump::Reader& dump, const VkScene& scene)
@@ -110,9 +135,10 @@ static std::string DumpDifferences(const std::string& path)
     part("view", SameView(dump, *scene));
     part("config", SameBytes(dump, SceneDump::Tag_GLConfig, &scene->Config, 1));
     part("passes", SamePasses(dump, *scene));
-    part("polygons", SamePolygons(dump, input, *scene));
+    const DumpedIndices dumped(dump);
+    part("polygons", SamePolygons(dumped.Polygons, input, *scene));
     part("vertices", SameBytes(dump, SceneDump::Tag_GLVertices, scene->Vertices, scene->NumVertices));
-    part("indices", SameBytes(dump, SceneDump::Tag_GLIndices, scene->Indices, scene->NumIndices));
+    part("indices", std::equal(dumped.Indices.begin(), dumped.Indices.end(), scene->Indices, scene->Indices + scene->NumIndices));
     part("edgeinfo", SameBytes(dump, SceneDump::Tag_GLEdgeInfo, scene->EdgeInfo, scene->EdgeMark ? scene->NumVertices : 0));
     part("edges", SameBytes(dump, SceneDump::Tag_GLEdges, scene->Edges, scene->NumEdges));
     return different;
@@ -244,11 +270,15 @@ TEST(VulkanScene, linesSkipVerticesOnTheSamePixel)
 {
     MadeScene made;
     made.Add({{5, 5}, {5, 5}, {9, 5}, {5, 5}}, OPAQUE_ATTR).Type = 1;
+    // all on one pixel: its vertex stays, but no index that would pair with the next line's
     made.Add({{7, 7}, {7, 7}, {7, 7}}, OPAQUE_ATTR).Type = 1;
+    made.Add({{1, 1}, {3, 1}}, OPAQUE_ATTR).Type = 1;
     const VkScene& scene = made.Build();
     CHECK_EQ((std::vector<int> {0, 1}), Indices(scene, 0));
-    CHECK_EQ((std::vector<int> {2}), Indices(scene, 1));
-    CHECK_EQ(3, (int)scene.NumVertices);
+    CHECK_EQ(0, (int)scene.Polygons[1].NumIndices);
+    CHECK_EQ((std::vector<int> {3, 4}), Indices(scene, 2));
+    CHECK_EQ(4, (int)scene.NumIndices);
+    CHECK_EQ(5, (int)scene.NumVertices);
     CHECK_EQ(9, (int)scene.Vertices[1].Position[0]);
     CHECK(scene.Polygons[0].Lines && scene.Polygons[1].Lines);
 }
