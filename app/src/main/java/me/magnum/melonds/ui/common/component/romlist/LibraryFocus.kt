@@ -58,7 +58,17 @@ class LibraryFocus(
     /** The game whose tile, or a button on it, has the focus now. */
     var focusedGame: String? = null
         private set
-    private var lastControl = openTabFocusRequester
+
+    private var hasFocusedGame by mutableStateOf(false)
+
+    // The game with a button of its own that has the focus
+    private var buttonGame by mutableStateOf<String?>(null)
+
+    /** Whether the focus is on a game itself, which A then plays, and not on a button of it. */
+    val isOnGame: Boolean get() = hasFocusedGame && buttonGame == null
+
+    // Null while keys never brought the focus to one
+    private var lastControl: FocusRequester? = null
 
     // What [request] came to last; before its first step, WaitForKeys in touch mode, else null
     private var currentStep: LibraryFocusStep? = null
@@ -71,7 +81,13 @@ class LibraryFocus(
             restingGame = null
         } else if (focusedGame == key) {
             focusedGame = null
+            onGameButtonFocusChanged(key, hasFocus = false)
         }
+        hasFocusedGame = focusedGame != null
+    }
+
+    fun onGameButtonFocusChanged(key: String, hasFocus: Boolean) {
+        if (hasFocus) buttonGame = key else if (buttonGame == key) buttonGame = null
     }
 
     fun onControlFocused(control: FocusRequester) {
@@ -105,6 +121,9 @@ class LibraryFocus(
     }
 
     fun requestGameOrFirstResult(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(key)))
+
+    /** Asks for the game that the open tab shows large, also when its games are still to come. */
+    fun requestShownGame() = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(selectedGame)))
 
     /** Asks for the first result; with [staysWithoutResults] the focus stays where it is when there is none, instead of going to the open tab. */
     fun requestFirstResult(staysWithoutResults: Boolean = false) {
@@ -187,10 +206,15 @@ class LibraryFocus(
         requestFocus(searchFocusRequester)
     }
 
+    /** Goes back to the control that had the focus, or to the shown game if none had it. */
     fun focusLastControl() {
-        if (!requestFocus(lastControl)) {
-            focusOpenTab()
-        }
+        val control = lastControl
+        if (control == null) requestShownGame() else if (!requestFocus(control)) focusOpenTab()
+    }
+
+    /** For the end of touch mode by a controller button, when Android puts the focus on the first control without the player. */
+    fun forgetControl() {
+        lastControl = null
     }
 
     private fun start(request: LibraryFocusRequest) {
@@ -216,6 +240,15 @@ internal fun Modifier.reportsRomFocus(rom: Rom): Modifier {
     val libraryFocus = LocalLibraryFocus.current
     return onFocusChanged {
         libraryFocus?.onGameFocusChanged(rom.focusKey, it.hasFocus)
+    }
+}
+
+/** Tells [LocalLibraryFocus] when the focus is on a button of this ROM's tile. */
+@Composable
+internal fun Modifier.reportsRomButtonFocus(rom: Rom): Modifier {
+    val libraryFocus = LocalLibraryFocus.current
+    return onFocusChanged {
+        libraryFocus?.onGameButtonFocusChanged(rom.focusKey, it.isFocused)
     }
 }
 

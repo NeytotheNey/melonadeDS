@@ -5,7 +5,7 @@ sealed interface LibraryFocusTarget {
     data class Game(val key: String) : LibraryFocusTarget
 
     /** The game if the open tab has it, else the last one selected in the tab, else the same as [FirstResult]. */
-    data class GameOrFirstResult(val key: String) : LibraryFocusTarget
+    data class GameOrFirstResult(val key: String?) : LibraryFocusTarget
 
     /** The game that the open tab shows first, or "Show all" where a filter left none. */
     data object FirstResult : LibraryFocusTarget
@@ -38,7 +38,7 @@ fun LibraryFocusRequest.step(games: ShownGames?, usesKeys: Boolean, isCovered: B
     if (games == null || isCovered) return LibraryFocusStep.WaitForLibrary
     val key = when (target) {
         is LibraryFocusTarget.Game -> target.key.takeIf { it in games.keys }
-        is LibraryFocusTarget.GameOrFirstResult -> target.key.takeIf { it in games.keys } ?: games.remembered ?: games.first
+        is LibraryFocusTarget.GameOrFirstResult -> target.key?.takeIf { it in games.keys } ?: games.remembered ?: games.first
         LibraryFocusTarget.FirstResult -> games.first
     }
     return when {

@@ -197,9 +197,17 @@ class LibraryScreenState(
         }
     }
 
+    /** Keys come into use, at the start or after touch: the focus goes to the shown game, as Android leaves it nowhere or on the first control. */
+    fun onKeysInUse() {
+        val isInSearchField = isSearchActive && focus.lastGame == null
+        if (focus.request == null && focus.focusedGame == null && !isInSearchField) focus.requestShownGame()
+    }
+
     // Not every key ends touch mode on its own
     private fun useKeys() {
-        if (!usesKeys) inputModeManager.requestInputMode(InputMode.Keyboard)
+        if (usesKeys) return
+        inputModeManager.requestInputMode(InputMode.Keyboard)
+        focus.forgetControl()
     }
 
     // A button closes its own panel and does nothing on the other one

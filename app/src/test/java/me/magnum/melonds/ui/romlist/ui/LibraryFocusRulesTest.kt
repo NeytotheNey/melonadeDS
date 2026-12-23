@@ -12,9 +12,11 @@ import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryFocusRulesTest {
@@ -89,6 +91,9 @@ class LibraryFocusRulesTest {
             if (endsTouchModeFirst) input.inputMode = InputMode.Keyboard
             press()
             input.inputMode = InputMode.Keyboard
+            // Android's own choice when touch mode ends
+            moveTo(focus.openTabFocusRequester)
+            state.onKeysInUse()
             frame()
         }
 
@@ -159,6 +164,89 @@ class LibraryFocusRulesTest {
         library.show("a", "b")
 
         library.assertFocusOn("b")
+    }
+
+    // Keys come into use
+
+    @Test
+    fun withKeysAtTheStartTheFocusComesToTheShownGameWithoutAPress() {
+        val library = FakeLibrary()
+        library.state.onKeysInUse()
+        library.focus.onResume()
+        library.frame()
+        library.time()
+
+        library.show("a", "b")
+
+        library.assertFocusOn("a")
+        assertTrue(library.focus.isOnGame)
+    }
+
+    @Test
+    fun theFirstKeyAfterTouchGoesToTheShownGame() {
+        listOf(true, false).forEach { endsTouchModeFirst ->
+            val library = FakeLibrary(mode = InputMode.Touch)
+            library.show("a", "b")
+            library.focus.dropRequest()
+            library.frame()
+            assertNull(library.focus.focusedGame)
+
+            library.pressFirstKey(endsTouchModeFirst)
+            library.assertFocusOn("a")
+        }
+
+        val library = FakeLibrary(mode = InputMode.Touch)
+        library.show("a", "b")
+        library.focus.pick("b")
+        // Another touch, such as a scroll
+        library.focus.dropRequest()
+        library.pressFirstKey(endsTouchModeFirst = true)
+        library.assertFocusOn("b")
+    }
+
+    @Test
+    fun theFirstKeyInASearchOpenedByTouchLeavesTheFocusInTheField() {
+        val library = FakeLibrary(mode = InputMode.Touch)
+        library.show("a", "b")
+        library.state.openSearch()
+        library.input.inputMode = InputMode.Keyboard
+        library.moveTo(library.focus.searchFocusRequester)
+        library.state.onKeysInUse()
+        library.frame()
+
+        library.assertFocusOn(library.focus.searchFocusRequester)
+    }
+
+    @Test
+    fun aPanelOpenedByAButtonAfterTouchClosesToTheShownGame() {
+        val library = FakeLibrary(mode = InputMode.Touch)
+        library.show("a", "b")
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.SORT_FILTER, hasGames = true)
+        library.state.onKeysInUse()
+        library.frame()
+        library.press()
+
+        library.state.closePanel()
+        library.frame()
+
+        library.assertFocusOn("a")
+    }
+
+    @Test
+    fun aGamesOwnButtonIsNotTheGame() {
+        val focus = library("a", "b", focused = "a").focus
+        focus.onGameButtonFocusChanged("a", hasFocus = true)
+        assertFalse(focus.isOnGame)
+
+        // Down to the button of the next row, whichever row tells first
+        focus.onGameButtonFocusChanged("b", hasFocus = true)
+        focus.onGameFocusChanged("a", hasFocus = false)
+        focus.onGameFocusChanged("b", hasFocus = true)
+        assertFalse(focus.isOnGame)
+
+        focus.onGameButtonFocusChanged("b", hasFocus = false)
+        assertTrue(focus.isOnGame)
     }
 
     // What the player does counts more

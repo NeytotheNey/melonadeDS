@@ -109,6 +109,7 @@ internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: Game
                 .width(SETTINGS_WIDTH)
                 .fillMaxHeight()
                 .terminalDashedDivider(colors.line)
+                .reportsRomButtonFocus(rom)
                 .focusRequester(settingsFocusRequester)
                 .focusProperties { start = mainFocusRequester },
         )
