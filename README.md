@@ -1,3 +1,5 @@
+<img src="./.github/images/icon.png" alt="The melonadeDS icon: Rind, a robot bunny" width="128" height="128">
+
 # melonadeDS
 Yes its AI.
 
