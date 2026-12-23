@@ -167,7 +167,7 @@ class LibraryScreenState(
         val game = focus.gameForNewTab
         focus.dropRequest()
         this.tab = tab
-        if (game != null) focus.requestGameOrFirstResult(game)
+        if (game != null) focus.requestInNewTab(game)
     }
 
     fun openDetails(game: String) {

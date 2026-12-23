@@ -313,7 +313,7 @@ class LibraryFocusRulesTest {
     @Test
     fun aSearchThatOpensAgainGivesItsFieldTheFocusAgain() {
         val focus = FakeLibrary().focus
-        focus.onControlFocusChanged(focus.searchFocusRequester, isFocused = true)
+        focus.onSearchFieldShown()
         focus.onControlFocusChanged(focus.searchFocusRequester, isFocused = false)
         assertFalse(focus.isInSearchField)
 
@@ -321,7 +321,41 @@ class LibraryFocusRulesTest {
         assertTrue(focus.isInSearchField)
     }
 
+    @Test
+    fun aSearchFieldThatCameInUnderAPanelLeavesTheFirstKeyToTheShownGame() {
+        val library = FakeLibrary(mode = InputMode.Touch)
+        library.show("a", "b")
+        library.state.openSearch()
+        library.state.openPanel(LibraryPanel.MORE)
+        // As after a rotation; the panel keeps the focus
+        library.focus.onSearchFieldShown()
+        library.state.closePanel()
+        library.focus.dropRequest()
+
+        library.input.inputMode = InputMode.Keyboard
+        library.state.onKeysInUse()
+        library.frame()
+
+        library.assertFocusOn("a")
+    }
+
     // What is not on the screen
+
+    @Test
+    fun aLibraryThatGoesTakesTheFocusOffItsGame() {
+        val library = library("a", "b", focused = "a")
+        library.focus.onGameButtonFocusChanged("a", hasFocus = true)
+        library.focus.onLibraryChanged(hasLibrary = false)
+        assertNull(library.focus.focusedGame)
+        assertFalse(library.focus.playsGame)
+
+        library.focus.onLibraryChanged(hasLibrary = true)
+        library.state.onKeysInUse()
+        library.frame()
+
+        library.assertFocusOn("a")
+        assertTrue(library.focus.playsGame)
+    }
 
     @Test
     fun onlyAControlOnTheScreenIsAskedToTakeTheFocus() {
@@ -541,6 +575,20 @@ class LibraryFocusRulesTest {
         library.time()
 
         assertEquals(LibraryTab.GBA, library.state.tab)
+        library.assertFocusOn("gba")
+    }
+
+    @Test
+    fun aSecondTabGoesToAGameAlsoWhenAndroidMovedTheFocusToAControlFirst() {
+        val library = library("ds", "gba", focused = "ds")
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
+        library.moveTo(library.focus.openTabFocusRequester)
+
+        library.press()
+        library.state.onKeyAction(LibraryKeyAction.NEXT_TAB, hasGames = true)
+        library.show("gba")
+
         library.assertFocusOn("gba")
     }
 

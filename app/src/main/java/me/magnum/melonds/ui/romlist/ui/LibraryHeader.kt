@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.RomListViewMode
+import me.magnum.melonds.ui.common.component.romlist.LibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.libraryControlFocus
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
@@ -170,7 +171,7 @@ internal fun LibraryControlRows(state: LibraryScreenState, plan: ControlPlan, ha
                 state.changeQuery(query)
                 controls.onSearchQueryChange(query)
             },
-            fieldFocusRequester = state.focus.searchFocusRequester,
+            focus = state.focus,
             onGoToResults = state::goToResults,
             onClose = onCloseSearch,
             modifier = barModifier,
@@ -325,9 +326,9 @@ private fun ControlButton(
 
 /** The search field with a button that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use. */
 @Composable
-private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, fieldFocusRequester: FocusRequester, onGoToResults: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, focus: LibraryFocus, onGoToResults: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     LaunchedEffect(Unit) {
-        fieldFocusRequester.requestFocus()
+        focus.onSearchFieldShown()
     }
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputModeManager = LocalInputModeManager.current
@@ -343,7 +344,7 @@ private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, fie
             modifier = Modifier
                 .weight(1f)
                 .testTag("library_search_field")
-                .libraryControlFocus(fieldFocusRequester)
+                .libraryControlFocus(focus.searchFocusRequester)
                 // The field would take it to move its cursor
                 .onPreviewKeyEvent {
                     if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults()

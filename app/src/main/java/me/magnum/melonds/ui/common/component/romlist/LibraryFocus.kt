@@ -57,7 +57,7 @@ class LibraryFocus(
     var selectedGame by mutableStateOf(lastGame)
         private set
 
-    // The game that had the focus before a new tab, while the focus rests on that tab
+    // The game that had the focus before a new tab, until a tile of that tab has it or the player moves on
     private var restingGame: String? = null
 
     /** The game that a new tab goes on from: [lastGame], or while the focus rests on a tab, the one from before that tab. */
@@ -80,11 +80,11 @@ class LibraryFocus(
 
     private var focusedControl: FocusRequester? = null
 
-    // Whether the open search field had the focus yet, which it takes when it comes to the screen
-    private var hadSearchFocus = false
+    // Whether the open search field asked for the focus yet, which it does once, when it comes to the screen
+    private var didSearchAsk = false
 
     /** For an open search: whether its field has the focus or is about to take it. */
-    val isInSearchField: Boolean get() = focusedControl === searchFocusRequester || !hadSearchFocus
+    val isInSearchField: Boolean get() = focusedControl === searchFocusRequester || !didSearchAsk
 
     // What [request] came to last; before its first step, WaitForKeys in touch mode, else null
     private var currentStep: LibraryFocusStep? = null
@@ -110,9 +110,9 @@ class LibraryFocus(
         if (isFocused) {
             focusedControl = control
             lastGame = null
-            restingGame = null
+            // With a request, Android moved the focus here as the old tab's tiles went
+            if (request == null) restingGame = null
             lastControl = control
-            if (control === searchFocusRequester) hadSearchFocus = true
         } else if (focusedControl === control) {
             focusedControl = null
         }
@@ -126,7 +126,7 @@ class LibraryFocus(
         shownControls -= control
         if (control in shownControls) return
         onControlFocusChanged(control, isFocused = false)
-        if (control === searchFocusRequester) hadSearchFocus = false
+        if (control === searchFocusRequester) didSearchAsk = false
     }
 
     /** Takes whether there are games and tabs at all; without them nothing is asked for but the button that picks a folder. */
@@ -135,6 +135,7 @@ class LibraryFocus(
         // The other page has other controls
         lastControl = null
         if (!hasLibrary) {
+            focusedGame?.let { onGameFocusChanged(it, hasFocus = false) }
             dropRequest()
             startOver()
         }
@@ -164,7 +165,11 @@ class LibraryFocus(
         start(LibraryFocusRequest(LibraryFocusTarget.Game(key)))
     }
 
-    fun requestGameOrFirstResult(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(key)))
+    /** Takes the focus from [game] to a new tab, where it goes to the same game or the first one. */
+    fun requestInNewTab(game: String) {
+        restingGame = game
+        start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(game)))
+    }
 
     /** Asks for the game that the open tab shows large, also when its games are still to come. */
     fun requestShownGame() = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(selectedGame)))
@@ -237,8 +242,9 @@ class LibraryFocus(
         focusControl(openTabFocusRequester)
     }
 
-    /** Rests the focus on the open tab until its page's tiles come, so that yet another tab can go on from the same [game]. */
-    fun restOnOpenTab(game: String? = gameForNewTab) {
+    /** Rests the focus on the open tab until its page's tiles come, so that yet another tab can go on from the same game. */
+    fun restOnOpenTab() {
+        val game = gameForNewTab
         focusOpenTab()
         restingGame = game
     }
@@ -247,6 +253,12 @@ class LibraryFocus(
     fun focusSearch() {
         dropRequest()
         focusControl(searchFocusRequester)
+    }
+
+    /** For the search field when it comes to the screen; what covers the library then keeps the focus. */
+    fun onSearchFieldShown() {
+        focusControl(searchFocusRequester)
+        didSearchAsk = true
     }
 
     fun focusFolderButton() {
