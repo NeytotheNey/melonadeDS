@@ -201,7 +201,7 @@ Images: `melon.image.load("img/hud.png")` → image, or nil plus an error (a sub
 
 ### Folder content caps
 
-Kotlin (`impl/lua/LuaScriptFolderContent.kt`) walks the subfolders at launch when any script is on, and for every script listing: at most 4 levels, 64 folders (root not counted), 4096 files found (the game's known scripts don't count), one children query per folder. Modules and images are one pool for the whole linked folder, so mods sharing it share these caps. Path parts outside `[A-Za-z0-9_-]` are skipped (modules and images). Modules: 1 MB each, 2 MB and 256 files total. PNGs: each ≤ 1024×1024, at most 128 files and 4M pixels total, decoded unpremultiplied and sent as ARGB ints. Caps are taken in path order; once one file doesn't fit a total, later ones are left out too, and their names are sent so the error says why.
+Kotlin (`impl/lua/LuaScriptFolderContent.kt`) walks the subfolders for every script listing: at most 4 levels, 64 folders (root not counted), 4096 files found (the game's known scripts don't count), one children query per folder. A launch lists the folder once and takes the scripts, modules and images from that listing; only one that failed, isn't whole or is empty while scripts are on is made again. Modules and images are one pool for the whole linked folder, so mods sharing it share these caps. Path parts outside `[A-Za-z0-9_-]` are skipped (modules and images). Modules: 1 MB each, 2 MB and 256 files total. PNGs: each ≤ 1024×1024, at most 128 files and 4M pixels total, decoded unpremultiplied and sent as ARGB ints. Caps are taken in path order; once one file doesn't fit a total, later ones are left out too, and their names are sent so the error says why.
 
 ## Code facts
 

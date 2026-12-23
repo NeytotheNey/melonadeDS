@@ -375,16 +375,16 @@ class EmulatorViewModel @Inject constructor(
 
         LaunchStepLog.mark("before the IO block")
         // In one go off the main thread, where each step would wait its turn behind the launch card's frames
-        val (cheats, syncedLuaScripts) = withContext(Dispatchers.IO) {
+        val (cheats, luaScriptList) = withContext(Dispatchers.IO) {
             val romInfo = getRomInfo(rom)
             LaunchStepLog.mark("ROM info read")
             val cheats = romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()
             LaunchStepLog.mark("cheats read")
-            val luaScripts = getSyncedLuaScripts(rom)
+            val luaScriptList = getSyncedLuaScripts(rom)
             LaunchStepLog.mark("scripts listed")
-            cheats to luaScripts
+            cheats to luaScriptList
         }
-        val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) syncedLuaScripts.filter { it.enabled } else emptyList()
+        val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) luaScriptList.scripts.filter { it.enabled } else emptyList()
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
         LaunchStepLog.mark("before loadRom")
@@ -392,7 +392,8 @@ class EmulatorViewModel @Inject constructor(
             rom,
             cheats,
             luaScripts,
-            rom.config.mods.luaScriptFolder,
+            luaScriptList.folderUri,
+            luaScriptList.listing,
             emulatorSession.areSaveStateLoadsAllowed(),
             // With the camera zoomed out the core renders wider (and taller) than the layout shows
             widescreenLaunch.getRenderWidth(widescreenLaunch.viewWidth, launchRenderZoom),
@@ -827,21 +828,22 @@ class EmulatorViewModel @Inject constructor(
     /** The player picked [zoom] in [session]; the camera starts there next time; one from an earlier session is dropped. */
     fun onWideCameraZoomPicked(session: Int, zoom: Float) = wideViewSession.onWideCameraZoomPicked(session, zoom)
 
+    /** The ROM's scripts with the linked folder they were synced with and its listing, null if it couldn't be read. */
+    private class SyncedLuaScripts(val scripts: List<RomLuaScript>, val folderUri: Uri?, val listing: LuaScriptStorage.ScriptListing?)
+
     /** The ROM's script list synced with its linked folder, saved to the ROM config if it changed. */
-    private suspend fun getSyncedLuaScripts(rom: Rom): List<RomLuaScript> {
+    private suspend fun getSyncedLuaScripts(rom: Rom): SyncedLuaScripts {
         // The ROM given may be an older copy whose config would put back stale values, so the newest one is synced and saved
         val libraryRom = getLibraryRom(rom)
         val config = (libraryRom ?: rom).config
         val mods = config.mods
-        val listing = withContext(Dispatchers.IO) {
-            mods.luaScriptFolder?.let { luaScriptStorage.listScripts(it) }
-        }
+        val listing = mods.luaScriptFolder?.let { luaScriptStorage.listScripts(it) }
         val folderScriptNames = listing?.scripts?.map { it.name }
         val syncedScripts = LuaScriptFolderSync.sync(mods.luaScripts, mods.luaScriptFolder != null, folderScriptNames, listing?.isComplete ?: true)
         if (libraryRom != null && syncedScripts != mods.luaScripts) {
             romsRepository.updateRomConfig(libraryRom, config.copy(mods = mods.copy(luaScripts = syncedScripts)))
         }
-        return syncedScripts
+        return SyncedLuaScripts(syncedScripts, mods.luaScriptFolder, listing)
     }
 
     /** The library's copy of [rom] with the newest config, or null for a ROM opened from outside the library. */

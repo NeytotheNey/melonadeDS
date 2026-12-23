@@ -15,17 +15,19 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
 import me.magnum.melonds.domain.model.rewind.RewindWindow
+import me.magnum.melonds.impl.lua.LuaScriptStorage
 
 interface EmulatorManager {
 
     val emulatorEvents: Flow<EmulatorEvent>
 
-    /** Launch parameters: enabled Lua scripts and folder, whether scripts may load states, wide width and margin. */
+    /** Launch parameters: enabled Lua scripts, their folder and its listing, whether scripts may load states, wide width and margin. */
     suspend fun loadRom(
         rom: Rom,
         cheats: List<Cheat>,
         luaScripts: List<RomLuaScript>,
         luaScriptFolder: Uri?,
+        luaScriptListing: LuaScriptStorage.ScriptListing?,
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int = 0,

@@ -6,10 +6,15 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.domain.model.emulator.LuaScriptHeader
 import me.magnum.melonds.domain.model.emulator.LuaScriptImage
 import me.magnum.melonds.domain.model.emulator.LuaScriptModule
+import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 import me.magnum.melonds.impl.diagnostics.LogTags
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -24,8 +29,11 @@ class LuaScriptStorage(private val context: Context) {
     /** A script in a linked folder; [name] is its path in it (`aim.lua`, `my-mod/main.lua`). */
     class ScriptFile(val name: String, val uri: Uri)
 
-    /** The scripts in a linked folder in path order; [isComplete] is false when some could be missing. */
-    class ScriptListing(val scripts: List<ScriptFile>, val isComplete: Boolean)
+    /** The scripts in a linked folder in path order; [isComplete] is false when some could be missing, [folders] has each listed folder's children by document ID. */
+    class ScriptListing(val scripts: List<ScriptFile>, val isComplete: Boolean, val folders: Map<String, List<LuaScriptFolderContent.Child<String>>>)
+
+    /** What a launch reads from the linked folder: the [scripts] to run, how reading each went, and the modules and images. */
+    class LaunchScripts(val scripts: List<RomLuaScript>, val readResults: List<Pair<String, ReadResult>>, val folderContent: FolderContent?)
 
     sealed class ReadResult {
         class Success(val source: ByteArray) : ReadResult()
@@ -35,22 +43,27 @@ class LuaScriptStorage(private val context: Context) {
         data object Failed : ReadResult()
     }
 
-    /** The folder's scripts, or null if unreadable; it reads subfolder files, so never call it on the main thread. */
-    fun listScripts(folderUri: Uri): ScriptListing? {
-        return try {
+    // Each open waits on the provider, so a few run at once; not part of Dispatchers.IO's thread limit, so a blocked IO thread can wait for it
+    private val folderDispatcher = Dispatchers.IO.limitedParallelism(MAX_PARALLEL_READS)
+
+    /** The folder's scripts, or null if unreadable. */
+    suspend fun listScripts(folderUri: Uri): ScriptListing? = withContext(folderDispatcher) {
+        try {
             // Checked first because some providers list a missing folder as empty (and isDirectory is false once the permission is gone)
-            val folder = DocumentFile.fromTreeUri(context, folderUri)?.takeIf { it.isDirectory } ?: return null
+            val folder = DocumentFile.fromTreeUri(context, folderUri)?.takeIf { it.isDirectory } ?: return@withContext null
             val treeUri = folder.uri
             val listing = LuaScriptFolderContent.listScripts(
                 DocumentsContract.getDocumentId(treeUri),
                 { documentId -> listFolder(treeUri, documentId) },
                 { file -> readDocument(DocumentsContract.buildDocumentUriUsingTree(treeUri, file.handle), LuaScriptHeaderParser.FIRST_LINE_READ_LIMIT) },
-            ) ?: return null
+            ) ?: return@withContext null
             if (!listing.isComplete) {
                 DebugLog.warn(LUA_LOG_TAG, "The script folder couldn't be listed whole: scripts in its subfolders that aren't listed are kept")
             }
             val scripts = listing.scripts.map { ScriptFile(it.path, DocumentsContract.buildDocumentUriUsingTree(treeUri, it.handle)) }
-            ScriptListing(scripts, listing.isComplete)
+            ScriptListing(scripts, listing.isComplete, listing.folders)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DebugLog.warn(LUA_LOG_TAG, "Could not list the script folder", e)
             null
@@ -97,32 +110,43 @@ class LuaScriptStorage(private val context: Context) {
 
     class FolderContent(val modules: List<LuaScriptModule>, val images: List<LuaScriptImage>)
 
-    /** Reads and decodes the scripts' modules and images, or null if unreadable; reads a few MB, so never on the main thread. */
-    fun readFolderContent(folderUri: Uri, scriptPaths: Set<String>): FolderContent? {
-        return try {
-            val folder = DocumentFile.fromTreeUri(context, folderUri)?.takeIf { it.isDirectory } ?: return null
+    /** Reads the enabled [scripts] and, if any is readable, the folder's modules and images, listing it again only if [listing] can't be used. */
+    suspend fun readForLaunch(folderUri: Uri?, listing: ScriptListing?, scripts: List<RomLuaScript>): LaunchScripts {
+        if (scripts.isEmpty()) {
+            return LaunchScripts(emptyList(), emptyList(), null)
+        }
+        val fileNames = scripts.map { it.fileName }
+        // A read error or a hidden folder can pass, so a listing that shows one gets a second try
+        val currentListing = listing?.takeIf { it.isComplete && !isSuspiciouslyEmpty(it, fileNames) } ?: folderUri?.let { listScripts(it) }
+        val readResults = readScripts(currentListing, fileNames)
+        LaunchStepLog.mark("script sources read")
+        val hasReadScript = readResults.any { (_, result) -> result is ReadResult.Success }
+        val folderContent = if (folderUri != null && hasReadScript) readFolderContent(folderUri, currentListing, fileNames.toSet()) else null
+        LaunchStepLog.mark("script folder content read")
+        return LaunchScripts(scripts, readResults, folderContent)
+    }
+
+    private fun isSuspiciouslyEmpty(listing: ScriptListing, fileNames: List<String>): Boolean {
+        return LuaScriptFolderSync.isSuspiciouslyEmpty(fileNames.size, listing.scripts.map { it.name })
+    }
+
+    /** Reads and decodes the scripts' modules and images, or null if unreadable; only a whole [listing] is used instead of a new one. */
+    private suspend fun readFolderContent(folderUri: Uri, listing: ScriptListing?, scriptPaths: Set<String>): FolderContent? = withContext(folderDispatcher) {
+        try {
+            val listedFolders = listing?.takeIf { it.isComplete }?.folders.orEmpty()
+            val folder = DocumentFile.fromTreeUri(context, folderUri)?.takeIf { listedFolders.isNotEmpty() || it.isDirectory } ?: return@withContext null
             val treeUri = folder.uri
             val walk = LuaScriptFolderContent.walk(
                 DocumentsContract.getDocumentId(treeUri),
-                { documentId -> listFolder(treeUri, documentId) },
+                { documentId -> listedFolders[documentId] ?: listFolder(treeUri, documentId) },
                 scriptPaths,
-            ) ?: return null
+            ) ?: return@withContext null
             if (walk.gaveUp) {
                 DebugLog.warn(LUA_LOG_TAG, "The script folder has too many folders or files: the rest are left out")
             }
 
-            val moduleBudget = LuaScriptFolderContent.ModuleBudget()
-            val modules = walk.modules.map { module ->
-                val file = module.file
-                val reasonBeforeRead = moduleBudget.checkBeforeRead(file.size)
-                if (reasonBeforeRead != null) {
-                    return@map LuaScriptModule(module.name, file.path, null, reasonBeforeRead)
-                }
-
-                val source = readDocument(DocumentsContract.buildDocumentUriUsingTree(treeUri, file.handle), moduleBudget.readLimit)
-                    ?: return@map LuaScriptModule(module.name, file.path, null, LuaScriptFolderContent.REASON_UNREADABLE)
-                val reason = moduleBudget.take(source.size)
-                LuaScriptModule(module.name, file.path, if (reason == null) source else null, reason)
+            val modules = LuaScriptFolderContent.readModules(walk.modules) { file, readLimit ->
+                readDocument(DocumentsContract.buildDocumentUriUsingTree(treeUri, file.handle), readLimit)
             }
 
             val imageBudget = LuaScriptFolderContent.ImageBudget()
@@ -131,6 +155,8 @@ class LuaScriptStorage(private val context: Context) {
             }
 
             FolderContent(modules, images)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DebugLog.warn(LUA_LOG_TAG, "Could not read the script folder's modules and images", e)
             null
@@ -190,12 +216,10 @@ class LuaScriptStorage(private val context: Context) {
         }
     }
 
-    /** Reads the scripts in order from [folderUri], listing it once; no folder or an empty listing gives FolderNotFound. */
-    fun readScripts(folderUri: Uri?, fileNames: List<String>): List<Pair<String, ReadResult>> {
-        val scriptFiles = folderUri?.let { listScripts(it) }?.scripts
-            ?.takeUnless { listed -> LuaScriptFolderSync.isSuspiciouslyEmpty(fileNames.size, listed.map { it.name }) }
-            ?.associateBy { it.name }
-        return fileNames.map { fileName ->
+    /** Reads the scripts of [listing], with the results in the order of [fileNames]; no listing or an empty one gives FolderNotFound. */
+    private suspend fun readScripts(listing: ScriptListing?, fileNames: List<String>): List<Pair<String, ReadResult>> = withContext(folderDispatcher) {
+        val scriptFiles = listing?.takeUnless { isSuspiciouslyEmpty(it, fileNames) }?.scripts?.associateBy { it.name }
+        LuaScriptFolderContent.mapSideBySide(fileNames) { fileName ->
             val result = if (scriptFiles == null) {
                 ReadResult.FolderNotFound
             } else {
@@ -252,6 +276,7 @@ class LuaScriptStorage(private val context: Context) {
 
     companion object {
         private const val OLD_SCRIPTS_FOLDER = "scripts"
+        private const val MAX_PARALLEL_READS = 8
         const val MAX_SCRIPT_SIZE = 1024 * 1024
     }
 }

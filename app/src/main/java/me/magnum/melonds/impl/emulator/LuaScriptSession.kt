@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
@@ -115,15 +116,21 @@ internal class LuaScriptSession(
     }
 
     /** Reads the enabled scripts from the game's linked folder and gives them to the emulator; unreadable ones show as stopped. */
-    fun setupLuaScripts(luaScripts: List<RomLuaScript>, luaScriptFolder: Uri?, areStateLoadsAllowed: Boolean, getDataGameKey: () -> String?) {
+    fun setupLuaScripts(
+        luaScripts: List<RomLuaScript>,
+        luaScriptFolder: Uri?,
+        luaScriptListing: LuaScriptStorage.ScriptListing?,
+        areStateLoadsAllowed: Boolean,
+        getDataGameKey: () -> String?,
+    ) {
         val enabledScripts = luaScripts.filter { it.enabled }
         if (enabledScripts.isEmpty()) {
             clearLuaScripts()
             return
         }
 
-        val readResults = luaScriptStorage.readScripts(luaScriptFolder, enabledScripts.map { it.fileName })
-        LaunchStepLog.mark("script sources read")
+        val launchScripts = runBlocking { luaScriptStorage.readForLaunch(luaScriptFolder, luaScriptListing, enabledScripts) }
+        val readResults = launchScripts.readResults
         val loadedScripts = readResults.mapNotNull { (fileName, result) ->
             (result as? LuaScriptStorage.ReadResult.Success)?.let { fileName to it.source }
         }
@@ -153,10 +160,7 @@ internal class LuaScriptSession(
             val dataGameKey = getDataGameKey()
             luaScriptDataStore.setSessionGameKey(dataGameKey)
             LaunchStepLog.mark("data game key read")
-            // Modules and images come from the whole folder tree; every script the game has is left out of the modules.
-            val scriptPaths = luaScripts.map { it.fileName }.toSet()
-            val folderContent = luaScriptFolder?.let { luaScriptStorage.readFolderContent(it, scriptPaths) }
-            LaunchStepLog.mark("script folder content read")
+            val folderContent = launchScripts.folderContent
             DebugLog.event {
                 val modules = folderContent?.modules.orEmpty()
                 val images = folderContent?.images.orEmpty()

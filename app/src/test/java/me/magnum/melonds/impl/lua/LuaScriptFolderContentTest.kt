@@ -1,17 +1,23 @@
 package me.magnum.melonds.impl.lua
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import me.magnum.melonds.domain.model.emulator.LuaScriptModule
 import me.magnum.melonds.impl.lua.LuaScriptFolderContent.Child
+import me.magnum.melonds.impl.lua.LuaScriptFolderContent.FoundFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
+import kotlin.random.Random
 
 class LuaScriptFolderContentTest {
 
     /** A folder tree for [LuaScriptFolderContent.walk], mapping each folder path ("" is the root) to its children's names. */
     private class FakeTree(private val folders: Map<String, List<String>>, private val unreadable: Set<String> = emptySet()) {
-        val listed = mutableListOf<String>()
+        val listed: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
         fun list(path: String): List<Child<String>>? {
             listed.add(path)
@@ -26,7 +32,9 @@ class LuaScriptFolderContentTest {
         }
     }
 
-    private fun walk(tree: FakeTree) = LuaScriptFolderContent.walk("", tree::list)!!
+    private fun walk(tree: FakeTree, scriptPaths: Set<String> = emptySet()) = runBlocking { LuaScriptFolderContent.walk("", tree::list, scriptPaths) }!!
+
+    private fun listScripts(tree: FakeTree, files: FakeFiles) = runBlocking { LuaScriptFolderContent.listScripts("", tree::list, files::readStart) }
 
     @Test
     fun moduleNamesComeFromThePath() {
@@ -138,7 +146,7 @@ class LuaScriptFolderContentTest {
 
     @Test
     fun unreadableRootIsNull() {
-        assertNull(LuaScriptFolderContent.walk("", FakeTree(emptyMap(), unreadable = setOf(""))::list))
+        assertNull(runBlocking { LuaScriptFolderContent.walk("", FakeTree(emptyMap(), unreadable = setOf(""))::list) })
     }
 
     @Test
@@ -165,7 +173,7 @@ class LuaScriptFolderContentTest {
 
     /** File contents for [LuaScriptFolderContent.listScripts] by path, recording the paths it read in [read]. */
     private class FakeFiles(private val files: Map<String, String>) {
-        val read = mutableListOf<String>()
+        val read: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
         fun readStart(file: LuaScriptFolderContent.FoundFile<String>): ByteArray? {
             read.add(file.path)
@@ -190,7 +198,7 @@ class LuaScriptFolderContentTest {
 
     @Test
     fun nestedModListsOnlyItsScript() {
-        val listing = LuaScriptFolderContent.listScripts("", modTree::list, modFiles::readStart)!!
+        val listing = listScripts(modTree, modFiles)!!
 
         assertEquals(listOf("aim.lua", "pokemon-battle-info/battle_info.lua"), listing.scripts.map { it.path })
         assertTrue(listing.isComplete)
@@ -200,7 +208,7 @@ class LuaScriptFolderContentTest {
 
     @Test
     fun nestedModsModuleAndImageHaveTheirFullNames() {
-        val result = LuaScriptFolderContent.walk("", modTree::list, setOf("aim.lua", "pokemon-battle-info/battle_info.lua"))!!
+        val result = walk(modTree, setOf("aim.lua", "pokemon-battle-info/battle_info.lua"))
 
         assertEquals(listOf("pokemon-battle-info.pbi.ui" to "pokemon-battle-info/pbi/ui.lua"), result.modules.map { it.name to it.file.path })
         assertEquals(listOf("hud.png", "pokemon-battle-info/img/icons.png"), result.images.map { it.path })
@@ -216,7 +224,7 @@ class LuaScriptFolderContentTest {
         )
         assertEquals(
             listOf("pokemon-battle-info.pbi.ui"),
-            LuaScriptFolderContent.walk("", modTree::list, setOf("pokemon-battle-info/battle_info.lua"))!!.modules.map { it.name },
+            walk(modTree, setOf("pokemon-battle-info/battle_info.lua")).modules.map { it.name },
         )
     }
 
@@ -225,7 +233,7 @@ class LuaScriptFolderContentTest {
         // "main.lua" comes after every "i<n>.png" in name order
         val tree = FakeTree(mapOf("" to listOf("mod/"), "mod" to listOf("main.lua") + (1..LuaScriptFolderContent.MAX_FOUND_FILES).map { "i$it.png" }))
 
-        val asScript = LuaScriptFolderContent.walk("", tree::list, setOf("mod/main.lua"))!!
+        val asScript = walk(tree, setOf("mod/main.lua"))
         assertFalse(asScript.gaveUp)
         assertEquals(LuaScriptFolderContent.MAX_FOUND_FILES, asScript.images.size)
         assertTrue(asScript.modules.isEmpty())
@@ -238,7 +246,7 @@ class LuaScriptFolderContentTest {
         val tree = FakeTree(mapOf("" to listOf("mod/"), "mod" to listOf("My Script.v2.LUA")))
         val files = FakeFiles(mapOf("mod/My Script.v2.LUA" to "-- description: x\n"))
 
-        assertEquals(listOf("mod/My Script.v2.LUA"), LuaScriptFolderContent.listScripts("", tree::list, files::readStart)!!.scripts.map { it.path })
+        assertEquals(listOf("mod/My Script.v2.LUA"), listScripts(tree, files)!!.scripts.map { it.path })
     }
 
     @Test
@@ -246,7 +254,7 @@ class LuaScriptFolderContentTest {
         val tree = FakeTree(mapOf("" to listOf("b.lua", "A.lua", "notes.txt", "hud.png", "x.LUA")))
         val files = FakeFiles(emptyMap())
 
-        val listing = LuaScriptFolderContent.listScripts("", tree::list, files::readStart)!!
+        val listing = listScripts(tree, files)!!
 
         assertEquals(listOf("A.lua", "b.lua", "x.LUA"), listing.scripts.map { it.path })
         assertTrue(listing.isComplete)
@@ -259,7 +267,7 @@ class LuaScriptFolderContentTest {
         val tree = FakeTree(mapOf("" to listOf("mods/"), "mods" to names))
         val files = FakeFiles(names.associate { "mods/$it" to "-- description: $it\n" })
 
-        val listing = LuaScriptFolderContent.listScripts("", tree::list, files::readStart)!!
+        val listing = listScripts(tree, files)!!
 
         assertEquals(LuaScriptFolderContent.MAX_SUBFOLDER_SCRIPT_CANDIDATES, listing.scripts.size)
         assertEquals("mods/s256.lua", listing.scripts.last().path)
@@ -272,7 +280,7 @@ class LuaScriptFolderContentTest {
         val tree = FakeTree(mapOf("" to listOf("mod/"), "mod" to listOf("a.lua", "b.lua")))
         val files = FakeFiles(mapOf("mod/b.lua" to "-- description: b\n"))
 
-        val listing = LuaScriptFolderContent.listScripts("", tree::list, files::readStart)!!
+        val listing = listScripts(tree, files)!!
 
         assertEquals(listOf("mod/b.lua"), listing.scripts.map { it.path })
         assertFalse(listing.isComplete)
@@ -283,7 +291,7 @@ class LuaScriptFolderContentTest {
         val tree = FakeTree(mapOf("" to listOf("aim.lua", "a/", "b/"), "b" to listOf("x.lua")), unreadable = setOf("a"))
         val files = FakeFiles(mapOf("b/x.lua" to "-- description: x\n"))
 
-        val listing = LuaScriptFolderContent.listScripts("", tree::list, files::readStart)!!
+        val listing = listScripts(tree, files)!!
 
         assertEquals(listOf("aim.lua", "b/x.lua"), listing.scripts.map { it.path })
         assertFalse(listing.isComplete)
@@ -293,21 +301,21 @@ class LuaScriptFolderContentTest {
     fun listingIsIncompleteWhenTheWalkGivesUp() {
         val tree = FakeTree(mapOf("" to (1..100).map { "f$it/" }))
 
-        assertFalse(LuaScriptFolderContent.listScripts("", tree::list, FakeFiles(emptyMap())::readStart)!!.isComplete)
+        assertFalse(listScripts(tree, FakeFiles(emptyMap()))!!.isComplete)
     }
 
     @Test
     fun listingOfAnUnreadableRootIsNull() {
         val tree = FakeTree(emptyMap(), unreadable = setOf(""))
 
-        assertNull(LuaScriptFolderContent.listScripts("", tree::list, FakeFiles(emptyMap())::readStart))
+        assertNull(listScripts(tree, FakeFiles(emptyMap())))
     }
 
     @Test
     fun topLevelScriptsAreListedPastTheFileCap() {
         val tree = FakeTree(mapOf("" to (1..5000).map { "i$it.png" } + "z.lua"))
 
-        val listing = LuaScriptFolderContent.listScripts("", tree::list, FakeFiles(emptyMap())::readStart)!!
+        val listing = listScripts(tree, FakeFiles(emptyMap()))!!
 
         assertEquals(listOf("z.lua"), listing.scripts.map { it.path })
         assertFalse(listing.isComplete)
@@ -372,5 +380,183 @@ class LuaScriptFolderContentTest {
             assertNull(budget.take(1, 1))
         }
         assertEquals(LuaScriptFolderContent.REASON_TOO_MANY_IMAGES, budget.checkBeforeDecode())
+    }
+
+    /** Runs [block] on several threads. */
+    private fun <R> runSideBySide(block: suspend () -> R): R = runBlocking(Dispatchers.IO.limitedParallelism(8)) { block() }
+
+    /** Makes a later call of a batch end before an earlier one, for names that end in a number. */
+    private fun endInReverseOrder(path: String) {
+        val number = path.filter { it.isDigit() }.toIntOrNull() ?: 0
+        Thread.sleep((7 - number % 8).toLong())
+    }
+
+    private fun describe(result: LuaScriptFolderContent.WalkResult<String>): List<Any> {
+        return listOf(
+            result.modules.map { it.name to it.file.path },
+            result.images.map { it.path },
+            result.topLevelScripts.map { it.path },
+            result.scriptCandidates.map { it.path },
+            result.gaveUp,
+            result.skippedFolder,
+        )
+    }
+
+    @Test
+    fun foldersListedSideBySideGiveTheSameWalk() {
+        val names = (10..30).map { "f$it" }
+        val folders = mapOf("" to names.map { "$it/" } + "main.lua") +
+            names.associateWith { listOf("m.lua", "i.png", "sub/") } +
+            names.associate { "$it/sub" to listOf("init.lua") }
+        val unreadable = setOf("f12", "f20/sub")
+        val tree = FakeTree(folders, unreadable)
+
+        val sideBySide = runSideBySide {
+            LuaScriptFolderContent.walk("", { path -> endInReverseOrder(path); tree.list(path) })
+        }!!
+
+        val expectedModules = names.minus("f12").flatMap { name ->
+            listOfNotNull("$name.m" to "$name/m.lua", ("$name.sub" to "$name/sub/init.lua").takeIf { name != "f20" })
+        }
+        assertEquals(expectedModules, sideBySide.modules.map { it.name to it.file.path })
+        assertEquals(names.minus("f12").map { "$it/i.png" }, sideBySide.images.map { it.path })
+        assertTrue(sideBySide.skippedFolder)
+        assertFalse(sideBySide.gaveUp)
+        assertEquals(describe(walk(FakeTree(folders, unreadable))), describe(sideBySide))
+    }
+
+    @Test
+    fun fileCapHitInTheMiddleOfALevelLeavesOutTheFoldersAfterIt() {
+        val images = (1..LuaScriptFolderContent.MAX_FOUND_FILES).map { "i$it.png" }
+        // "b" goes past the cap, so "c" and the unreadable "d" are never looked at
+        val tree = FakeTree(
+            mapOf("" to listOf("a/", "b/", "c/", "d/"), "a" to images.drop(1), "b" to listOf("x.png", "y.lua", "z.lua"), "c" to listOf("s.lua")),
+            unreadable = setOf("d"),
+        )
+
+        val result = walk(tree)
+
+        assertTrue(result.gaveUp)
+        assertFalse(result.skippedFolder)
+        assertEquals(LuaScriptFolderContent.MAX_FOUND_FILES, result.images.size)
+        assertTrue(result.modules.isEmpty())
+        assertEquals(listOf("b/y.lua", "b/z.lua"), result.scriptCandidates.map { it.path })
+    }
+
+    @Test
+    fun folderCapHitInTheMiddleOfALevelListsTheFirstOnes() {
+        // 40 folders, then 24 of their 40 subfolders
+        val names = (10..49).map { "f$it" }
+        val tree = FakeTree(mapOf("" to names.map { "$it/" }) + names.associateWith { listOf("sub/") } + names.associate { "$it/sub" to listOf("m.lua") })
+
+        val result = walk(tree)
+
+        assertTrue(result.gaveUp)
+        assertEquals(names.take(24).map { "$it.sub.m" }, result.modules.map { it.name })
+        assertEquals(LuaScriptFolderContent.MAX_FOLDERS + 1, tree.listed.size)
+    }
+
+    @Test
+    fun exactlyTheMostFoldersIsNotGivingUp() {
+        val names = (1..LuaScriptFolderContent.MAX_FOLDERS).map { "f$it" }
+
+        assertFalse(walk(FakeTree(mapOf("" to names.map { "$it/" }) + names.associateWith { listOf("m.lua") })).gaveUp)
+    }
+
+    @Test
+    fun firstLinesReadSideBySideKeepTheOrderAndSkipAFailedFile() {
+        val names = (10..40).map { "s$it.lua" }
+        val tree = FakeTree(mapOf("" to listOf("mods/"), "mods" to names))
+        val files = FakeFiles(names.minus("s17.lua").associate { "mods/$it" to if (it == "s20.lua") "-- a module\n" else "-- description: $it\n" })
+
+        val listing = runSideBySide {
+            LuaScriptFolderContent.listScripts("", tree::list, { file -> endInReverseOrder(file.path); files.readStart(file) })
+        }!!
+
+        assertEquals(names.minus(setOf("s17.lua", "s20.lua")).map { "mods/$it" }, listing.scripts.map { it.path })
+        assertFalse(listing.isComplete)
+    }
+
+    @Test
+    fun walkOnAFinishedListingListsNothingAgain() {
+        val listing = listScripts(modTree, modFiles)!!
+        val listedBefore = modTree.listed.toList()
+        val scriptPaths = setOf("pokemon-battle-info/battle_info.lua")
+
+        val fromListing = runBlocking { LuaScriptFolderContent.walk("", { listing.folders[it] ?: modTree.list(it) }, scriptPaths) }!!
+
+        assertEquals(listedBefore, modTree.listed.toList())
+        assertEquals(describe(walk(modTree, scriptPaths)), describe(fromListing))
+    }
+
+    @Test
+    fun unreadableFolderIsNotKeptInTheListing() {
+        val tree = FakeTree(mapOf("" to listOf("a/", "b/"), "b" to listOf("x.lua")), unreadable = setOf("a"))
+
+        assertEquals(setOf("", "b"), listScripts(tree, FakeFiles(emptyMap()))!!.folders.keys)
+    }
+
+    /** A module file for [LuaScriptFolderContent.readModules], with a null [size] for one that can't be read. */
+    private class FakeModule(val listedSize: Long?, val size: Int?)
+
+    private fun toModules(files: List<FakeModule>): List<LuaScriptFolderContent.Module<Int>> {
+        return files.mapIndexed { index, file -> LuaScriptFolderContent.Module("m$index", FoundFile("mods/m$index.lua", file.listedSize, index)) }
+    }
+
+    private fun describe(modules: List<LuaScriptModule>) = modules.map { Triple(it.path, it.source?.size, it.leftOutReason) }
+
+    /** What reading one module after the other gives. */
+    private fun readOneByOne(files: List<FakeModule>): List<Triple<String, Int?, String?>> {
+        val budget = LuaScriptFolderContent.ModuleBudget()
+        return toModules(files).map { module ->
+            val path = module.file.path
+            budget.checkBeforeRead(module.file.size)?.let { return@map Triple(path, null, it) }
+            val size = files[module.file.handle].size?.let { minOf(it, budget.readLimit) }
+                ?: return@map Triple(path, null, LuaScriptFolderContent.REASON_UNREADABLE)
+            val reason = budget.take(size)
+            Triple(path, size.takeIf { reason == null }, reason)
+        }
+    }
+
+    @Test
+    fun modulesReadInBatchesGetTheSameResultAsOneByOne() {
+        val random = Random(1)
+        repeat(300) {
+            val largest = listOf(20_000, 200_000, 600_000, 1_100_000).random(random)
+            val files = List(random.nextInt(1, if (largest == 20_000) 300 else 40)) {
+                val size = random.nextInt(largest)
+                // A provider can leave the size out or give an old one
+                val listedSize = listOf(size.toLong(), null, 10L).random(random)
+                FakeModule(listedSize, size.takeIf { random.nextInt(10) > 0 })
+            }
+
+            val modules = runBlocking {
+                LuaScriptFolderContent.readModules(toModules(files)) { file, limit -> files[file.handle].size?.let { ByteArray(minOf(it, limit)) } }
+            }
+
+            assertEquals(readOneByOne(files), describe(modules))
+        }
+    }
+
+    @Test
+    fun moduleBudgetGoesInPathOrderAcrossBatches() {
+        val mb = 1024 * 1024
+        // The total is full at m9, in the second batch; the small ones after it are left out as well, also the one read beside it
+        val sizes = List(8) { 200 * 1024 } + listOf(300 * 1024, 200 * 1024) + List(20) { 10 }
+        val read = Collections.synchronizedList(mutableListOf<Int>())
+
+        val modules = runSideBySide {
+            LuaScriptFolderContent.readModules(toModules(sizes.map { FakeModule(null, it) })) { file, limit ->
+                endInReverseOrder(file.path)
+                read.add(file.handle)
+                ByteArray(minOf(sizes[file.handle], limit)) { file.handle.toByte() }
+            }
+        }
+
+        assertEquals((0..8).toList(), modules.filter { it.source != null }.map { it.source!!.first().toInt() })
+        assertEquals(List(9) { null } + List(21) { LuaScriptFolderContent.REASON_MODULES_TOO_LARGE }, modules.map { it.leftOutReason })
+        assertTrue(modules.sumOf { it.source?.size ?: 0 } <= 2 * mb)
+        // Nothing is read after the batch that filled the budget
+        assertEquals((0..15).toList(), read.sorted())
     }
 }

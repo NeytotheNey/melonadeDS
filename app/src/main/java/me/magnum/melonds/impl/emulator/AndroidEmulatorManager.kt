@@ -121,6 +121,7 @@ class AndroidEmulatorManager(
         cheats: List<Cheat>,
         luaScripts: List<RomLuaScript>,
         luaScriptFolder: Uri?,
+        luaScriptListing: LuaScriptStorage.ScriptListing?,
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int,
@@ -138,7 +139,7 @@ class AndroidEmulatorManager(
             }
             LaunchStepLog.mark("ROM URI resolved")
             if (rom.system == RomSystem.GBA) {
-                return@withContext loadGbaRom(rom, romUri, luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
+                return@withContext loadGbaRom(rom, romUri, luaScripts, luaScriptFolder, luaScriptListing, areLuaStateLoadsAllowed) {
                     LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
                 }
             }
@@ -200,7 +201,7 @@ class AndroidEmulatorManager(
                     messageQueue.start()
                     MelonEmulator.setupCheats(cheats.toTypedArray())
                     LaunchStepLog.mark("cheats set up")
-                    luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
+                    luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, luaScriptListing, areLuaStateLoadsAllowed) {
                         LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
                     }
                     LaunchStepLog.mark("scripts set up")
@@ -220,6 +221,7 @@ class AndroidEmulatorManager(
         romUri: Uri,
         luaScripts: List<RomLuaScript>,
         luaScriptFolder: Uri?,
+        luaScriptListing: LuaScriptStorage.ScriptListing?,
         areLuaStateLoadsAllowed: Boolean,
         getLuaDataGameKey: () -> String?,
     ): RomLaunchResult {
@@ -257,7 +259,7 @@ class AndroidEmulatorManager(
 
             messageQueue.start()
             // After the core exists and before start(), which loads the scripts
-            luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed, getLuaDataGameKey)
+            luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, luaScriptListing, areLuaStateLoadsAllowed, getLuaDataGameKey)
             LaunchStepLog.mark("scripts set up")
             MelonEmulator.startEmulation()
             LaunchStepLog.mark("emulation started")
