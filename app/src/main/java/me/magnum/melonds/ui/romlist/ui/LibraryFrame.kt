@@ -244,14 +244,12 @@ private fun LibraryBar(hasLibrary: Boolean, status: LibraryStatus, sizes: Librar
         val position = status.position()
         val text = if (keysInUse) position.orEmpty() else status.text()
         TerminalText(text, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
-        val focus = LocalLibraryFocus.current
-        // A request brings the focus to a game in a moment
-        val playsGame = position != null && focus != null && (focus.isOnGame || focus.request != null)
+        val playsGame = position != null && LocalLibraryFocus.current?.playsGame == true
         TerminalHints(libraryHints(hasLibrary, playsGame), Modifier.weight(1f), rule = false)
     }
 }
 
-/** The library's controller buttons; only A and START do anything without [hasGames], and A [playsGame] only while the focus is on one. */
+/** The library's controller buttons; only A and START do anything without [hasGames], and A selects a control unless it [playsGame]. */
 @Composable
 private fun libraryHints(hasGames: Boolean, playsGame: Boolean): List<TerminalHint> {
     val select = TerminalHint("A", stringResource(if (playsGame) R.string.play else R.string.pixel_hint_select))

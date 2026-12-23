@@ -324,6 +324,10 @@ private fun shownGames(roms: List<Rom>, hasShowAll: Boolean, remembered: String?
 private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, games: ShownGames?, hasLibrary: Boolean) {
     val focus = state.focus
     val usesKeys = state.usesKeys
+    DisposableEffect(focus, hasLibrary) {
+        focus.onLibraryChanged(hasLibrary)
+        onDispose { }
+    }
     LaunchedEffect(usesKeys, hasLibrary) {
         if (usesKeys && hasLibrary) state.onKeysInUse()
     }
