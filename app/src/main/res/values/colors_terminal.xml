@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The Terminal look for XML themes; a test keeps these equal to ui/common/terminal/TerminalColors.kt -->
-    <color name="terminalGround">#F6F6F1</color>
+    <color name="terminalGround">#F4F0E6</color>
     <color name="terminalText">#0A0A0A</color>
     <color name="terminalInk">#0A0A0A</color>
     <color name="terminalDim">#55554F</color>
     <color name="terminalLine">#BDBDB5</color>
     <color name="terminalCellOff">#D4D4CC</color>
-    <color name="terminalRaised">#F6F6F1</color>
+    <color name="terminalRaised">#F4F0E6</color>
     <color name="terminalOnAccent">#0A0A0A</color>
     <color name="terminalDanger">#D3202F</color>
 

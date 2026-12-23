@@ -98,7 +98,7 @@ private fun darkColors(accent: Color): TerminalColors {
 }
 
 private fun lightColors(accent: Color): TerminalColors {
-    val ground = Color(0xFFF6F6F1)
+    val ground = Color(0xFFF4F0E6)
     val ink = Color(0xFF0A0A0A)
     return TerminalColors(
         dark = false,
