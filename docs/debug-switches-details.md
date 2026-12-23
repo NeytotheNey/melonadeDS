@@ -81,7 +81,7 @@ Keeps the emulator from queueing 3D renders faster than the GPU finishes them (`
 
 - `0` off (the old behavior).
 - `1` waits before a render (100 ms at most, sleeping in `glClientWaitSync`) until at most one earlier render is unfinished.
-- `2` (the default in every build) skips the render instead while two or more are unfinished, and keeps the last 3D image. It waits like `1` when a display capture may read the render, when `halfcam` or Smooth 30 FPS is on and the game swaps every other frame (see `computeopt` 64), or when the last render is half a second old.
+- `2` (the default in every build) skips the render instead while two or more are unfinished, and keeps the last 3D image. It waits like `1` when a display capture may read the render, when `halfcam` or Smooth 30 FPS is on and the game swaps every 2 or 3 frames (see `computeopt` 64), or when the last render is half a second old.
 
 Setting it also logs a `COMPPACE` line once a second. `capspin` doesn't change this wait, which always sleeps.
 
@@ -275,7 +275,7 @@ Turning any of 1 to 8 or 128 off, or 256 on where one buffer fits, costs a secon
 | 8 | `Rasterise` drops a dead branch and a multiply by 1/16 |
 | 16 | a frame with the same polygons is no longer drawn again just because texture or palette VRAM was written, only when that changed a cached texture or the clear bitmap |
 | 32 | a frame isn't drawn again either when the game swapped buffers but sent exactly the scene of the swap before, with the same registers (compared value by value, `COMPWHY`'s `swapsaved`). Off by default: it costs frame-time spikes. |
-| 64 | with `halfcam` or Smooth 30 FPS on, `computepace` 2 can skip a render as it does without them, except around an in-between frame and while the game swaps every other frame (off: it always waits, as before) |
+| 64 | with `halfcam` or Smooth 30 FPS on, `computepace` 2 can skip a render as it does without them, except around an in-between frame and while the game swaps every 2 or 3 frames (off: it always waits, as before) |
 | 128 | `Rasterise` stores a pixel's edge flags and coverage in the free bits of its color, so the tile memory is two buffers of 4 bytes a pixel and not three |
 | 256 | (needs 128; off by default, it measured no faster) the two buffers are one, with color and depth side by side. Where that is bigger than `GL_MAX_SHADER_STORAGE_BLOCK_SIZE` at a scale it stays two. |
 

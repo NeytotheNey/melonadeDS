@@ -487,6 +487,10 @@ target_sources(melonade-desktop-tests PRIVATE
 target_sources(melonade-desktop-tests PRIVATE
     tests/AdaptiveSharedWhyTests.cpp
     "${CORE_LIB}/src/GPU3D_Adaptive.h")
+# the core's frame interpolation lock (GPU3D_HalfCamera.h's IsSwapRhythmSteady), an inline function with no emulator
+target_sources(melonade-desktop-tests PRIVATE
+    tests/HalfCameraLockTests.cpp
+    "${CORE_LIB}/src/GPU3D_HalfCamera.h")
 # the app's GBA save state file layout (GbaStateFile), plain byte handling with no mGBA
 target_sources(melonade-desktop-tests PRIVATE
     tests/GbaStateFileTests.cpp
