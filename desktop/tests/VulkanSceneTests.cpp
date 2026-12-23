@@ -444,20 +444,21 @@ TEST(VulkanScene, theMostPolygonsAndCornersFit)
 TEST(VulkanScene, polygonsWithoutRoomDrawNothing)
 {
     MadeScene made;
-    const Polygon& polygon = made.Add({{4, 0}, {8, 0}, {12, 4}, {8, 8}, {4, 8}, {0, 4}}, OPAQUE_ATTR);
+    const Polygon& polygon = made.Add({{4, 0}, {8, 0}, {12, 4}, {12, 6}, {8, 8}, {4, 8}, {0, 4}}, OPAQUE_ATTR);
     made.List.assign(PolygonRAMSize, &polygon);
     made.Input.DispCnt = 1<<5;
     made.Input.Seams = 3;
     const VkScene& scene = made.Build();
     CHECK(InBounds(scene));
-    // the skirts take the room of the last ones, if anything does
+    // with 7 corners each, the first skirts take the last polygons' room
     bool full = false;
     for (u32 i = 0; i < scene.NumPolygons; i++)
     {
         full |= scene.Polygons[i].NumIndices == 0;
-        CHECK_EQ(full ? 0 : 12, (int)scene.Polygons[i].NumIndices);
+        CHECK_EQ(full ? 0 : 15, (int)scene.Polygons[i].NumIndices);
     }
-    CHECK(!full || scene.NumVertices + 6 > kVkMaxVertices);
+    CHECK_EQ(scene.NumSkirtIndices != 0, full);
+    CHECK(!full || scene.NumVertices + 7 > kVkMaxVertices);
 }
 
 }
