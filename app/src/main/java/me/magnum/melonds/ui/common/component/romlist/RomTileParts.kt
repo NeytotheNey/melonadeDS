@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,24 +28,27 @@ import me.magnum.melonds.ui.romlist.relativeAge
 /** The picture on the details: the downloaded art, cropped, else [emblem]; a cover has a border in [frameColor], and a game icon none. */
 @Composable
 internal fun RomArtThumbnail(metadata: RomLibraryMetadata, frameColor: Color, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
-    val image = metadata.tileImage
-    var failedImage by remember(metadata.artModifiedAt) { mutableStateOf<Any?>(null) }
-    var loadedImage by remember(metadata.artModifiedAt) { mutableStateOf<Any?>(null) }
-    val frame = if (metadata.cover != null) Modifier.terminalFrameOver(frameColor) else Modifier
-    when {
-        image == null || image == failedImage -> emblem(modifier)
-        LocalInspectionMode.current -> {
-            // Previews can't load files, so a game's art is a color of its own
-            Box(modifier.then(frame).background(previewArtBrush(image)))
+    // Art written again to the same path is an equal model, which AsyncImage alone would not load again
+    key(metadata.artModifiedAt) {
+        val image = metadata.tileImage
+        var failedImage by remember { mutableStateOf<Any?>(null) }
+        var loadedImage by remember { mutableStateOf<Any?>(null) }
+        val frame = if (metadata.cover != null) Modifier.terminalFrameOver(frameColor) else Modifier
+        when {
+            image == null || image == failedImage -> emblem(modifier)
+            LocalInspectionMode.current -> {
+                // Previews can't load files, so a game's art is a color of its own
+                Box(modifier.then(frame).background(previewArtBrush(image)))
+            }
+            else -> AsyncImage(
+                modifier = if (loadedImage == image) modifier.then(frame) else modifier,
+                model = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loadedImage = image },
+                onError = { failedImage = image },
+            )
         }
-        else -> AsyncImage(
-            modifier = if (loadedImage == image) modifier.then(frame) else modifier,
-            model = image,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            onSuccess = { loadedImage = image },
-            onError = { failedImage = image },
-        )
     }
 }
 
