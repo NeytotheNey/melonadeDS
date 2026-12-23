@@ -48,7 +48,7 @@ To check a shader change:
 
 1. Dump both builds' sources at the same configs, for example `--scale 4`, `8` and `12` with `--set ComputeOpt=223`, `95` and `0`.
 2. Diff the folders. That shows what each program's source gained.
-3. Run `python tools/shadercheck/glslcheck.py <dir>...`. It runs every dump through the NDK's glslc as GLSL ES 3.20 (`GLSLC` if set, else the newest NDK under `ANDROID_HOME`, else `glslc` on the PATH). It fails any program that uses a compute built-in (`gl_GlobalInvocationID` and the like) before its `layout(local_size_*) in;` line. Mali-G715 rejects that and Nvidia accepts it, so the desktop alone won't show it.
+3. Run `python tools/shadercheck/glslcheck.py <dir>...`. It runs every dump through the NDK's glslc as GLSL ES 3.20 (`GLSLC` if set, else the newest NDK under `ANDROID_HOME`, else `glslc` on the PATH). It fails any program that uses a compute built-in (`gl_GlobalInvocationID` and the like) before its `layout(local_size_*) in;` line. Mali-G715 rejects that and Nvidia accepts it, so the desktop alone won't show it. It ends with the check of the Vulkan shaders' headers (`build_shaders.py` in [code-notes.md](code-notes.md#tools)), and exits with 1 if anything failed.
 
 To test the failure path, use the break hook. Expect `COMPFAIL` with the driver's message, `failed=1`, the not-drawn line, and a blank 3D layer.
 
