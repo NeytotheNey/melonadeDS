@@ -37,8 +37,12 @@ class LibraryScreenState(
     var detailsGame by mutableStateOf<String?>(null)
         private set
 
-    // The game that had the focus before the search took it
+    // The game that had the focus before the search took it, and the one that was selected
     private var gameBeforeSearch: String? = null
+    private var selectedBeforeSearch: String? = null
+
+    // The game last selected in each tab, for when a tab doesn't have the one selected now
+    private val selectedByTab = HashMap<LibraryTab, String>()
 
     /** Whether the player uses a controller or keys rather than touch. */
     val usesKeys: Boolean get() = inputModeManager.inputMode == InputMode.Keyboard
@@ -46,15 +50,37 @@ class LibraryScreenState(
     /** Whether a panel or the details cover the library, so nothing in it may take the focus. */
     val isCovered: Boolean get() = panel != null || detailsGame != null
 
+    /** The place in [page] of the game it shows large, or -1 when it has no games. */
+    internal fun shownIndex(page: LibraryPage): Int = shownPlace(page.tab, page.roms.orEmpty().size, page::indexOf)
+
+    /** The place among [tab]'s [count] games of the selected one, else of the last one selected in the tab, else of its first. */
+    internal fun shownPlace(tab: LibraryTab, count: Int, placeOf: (String) -> Int): Int {
+        val selected = focus.selectedGame?.let(placeOf) ?: -1
+        if (selected >= 0) return selected
+        val remembered = selectedByTab[tab]?.let(placeOf) ?: -1
+        return if (remembered >= 0) remembered else if (count == 0) -1 else 0
+    }
+
+    /** The game last selected in [tab]. */
+    fun rememberedGame(tab: LibraryTab): String? = selectedByTab[tab]
+
+    fun rememberSelected(tab: LibraryTab, game: String) {
+        selectedByTab[tab] = game
+    }
+
     fun openSearch() {
         focus.dropRequest()
         gameBeforeSearch = focus.lastGame
+        selectedBeforeSearch = focus.selectedGame
         isSearchActive = true
     }
 
     fun changeQuery(query: String) {
         focus.dropRequest()
         searchQuery = query
+        // Other results start at their first game
+        focus.show(null)
+        selectedByTab.clear()
     }
 
     /** Takes the focus from the search field to the results, also when the search was opened by touch. */
@@ -68,6 +94,8 @@ class LibraryScreenState(
         focus.dropRequest()
         isSearchActive = false
         searchQuery = ""
+        selectedByTab.clear()
+        if (focus.lastGame == null) focus.show(selectedBeforeSearch)
         val game = focus.lastGame ?: gameBeforeSearch
         // Not back to the search field, which is about to go
         if (game != null) focus.requestGame(game) else if (usesKeys) focus.focusOpenTab()
@@ -91,6 +119,7 @@ class LibraryScreenState(
     /** Closes the panel for a new order or filter, whose first game takes the focus. */
     fun showNewResults() {
         panel = null
+        selectedByTab.clear()
         requestFirstResult()
     }
 
@@ -128,8 +157,8 @@ class LibraryScreenState(
         detailsGame = null
     }
 
-    /** Does what a controller button stands for; [hasGames] says whether there is anything to view, search or sort. */
-    fun onKeyAction(action: LibraryKeyAction, hasGames: Boolean) {
+    /** Does what a controller button stands for; [hasGames] says whether there is anything to view, search or sort, and [shownGame] is the one the open tab shows large. */
+    fun onKeyAction(action: LibraryKeyAction, hasGames: Boolean, shownGame: String? = null) {
         useKeys()
         if (detailsGame != null) return
         when (action) {
@@ -140,6 +169,7 @@ class LibraryScreenState(
                 if (isSearchActive) focus.focusSearch() else openSearch()
             }
             LibraryKeyAction.SORT_FILTER -> if (hasGames) togglePanel(LibraryPanel.SORT_FILTER)
+            LibraryKeyAction.DETAILS -> if (panel == null) shownGame?.let(::openDetails)
             LibraryKeyAction.MORE -> togglePanel(LibraryPanel.MORE)
         }
     }
@@ -162,7 +192,7 @@ class LibraryScreenState(
         fun saver(inputModeManager: InputModeManager) = listSaver<LibraryScreenState, Any?>(
             save = {
                 val requestedGame = (it.focus.request?.target as? LibraryFocusTarget.Game)?.key
-                listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsGame, requestedGame ?: it.focus.gameForNewTab, it.gameBeforeSearch, it.tab)
+                listOf(it.isSearchActive, it.searchQuery, it.filter, it.panel, it.detailsGame, requestedGame ?: it.focus.gameForNewTab, it.gameBeforeSearch, it.tab, it.focus.selectedGame, it.selectedBeforeSearch, it.selectedByTab)
             },
             restore = { saved ->
                 // The focus goes back to this game when the library resumes
@@ -174,6 +204,9 @@ class LibraryScreenState(
                     detailsGame = saved[4] as String?
                     gameBeforeSearch = saved[6] as String?
                     tab = saved[7] as LibraryTab
+                    focus.show(saved[8] as String?)
+                    selectedBeforeSearch = saved[9] as String?
+                    (saved[10] as Map<*, *>).forEach { (tab, game) -> selectedByTab[tab as LibraryTab] = game as String }
                 }
             },
         )

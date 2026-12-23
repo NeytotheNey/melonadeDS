@@ -1,17 +1,8 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -20,7 +11,11 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.DownloadProgress
 import me.magnum.melonds.domain.model.Version
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
-import me.magnum.melonds.ui.theme.MelonTheme
+import me.magnum.melonds.ui.common.terminal.CellBar
+import me.magnum.melonds.ui.common.terminal.TERMINAL_MONO_FONT
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 
 @Composable
 fun ProdUpdateAvailableDialog(
@@ -29,44 +24,21 @@ fun ProdUpdateAvailableDialog(
     onSkip: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val versionString = getReadableVersionString(update.newVersion)
-
-    AlertDialog(
+    TerminalDialog(
+        title = stringResource(R.string.update_available, getReadableVersionString(update.newVersion)),
+        actions = listOf(
+            DialogAction(stringResource(R.string.update), onUpdate),
+            DialogAction(stringResource(R.string.skip_update), onSkip),
+            DialogAction(stringResource(R.string.cancel), onDismiss),
+        ),
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.update_available, versionString),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        text = {
-            MarkdownText(
-                markdown = update.description,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onUpdate,
-            ) {
-                Text(stringResource(R.string.update).uppercase())
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(
-                    onClick = onSkip,
-                ) {
-                    Text(stringResource(R.string.skip_update).uppercase())
-                }
-                TextButton(
-                    onClick = onDismiss,
-                ) {
-                    Text(stringResource(R.string.cancel).uppercase())
-                }
-            }
-        },
-    )
+    ) {
+        MarkdownText(
+            markdown = update.description,
+            style = TerminalTheme.typography.mono14.copy(color = TerminalTheme.colors.text),
+            fontResource = TERMINAL_MONO_FONT,
+        )
+    }
 }
 
 @Composable
@@ -74,83 +46,37 @@ fun NightlyUpdateDialog(
     onUpdate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    TerminalDialog(
+        title = stringResource(R.string.nightly_update_available),
+        actions = listOf(DialogAction(stringResource(R.string.update), onUpdate), DialogAction(stringResource(R.string.remind_later_update), onDismiss)),
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.nightly_update_available),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.nightly_update_available_message),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onUpdate,
-            ) {
-                Text(stringResource(R.string.update).uppercase())
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-            ) {
-                Text(stringResource(R.string.remind_later_update).uppercase())
-            }
-        },
-    )
+    ) {
+        TerminalText(stringResource(R.string.nightly_update_available_message))
+    }
 }
+
+private const val PROGRESS_CELLS = 24
 
 @Composable
 fun DownloadProgressDialog(
     downloadProgress: DownloadProgress.DownloadUpdate,
     onMoveToBackground: () -> Unit,
 ) {
-    val progress = (downloadProgress.downloadedBytes.toDouble() / downloadProgress.totalSize).toFloat()
     val downloadedMb = downloadProgress.downloadedBytes.toDouble() / 1024 / 1024
     val totalMb = downloadProgress.totalSize.toDouble() / 1024 / 1024
 
-    AlertDialog(
+    TerminalDialog(
+        title = stringResource(R.string.downloading_update),
+        actions = listOf(DialogAction(stringResource(R.string.move_to_background), onMoveToBackground)),
         onDismissRequest = { /* Non-dismissable */ },
-        title = {
-            Text(
-                text = stringResource(R.string.downloading_update),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        text = {
-            Column {
-                if (downloadProgress.totalSize > 0) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.download_progress_sizes, downloadedMb, totalMb),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onMoveToBackground,
-            ) {
-                Text(stringResource(R.string.move_to_background).uppercase())
-            }
-        },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Empty until the size is known
+            val lit = if (downloadProgress.totalSize > 0) (downloadProgress.downloadedBytes * PROGRESS_CELLS / downloadProgress.totalSize).toInt() else 0
+            CellBar(lit, PROGRESS_CELLS, TerminalTheme.colors.selected)
+            TerminalText(stringResource(R.string.download_progress_sizes, downloadedMb, totalMb), color = TerminalTheme.colors.dim)
+        }
+    }
 }
 
 @Composable
@@ -167,7 +93,7 @@ private fun getReadableVersionString(version: Version): String {
 @Preview
 @Composable
 private fun PreviewNightlyUpdateDialog() {
-    MelonTheme {
+    LibraryPreviewTheme {
         NightlyUpdateDialog(
             onUpdate = {},
             onDismiss = {},
@@ -178,7 +104,7 @@ private fun PreviewNightlyUpdateDialog() {
 @Preview
 @Composable
 private fun PreviewDownloadProgressDialog() {
-    MelonTheme {
+    LibraryPreviewTheme {
         DownloadProgressDialog(
             downloadProgress = DownloadProgress.DownloadUpdate(
                 totalSize = 50_000_000L,

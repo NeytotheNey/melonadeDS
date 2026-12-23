@@ -1,0 +1,148 @@
+package me.magnum.melonds.ui.romlist.ui
+
+import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import me.magnum.melonds.ui.common.component.romlist.LibraryFocus
+import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
+import me.magnum.melonds.ui.common.component.romlist.ShownGames
+import me.magnum.melonds.ui.common.component.romlist.step
+import me.magnum.melonds.ui.romlist.LibraryKeyAction
+import me.magnum.melonds.ui.romlist.LibraryTab
+import me.magnum.melonds.ui.romlist.RomLibraryFilter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LibrarySelectionTest {
+
+    private class FakeInput(override var inputMode: InputMode) : InputModeManager {
+        override fun requestInputMode(inputMode: InputMode): Boolean {
+            this.inputMode = inputMode
+            return true
+        }
+    }
+
+    private val input = FakeInput(InputMode.Touch)
+    private val state = LibraryScreenState(input, LibraryFocus(requestFocus = { true }, usesKeys = { input.inputMode == InputMode.Keyboard }))
+
+    /** What [tab] shows large when it has [games]; the screen tells the state of a selected one, as here. */
+    private fun shown(tab: LibraryTab, vararg games: String): String? {
+        val game = games.getOrNull(shownPlace(tab, games.toList())) ?: return null
+        if (tab == state.tab && game == state.focus.selectedGame) state.rememberSelected(tab, game)
+        return game
+    }
+
+    private fun shownPlace(tab: LibraryTab, games: List<String>) = state.shownPlace(tab, games.size) { games.indexOf(it) }
+
+    @Test
+    fun withoutAChoiceATabShowsItsFirstGame() {
+        assertEquals("a", shown(LibraryTab.ALL, "a", "b"))
+        assertNull(shown(LibraryTab.ALL))
+    }
+
+    @Test
+    fun aTouchSelectsAGameThatTheFirstKeyThenGoesTo() {
+        state.focus.pick("b")
+
+        assertEquals("b", shown(LibraryTab.ALL, "a", "b"))
+        input.inputMode = InputMode.Keyboard
+        state.focus.onKeyPress()
+        assertEquals(LibraryFocusStep.Game("b"), state.focus.request?.step(ShownGames(setOf("a", "b"), "a", false), usesKeys = true, isCovered = false))
+    }
+
+    @Test
+    fun theFocusIsTheSelection() {
+        state.focus.pick("b")
+        state.focus.onGameFocusChanged("a", hasFocus = true)
+        assertEquals("a", state.focus.selectedGame)
+
+        state.focus.onControlFocused(state.focus.openTabFocusRequester)
+        assertEquals("a", state.focus.selectedGame)
+    }
+
+    @Test
+    fun eachTabComesBackToTheGameItShowed() {
+        shown(LibraryTab.ALL, "ds1", "ds2", "gba1", "gba2")
+        state.chooseTab(LibraryTab.GBA)
+        state.focus.pick("gba2")
+        shown(LibraryTab.GBA, "gba1", "gba2")
+        state.chooseTab(LibraryTab.DS)
+        assertEquals("ds1", shown(LibraryTab.DS, "ds1", "ds2"))
+        state.focus.pick("ds2")
+        shown(LibraryTab.DS, "ds1", "ds2")
+
+        state.chooseTab(LibraryTab.GBA)
+        assertEquals("gba2", shown(LibraryTab.GBA, "gba1", "gba2"))
+        state.chooseTab(LibraryTab.ALL)
+        assertEquals("ds2", shown(LibraryTab.ALL, "ds1", "ds2", "gba1", "gba2"))
+    }
+
+    @Test
+    fun aNewOrderOrFilterStartsAtItsFirstGameAlsoAfterAResume() {
+        listOf<() -> Unit>({ state.showNewResults() }, { state.chooseFilter(RomLibraryFilter.PLAYED) }).forEach { change ->
+            state.focus.pick("b")
+            shown(LibraryTab.ALL, "a", "b")
+
+            change()
+            state.focus.dropRequest()
+            state.focus.onResume()
+
+            assertEquals("b", shown(LibraryTab.ALL, "b", "a"))
+            assertEquals("c", shown(LibraryTab.ALL, "c", "b", "a"))
+        }
+    }
+
+    @Test
+    fun aSearchStartsAtItsFirstResultAndGivesTheGameFromBeforeBack() {
+        state.focus.pick("b")
+        shown(LibraryTab.ALL, "a", "b", "c")
+        state.openSearch()
+        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        assertEquals("b", shown(LibraryTab.ALL, "a", "b", "c"))
+
+        state.changeQuery("x")
+        assertEquals("a", shown(LibraryTab.ALL, "a", "b"))
+        state.closeSearch()
+        assertEquals("b", shown(LibraryTab.ALL, "a", "b", "c"))
+    }
+
+    @Test
+    fun aResultPickedByTouchStaysAfterTheSearch() {
+        state.openSearch()
+        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.changeQuery("x")
+        state.focus.pick("c")
+        state.closeSearch()
+
+        assertEquals("c", shown(LibraryTab.ALL, "a", "b", "c"))
+    }
+
+    @Test
+    fun theDetailsButtonOpensTheShownGameButNotOverAPanel() {
+        state.onKeyAction(LibraryKeyAction.DETAILS, hasGames = true, shownGame = null)
+        assertNull(state.detailsGame)
+
+        state.openPanel(LibraryPanel.MORE)
+        state.onKeyAction(LibraryKeyAction.DETAILS, hasGames = true, shownGame = "a")
+        assertNull(state.detailsGame)
+
+        state.closePanel()
+        state.onKeyAction(LibraryKeyAction.DETAILS, hasGames = true, shownGame = "a")
+        assertEquals("a", state.detailsGame)
+    }
+
+    @Test
+    fun aRestartKeepsTheSelectionAndEachTabsGame() {
+        state.focus.pick("ds")
+        shown(LibraryTab.ALL, "a", "ds")
+        state.rememberSelected(LibraryTab.GBA, "gba2")
+
+        val saver = LibraryScreenState.saver(input)
+        val saved = with(saver) { SaverScope { true }.save(state) }!!
+        val restored = saver.restore(saved)!!
+
+        assertEquals("ds", restored.focus.selectedGame)
+        assertEquals("gba2", restored.rememberedGame(LibraryTab.GBA))
+    }
+}

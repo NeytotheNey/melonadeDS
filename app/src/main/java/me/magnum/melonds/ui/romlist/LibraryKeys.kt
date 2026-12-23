@@ -7,6 +7,7 @@ enum class LibraryKeyAction {
     NEXT_TAB,
     SEARCH,
     SORT_FILTER,
+    DETAILS,
     MORE,
 }
 
@@ -16,6 +17,7 @@ fun libraryKeyAction(keyCode: Int): LibraryKeyAction? = when (keyCode) {
     KeyEvent.KEYCODE_BUTTON_R1 -> LibraryKeyAction.NEXT_TAB
     KeyEvent.KEYCODE_BUTTON_X -> LibraryKeyAction.SEARCH
     KeyEvent.KEYCODE_BUTTON_Y -> LibraryKeyAction.SORT_FILTER
+    KeyEvent.KEYCODE_BUTTON_SELECT -> LibraryKeyAction.DETAILS
     KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> LibraryKeyAction.MORE
     else -> null
 }

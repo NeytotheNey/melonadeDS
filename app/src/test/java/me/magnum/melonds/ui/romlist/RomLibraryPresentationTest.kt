@@ -111,6 +111,24 @@ class RomLibraryPresentationTest {
         assertEquals(RomListViewMode.GRID, RomListViewMode.MOSAIC.shown())
     }
 
+    @Test
+    fun theViewButtonGoesBackAndForthBetweenTheTwoViews() {
+        assertEquals(RomListViewMode.LIST, RomListViewMode.GRID.other())
+        assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.other())
+        assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.other())
+    }
+
+    @Test
+    fun aGameWithoutAnIconGetsTheFirstLettersOfItsTitle() {
+        assertEquals("CC", titleInitials("Comet Courier"))
+        assertEquals("St", titleInitials("Starfall"))
+        assertEquals("Lt", titleInitials("  Leaf & the Tide"))
+        assertEquals("7", titleInitials("7"))
+        assertEquals("\uD842\uDFB7\u5CF6", titleInitials("\uD842\uDFB7\u5CF6\u7269\u8A9E"))
+        assertEquals("!", titleInitials(" !? "))
+        assertEquals("", titleInitials(""))
+    }
+
     private fun style(
         customName: String? = null,
         name: String = "demo_final",
