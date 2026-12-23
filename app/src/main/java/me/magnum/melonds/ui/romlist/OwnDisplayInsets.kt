@@ -15,12 +15,10 @@ internal class DisplayMoves(firstDisplay: Int?) {
     var wasMoved = false
         private set
 
-    /** Takes the display the window is on now; true when that is another one than before. */
-    fun moveTo(newDisplay: Int?): Boolean {
-        if (newDisplay == display) return false
+    /** Takes the display the window is on now. */
+    fun update(newDisplay: Int?) {
+        if (newDisplay != display) wasMoved = true
         display = newDisplay
-        wasMoved = true
-        return true
     }
 }
 
@@ -32,7 +30,7 @@ internal class OwnDisplayInsets(private val activity: Activity, private val cont
 
     init {
         content.setOnApplyWindowInsetsListener { _, insets ->
-            if (moves.wasMoved) readOwnInsets()
+            readOwnInsets()
             withOwnBars(insets)
         }
         // The keyboard's animation hands the window's insets down past the listener, frame by frame
@@ -41,15 +39,19 @@ internal class OwnDisplayInsets(private val activity: Activity, private val cont
         })
     }
 
-    fun onConfigurationChanged() {
-        if (moves.moveTo(activity.display?.displayId)) {
+    /** To be called on a configuration change and on a resume, as a move between displays of the same configuration brings only the latter. */
+    fun checkDisplay() {
+        // Posted, as right after a move the activity can still report the old display
+        content.post {
+            val before = ownInsets
             readOwnInsets()
-            content.requestApplyInsets()
+            if (ownInsets != before) content.requestApplyInsets()
         }
     }
 
     private fun readOwnInsets() {
-        ownInsets = activity.windowManager.currentWindowMetrics.windowInsets
+        moves.update(activity.display?.displayId)
+        if (moves.wasMoved) ownInsets = activity.windowManager.currentWindowMetrics.windowInsets
     }
 
     private fun withOwnBars(insets: WindowInsets): WindowInsets {

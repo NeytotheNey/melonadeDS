@@ -61,10 +61,17 @@ class LibraryScrollTest {
 
     @Test
     fun aWordInAnotherFontEndsAfterAWholeCharacter() {
-        val ends = listOf(50f, 100f, 150f)
-        assertEquals(2, wholeCharacters(ends, room = 149f))
-        assertEquals(3, wholeCharacters(ends, room = 150f))
-        assertEquals(1, wholeCharacters(ends, room = 20f))
+        val widthOf = { characters: Int -> characters * 50f }
+        assertEquals(2, wholeCharacters(count = 3, room = 149f, widthOf))
+        assertEquals(3, wholeCharacters(count = 3, room = 150f, widthOf))
+        assertEquals(1, wholeCharacters(count = 3, room = 20f, widthOf))
+    }
+
+    @Test
+    fun aRightToLeftWordKeepsItsFirstCharactersToo() {
+        // Where each character ends, counted from the left, in a word 180 px wide that starts at its right edge
+        val ends = listOf(140f, 90f, 60f, 0f)
+        assertEquals(2, wholeCharacters(ends.size, room = 100f) { 180f - ends[it - 1] })
     }
 
     @Test

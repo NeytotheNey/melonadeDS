@@ -227,8 +227,8 @@ internal fun fitWord(room: Float, inkTop: Float, inkBottom: Float): WordFit {
     return WordFit(fontPx, inkTop * fontPx, isPixelFont = false)
 }
 
-/** How many characters fit whole into [room], given where each ends; at least one, so that something shows. */
-internal fun wholeCharacters(ends: List<Float>, room: Float): Int = ends.count { it <= room }.coerceAtLeast(1)
+/** How many of [count] characters fit whole into [room], where [widthOf] is the width of the first ones alone, which grows in either writing direction; at least one, so that something shows. */
+internal fun wholeCharacters(count: Int, room: Float, widthOf: (Int) -> Float): Int = (2..count).takeWhile { widthOf(it) <= room }.lastOrNull() ?: 1
 
 /** The offsets in [text] where a character ends, with its marks and both halves of a surrogate pair. */
 private fun characterEnds(text: String): List<Int> {
@@ -255,8 +255,8 @@ private fun SidewaysWord(word: String, letters: Dp, isOutline: Boolean, color: (
             if (!fit.isPixelFont && layout.size.width > size.height) {
                 // Half of a full-width character reads as another one, while the pixel letters stay readable
                 val ends = characterEnds(shown)
-                val count = wholeCharacters(ends.map { layout.getHorizontalPosition(it, usePrimaryDirection = true) }, size.height - stroke)
-                layout = measured(shown.take(ends[count - 1]))
+                fun first(count: Int) = measured(shown.take(ends[count - 1]))
+                layout = first(wholeCharacters(ends.size, size.height - stroke) { first(it).size.width.toFloat() })
             }
             val drawStyle = if (isOutline) Stroke(stroke) else Fill
             onDrawBehind {

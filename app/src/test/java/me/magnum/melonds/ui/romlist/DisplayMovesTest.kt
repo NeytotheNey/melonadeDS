@@ -10,18 +10,18 @@ class DisplayMovesTest {
     fun aWindowThatStaysOnItsDisplayWasNeverMoved() {
         val moves = DisplayMoves(firstDisplay = 0)
 
-        assertFalse(moves.moveTo(0))
+        moves.update(0)
+
         assertFalse(moves.wasMoved)
     }
 
     @Test
-    fun everyMoveCountsAlsoTheOneBackAndOneToAThirdDisplay() {
+    fun aMovedWindowStaysMovedAlsoAfterAMoveBack() {
         val moves = DisplayMoves(firstDisplay = 0)
 
-        assertTrue(moves.moveTo(2))
-        assertFalse(moves.moveTo(2))
-        assertTrue(moves.moveTo(0))
+        moves.update(2)
         assertTrue(moves.wasMoved)
-        assertTrue(moves.moveTo(3))
+        moves.update(0)
+        assertTrue(moves.wasMoved)
     }
 }
