@@ -64,7 +64,7 @@ private fun PreviewRomRows() {
         RomRows(
             roms = PreviewRomLibrary.roms,
             selectedKey = { PreviewRomLibrary.roms[2].focusKey },
-            metadata = PreviewRomLibrary.metadataSnapshot.value,
+            metadata = RomMetadataSnapshot.EMPTY,
             art = GameArtSource.Preview,
             actions = GameActions({}, {}),
             contentPadding = PaddingValues(horizontal = 12.dp),

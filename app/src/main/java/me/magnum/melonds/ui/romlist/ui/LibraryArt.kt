@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -153,11 +155,13 @@ private fun ArtPicture(game: ShownGame, room: ContentRoom, art: GameArtSource, m
             )
         }
         val gap = if (room.sizes.isWide) PaddingValues(top = 20.dp, bottom = 13.dp) else PaddingValues(top = 26.dp, bottom = 26.dp)
-        val emblem = Modifier
+        val area = Modifier
             .fillMaxSize()
             .padding(start = startInset + maxOf(room.word, room.sizes.margin), top = room.padding.calculateTopPadding(), end = endInset + room.sizes.margin)
             .padding(gap)
-        GameEmblem(game.rom, game.title, art, if (colors.dark) tint.value else colors.ink, emblem)
+        Box(area, contentAlignment = if (room.sizes.isWide) Alignment.Center else Alignment.TopCenter) {
+            GameEmblem(game.rom, game.title, art, if (colors.dark) tint.value else colors.ink, Modifier.aspectRatio(1f))
+        }
     }
 }
 

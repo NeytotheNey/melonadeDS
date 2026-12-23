@@ -68,31 +68,35 @@ internal class LibraryViewState(
 internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode, pages: List<LibraryPage>, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val openPage = pages[state.tab.ordinal]
-    Box(
-        modifier
-            .focusProperties {
-                onEnter = {
-                    val shown = openPage.roms?.getOrNull(state.shownIndex(openPage))
-                    // A request by the game's own tile is let in
-                    if (requestedFocusDirection != FocusDirection.Enter && shown != null && libraryFocus != null) {
-                        cancelFocusChange()
-                        libraryFocus.requestGame(shown.focusKey)
-                    }
-                }
-                onExit = {
-                    when (requestedFocusDirection) {
-                        FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
-                        FocusDirection.Up -> libraryFocus?.openTabFocusRequester?.requestFocus()
-                        else -> {}
-                    }
+    val edges = Modifier
+        .focusProperties {
+            onEnter = {
+                val shown = openPage.roms?.getOrNull(state.shownIndex(openPage))
+                // A request by the game's own tile is let in
+                if (requestedFocusDirection != FocusDirection.Enter && shown != null && libraryFocus != null) {
+                    cancelFocusChange()
+                    libraryFocus.requestGame(shown.focusKey)
                 }
             }
-            .focusGroup(),
-    ) {
+            onExit = {
+                when (requestedFocusDirection) {
+                    FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                    FocusDirection.Up -> libraryFocus?.openTabFocusRequester?.requestFocus()
+                    else -> {}
+                }
+            }
+        }
+        .focusGroup()
+    Box(modifier) {
         // Keeps the places of the view that isn't shown
         val viewStates = rememberSaveableStateHolder()
         viewStates.SaveableStateProvider(viewMode) {
-            if (viewMode == RomListViewMode.LIST) LibraryLists(state, pages, view, room) else LibraryPictures(state, openPage, view, room)
+            if (viewMode == RomListViewMode.LIST) {
+                Box(edges) { LibraryLists(state, pages, view, room) }
+            } else {
+                // D-pad goes by the bounds of the group, which must not reach under the controls as the picture does
+                LibraryPictures(state, openPage, view, room, edges)
+            }
         }
     }
 }
@@ -104,8 +108,9 @@ private fun rememberShownKey(state: LibraryScreenState, page: LibraryPage): () -
     return remember(shownKey) { { shownKey.value } }
 }
 
+/** The shown game's picture over the strip, or over a message; [modifier] is for the part that takes the focus. */
 @Composable
-private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: LibraryViewState, room: ContentRoom) {
+private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val hadFocus = remember(page.tab) { libraryFocus?.focusedGame != null }
     // Chips that go no longer tell of the focus they had
@@ -120,11 +125,11 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
     // Keeps each tab's place in the strip
     val tabStates = rememberSaveableStateHolder()
     tabStates.SaveableStateProvider(page.tab) {
-        LibraryPageContainer(page, view, room) { roms ->
+        LibraryPageContainer(page, view, room, modifier) { roms ->
             val shownKey = rememberShownKey(state, page)
             Column(Modifier.fillMaxSize()) {
                 ShownPicture(roms, page, shownKey, view, room, Modifier.weight(1f).fillMaxWidth())
-                GameStrip(roms, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey)
+                GameStrip(roms, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
             }
         }
     }
@@ -242,13 +247,14 @@ private fun SwipedTabEffect(pagerState: PagerState, openPage: Int, slides: Boole
 }
 
 @Composable
-private fun LibraryPageContainer(page: LibraryPage, view: LibraryViewState, room: ContentRoom, content: @Composable (List<Rom>) -> Unit) {
+private fun LibraryPageContainer(page: LibraryPage, view: LibraryViewState, room: ContentRoom, modifier: Modifier = Modifier, content: @Composable (List<Rom>) -> Unit) {
     RomLibraryContainer(
         modifier = Modifier.fillMaxSize(),
         roms = page.roms,
         isRefreshing = view.isRefreshing,
         onRefresh = view.onRefresh,
         contentPadding = room.padding,
+        messageModifier = modifier,
         emptyMessage = stringResource(libraryEmptyReason(page.tab, page.hasRomsBeforeFilter, view.filter, view.isSearching).message()),
         onShowAll = view.onShowAll.takeIf { offersShowAll(view.filter, page.hasRomsBeforeFilter, view.isRefreshing) },
         content = content,

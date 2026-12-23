@@ -245,10 +245,10 @@ private fun rememberPages(roms: List<Rom>?, filter: RomLibraryFilter, metadata: 
 private fun rememberGameStart(onStart: (Rom) -> Unit): (Rom) -> Unit {
     val currentOnStart by rememberUpdatedState(onStart)
     return remember {
-        var lastStart = -StartPauseMs
+        var lastStart: Long? = null
         { rom ->
             val now = SystemClock.uptimeMillis()
-            if (now - lastStart >= StartPauseMs) {
+            if (lastStart.let { it == null || now - it >= StartPauseMs }) {
                 lastStart = now
                 currentOnStart(rom)
             }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -88,15 +91,20 @@ internal fun AppTitle(style: TextStyle, modifier: Modifier = Modifier) {
     val parts = splitAppName(name)
     val colors = TerminalTheme.colors
     // One name for screen readers, though it's drawn in parts
-    Row(
+    Box(
         modifier.clearAndSetSemantics {
             contentDescription = name
             heading()
         },
     ) {
-        TerminalText(parts.prefix, style = style, color = colors.ink, maxLines = 1)
-        TerminalText(parts.accent, style = style, color = if (colors.dark) colors.accent else colors.ink, maxLines = 1)
-        TerminalText(parts.suffix, style = style, color = colors.ink, maxLines = 1)
+        // The parts of a name keep their order in a right-to-left layout
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row {
+                TerminalText(parts.prefix, style = style, color = colors.ink, maxLines = 1)
+                TerminalText(parts.accent, style = style, color = if (colors.dark) colors.accent else colors.ink, maxLines = 1)
+                TerminalText(parts.suffix, style = style, color = colors.ink, maxLines = 1)
+            }
+        }
     }
 }
 

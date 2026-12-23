@@ -63,7 +63,7 @@ import me.magnum.melonds.ui.common.terminal.rememberTerminalMotion
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 
-/** The pull-to-refresh, loading and empty states shared by the views; [content] draws the loaded library. */
+/** The pull-to-refresh, loading and empty states shared by the views; [content] draws the loaded library, and [messageModifier] is for what stands in its place. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun RomLibraryContainer(
@@ -72,6 +72,7 @@ internal fun RomLibraryContainer(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     contentPadding: PaddingValues,
+    messageModifier: Modifier,
     emptyMessage: String,
     onShowAll: (() -> Unit)?,
     content: @Composable (List<Rom>) -> Unit,
@@ -89,10 +90,10 @@ internal fun RomLibraryContainer(
             }
         },
     ) {
-        val fill = Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding)
+        val fill = Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding).then(messageModifier)
         when {
             roms == null -> Box(Modifier.fillMaxSize())
-            roms.isEmpty() && isRefreshing -> LibraryMessage(stringResource(R.string.terminal_library_scanning), stringResource(R.string.rom_library_refresh_summary), fill)
+            roms.isEmpty() && isRefreshing -> LibraryMessage(stringResource(R.string.terminal_library_scanning), message = null, fill)
             roms.isEmpty() -> LibraryMessage(stringResource(R.string.terminal_library_no_games), emptyMessage, fill) {
                 onShowAll?.let { ShowAllButton(it) }
             }
@@ -208,7 +209,7 @@ private val MESSAGE_WIDTH = 480.dp
 
 /** A big [word] for a library that has nothing to show, over the reason and what can be done about it. */
 @Composable
-internal fun LibraryMessage(word: String, message: String, modifier: Modifier, action: @Composable () -> Unit = {}) {
+internal fun LibraryMessage(word: String, message: String?, modifier: Modifier, action: @Composable () -> Unit = {}) {
     val colors = TerminalTheme.colors
     Column(
         // Scrolls, so that it can be pulled to refresh and nothing is cut off in a low window
@@ -217,7 +218,7 @@ internal fun LibraryMessage(word: String, message: String, modifier: Modifier, a
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TerminalBigText(word.terminalCaps(), 112.dp, color = colors.ink)
-        TerminalText(message, Modifier.widthIn(max = MESSAGE_WIDTH), color = colors.dim, textAlign = TextAlign.Center)
+        if (message != null) TerminalText(message, Modifier.widthIn(max = MESSAGE_WIDTH), color = colors.dim, textAlign = TextAlign.Center)
         action()
     }
 }

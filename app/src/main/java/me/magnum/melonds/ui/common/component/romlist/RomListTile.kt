@@ -49,8 +49,6 @@ import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
 private val ART_SIZE = 56.dp
 private val CREST_SIZE = 52.dp
-// The row's bar, its art and the gaps around it
-private val DIVIDER_START = 91.dp
 private val SETTINGS_WIDTH = 48.dp
 
 /** A row of the library list with the ROM's settings button; a tap is for the caller to select or start the game, long press or a held confirm opens the settings. */
@@ -63,8 +61,7 @@ internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: Game
         modifier
             .reportsRomFocus(rom)
             .height(IntrinsicSize.Min)
-            .then(if (isSelected) Modifier.background(colors.rowFill) else Modifier)
-            .terminalDashedDivider(colors.line, DIVIDER_START),
+            .then(if (isSelected) Modifier.background(colors.rowFill) else Modifier),
     ) {
         TerminalFlatRow(
             title = title,
@@ -77,7 +74,6 @@ internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: Game
             summary = "${lastPlayedText(rom).terminalCaps()} · ${rom.fileName}",
             end = TerminalRowEnd.Value(stringResource(rom.systemLabel()), if (rom.system == RomSystem.GBA) colors.gbaTag else colors.dsTag),
             focused = isSelected,
-            divider = false,
             leadingWidth = ART_SIZE,
             leading = { RowArt(rom, title, art) },
             onLongClickLabel = stringResource(R.string.rom_tile_settings),
@@ -89,6 +85,7 @@ internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: Game
             modifier = Modifier
                 .width(SETTINGS_WIDTH)
                 .fillMaxHeight()
+                .terminalDashedDivider(colors.line)
                 .focusRequester(settingsFocusRequester)
                 .focusProperties { start = mainFocusRequester },
         )

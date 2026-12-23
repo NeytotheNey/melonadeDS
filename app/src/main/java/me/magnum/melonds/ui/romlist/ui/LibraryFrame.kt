@@ -130,7 +130,7 @@ internal fun LibraryFrame(
             val top = insets.top + if (sizes.isWide) WIDE_TOP else TALL_TOP + TITLE_HEIGHT + TITLE_GAP
             val room = ContentRoom(
                 sizes = sizes,
-                padding = PaddingValues(start = insets.start, top = top + plan.height, end = insets.endFor(sizes), bottom = insets.keyboard),
+                padding = PaddingValues(start = insets.start, top = top + if (hasLibrary) plan.height else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = insets.keyboard),
                 word = plan.word,
             )
             val header = @Composable {

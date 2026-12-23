@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,7 +55,7 @@ import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.terminal.terminalKeysInUse
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 
-private val TwoColumnsMinWidth = 440.dp
+private val TwoColumnsMinWidth = 480.dp
 
 private val PAGE_PADDING = 20.dp
 private val NARROW_PAGE_PADDING = 12.dp
@@ -79,7 +78,7 @@ internal fun LibraryPage(title: String, tag: String, onClose: () -> Unit, modifi
         // A touch leaves the focus in the search field under this, and the keyboard with it
         keyboardController?.hide()
     }
-    val margin = if (LocalWindowInfo.current.containerDpSize.width < TwoColumnsMinWidth) NARROW_PAGE_PADDING else PAGE_PADDING
+    val margin = if (hasRoomForTwoColumns()) PAGE_PADDING else NARROW_PAGE_PADDING
     Column(
         modifier
             .testTag(tag)
@@ -104,6 +103,9 @@ internal fun LibraryPage(title: String, tag: String, onClose: () -> Unit, modifi
         )
     }
 }
+
+@Composable
+private fun hasRoomForTwoColumns(): Boolean = LocalWindowInfo.current.containerDpSize.width >= TwoColumnsMinWidth
 
 /** Whether the window is wider than tall; a tall one shows no controller hints. */
 @Composable
@@ -151,8 +153,8 @@ internal fun SortFilterPanel(
         }
     }
     LibraryPage(title, "library_sort_panel", onClose, header = { PanelTitle(title, it) }) { modifier ->
-        BoxWithConstraints(modifier.verticalScroll(rememberScrollState())) {
-            if (maxWidth >= TwoColumnsMinWidth) {
+        Box(modifier.verticalScroll(rememberScrollState())) {
+            if (hasRoomForTwoColumns()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
                     Box(Modifier.weight(1f)) { sortRows() }
                     Box(Modifier.weight(1f)) { filterRows() }

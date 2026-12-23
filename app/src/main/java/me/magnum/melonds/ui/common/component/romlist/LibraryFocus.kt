@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.common.component.romlist
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -218,12 +219,12 @@ internal fun Modifier.reportsRomFocus(rom: Rom): Modifier {
 internal fun rememberReturningFocusRequester(rom: Rom): FocusRequester {
     val focusRequester = remember { FocusRequester() }
     val libraryFocus = LocalLibraryFocus.current
-    val wantedGame = libraryFocus?.wantedGame
-    if (wantedGame?.key == rom.focusKey) {
-        LaunchedEffect(wantedGame) {
-            if (libraryFocus.wantedGame === wantedGame && libraryFocus.focusedGame != wantedGame.key) {
-                focusRequester.requestFocus()
-            }
+    val key = rom.focusKey
+    // Only the wanted game's tile recomposes
+    val wantedGame by remember(libraryFocus, key) { derivedStateOf { libraryFocus?.wantedGame?.takeIf { it.key == key } } }
+    LaunchedEffect(wantedGame) {
+        if (wantedGame != null && libraryFocus?.focusedGame != key) {
+            focusRequester.requestFocus()
         }
     }
     return focusRequester
