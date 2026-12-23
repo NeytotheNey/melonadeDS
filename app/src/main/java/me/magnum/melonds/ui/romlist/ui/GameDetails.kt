@@ -198,11 +198,12 @@ private fun rememberDetailsKeys(scrollState: ScrollState, actions: List<FocusReq
 @Composable
 private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, art: GameArtSource) {
     val colors = TerminalTheme.colors
+    val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+    val ink = if (colors.dark) tint.value else colors.ink
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
-        RomArtThumbnail(metadata, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
-            val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+        RomArtThumbnail(metadata, ink, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
             Box(artModifier.drawBehind { if (!colors.dark) drawRect(tint.value) }.padding(6.dp)) {
-                GameEmblem(rom, content.title, art, if (colors.dark) tint.value else colors.ink, Modifier.fillMaxSize())
+                GameEmblem(rom, content.title, art, ink, Modifier.fillMaxSize())
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -249,7 +250,7 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
     }
 }
 
-/** The facts in [columns], then the full-width match line and note, and where it all came from. */
+/** The facts in [columns], then the full-width description, match line and note, and where it all came from. */
 @Composable
 private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modifier) {
     Column(modifier.padding(bottom = SectionGap), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -263,6 +264,9 @@ private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modif
                 }
             }
         }
+        content.description?.let {
+            DetailsFact(stringResource(R.string.rom_sheet_fact_description), it, Modifier.fillMaxWidth())
+        }
         content.manualMatchTitle?.let {
             DetailsFact(stringResource(R.string.rom_sheet_fact_match), stringResource(R.string.rom_sheet_manual_match, it), Modifier.fillMaxWidth())
         }
@@ -270,6 +274,9 @@ private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modif
             DetailsFact(stringResource(R.string.rom_sheet_fact_metadata), sheetNoteText(it), Modifier.fillMaxWidth())
         }
         TerminalText(sheetCreditText(content.credit), Modifier.fillMaxWidth(), TerminalTheme.typography.mono12, TerminalTheme.colors.dim)
+        if (content.creditsLibretro) {
+            TerminalText(stringResource(R.string.rom_sheet_credit_libretro), Modifier.fillMaxWidth(), TerminalTheme.typography.mono12, TerminalTheme.colors.dim)
+        }
     }
 }
 

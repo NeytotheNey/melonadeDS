@@ -1,0 +1,14 @@
+{
+  "uniqueId": "data:libretro-database",
+  "name": "libretro-database",
+  "description": "Names and details of DS games, downloaded for the game library and matched to your ROMs. The names come from No-Intro and the details from GameTDB. Covers and title screens come from libretro-thumbnails.",
+  "website": "https://github.com/libretro/libretro-database",
+  "developers": [
+    {
+      "name": "libretro, No-Intro and GameTDB contributors"
+    }
+  ],
+  "licenses": [
+    "CC-BY-SA-4.0"
+  ]
+}

@@ -99,7 +99,14 @@ class RetroAchievementsPreferencesFragment : BasePreferenceFragment(), Preferenc
                 viewModel.hasWebApiKey.collect { hasKey ->
                     webApiKeyPreference.summary = getString(if (hasKey) R.string.ra_web_api_key_summary_set else R.string.ra_web_api_key_summary_unset)
                     removeWebApiKeyPreference.isVisible = hasKey
-                    refreshMetadataPreference.isEnabled = hasKey
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.canRefreshMetadata.collect { canRefresh ->
+                    refreshMetadataPreference.isEnabled = canRefresh
                 }
             }
         }

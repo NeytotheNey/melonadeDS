@@ -13,6 +13,7 @@ import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.roms.GbaRomHash
 import me.magnum.melonds.impl.roms.GbaRomHeader
+import java.io.InputStream
 
 class GbaRomFileProcessor(private val context: Context, private val uriHandler: UriHandler, private val hashCache: GbaRomHashCache) : RomFileProcessor {
 
@@ -56,5 +57,9 @@ class GbaRomFileProcessor(private val context: Context, private val uriHandler: 
 
     override suspend fun getRealRomUri(rom: Rom): Uri {
         return rom.uri
+    }
+
+    override fun <T : Any> readRom(rom: Rom, read: (InputStream) -> T): T? {
+        return context.contentResolver.openInputStream(rom.uri)?.use(read)
     }
 }

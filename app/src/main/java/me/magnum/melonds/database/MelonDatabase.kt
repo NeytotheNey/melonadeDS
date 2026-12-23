@@ -13,12 +13,14 @@ import me.magnum.melonds.database.daos.CheatDao
 import me.magnum.melonds.database.daos.CheatDatabaseDao
 import me.magnum.melonds.database.daos.CheatFolderDao
 import me.magnum.melonds.database.daos.GameDao
+import me.magnum.melonds.database.daos.LibretroGameDao
 import me.magnum.melonds.database.daos.RAGameMetadataDao
 import me.magnum.melonds.database.daos.RetroAchievementsDao
 import me.magnum.melonds.database.entities.CheatDatabaseEntity
 import me.magnum.melonds.database.entities.CheatEntity
 import me.magnum.melonds.database.entities.CheatFolderEntity
 import me.magnum.melonds.database.entities.GameEntity
+import me.magnum.melonds.database.entities.libretro.LibretroGameEntity
 import me.magnum.melonds.database.entities.retroachievements.RAAchievementEntity
 import me.magnum.melonds.database.entities.retroachievements.RAAchievementSetEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameEntity
@@ -31,7 +33,7 @@ import me.magnum.melonds.database.entities.retroachievements.RAPendingAchievemen
 import me.magnum.melonds.database.entities.retroachievements.RAUserAchievementEntity
 
 @Database(
-    version = 10,
+    version = 11,
     exportSchema = true,
     entities = [
         CheatDatabaseEntity::class,
@@ -48,6 +50,7 @@ import me.magnum.melonds.database.entities.retroachievements.RAUserAchievementEn
         RAGameHashEntity::class,
         RAPendingAchievementSubmissionEntity::class,
         RAManualMatchEntity::class,
+        LibretroGameEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 2, to = 3, spec = MelonDatabase.Migration2to3Spec::class),
@@ -63,6 +66,7 @@ abstract class MelonDatabase : RoomDatabase() {
     abstract fun cheatDao(): CheatDao
     abstract fun achievementsDao(): RetroAchievementsDao
     abstract fun gameMetadataDao(): RAGameMetadataDao
+    abstract fun libretroGameDao(): LibretroGameDao
 
     class Migration2to3Spec : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) {

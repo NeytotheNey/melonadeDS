@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -55,14 +56,20 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import coil.size.Scale
 import me.magnum.melonds.R
+import me.magnum.melonds.domain.model.rom.GameCover
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.ui.common.component.romlist.FramedCover
 import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.GameEmblem
+import me.magnum.melonds.ui.common.component.romlist.coverRatio
 import me.magnum.melonds.ui.common.component.romlist.focusKey
+import me.magnum.melonds.ui.common.component.romlist.rememberCover
 import me.magnum.melonds.ui.common.component.romlist.rememberTint
 import me.magnum.melonds.ui.common.crest.sidewaysWord
 import me.magnum.melonds.ui.common.terminal.TerminalMotion
@@ -80,8 +87,8 @@ import kotlin.math.roundToInt
 private val SWIPE_DISTANCE = 48.dp
 private val SWIPE_SPEED = 500.dp
 
-/** A game and the title it goes by. */
-internal class ShownGame(val rom: Rom, val title: String)
+/** A game, the title it goes by, and its cover if it has one. */
+internal class ShownGame(val rom: Rom, val title: String, val cover: GameCover? = null)
 
 /** The game on show, the one that it wipes over, and how far the wipe is; a wipe that ended leaves nothing under. */
 @Stable
@@ -94,7 +101,8 @@ private class ArtWipe(game: ShownGame) {
 
     /** Wipes to [game]; a change during a wipe takes the place of the game that is coming, so none wait in line and nothing flashes. */
     suspend fun show(game: ShownGame, wipes: Boolean) {
-        if (wipes && game.rom.focusKey != top.rom.focusKey) {
+        // A title or cover that arrives during a wipe leaves it going
+        if (wipes && (game.rom.focusKey != top.rom.focusKey || under != null)) {
             if (under == null) {
                 progress.snapTo(0f)
                 under = top
@@ -177,7 +185,7 @@ internal fun swipeStep(distance: Float, speed: Float, minDistance: Float, minSpe
 private const val WORD_LETTERS = 0.78f
 private const val WORD_START = 0.05f
 
-/** The still picture: the word and the crest in the game's tint on black, or in black on the tint. */
+/** The still picture: the word and the cover, or the crest, in the game's tint on black, or in black on the tint. */
 @Composable
 private fun ArtPicture(game: ShownGame, room: ContentRoom, art: GameArtSource, modifier: Modifier) {
     val colors = TerminalTheme.colors
@@ -200,8 +208,14 @@ private fun ArtPicture(game: ShownGame, room: ContentRoom, art: GameArtSource, m
             .fillMaxSize()
             .padding(start = startInset + maxOf(room.word, room.sizes.margin), top = room.padding.calculateTopPadding(), end = endInset + room.sizes.margin)
             .padding(gap)
-        Box(area, contentAlignment = if (room.sizes.isWide) Alignment.Center else Alignment.TopCenter) {
-            GameEmblem(game.rom, game.title, art, if (colors.dark) tint.value else colors.ink, Modifier.aspectRatio(1f))
+        BoxWithConstraints(area, contentAlignment = if (room.sizes.isWide) Alignment.Center else Alignment.TopCenter) {
+            val picture = rememberCover(game.cover, DpSize(maxWidth, maxHeight), Scale.FIT)
+            val ink = if (colors.dark) tint.value else colors.ink
+            if (picture != null) {
+                FramedCover(picture, ink, borderWidth = 2.dp, Modifier.aspectRatio(picture.coverRatio()))
+            } else {
+                GameEmblem(game.rom, game.title, art, ink, Modifier.aspectRatio(1f))
+            }
         }
     }
 }

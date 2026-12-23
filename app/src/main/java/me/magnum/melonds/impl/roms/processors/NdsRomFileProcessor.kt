@@ -11,6 +11,7 @@ import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.extensions.isBlank
 import me.magnum.melonds.extensions.nameWithoutExtension
 import me.magnum.melonds.impl.roms.RomProcessor
+import java.io.InputStream
 
 class NdsRomFileProcessor(private val context: Context, private val uriHandler: UriHandler) : RomFileProcessor {
 
@@ -61,6 +62,10 @@ class NdsRomFileProcessor(private val context: Context, private val uriHandler: 
 
     override suspend fun getRealRomUri(rom: Rom): Uri {
         return rom.uri
+    }
+
+    override fun <T : Any> readRom(rom: Rom, read: (InputStream) -> T): T? {
+        return context.contentResolver.openInputStream(rom.uri)?.use(read)
     }
 
     private fun getRomMetadata(uri: Uri): RomMetadata? {
