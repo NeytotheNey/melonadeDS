@@ -241,19 +241,24 @@ private fun LibraryBar(hasLibrary: Boolean, status: LibraryStatus, sizes: Librar
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val text = if (keysInUse) status.position().orEmpty() else status.text()
+        val position = status.position()
+        val text = if (keysInUse) position.orEmpty() else status.text()
         TerminalText(text, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
-        TerminalHints(libraryHints(hasLibrary), Modifier.weight(1f), rule = false)
+        val focus = LocalLibraryFocus.current
+        // A request brings the focus to a game in a moment
+        val playsGame = position != null && focus != null && (focus.isOnGame || focus.request != null)
+        TerminalHints(libraryHints(hasLibrary, playsGame), Modifier.weight(1f), rule = false)
     }
 }
 
-/** The library's controller buttons; only A and START do anything without [hasGames]. */
+/** The library's controller buttons; only A and START do anything without [hasGames], and A [playsGame] only while the focus is on one. */
 @Composable
-private fun libraryHints(hasGames: Boolean): List<TerminalHint> {
+private fun libraryHints(hasGames: Boolean, playsGame: Boolean): List<TerminalHint> {
+    val select = TerminalHint("A", stringResource(if (playsGame) R.string.play else R.string.pixel_hint_select))
     val more = TerminalHint("START", stringResource(R.string.rom_library_more))
-    if (!hasGames) return listOf(TerminalHint("A", stringResource(R.string.pixel_hint_select)), more)
+    if (!hasGames) return listOf(select, more)
     return listOf(
-        TerminalHint("A", stringResource(R.string.play)),
+        select,
         TerminalHint("X", stringResource(R.string.rom_library_hint_search)),
         TerminalHint("Y", stringResource(R.string.rom_library_sort)),
         TerminalHint("L R", stringResource(R.string.rom_library_hint_system)),

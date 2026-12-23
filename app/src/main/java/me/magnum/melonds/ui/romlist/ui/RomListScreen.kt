@@ -122,7 +122,7 @@ internal fun RomListScreen(
     val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
         gamesForFocus(openPage.roms, isRefreshing)?.let { shownGames(it, hasShowAll, state.rememberedGame(openPage.tab)) }
     }
-    LibraryFocusEffects(state, shownView, shownGames)
+    LibraryFocusEffects(state, shownView, shownGames, hasSearchDirectories)
     LaunchedEffect(endedGame) {
         endedGame?.let {
             state.goToPlayedGame(it)
@@ -319,10 +319,14 @@ private fun shownGames(roms: List<Rom>, hasShowAll: Boolean, remembered: String?
     return ShownGames(keys, roms.firstOrNull()?.focusKey, hasShowAll, remembered.takeIf { it in keys })
 }
 
-/** Carries out the focus's one request, and asks for the same game when the library resumes or shows a new view or order. */
+/** Carries out the focus's one request, and asks for the shown game when keys come into use and for the same game when the library resumes or shows a new view or order. */
 @Composable
-private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, games: ShownGames?) {
+private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, games: ShownGames?, hasLibrary: Boolean) {
     val focus = state.focus
+    val usesKeys = state.usesKeys
+    LaunchedEffect(usesKeys, hasLibrary) {
+        if (usesKeys && hasLibrary) state.onKeysInUse()
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         focus.onResume()
