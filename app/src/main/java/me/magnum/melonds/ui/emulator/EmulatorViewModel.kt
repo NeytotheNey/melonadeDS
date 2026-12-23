@@ -128,6 +128,8 @@ class EmulatorViewModel @Inject constructor(
     // Main thread only
     private var pauseMenuJob: Job? = null
     private var settingsUpdateJob: Job? = null
+    // The look-up before a screen the pause menu opens
+    private var openingScreenJob: Job? = null
     /** The open pause menu, kept here so an activity that is made again shows it instead of resuming the game; main thread only. */
     var openPauseMenu: PauseMenuState? = null
     // Main thread only; a relaunch waits for the one before it, so its stop can't land after the earlier relaunch started a game
@@ -656,7 +658,7 @@ class EmulatorViewModel @Inject constructor(
                     }
                     RomPauseMenuOption.CHEATS -> {
                         (_emulatorState.value as? EmulatorState.RunningRom)?.let {
-                            sessionCoroutineScope.launch {
+                            openingScreenJob = sessionCoroutineScope.launch {
                                 val romInfo = getRomInfo(it.rom)
                                 _uiEvent.tryEmit(if (romInfo != null) EmulatorUiEvent.OpenScreen.CheatsScreen(romInfo) else EmulatorUiEvent.ReturnToPauseMenu)
                             }
@@ -683,9 +685,14 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
+    /** The player went back to the pause menu before the screen picked there was ready. */
+    fun cancelOpeningScreen() {
+        openingScreenJob?.cancel()
+    }
+
     private fun openGameSettings() {
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return
-        sessionCoroutineScope.launch {
+        openingScreenJob = sessionCoroutineScope.launch {
             val libraryRom = getLibraryRom(rom)
             if (libraryRom != null) {
                 _uiEvent.emit(EmulatorUiEvent.OpenScreen.GameSettingsScreen(libraryRom))

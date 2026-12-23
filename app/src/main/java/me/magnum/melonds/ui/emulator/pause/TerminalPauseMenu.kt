@@ -50,7 +50,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 
-/** What the menu's items do; all but the overlay switch and slot delete close the menu, and delete returns the slots after it, null if it failed. */
+/** What the menu's items do; all close it but the overlay switch, slot delete and options that return to it, and delete returns the slots after it, null if it failed. */
 class PauseMenuActions(
     val onResume: () -> Unit,
     val onOptionSelected: (PauseMenuOption) -> Unit,

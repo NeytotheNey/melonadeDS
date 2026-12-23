@@ -15,6 +15,7 @@ class StopQuestion(
     private val context: Context,
     private val viewModel: EmulatorViewModel,
     private val activeOverlays: EmulatorOverlayTracker,
+    private val coverSession: () -> Unit,
     private val returnToSession: () -> Unit,
     private val scheduleFreeScreenReport: () -> Unit,
     private val onStopConfirmed: (launchIntent: Intent, launchArgs: LaunchArgs) -> Unit,
@@ -43,6 +44,8 @@ class StopQuestion(
             }
 
             viewModel.pauseEmulator(false)
+            // The pause menu can be on the other display, where the question doesn't cover it
+            coverSession()
 
             activeOverlays.addActiveOverlay(EmulatorOverlay.SWITCH_NEW_ROM_DIALOG)
             pendingLaunchIntent = intent
