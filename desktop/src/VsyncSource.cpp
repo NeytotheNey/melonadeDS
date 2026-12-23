@@ -34,8 +34,10 @@ constexpr int MONITOR_CHECK_VSYNCS = 16;
 constexpr int64_t MIN_VSYNC_INTERVAL_NS = 1000000;
 // Stop()'s wait for the thread
 constexpr auto STOP_TIMEOUT = std::chrono::milliseconds(500);
-// the pause before the thread looks for an output again, when there's none or its wait failed
+// the pause before the thread looks for an output again after its wait failed
 constexpr auto RETRY_PAUSE = std::chrono::milliseconds(16);
+// Linux: the same while no output matches, which reads every card again
+constexpr auto NO_OUTPUT_PAUSE = std::chrono::seconds(1);
 // Linux: failed DRM waits in a row before the swaps take over, so one failure doesn't move the grid to their phase
 constexpr int MAX_WAIT_FAILURES = 3;
 
@@ -295,6 +297,7 @@ void VsyncSource::OnDisplayChanged(SDL_Window* window)
     std::lock_guard guard(Shared->Lock);
     Shared->Shown = display;
     Shared->ShownChanges++;
+    Shared->LookAgain.notify_all();
 #endif
 }
 
@@ -322,10 +325,11 @@ void VsyncSource::Stop()
     SwapFallback = false;
     if (!Handle.joinable())
         return;
-    Shared->StopRequested = true;
     bool exited;
     {
         std::unique_lock lock(Shared->Lock);
+        Shared->StopRequested = true;
+        Shared->LookAgain.notify_all();
         exited = Shared->Signal.wait_for(lock, STOP_TIMEOUT, [this] { return Shared->Exited; });
     }
     if (exited)
@@ -459,7 +463,8 @@ void VsyncSource::Run(std::shared_ptr<State> state)
             if (fd < 0)
             {
                 feedFrom(false, "the main window's swaps (no DRM output for the display \"" + display.Name + "\")");
-                std::this_thread::sleep_for(RETRY_PAUSE);
+                std::unique_lock lock(state->Lock);
+                state->LookAgain.wait_for(lock, NO_OUTPUT_PAUSE, [&] { return state->StopRequested.load() || state->ShownChanges != seenChanges; });
                 continue;
             }
         }
