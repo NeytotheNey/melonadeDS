@@ -37,6 +37,4 @@
 
     <color name="textLayoutEditor">@android:color/white</color>
     <color name="layoutEditorPanelBackground">#B0000000</color>
-
-    <color name="splashBackground">@color/m3SurfaceContainerHigh</color>
 </resources>

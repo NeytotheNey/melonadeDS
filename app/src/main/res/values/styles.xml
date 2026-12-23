@@ -63,8 +63,8 @@
     </style>
 
     <style name="SplashTheme" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splashBackground</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/logo_splash</item>
+        <item name="windowSplashScreenBackground">@color/terminalGround</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_rind</item>
 
         <item name="postSplashScreenTheme">@style/AppTheme</item>
     </style>
