@@ -81,6 +81,8 @@ namespace MelonDSAndroid {
     extern int getTargetFps();
     /** The running core's scanlines per frame, the unit of loop()'s result; call after setup(). */
     extern int getLinesPerFrame();
+    /** The running core's EmulatorCore::getFrameStartLeadNs(); call after setup(). */
+    extern int64_t getFrameStartLeadNs();
     /** Runs one frame for the vsync at [presentDueTimeNs] (CLOCK_MONOTONIC ns), or ASAP if 0. */
     extern u32 loop(int64_t presentDueTimeNs);
     /** Logs CPU heartbeat and exception checks; emulator thread only, after loop(), debug log on. */

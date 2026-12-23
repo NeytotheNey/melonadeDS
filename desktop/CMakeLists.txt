@@ -501,6 +501,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/GbaMemoryPeekTests.cpp
     "${APP_CPP}/GbaMemoryPeek.cpp"
     "${APP_CPP}/GbaMemoryPeek.h")
+# the app's GBA sound resampler (GbaAudioResampler), plain arrays with no mGBA
+target_sources(melonade-desktop-tests PRIVATE
+    tests/GbaAudioResamplerTests.cpp
+    "${APP_CPP}/GbaAudioResampler.cpp"
+    "${APP_CPP}/GbaAudioResampler.h")
 # the RetroAchievements progress framing check (retroachievements/ProgressCheck), against progress rcheevos itself writes
 target_sources(melonade-desktop-tests PRIVATE
     tests/ProgressCheckTests.cpp
