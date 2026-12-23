@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -27,13 +28,13 @@ fun EnabledCheatsListScreen(
 ) {
     TerminalPage(stringResource(R.string.enabled_cheats), onBackClick, snackbarHostState = snackbarHostState) { padding ->
         CheatsContent(cheats, isEmpty = { it.isEmpty() }, emptyMessage = stringResource(R.string.no_enabled_cheats_for_rom), padding) {
+            val grouped = remember(it) { it.groupedByFolder() }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 itemsIndexed(
-                    items = it,
+                    items = grouped,
                     key = { _, cheat -> cheat.cheat.id ?: cheat.cheat.code },
                 ) { index, cheat ->
-                    // The cheats come folder by folder
-                    if (cheat.folderName != it.getOrNull(index - 1)?.folderName) {
+                    if (cheat.folderName != grouped.getOrNull(index - 1)?.folderName) {
                         Box(Modifier.padding(top = if (index == 0) 0.dp else 12.dp)) { SettingsGroupLabel(cheat.folderName) }
                     }
                     TerminalMenuRow(
@@ -48,3 +49,6 @@ fun EnabledCheatsListScreen(
         }
     }
 }
+
+/** The cheats folder by folder, in the order the folders first appear, as a cheat enabled in this session comes last whatever its folder. */
+internal fun List<CheatInFolder>.groupedByFolder(): List<CheatInFolder> = groupBy { it.folderName }.values.flatten()
