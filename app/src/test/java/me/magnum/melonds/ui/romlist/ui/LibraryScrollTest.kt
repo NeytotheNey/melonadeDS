@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LibraryScrollTest {
@@ -46,7 +47,7 @@ class LibraryScrollTest {
     @Test
     fun capitalsOfThePixelFontTakeWholeFontPixels() {
         val capital = 10 * 75f / 1400f
-        assertEquals(WordFit(fontPx = 15 * 1400f / 75f, baseline = 150f), fitWord(room = 158f, inkTop = capital, inkBottom = 0f))
+        assertEquals(WordFit(fontPx = 15 * 1400f / 75f, baseline = 150f, isPixelFont = true), fitWord(room = 158f, inkTop = capital, inkBottom = 0f))
     }
 
     @Test
@@ -55,6 +56,15 @@ class LibraryScrollTest {
 
         assertEquals(100f, fit.fontPx, 0.01f)
         assertEquals(90f, fit.baseline, 0.01f)
+        assertFalse(fit.isPixelFont)
+    }
+
+    @Test
+    fun aWordInAnotherFontEndsAfterAWholeCharacter() {
+        val ends = listOf(50f, 100f, 150f)
+        assertEquals(2, wholeCharacters(ends, room = 149f))
+        assertEquals(3, wholeCharacters(ends, room = 150f))
+        assertEquals(1, wholeCharacters(ends, room = 20f))
     }
 
     @Test

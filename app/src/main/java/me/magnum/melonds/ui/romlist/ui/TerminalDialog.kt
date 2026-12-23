@@ -34,19 +34,25 @@ internal fun TerminalDialog(title: String?, actions: List<DialogAction>, onDismi
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (title != null) TerminalText(title, Modifier.semantics { heading() }, TerminalTheme.typography.title, colors.ink)
                 Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val firstFocusRequester = rememberKeyFocusRequester()
-                    actions.forEachIndexed { index, action ->
-                        val focus = rememberPixelFocus()
-                        TerminalBoxButton(
-                            text = action.text,
-                            onClick = action.onClick,
-                            modifier = Modifier.then(if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier).then(focus.modifier).fillMaxWidth(),
-                            focused = focus.showsRing,
-                        )
-                    }
-                }
+                // Without a button, nothing may ask for the focus
+                if (actions.isNotEmpty()) DialogButtons(actions)
             }
+        }
+    }
+}
+
+@Composable
+private fun DialogButtons(actions: List<DialogAction>) {
+    val firstFocusRequester = rememberKeyFocusRequester()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        actions.forEachIndexed { index, action ->
+            val focus = rememberPixelFocus()
+            TerminalBoxButton(
+                text = action.text,
+                onClick = action.onClick,
+                modifier = Modifier.then(if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier).then(focus.modifier).fillMaxWidth(),
+                focused = focus.showsRing,
+            )
         }
     }
 }

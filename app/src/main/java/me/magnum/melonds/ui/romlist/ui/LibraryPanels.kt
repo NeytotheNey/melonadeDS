@@ -264,5 +264,7 @@ internal fun PanelRow(
         focused = focus.showsRing,
         divider = divider,
         minHeight = if (summary != null) 68.dp else 56.dp,
+        titleLines = 2,
+        summaryLines = 2,
     )
 }

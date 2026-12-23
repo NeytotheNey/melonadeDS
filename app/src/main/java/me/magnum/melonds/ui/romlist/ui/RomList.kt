@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,7 +33,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
-import me.magnum.melonds.ui.common.component.romlist.RomItem
+import me.magnum.melonds.ui.common.PickerRomRow
 import me.magnum.melonds.ui.common.terminal.TerminalMessage
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.theme.MelonTheme
@@ -123,12 +122,7 @@ private fun PreviewRomListWithRoms() {
             isRefreshing = false,
             onRefresh = {},
         ) { modifier, rom ->
-            RomItem(
-                modifier = modifier.fillMaxWidth(),
-                item = rom,
-                onClick = { },
-                retrieveTitleIcon = { RomIcon(bitmap, RomIconFiltering.NONE) },
-            )
+            PickerRomRow(rom, onClick = { }, retrieveIcon = { RomIcon(bitmap, RomIconFiltering.NONE) }, modifier)
         }
     }
 }
@@ -143,12 +137,7 @@ private fun PreviewRomListEmpty() {
             isRefreshing = false,
             onRefresh = { },
         ) { modifier, rom ->
-            RomItem(
-                modifier = modifier.fillMaxWidth(),
-                item = rom,
-                onClick = { },
-                retrieveTitleIcon = { RomIcon(null, RomIconFiltering.NONE) },
-            )
+            PickerRomRow(rom, onClick = { }, retrieveIcon = { RomIcon(null, RomIconFiltering.NONE) }, modifier)
         }
     }
 }
@@ -163,12 +152,7 @@ private fun PreviewRomListRefreshing() {
             isRefreshing = true,
             onRefresh = { },
         ) { modifier, rom ->
-            RomItem(
-                modifier = modifier.fillMaxWidth(),
-                item = rom,
-                onClick = { },
-                retrieveTitleIcon = { RomIcon(null, RomIconFiltering.NONE) },
-            )
+            PickerRomRow(rom, onClick = { }, retrieveIcon = { RomIcon(null, RomIconFiltering.NONE) }, modifier)
         }
     }
 }
