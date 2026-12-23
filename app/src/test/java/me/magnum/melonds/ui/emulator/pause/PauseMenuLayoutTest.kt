@@ -46,19 +46,57 @@ class PauseMenuLayoutTest {
     }
 
     // What is left for the open tab: under the title, the header line and the tabs, over the hints
-    private fun roomForTab(height: Dp, layout: PauseMenuLayout): Dp = height - layout.bodyTop - 18.dp - 44.dp - 25.dp - layout.gap * 4
+    private fun roomForTab(height: Dp, layout: PauseMenuLayout, fontScale: Float = 1f): Dp {
+        return height - layout.bodyTop - monoHeight(1, 13f, fontScale) - 44.dp - 9.dp - monoHeight(1, 12f, fontScale) - 1.dp - layout.gap * 4
+    }
 
     private fun barWidth(width: Dp, layout: PauseMenuLayout): Dp = width - layout.bodyStart - layout.bodyEnd
 
-    private fun gameTab(width: Dp, height: Dp, labels: List<String>): Pair<GameTabHeights, Dp> {
+    private fun gameTab(width: Dp, height: Dp, labels: List<String>, fontScale: Float = 1f): Pair<GameTabHeights, Dp> {
         val layout = pauseMenuLayout(width, height)
         val bar = barWidth(width, layout)
         var first = 0
         val minButtons = actionRows(labels.size, bar >= 400.dp).map { count ->
-            labels.subList(first, first + count).maxOf { minActionHeight(it, (bar - 8.dp * (count - 1)) / count, 1f) }.also { first += count }
+            labels.subList(first, first + count).maxOf { fitActionLabel(it, (bar - 8.dp * (count - 1)) / count, fontScale).minHeight }.also { first += count }
         }
-        val room = roomForTab(height, layout)
-        return fitGameTab(room, layout.resumeHeight, minButtons, (bar - 24.dp) / 4, 90.dp) to room
+        val room = roomForTab(height, layout, fontScale)
+        val slotWidth = quickSlotGrid(bar, fontScale).cardWidth(bar)
+        val lines = if (slotDateFits(slotWidth, full = false, fontScale)) 1 else 2
+        return fitGameTab(room, layout.resumeHeight, minButtons, QuickSlotSize(slotWidth, slotLabelHeight(lines, fontScale), slotLabelHeight(1, fontScale))) to room
+    }
+
+    @Test
+    fun largeTextFitsTheDuosLowerScreenToo() {
+        val (heights, room) = gameTab(640.dp, 480.dp, listOf("Save state", "Load state", "Swap screens", "Exit game"), 1.3f)
+
+        assertTrue(heights.aboveCards + heights.card <= room + 0.1f.dp)
+        // The picture keeps some height over a name and a date in large text
+        assertTrue(heights.showsDates)
+        assertTrue(heights.card - slotLabelHeight(2, 1.3f) >= 36.dp)
+    }
+
+    @Test
+    fun datesGoBeforeTheSlotsScroll() {
+        val slots = QuickSlotSize(80.dp, 60.dp, 40.dp)
+        // Resume, two rows of buttons and the gaps take 158 at least, a card 97 with its date and 77 without
+        assertTrue(fitGameTab(256.dp, 100.dp, listOf(44.dp, 44.dp), slots).showsDates)
+
+        val nameOnly = fitGameTab(240.dp, 100.dp, listOf(44.dp, 44.dp), slots)
+        assertFalse(nameOnly.showsDates)
+        assertTrue(nameOnly.aboveCards + nameOnly.card <= 240.1f.dp)
+
+        // Too low even for that: the visible part of the card is all picture
+        val scrolled = fitGameTab(220.dp, 100.dp, listOf(44.dp, 44.dp), slots)
+        assertTrue(scrolled.showsDates)
+        assertTrue(scrolled.aboveCards + scrolled.card - slots.datedLabel >= 220.dp)
+    }
+
+    @Test
+    fun slotNamesStayWhole() {
+        assertEquals(8.dp, quickSlotGrid(355.dp, 1f).gap)
+        assertEquals(4, quickSlotGrid(355.dp, 1.3f).columns)
+        assertEquals(4.dp, quickSlotGrid(355.dp, 1.3f).gap)
+        assertEquals(2, quickSlotGrid(315.dp, 1.3f).columns)
     }
 
     @Test
@@ -84,7 +122,7 @@ class PauseMenuLayoutTest {
         )
         for (labels in games) {
             val (heights, room) = gameTab(640.dp, 480.dp, labels)
-            assertTrue("$labels", heights.aboveCards + heights.card <= room)
+            assertTrue("$labels", heights.showsDates && heights.aboveCards + heights.card <= room + 0.1f.dp)
             assertTrue(heights.resume >= 48.dp)
             assertTrue(heights.buttons.all { it >= 44.dp })
             assertTrue(heights.card >= 90.dp)
@@ -136,9 +174,13 @@ class PauseMenuLayoutTest {
 
     @Test
     fun aLongActionGetsTheHeightForTwoLines() {
-        assertEquals(44.dp, minActionHeight("Swap screens", 173.5.dp, 1f))
-        assertEquals(50.dp, minActionHeight("Move to other screen", 173.5.dp, 1f))
-        assertEquals(44.dp, minActionHeight("Move to other screen", 361.dp, 1f))
+        assertEquals(44.dp, fitActionLabel("Swap screens", 173.5.dp, 1f).minHeight)
+        assertEquals(50f, fitActionLabel("Move to other screen", 173.5.dp, 1f).minHeight.value, 0.1f)
+        assertEquals(44.dp, fitActionLabel("Move to other screen", 361.dp, 1f).minHeight)
+        // Large text gives up its letter spacing before it wraps
+        assertEquals(44.dp, fitActionLabel("Save state", 173.5.dp, 1.3f).minHeight)
+        assertEquals(0f, fitActionLabel("Save state", 173.5.dp, 1.3f).spacing, 0f)
+        assertEquals(61f, fitActionLabel("Swap screens", 173.5.dp, 1.3f).minHeight.value, 0.2f)
     }
 
     @Test
