@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -81,7 +82,7 @@ internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode
             onExit = {
                 when (requestedFocusDirection) {
                     FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
-                    FocusDirection.Up -> libraryFocus?.openTabFocusRequester?.requestFocus()
+                    FocusDirection.Up -> libraryFocus?.focusOpenTab()
                     else -> {}
                 }
             }
@@ -124,12 +125,15 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
     }
     // Keeps each tab's place in the strip
     val tabStates = rememberSaveableStateHolder()
-    tabStates.SaveableStateProvider(page.tab) {
-        LibraryPageContainer(page, view, room, modifier) { roms ->
-            val shownKey = rememberShownKey(state, page)
-            Column(Modifier.fillMaxSize()) {
-                ShownPicture(roms, page, shownKey, view, room, Modifier.weight(1f).fillMaxWidth())
-                GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
+    // The provider alone would keep the old chips until the next layout, and one of them would take the focus just before it goes
+    key(page.tab) {
+        tabStates.SaveableStateProvider(page.tab) {
+            LibraryPageContainer(page, view, room, modifier) { roms ->
+                val shownKey = rememberShownKey(state, page)
+                Column(Modifier.fillMaxSize()) {
+                    ShownPicture(roms, page, shownKey, view, room, Modifier.weight(1f).fillMaxWidth())
+                    GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
+                }
             }
         }
     }

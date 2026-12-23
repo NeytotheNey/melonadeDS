@@ -61,7 +61,8 @@ internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screensho
             first += count
         }
     }
-    val fontScale = LocalDensity.current.fontScale
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
     val labels = buttonRows.map { row -> row.map { fitActionLabel(stringResource(it.text), room.cellWidth(row.size, BUTTON_GAP), fontScale) } }
     val slotGrid = if (layout.sideBySide) quickSlotGrid(room.width, fontScale) else QuickSlotGrid(if (room.isWide) QUICK_STRIP_SIZE else 2, SLOT_GAP)
     val slotWidth = slotGrid.cardWidth(room.width)
@@ -75,6 +76,7 @@ internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screensho
         val above = GameTabHeights(layout.resumeHeight, TAB_GAP, rows.map { BUTTON_HEIGHT }, BUTTON_GAP, 0.dp)
         above.withCard(slotCardHeight(slotWidth, slotRows.coerceAtLeast(1), room.height - above.aboveCards))
     }
+    val cardHeight = density.cardHeightInPixels(heights.card, slotRows, heights.partsAboveCards, room.height)
     val resumeScale = heights.resume / layout.resumeHeight
     // Aimed from its letters, so down goes to the first button and not to the middle one
     val resume = rememberMenuItem(PauseMenuState.TAG_RESUME, actions.onResume, aimShare = 0.5f)
@@ -97,7 +99,7 @@ internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screensho
                 layout.sideBySide && !slotDateFits(slotWidth, full = true, fontScale) -> SlotDates.BRIEF
                 else -> SlotDates.FULL
             }
-            QuickSlots(state, actions, screenshots, slotGrid, heights.card, dates, modifier)
+            QuickSlots(state, actions, screenshots, slotGrid, cardHeight, dates, modifier)
         }
     }
 }
@@ -208,7 +210,8 @@ private fun SlotGrid(state: PauseMenuState, actions: PauseMenuActions, screensho
     val loading = state.mode == SaveStateMode.LOAD
     val columns = room.slotColumns
     val rows = state.slots.chunked(columns)
-    val cardHeight = slotGridCardHeight(room.cellWidth(columns), rows.size, room.height - MODE_HEIGHT - TAB_GAP)
+    val fittedHeight = slotGridCardHeight(room.cellWidth(columns), rows.size, room.height - MODE_HEIGHT - TAB_GAP)
+    val cardHeight = LocalDensity.current.cardHeightInPixels(fittedHeight, rows.size, listOf(MODE_HEIGHT, TAB_GAP), room.height)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SLOT_GAP)) {
         rows.forEach { row ->
             SlotRow {

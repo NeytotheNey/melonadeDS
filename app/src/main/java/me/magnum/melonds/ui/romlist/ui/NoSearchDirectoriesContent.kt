@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,10 +21,13 @@ import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.contracts.DirectoryPickerContract
+import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
+import me.magnum.melonds.ui.common.component.romlist.libraryControlFocus
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
 import me.magnum.melonds.ui.common.terminal.TerminalMessage
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.terminalKeysInUse
 import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 
 private val DOCUMENT_PICKER_PACKAGES = listOf(
@@ -144,7 +148,15 @@ private fun NoDirectoriesLayout(
     TerminalMessage(stringResource(R.string.terminal_library_no_folder), message, modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         if (buttonText != null) {
             val focus = rememberPixelFocus()
-            TerminalBoxButton(buttonText, onButtonClick, focus.modifier, focused = focus.showsRing)
+            val libraryFocus = LocalLibraryFocus.current
+            val keysInUse = terminalKeysInUse()
+            LaunchedEffect(libraryFocus, keysInUse) { if (keysInUse) libraryFocus?.focusFolderButton() }
+            TerminalBoxButton(
+                text = buttonText,
+                onClick = onButtonClick,
+                modifier = (libraryFocus?.let { Modifier.libraryControlFocus(it.folderFocusRequester) } ?: Modifier).then(focus.modifier),
+                focused = focus.showsRing,
+            )
         }
     }
 }

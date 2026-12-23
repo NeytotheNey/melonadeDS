@@ -167,7 +167,7 @@ class LibraryScreenState(
         val game = focus.gameForNewTab
         focus.dropRequest()
         this.tab = tab
-        if (game != null) focus.requestGameOrFirstResult(game)
+        if (game != null) focus.requestInNewTab(game)
     }
 
     fun openDetails(game: String) {
@@ -176,8 +176,9 @@ class LibraryScreenState(
     }
 
     fun closeDetails() {
-        detailsGame?.let { focus.requestGame(it) }
+        val game = detailsGame ?: return
         detailsGame = null
+        focus.requestGame(game)
     }
 
     /** Does what a controller button stands for; [hasGames] says whether there is anything to view, search or sort, and [shownGame] is the one the open tab shows large. */
@@ -197,9 +198,16 @@ class LibraryScreenState(
         }
     }
 
+    /** Keys come into use, at the start or after touch: the focus goes to the shown game, as Android leaves it nowhere or on the first control. */
+    fun onKeysInUse() {
+        if (focus.request == null && focus.focusedGame == null && !(isSearchActive && focus.isInSearchField)) focus.requestShownGame()
+    }
+
     // Not every key ends touch mode on its own
     private fun useKeys() {
-        if (!usesKeys) inputModeManager.requestInputMode(InputMode.Keyboard)
+        if (usesKeys) return
+        inputModeManager.requestInputMode(InputMode.Keyboard)
+        focus.forgetControl()
     }
 
     // A button closes its own panel and does nothing on the other one

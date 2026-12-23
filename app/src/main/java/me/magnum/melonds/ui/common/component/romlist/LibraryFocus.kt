@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.common.component.romlist
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -34,6 +35,13 @@ class LibraryFocus(
     /** On the button that takes a filter back, in place of a first tile when the filter leaves no games. */
     val showAllFocusRequester = FocusRequester()
 
+    /** On the button that picks a folder, in place of the tabs and games when there is no library. */
+    val folderFocusRequester = FocusRequester()
+
+    // Those of the controls on the screen, the only ones that can be asked; twice while a control hands its requester on
+    private val shownControls = mutableListOf<FocusRequester>()
+    private var hasLibrary = true
+
     var request by mutableStateOf<LibraryFocusRequest?>(null)
         private set
 
@@ -49,7 +57,7 @@ class LibraryFocus(
     var selectedGame by mutableStateOf(lastGame)
         private set
 
-    // The game that had the focus before a new tab, while the focus rests on that tab
+    // The game that had the focus before a new tab, until a tile of that tab has it or the player moves on
     private var restingGame: String? = null
 
     /** The game that a new tab goes on from: [lastGame], or while the focus rests on a tab, the one from before that tab. */
@@ -58,7 +66,25 @@ class LibraryFocus(
     /** The game whose tile, or a button on it, has the focus now. */
     var focusedGame: String? = null
         private set
-    private var lastControl = openTabFocusRequester
+
+    private var hasFocusedGame by mutableStateOf(false)
+
+    // The game with a button of its own that has the focus
+    private var buttonGame by mutableStateOf<String?>(null)
+
+    /** Whether A plays a game: the one that has the focus itself and not on a button of it, or that takes it in a moment. */
+    val playsGame: Boolean get() = if (hasFocusedGame) buttonGame == null else wantedGame != null
+
+    // Null while keys never brought the focus to one
+    private var lastControl: FocusRequester? = null
+
+    private var focusedControl: FocusRequester? = null
+
+    // Whether the open search field asked for the focus yet, which it does once, when it comes to the screen
+    private var didSearchAsk = false
+
+    /** For an open search: whether its field has the focus or is about to take it. */
+    val isInSearchField: Boolean get() = focusedControl === searchFocusRequester || !didSearchAsk
 
     // What [request] came to last; before its first step, WaitForKeys in touch mode, else null
     private var currentStep: LibraryFocusStep? = null
@@ -71,13 +97,48 @@ class LibraryFocus(
             restingGame = null
         } else if (focusedGame == key) {
             focusedGame = null
+            onGameButtonFocusChanged(key, hasFocus = false)
+        }
+        hasFocusedGame = focusedGame != null
+    }
+
+    fun onGameButtonFocusChanged(key: String, hasFocus: Boolean) {
+        if (hasFocus) buttonGame = key else if (buttonGame == key) buttonGame = null
+    }
+
+    fun onControlFocusChanged(control: FocusRequester, isFocused: Boolean) {
+        if (isFocused) {
+            focusedControl = control
+            lastGame = null
+            // With a request, Android moved the focus here as the old tab's tiles went
+            if (request == null) restingGame = null
+            lastControl = control
+        } else if (focusedControl === control) {
+            focusedControl = null
         }
     }
 
-    fun onControlFocused(control: FocusRequester) {
-        lastGame = null
-        restingGame = null
-        lastControl = control
+    fun onControlShown(control: FocusRequester) {
+        shownControls += control
+    }
+
+    fun onControlGone(control: FocusRequester) {
+        shownControls -= control
+        if (control in shownControls) return
+        onControlFocusChanged(control, isFocused = false)
+        if (control === searchFocusRequester) didSearchAsk = false
+    }
+
+    /** Takes whether there are games and tabs at all; without them nothing is asked for but the button that picks a folder. */
+    fun onLibraryChanged(hasLibrary: Boolean) {
+        this.hasLibrary = hasLibrary
+        // The other page has other controls
+        lastControl = null
+        if (!hasLibrary) {
+            focusedGame?.let { onGameFocusChanged(it, hasFocus = false) }
+            dropRequest()
+            startOver()
+        }
     }
 
     /** Shows [key] without any claim to the focus. */
@@ -104,7 +165,14 @@ class LibraryFocus(
         start(LibraryFocusRequest(LibraryFocusTarget.Game(key)))
     }
 
-    fun requestGameOrFirstResult(key: String) = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(key)))
+    /** Takes the focus from [game] to a new tab, where it goes to the same game or the first one. */
+    fun requestInNewTab(game: String) {
+        restingGame = game
+        start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(game)))
+    }
+
+    /** Asks for the game that the open tab shows large, also when its games are still to come. */
+    fun requestShownGame() = start(LibraryFocusRequest(LibraryFocusTarget.GameOrFirstResult(selectedGame)))
 
     /** Asks for the first result; with [staysWithoutResults] the focus stays where it is when there is none, instead of going to the open tab. */
     fun requestFirstResult(staysWithoutResults: Boolean = false) {
@@ -144,14 +212,14 @@ class LibraryFocus(
         currentStep = step
         wantedGame = if (step is LibraryFocusStep.Game) WantedGame(step.key) else null
         if (step == LibraryFocusStep.ShowAll) {
-            requestFocus(showAllFocusRequester)
+            focusControl(showAllFocusRequester)
         }
     }
 
     /** For a "Show all" that comes to the screen after the request did. */
     fun onShowAllShown() {
         if (currentStep == LibraryFocusStep.ShowAll) {
-            requestFocus(showAllFocusRequester)
+            focusControl(showAllFocusRequester)
         }
     }
 
@@ -171,7 +239,7 @@ class LibraryFocus(
     }
 
     fun focusOpenTab() {
-        requestFocus(openTabFocusRequester)
+        focusControl(openTabFocusRequester)
     }
 
     /** Rests the focus on the open tab until its page's tiles come, so that yet another tab can go on from the same game. */
@@ -184,17 +252,39 @@ class LibraryFocus(
     /** For the player's own way to the search field, which no request may take the focus from. */
     fun focusSearch() {
         dropRequest()
-        requestFocus(searchFocusRequester)
+        focusControl(searchFocusRequester)
     }
 
-    fun focusLastControl() {
-        if (!requestFocus(lastControl)) {
-            focusOpenTab()
-        }
+    /** For the search field when it comes to the screen; what covers the library then keeps the focus. */
+    fun onSearchFieldShown() {
+        focusControl(searchFocusRequester)
+        didSearchAsk = true
     }
+
+    fun focusFolderButton() {
+        focusControl(folderFocusRequester)
+    }
+
+    /** Goes back to the control that had the focus, or to the shown game if none had it. */
+    fun focusLastControl() {
+        val control = lastControl
+        if (control == null) requestShownGame() else if (!focusControl(control)) focusOpenTab()
+    }
+
+    /** For the end of touch mode by a controller button, when Android puts the focus on the first control without the player. */
+    fun forgetControl() {
+        lastControl = null
+    }
+
+    // Compose can only warn about a requester that is on nothing
+    private fun focusControl(control: FocusRequester): Boolean = control in shownControls && requestFocus(control)
 
     private fun start(request: LibraryFocusRequest) {
         dropRequest()
+        if (!hasLibrary) {
+            focusFolderButton()
+            return
+        }
         this.request = request
         // A key can come before the first step, and in touch mode that key is what the request waits for
         if (!usesKeys()) currentStep = LibraryFocusStep.WaitForKeys
@@ -205,8 +295,12 @@ class LibraryFocus(
 @Composable
 internal fun Modifier.libraryControlFocus(requester: FocusRequester): Modifier {
     val libraryFocus = LocalLibraryFocus.current
+    DisposableEffect(libraryFocus, requester) {
+        libraryFocus?.onControlShown(requester)
+        onDispose { libraryFocus?.onControlGone(requester) }
+    }
     return focusRequester(requester).onFocusChanged {
-        if (it.isFocused) libraryFocus?.onControlFocused(requester)
+        libraryFocus?.onControlFocusChanged(requester, it.isFocused)
     }
 }
 
@@ -216,6 +310,15 @@ internal fun Modifier.reportsRomFocus(rom: Rom): Modifier {
     val libraryFocus = LocalLibraryFocus.current
     return onFocusChanged {
         libraryFocus?.onGameFocusChanged(rom.focusKey, it.hasFocus)
+    }
+}
+
+/** Tells [LocalLibraryFocus] when the focus is on a button of this ROM's tile. */
+@Composable
+internal fun Modifier.reportsRomButtonFocus(rom: Rom): Modifier {
+    val libraryFocus = LocalLibraryFocus.current
+    return onFocusChanged {
+        libraryFocus?.onGameButtonFocusChanged(rom.focusKey, it.isFocused)
     }
 }
 

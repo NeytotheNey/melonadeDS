@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.emulator.pause
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.common.terminal.TerminalHint
@@ -63,6 +64,42 @@ class PauseMenuLayoutTest {
         val slotWidth = quickSlotGrid(bar, fontScale).cardWidth(bar)
         val lines = if (slotDateFits(slotWidth, full = false, fontScale)) 1 else 2
         return fitGameTab(room, layout.resumeHeight, minButtons, QuickSlotSize(slotWidth, slotLabelHeight(lines, fontScale), slotLabelHeight(1, fontScale))) to room
+    }
+
+    // The tab's height the way it is laid out, with every part rounded to pixels
+    private fun Density.tabPixels(heights: GameTabHeights, card: Dp): Int = heights.partsAboveCards.sumOf { it.roundToPx() } + card.roundToPx()
+
+    @Test
+    fun theCardsStayWholeInPixels() {
+        val labels = listOf("Save state", "Load state", "Move to other screen", "Exit game")
+        // The Duo's upper screen, where rounding made the tab two pixels too tall
+        with(Density(369 / 160f)) {
+            val (heights, room) = gameTab(1920.toDp(), 1080.toDp(), labels)
+            assertTrue(tabPixels(heights, heights.card) > room.roundToPx())
+            val card = cardHeightInPixels(heights.card, 1, heights.partsAboveCards, room)
+            assertEquals(room.roundToPx(), tabPixels(heights, card))
+            assertEquals(heights.card.value, card.value, 1.5f)
+        }
+        for (dpi in 300..480) {
+            with(Density(dpi / 160f)) {
+                val (heights, room) = gameTab(1920.toDp(), 1080.toDp(), labels)
+                val fits = heights.aboveCards + heights.card <= room + 0.1f.dp
+                val card = cardHeightInPixels(heights.card, 1, heights.partsAboveCards, room)
+                assertTrue("$dpi", if (fits) tabPixels(heights, card) <= room.roundToPx() else card == heights.card)
+            }
+        }
+    }
+
+    @Test
+    fun everyRowOfCardsGivesWayAlike() {
+        with(Density(2f)) {
+            // 21 + 61 * 3 + 16 * 2 pixels are two more than the room's 234
+            assertEquals(30.dp, cardHeightInPixels(30.25.dp, 3, listOf(10.25.dp), 117.dp))
+            assertEquals(30.25.dp, cardHeightInPixels(30.25.dp, 3, listOf(10.25.dp), 118.dp))
+            // Cards that scroll keep their height
+            assertEquals(40.25.dp, cardHeightInPixels(40.25.dp, 3, listOf(10.dp), 117.dp))
+            assertEquals(0.dp, cardHeightInPixels(0.dp, 0, listOf(10.dp), 117.dp))
+        }
     }
 
     @Test

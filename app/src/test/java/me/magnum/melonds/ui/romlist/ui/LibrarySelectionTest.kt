@@ -57,7 +57,7 @@ class LibrarySelectionTest {
         state.focus.onGameFocusChanged("a", hasFocus = true)
         assertEquals("a", state.focus.selectedGame)
 
-        state.focus.onControlFocused(state.focus.openTabFocusRequester)
+        state.focus.onControlFocusChanged(state.focus.openTabFocusRequester, isFocused = true)
         assertEquals("a", state.focus.selectedGame)
     }
 
@@ -98,7 +98,7 @@ class LibrarySelectionTest {
         state.focus.pick("b")
         shown(LibraryTab.ALL, "a", "b", "c")
         state.openSearch()
-        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.focus.onControlFocusChanged(state.focus.searchFocusRequester, isFocused = true)
         assertEquals("b", shown(LibraryTab.ALL, "a", "b", "c"))
 
         state.changeQuery("x")
@@ -110,7 +110,7 @@ class LibrarySelectionTest {
     @Test
     fun aResultPickedByTouchStaysAfterTheSearch() {
         state.openSearch()
-        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.focus.onControlFocusChanged(state.focus.searchFocusRequester, isFocused = true)
         state.changeQuery("x")
         state.focus.pick("c")
         state.closeSearch()
@@ -122,7 +122,7 @@ class LibrarySelectionTest {
     fun anEditedQueryForgetsTheResultPickedBefore() {
         listOf<() -> Unit>({ state.focus.onResume() }, { state.openPanel(LibraryPanel.MORE); state.closePanel() }).forEach { comeBack ->
             state.openSearch()
-            state.focus.onControlFocused(state.focus.searchFocusRequester)
+            state.focus.onControlFocusChanged(state.focus.searchFocusRequester, isFocused = true)
             state.changeQuery("x")
             state.focus.pick("c")
 
@@ -138,7 +138,7 @@ class LibrarySelectionTest {
     fun closingASearchWhoseQueryWasEditedGivesTheGameFromBeforeBack() {
         state.focus.pick("b")
         state.openSearch()
-        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.focus.onControlFocusChanged(state.focus.searchFocusRequester, isFocused = true)
         state.changeQuery("x")
         state.focus.pick("c")
         state.changeQuery("xy")
@@ -151,12 +151,12 @@ class LibrarySelectionTest {
     fun aGamePlayedFromTheResultsStaysAfterTheSearch() {
         state.focus.pick("b")
         state.openSearch()
-        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.focus.onControlFocusChanged(state.focus.searchFocusRequester, isFocused = true)
         state.changeQuery("x")
         state.goToPlayedGame("c")
         // Back from the game, the field takes the focus again
         state.goToPlayedGame("c")
-        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.focus.onControlFocusChanged(state.focus.searchFocusRequester, isFocused = true)
 
         state.closeSearch()
 
@@ -166,7 +166,7 @@ class LibrarySelectionTest {
     @Test
     fun aGameThatEndsBesideAPickedResultStaysAfterTheSearch() {
         state.openSearch()
-        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.focus.onControlFocusChanged(state.focus.searchFocusRequester, isFocused = true)
         state.changeQuery("x")
         state.focus.pick("b")
 
