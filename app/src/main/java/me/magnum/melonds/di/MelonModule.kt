@@ -20,6 +20,7 @@ import me.magnum.melonds.common.UriPermissionManager
 import me.magnum.melonds.common.vibration.Api26VibratorDelegate
 import me.magnum.melonds.common.vibration.TouchVibrator
 import me.magnum.melonds.database.MelonDatabase
+import me.magnum.melonds.database.daos.LibretroGameDao
 import me.magnum.melonds.database.daos.RAGameMetadataDao
 import me.magnum.melonds.database.daos.RetroAchievementsDao
 import me.magnum.melonds.domain.repositories.*
@@ -52,6 +53,7 @@ import me.magnum.melonds.impl.layout.devicemapper.DefaultLayoutDisplayMapper
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.retroachievements.AndroidRetroAchievementsRepository
+import me.magnum.melonds.impl.libretro.LibretroArtStore
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.impl.retroachievements.RoomRomMetadataRepository
@@ -148,8 +150,15 @@ object MelonModule {
 
     @Provides
     @Singleton
-    fun provideRomMetadataRepository(gameMetadataDao: RAGameMetadataDao, artStore: RetroAchievementsArtStore, romsRepository: RomsRepository): RomMetadataRepository {
-        return RoomRomMetadataRepository(gameMetadataDao, artStore, romsRepository)
+    fun provideRomMetadataRepository(
+        gameMetadataDao: RAGameMetadataDao,
+        libretroGameDao: LibretroGameDao,
+        artStore: RetroAchievementsArtStore,
+        libretroArtStore: LibretroArtStore,
+        romsRepository: RomsRepository,
+        settingsRepository: SettingsRepository,
+    ): RomMetadataRepository {
+        return RoomRomMetadataRepository(gameMetadataDao, libretroGameDao, artStore, libretroArtStore, romsRepository, settingsRepository)
     }
 
     @Provides

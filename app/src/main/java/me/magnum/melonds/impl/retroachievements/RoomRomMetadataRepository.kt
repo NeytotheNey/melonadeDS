@@ -19,17 +19,23 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.common.suspendRunCatching
+import me.magnum.melonds.database.daos.LibretroGameDao
 import me.magnum.melonds.database.daos.RAGameMetadataDao
 import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
+import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.impl.libretro.LibretroArtStore
 import me.magnum.rcheevosapi.model.RAGameListEntry
 
 class RoomRomMetadataRepository(
     private val gameMetadataDao: RAGameMetadataDao,
+    private val libretroGameDao: LibretroGameDao,
     private val artStore: RetroAchievementsArtStore,
+    private val libretroArtStore: LibretroArtStore,
     private val romsRepository: RomsRepository,
+    settingsRepository: SettingsRepository,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : RomMetadataRepository {
 
@@ -45,21 +51,35 @@ class RoomRomMetadataRepository(
         .distinctUntilChanged()
         .onStart { emit(emptySet()) }
 
-    override val romMetadata: StateFlow<RomMetadataSnapshot> = combine(gameMetadataDao.observeSourceTables(), artStore.version, romHashes) { _, _, hashes -> hashes }
-        .mapThrottled(MIN_MS_BETWEEN_REBUILDS) { hashes ->
+    private val storageChanges: Flow<Unit> = combine(
+        gameMetadataDao.observeSourceTables(),
+        libretroGameDao.observeTable(),
+        artStore.version,
+        libretroArtStore.version,
+    ) { _, _, _, _ -> }
+
+    override val romMetadata: StateFlow<RomMetadataSnapshot> = combine(
+        storageChanges,
+        romHashes,
+        settingsRepository.observeLibretroMetadataEnabled(),
+    ) { _, hashes, isLibretroEnabled -> hashes to isLibretroEnabled }
+        .mapThrottled(MIN_MS_BETWEEN_REBUILDS) { (hashes, isLibretroEnabled) ->
             // Tiles can always fall back on the banner, so a database problem isn't worth more than keeping what's there
-            suspendRunCatching { loadSnapshot(hashes) }.getOrNull()
+            suspendRunCatching { loadSnapshot(hashes, isLibretroEnabled) }.getOrNull()
         }
         .filterNotNull()
         .catch { }
         .stateIn(scope, SharingStarted.WhileSubscribed(), RomMetadataSnapshot.EMPTY)
 
     override suspend fun markMetadataForRefresh() {
-        gameMetadataDao.markForRefetch(RomMetadataSyncPlanner.refreshCutoff(System.currentTimeMillis()))
+        val cutoff = RomMetadataSyncPlanner.refreshCutoff(System.currentTimeMillis())
+        gameMetadataDao.markForRefetch(cutoff)
+        libretroGameDao.markForRefresh(cutoff)
     }
 
     override fun clearDownloadedArt() {
         artStore.clear()
+        libretroArtStore.clear()
     }
 
     override suspend fun setManualMatch(romHash: String, game: RAGameListEntry) {
@@ -86,19 +106,22 @@ class RoomRomMetadataRepository(
         return RomMetadataSyncPlanner.gameLeftUnshown(romHash, newGameId, romHashes, libraryGameIds, manualGameIds)
     }
 
-    private suspend fun loadSnapshot(romHashes: Set<String>): RomMetadataSnapshot {
+    private suspend fun loadSnapshot(romHashes: Set<String>, isLibretroEnabled: Boolean): RomMetadataSnapshot {
         val gameHashes = gameMetadataDao.getHashesOfKnownGames()
         val manualMatches = gameMetadataDao.getManualMatches()
+        val libretroGames = if (isLibretroEnabled) libretroGameDao.getAll() else emptyList()
         val gameIds = gameHashes.map { it.gameId } + manualMatches.map { it.gameId }
         return buildRomMetadataSnapshot(
             gameHashes = gameHashes,
             games = gameMetadataDao.getGamesWithoutRichPresence(),
             gameMetadata = gameMetadataDao.getAllMetadata(),
             achievementCounts = gameMetadataDao.getAchievementCounts().associateBy { it.gameId },
-            artFiles = artStore.findArt(gameIds),
+            art = artStore.findArt(gameIds),
             unmatchedRomHashes = findUnmatchedRomHashes(romHashes),
             manualMatches = manualMatches,
             manualMatchLibraryEntries = gameMetadataDao.getLibraryEntriesOfManualMatches(),
+            libretroGames = libretroGames,
+            libretroArt = libretroArtStore.findArt(libretroGames.mapNotNull { it.name }),
         )
     }
 

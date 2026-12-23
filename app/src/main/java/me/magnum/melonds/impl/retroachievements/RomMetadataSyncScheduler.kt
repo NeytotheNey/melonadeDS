@@ -8,13 +8,15 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import me.magnum.melonds.common.workers.RomMetadataSyncWorker
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 import java.util.concurrent.TimeUnit
 
-/** Starts RomMetadataSyncWorker when there is something new to do; no key or a running game schedules nothing. */
+/** Starts RomMetadataSyncWorker when there is something new to do; a running game, or no key and libretro off, schedules nothing. */
 class RomMetadataSyncScheduler(
     private val context: Context,
     private val keyStore: RAWebApiKeyStore,
+    private val settingsRepository: SettingsRepository,
 ) {
 
     private companion object {
@@ -28,7 +30,7 @@ class RomMetadataSyncScheduler(
     /** Stops any sync while the game runs; saved rows and art stay. */
     fun onGameStarted() {
         synchronized(gate) {
-            if (gate.onGameStarted(keyStore.getApiKey() != null)) {
+            if (gate.onGameStarted(hasSource())) {
                 cancelSync()
             }
         }
@@ -37,7 +39,7 @@ class RomMetadataSyncScheduler(
     /** Reschedules the sync that was cancelled or requested during the game. */
     fun onGameEnded() {
         synchronized(gate) {
-            if (gate.onGameEnded(keyStore.getApiKey() != null)) {
+            if (gate.onGameEnded(hasSource())) {
                 enqueue(ExistingWorkPolicy.KEEP)
             }
         }
@@ -58,13 +60,23 @@ class RomMetadataSyncScheduler(
         schedule(ExistingWorkPolicy.REPLACE)
     }
 
+    /** Stops the running sync, which may be using the source that was removed or turned off, and starts one with what's left. */
+    fun onSourcesChanged() {
+        synchronized(gate) {
+            cancelSync()
+            schedule(ExistingWorkPolicy.REPLACE)
+        }
+    }
+
     fun cancelSync() {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
     }
 
+    private fun hasSource(): Boolean = settingsRepository.isLibretroMetadataEnabled() || keyStore.getApiKey() != null
+
     private fun schedule(policy: ExistingWorkPolicy) {
         synchronized(gate) {
-            if (gate.canEnqueue(keyStore.getApiKey() != null)) {
+            if (gate.canEnqueue(hasSource())) {
                 enqueue(policy)
             }
         }

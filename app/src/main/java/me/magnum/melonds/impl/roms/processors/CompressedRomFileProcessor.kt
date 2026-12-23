@@ -107,6 +107,14 @@ abstract class CompressedRomFileProcessor(
         }
     }
 
+    override fun <T : Any> readRom(rom: Rom, read: (InputStream) -> T): T? {
+        return archiveReadTurns.run(
+            findCached = { ndsRomCache.getCachedRomFile(rom) },
+            useCached = { cachedRomUri -> context.contentResolver.openInputStream(cachedRomUri)?.use(read) },
+            readArchive = { openRomInArchive(rom)?.use(read) },
+        )
+    }
+
     private fun readRomInfo(rom: Rom, inputStream: InputStream): RomInfo? {
         return when (rom.system) {
             RomSystem.DS -> RomProcessor.getRomInfo(rom, inputStream)

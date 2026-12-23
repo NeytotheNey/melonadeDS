@@ -1,6 +1,6 @@
 package me.magnum.melonds.impl.retroachievements
 
-import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore.SaveResult
+import me.magnum.melonds.impl.image.ArtFileStore.SaveResult
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,7 +35,7 @@ class RetroAchievementsArtStoreTest {
     fun savedBytesCanBeReadBack() {
         store.save(1, RetroAchievementsArtKind.ICON, png)
 
-        assertArrayEquals(png, store.findArt(1)!!.readBytes())
+        assertArrayEquals(png, store.findArt(1)!!.file.readBytes())
         assertTrue(store.exists(1, RetroAchievementsArtKind.ICON))
         assertFalse(store.exists(1, RetroAchievementsArtKind.BOX_ART))
     }
@@ -47,20 +47,20 @@ class RetroAchievementsArtStoreTest {
         store.save(1, RetroAchievementsArtKind.ICON, png)
         store.save(1, RetroAchievementsArtKind.ICON, longerPng)
 
-        assertArrayEquals(longerPng, store.findArt(1)!!.readBytes())
+        assertArrayEquals(longerPng, store.findArt(1)!!.file.readBytes())
         assertEquals(1, rootDir.list()!!.size)
     }
 
     @Test
     fun theBestKindIsFound() {
         store.save(1, RetroAchievementsArtKind.ICON, png)
-        assertEquals("1_icon.png", store.findArt(1)!!.name)
+        assertEquals("1_icon.png", store.findArt(1)!!.file.name)
 
         store.save(1, RetroAchievementsArtKind.TITLE, png)
-        assertEquals("1_title.png", store.findArt(1)!!.name)
+        assertEquals("1_title.png", store.findArt(1)!!.file.name)
 
         store.save(1, RetroAchievementsArtKind.BOX_ART, png)
-        assertEquals("1_box_art.png", store.findArt(1)!!.name)
+        assertEquals("1_box_art.png", store.findArt(1)!!.file.name)
     }
 
     @Test
@@ -101,7 +101,7 @@ class RetroAchievementsArtStoreTest {
         store.deleteArt(1)
 
         assertNull(store.findArt(1))
-        assertEquals("2_icon.png", store.findArt(2)!!.name)
+        assertEquals("2_icon.png", store.findArt(2)!!.file.name)
     }
 
     @Test
@@ -137,8 +137,8 @@ class RetroAchievementsArtStoreTest {
         val art = store.findArt(listOf(1, 2, 3))
 
         assertEquals(setOf(1L, 2L), art.keys)
-        assertEquals("1_box_art.png", art.getValue(1).name)
-        assertEquals("2_title.png", art.getValue(2).name)
+        assertEquals("1_box_art.png", art.getValue(1).file.name)
+        assertEquals("2_title.png", art.getValue(2).file.name)
     }
 
     @Test
