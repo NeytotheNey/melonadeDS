@@ -1,13 +1,13 @@
 package me.magnum.melonds.impl.libretro
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.impl.diagnostics.DebugLog
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,8 +17,6 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** The libretro-database files in use: No-Intro names every dump, and GameTDB has the details. */
 enum class LibretroDatFile(val path: String, val cacheName: String) {
@@ -84,6 +82,8 @@ class LibretroClient(okHttpClient: OkHttpClient) {
             file.outputStream().use { download(datUrl(dat), it, MAX_DAT_BYTES) }
             true
         } catch (e: IOException) {
+            // A cancelled request fails too, which says nothing about the file
+            ensureActive()
             DebugLog.warn(DebugLog.TAG, "Could not download libretro's ${dat.cacheName}", e)
             false
         }
@@ -106,6 +106,7 @@ class LibretroClient(okHttpClient: OkHttpClient) {
                 else -> LibretroImageResult.Failed
             }
         } catch (e: IOException) {
+            ensureActive()
             DebugLog.warn(DebugLog.TAG, "Could not download a libretro image", e)
             LibretroImageResult.Failed
         }
@@ -115,45 +116,40 @@ class LibretroClient(okHttpClient: OkHttpClient) {
         return ByteArrayOutputStream().also { download(url, it, MAX_IMAGE_BYTES) }.toByteArray()
     }
 
-    private suspend fun download(url: HttpUrl, output: OutputStream, maxBytes: Int) {
-        val context = currentCoroutineContext()
-        execute(Request.Builder().get().url(url).build()).use { response ->
-            if (response.code != 200) {
-                throw HttpException(response.code)
+    /** Cancelling stops the whole request, also while its body comes in. */
+    private suspend fun download(url: HttpUrl, output: OutputStream, maxBytes: Int) = coroutineScope {
+        val call = client.newCall(Request.Builder().get().url(url).build())
+        val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
             }
-            val input = response.body?.byteStream() ?: throw IOException("No response body")
-            val buffer = ByteArray(16 * 1024)
-            var total = 0
-            while (true) {
-                context.ensureActive()
-                val read = input.read(buffer)
-                if (read < 0) {
-                    return
-                }
-                total += read
-                if (total > maxBytes) {
-                    throw TooLargeException()
-                }
-                output.write(buffer, 0, read)
-            }
+        }
+        try {
+            call.execute().use { copyBody(it, output, maxBytes) }
+        } finally {
+            canceller.cancel()
         }
     }
 
-    private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(request)
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                continuation.resumeWithException(e)
+    private fun copyBody(response: Response, output: OutputStream, maxBytes: Int) {
+        if (response.code != 200) {
+            throw HttpException(response.code)
+        }
+        val input = response.body?.byteStream() ?: throw IOException("No response body")
+        val buffer = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) {
+                return
             }
-
-            override fun onResponse(call: Call, response: Response) {
-                // If the coroutine was cancelled in the meantime nobody will read this response, and it would leak a connection
-                continuation.resume(response) { _, _, _ -> response.close() }
+            total += read
+            if (total > maxBytes) {
+                throw TooLargeException()
             }
-        })
-
-        continuation.invokeOnCancellation {
-            call.cancel()
+            output.write(buffer, 0, read)
         }
     }
 }

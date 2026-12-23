@@ -7,7 +7,6 @@ import me.magnum.melonds.impl.roms.processors.RomFileProcessor
 import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import java.io.InputStream
 import java.util.Locale
-import java.util.concurrent.CancellationException
 import java.util.zip.CRC32
 
 /** A ROM as matching sees it; both reads open the file, and null means that it couldn't be read. */
@@ -37,9 +36,9 @@ class LibretroRomReader(private val romFileProcessorFactory: RomFileProcessorFac
     private fun readCrc32(rom: Rom, ensureActive: () -> Unit): String? {
         return try {
             processorFor(rom)?.readRom(rom) { crc32Of(it, ensureActive) }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            // A cancelled read ends here too, maybe as an error of the archive's
+            ensureActive()
             // Providers and archives fail in many ways, and any of them only means that this ROM stays unmatched for now
             DebugLog.warn(DebugLog.TAG, "Could not read a ROM to match it", e)
             null

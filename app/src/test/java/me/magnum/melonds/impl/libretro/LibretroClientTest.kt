@@ -1,8 +1,25 @@
 package me.magnum.melonds.impl.libretro
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class LibretroClientTest {
 
@@ -36,6 +53,44 @@ class LibretroClientTest {
         val url = LibretroClient.imageUrl("../../..", LibretroArtKind.BOX_ART)
 
         assertEquals(listOf("libretro-thumbnails", "Nintendo_-_Nintendo_DS", "master", "Named_Boxarts", ".._.._...png"), url.pathSegments)
+    }
+
+    @Test
+    fun cancellingStopsADownloadWhoseBodyIsStillComingIn() {
+        val hasBodyStarted = CountDownLatch(1)
+        val isCallCancelled = CountDownLatch(1)
+        // Its body never comes, as on a stalled connection, and only a cancelled call ends the read
+        val stalled = Interceptor { chain ->
+            val source = object : Source {
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    hasBodyStarted.countDown()
+                    val giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                    while (!chain.call().isCanceled()) {
+                        check(System.nanoTime() < giveUpAt) { "Never cancelled" }
+                        Thread.sleep(5)
+                    }
+                    isCallCancelled.countDown()
+                    throw IOException("Canceled")
+                }
+
+                override fun timeout() = Timeout.NONE
+                override fun close() = Unit
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(source.buffer().asResponseBody(null, -1)).build()
+        }
+        val client = LibretroClient(OkHttpClient.Builder().addInterceptor(stalled).build())
+        var result: LibretroImageResult? = null
+
+        runBlocking {
+            val download = launch(Dispatchers.IO) { result = client.downloadImage("A", LibretroArtKind.BOX_ART) }
+            assertTrue(hasBodyStarted.await(10, TimeUnit.SECONDS))
+            download.cancelAndJoin()
+            assertTrue(download.isCancelled)
+        }
+
+        assertEquals(0L, isCallCancelled.count)
+        // Not a failure of the host, which would count against the run
+        assertNull(result)
     }
 
     @Test
