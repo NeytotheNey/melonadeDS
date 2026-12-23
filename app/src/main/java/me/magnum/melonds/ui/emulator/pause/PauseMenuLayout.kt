@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.pause
 
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
@@ -132,9 +133,20 @@ internal fun slotGridCardHeight(cardWidth: Dp, rows: Int, room: Dp): Dp {
     return minOf(naturalSlotHeight(cardWidth), maxOf(height, MIN_SCROLLED_SLOT_HEIGHT))
 }
 
+/** [card], or a little less when [rows] of them under the parts [above] fit in [room] but not once each part is rounded to whole pixels. */
+internal fun Density.cardHeightInPixels(card: Dp, rows: Int, above: List<Dp>, room: Dp): Dp {
+    val height = above.fold(0.dp, Dp::plus) + card * rows + SLOT_GAP * (rows - 1)
+    // Without cards nothing gives way, and what is too tall already scrolls
+    if (rows == 0 || height > room + 0.1f.dp) return card
+    val over = above.sumOf { it.roundToPx() } + card.roundToPx() * rows + SLOT_GAP.roundToPx() * (rows - 1) - room.roundToPx()
+    return if (over <= 0) card else (card.roundToPx() - (over + rows - 1) / rows).toDp()
+}
+
 /** The heights on the Game tab, with one of [buttons] for each row of them; without [showsDates] the cards have room for the slots' names only. */
 internal class GameTabHeights(val resume: Dp, val gap: Dp, val buttons: List<Dp>, val buttonGap: Dp, val card: Dp, val showsDates: Boolean = true) {
-    val aboveCards get() = resume + gap + buttons.fold(0.dp) { sum, height -> sum + height } + buttonGap * (buttons.size - 1).coerceAtLeast(0) + gap
+    /** Everything over the cards, spaces included. */
+    val partsAboveCards get() = listOf(resume, gap) + buttons + List((buttons.size - 1).coerceAtLeast(0)) { buttonGap } + gap
+    val aboveCards get() = partsAboveCards.fold(0.dp, Dp::plus)
 
     fun withCard(height: Dp) = GameTabHeights(resume, gap, buttons, buttonGap, height, showsDates)
 }
