@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="1060"
+    android:viewportHeight="1060">
+    <!-- Centers the drawing and keeps its corners inside the circle the splash screen cuts out -->
+    <group android:translateX="82" android:translateY="88">
+        <group android:name="sidePuckLeft">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M262,544L266,544A30,30 0 0 1 296,574L296,626A30,30 0 0 1 266,656L262,656A30,30 0 0 1 232,626L232,574A30,30 0 0 1 262,544Z" />
+            <path
+                android:fillColor="#a9a9a2"
+                android:pathData="M264,558L278,558A18,18 0 0 1 296,576L296,624A18,18 0 0 1 278,642L264,642A18,18 0 0 1 246,624L246,576A18,18 0 0 1 264,558Z" />
+        </group>
+        <group android:name="sidePuckRight">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M614,544L618,544A30,30 0 0 1 648,574L648,626A30,30 0 0 1 618,656L614,656A30,30 0 0 1 584,626L584,574A30,30 0 0 1 614,544Z" />
+            <path
+                android:fillColor="#a9a9a2"
+                android:pathData="M602,558L616,558A18,18 0 0 1 634,576L634,624A18,18 0 0 1 616,642L602,642A18,18 0 0 1 584,624L584,576A18,18 0 0 1 602,558Z" />
+        </group>
+        <group android:name="earPuckLeft">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M337.53,413.03L374.08,396.76A24,24 0 0 1 405.76,408.92L409.02,416.23A24,24 0 0 1 396.85,447.92L360.31,464.19A24,24 0 0 1 328.63,452.03L325.37,444.72A24,24 0 0 1 337.53,413.03Z" />
+            <path
+                android:fillColor="#a9a9a2"
+                android:pathData="M344.65,424.09L377.54,409.45A13,13 0 0 1 394.7,416.04L401.21,430.66A13,13 0 0 1 394.62,447.82L361.73,462.46A13,13 0 0 1 344.57,455.87L338.06,441.26A13,13 0 0 1 344.65,424.09Z" />
+        </group>
+        <group android:name="earPuckRight">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M509.36,397.94L545.61,414.85A24,24 0 0 1 557.22,446.74L553.84,453.99A24,24 0 0 1 521.94,465.6L485.69,448.7A24,24 0 0 1 474.08,416.8L477.46,409.55A24,24 0 0 1 509.36,397.94Z" />
+            <path
+                android:fillColor="#a9a9a2"
+                android:pathData="M505.67,410.57L538.3,425.78A13,13 0 0 1 544.59,443.06L537.83,457.56A13,13 0 0 1 520.55,463.85L487.92,448.63A13,13 0 0 1 481.64,431.36L488.4,416.86A13,13 0 0 1 505.67,410.57Z" />
+        </group>
+        <group android:name="head">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M257,594A183,183 0 1 1 623,594A183,183 0 1 1 257,594Z" />
+            <path
+                android:fillColor="#f6f6f1"
+                android:pathData="M275,594A165,165 0 1 1 605,594A165,165 0 1 1 275,594Z" />
+        </group>
+        <group android:name="eyes">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M322,609A48,48 0 1 1 418,609A48,48 0 1 1 322,609Z" />
+            <path
+                android:fillColor="#000000"
+                android:pathData="M462,609A48,48 0 1 1 558,609A48,48 0 1 1 462,609Z" />
+        </group>
+        <group android:name="earLeft">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M280.18,154.29L280.18,154.29A60,60 0 0 1 354.39,195.42L386.37,306.93A60,60 0 0 1 345.23,381.14L345.23,381.14A60,60 0 0 1 271.02,340.01L239.04,228.5A60,60 0 0 1 280.18,154.29Z" />
+            <path
+                android:fillColor="#c8ff2e"
+                android:pathData="M285.14,171.59L285.14,171.59A42,42 0 0 1 337.09,200.39L369.07,311.89A42,42 0 0 1 340.27,363.84L340.27,363.84A42,42 0 0 1 288.32,335.04L256.35,223.54A42,42 0 0 1 285.14,171.59Z" />
+        </group>
+        <group android:name="earRight">
+            <path
+                android:fillColor="#000000"
+                android:pathData="M649.27,174.45L649.27,174.45A60,60 0 0 1 674.07,255.6L619.62,358.02A60,60 0 0 1 538.47,382.83L538.47,382.83A60,60 0 0 1 513.66,301.69L568.12,199.26A60,60 0 0 1 649.27,174.45Z" />
+            <path
+                android:fillColor="#c8ff2e"
+                android:pathData="M640.81,190.35L640.81,190.35A42,42 0 0 1 658.18,247.15L603.72,349.57A42,42 0 0 1 546.92,366.94L546.92,366.94A42,42 0 0 1 529.55,310.14L584.01,207.71A42,42 0 0 1 640.81,190.35Z" />
+        </group>
+    </group>
+</vector>

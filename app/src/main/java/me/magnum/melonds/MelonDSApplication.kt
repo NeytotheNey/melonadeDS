@@ -2,11 +2,15 @@ package me.magnum.melonds
 
 import android.app.Activity
 import android.app.Application
+import android.app.UiModeManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.getSystemService
 import androidx.preference.PreferenceManager
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.magnum.melonds.impl.uridelegates.UriFileHandler
 import me.magnum.melonds.impl.uridelegates.UriHandler
+import me.magnum.melonds.domain.model.Theme
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.backup.PendingSettingsRestore
@@ -82,9 +87,25 @@ class MelonDSApplication : Application(), Configuration.Provider {
     private fun applyTheme() {
         GlobalScope.launch(Dispatchers.Main) {
             settingsRepository.observeTheme().collect {
-                AppCompatDelegate.setDefaultNightMode(it.nightMode)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    applySystemNightMode(it)
+                } else {
+                    AppCompatDelegate.setDefaultNightMode(it.nightMode)
+                }
             }
         }
+    }
+
+    /** The system keeps this mode for the next launches, so the splash screen it draws matches the app's theme. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun applySystemNightMode(theme: Theme) {
+        val nightMode = when (theme) {
+            Theme.LIGHT -> UiModeManager.MODE_NIGHT_NO
+            Theme.DARK -> UiModeManager.MODE_NIGHT_YES
+            // Clears the app's own mode, unlike what the name says
+            Theme.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+        }
+        getSystemService<UiModeManager>()?.setApplicationNightMode(nightMode)
     }
 
     private fun trackActivities() {
