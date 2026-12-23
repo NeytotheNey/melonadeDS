@@ -6,6 +6,8 @@ import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -33,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -70,6 +72,7 @@ import me.magnum.melonds.ui.common.component.romlist.GameEmblem
 import me.magnum.melonds.ui.common.component.romlist.coverRatio
 import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.component.romlist.rememberCover
+import me.magnum.melonds.ui.common.component.romlist.rememberCoverBackdrop
 import me.magnum.melonds.ui.common.component.romlist.rememberTint
 import me.magnum.melonds.ui.common.crest.sidewaysWord
 import me.magnum.melonds.ui.common.terminal.TerminalMotion
@@ -185,15 +188,17 @@ internal fun swipeStep(distance: Float, speed: Float, minDistance: Float, minSpe
 private const val WORD_LETTERS = 0.78f
 private const val WORD_START = 0.05f
 
-/** The still picture: the word and the cover, or the crest, in the game's tint on black, or in black on the tint. */
+/** The still picture: the word and the cover, or the crest, in the game's tint on black, or in black on the light ground; the cover also fills what is behind them, blurred. */
 @Composable
 private fun ArtPicture(game: ShownGame, room: ContentRoom, art: GameArtSource, modifier: Modifier) {
     val colors = TerminalTheme.colors
-    val tint = rememberTint(game.rom, art, if (colors.dark) colors.dim else colors.ground)
+    val tint = rememberTint(game.rom, art, colors.dim)
     val layoutDirection = LocalLayoutDirection.current
     val startInset = if (layoutDirection == LayoutDirection.Ltr) room.padding.calculateLeftPadding(layoutDirection) else room.padding.calculateRightPadding(layoutDirection)
     val endInset = if (layoutDirection == LayoutDirection.Ltr) room.padding.calculateRightPadding(layoutDirection) else room.padding.calculateLeftPadding(layoutDirection)
-    Box(modifier.drawBehind { drawRect(if (colors.dark) colors.ground else tint.value) }) {
+    val backdrop = rememberCoverBackdrop(game.cover)
+    Box(modifier.background(colors.ground)) {
+        backdrop?.picture?.let { Image(it, contentDescription = null, Modifier.fillMaxSize().washed(colors.ground), contentScale = ContentScale.Crop) }
         if (room.word > 0.dp) {
             SidewaysWord(
                 word = remember(game.title) { sidewaysWord(game.title).terminalCaps() },
@@ -211,13 +216,22 @@ private fun ArtPicture(game: ShownGame, room: ContentRoom, art: GameArtSource, m
         BoxWithConstraints(area, contentAlignment = if (room.sizes.isWide) Alignment.Center else Alignment.TopCenter) {
             val picture = rememberCover(game.cover, DpSize(maxWidth, maxHeight), Scale.FIT)
             val ink = if (colors.dark) tint.value else colors.ink
-            if (picture != null) {
+            // Not before its backdrop, which would pop in behind it
+            if (picture != null && backdrop != null) {
                 FramedCover(picture, ink, borderWidth = 2.dp, Modifier.aspectRatio(picture.coverRatio()))
             } else {
                 GameEmblem(game.rom, game.title, art, ink, Modifier.aspectRatio(1f))
             }
         }
     }
+}
+
+private const val WASH = 0.45f
+
+/** Tones the content down toward [ground], so that the word and the controls stand out from it. */
+private fun Modifier.washed(ground: Color): Modifier = drawWithContent {
+    drawContent()
+    drawRect(ground, alpha = WASH)
 }
 
 private const val CAPITAL_FONT_PIXELS = 10
