@@ -277,7 +277,7 @@ class AndroidEmulatorManager(
         luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
     ): Pair<RomLaunchInfo, LuaScriptStorage.LaunchScripts>? {
         return runCatching { runBlocking { romLaunchInfo.await() to luaScripts.await() } }
-            .onSuccess { LaunchStepLog.mark("scripts waited for") }
+            .onSuccess { LaunchStepLog.mark("launch reads waited for") }
             .onFailure { DebugLog.warn(DebugLog.TAG, "Not starting the game, its cheats or scripts weren't read", it) }
             .getOrNull()
     }

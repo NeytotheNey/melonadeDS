@@ -6,7 +6,9 @@ import me.magnum.melonds.domain.model.ConfigurationDirResult
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.dsinand.OpenDSiNandResult
 import me.magnum.melonds.domain.model.emulator.validation.FirmwareLaunchPreconditionCheckResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.RomsRepository
@@ -61,7 +63,8 @@ class EmulatorLaunchPreconditionChecker(
     }
 
     private suspend fun checkDsiWarePreconditions(rom: Rom): RomLaunchPreconditionCheckResult {
-        val romInfo = romFileProcessorFactory.getFileRomProcessorForDocument(rom.uri)?.getRomInfo(rom)
+        // Off the main thread, since a zipped ROM's header can wait for another ROM's extraction
+        val romInfo = withContext(Dispatchers.IO) { romFileProcessorFactory.getFileRomProcessorForDocument(rom.uri)?.getRomInfo(rom) }
 
         if (romInfo == null) {
             // The start goes on to the emulator screen, which fails to load the ROM and offers to choose its folder again

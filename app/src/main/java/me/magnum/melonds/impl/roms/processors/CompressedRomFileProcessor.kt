@@ -23,6 +23,7 @@ import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -38,6 +39,8 @@ abstract class CompressedRomFileProcessor(
     private class CouldNotOpenCompressedFileException : RomExtractionException("Failed to open compressed file for extraction")
     private class CouldNotFindNdsRomException : RomExtractionException("Failed to find an NDS ROM to extract")
     private class CouldNotFindExtractedFileException : RomExtractionException("Failed to find extracted NDS ROM file")
+
+    private val archiveReadTurns = ArchiveReadTurns()
 
     private companion object {
         val ROM_EXTENSION_SYSTEMS = mapOf("nds" to RomSystem.DS, "dsi" to RomSystem.DS, "ids" to RomSystem.DS, "gba" to RomSystem.GBA)
@@ -93,28 +96,35 @@ abstract class CompressedRomFileProcessor(
 
     override fun getRomInfo(rom: Rom): RomInfo? {
         return try {
-            getBestRomInputStream(rom)?.use {
-                when (rom.system) {
-                    RomSystem.DS -> RomProcessor.getRomInfo(rom, it)
-                    RomSystem.GBA -> GbaRomHeader.getRomInfo(rom, it)
-                }
-            }
+            archiveReadTurns.run(
+                findCached = { ndsRomCache.getCachedRomFile(rom) },
+                useCached = { cachedRomUri -> context.contentResolver.openInputStream(cachedRomUri)?.use { readRomInfo(rom, it) } },
+                readArchive = { openRomInArchive(rom)?.use { readRomInfo(rom, it) } },
+            )
         } catch (e: Exception) {
             e.printStackTrace()
             null
         }
     }
 
+    private fun readRomInfo(rom: Rom, inputStream: InputStream): RomInfo? {
+        return when (rom.system) {
+            RomSystem.DS -> RomProcessor.getRomInfo(rom, inputStream)
+            RomSystem.GBA -> GbaRomHeader.getRomInfo(rom, inputStream)
+        }
+    }
+
     override suspend fun getRealRomUri(rom: Rom): Uri? {
-        val cachedRomUri = ndsRomCache.getCachedRomFile(rom, true)
-        return if (cachedRomUri != null) {
-            cachedRomUri
-        } else {
-            try {
-                extractRomFile(rom)
-            } catch (_: RomExtractionException) {
-                null
+        return try {
+            suspendCoroutine { continuation ->
+                archiveReadTurns.run(
+                    findCached = { ndsRomCache.getCachedRomFile(rom, true) },
+                    useCached = { cachedRomUri -> continuation.resume(cachedRomUri) },
+                    readArchive = { extractRomFile(rom, continuation) },
+                )
             }
+        } catch (_: RomExtractionException) {
+            null
         }
     }
 
@@ -128,9 +138,13 @@ abstract class CompressedRomFileProcessor(
         return if (cachedRomUri != null) {
             context.contentResolver.openInputStream(cachedRomUri)
         } else {
-            context.contentResolver.openInputStream(rom.uri)?.let {
-                getNdsEntryStreamInFileStream(it)
-            }
+            openRomInArchive(rom)
+        }
+    }
+
+    private fun openRomInArchive(rom: Rom): InputStream? {
+        return context.contentResolver.openInputStream(rom.uri)?.let {
+            getNdsEntryStreamInFileStream(it)
         }
     }
 
@@ -142,7 +156,7 @@ abstract class CompressedRomFileProcessor(
         }
     }
 
-    private suspend fun extractRomFile(rom: Rom): Uri? = suspendCoroutine { continuation ->
+    private fun extractRomFile(rom: Rom, continuation: Continuation<Uri>) {
         context.contentResolver.openInputStream(rom.uri)?.use {
             getNdsEntryStreamInFileStream(it)?.use { romFileStream ->
                 ndsRomCache.cacheRom(rom, object : NdsRomCache.RomExtractor {

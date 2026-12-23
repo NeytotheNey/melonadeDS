@@ -359,7 +359,7 @@ class EmulatorViewModel @Inject constructor(
         LaunchStepLog.mark("session started")
         val areCheatsAllowed = areCheatsAllowed()
         val areLuaScriptsAllowed = emulatorSession.areLuaScriptsAllowed()
-        // Beside the rest of the launch, since reading the linked folder can take as long as loading the game
+        // Both beside the rest of the launch, which needs them only after the ROM load
         val romLaunchInfo = async(Dispatchers.IO) { readRomLaunchInfo(rom, areCheatsAllowed) }
         val luaScripts = async(Dispatchers.IO) { readLuaScripts(rom, areLuaScriptsAllowed) }
         sessionLayouts.startObservingMainScreenBackground()
@@ -382,7 +382,7 @@ class EmulatorViewModel @Inject constructor(
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
-        LaunchStepLog.mark("before the IO block")
+        LaunchStepLog.mark("observers started")
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
         LaunchStepLog.mark("before loadRom")
