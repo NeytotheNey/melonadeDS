@@ -92,6 +92,15 @@ The app lists its open source licenses in Settings > About > Licenses.
 | [Roboto](https://github.com/googlefonts/roboto-3-classic) | The Roboto Project Authors | OFL-1.1 | Desktop menus |
 | [Material Symbols](https://github.com/google/material-design-icons) | Google | Apache-2.0 | Desktop menu icons |
 
+### Game data
+
+The app downloads these for the game library; they aren't part of it.
+
+| Name | By | License | Used for |
+|---|---|---|---|
+| [libretro-database](https://github.com/libretro/libretro-database) | libretro, with names from No-Intro and details from [GameTDB](https://www.gametdb.com) | CC BY-SA 4.0 | Names and details of DS games |
+| [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_DS) | libretro and contributors | The art belongs to the games' publishers | Covers and title screens |
+
 ### Libraries in the app and the core
 
 | Name | By | License | Used for |
