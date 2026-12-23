@@ -10,6 +10,7 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.emulator.validation.RomLaunchPreconditionCheckResult
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.services.EmulatorLaunchPreconditionChecker
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 import me.magnum.melonds.ui.common.rom.model.LaunchValidationResult
 import me.magnum.melonds.utils.EventSharedFlow
 import javax.inject.Inject
@@ -33,7 +34,9 @@ class EmulatorLaunchValidationViewModel @Inject constructor(
         currentLaunchValidationState = LaunchValidationState.ValidatingRom(rom)
 
         viewModelScope.launch {
+            LaunchStepLog.mark("launch checks start")
             val preconditionsCheckResult = emulatorLaunchPreconditionChecker.checkRomLaunchPreconditions(rom)
+            LaunchStepLog.mark("launch checks end")
             _romValidationResult.tryEmit(LaunchValidationResult.Rom(preconditionsCheckResult))
             if (preconditionsCheckResult is RomLaunchPreconditionCheckResult.Success) {
                 currentLaunchValidationState = null

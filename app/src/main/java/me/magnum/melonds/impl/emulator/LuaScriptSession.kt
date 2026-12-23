@@ -1,7 +1,6 @@
 package me.magnum.melonds.impl.emulator
 
 import android.content.Context
-import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,16 +15,15 @@ import me.magnum.melonds.domain.model.emulator.LuaScriptOptionValue
 import me.magnum.melonds.domain.model.emulator.LuaScriptSetup
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
 import me.magnum.melonds.domain.model.emulator.resolveValues
-import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
 import me.magnum.melonds.impl.lua.LuaScriptHeaderParser
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 
 /** The running game's Lua scripts: their state, the player's script actions and the writes of their storage. */
 internal class LuaScriptSession(
     private val context: Context,
-    private val luaScriptStorage: LuaScriptStorage,
     private val luaScriptDataStore: LuaScriptDataStore,
     private val emulatorEvents: MutableSharedFlow<EmulatorEvent>,
 ) {
@@ -113,15 +111,15 @@ internal class LuaScriptSession(
         return true
     }
 
-    /** Reads the enabled scripts from the game's linked folder and gives them to the emulator; unreadable ones show as stopped. */
-    fun setupLuaScripts(luaScripts: List<RomLuaScript>, luaScriptFolder: Uri?, areStateLoadsAllowed: Boolean, getDataGameKey: () -> String?) {
-        val enabledScripts = luaScripts.filter { it.enabled }
+    /** Gives the scripts read from the game's linked folder to the emulator; unreadable ones show as stopped. */
+    fun setupLuaScripts(launchScripts: LuaScriptStorage.LaunchScripts, areStateLoadsAllowed: Boolean, getDataGameKey: () -> String?) {
+        val enabledScripts = launchScripts.scripts
         if (enabledScripts.isEmpty()) {
             clearLuaScripts()
             return
         }
 
-        val readResults = luaScriptStorage.readScripts(luaScriptFolder, enabledScripts.map { it.fileName })
+        val readResults = launchScripts.readResults
         val loadedScripts = readResults.mapNotNull { (fileName, result) ->
             (result as? LuaScriptStorage.ReadResult.Success)?.let { fileName to it.source }
         }
@@ -150,9 +148,8 @@ internal class LuaScriptSession(
             // Null if the ROM's header couldn't be read, so the scripts' data lives for the session only rather than under a guessed key.
             val dataGameKey = getDataGameKey()
             luaScriptDataStore.setSessionGameKey(dataGameKey)
-            // Modules and images come from the whole folder tree; every script the game has is left out of the modules.
-            val scriptPaths = luaScripts.map { it.fileName }.toSet()
-            val folderContent = luaScriptFolder?.let { luaScriptStorage.readFolderContent(it, scriptPaths) }
+            LaunchStepLog.mark("data game key read")
+            val folderContent = launchScripts.folderContent
             DebugLog.event {
                 val modules = folderContent?.modules.orEmpty()
                 val images = folderContent?.images.orEmpty()
@@ -173,6 +170,7 @@ internal class LuaScriptSession(
                 images = folderContent?.images.orEmpty().toTypedArray(),
                 areStateLoadsAllowed = areStateLoadsAllowed,
             )
+            LaunchStepLog.mark("scripts sent to native")
         }
         // Told like a script that fails to load, so the player sees why it isn't running
         failedScripts.forEachIndexed { index, (fileName, error) ->

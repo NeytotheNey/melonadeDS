@@ -20,7 +20,6 @@ import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
-import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.camera.DSiCameraSourceMultiplexer
 import me.magnum.melonds.impl.camera.PhysicalDSiCameraSource
 import me.magnum.melonds.impl.camera.StaticImageDSiCameraSource
@@ -111,7 +110,6 @@ object EmulatorRuntimeModule {
         permissionHandler: PermissionHandler,
         uriPermissionManager: UriPermissionManager,
         cameraManagerMultiplexer: DSiCameraSourceMultiplexer,
-        luaScriptStorage: LuaScriptStorage,
         luaScriptDataStore: LuaScriptDataStore,
         romsRepository: RomsRepository,
     ): EmulatorManager {
@@ -125,7 +123,6 @@ object EmulatorRuntimeModule {
             permissionHandler,
             uriPermissionManager,
             cameraManagerMultiplexer,
-            luaScriptStorage,
             luaScriptDataStore,
             romsRepository,
         )

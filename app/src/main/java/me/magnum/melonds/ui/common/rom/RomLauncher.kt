@@ -9,6 +9,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
@@ -51,6 +52,7 @@ class RomLauncher @Inject constructor(
         if (isFromOurUi) {
             intent.putExtra(EmulatorActivity.KEY_FROM_OUR_UI, true)
         }
+        LaunchStepLog.mark("library starts activity")
         try {
             activity.startActivity(intent, getLaunchOptions(activity, gbaDisplayId))
         } catch (e: SecurityException) {

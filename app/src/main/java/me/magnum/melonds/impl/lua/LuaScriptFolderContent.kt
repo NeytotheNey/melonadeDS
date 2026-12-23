@@ -1,5 +1,11 @@
 package me.magnum.melonds.impl.lua
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import me.magnum.melonds.domain.model.emulator.LuaScriptModule
+import java.util.concurrent.ConcurrentHashMap
+
 /** Rules for which files in a linked folder are scripts, modules and PNG images, free of Android for unit tests. */
 object LuaScriptFolderContent {
 
@@ -9,6 +15,8 @@ object LuaScriptFolderContent {
     const val MAX_FOUND_FILES = 4096
     // Subfolder `.lua` files whose first line a listing reads to tell scripts from modules
     const val MAX_SUBFOLDER_SCRIPT_CANDIDATES = 256
+    // Modules read side by side, so also the most held in memory past the budget
+    const val MODULE_BATCH_SIZE = 8
 
     private const val MEGA = 1024 * 1024
 
@@ -56,8 +64,8 @@ object LuaScriptFolderContent {
         val skippedFolder: Boolean,
     )
 
-    /** The scripts a listing found, in path order; [isComplete] is false when some could be missing. */
-    class ScriptListing<T>(val scripts: List<FoundFile<T>>, val isComplete: Boolean)
+    /** The scripts a listing found, in path order; [isComplete] is false when some could be missing, [folders] has the children of each folder it listed. */
+    class ScriptListing<T : Any>(val scripts: List<FoundFile<T>>, val isComplete: Boolean, val folders: Map<T, List<Child<T>>>)
 
     fun isNamePartAllowed(part: String): Boolean {
         return NAME_PART.matches(part)
@@ -96,16 +104,21 @@ object LuaScriptFolderContent {
         return fileName.dropLast(extension.length)
     }
 
+    /** [transform] of each item side by side, in the items' order; the caller's dispatcher limits how many run at once. */
+    suspend fun <A, B> mapSideBySide(items: List<A>, transform: (A) -> B): List<B> = coroutineScope {
+        items.map { async { transform(it) } }.awaitAll()
+    }
+
     /** Walks breadth first from [root] within [MAX_DEPTH] and [MAX_FOLDERS]; skips unreadable folders, null for an unreadable root. */
-    fun <T> walk(root: T, listChildren: (T) -> List<Child<T>>?, scriptPaths: Set<String> = emptySet()): WalkResult<T>? {
+    suspend fun <T> walk(root: T, listChildren: (T) -> List<Child<T>>?, scriptPaths: Set<String> = emptySet()): WalkResult<T>? {
         val rootChildren = listChildren(root) ?: return null
 
         val modules = mutableListOf<Module<T>>()
         val images = mutableListOf<FoundFile<T>>()
         val topLevelScripts = mutableListOf<FoundFile<T>>()
         val scriptCandidates = mutableListOf<FoundFile<T>>()
-        // Folders waiting to be listed, with their path and depth (1 for the root's subfolders)
-        val folders = ArrayDeque<Triple<T, String, Int>>()
+        // The next level's folders, with their path and depth (1 for the root's subfolders)
+        val folders = mutableListOf<Triple<T, String, Int>>()
         var listedFolderCount = 0
         var gaveUp = false
         var skippedFolder = false
@@ -116,7 +129,7 @@ object LuaScriptFolderContent {
                 val path = if (folderPath.isEmpty()) child.name else "$folderPath/${child.name}"
                 if (child.isFolder) {
                     if (depth < MAX_DEPTH && isNamePartAllowed(child.name)) {
-                        folders.addLast(Triple(child.handle, path, depth + 1))
+                        folders.add(Triple(child.handle, path, depth + 1))
                     }
                     continue
                 }
@@ -154,17 +167,25 @@ object LuaScriptFolderContent {
 
         addChildren(rootChildren, "", 0)
         while (!gaveUp && folders.isNotEmpty()) {
-            if (listedFolderCount >= MAX_FOLDERS) {
-                gaveUp = true
-                break
+            val level = folders.toList()
+            folders.clear()
+            val foldersToList = level.take(MAX_FOLDERS - listedFolderCount)
+            listedFolderCount += foldersToList.size
+            val childLists = mapSideBySide(foldersToList) { (folder, _, _) -> listChildren(folder) }
+            // Added one by one in the level's order, so a cap stops the walk where listing one by one would
+            for ((index, children) in childLists.withIndex()) {
+                if (gaveUp) {
+                    break
+                }
+                val (_, path, depth) = foldersToList[index]
+                if (children == null) {
+                    skippedFolder = true
+                } else {
+                    addChildren(children, path, depth)
+                }
             }
-            val (folder, path, depth) = folders.removeFirst()
-            listedFolderCount++
-            val children = listChildren(folder)
-            if (children == null) {
-                skippedFolder = true
-            } else {
-                addChildren(children, path, depth)
+            if (foldersToList.size < level.size) {
+                gaveUp = true
             }
         }
 
@@ -180,21 +201,36 @@ object LuaScriptFolderContent {
     }
 
     /** The folder's scripts, or null if the root can't be listed; the listing is incomplete when a cap or a read failure hit. */
-    fun <T> listScripts(root: T, listChildren: (T) -> List<Child<T>>?, readStart: (FoundFile<T>) -> ByteArray?): ScriptListing<T>? {
-        val walk = walk(root, listChildren) ?: return null
+    suspend fun <T : Any> listScripts(root: T, listChildren: (T) -> List<Child<T>>?, readStart: (FoundFile<T>) -> ByteArray?): ScriptListing<T>? {
+        val folders = ConcurrentHashMap<T, List<Child<T>>>()
+        val walk = walk(root, { folder -> listChildren(folder)?.also { folders[folder] = it } }) ?: return null
 
         val scripts = mutableListOf<FoundFile<T>>()
         scripts.addAll(walk.topLevelScripts)
         var isComplete = !walk.gaveUp && !walk.skippedFolder && walk.scriptCandidates.size <= MAX_SUBFOLDER_SCRIPT_CANDIDATES
-        for (candidate in walk.scriptCandidates.take(MAX_SUBFOLDER_SCRIPT_CANDIDATES)) {
-            val start = readStart(candidate)
+        val candidates = walk.scriptCandidates.take(MAX_SUBFOLDER_SCRIPT_CANDIDATES)
+        for ((candidate, start) in candidates.zip(mapSideBySide(candidates, readStart))) {
             if (start == null) {
                 isComplete = false
             } else if (LuaScriptHeaderParser.startsWithDescription(start)) {
                 scripts.add(candidate)
             }
         }
-        return ScriptListing(scripts.sortedWith(compareBy(NAME_ORDER) { it.path }), isComplete)
+        return ScriptListing(scripts.sortedWith(compareBy(NAME_ORDER) { it.path }), isComplete, folders)
+    }
+
+    /** Reads [modules] in batches but takes them in path order, so the caps give the same result as one by one; [read] gets the most bytes to read. */
+    suspend fun <T> readModules(modules: List<Module<T>>, read: (FoundFile<T>, Int) -> ByteArray?): List<LuaScriptModule> {
+        val budget = ModuleBudget()
+        return modules.chunked(MODULE_BATCH_SIZE).flatMap { batch ->
+            val readLimit = budget.readLimit
+            val checkedBatch = batch.map { it to budget.checkBeforeRead(it.file.size) }
+            val sources = mapSideBySide(checkedBatch) { (module, reason) -> if (reason == null) read(module.file, readLimit) else null }
+            checkedBatch.zip(sources) { (module, reasonBeforeRead), source ->
+                val reason = reasonBeforeRead ?: budget.takeFromBatch(source?.size)
+                LuaScriptModule(module.name, module.file.path, if (reason == null) source else null, reason)
+            }
+        }
     }
 
     /** One file per module name: `x.lua` wins over `x/init.lua` as in Lua's search order, else the first path wins. */
@@ -235,6 +271,16 @@ object LuaScriptFolderContent {
 
             isFull = true
             return if (size > MAX_MODULE_SIZE) REASON_MODULE_TOO_LARGE else REASON_MODULES_TOO_LARGE
+        }
+
+        /** [take] for a module read before the ones ahead of it were taken; a null [size] is one that couldn't be read. */
+        fun takeFromBatch(size: Int?): String? {
+            return when {
+                isFull -> REASON_MODULES_TOO_LARGE
+                size == null -> REASON_UNREADABLE
+                // Cut to what a read made now would give, since the batch was read with an older, higher limit
+                else -> take(minOf(size, readLimit))
+            }
         }
     }
 
