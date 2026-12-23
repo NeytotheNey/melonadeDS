@@ -20,6 +20,7 @@ abstract class ArtFileStore(private val getRootDir: () -> File?) {
 
     private val _version = MutableStateFlow(0L)
     private val clearLock = Any()
+    private val tempFiles = TempFiles()
 
     /** Changes whenever art is added or removed. */
     val version: StateFlow<Long> = _version.asStateFlow()
@@ -51,9 +52,9 @@ abstract class ArtFileStore(private val getRootDir: () -> File?) {
         }
 
         val file = fileFor(fileName) ?: return SaveResult.FAILED
-        val tempFile = File(file.parentFile, "${file.name}.tmp")
+        var tempFile: File? = null
         return try {
-            file.parentFile?.mkdirs()
+            tempFile = tempFiles.create(file)
             tempFile.writeBytes(bytes)
             val result = synchronized(clearLock) {
                 when {
@@ -70,7 +71,7 @@ abstract class ArtFileStore(private val getRootDir: () -> File?) {
         } catch (_: IOException) {
             SaveResult.FAILED
         } finally {
-            tempFile.delete()
+            tempFile?.delete()
         }
     }
 

@@ -3,6 +3,7 @@ package me.magnum.melonds.impl.libretro
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.image.TempFiles
 import java.io.File
 import java.io.IOException
 import kotlin.time.Duration.Companion.days
@@ -24,6 +25,8 @@ class LibretroDatCache(
         private const val MIN_GAMES = 1000
     }
 
+    private val tempFiles = TempFiles()
+
     /** Null when the names can't be had, which says nothing about any ROM. */
     suspend fun load(): LibretroDats? {
         val noIntro = loadGames(LibretroDatFile.NO_INTRO) ?: return null
@@ -41,9 +44,13 @@ class LibretroDatCache(
     }
 
     private suspend fun downloadGames(dat: LibretroDatFile, file: File): List<DatGame>? {
-        val tempFile = File(file.parentFile, "${file.name}.tmp")
+        val tempFile = try {
+            tempFiles.create(file)
+        } catch (e: IOException) {
+            logWarning("Could not make a file for libretro's ${dat.cacheName}", e)
+            return null
+        }
         return try {
-            file.parentFile?.mkdirs()
             if (!download(dat, tempFile)) {
                 return null
             }
@@ -64,6 +71,7 @@ class LibretroDatCache(
             if (games.size < minGames) throw MalformedDatException("Only ${games.size} games")
             games
         } catch (e: IOException) {
+            context.ensureActive()
             logWarning("Could not read libretro's ${file.name}", e)
             null
         }

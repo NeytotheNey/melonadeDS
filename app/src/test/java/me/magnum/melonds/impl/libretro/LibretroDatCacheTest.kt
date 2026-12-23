@@ -1,10 +1,15 @@
 package me.magnum.melonds.impl.libretro
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -77,6 +82,39 @@ class LibretroDatCacheTest {
         cache("clrmamepro (", ageDays = 1)
 
         assertEquals("New (USA)", load().name())
+    }
+
+    @Test
+    fun aDownloadStillEndingDoesNotTouchTheNextOnes() = runBlocking {
+        val hasStarted = CompletableDeferred<Unit>()
+        val tempFiles = mutableListOf<File>()
+        val cache = LibretroDatCache({ dir }, minGames = 1, logWarning = { _, _ -> }) { _, file ->
+            tempFiles += file
+            file.writeText(dat("New"))
+            if (tempFiles.size == 1) {
+                hasStarted.complete(Unit)
+                awaitCancellation()
+            }
+            true
+        }
+        val replaced = launch { cache.load() }
+        hasStarted.await()
+
+        assertEquals("New (USA)", cache.load().name())
+        assertTrue(tempFiles.first().exists())
+        replaced.cancelAndJoin()
+
+        assertEquals(3, tempFiles.distinct().size)
+        assertEquals(LibretroDatFile.entries.map { it.cacheName }.toSet(), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun aKilledProcessLeavesNothingBehindForLong() {
+        dir.mkdirs()
+        File(dir, "no-intro.dat-123.tmp").writeText(dat("Old"))
+
+        assertEquals("New (USA)", load().name())
+        assertEquals(LibretroDatFile.entries.map { it.cacheName }.toSet(), dir.list()!!.toSet())
     }
 
     @Test

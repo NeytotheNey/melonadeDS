@@ -11,6 +11,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.Collections
+import kotlin.concurrent.thread
 
 class RetroAchievementsArtStoreTest {
 
@@ -139,6 +141,30 @@ class RetroAchievementsArtStoreTest {
         assertEquals(setOf(1L, 2L), art.keys)
         assertEquals("1_box_art.png", art.getValue(1).file.name)
         assertEquals("2_title.png", art.getValue(2).file.name)
+    }
+
+    @Test
+    fun overlappingSavesOfOneImageAllEndWithAWholeFile() {
+        val images = List(8) { png + ByteArray(200_000) { _ -> it.toByte() } }
+        val results = Collections.synchronizedList(mutableListOf<SaveResult>())
+
+        images.map { thread { results += store.save(1, RetroAchievementsArtKind.ICON, it) } }.forEach { it.join() }
+
+        assertEquals(List(8) { SaveResult.SAVED }, results)
+        val saved = store.findArt(1)!!.file.readBytes()
+        assertTrue(images.any { it.contentEquals(saved) })
+        assertEquals(listOf("1_icon.png"), rootDir.list()!!.toList())
+    }
+
+    @Test
+    fun aTempFileIsNoArtAndGoesAtTheNextProcesssFirstSave() {
+        rootDir.mkdirs()
+        val leftover = File(rootDir, "1_box_art.png-123.tmp").apply { writeBytes(png) }
+        assertNull(store.findArt(1))
+
+        store.save(2, RetroAchievementsArtKind.ICON, png)
+
+        assertFalse(leftover.exists())
     }
 
     @Test
