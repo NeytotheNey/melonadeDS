@@ -47,6 +47,8 @@ class ExternalPresentation(
     private val pauseOverlay = View(context)
     // The pause menu when it's shown on this display, drawn over everything else, with this display's density and configuration
     private val menuLayer = ComposeView(this.context)
+    // The launch card's part on this display, only while a game loads
+    private var launchLayer: ComposeView? = null
     private val menuContent = mutableStateOf<(@Composable () -> Unit)?>(null)
     private val emulatorRenderer: DSRenderer
     val surfaceView: EmulatorSurfaceView
@@ -124,6 +126,15 @@ class ExternalPresentation(
     fun setMenuContent(content: (@Composable () -> Unit)?) {
         menuContent.value = content
         menuLayer.isVisible = content != null
+    }
+
+    /** Shows [content] over this display's screens but under the menu, or removes it when null; touches go through it. */
+    fun setLaunchContent(content: (@Composable () -> Unit)?) {
+        launchLayer?.let { container.removeView(it) }
+        launchLayer = content?.let {
+            ComposeView(context).apply { setContent(it) }
+        }
+        launchLayer?.let { container.addView(it, container.indexOfChild(menuLayer)) }
     }
 
     /** Ends any touch in progress on this display, so a held button or drag stops when something covers it. */

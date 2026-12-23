@@ -1,0 +1,77 @@
+package me.magnum.melonds.ui.emulator.launch
+
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LaunchCardLayoutTest {
+
+    private val size = IntSize(1280, 720)
+    private val card = IntRect(460, 180, 820, 540)
+    private val left = LaunchArea(LaunchDisplay.MAIN, IntRect(20, 112, 632, 571))
+    private val right = LaunchArea(LaunchDisplay.MAIN, IntRect(648, 112, 1260, 571))
+
+    private fun pieces(progress: Float, areas: List<LaunchArea>, display: LaunchDisplay = LaunchDisplay.MAIN) = launchPieces(progress, display, size, areas, 24)
+
+    @Test
+    fun theCardStaysClosedUntilTheScreensAreKnown() {
+        assertEquals(listOf(LaunchPiece(LaunchPart.WHOLE, card)), pieces(0f, listOf(left, right)))
+        assertEquals(listOf(LaunchPiece(LaunchPart.WHOLE, card)), pieces(0.6f, emptyList()))
+        assertTrue(pieces(0.6f, emptyList(), LaunchDisplay.SECOND).isEmpty())
+    }
+
+    @Test
+    fun theHalvesGoTheDrawnWay() {
+        val areas = listOf(left, right)
+
+        assertEquals(listOf(IntRect(436, 180, 796, 360), IntRect(484, 360, 844, 540)), pieces(0.2f, areas).map { it.rect })
+        assertEquals(listOf(IntRect(146, 180, 506, 360), IntRect(774, 360, 1134, 540)), pieces(0.42f, areas).map { it.rect })
+        assertEquals(listOf(left.rect, right.rect), pieces(LAUNCH_OPEN_END, areas).map { it.rect })
+        assertEquals(listOf(left.rect, right.rect), pieces(1f, areas).map { it.rect })
+    }
+
+    @Test
+    fun screensUnderEachOtherPullTheHalvesUpAndDown() {
+        val top = LaunchArea(LaunchDisplay.MAIN, IntRect(400, 0, 880, 360))
+        val bottom = LaunchArea(LaunchDisplay.MAIN, IntRect(400, 360, 880, 720))
+
+        val moved = pieces(0.42f, listOf(top, bottom)).map { it.rect }
+
+        assertEquals(listOf(card.left, card.left), moved.map { it.left })
+        assertEquals(listOf(180, 540), moved.map { it.center.y })
+    }
+
+    @Test
+    fun swappedScreensCrossNothing() {
+        val moved = pieces(0.2f, listOf(right, left))
+
+        assertEquals(LaunchPart.TOP, moved.first().part)
+        assertEquals(484, moved.first().rect.left)
+    }
+
+    @Test
+    fun oneScreenGetsTheWholeCard() {
+        val area = LaunchArea(LaunchDisplay.MAIN, IntRect(100, 0, 1180, 720))
+
+        assertEquals(listOf(LaunchPiece(LaunchPart.WHOLE, area.rect)), pieces(LAUNCH_OPEN_END, listOf(area)))
+        assertTrue(pieces(0.5f, listOf(area), LaunchDisplay.SECOND).isEmpty())
+    }
+
+    @Test
+    fun eachDisplayGrowsItsOwnHalfInPlace() {
+        val second = LaunchArea(LaunchDisplay.SECOND, IntRect(0, 0, 1280, 720))
+        val areas = listOf(left, second)
+
+        assertEquals(listOf(LaunchPiece(LaunchPart.TOP, card.copy(bottom = 360))), pieces(0.42f, areas))
+        assertEquals(listOf(LaunchPiece(LaunchPart.BOTTOM, card.copy(top = 360))), pieces(0.42f, areas, LaunchDisplay.SECOND))
+        assertEquals(second.rect, pieces(1f, areas, LaunchDisplay.SECOND).single().rect)
+    }
+
+    @Test
+    fun thePiecesCloseOnlyOnceTheyAreInPlace() {
+        assertEquals(0f, launchClosedShare(LAUNCH_OPEN_END), 0f)
+        assertEquals(1f, launchClosedShare(1f), 0f)
+    }
+}
