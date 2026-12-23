@@ -46,6 +46,8 @@ struct Host
     // the game's name (its ROM's file name without the extension) and "Compute 4x"
     std::function<std::string()> GameTitle;
     std::function<std::string()> RendererStatus;
+    // whether this PC can run the Vulkan renderer, nothing until the check the first call starts is done
+    std::function<std::optional<bool>()> IsVulkanSupported;
 
     std::function<void()> Reset;
     // the savestate slots of the game; a save or load runs on the emulator thread and [done] comes back on the UI thread

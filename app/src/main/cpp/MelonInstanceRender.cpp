@@ -3,6 +3,8 @@
 #include <memory>
 #include "GPU3D_Compute.h"
 #include "GPU3D_OpenGL.h"
+#include "GPU3D_Vulkan.h"
+#include "FrontendContext.h"
 // Shadow2D::MaxSharpAffineScale for the "Sharper rotated 2D" setting, and Shadow2DRecorder::AffineDebug for debug.melonade.gpu2daffine
 #include "GPU_Shadow2D.h"
 #include "MelonInstance.h"
@@ -49,7 +51,7 @@ static double distanceDepth(double distance, bool wbuffer, const std::array<floa
 
 void MelonInstance::updateSunGuard()
 {
-    // Compute and Software have no guard band, and their render view drops it at once
+    // Only OpenGL has a guard band, the other renderers' view drops it at once
     if (currentRenderer != Renderer::OpenGl)
     {
         sunGuard = {};
@@ -129,7 +131,7 @@ void MelonInstance::updateRenderView()
     renderViewShiftX = view.shiftX;
     renderViewShiftY = view.shiftY;
     renderViewGuard = view.guard;
-    // Only an existing GL or Compute renderer needs telling, since updateRenderer() applies the view to a new one.
+    // Only an existing GPU renderer needs telling, since updateRenderer() applies the view to a new one.
     if (isRenderConfigurationDirty)
         return;
     if (currentRenderer == Renderer::OpenGl)
@@ -151,6 +153,14 @@ void MelonInstance::updateRenderView()
         computeRenderer.SetViewWidth(renderViewWidth);
         computeRenderer.SetViewMargin(renderViewMargin);
     }
+#ifdef VKRENDERER_ENABLED
+    else if (currentRenderer == Renderer::Vulkan && isViewChanged)
+    {
+        auto& vulkanRenderer = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
+        vulkanRenderer.SetViewWidth(renderViewWidth);
+        vulkanRenderer.SetViewMargin(renderViewMargin);
+    }
+#endif
 }
 
 void MelonInstance::noteRenderView(const FrameGuard& guard)
@@ -220,11 +230,55 @@ float MelonInstance::updateDepthFocus(const melonDS::DepthCamera& camera)
     return (float) (std::clamp(value, 1.0, 16777214.0) / 16777215.0);
 }
 
+// Null when Vulkan can't run here or isn't built in
+static std::unique_ptr<Renderer3D> createVulkanRenderer()
+{
+#ifdef VKRENDERER_ENABLED
+    return VulkanRenderer::New();
+#else
+    return nullptr;
+#endif
+}
+
+void MelonInstance::checkVulkanFailure()
+{
+#ifdef VKRENDERER_ENABLED
+    if (currentRenderer != Renderer::Vulkan)
+        return;
+    const auto& vulkanRenderer = static_cast<const VulkanRenderer&>(nds->GPU.GetRenderer3D());
+    if (!vulkanRenderer.HasFailed())
+        return;
+    noteVulkanFailure(vulkanRenderer.GetFailure());
+    isRenderConfigurationDirty = true;
+#endif
+}
+
+void MelonInstance::noteVulkanFailure(const char* reason)
+{
+    hasVulkanFailed = true;
+    Platform::Log(Platform::LogLevel::Error, "Vulkan failed (%s), using the OpenGL renderer\n", reason);
+    if (frontendContext.eventMessenger)
+        frontendContext.eventMessenger->onVulkanFailed();
+}
+
 void MelonInstance::updateRenderer()
 {
     // One configuration for all of this, as the renderer it asks for decides the type of its render settings
     std::shared_ptr<EmulatorConfiguration> configuration = loadConfiguration(currentConfiguration);
     Renderer newRenderer = configuration->renderer;
+
+    if (newRenderer != Renderer::Vulkan)
+        hasVulkanFailed = false;
+    // Made before the switch below, so a game that already runs on OpenGL keeps its renderer when this fails
+    std::unique_ptr<Renderer3D> vulkanRenderer;
+    if (newRenderer == Renderer::Vulkan && currentRenderer != Renderer::Vulkan && !hasVulkanFailed)
+    {
+        vulkanRenderer = createVulkanRenderer();
+        if (!vulkanRenderer)
+            noteVulkanFailure("it didn't start");
+    }
+    if (hasVulkanFailed)
+        newRenderer = Renderer::OpenGl;
 
     // A renderer that failed is only tried again once something else was asked for in between
     if (failedRenderer && *failedRenderer != newRenderer)
@@ -255,6 +309,9 @@ void MelonInstance::updateRenderer()
             case Renderer::Compute:
                 renderer = ComputeRenderer::New();
                 break;
+            case Renderer::Vulkan:
+                renderer = std::move(vulkanRenderer);
+                break;
             default: __builtin_unreachable();
         }
         // New() returns nullptr on GL failure and the core falls back to software, so track it and do not retry.
@@ -282,11 +339,11 @@ void MelonInstance::updateRenderer()
     if (debugOverrides.dynres >= 0)
         dynamicRes = debugOverrides.dynres;
 #endif
-    // Before the renderer gets its scale below. The settings are only OpenGL ones while OpenGL is the renderer in use
+    // Before the renderer gets its scale below. The settings are only OpenGL ones while OpenGL is the renderer in use, also for Vulkan
     int userGlScale = currentRenderer == Renderer::OpenGl ? static_cast<OpenGlRenderSettings&>(*configuration->renderSettings).scale : 1;
     applyDynamicResMode(dynamicRes, adaptive3D, userGlScale, isNewRenderer);
 
-    // The internal resolution the OpenGL and compute renderers are asked for, for the GPU 2D shadow below
+    // The internal resolution the GPU renderers are asked for, for the GPU 2D shadow below
     int renderScale = 1;
     switch (currentRenderer)
     {
@@ -328,6 +385,19 @@ void MelonInstance::updateRenderer()
             renderScale = computeRenderSettings.scale;
             break;
         }
+#ifdef VKRENDERER_ENABLED
+        case Renderer::Vulkan:
+        {
+            const auto& vulkanRenderSettings = static_cast<const OpenGlRenderSettings&>(*configuration->renderSettings);
+            auto& vulkanRenderer3D = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
+            // Same order as OpenGL, so a new renderer's targets are only sized once
+            vulkanRenderer3D.SetViewWidth(wideViewWidth);
+            vulkanRenderer3D.SetViewMargin(wideViewMargin);
+            vulkanRenderer3D.SetRenderSettings(vulkanRenderSettings.scale);
+            renderScale = vulkanRenderSettings.scale;
+            break;
+        }
+#endif
         default: __builtin_unreachable();
     }
 
@@ -335,8 +405,9 @@ void MelonInstance::updateRenderer()
     bool hiresCapture = configuration->hiresCapture;
     int filter2d = configuration->filter2d ? 1 : 0;
     int edgeMark = configuration->edgeMarking ? 1 : 0;
-    // The full fix (both of its bits), and only for the renderer that draws it: OpenGL, not the software fallback after a failed New()
-    int glSeams = configuration->glSeams && currentRenderer == Renderer::OpenGl ? 3 : 0;
+    // The full fix (both of its bits), and only for the renderers that draw it, not the software fallback after a failed New()
+    bool canDrawSeams = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
+    int glSeams = configuration->glSeams && canDrawSeams ? 3 : 0;
 #ifdef MELONADE_DEBUG_OVERRIDES
     if (debugOverrides.edgeMark >= 0)
         edgeMark = debugOverrides.edgeMark;
@@ -351,16 +422,16 @@ void MelonInstance::updateRenderer()
 #endif
     // Runs between frames, so the 2D thread can start or stop right away
     nds->GPU.SetThreaded2D(threaded2d);
-    // Only the OpenGL and compute renderers use it (the core ignores it for software), and a change drops the hi-res copies
+    // Only the GPU renderers use it (the core ignores it for software), and a change drops the hi-res copies
     nds->GPU.SetHiresCapture(hiresCapture);
     // Only the compositor reads it, at the next Blit, and it does nothing for software
     nds->GPU.Filter2D = filter2d;
-    // Read by the OpenGL and compute renderers at their next frame; software always marks edges
+    // Read by the GPU renderers at their next frame; software always marks edges
     nds->GPU.GLEdgeMark = edgeMark;
-    // Read by the OpenGL renderer as each frame starts (a change draws the frame again); software and compute ignore it
+    // Read by the OpenGL and Vulkan renderers as each frame starts (a change draws the frame again); the others ignore it
     nds->GPU.GLSeams = glSeams;
-    // Only the OpenGL and compute renderers can draw the in-between scenes or the GPU 2D shadow, so software doesn't pay for them
-    bool isGpuRenderer = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Compute;
+    // Only the GPU renderers can draw the in-between scenes or the GPU 2D shadow, so software doesn't pay for them
+    bool isGpuRenderer = currentRenderer != Renderer::Software;
 
     // "Sharper rotated 2D": shadow mode 1 from 2x up to the scale the compositor still draws sharp (MaxSharpAffineScale).
     isShadow2DOverridden = false;

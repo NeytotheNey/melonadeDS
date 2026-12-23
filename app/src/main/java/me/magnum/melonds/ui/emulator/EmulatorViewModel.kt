@@ -792,6 +792,7 @@ class EmulatorViewModel @Inject constructor(
                 when (it) {
                     is EmulatorEvent.RumbleStart -> _rumbleEvent.tryEmit(RumbleEvent.RumbleStart(it.duration))
                     EmulatorEvent.RumbleStop -> _rumbleEvent.tryEmit(RumbleEvent.RumbleStop)
+                    EmulatorEvent.VulkanFailed -> _toastEvent.tryEmit(ToastEvent.VulkanFailed)
                     is EmulatorEvent.LuaScriptStopped -> luaSessionRequests.send(LuaUiEvent.ScriptStopped(it.scriptId, it.scriptName, it.error))
                     is EmulatorEvent.LuaSwapScreens -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SWAP_SCREENS, it.scriptId, it.swapped))
                     is EmulatorEvent.LuaShowControls -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SHOW_CONTROLS, it.scriptId, it.visible))

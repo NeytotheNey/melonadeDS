@@ -15,6 +15,7 @@
 #include "DSiSupport.h"
 #include "DSi_I2C.h"
 #include "GPU3D_OpenGL.h"
+#include "GPU3D_Vulkan.h"
 #include "FrontendContext.h"
 #include "MelonInstance.h"
 #include "MelonInstanceInternal.h"
@@ -394,6 +395,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);
+    checkVulkanFailure();
     updateSunGuard();
     updateRenderView();
 
@@ -553,6 +555,19 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }
+#ifdef VKRENDERER_ENABLED
+    else if (currentRenderer == Renderer::Vulkan)
+    {
+        // As Compute
+        auto& vulkanRenderer = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
+        vulkanRenderer.SetOutputNeed(nds->GPU, outputScaleNeed);
+        int scale = vulkanRenderer.GetOutputScale();
+        topScreenWidth = vulkanRenderer.GetOutputWidth();
+        topScreenMargin = vulkanRenderer.GetOutputMargin();
+        screenWidth = topScreenWidth * scale;
+        frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
+    }
+#endif
     else
     {
         screenWidth = 256;

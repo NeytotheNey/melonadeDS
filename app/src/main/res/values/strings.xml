@@ -47,6 +47,7 @@
     <string name="title_emulator_running">Emulator running</string>
     <string name="message_stop_emulation">Stop emulation and load new ROM?</string>
     <string name="error_load_gba_rom">Could not load GBA ROM</string>
+    <string name="vulkan_failed">Vulkan failed, so this game uses OpenGL</string>
     <string name="action_search_roms">Search ROMs</string>
     <string name="action_more_options">More options</string>
     <string name="rom_list_view_list">List</string>
@@ -474,6 +475,7 @@
     <string name="gba_screen_colors_summary">Softer colors for GBA games, like the GBA games on Switch Online</string>
     <string name="hires_capture_summary">Keeps copied screens, like the White 2 title, sharp when upscaled</string>
     <string name="renderer">Renderer</string>
+    <string name="renderer_vulkan_unavailable">Vulkan isn\'t available on this device, so games use OpenGL</string>
     <string name="dsi_camera_source">DSi camera source</string>
     <string name="dsi_camera_image">DSi camera image</string>
     <string name="category_audio">Audio</string>
@@ -955,6 +957,7 @@
         <item>OpenGL</item>
         <item>Compute</item>
         <item>SporkGL (Experimental)</item>
+        <item>Vulkan (Experimental)</item>
     </string-array>
 
     <string-array name="video_internal_resolution_options">

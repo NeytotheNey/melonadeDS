@@ -14,6 +14,8 @@ public:
     virtual void onRumbleStart(int durationMs) = 0;
     virtual void onRumbleStop() = 0;
     virtual void onEmulatorStop(melonDS::Platform::StopReason reason) = 0;
+    // The Vulkan renderer didn't start or stopped working, and the game goes on with OpenGL; emulator thread.
+    virtual void onVulkanFailed() = 0;
 
     virtual void onAchievementPrimed(long achievementId) = 0;
     virtual void onAchievementTriggered(long achievementId) = 0;
