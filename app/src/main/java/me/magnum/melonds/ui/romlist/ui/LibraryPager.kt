@@ -114,8 +114,6 @@ private fun rememberShownKey(state: LibraryScreenState, page: LibraryPage): () -
 private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val hadFocus = remember(page.tab) { libraryFocus?.focusedGame != null }
-    // Read before the old chips go, as Android then moves the focus to a control
-    val gameBefore = remember(page.tab) { libraryFocus?.gameForNewTab }
     // Chips that go no longer tell of the focus they had
     DisposableEffect(page.tab) {
         libraryFocus?.focusedGame?.let { libraryFocus.onGameFocusChanged(it, hasFocus = false) }
@@ -123,7 +121,7 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
     }
     // The focus waits on the open tab until a chip of that one takes it
     LaunchedEffect(page.tab) {
-        if (hadFocus) libraryFocus?.restOnOpenTab(gameBefore)
+        if (hadFocus) libraryFocus?.restOnOpenTab()
     }
     // Keeps each tab's place in the strip
     val tabStates = rememberSaveableStateHolder()
