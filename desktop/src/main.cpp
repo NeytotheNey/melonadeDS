@@ -1055,7 +1055,10 @@ int main(int argc, char** argv)
         ui.Toast("Script " + name + " was switched off: " + error);
     };
     // MelonInstance logs why; in a hidden run that line is all there is
-    messenger->OnVulkanFailed = [&] { ui.Toast("Vulkan failed, so this game uses OpenGL"); };
+    messenger->OnVulkanFailed = [&](bool isOpenGlUsed)
+    {
+        ui.Toast(isOpenGlUsed ? "Vulkan failed, so this game uses OpenGL" : "Vulkan and OpenGL failed, so this game uses Software");
+    };
     // the pause menu's Options dialog saves the values to the game's settings, into the newest config (the app's setLuaScriptOptions)
     luaSession.Hooks.SaveOptions = [&](const std::string& fileName, const std::map<std::string, std::string>& values)
     {

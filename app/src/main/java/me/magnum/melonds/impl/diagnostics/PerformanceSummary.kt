@@ -3,6 +3,7 @@ package me.magnum.melonds.impl.diagnostics
 import android.content.Context
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.impl.diagnostics.PerfCsv.appendMillis
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -50,6 +51,21 @@ internal class SummaryTable(private val complete: SummaryEntry) {
         }
         return summary.toString()
     }
+}
+
+/** Vulkan's last failure in the running game: whether it had been drawing until then, what draws since, and when. */
+internal class VulkanFailure(val wasRunning: Boolean, val fallback: VideoRenderer, val timestampNs: Long)
+
+/** What drew a session that started at [sessionStartNs] with the renderer [setting], after a [failure] of Vulkan if there was one. */
+internal fun activeRenderer(setting: String?, failure: VulkanFailure?, sessionStartNs: Long): String? {
+    if (failure == null || setting != VideoRenderer.VULKAN.name) {
+        return setting
+    }
+    if (!failure.wasRunning || failure.timestampNs <= sessionStartNs) {
+        return "${failure.fallback.name} (VULKAN failed)"
+    }
+    val seconds = String.format(Locale.US, "%.2f", (failure.timestampNs - sessionStartNs) / 1e9)
+    return "VULKAN until $seconds s, then ${failure.fallback.name} (VULKAN failed)"
 }
 
 /** Renders the summary text file of a session from its statistics and the emulator's counters. */
@@ -115,7 +131,11 @@ internal fun PerformanceLogger.Session.buildSummary(context: Context, isComplete
         entry("session_duration_s", decimal(durationNs / 1e9))
         entry("log_location", destination?.description)
         val settingsMap = settingsSnapshot.toMap()
-        entry("active_renderer", settingsMap["video_renderer"], "The renderer the session ran with: the render setting at session start (WatermelonDS's logger samples the native renderer once a second instead)")
+        entry(
+            "active_renderer", activeRenderer(settingsMap["video_renderer"], vulkanFailure, startNs),
+            "The renderer the session ran with: the render setting at session start, and what took over if that was Vulkan and it failed " +
+                "(WatermelonDS's logger samples the native renderer once a second instead)",
+        )
         entry("active_internal_resolution", settingsMap["internal_resolution_scaling"], "Internal resolution multiplier the session ran with")
         if (BuildConfig.DEBUG) {
             entry(

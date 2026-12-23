@@ -6,6 +6,8 @@ enum class EmulatorEventType(val event: Int) {
     EventRumbleStart(100),
     EventRumbleStop(101),
     EventEmulatorStop(102),
+
+    /** Vulkan failed: whether it had been drawing (`i32`), then whether OpenGL took over and not software (`i32`). */
     EventVulkanFailed(103),
 
     /** RA achievement primed, with the achievement ID (`i64`). */

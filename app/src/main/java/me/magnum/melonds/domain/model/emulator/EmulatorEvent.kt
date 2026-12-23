@@ -1,5 +1,6 @@
 package me.magnum.melonds.domain.model.emulator
 
+import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.camera.WideCameraRequest
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
@@ -10,8 +11,8 @@ import me.magnum.melonds.domain.model.render.TiltShift
 sealed class EmulatorEvent {
     data class RumbleStart(val duration: Int) : EmulatorEvent()
     data object RumbleStop : EmulatorEvent()
-    // The game goes on with OpenGL
-    data object VulkanFailed : EmulatorEvent()
+    // Vulkan didn't start, or failed after it drew (wasRunning); fallback draws the game now, software only if OpenGL failed too
+    data class VulkanFailed(val wasRunning: Boolean, val fallback: VideoRenderer) : EmulatorEvent()
     // scriptId is the script's position in the list sent at launch
     data class LuaScriptStopped(val scriptId: Int, val scriptName: String, val error: String) : EmulatorEvent()
     data class LuaSwapScreens(val scriptId: Int, val swapped: Boolean) : EmulatorEvent()

@@ -248,17 +248,23 @@ void MelonInstance::checkVulkanFailure()
     const auto& vulkanRenderer = static_cast<const VulkanRenderer&>(nds->GPU.GetRenderer3D());
     if (!vulkanRenderer.HasFailed())
         return;
-    noteVulkanFailure(vulkanRenderer.GetFailure());
+    hasVulkanFailed = true;
+    wasVulkanRunning = true;
+    unreportedVulkanFailure = vulkanRenderer.GetFailure();
     isRenderConfigurationDirty = true;
 #endif
 }
 
-void MelonInstance::noteVulkanFailure(const char* reason)
+void MelonInstance::reportVulkanFailure()
 {
-    hasVulkanFailed = true;
-    Platform::Log(Platform::LogLevel::Error, "Vulkan failed (%s), using the OpenGL renderer\n", reason);
+    if (!unreportedVulkanFailure)
+        return;
+    // False when OpenGL failed as well and software draws
+    bool isOpenGlUsed = currentRenderer == Renderer::OpenGl;
+    Platform::Log(Platform::LogLevel::Error, "Vulkan failed (%s), using the %s renderer\n", unreportedVulkanFailure, isOpenGlUsed ? "OpenGL" : "software");
+    unreportedVulkanFailure = nullptr;
     if (frontendContext.eventMessenger)
-        frontendContext.eventMessenger->onVulkanFailed();
+        frontendContext.eventMessenger->onVulkanFailed(wasVulkanRunning, isOpenGlUsed);
 }
 
 void MelonInstance::updateRenderer()
@@ -268,14 +274,22 @@ void MelonInstance::updateRenderer()
     Renderer newRenderer = configuration->renderer;
 
     if (newRenderer != Renderer::Vulkan)
+    {
+        // Also a failure not told yet, as another renderer was asked for in the same frame
         hasVulkanFailed = false;
+        unreportedVulkanFailure = nullptr;
+    }
     // Made before the switch below, so a game that already runs on OpenGL keeps its renderer when this fails
     std::unique_ptr<Renderer3D> vulkanRenderer;
     if (newRenderer == Renderer::Vulkan && currentRenderer != Renderer::Vulkan && !hasVulkanFailed)
     {
         vulkanRenderer = createVulkanRenderer();
         if (!vulkanRenderer)
-            noteVulkanFailure("it didn't start");
+        {
+            hasVulkanFailed = true;
+            wasVulkanRunning = false;
+            unreportedVulkanFailure = "it didn't start";
+        }
     }
     if (hasVulkanFailed)
         newRenderer = Renderer::OpenGl;
@@ -329,6 +343,7 @@ void MelonInstance::updateRenderer()
         // An old renderer's views mean nothing to the new one's output
         renderViewNoteCount = 0;
     }
+    reportVulkanFailure();
 
     int adaptive3D = configuration->adaptive3D;
     int dynamicRes = configuration->dynamicRes ? 1 : 0;

@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.extensions.find60HzMode
 import me.magnum.melonds.extensions.getModesAtCurrentResolution
@@ -57,6 +58,8 @@ class PerformanceLogger(
     private val loggerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var currentSession: Session? = null
     private var lastSessionJob: Job? = null
+    // The running game's, kept without a session too, as one can start after the failure
+    private var vulkanFailure: VulkanFailure? = null
 
     /** Starts a session named after the ROM or firmware if logging is enabled, stopping any active one. */
     @Synchronized
@@ -67,6 +70,7 @@ class PerformanceLogger(
         }
 
         val session = Session(sessionName)
+        session.vulkanFailure = vulkanFailure
         DebugLog.currentStates().forEach { (key, value) -> session.queueEvent(key, value, session.startNs) }
         val previousSessionJob = lastSessionJob
         currentSession = session
@@ -111,6 +115,21 @@ class PerformanceLogger(
         }
     }
 
+    /** Vulkan failed in the running game and [fallback] draws it now; [wasRunning] if Vulkan had been drawing. */
+    @Synchronized
+    fun onVulkanFailed(wasRunning: Boolean, fallback: VideoRenderer) {
+        val failure = VulkanFailure(wasRunning, fallback, System.nanoTime())
+        vulkanFailure = failure
+        currentSession?.vulkanFailure = failure
+        logEvent("vulkan_failed", "drawn by ${fallback.name}")
+    }
+
+    /** The game ended or got another renderer, so later sessions have nothing to do with the last failure. */
+    @Synchronized
+    fun forgetVulkanFailure() {
+        vulkanFailure = null
+    }
+
     /** Queues an event for the active session's events file; safe to call from any thread. */
     @Synchronized
     fun logEvent(event: String, detail: String = "") {
@@ -153,6 +172,10 @@ class PerformanceLogger(
         // Open size of the first stream that opened during the session (-1 if none), used only when no stream was open at the start
         var firstAudioBufferSizeAtOpen = -1L
             private set
+
+        // Set under the logger's lock and read by the job that writes the summary
+        @Volatile
+        var vulkanFailure: VulkanFailure? = null
 
         val stats = SessionStatistics()
         var settingsSnapshot = emptyList<Pair<String, String>>()
