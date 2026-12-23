@@ -687,6 +687,49 @@ std::string ReadGLScene(const SD::Reader& dump, const SceneDumpInput& input, GLS
     return ReadDraws(draws, gl);
 }
 
+uint32_t DropStrayIndices(GLScene& gl)
+{
+    VkScene& scene = gl.Scene;
+    // how many indices before each one go
+    std::vector<u32> gone(scene.NumIndices + 1);
+    for (u32 i = 0; i < scene.NumPolygons; i++)
+    {
+        VkScenePolygon& polygon = scene.Polygons[i];
+        if (!polygon.Lines || polygon.NumIndices != 1 || polygon.FirstIndex >= scene.NumIndices)
+            continue;
+        gone[polygon.FirstIndex + 1] = 1;
+        polygon.NumIndices = 0;
+    }
+    for (u32 i = 0; i < scene.NumIndices; i++)
+    {
+        const bool stray = gone[i + 1] != 0;
+        gone[i + 1] = gone[i] + stray;
+        if (!stray)
+            scene.Indices[i - gone[i]] = scene.Indices[i];
+    }
+    const u32 count = gone[scene.NumIndices];
+    const auto before = [&](u32 index) { return gone[std::min(index, scene.NumIndices)]; };
+    for (u32 i = 0; i < scene.NumPolygons; i++)
+    {
+        scene.Polygons[i].FirstIndex -= before(scene.Polygons[i].FirstIndex);
+        scene.Polygons[i].FirstSkirtIndex -= before(scene.Polygons[i].FirstSkirtIndex);
+    }
+    // a draw of nothing but such lines goes too
+    u32 kept = 0;
+    for (u32 i = 0; i < gl.Draws.NumDraws; i++)
+    {
+        VkDraw draw = gl.Draws.Draws[i];
+        const u32 end = draw.FirstIndex + draw.IndexCount;
+        draw.FirstIndex -= before(draw.FirstIndex);
+        draw.IndexCount = end - before(end) - draw.FirstIndex;
+        if (draw.IndexCount || !gl.Draws.Draws[i].IndexCount)
+            gl.Draws.Draws[kept++] = draw;
+    }
+    gl.Draws.NumDraws = kept;
+    scene.NumIndices -= count;
+    return count;
+}
+
 std::vector<PartDifference> CompareScenes(const VkScene& gl, const VkScene& vulkan)
 {
     std::vector<PartDifference> out;

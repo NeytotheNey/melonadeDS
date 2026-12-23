@@ -47,6 +47,10 @@ struct GLScene
 // Returns what the dump lacks or a pipeline key can't say, empty when all went well.
 std::string ReadGLScene(const SceneDump::Reader& dump, const SceneDumpInput& input, GLScene& gl);
 
+// OpenGL gives a line whose vertices are all on one pixel one index, which pairs up with the next line's; the Vulkan renderer leaves it out.
+// Takes those out of gl and returns how many there were.
+uint32_t DropStrayIndices(GLScene& gl);
+
 struct PartDifference
 {
     const char* File;  // the core's, that makes this part
