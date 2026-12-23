@@ -33,6 +33,7 @@
 #include "GPU3D_Soft.h"
 #include "GPU3D_OpenGL.h"
 #include "GPU3D_Compute.h"
+#include "GPU3D_Vulkan.h"
 #include "OpenGLSupport.h"
 #include "Platform.h"
 #include "Savestate.h"
@@ -42,6 +43,7 @@
 #include "MelonInstance.h"
 #include "gamestate/GameState.h"
 #include "MonotonicClock.h"
+#include "PlatformAndroid.h"
 #include "renderer/FramePacing.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/GpuFence.h"
@@ -124,6 +126,9 @@ int ActiveScale(MelonDSAndroid::MelonInstance& emu)
     {
     case MelonDSAndroid::Renderer::OpenGl: return static_cast<GLRenderer&>(renderer).GetScaleFactor();
     case MelonDSAndroid::Renderer::Compute: return static_cast<ComputeRenderer&>(renderer).GetScaleFactor();
+#ifdef VKRENDERER_ENABLED
+    case MelonDSAndroid::Renderer::Vulkan: return static_cast<VulkanRenderer&>(renderer).GetScaleFactor();
+#endif
     default: return 1;
     }
 }
@@ -482,6 +487,9 @@ int main(int argc, char** argv)
     if (cacheDir.empty())
         printf("compute cache: none on disk this run, the Compute programs are built at each start\n");
     OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + "/compute_programs.bin");
+#ifdef VKRENDERER_ENABLED
+    VulkanRenderer::SetPipelineCachePath(cacheDir.empty() ? std::string() : cacheDir + "/vulkan_pipelines.bin");
+#endif
 
     // What the shared code needs from this frontend (FrontendContext.h), before an instance is made
     auto messenger = std::make_shared<Frontend::DesktopEventMessenger>();
@@ -854,10 +862,11 @@ int main(int argc, char** argv)
                 else
                     runOnUiThread([&] { hotkey(key, mod, 0); input.TypeKeyHotkeys(key, mod); });
             }
-            else if (at.Action == "renderer=soft" || at.Action == "renderer=gl" || at.Action == "renderer=compute")
+            else if (at.Action == "renderer=soft" || at.Action == "renderer=gl" || at.Action == "renderer=compute" || at.Action == "renderer=vulkan")
             {
                 session.Renderer = at.Action == "renderer=gl" ? RendererType::OpenGL
-                         : at.Action == "renderer=compute" ? RendererType::Compute : RendererType::Software;
+                         : at.Action == "renderer=compute" ? RendererType::Compute
+                         : at.Action == "renderer=vulkan" ? RendererType::Vulkan : RendererType::Software;
                 session.UpdateConfiguration(instance);
             }
             else if (!ApplySet(instance.getNds()->GPU, at.Action))
@@ -1045,6 +1054,11 @@ int main(int argc, char** argv)
     {
         fprintf(stderr, "lua: script %s was switched off: %s\n", name.c_str(), error.c_str());
         ui.Toast("Script " + name + " was switched off: " + error);
+    };
+    // MelonInstance logs why; in a hidden run that line is all there is
+    messenger->OnVulkanFailed = [&](bool isOpenGlUsed)
+    {
+        ui.Toast(isOpenGlUsed ? "Vulkan failed, so this game uses OpenGL" : "Vulkan and OpenGL failed, so this game uses Software");
     };
     // the pause menu's Options dialog saves the values to the game's settings, into the newest config (the app's setLuaScriptOptions)
     luaSession.Hooks.SaveOptions = [&](const std::string& fileName, const std::map<std::string, std::string>& values)
@@ -1753,6 +1767,15 @@ int main(int argc, char** argv)
         else if (!session.Emu && !vsync.On)
             SDL_Delay(5);
     };
+    // a toast for each shader build that takes over a second, as the game stands still until it's done
+    bool isShaderBuildShown = false;
+    auto showShaderBuild = [&]
+    {
+        bool isBuilding = Platform::GetShownShaderBuild() != 0;
+        if (isBuilding && !isShaderBuildShown)
+            ui.Toast("Building shaders (first launch only)");
+        isShaderBuildShown = isBuilding;
+    };
     // the title's renderer, speed and work time, once a second, and --audio-log's line
     auto updateTitle = [&]
     {
@@ -1874,6 +1897,7 @@ int main(int argc, char** argv)
         // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
         scriptRunner.Tick();
 
+        showShaderBuild();
         updateTitle();
     }
 

@@ -85,7 +85,9 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 
 | Switch | Default | What it does |
 |---|---|---|
-| `glpace` | 1 | OpenGL. Holds the emulator thread (100 ms at most) while two frames are unfinished on the GPU, so a slow GPU drops fps a little instead of piling up delay. Setting it logs a `GLPACE` line. `0` is the old path. [more](debug-switches-details.md#glpace) |
+| `glpace` | 1 | OpenGL and Vulkan. Holds the emulator thread (100 ms at most) while two frames are unfinished on the GPU, so a slow GPU drops fps a little instead of piling up delay. Setting it logs a `GLPACE` or `VKPACE` line. `0` is the old path. [more](debug-switches-details.md#glpace) |
+| `glpriority` | 0 | Android, every GPU renderer. `1`: the emulator thread's GL context asks for high priority, and `GLPRIORITY` in the log says what the driver gave. Set it with adb before the app starts. [more](debug-switches-details.md#glpriority) |
+| `vkpriority` | 0 | Vulkan. `1`: the renderer asks for a queue of high priority, and `VKPRIORITY` in the log says what the driver gave. Read each time the renderer is made. [more](debug-switches-details.md#vkpriority) |
 | `computepace` | 2 | Compute. `0` off. `1` waits before a render until at most one is unfinished. `2` skips the render instead and keeps the last 3D image. Setting it logs a `COMPPACE` line. [more](debug-switches-details.md#computepace) |
 | `capspin` | -1 | Compute. `-1` picks by GPU (`0` on Tegra, `6000` elsewhere). `0` sleeps in the capture readback's map. `1`-`20000` polls a fence for up to that many µs first. |
 | `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `notes/plans/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
@@ -117,18 +119,18 @@ The experiments are in `notes/plans/plan-gpu-discovery.md`. All of these except 
 | Switch | Default | What it does |
 |---|---|---|
 | `shadowfix` | 1 | `0` clears the shadow mask over the whole screen for every mask, instead of per line like software. |
-| `maskdepth` | 1 | `0`: depth-equal shadow masks and shadows use plain `GL_LESS`/`GL_LEQUAL`, without the DS margin. |
+| `maskdepth` | 1 | `0`: depth-equal shadow masks and shadows use plain `GL_LESS`/`GL_LEQUAL`, without the DS margin. Vulkan ignores it. |
 | `equaldepth` | 1 | `0`: the same for all other depth-equal polygons. |
 | `gltrans` | 3 | A sum of bits. `1` skips pass 3's opaque redraw after the clear0 pass. `2` skips need-opaque draws their texture can't pass. `4` drops the clear0 pass when clear alpha is 0 and the GPU has framebuffer fetch. A/B `3` against `7`. `0` draws as before. [more](debug-switches-details.md#gltrans) |
 | `gledgeskip` | 1 | Leaves out the final pass's edge-marking draw (and the whole final pass with fog off) when nothing set the edge flag. A/B `gledgeskip=0 glclear=0` against the defaults. |
-| `gledgemark` | setting | Edge marking. Overrides the "Edge marking" setting (on by default). `0` no edge flags, `1` flags at polygon outlines, `2` flags every opaque fragment. [more](debug-switches-details.md#gledgemark) |
+| `gledgemark` | setting | Edge marking. Overrides the "Edge marking" setting (on by default). `0` no edge flags, `1` flags at polygon outlines, `2` flags every opaque fragment (Vulkan treats it as `1`). [more](debug-switches-details.md#gledgemark) |
 | `gledgefast` | 2 | A sum of bits that speeds up edge marking. `1` early discard and scissor (no gain, off). `2` flat varyings for polygons with up to 4 edges. `4` makes those programs fail, to test the fallback. [more](debug-switches-details.md#gledgefast) |
 | `glclear` | 3 | A sum of bits. `1` clears with `glClearBuffer` instead of a quad. `2` invalidates the attr and depth/stencil targets after the frame. |
-| `glnodiscard` | 3 | A sum of bits. `1` draws opaque polygons that can't discard with a program without `discard`. `2` adds textures that need a scan. `4` drops that scan cache every frame: `7` against `3` must hash the same. [more](debug-switches-details.md#glnodiscard) |
+| `glnodiscard` | 3 | A sum of bits. `1` draws opaque polygons that can't discard with a program without `discard`. `2` adds textures that need a scan. `4` drops that scan cache every frame: `7` against `3` must hash the same. Vulkan reads `1` and `2`. [more](debug-switches-details.md#glnodiscard) |
 | `glbuforphan` | 1 | Orphans `ShaderConfigUBO` before each map, which removes a ~3.5 ms/frame stall on Tegra. `0` is the old path. |
 | `glseams` | setting | Closes floor seams (T-junction cracks). A sum of bits: `1` keeps vertex sub-pixel positions, `2` draws a one-pixel skirt under the clear plane. The "Fix floor seams" setting sets `3` or `0`. See `notes/plans/plan-gl-floor-seams.md`. [more](debug-switches-details.md#glseams) |
 | `gltexprobe` | 0 | Renders wrong on purpose. Measures how much a texture cache could save. `1`-`4` are probe kinds. Never use it with `hash3d` or image checks. [more](debug-switches-details.md#gltexprobe) |
-| `gltexcache` | 449 | Decodes textures once on the CPU into a 16 MB heap. A sum of bits. `0` draws as before; `1` is the A/B baseline. `193` against `65`, or `129` against `1`, is exact. See `notes/plans/plan-t2-texcache.md`. [more](debug-switches-details.md#gltexcache) |
+| `gltexcache` | 449 | Decodes textures once on the CPU into a 16 MB heap. A sum of bits. `0` draws as before; `1` is the A/B baseline. `193` against `65`, or `129` against `1`, is exact. Vulkan only knows `0` and on. [more](debug-switches-details.md#gltexcache) |
 
 ## Compositor and output
 
@@ -226,6 +228,7 @@ The desktop build takes most core switches as `--set Name=N`.
 | `heldworker` | `--set HeldTo2DThread=N` |
 | `capspin` | `--set CaptureSpinUs=N` |
 | `glpace` | `--set GLPace=N`, `--set GLPaceLog=1` |
+| `vkpriority` | `--set VKPriority=1` |
 | `adaptive3d` | `--set Adaptive3D=N` (forces N; no auto mode) |
 | `gpu2d`, `gpu2dwide` | `--gpu2d N` (0, 1, 2 all, 3 all with the line, 4 check), `--gpu2d-wide` |
 | `filter2d`, `filter2drows` | `--filter2d-mode N`, `--set Filter2DRows=N`, `--set Filter2DLogging=1` |

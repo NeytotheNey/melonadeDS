@@ -252,7 +252,7 @@ private:
         Host& host = app.GetHost();
         SectionLabel(app, "Widescreen");
         if (host.Settings && host.Settings->GetString("video_renderer", "compute") == "software")
-            Note(app, "Needs the OpenGL or Compute renderer. With the software renderer the game shows at its normal width.");
+            Note(app, "Needs the OpenGL, Compute or Vulkan renderer. With the software renderer the game shows at its normal width.");
         std::optional<int> wideViewWidth = Frontend::ValidWideViewWidth(config.WideViewWidth);
         if (ToggleRow(app, "##wide", Icon::AspectRatio, "Use widescreen", "Widens the 3D view; 2D, menus and touch stay the same. Applies "
                 "when the game starts", wideViewWidth.has_value()))

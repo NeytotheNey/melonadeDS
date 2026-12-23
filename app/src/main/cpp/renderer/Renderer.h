@@ -7,7 +7,10 @@ namespace MelonDSAndroid
 enum class Renderer {
     Software = 0,
     OpenGl = 1,
-    Compute = 2
+    Compute = 2,
+    // 3 is the setting's SporkGL, a mode of Compute
+    // Falls back to OpenGL when it fails (MelonInstance::updateRenderer)
+    Vulkan = 4
 };
 
 }

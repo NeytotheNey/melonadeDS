@@ -94,6 +94,7 @@ public:
     void onRumbleStart(int durationMs) override {}
     void onRumbleStop() override {}
     void onEmulatorStop(melonDS::Platform::StopReason reason) override {}
+    void onVulkanFailed(bool wasRunning, bool isOpenGlUsed) override {}
     void onAchievementPrimed(long achievementId) override {}
     void onAchievementTriggered(long achievementId) override {}
     void onAchievementUnprimed(long achievementId) override {}

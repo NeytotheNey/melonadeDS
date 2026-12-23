@@ -63,6 +63,7 @@ endif()
 
 set(BUILD_QT_SDL OFF)
 set(ENABLE_GDBSTUB OFF)
+set(ENABLE_VKRENDERER ON)
 
 set(ANDROID-CPP src/main/cpp)
 set(CORE-LIB ../melonDS-android-lib)

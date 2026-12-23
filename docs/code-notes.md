@@ -29,6 +29,7 @@ Facts about the code that you can't easily see from reading it.
 | [Threaded 2D (`GPU_Threaded2D.cpp`)](#threaded-2d-gpu_threaded2dcpp) | The 2D job ring, held lines, barriers and capture read counts. |
 | [OpenGL renderer](#opengl-renderer) | Shader layout, edge marking, floor seams, translucent passes and the texture cache. |
 | [Compute renderer](#compute-renderer) | Buffer memory, driver bugs, dithering, tile buffer packing, the program cache and SporkGL additions. |
+| [Vulkan renderer](#vulkan-renderer) | Its parts, the order of a frame, the waits between Vulkan and OpenGL, and errors. |
 | [Frame interpolation (`GPU3D_HalfCamera`, Smooth 30 FPS)](#frame-interpolation-gpu3d_halfcamera-smooth-30-fps) | How Smooth 30 FPS builds the in-between scene and paces renders. |
 | [WideMelon polygon list and savestates](#widemelon-polygon-list-and-savestates) | The `GP3W` savestate section and the wide polygon list. |
 | [Debug log lines](#debug-log-lines) | The fields of each debug log line. |
@@ -200,7 +201,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   10. the speed paced fast-forward reached (thousandths, -1 if unknown or not fast-forwarding).
 - `PerformanceLogger` reads a full PSS only before capture starts and after it stops. The read walks `/proc/self/smaps` under the mmap lock and can stall the emulator thread, whose JIT maps memory.
 - The performance overlay's 1% low has its own frame interval ring (`overlayFrameIntervals` in `PerfJNI.cpp`), filled only while the overlay shows 1% low, so it works with the perf logger off. It counts the frames the FPS value counts, minus the first after a pause.
-- The performance overlay's GPU memory is what the app allocates itself. `app/CMakeLists.txt` links the GL bind, delete and allocation calls with `-Wl,--wrap`, so every direct call from the app's and the core's native code goes through `perf/GpuMemoryTracker.cpp`, which sizes each texture, buffer and renderbuffer from its format and dimensions. Calls made through `eglGetProcAddress` pointers or from Kotlin's `android.opengl` bypass it; the Kotlin side reports its two sizeable textures (the background and the filter pre-pass target) through `MelonEmulator.addKotlinGpuMemoryBytes`.
+- The performance overlay's GPU memory is what the app allocates itself. `app/CMakeLists.txt` links the GL bind, delete and allocation calls with `-Wl,--wrap`, so every direct call from the app's and the core's native code goes through `perf/GpuMemoryTracker.cpp`, which sizes each texture, buffer and renderbuffer from its format and dimensions. Calls made through `eglGetProcAddress` pointers or from Kotlin's `android.opengl` bypass it; the Kotlin side reports its two sizeable textures (the background and the filter pre-pass target) through `MelonEmulator.addKotlinGpuMemoryBytes`. Vulkan's memory is added from `VulkanRenderer::GetGpuMemoryBytes`: `VulkanDevice` counts what goes through its `AllocateMemory` and `FreeMemory`, the images shared with OpenGL included, which GL gets through a pointer and so aren't counted twice.
 - `DebugLogRecorder` threads run at nice 4. At `THREAD_PRIORITY_BACKGROUND` (10) or above, `setThreadPriority` moves a thread, and the logcat process it starts, into the background group, where logcat falls behind and logd prunes lines.
 - `LogQueue.cpp` statics must have no destructors. `Runtime.exit()` (the settings backup restore) runs static destructors while the writer thread still runs, and bionic aborts on a destroyed mutex. So the mutex is allocated and never freed, and the rest is trivially destructible.
 - `DebugLog.cpp` vector check: the core jumps to 0x04 (undefined), 0x08 (SWI), 0x0C and 0x10 (aborts, ARM9 only) and 0x18 (IRQ). 0x1C (FIQ) is unused but harmless. 0x00 (reset) and 0x14 (reserved) are never jumped to on purpose.
@@ -676,6 +677,67 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
   - Drawn as boxes (not shown): flat polygons (`YBot` was made `YTop + 1`, their spans are dummies), `VTop` or `VBottom` off the top or bottom row (hi-res and wide coordinates can order ties unlike the native ones that picked them, so the walk would use an edge outside its rows), and vertices 4096 or more pixels apart (the slope math's 32-bit headroom isn't shown for them).
 - Divide B (`GPU3D_Compute_SporkShaders.h`): the quotient `(x*W0 << 8) / den` is at most 256, so a float estimate is within 1 of it and one 64-bit multiply-back decides the correction (`a = x*W0`, `num = (numHi, numLo) = a << 8`). `tools/divcheck/divcheck.cpp` in the app repo checked it equal to `Div64_32_32` for W0 and W1 up to 0xFFFF and spans up to 4096 pixels. Outside that `CalcYFactorXB` keeps the exact divide.
 
+## Vulkan renderer
+
+Vulkan draws the 3D, pass for pass like the OpenGL renderer, into a color image that is also a GL texture. The OpenGL compositor finishes the frame as for the other renderers. `ENABLE_VKRENDERER` turns it on (Android and the Windows desktop). It needs Vulkan 1.1 and the `independentBlend` feature, and opens the library at run time.
+
+The files, all in the core's `src/`:
+
+| Files | What they do |
+|---|---|
+| `GPU3D_Vulkan_Types.h` | what the parts hand each other: vertex, constants, pipeline key, stencil and blend tables, input, scene, draws |
+| `GPU3D_Vulkan_Scene`, `_Edges`, `_DrawList` | the DS's polygons to vertices and constants, outlines and skirts, and draws. No Vulkan, so the desktop's unit tests build them |
+| `GPU3D_Vulkan_TexScan`, `_TexelHeap` | what the textures let the draws leave out, kept from frame to frame. No Vulkan either |
+| `VulkanApi`, `VulkanDevice` | function table, GPU, queue, memory, and the failure record |
+| `VulkanShared`, `_Android`, `_Win32` | the shared color image and the waits between the two APIs |
+| `GPU3D_Vulkan_Textures`, `_Readback`, `_Pipelines`, `_Frames`, `_Targets`, `_Record` | texture memory, display capture, pipelines, frames in flight, attribute and depth images, commands |
+| `GPU3D_Vulkan`, `_Present` | `VulkanRenderer`: sizes, the order of a frame, pacing, Blit |
+| `shaders_vk/` | GLSL and its generated headers, see `build_shaders.py` under [Tools](#tools). `Common.glsl` has the bindings |
+
+**Threads.** Everything runs on the emulator thread with its GL context current, but `VulkanRenderer::IsSupported`, which any thread can call without a context.
+
+**A drawn frame**, all in `RenderFrame`:
+
+1. `BuildVkScene`, `BuildVkDrawList`.
+2. `VulkanFrames::Begin` waits for the render before the last, then `Upload` copies the scene. Frame i always draws into shared image i.
+3. `VulkanTextures::Upload` records the changed rows, `UploadHeap` what the texel heap decoded in step 1. The first upload has to have every dirty bit set.
+4. `VulkanSharedImage::RecordAcquire`: the color image is in `COLOR_ATTACHMENT_OPTIMAL` from here to step 7, with no content.
+5. `RecordVkScene`: the scene pass, then edge marking and fog. With either, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth. The render passes carry all external dependencies, also between two frames in flight, and `RecordVkScene` adds no barriers around them.
+6. `VulkanReadback::Record`, in every render, as display capture may ask after the image went to GL. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
+7. `RecordRelease`, then `BeforeSubmit`, `VulkanFrames::Submit` and `AfterSubmit`.
+
+A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.
+
+**A size change**, a new scale too, waits for the next render at line 215, after the Blit, so the old picture is shown at its own size until then. Only a new renderer sizes its targets at once. It waits for all frames (`WaitAll`), frees everything of the old size but the picture on show, makes new shared images and targets, and clears the image a Blit would show (`RecordVkTransparent`), as a new renderer's first Blit comes before its first render. If that fails, the old picture and its size stay.
+
+**The pipeline cache** is written when the pipelines built ahead are done, when the emulator pauses (Android can kill the app then) and in `Destroy`, each time only if pipelines were made since.
+
+**The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On Windows it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. Windows' per-process "Dedicated Usage" counter of GPU memory keeps counting every image that was imported into OpenGL after it is freed, on NVIDIA and AMD; "Total Committed" and the whole GPU's number are right. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
+
+**Faster draws with the same pixels.** Without these three, which OpenGL has too, Vulkan took 40 to 50% more GPU cycles than OpenGL in White 2 on a Pixel 8. `vkreplay` draws every scene with and without the first two and wants the same bits.
+
+- No discard (`GLNoDiscard`, `VkPipelineKey::NoDiscard`): opaque, Z-buffered polygons that can't be see-through get a shader without `discard`, so the GPU can test the depth before it. `VkTextureScan` looks for see-through texels where the texture decides.
+- Texel heap (`GLTexCache`, any value but 0; its bits only count for OpenGL): `VkTexelHeap` has a `GLTexHeap` of its own decode textures into two images, GLTexHeap's records and a color plane of palette words, so a pixel needs one or two fetches. The images take 24 MB and their staging 3 MB. A vertex's `TexWord` says where a texture is, or that the shader has to decode it: changed too often, no budget left in this frame, or too large.
+- Edges: the vertex shader hands on a polygon's first four edges as flat varyings, as reading the storage buffer for each pixel is slow. The fragment shader reads the fifth and later ones itself.
+
+**Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every CPU wait has a limit of a second and is tried twice (`kWaitTries`), as a PC that slept during it or a driver that is busy isn't a hung GPU. After a timeout, or a wait that failed for any reason but a lost device, the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
+
+**In the app.** Kotlin's `VideoRenderer.VULKAN` and the native `Renderer::Vulkan` are 4, as 3 is SporkGL. The settings offer it only where `VulkanRenderer::IsSupported` says yes (`VulkanSupport` on Android, `Host::IsVulkanSupported` on the desktop, both off the UI thread and asked once per process, as the check can take over 200 ms). A stored `vulkan` that can't run stays in the list, and its row says so. It gets `OpenGlRenderSettings`, so its fallback has them too. It draws the edge marking and floor seams settings; dynamic resolution, adaptive 3D, the depth effects and sun shadows do nothing with it.
+
+**The fallback to OpenGL** is in `MelonInstanceRender.cpp`. `updateRenderer` finds out that Vulkan doesn't start, `checkVulkanFailure` that it failed since the last frame. Either way OpenGL draws until the game ends or another renderer was asked for in between, and the stored setting stays. If OpenGL fails as well, software takes over as for the other renderers. `reportVulkanFailure` then logs why and what draws now, and sends `onVulkanFailed`: a toast, and on Android `active_renderer` in the performance log's summary.
+
+**Where Vulkan differs from GL:**
+
+- Clip space z goes from 0 to w. OpenGL's -w to w rounds a depth by up to 2 of 2^24 otherwise, which decides between polygons at almost the same depth, so the scene's Z-buffered draws use OpenGL's range where the GPU can (`VulkanDepthRange`):
+    - `Control`: `VK_EXT_depth_clip_control` gives exactly OpenGL's.
+    - `ClipOff`: the viewport's depth goes from 0.5 to 1 and nothing is clipped by depth, so z from -w to 0 falls below 0.5. Vulkan only allows depths outside the viewport's with `depthClampZeroOne`, so it needs `VK_EXT_depth_clamp_zero_one` besides `VK_EXT_depth_clip_enable`. What a depth bias moves past either end is drawn at that end, where OpenGL clips it; the vertex shader clamps it, as AMD keeps it in a float target.
+    - `ZeroToOne`: without either, the vertex shader writes depth / 2^24, not depth / 2^23 - 1.
+- At even scales a nearest blit to the native size samples between two texels. GL takes texel scale / 2 of each pixel (NVIDIA and AMD), but NVIDIA's `vkCmdBlitImage` takes the one before for many, so the readback picks its texels itself.
+- There is no Y flip: both put DS line 0 in row 0.
+- `vkCmdClearAttachments` ignores the stencil write mask, so the shadow bit is cleared with a drawn triangle (`VkProgram_StencilClear`), scissored to the mask's rows.
+- Edge marking and fog don't run in a frame without polygons (`VkScene::HasPolygons`), as in GL.
+- The color image keeps red and blue swapped, as the compositor expects.
+
 ## Frame interpolation (`GPU3D_HalfCamera`, Smooth 30 FPS)
 
 - Idea: for games that draw a new 3D scene every other frame, the frame scene B arrives shows B's own geometry from a camera halfway between scenes A and B, and the next frame shows real B, so only the 3D is a frame late. Clipping and culling run again for the polygons B sent. It can't bring back what the game itself culled for B (`BoxTest` per block and per prop), so geometry leaving the view can be gone from the in-between scene, a frame early at that screen edge.
@@ -1040,6 +1102,11 @@ Fields, per screen pixel (target width x height) and per counted frame:
   - `GpuMemorySizesTest`: `g++ -std=c++20 -O2 -Wall -Wextra -Isrc/main/cpp -idirafter <ndk>/toolchains/llvm/prebuilt/<host>/sysroot/usr/include src/test/cpp/GpuMemorySizesTest.cpp src/main/cpp/perf/GpuMemorySizes.cpp -o gpu-memory-sizes-test && ./gpu-memory-sizes-test`. The NDK's include folder goes last, as it only has to supply the GLES headers.
 - `tools/divcheck/divcheck.cpp` checks SporkGL's `DivB` (`GPU3D_Compute_SporkShaders.h`) against `Div64_32_32` over the operand ranges of `CalcYFactorX`: W0 and W1 in [0, 0xFFFF], span width up to 4096 hi-res pixels, x in [0, width). It prints 0 mismatches when `DivB` is exact. Build and run (about 20 s): `c++ -O2 -std=c++17 -ffp-contract=off divcheck.cpp -o /tmp/divcheck && /tmp/divcheck`
 - `tools/rowbincheck/rowbincheck.cpp` checks SporkGL's row bin ranges (`GPU::SporkRowBin`) against `BinnedPixel`'s two `BinPolygon` tests, pixel by pixel, with GLSL's wrapping int math. It covers the tile sizes of `TileSizeFor` at scales 1 to 16 (and the forced 8, 16, 32), rows on and off the polygon, and X spans and extremes from tile edges to INT_MIN and INT_MAX. It prints 0 mismatches when the ranges are exact. Build and run (about 30 s): `c++ -O2 -std=c++17 rowbincheck.cpp -o /tmp/rowbincheck && /tmp/rowbincheck`
+- `build_shaders.py` (core `src/shaders_vk/`) turns each Vulkan shader (`.vert`, `.frag`, `.comp`) into a committed header with its SPIR-V, so no build needs `glslc`. `Render.vert` becomes `Render.vert.h` with `melonDS::kRenderVert`. Set `ANDROID_HOME` first.
+  - After a shader change, run `python melonDS-android-lib/src/shaders_vk/build_shaders.py <name>...` and commit the header with it. After a change to `Common.glsl`, run it without a name, which builds all.
+  - `build_shaders.py check` fails when a header doesn't match its source, its includes or the script, or when the SPIR-V doesn't validate. `tools/shadercheck/glslcheck.py` and `.claude/shadercheck/check.sh` run it too.
+  - Both also compare each shader's descriptor bindings, push constants, config block and vertex inputs with the tables at the top of the script. These mirror `GPU3D_Vulkan_Types.h`, so a layout change has to be made in both.
+  - The NDK version is fixed in the script (`NDK`), because another one makes other SPIR-V. To move to a new NDK, change it and build all.
 - `tools/jitverify/main.cpp` runs a game headless and deterministic from boot or a savestate with scripted input, with software 3D and 2D on the emulator thread, no window and no audio output. It writes one line per frame. The line holds hashes of both screens and of the frame's audio, plus the CPU timestamps, the ARM9 and ARM7 registers, their control state and memory. `compare.py` diffs two runs to find the first frame that differs. See `tools/jitverify/README.md`.
 
 ## FreeBIOS

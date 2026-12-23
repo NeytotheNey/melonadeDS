@@ -1,4 +1,4 @@
-"""glslcheck.py DIR...: checks every MELONADE_SHADER_DUMP program for built-ins before its work group size, and with glslc."""
+"""glslcheck.py [DIR...]: checks every MELONADE_SHADER_DUMP program for built-ins before its work group size, and with glslc; then the core's Vulkan shaders."""
 import glob, os, re, shutil, subprocess, sys
 
 
@@ -57,3 +57,8 @@ for b in bad_order[:20]:
 print(f'glslc: {len(bad_glslc)} rejected')
 for b in bad_glslc[:20]:
     print('  ', b)
+
+VULKAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../melonDS-android-lib/src/shaders_vk/build_shaders.py')
+sys.stdout.flush()
+vulkan = subprocess.run([sys.executable, VULKAN, 'check']).returncode
+sys.exit(1 if bad_order or bad_glslc or vulkan else 0)

@@ -7,7 +7,7 @@
 namespace GpuMemoryTracker
 {
 
-/** Bytes of the textures, buffers and renderbuffers alive now, plus what the Kotlin side reported; any thread. */
+/** Bytes of the textures, buffers and renderbuffers alive now, plus Vulkan's memory and what the Kotlin side reported; any thread. */
 int64_t getTotalBytes();
 
 /** Adds [deltaBytes] (negative when freed) for allocations the Kotlin side makes through android.opengl, which the wrap can't see. */

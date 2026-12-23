@@ -1,18 +1,49 @@
 // The core's Platform calls that the app (PlatformAndroid.cpp), the desktop and tools/jitverify (desktop/src/PlatformBase.cpp) share: the
-// stdio wrappers for an open file, the semaphore and the mutex. Each frontend keeps the rest: opening and checking files, threads, the log
-// and the callbacks.
+// stdio wrappers for an open file, the semaphore, the mutex and the shader build's progress. Each frontend keeps the rest: opening and
+// checking files, threads, the log and the callbacks.
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
 #include <mutex>
 
+#include "MonotonicClock.h"
 #include "Platform.h"
+#include "PlatformAndroid.h"
 
 using namespace melonDS;
 
 namespace melonDS::Platform
 {
+
+// A shader build shows its message once it has run this long, so a warm start's batches never do
+constexpr int64_t SHADER_BUILD_SHOWN_AFTER_NS = 1000000000;
+
+// Written by the emulator thread, read by the UI thread: the batch's start (0 when none runs) and (done << 16) | count
+static std::atomic<int64_t> shaderBatchStartNs {0};
+static std::atomic<int> shaderBatchProgress {0};
+
+void ShaderCompileProgress(int current, int count)
+{
+    if (current >= count)
+    {
+        shaderBatchStartNs.store(0, std::memory_order_relaxed);
+        return;
+    }
+    shaderBatchProgress.store((current << 16) | count, std::memory_order_relaxed);
+    // The batch's first call (a SporkGL-only batch starts past 1) sets the start, released so a UI thread that sees it sees this batch's progress
+    if (shaderBatchStartNs.load(std::memory_order_relaxed) == 0)
+        shaderBatchStartNs.store(monotonicNanos(), std::memory_order_release);
+}
+
+int GetShownShaderBuild()
+{
+    int64_t start = shaderBatchStartNs.load(std::memory_order_acquire);
+    if (start == 0 || monotonicNanos() - start < SHADER_BUILD_SHOWN_AFTER_NS)
+        return 0;
+    return shaderBatchProgress.load(std::memory_order_relaxed);
+}
 
 bool CloseFile(FileHandle* file)
 {

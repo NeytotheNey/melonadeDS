@@ -63,6 +63,15 @@ void DesktopEventMessenger::onEmulatorStop(Platform::StopReason reason)
     Post([this, reason] { if (OnStop) OnStop(reason); });
 }
 
+void DesktopEventMessenger::onVulkanFailed(bool wasRunning, bool isOpenGlUsed)
+{
+    Post([this, isOpenGlUsed]
+    {
+        if (OnVulkanFailed)
+            OnVulkanFailed(isOpenGlUsed);
+    });
+}
+
 void DesktopEventMessenger::onAchievementPrimed(long achievementId) { POST_LOG("achievement %ld primed\n", achievementId); }
 void DesktopEventMessenger::onAchievementTriggered(long achievementId) { POST_LOG("achievement %ld triggered\n", achievementId); }
 void DesktopEventMessenger::onAchievementUnprimed(long achievementId) { POST_LOG("achievement %ld unprimed\n", achievementId); }

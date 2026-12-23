@@ -5,7 +5,7 @@ Long notes for [README.md](README.md): how the code does it, exact rules, limits
 ## How it works
 
 The Windows app, growing out of the desktop test frontend (`notes/plans/plan-desktop-app.md`): it runs the
-same core and the same OpenGL and Compute renderers as the Android app (`melonDS-android-lib`), in an
+same core and the same OpenGL, Compute and Vulkan renderers as the Android app (`melonDS-android-lib`), in an
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
 
@@ -90,6 +90,10 @@ of the app (`src/lua/`: the header parser, options, folder content and sync, sav
 console's memory as `rc_client` reads it, the ping's rich presence shim, the events' copies, the badges' file names and the popups'
 titles), which need only `rc_client.h`'s types. It's built from those sources alone, with no SDL, GL or core, and lives in `tests/` (a tiny harness in
 `tests/Test.h`, no test library).
+
+The core's Vulkan renderer is tested there up to its draw list, which has no Vulkan in it. What needs a GPU is in `tests/gpu/`, a program
+of its own that only builds by name: `cmake --build build-desktop --target vktest`. `MELONADE_VK_GPU` picks the GPU by its number. The
+target `vkreplay` (`tools/vkreplay/`) draws a dumped 3D frame with Vulkan and compares it with OpenGL's images.
 
 ## Running
 

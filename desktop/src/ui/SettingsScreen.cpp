@@ -27,7 +27,8 @@ namespace
 
 struct Option { const char* Value; const char* Name; };
 
-const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}};
+// Vulkan is last, so the list can end before it
+const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}, {"vulkan", "Vulkan (Experimental)"}};
 const Option kThemes[] = {{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}};
 const Option kScreens[] = {{"together", "Together"}, {"detached", "Detached (two windows)"}};
 const Option kFits[] = {{"aspect", "Keep aspect"}, {"integer", "Integer scale"}, {"stretch", "Stretch"}};
@@ -258,19 +259,38 @@ private:
         ImGui::Dummy(ImVec2(1, s.y));
     }
 
+    // The renderers this PC can run; a stored Vulkan it can't run still shows, and steps into the list at either end.
+    void DrawRenderer(App& app)
+    {
+        std::optional<bool> isVulkanSupported = app.GetHost().IsVulkanSupported();
+        int count = IM_ARRAYSIZE(kRenderers) - (isVulkanSupported.value_or(false) ? 0 : 1);
+        int index = IndexOf(kRenderers, Store(app).GetString("video_renderer", "compute"));
+        if (index < 0)
+            index = IndexOf(kRenderers, "compute");
+        bool isUnavailable = index >= count && isVulkanSupported.has_value();
+        if (int change = ChoiceRow(app, "##video_renderer", Icon::Memory, "Renderer", kRenderers[index].Name, TakeFirst(),
+                isUnavailable ? "Can't run on this PC" : nullptr))
+        {
+            index = index >= count ? (change > 0 ? 0 : count - 1) : (index + change + count) % count;
+            Change(app, "video_renderer", picojson::value(std::string(kRenderers[index].Value)));
+        }
+        Track("video_renderer");
+    }
+
     void DrawVideo(App& app)
     {
         Frontend::Settings& s = Store(app);
         bool soft = s.GetString("video_renderer", "compute") == "software";
-        bool gl = s.GetString("video_renderer", "compute") == "opengl";
+        std::string renderer = s.GetString("video_renderer", "compute");
+        bool canDrawSeams = renderer == "opengl" || renderer == "vulkan";
         SectionLabel(app, "Renderer");
-        Choice(app, "video_renderer", Icon::Memory, "Renderer", kRenderers, "compute");
+        DrawRenderer(app);
         {
             int scale = std::clamp(s.GetInt("video_internal_resolution", 4), 1, 16);
             char value[16];
             snprintf(value, sizeof(value), "%dx", scale);
             if (int change = ChoiceRow(app, "##video_internal_resolution", Icon::HighQuality, "Internal resolution", value, TakeFirst(),
-                    soft ? "OpenGL and Compute only" : nullptr))
+                    soft ? "OpenGL, Compute and Vulkan only" : nullptr))
             {
                 scale = (scale - 1 + change + 16) % 16 + 1;
                 Change(app, "video_internal_resolution", picojson::value(std::to_string(scale)));
@@ -284,10 +304,10 @@ private:
         Toggle(app, "video_sharper_rotated_2d", Icon::Texture, "Sharper rotated 2D", "Draws rotated and scaled 2D at full resolution", false);
         SectionLabel(app, "Accuracy");
         Toggle(app, "video_edge_marking", Icon::ViewInAr, "Edge marking",
-            soft ? "OpenGL and Compute (Software always draws it)" : "Draws the outlines games add around 3D models", true);
+            soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
         Toggle(app, "video_precise_depth", Icon::Layers, "Precise depth (Experimental)", "Fixes overlap flickering in some games", false);
         Toggle(app, "video_gl_seams", Icon::GridOn, "Fix floor seams",
-            gl ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL only", false);
+            canDrawSeams ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL and Vulkan only", false);
         SectionLabel(app, "Image");
         {
             std::string filtering = s.GetString("video_filtering", "none");
@@ -312,7 +332,7 @@ private:
         Toggle(app, "frame_pacing_lock_60hz", Icon::Speed, "Force 60 Hz", "Exclusive fullscreen runs the monitor at a multiple of 60 Hz", false);
         Toggle(app, "frame_pacing_buffer", Icon::Layers, "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
         Toggle(app, "frame_pacing_smooth_30fps", Icon::AutoAwesome, "Frame interpolation (Experimental)",
-            soft ? "OpenGL and Compute only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
+            soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
         SectionLabel(app, "Performance");
         Toggle(app, "enable_jit", Icon::Bolt, "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
         Note(app, "Everything here but the JIT applies to a running game at once.");

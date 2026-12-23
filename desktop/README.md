@@ -1,6 +1,6 @@
 # melonadeDS for PC
 
-The Windows app. It runs the same core and the same OpenGL and Compute renderers as the Android app, and the app's own native code (`melonade-shared`), in an SDL2 window.
+The Windows app. It runs the same core and the same OpenGL, Compute and Vulkan renderers as the Android app, and the app's own native code (`melonade-shared`), in an SDL2 window.
 Its menus ([below](#menus)) are Dear ImGui screens made for a TV and a controller first, starting on the [game library](#game-library).
 
 This file is the quick reference. Long notes (how the code does it, exact rules, limits, edge cases) are in [README-details.md](README-details.md), linked as "more". [How it works](README-details.md#how-it-works) covers the two threads, the OpenGL ES 3.2 context and the shared code.
@@ -41,7 +41,7 @@ It checks the tools and libraries first. When one is missing, it prints the inst
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
 | `--help` | Prints the options. |
 
-On Linux one part of the Windows app is still missing: the window frame's size (the window manager draws the frame).
+On Linux two parts of the Windows app are still missing: the window frame's size (the window manager draws the frame) and the Vulkan renderer.
 
 ### Tests
 
@@ -75,7 +75,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 
 | Flag | What it does |
 |---|---|
-| `--renderer soft\|gl\|compute` | 3D renderer, Compute by default |
+| `--renderer soft\|gl\|compute\|vulkan` | 3D renderer, Compute by default. `vulkan` is experimental, Windows only, and goes on with `gl` when it fails |
 | `--scale N` | internal resolution (default 4) |
 | `--dither`, `--hires-capture`, `--filter2d`, `--smooth30`, `--better-polygons`, `--precise-depth` | the app's renderer settings (the ones the settings screens have are overrides of their settings; `--smooth30` is Frame interpolation, `frame_pacing_smooth_30fps`) |
 | `--sharper-rotated-2d`, `--gl-seams`, `--no-edge-marking` | the app's renderer settings, like `--filter2d` |
@@ -201,7 +201,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--ui-script F` | drive the menus from a file, see [UI scripts](#ui-scripts) |
 | `--press F[-L]:KEYS` | hold keys (`a`, `start`, `up`, ... joined by `+`) over frames F..L, for scripted runs |
 | `--touch F[-L]:X,Y` | touch at X,Y in the drawable pixels of the window that shows the bottom screen over frames F..L, through the same mapping as the mouse |
-| `--at F:ACTION` | before frame F: `reset`, `state` (the `--state` loaded again), `save=FILE` (a savestate), `scale=N`, `renderer=soft\|gl\|compute`, `shot=FILE` (as `--screenshot`), `key=KEY` (a hotkey) or a `--set` switch `NAME=VALUE`. [more](README-details.md#--at) |
+| `--at F:ACTION` | before frame F: `reset`, `state` (the `--state` loaded again), `save=FILE` (a savestate), `scale=N`, `renderer=soft\|gl\|compute\|vulkan`, `shot=FILE` (as `--screenshot`), `key=KEY` (a hotkey) or a `--set` switch `NAME=VALUE`. [more](README-details.md#--at) |
 | `--unthrottled`, `--hidden`, `--no-audio`, `--gpu-sync` | for benchmarks and scripted runs (both of the first two leave frame pacing off); with `--gpu-sync` the run's summary adds a `present` line, each game frame's present with its GPU work (the screen filters and the Lua passes) |
 | `--virtual-pad xbox\|switch\|ps\|generic` | an SDL virtual controller of that model (generic: a joystick SDL has no mapping for), the one controller a hidden run takes; `--ui-script`'s `pad` and `axis` steps drive it through SDL's own events, and its rumble is printed |
 | `--audio-log`, `--audio-wav F.wav`, `--audio-trace F.csv` | the sound: the ring's fill and ratio once a second, what the callback plays (before the volume), every callback's and frame's fill |
@@ -240,7 +240,7 @@ F10 = fit of the focused detached window.
 
 | Key | Values | |
 |---|---|---|
-| `video_renderer` | `software`, `opengl`, `compute` | F5-F7 (desktop default `compute`) |
+| `video_renderer` | `software`, `opengl`, `compute`, `vulkan` | F5-F7, but not for `vulkan`, which is Windows only (desktop default `compute`) |
 | `video_internal_resolution` | `"1"`-`"16"` | F3/F4 (default `"4"`) |
 | `video_filtering` | `none`, `linear`, `xbr2`, `hq2x`, `hq4x`, `quilez`, `lcd`, `scanlines`, `scale2x`, `fxaa`, `sharp`, `mmpx` | the [screen filter](#screen-filters); F8 turns linear on and off |
 | `video_deband` | `true`, `false` | smooth gradients (default off, as in the app); on Compute it also turns on the color dithering, as in the app |
@@ -250,7 +250,7 @@ F10 = fit of the focused detached window.
 | `video_lua_drawings_in_state_pictures` | `true`, `false` | the app's "Show script drawings in save state pictures": Lua scripts' `melon.draw` drawings in the slots' pictures, and here in `--screenshot`, the `screenshot` step and F12 too (default off, as in the app; no menu entry yet, `--setting` for a run) |
 | `frame_pacing_vsync` | `true`, `false` | [frame pacing](#frame-pacing): the main window waits for vsync and the game's frames are paced to its monitor (default on, as in the app; `--vsync`). An older profile's `desktop_vsync` is carried over to it once and no longer written |
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |
-| `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, OpenGL and Compute only (default off, as in the app; `--smooth30`) |
+| `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
 | `enable_jit` | `true`, `false` | from the next game on (desktop default off) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
@@ -460,7 +460,7 @@ the display's vsync grid and carries the vsync it's due on, so frames reach the 
 | The emulator thread | At normal speed, with VSync on and a refresh near a multiple of 60 Hz, each frame starts on the grid. Otherwise the timer runs it at 60 fps. [more](README-details.md#the-emulator-thread) |
 | The UI thread | Presents once per vsync: the newest frame due on that vsync. [more](README-details.md#the-ui-thread) |
 | Force 60 Hz | Only in exclusive fullscreen: the monitor's lowest refresh rate that's a multiple of 60. Off by default. Not on Wayland, where the monitor keeps its mode. [more](README-details.md#force-60-hz) |
-| Frame interpolation | `frame_pacing_smooth_30fps`, `--smooth30`: the app's in-between 3D scenes for 30 fps games, OpenGL and Compute only (`--halfcam N` sets its debug mode). |
+| Frame interpolation | `frame_pacing_smooth_30fps`, `--smooth30`: the app's in-between 3D scenes for 30 fps games, not with Software (`--halfcam N` sets its debug mode). |
 | The pacing line | Hidden and unthrottled runs never pace. Otherwise the run's summary has a `pacing:` line. [more](README-details.md#the-pacing-line) |
 
 ### Screen filters

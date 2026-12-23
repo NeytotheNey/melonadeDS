@@ -15,6 +15,7 @@
 #include "GBACart.h"
 #include "OpenGLSupport.h"
 #include "GPU3D_ComputeRooms.h"
+#include "GPU3D_Vulkan.h"
 #include "SPU.h"
 #include "Platform.h"
 #include "Savestate.h"
@@ -64,6 +65,10 @@ namespace MelonDSAndroid
         melonDS::OpenGL::SetShaderCachePath(currentConfiguration->cacheDir.empty() ? std::string() : currentConfiguration->cacheDir + "/compute_programs.bin");
         // The same for the work buffer rooms each game grew to, read when the targets are set up
         melonDS::ComputeWorkRooms::SetPath(currentConfiguration->cacheDir.empty() ? std::string() : currentConfiguration->cacheDir + "/compute_rooms.bin");
+#ifdef VKRENDERER_ENABLED
+        // And for the pipelines Vulkan compiled, read when its renderer is made
+        melonDS::VulkanRenderer::SetPipelineCachePath(currentConfiguration->cacheDir.empty() ? std::string() : currentConfiguration->cacheDir + "/vulkan_pipelines.bin");
+#endif
 
         net = std::make_shared<Net>();
         net->SetDriver(std::make_unique<Net_Slirp>([](const u8* data, int len) {
@@ -352,6 +357,12 @@ namespace MelonDSAndroid
     {
         if (core)
             core->finishRewindScreenshot(true);
+    }
+
+    void savePipelineCache()
+    {
+        if (instance)
+            instance->savePipelineCache();
     }
 
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY)

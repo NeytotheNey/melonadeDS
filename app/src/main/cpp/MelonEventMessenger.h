@@ -14,6 +14,8 @@ public:
     virtual void onRumbleStart(int durationMs) = 0;
     virtual void onRumbleStop() = 0;
     virtual void onEmulatorStop(melonDS::Platform::StopReason reason) = 0;
+    // Vulkan didn't start, or failed after it drew ([wasRunning]); the game goes on with OpenGL, or software if that failed too. Emulator thread.
+    virtual void onVulkanFailed(bool wasRunning, bool isOpenGlUsed) = 0;
 
     virtual void onAchievementPrimed(long achievementId) = 0;
     virtual void onAchievementTriggered(long achievementId) = 0;

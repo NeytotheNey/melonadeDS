@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
@@ -33,6 +34,7 @@ import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.SaveStateSlot
+import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.EmulatorSessionUpdateAction
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
@@ -497,6 +499,10 @@ class EmulatorViewModel @Inject constructor(
         val currentState = _emulatorState.value
         updatePerformanceLoggingSession(currentState)
         settingsUpdateJob = sessionCoroutineScope.launch {
+            // The core tries Vulkan again too once another renderer was picked
+            if (settingsRepository.getVideoRenderer().first() != VideoRenderer.VULKAN) {
+                performanceLogger.forgetVulkanFailure()
+            }
             val sessionUpdateActions = emulatorSession.updateRetroAchievementsSettings(
                 retroAchievementsRepository.isUserAuthenticated(),
                 settingsRepository.isRetroAchievementsHardcoreEnabled(),
@@ -656,6 +662,7 @@ class EmulatorViewModel @Inject constructor(
     private fun endSessionTracking() {
         luaSessionRequests.endSession()
         performanceLogger.stopSession()
+        performanceLogger.forgetVulkanFailure()
     }
 
     fun onPauseMenuOptionSelected(option: PauseMenuOption) {
@@ -792,6 +799,10 @@ class EmulatorViewModel @Inject constructor(
                 when (it) {
                     is EmulatorEvent.RumbleStart -> _rumbleEvent.tryEmit(RumbleEvent.RumbleStart(it.duration))
                     EmulatorEvent.RumbleStop -> _rumbleEvent.tryEmit(RumbleEvent.RumbleStop)
+                    is EmulatorEvent.VulkanFailed -> {
+                        performanceLogger.onVulkanFailed(it.wasRunning, it.fallback)
+                        _toastEvent.tryEmit(if (it.fallback == VideoRenderer.OPENGL) ToastEvent.VulkanFailed else ToastEvent.VulkanAndOpenGlFailed)
+                    }
                     is EmulatorEvent.LuaScriptStopped -> luaSessionRequests.send(LuaUiEvent.ScriptStopped(it.scriptId, it.scriptName, it.error))
                     is EmulatorEvent.LuaSwapScreens -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SWAP_SCREENS, it.scriptId, it.swapped))
                     is EmulatorEvent.LuaShowControls -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SHOW_CONTROLS, it.scriptId, it.visible))
