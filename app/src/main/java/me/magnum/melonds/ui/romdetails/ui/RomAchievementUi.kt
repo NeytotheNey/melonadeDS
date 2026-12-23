@@ -63,17 +63,19 @@ import java.net.URL
 private val BADGE_SIZE = 52.dp
 private val BADGE_GAP = 14.dp
 
-/** An achievement as a flat row with its badge, points and state; a tap shows all of its text and the way to its page. */
+/** An achievement as a flat row with its badge, points and state (none while it [isPending], earned but not sent); a tap shows all of its text and the way to its page. */
 @Composable
 fun RomAchievementUi(
     modifier: Modifier,
     achievementModel: AchievementUiModel,
     onViewAchievement: () -> Unit,
     barColor: Color = TerminalTheme.colors.selected,
+    isPending: Boolean = false,
 ) {
     val (bodyFocusRequester, linkFocusRequester) = remember { FocusRequester.createRefs() }
     var expanded by remember(achievementModel) { mutableStateOf(false) }
     val achievement = achievementModel.actualAchievement()
+    val isUnlocked = achievementModel.isUnlocked(isPending)
     val colors = TerminalTheme.colors
     val focus = rememberPixelFocus()
     val interactionSource = remember { MutableInteractionSource() }
@@ -95,9 +97,9 @@ fun RomAchievementUi(
         verticalArrangement = Arrangement.Center,
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BADGE_GAP)) {
-            Badge(if (achievementModel.isUnlocked() != false) achievement.badgeUrlUnlocked else achievement.badgeUrlLocked)
+            Badge(if (isUnlocked != false) achievement.badgeUrlUnlocked else achievement.badgeUrlLocked)
             AchievementTexts(achievementModel, expanded, active, barColor, Modifier.weight(1f))
-            AchievementEnd(achievement.points, achievementModel.isUnlocked(), active)
+            AchievementEnd(achievement.points, isUnlocked, active)
         }
         if (expanded) {
             Column(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.End) {
@@ -114,11 +116,12 @@ fun RomAchievementUi(
     }
 }
 
-/** Whether the player has the achievement; null for one that is only being tried now. */
-private fun AchievementUiModel.isUnlocked(): Boolean? = when (this) {
-    is AchievementUiModel.RuntimeAchievementUiModel -> runtimeAchievement.userAchievement.isUnlocked
-    is AchievementUiModel.UserAchievementUiModel -> userAchievement.isUnlocked
-    is AchievementUiModel.PrimedAchievementUiModel -> null
+/** Whether the player has the achievement; null for one that is only being tried now, or [isPending], which RetroAchievements still counts as locked. */
+internal fun AchievementUiModel.isUnlocked(isPending: Boolean): Boolean? = when {
+    isPending -> null
+    this is AchievementUiModel.RuntimeAchievementUiModel -> runtimeAchievement.userAchievement.isUnlocked
+    this is AchievementUiModel.UserAchievementUiModel -> userAchievement.isUnlocked
+    else -> null
 }
 
 @Composable
