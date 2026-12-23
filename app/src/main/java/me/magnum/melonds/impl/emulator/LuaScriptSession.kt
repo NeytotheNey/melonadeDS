@@ -1,13 +1,11 @@
 package me.magnum.melonds.impl.emulator
 
 import android.content.Context
-import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
@@ -17,7 +15,6 @@ import me.magnum.melonds.domain.model.emulator.LuaScriptOptionValue
 import me.magnum.melonds.domain.model.emulator.LuaScriptSetup
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
 import me.magnum.melonds.domain.model.emulator.resolveValues
-import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
 import me.magnum.melonds.impl.lua.LuaScriptHeaderParser
 import me.magnum.melonds.impl.lua.LuaScriptStorage
@@ -27,7 +24,6 @@ import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 /** The running game's Lua scripts: their state, the player's script actions and the writes of their storage. */
 internal class LuaScriptSession(
     private val context: Context,
-    private val luaScriptStorage: LuaScriptStorage,
     private val luaScriptDataStore: LuaScriptDataStore,
     private val emulatorEvents: MutableSharedFlow<EmulatorEvent>,
 ) {
@@ -115,21 +111,14 @@ internal class LuaScriptSession(
         return true
     }
 
-    /** Reads the enabled scripts from the game's linked folder and gives them to the emulator; unreadable ones show as stopped. */
-    fun setupLuaScripts(
-        luaScripts: List<RomLuaScript>,
-        luaScriptFolder: Uri?,
-        luaScriptListing: LuaScriptStorage.ScriptListing?,
-        areStateLoadsAllowed: Boolean,
-        getDataGameKey: () -> String?,
-    ) {
-        val enabledScripts = luaScripts.filter { it.enabled }
+    /** Gives the scripts read from the game's linked folder to the emulator; unreadable ones show as stopped. */
+    fun setupLuaScripts(launchScripts: LuaScriptStorage.LaunchScripts, areStateLoadsAllowed: Boolean, getDataGameKey: () -> String?) {
+        val enabledScripts = launchScripts.scripts
         if (enabledScripts.isEmpty()) {
             clearLuaScripts()
             return
         }
 
-        val launchScripts = runBlocking { luaScriptStorage.readForLaunch(luaScriptFolder, luaScriptListing, enabledScripts) }
         val readResults = launchScripts.readResults
         val loadedScripts = readResults.mapNotNull { (fileName, result) ->
             (result as? LuaScriptStorage.ReadResult.Success)?.let { fileName to it.source }

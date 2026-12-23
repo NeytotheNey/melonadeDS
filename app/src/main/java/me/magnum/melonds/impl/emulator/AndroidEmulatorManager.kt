@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.BuildConfig
 import me.magnum.melonds.MelonEmulator
@@ -32,7 +34,6 @@ import me.magnum.melonds.domain.model.retroachievements.RAEvent
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
-import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.model.rom.config.RuntimeEnum
 import me.magnum.melonds.domain.repositories.RomsRepository
@@ -59,7 +60,6 @@ class AndroidEmulatorManager(
     private val permissionHandler: PermissionHandler,
     private val uriPermissionManager: UriPermissionManager,
     private val cameraManager: DSiCameraSourceMultiplexer,
-    private val luaScriptStorage: LuaScriptStorage,
     private val luaScriptDataStore: LuaScriptDataStore,
     romsRepository: RomsRepository,
 ) : EmulatorManager {
@@ -74,7 +74,7 @@ class AndroidEmulatorManager(
 
     private val achievementsSharedFlow = MutableSharedFlow<RAEvent>(replay = 0, extraBufferCapacity = Int.MAX_VALUE)
 
-    private val luaScriptSession = LuaScriptSession(context, luaScriptStorage, luaScriptDataStore, _emulatorEvents)
+    private val luaScriptSession = LuaScriptSession(context, luaScriptDataStore, _emulatorEvents)
 
     private val playTimeTracker = PlayTimeTracker(addPlayTime = romsRepository::addRomPlayTime)
 
@@ -119,9 +119,7 @@ class AndroidEmulatorManager(
     override suspend fun loadRom(
         rom: Rom,
         cheats: List<Cheat>,
-        luaScripts: List<RomLuaScript>,
-        luaScriptFolder: Uri?,
-        luaScriptListing: LuaScriptStorage.ScriptListing?,
+        luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int,
@@ -139,7 +137,7 @@ class AndroidEmulatorManager(
             }
             LaunchStepLog.mark("ROM URI resolved")
             if (rom.system == RomSystem.GBA) {
-                return@withContext loadGbaRom(rom, romUri, luaScripts, luaScriptFolder, luaScriptListing, areLuaStateLoadsAllowed) {
+                return@withContext loadGbaRom(rom, romUri, luaScripts, areLuaStateLoadsAllowed) {
                     LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
                 }
             }
@@ -192,7 +190,8 @@ class AndroidEmulatorManager(
                 )
                 LaunchStepLog.mark("ROM loaded")
                 DebugLog.event { "ROM load result: ${loadResult.name}" }
-                if (loadResult.isTerminal || !isActive) {
+                val launchScripts = if (loadResult.isTerminal || !isActive) null else awaitLuaScripts(luaScripts)?.takeIf { isActive }
+                if (launchScripts == null) {
                     cameraManager.stopCurrentCameraSource()
                     MelonEmulator.stopEmulation()
                     endSramSession()
@@ -201,7 +200,7 @@ class AndroidEmulatorManager(
                     messageQueue.start()
                     MelonEmulator.setupCheats(cheats.toTypedArray())
                     LaunchStepLog.mark("cheats set up")
-                    luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, luaScriptListing, areLuaStateLoadsAllowed) {
+                    luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed) {
                         LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
                     }
                     LaunchStepLog.mark("scripts set up")
@@ -219,9 +218,7 @@ class AndroidEmulatorManager(
     private suspend fun CoroutineScope.loadGbaRom(
         rom: Rom,
         romUri: Uri,
-        luaScripts: List<RomLuaScript>,
-        luaScriptFolder: Uri?,
-        luaScriptListing: LuaScriptStorage.ScriptListing?,
+        luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
         getLuaDataGameKey: () -> String?,
     ): RomLaunchResult {
@@ -251,7 +248,8 @@ class AndroidEmulatorManager(
             val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri, screenshotFrameBufferProvider.frameBuffer())
             LaunchStepLog.mark("ROM loaded")
             DebugLog.event { "GBA ROM load result: $isLoaded" }
-            if (!isLoaded || !isActive) {
+            val launchScripts = if (!isLoaded || !isActive) null else awaitLuaScripts(luaScripts)?.takeIf { isActive }
+            if (launchScripts == null) {
                 MelonEmulator.stopEmulation()
                 endSramSession()
                 return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.GBA_FAILED)
@@ -259,13 +257,21 @@ class AndroidEmulatorManager(
 
             messageQueue.start()
             // After the core exists and before start(), which loads the scripts
-            luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, luaScriptListing, areLuaStateLoadsAllowed, getLuaDataGameKey)
+            luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed, getLuaDataGameKey)
             LaunchStepLog.mark("scripts set up")
             MelonEmulator.startEmulation()
             LaunchStepLog.mark("emulation started")
             playTimeTracker.start(rom)
             return RomLaunchResult.LaunchSuccessful(true)
         }
+    }
+
+    /** Waits for the scripts on the calling thread, as the session lock is held; null if reading them was cancelled or threw, and what it threw still reaches the launch's scope. */
+    private fun awaitLuaScripts(luaScripts: Deferred<LuaScriptStorage.LaunchScripts>): LuaScriptStorage.LaunchScripts? {
+        return runCatching { runBlocking { luaScripts.await() } }
+            .onSuccess { LaunchStepLog.mark("scripts waited for") }
+            .onFailure { DebugLog.warn(DebugLog.TAG, "Not starting the game, its scripts weren't read", it) }
+            .getOrNull()
     }
 
     override suspend fun loadFirmware(consoleType: ConsoleType): FirmwareLaunchResult {

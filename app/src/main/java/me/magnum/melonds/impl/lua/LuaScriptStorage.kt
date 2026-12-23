@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.domain.model.emulator.LuaScriptHeader
 import me.magnum.melonds.domain.model.emulator.LuaScriptImage
@@ -43,7 +44,7 @@ class LuaScriptStorage(private val context: Context) {
         data object Failed : ReadResult()
     }
 
-    // Each open waits on the provider, so a few run at once; not part of Dispatchers.IO's thread limit, so a blocked IO thread can wait for it
+    // Each open waits on the provider, so a few run at once
     private val folderDispatcher = Dispatchers.IO.limitedParallelism(MAX_PARALLEL_READS)
 
     /** The folder's scripts, or null if unreadable. */
@@ -151,6 +152,8 @@ class LuaScriptStorage(private val context: Context) {
 
             val imageBudget = LuaScriptFolderContent.ImageBudget()
             val images = walk.images.map { file ->
+                // A cancelled launch waits for this under the session lock
+                ensureActive()
                 decodeImage(file.path, DocumentsContract.buildDocumentUriUsingTree(treeUri, file.handle), imageBudget)
             }
 

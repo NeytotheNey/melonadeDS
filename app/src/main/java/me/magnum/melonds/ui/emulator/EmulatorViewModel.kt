@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
@@ -44,7 +45,6 @@ import me.magnum.melonds.domain.model.layout.LayoutDisplayPair
 import me.magnum.melonds.domain.model.layout.ScreenFold
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
-import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.WidescreenLaunch
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.repositories.BackgroundRepository
@@ -357,6 +357,9 @@ class EmulatorViewModel @Inject constructor(
         LaunchStepLog.mark("launchRom")
         startEmulatorSession(EmulatorSession.SessionType.RomSession(rom))
         LaunchStepLog.mark("session started")
+        val areLuaScriptsAllowed = emulatorSession.areLuaScriptsAllowed()
+        // Beside the rest of the launch, since reading the linked folder can take as long as loading the game
+        val luaScripts = async(Dispatchers.IO) { readLuaScripts(rom, areLuaScriptsAllowed) }
         sessionLayouts.startObservingMainScreenBackground()
         sessionLayouts.startObservingSecondaryScreenBackground()
         sessionLayouts.startObservingRuntimeInputLayoutConfiguration()
@@ -375,16 +378,11 @@ class EmulatorViewModel @Inject constructor(
 
         LaunchStepLog.mark("before the IO block")
         // In one go off the main thread, where each step would wait its turn behind the launch card's frames
-        val (cheats, luaScriptList) = withContext(Dispatchers.IO) {
+        val cheats = withContext(Dispatchers.IO) {
             val romInfo = getRomInfo(rom)
             LaunchStepLog.mark("ROM info read")
-            val cheats = romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()
-            LaunchStepLog.mark("cheats read")
-            val luaScriptList = getSyncedLuaScripts(rom)
-            LaunchStepLog.mark("scripts listed")
-            cheats to luaScriptList
+            (romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()).also { LaunchStepLog.mark("cheats read") }
         }
-        val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) luaScriptList.scripts.filter { it.enabled } else emptyList()
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
         LaunchStepLog.mark("before loadRom")
@@ -392,8 +390,6 @@ class EmulatorViewModel @Inject constructor(
             rom,
             cheats,
             luaScripts,
-            luaScriptList.folderUri,
-            luaScriptList.listing,
             emulatorSession.areSaveStateLoadsAllowed(),
             // With the camera zoomed out the core renders wider (and taller) than the layout shows
             widescreenLaunch.getRenderWidth(widescreenLaunch.viewWidth, launchRenderZoom),
@@ -828,22 +824,20 @@ class EmulatorViewModel @Inject constructor(
     /** The player picked [zoom] in [session]; the camera starts there next time; one from an earlier session is dropped. */
     fun onWideCameraZoomPicked(session: Int, zoom: Float) = wideViewSession.onWideCameraZoomPicked(session, zoom)
 
-    /** The ROM's scripts with the linked folder they were synced with and its listing, null if it couldn't be read. */
-    private class SyncedLuaScripts(val scripts: List<RomLuaScript>, val folderUri: Uri?, val listing: LuaScriptStorage.ScriptListing?)
-
-    /** The ROM's script list synced with its linked folder, saved to the ROM config if it changed. */
-    private suspend fun getSyncedLuaScripts(rom: Rom): SyncedLuaScripts {
+    /** Syncs the ROM's script list with its linked folder, saving it to the ROM config if it changed, and reads the enabled scripts if [areAllowed]. */
+    private suspend fun readLuaScripts(rom: Rom, areAllowed: Boolean): LuaScriptStorage.LaunchScripts {
         // The ROM given may be an older copy whose config would put back stale values, so the newest one is synced and saved
         val libraryRom = getLibraryRom(rom)
         val config = (libraryRom ?: rom).config
         val mods = config.mods
         val listing = mods.luaScriptFolder?.let { luaScriptStorage.listScripts(it) }
+        LaunchStepLog.mark("scripts listed")
         val folderScriptNames = listing?.scripts?.map { it.name }
         val syncedScripts = LuaScriptFolderSync.sync(mods.luaScripts, mods.luaScriptFolder != null, folderScriptNames, listing?.isComplete ?: true)
         if (libraryRom != null && syncedScripts != mods.luaScripts) {
             romsRepository.updateRomConfig(libraryRom, config.copy(mods = mods.copy(luaScripts = syncedScripts)))
         }
-        return SyncedLuaScripts(syncedScripts, mods.luaScriptFolder, listing)
+        return luaScriptStorage.readForLaunch(mods.luaScriptFolder, listing, if (areAllowed) syncedScripts.filter { it.enabled } else emptyList())
     }
 
     /** The library's copy of [rom] with the newest config, or null for a ROM opened from outside the library. */
