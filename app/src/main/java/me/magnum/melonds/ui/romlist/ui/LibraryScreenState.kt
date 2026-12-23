@@ -121,7 +121,7 @@ class LibraryScreenState(
             gameBeforeSearch = game
             selectedBeforeSearch = game
         }
-        focus.requestGame(game)
+        focus.pick(game)
     }
 
     fun openPanel(panel: LibraryPanel) {

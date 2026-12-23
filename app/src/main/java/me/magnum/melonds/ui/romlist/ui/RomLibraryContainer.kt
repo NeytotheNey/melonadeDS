@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
@@ -42,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
@@ -53,8 +49,8 @@ import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.libraryControlFocus
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.terminal.CellBar
-import me.magnum.melonds.ui.common.terminal.TerminalBigText
 import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalMessage
 import me.magnum.melonds.ui.common.terminal.TerminalPanel
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
@@ -89,11 +85,11 @@ internal fun RomLibraryContainer(
             }
         },
     ) {
-        val fill = Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding).then(messageModifier)
+        val fill = Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding).then(messageModifier).padding(horizontal = 20.dp)
         when {
             roms == null -> Box(Modifier.fillMaxSize())
-            roms.isEmpty() && isRefreshing -> LibraryMessage(stringResource(R.string.terminal_library_scanning), message = null, fill)
-            roms.isEmpty() -> LibraryMessage(stringResource(R.string.terminal_library_no_games), emptyMessage, fill) {
+            roms.isEmpty() && isRefreshing -> TerminalMessage(stringResource(R.string.terminal_library_scanning), message = null, fill)
+            roms.isEmpty() -> TerminalMessage(stringResource(R.string.terminal_library_no_games), emptyMessage, fill) {
                 onShowAll?.let { ShowAllButton(it) }
             }
             else -> {
@@ -208,24 +204,6 @@ internal fun distanceToWhole(offset: Int, size: Int, contentEnd: Int, margin: In
     offset < margin -> offset - margin
     offset + size + margin > contentEnd -> offset + size + margin - contentEnd
     else -> 0
-}
-
-private val MESSAGE_WIDTH = 480.dp
-
-/** A big [word] for a library that has nothing to show, over the reason and what can be done about it. */
-@Composable
-internal fun LibraryMessage(word: String, message: String?, modifier: Modifier, action: @Composable () -> Unit = {}) {
-    val colors = TerminalTheme.colors
-    Column(
-        // Scrolls, so that it can be pulled to refresh and nothing is cut off in a low window
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        TerminalBigText(word.terminalCaps(), 112.dp, color = colors.ink)
-        if (message != null) TerminalText(message, Modifier.widthIn(max = MESSAGE_WIDTH), color = colors.dim, textAlign = TextAlign.Center)
-        action()
-    }
 }
 
 /** Takes back what hides the games when a filter is the reason. */

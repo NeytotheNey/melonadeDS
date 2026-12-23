@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -36,6 +35,7 @@ import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
 import me.magnum.melonds.ui.common.component.romlist.RomItem
+import me.magnum.melonds.ui.common.terminal.TerminalMessage
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.theme.MelonTheme
 
@@ -72,9 +72,11 @@ fun RomList(
                 Box(Modifier.fillMaxSize())
             }
             roms.isEmpty() && !isRefreshing -> {
-                Box(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.no_roms_found), style = MaterialTheme.typography.bodyLarge)
-                }
+                TerminalMessage(
+                    stringResource(R.string.terminal_library_no_games),
+                    stringResource(R.string.no_roms_found),
+                    Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding).padding(horizontal = 20.dp),
+                )
             }
             else -> {
                 val density = LocalDensity.current
