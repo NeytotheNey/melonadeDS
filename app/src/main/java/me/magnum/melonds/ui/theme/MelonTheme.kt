@@ -17,8 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.MelonDSApplication
-import me.magnum.melonds.domain.model.TerminalAccent
 import me.magnum.melonds.domain.model.TerminalStyle
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.terminalColors
 
 private val Square = RoundedCornerShape(0.dp)
@@ -28,15 +28,15 @@ private val SquareShapes = Shapes(extraSmall = Square, small = Square, medium = 
 @OptIn(ExperimentalMaterial3Api::class)
 private val VisibleFocusRipple = RippleConfiguration(rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.24f, hoveredAlpha = 0.08f, pressedAlpha = 0.1f))
 
-/** Material in the Terminal look, for the screens and dialogs without components of their own. */
+/** The Terminal look for its own components and for Material's, which some screens and dialogs still use. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MelonTheme(
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val accent = currentTerminalAccent()
-    val colorScheme = remember(isDarkTheme, accent) { terminalColorScheme(terminalColors(isDarkTheme, accent)) }
+    val style = currentTerminalStyle()
+    val colorScheme = remember(isDarkTheme, style.accent) { terminalColorScheme(terminalColors(isDarkTheme, style.accent)) }
 
     MaterialTheme(
         colorScheme = colorScheme,
@@ -46,8 +46,9 @@ fun MelonTheme(
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalRippleConfiguration provides VisibleFocusRipple,
-            content = content,
-        )
+        ) {
+            TerminalTheme(isDarkTheme, style, content)
+        }
     }
 }
 
@@ -66,11 +67,11 @@ fun GameOverlayTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun currentTerminalAccent(): TerminalAccent {
-    // Previews have no such application and show the default accent
-    val application = LocalContext.current.applicationContext as? MelonDSApplication ?: return TerminalStyle().accent
+private fun currentTerminalStyle(): TerminalStyle {
+    // Previews have no such application and show the default style
+    val application = LocalContext.current.applicationContext as? MelonDSApplication ?: return TerminalStyle()
     val settingsRepository = application.settingsRepository
     val initialStyle = remember(settingsRepository) { settingsRepository.getTerminalStyle() }
     val style by remember(settingsRepository) { settingsRepository.observeTerminalStyle() }.collectAsState(initialStyle)
-    return style.accent
+    return style
 }
