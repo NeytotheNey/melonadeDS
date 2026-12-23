@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.emulator.LuaLayoutChoice
 import me.magnum.melonds.domain.model.emulator.LuaScriptOption
@@ -40,13 +39,12 @@ fun LuaScriptOptionsDialog(
             Column {
                 state.options.forEachIndexed { index, option ->
                     state.options.sectionHeadingBefore(index)?.let {
-                        LuaScriptOptionSectionHeading(title = it, isFirst = index == 0, horizontalPadding = 24.dp)
+                        LuaScriptOptionSectionHeading(title = it)
                     }
                     LuaScriptOptionControl(
                         option = option,
                         value = values[option.key] ?: option.resolve(null),
                         onValueChange = { values[option.key] = it },
-                        horizontalPadding = 24.dp,
                         layouts = layouts,
                     )
                 }

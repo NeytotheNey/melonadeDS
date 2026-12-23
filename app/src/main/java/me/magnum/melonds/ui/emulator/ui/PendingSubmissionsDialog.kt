@@ -1,46 +1,22 @@
 package me.magnum.melonds.ui.emulator.ui
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import androidx.annotation.PluralsRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Leaderboard
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.Bullet
-import androidx.compose.ui.text.ParagraphStyle
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextIndent
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +25,11 @@ import kotlinx.coroutines.flow.Flow
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.spaced
+import me.magnum.melonds.ui.common.terminal.terminalCaps
+import me.magnum.melonds.ui.common.terminal.terminalDashedDivider
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
 import me.magnum.melonds.ui.theme.MelonTheme
 import kotlin.time.Duration.Companion.seconds
@@ -77,7 +58,7 @@ fun PendingSubmissionsDialog(
         title = stringResource(R.string.retroachievements_unsynchronized_data),
         onDismiss = { },
         content = {
-            Box(modifier = Modifier.padding(it).animateContentSize()) {
+            Box(modifier = Modifier.padding(it)) {
                 if (isExiting) {
                     ExitingInformation()
                 } else {
@@ -106,136 +87,43 @@ private fun Content(
     initialPendingSubmissionsSummary: RetroAchievementsSubmissionHandler.PendingSubmissionsSummary?,
     pendingSubmissionsSummary: RetroAchievementsSubmissionHandler.PendingSubmissionsSummary?,
 ) {
-    val baseLineHeight = MaterialTheme.typography.bodyLarge.lineHeight
-    val resources = LocalResources.current
-    val rotationAnimation = rememberInfiniteTransition("spinner-rotation")
-
-    val textContent = remember(pendingSubmissionsSummary) {
-        val pendingAchievements = pendingSubmissionsSummary?.pendingAchievements ?: 0
-        val pendingLeaderboardSubmissions = pendingSubmissionsSummary?.pendingLeaderboardSubmissions ?: 0
-
-        buildAnnotatedString {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TerminalText(stringResource(R.string.retroachievements_unsynchronized_data_info))
+        Column {
             if ((initialPendingSubmissionsSummary?.pendingAchievements ?: 0) > 0) {
-                withStyle(ParagraphStyle(lineHeight = baseLineHeight * 1.5f, textIndent = TextIndent(Bullet.DefaultIndentation))) {
-                    appendInlineContent("pending-achievement")
-                    append("\u2003")
-                    append(resources.getQuantityString(R.plurals.retroachievements_pending_achievement_unlocks, pendingAchievements, pendingAchievements))
-                    append(" ")
-                    if (pendingAchievements > 0) {
-                        appendInlineContent("spinner")
-                    } else {
-                        appendInlineContent("checkmark")
-                    }
-                }
+                PendingLine(R.plurals.retroachievements_pending_achievement_unlocks, pendingSubmissionsSummary?.pendingAchievements ?: 0)
             }
             if ((initialPendingSubmissionsSummary?.pendingLeaderboardSubmissions ?: 0) > 0) {
-                withStyle(ParagraphStyle(lineHeight = baseLineHeight * 1.5f, textIndent = TextIndent(Bullet.DefaultIndentation))) {
-                    appendInlineContent("pending-leaderboard")
-                    append("\u2003")
-                    append(resources.getQuantityString(R.plurals.retroachievements_pending_leaderboard_entries, pendingLeaderboardSubmissions, pendingLeaderboardSubmissions))
-                    append(" ")
-                    if (pendingLeaderboardSubmissions > 0) {
-                        appendInlineContent("spinner")
-                    } else {
-                        appendInlineContent("checkmark")
-                    }
-                }
+                PendingLine(R.plurals.retroachievements_pending_leaderboard_entries, pendingSubmissionsSummary?.pendingLeaderboardSubmissions ?: 0)
             }
         }
+        // Before the rest, so it's seen in a low window
+        TerminalText(stringResource(R.string.retroachievements_unsynchronized_data_loss_info), color = TerminalTheme.colors.danger)
+        TerminalText(stringResource(R.string.retroachievements_unsynchronized_data_connect_internet))
     }
+}
 
-    Column {
-        Text(
-            text = stringResource(R.string.retroachievements_unsynchronized_data_info),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(
-            modifier = Modifier.padding(vertical = 8.dp),
-            text = textContent,
-            style = MaterialTheme.typography.bodyLarge,
-            inlineContent = mapOf(
-                "pending-achievement" to InlineTextContent(Placeholder(baseLineHeight, baseLineHeight, PlaceholderVerticalAlign.Center)) {
-                    Icon(
-                        modifier = Modifier.fillMaxSize(),
-                        painter = painterResource(R.drawable.ic_trophy),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                },
-                "pending-leaderboard" to InlineTextContent(Placeholder(baseLineHeight, baseLineHeight, PlaceholderVerticalAlign.Center)) {
-                    Icon(
-                        modifier = Modifier.fillMaxSize(),
-                        imageVector = Icons.Default.Leaderboard,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                },
-                "spinner" to InlineTextContent(Placeholder(baseLineHeight, baseLineHeight, PlaceholderVerticalAlign.Center)) {
-                    val rotation by rotationAnimation.animateFloat(
-                        initialValue = 0f,
-                        targetValue = -360f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(2000, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart,
-                        ),
-                    )
-
-                    Icon(
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            rotationZ = rotation
-                        },
-                        imageVector = Icons.Default.Sync,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                },
-                "checkmark" to InlineTextContent(Placeholder(MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge.fontSize, PlaceholderVerticalAlign.Center)) {
-                    Image(
-                        modifier = Modifier.fillMaxSize(),
-                        painter = painterResource(id = R.drawable.ic_completed),
-                        contentDescription = null,
-                    )
-                }
-            )
-        )
-        Text(
-            text = buildAnnotatedString {
-                appendLine(resources.getString(R.string.retroachievements_unsynchronized_data_connect_internet))
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(resources.getString(R.string.retroachievements_unsynchronized_data_loss_info))
-                }
-            },
-            style = MaterialTheme.typography.bodyLarge,
-        )
+/** What still waits to be sent, with its state at the end. */
+@Composable
+private fun PendingLine(@PluralsRes text: Int, count: Int) {
+    val colors = TerminalTheme.colors
+    val isSent = count == 0
+    Row(
+        Modifier.fillMaxWidth().terminalDashedDivider(colors.line).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TerminalText(pluralStringResource(text, count, count), Modifier.weight(1f), color = colors.ink)
+        val state = stringResource(if (isSent) R.string.terminal_sync_sent else R.string.terminal_sync_waiting)
+        TerminalText(state.terminalCaps(), style = TerminalTheme.typography.mono12.spaced(), color = if (isSent) colors.ink else colors.dim, maxLines = 1)
     }
-
 }
 
 @Composable
 private fun ExitingInformation() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = buildAnnotatedString {
-                append(stringResource(R.string.retroachievements_unsynchronized_data_synchronized))
-                append(" ")
-                appendInlineContent("checkmark")
-            },
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
-            inlineContent = mapOf(
-                "checkmark" to InlineTextContent(Placeholder(MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge.fontSize, PlaceholderVerticalAlign.Center)) {
-                    Image(
-                        modifier = Modifier.fillMaxSize(),
-                        painter = painterResource(id = R.drawable.ic_completed),
-                        contentDescription = null,
-                    )
-                }
-            )
-        )
-        Text(
-            text = stringResource(R.string.retroachievements_unsynchronized_data_exiting),
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        TerminalText(stringResource(R.string.retroachievements_unsynchronized_data_synchronized), color = TerminalTheme.colors.ink)
+        TerminalText(stringResource(R.string.retroachievements_unsynchronized_data_exiting))
     }
 }
 
