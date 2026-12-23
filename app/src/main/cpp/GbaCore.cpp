@@ -12,21 +12,36 @@
 #include <mgba/core/core.h>
 #include <mgba/core/interface.h>
 #include <mgba/core/log.h>
+#include <mgba/internal/arm/decoder.h>
 #include <mgba/internal/defines.h>
 #include <mgba/internal/gba/cheats.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/serialize.h>
 #include <mgba-util/audio-buffer.h>
-#include <mgba-util/audio-resampler.h>
 #include <mgba-util/vfs.h>
 
 #include "GbaStateFile.h"
 #include "MelonLog.h"
 #include "Platform.h"
+#include "ThreadPlacement.h"
 #include "debug/DebugLog.h"
 #include "renderer/GpuFence.h"
 
 using namespace melonDS;
+
+extern "C"
+{
+void __real_ARMDecodeThumb(uint16_t opcode, struct ARMInstructionInfo* info);
+
+// Only mGBA's wait loop search (_analyzeForIdleLoop) decodes in this build. It takes the register list of a PUSH, POP, LDM or STM for one
+// register and writes past its array, so those are shown to it as a branch it does not follow, which ends the search in that loop
+void __wrap_ARMDecodeThumb(uint16_t opcode, struct ARMInstructionInfo* info)
+{
+    __real_ARMDecodeThumb(opcode, info);
+    if (info->operandFormat & ARM_OPERAND_MEMORY_1)
+        info->branchType = ARM_BRANCH_INDIRECT;
+}
+}
 
 namespace MelonDSAndroid
 {
@@ -123,10 +138,6 @@ GbaCore::GbaCore(u32* screenshotBuffer, bool rewindEnabled, int rewindLengthSeco
     videoBuffer.resize(SCREEN_WIDTH * SCREEN_HEIGHT);
     uploadBuffer.resize(SCREEN_WIDTH * SCREEN_HEIGHT);
     audioChunk.resize(AUDIO_CHUNK_FRAMES * 2);
-    resampler = std::make_unique<mAudioResampler>();
-    mAudioResamplerInit(resampler.get(), mINTERPOLATOR_SINC);
-    resampledAudio = std::make_unique<mAudioBuffer>();
-    mAudioBufferInit(resampledAudio.get(), AUDIO_CHUNK_FRAMES, 2);
 }
 
 GbaCore::~GbaCore()
@@ -144,8 +155,6 @@ GbaCore::~GbaCore()
     // Its destructor writes what is still pending
     saveWriter = nullptr;
 
-    mAudioResamplerDeinit(resampler.get());
-    mAudioBufferDeinit(resampledAudio.get());
     frameQueue.clear();
 }
 
@@ -182,6 +191,8 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     defaults.useBios = false;
     defaults.volume = 0x100;
     mCoreConfigLoadDefaults(&newCore->config, &defaults);
+    // Finds the loop a game waits for the next frame in and skips it; without this, only games in mGBA's list get that (Emerald, not FireRed)
+    mCoreConfigSetDefaultValue(&newCore->config, "idleOptimization", "detect");
     // Not mCoreLoadForeignConfig(): its folder mapping looks up and creates mGBA's config folder on disk
     mCoreConfigMap(&newCore->config, &newCore->opts);
     newCore->loadConfig(newCore, &newCore->config);
@@ -238,6 +249,8 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
 void GbaCore::start()
 {
+    // A GBA frame is so light that Android runs it on a small core, behind the screen compositor that wakes at the same vsync
+    placeFrameThread();
     luaEngine.start(this, eventMessenger);
 }
 
@@ -485,18 +498,12 @@ void GbaCore::removeCheats()
 
 void GbaCore::resampleAudio()
 {
+    struct mAudioBuffer* source = core->getAudioBuffer(core);
+    size_t frames = mAudioBufferRead(source, audioChunk.data(), AUDIO_CHUNK_FRAMES);
+    resampledAudio.clear();
     // The game sets the rate (32768 Hz at reset, up to 262144 Hz), so it is read after every frame
-    double skew = requestedSkew.load(std::memory_order_relaxed);
-    mAudioResamplerSetSource(resampler.get(), core->getAudioBuffer(core), core->audioSampleRate(core), true);
-    mAudioResamplerSetDestination(resampler.get(), resampledAudio.get(), OUTPUT_SAMPLE_RATE / skew);
-
-    size_t produced;
-    do
-    {
-        produced = mAudioResamplerProcess(resampler.get());
-        size_t read = mAudioBufferRead(resampledAudio.get(), audioChunk.data(), AUDIO_CHUNK_FRAMES);
-        writeAudioRing(audioChunk.data(), (int) read);
-    } while (produced > 0);
+    resampler.process(audioChunk.data(), frames, core->audioSampleRate(core), OUTPUT_SAMPLE_RATE / requestedSkew.load(std::memory_order_relaxed), resampledAudio);
+    writeAudioRing(resampledAudio.data(), (int) (resampledAudio.size() / 2));
 }
 
 void GbaCore::writeAudioRing(const s16* frames, int count)

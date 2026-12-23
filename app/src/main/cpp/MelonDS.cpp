@@ -386,6 +386,12 @@ namespace MelonDSAndroid
         return core->getLinesPerFrame();
     }
 
+    int64_t getFrameStartLeadNs()
+    {
+        std::lock_guard lock(presentationMutex);
+        return core->getFrameStartLeadNs();
+    }
+
     u32 loop(int64_t presentDueTimeNs)
     {
         if (instance)

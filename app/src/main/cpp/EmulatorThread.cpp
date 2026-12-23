@@ -1,6 +1,7 @@
 #include "EmulatorThread.h"
 
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -18,7 +19,6 @@
 #include "MelonLog.h"
 #include "MonotonicClock.h"
 #ifdef MELONADE_DEBUG_TOOLS
-#include <cerrno>
 #include <cstring>
 #include <sched.h>
 #include <sys/system_properties.h>
@@ -54,6 +54,9 @@ static int64_t getTargetFrameDurationNs()
 }
 
 static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // Frame time while fast-forward is on
+// sleepUntilPrecisely(): the first wake-up before the time, longer than a core's slowest one, and the last part it spins
+static const int64_t PRECISE_SLEEP_WAKE_NS = 1500000;
+static const int64_t PRECISE_SLEEP_SPIN_NS = 200000;
 static ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
 // The perf frame sample's flags; must match MelonEmulator.PERF_FRAME_*
@@ -269,8 +272,26 @@ static void unlockPacingFromRunning(FramePacingState& pacing)
     resetPacing(pacing, pacing.framePacer.unlockFromRunning());
 }
 
-/** Locks the next frame start to the vsync grid and sleeps until it; false when frames cannot be locked. */
-static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, double& currentTick, double& sleepDuration)
+static void sleepUntil(int64_t timeNs)
+{
+    timespec wakeUpTime = {
+        .tv_sec = (time_t) (timeNs / 1000000000LL),
+        .tv_nsec = (long) (timeNs % 1000000000LL),
+    };
+    // A signal ends the sleep early, which would leave sleepUntilPrecisely() spinning for the rest
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wakeUpTime, nullptr) == EINTR) {}
+}
+
+/** Sleeps until [timeNs] in two steps and spins the rest: a core in deep sleep wakes up to about 1 ms late, one that just ran does not. */
+static void sleepUntilPrecisely(int64_t timeNs)
+{
+    sleepUntil(timeNs - PRECISE_SLEEP_WAKE_NS);
+    sleepUntil(timeNs - PRECISE_SLEEP_SPIN_NS);
+    while (monotonicNanos() < timeNs) {}
+}
+
+/** Locks the next frame start to the vsync grid, [startLeadNs] before its point, and sleeps until it; false when frames cannot be locked. */
+static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, int64_t startLeadNs, double& currentTick, double& sleepDuration)
 {
     int64_t lastVsyncNs = displayVsyncTracker.getLastVsyncNs();
     int64_t refreshPeriodNs = displayVsyncTracker.getRefreshPeriodNs();
@@ -283,13 +304,13 @@ static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, double&
     // Published before sleeping so that the render thread knows whether this frame can still be due on the vsync it's presenting
     upcomingFrameDueNs.store(pacing.nextFrameDueNs, std::memory_order_relaxed);
 
+    nextFrameStartNs -= startLeadNs;
     if (nextFrameStartNs > currentNs)
     {
-        timespec wakeUpTime = {
-            .tv_sec = (time_t) (nextFrameStartNs / 1000000000LL),
-            .tv_nsec = (long) (nextFrameStartNs % 1000000000LL),
-        };
-        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wakeUpTime, nullptr);
+        if (startLeadNs > 0)
+            sleepUntilPrecisely(nextFrameStartNs);
+        else
+            sleepUntil(nextFrameStartNs);
         double timeAfterSleep = getCurrentMillis();
         sleepDuration = timeAfterSleep - currentTick;
         currentTick = timeAfterSleep;
@@ -483,7 +504,7 @@ static void updatePerformanceHint(int64_t workNs, pid_t& sessionGpu2DThreadId, b
 }
 
 /** Paces the next frame to the vsync grid if possible, else by the timer; moves [lastTick] to the frame's end and returns the sleep (ms). */
-static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines, double linesPerFrame, double& frameLimitError, double& lastTick, bool& isFpsLimited)
+static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines, double linesPerFrame, int64_t startLeadNs, double& frameLimitError, double& lastTick, bool& isFpsLimited)
 {
     double sleepDuration = 0;
     double currentTick = getCurrentMillis();
@@ -492,7 +513,7 @@ static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines
     // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
     isFpsLimited = limitFps.load(std::memory_order_relaxed);
     bool isNextFramePaced = isFpsLimited && !isFastForwardEnabled.load(std::memory_order_relaxed) && isFramePacingEnabled.load(std::memory_order_relaxed)
-            && schedulePacedFrame(pacing, workNs, currentTick, sleepDuration);
+            && schedulePacedFrame(pacing, workNs, startLeadNs, currentTick, sleepDuration);
 
     if (isNextFramePaced)
     {
@@ -555,6 +576,7 @@ void* emulate(void*)
 
     MelonDSAndroid::start();
     double linesPerFrame = MelonDSAndroid::getLinesPerFrame();
+    int64_t startLeadNs = MelonDSAndroid::getFrameStartLeadNs();
 
     auto manager = PerformanceHintManagerFactory::create(jniEnvHandler);
     performanceHintSession = new ThreadSafePerformanceHintSession(std::move(manager));
@@ -596,7 +618,7 @@ void* emulate(void*)
         MelonDSAndroid::updateDynamicRes(workNs, getTargetFrameDurationNs(), isSteadyFrame);
 
         bool isFpsLimited = false;
-        double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, frameLimitError, lastTick, isFpsLimited);
+        double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, startLeadNs, frameLimitError, lastTick, isFpsLimited);
 
         recordFrameSamples(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFpsLimited, isFirstFrameAfterPause, isFrameLocked, frameDivisor,
                 isAudioDiagnosticsEnabled, audioFillAfterFrame);
