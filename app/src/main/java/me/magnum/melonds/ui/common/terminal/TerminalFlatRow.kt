@@ -71,7 +71,7 @@ class TerminalRowAction(
 const val TERMINAL_OPTIONS = "\u22EE"
 const val TERMINAL_CLEAR = "\u00D7"
 
-/** A flat menu row: a bar at the start while [focused] or pressed, [leading] art, [title] in capitals over [summary], [end], and a dashed divider that starts after the art; with an [action], [modifier] goes to the part before it. */
+/** A flat menu row: a bar at the start while [focused] or pressed, [leading] art, [title] in capitals over [summary], [end], and a dashed divider that starts after the art; an [action] lies inside the row but has its own focus. */
 @Composable
 fun TerminalFlatRow(
     title: String,
@@ -117,12 +117,12 @@ fun TerminalFlatRow(
         .fillMaxWidth()
         .then(if (active) Modifier.focusedRow(colors) else Modifier)
         .then(if (divider) Modifier.terminalDashedDivider(colors.line, dividerStart) else Modifier)
-    val body: @Composable (Modifier) -> Unit = { place ->
+    // One place for the row whether it has an action or not, so it keeps its focus when that comes or goes
+    Row(modifier.then(look).then(press).heightIn(min = minHeight), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            place
-                .then(press)
+            Modifier
+                .weight(1f)
                 .fadedUnless(enabled)
-                .heightIn(min = minHeight)
                 .padding(start = BAR + ROW_GAP, top = 8.dp, end = if (action == null) ROW_END else 0.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
             verticalAlignment = Alignment.CenterVertically,
@@ -134,14 +134,7 @@ fun TerminalFlatRow(
             }
             RowEnd(end, colors, active)
         }
-    }
-    if (action == null) {
-        body(modifier.then(look))
-    } else {
-        Row(look, verticalAlignment = Alignment.CenterVertically) {
-            body(modifier.weight(1f))
-            RowActionButton(action, active)
-        }
+        if (action != null) RowActionButton(action, active)
     }
 }
 

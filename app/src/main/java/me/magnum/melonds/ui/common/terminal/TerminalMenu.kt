@@ -37,10 +37,10 @@ fun TerminalMenu(expanded: Boolean, onDismissRequest: () -> Unit, items: List<Te
         shadowElevation = 0.dp,
         border = BorderStroke(1.dp, colors.segmentLine),
     ) {
-        val firstFocusRequester = rememberKeyFocusRequester()
         val first = items.indexOfFirst { it.enabled }
         items.forEachIndexed { index, item ->
-            MenuLine(item, if (index == first) Modifier.focusRequester(firstFocusRequester) else Modifier)
+            // Asked for only together with its line, as nothing can take the focus when every line is disabled
+            MenuLine(item, if (index == first) Modifier.focusRequester(rememberKeyFocusRequester()) else Modifier)
         }
     }
 }

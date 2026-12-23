@@ -145,12 +145,17 @@ private fun Input(
             }
         }
     }
+    val isClearFocused = clearFocus.showsRing
     val clear = TerminalRowAction(
         symbol = TERMINAL_CLEAR,
         description = stringResource(R.string.clear),
-        onClick = onClearClick,
+        onClick = {
+            // The button goes with the key, so the row takes the focus back first
+            if (isClearFocused) mainFocusRequester.requestFocus()
+            onClearClick()
+        },
         modifier = Modifier.focusRequester(clearFocusRequester).focusProperties { start = mainFocusRequester }.then(clearFocus.modifier),
-        focused = clearFocus.showsRing,
+        focused = isClearFocused,
     )
     TerminalFlatRow(
         title = getInputName(config.input).orEmpty(),

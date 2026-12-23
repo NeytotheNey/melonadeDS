@@ -53,7 +53,7 @@ fun TerminalMenuRow(
         symbol = TERMINAL_OPTIONS,
         description = stringResource(R.string.options),
         onClick = { isMenuOpen = true },
-        modifier = menuKey.focusRequester(optionsFocusRequester).focusProperties { start = mainFocusRequester }.then(optionsFocus.modifier),
+        modifier = Modifier.focusRequester(optionsFocusRequester).focusProperties { start = mainFocusRequester }.then(optionsFocus.modifier),
         focused = optionsFocus.showsRing,
     ) {
         TerminalMenu(
