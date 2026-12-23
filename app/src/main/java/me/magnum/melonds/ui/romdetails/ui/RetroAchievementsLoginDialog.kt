@@ -26,7 +26,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.component.dialog.DIALOG_PADDING
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
 import me.magnum.melonds.ui.common.component.dialog.DialogPanel
-import me.magnum.melonds.ui.common.component.text.DialogTextField
+import me.magnum.melonds.ui.common.terminal.TerminalTextField
 
 @Composable
 fun RetroAchievementsLoginDialog(
@@ -50,13 +50,13 @@ fun RetroAchievementsLoginDialog(
             },
         ) {
             Column(Modifier.padding(horizontal = DIALOG_PADDING), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DialogTextField(
+                TerminalTextField(
                     modifier = Modifier.fillMaxWidth().contentType(ContentType.Username),
                     value = username,
                     onValueChange = { username = it },
                     label = stringResource(id = R.string.username),
                 )
-                DialogTextField(
+                TerminalTextField(
                     modifier = Modifier.fillMaxWidth().contentType(ContentType.Password),
                     value = password,
                     onValueChange = { password = it },

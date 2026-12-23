@@ -26,12 +26,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-/** A [label] over a box to type in, and under it the [error], or [supporting] text while there is none. */
+/** A box to type in under its [label], and below it the [error], or [supporting] text while there is none; [isError] alone only colors it. */
 @Composable
 fun TerminalTextField(
-    label: String,
+    label: String?,
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
@@ -41,15 +42,17 @@ fun TerminalTextField(
     minLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    isError: Boolean = error != null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val colors = TerminalTheme.colors
     val typography = TerminalTheme.typography
     var isFocused by remember { mutableStateOf(false) }
-    val edge = if (error != null) colors.danger else if (isFocused) colors.rowBar else colors.segmentLine
+    val edge = if (isError) colors.danger else if (isFocused) colors.rowBar else colors.segmentLine
     val note = error ?: supporting
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // The field itself says its name to screen readers
-        TerminalText(label.terminalCaps(), Modifier.clearAndSetSemantics {}, typography.mono12.spaced(0.08f), colors.dim)
+        if (label != null) TerminalText(label.terminalCaps(), Modifier.clearAndSetSemantics {}, typography.mono12.spaced(0.08f), if (isError) colors.danger else colors.dim)
         CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(colors.selected, colors.accent.copy(alpha = 0.4f))) {
             BasicTextField(
                 value = value,
@@ -58,8 +61,8 @@ fun TerminalTextField(
                     .fillMaxWidth()
                     .onFocusChanged { isFocused = it.isFocused }
                     .semantics {
-                        contentDescription = label
-                        if (error != null) error(error)
+                        if (label != null) contentDescription = label
+                        if (isError) error(error.orEmpty())
                     },
                 textStyle = typography.mono14.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.selected),
@@ -67,6 +70,7 @@ fun TerminalTextField(
                 minLines = minLines,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
+                visualTransformation = visualTransformation,
                 decorationBox = { field ->
                     Box(
                         Modifier

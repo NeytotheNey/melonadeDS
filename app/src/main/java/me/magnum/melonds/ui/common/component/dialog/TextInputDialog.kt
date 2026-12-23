@@ -22,7 +22,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.flow.first
 import me.magnum.melonds.R
-import me.magnum.melonds.ui.common.component.text.DialogTextField
+import me.magnum.melonds.ui.common.terminal.TerminalTextField
 
 @Composable
 fun TextInputDialog(
@@ -39,7 +39,8 @@ fun TextInputDialog(
             onDismiss = dialogState::cancel,
             content = { padding ->
                 val focusRequester = remember { FocusRequester() }
-                DialogTextField(
+                TerminalTextField(
+                    label = null,
                     modifier = Modifier.fillMaxWidth()
                         .padding(padding)
                         .focusRequester(focusRequester),
