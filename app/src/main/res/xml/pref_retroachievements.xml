@@ -51,6 +51,12 @@
 
     <PreferenceCategory android:title="@string/settings_section_game_library">
 
+        <SwitchPreference
+            android:key="libretro_metadata_enabled"
+            android:title="@string/libretro_metadata"
+            android:summary="@string/libretro_metadata_summary"
+            android:defaultValue="true" />
+
         <Preference
             android:key="ra_web_api_key"
             android:title="@string/ra_web_api_key"

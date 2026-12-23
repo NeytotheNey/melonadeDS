@@ -806,6 +806,16 @@ class SharedPreferencesSettingsRepository(
         return preferences.getBoolean("ra_leaderboard_indicators", true)
     }
 
+    override fun isLibretroMetadataEnabled(): Boolean {
+        return preferences.getBoolean("libretro_metadata_enabled", true)
+    }
+
+    override fun observeLibretroMetadataEnabled(): Flow<Boolean> {
+        return getOrCreatePreferenceSharedFlow("libretro_metadata_enabled") {
+            isLibretroMetadataEnabled()
+        }
+    }
+
     override fun areCheatsEnabled(): Boolean {
         return preferences.getBoolean("cheats_enabled", false)
     }

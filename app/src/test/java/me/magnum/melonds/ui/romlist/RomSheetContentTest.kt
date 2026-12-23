@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.romlist
 
+import me.magnum.melonds.domain.model.rom.LibretroField
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.RomMetadataFetchStatus
 import org.junit.Assert.assertEquals
@@ -369,5 +370,44 @@ class RomSheetContentTest {
         assertEquals(RomSheetCredit.NotDownloaded, missing.credit)
 
         assertEquals(RomSheetCredit.NoKey, content(ownSet, hasWebApiKey = false).credit)
+    }
+
+    private val libretroMetadata = RomLibraryMetadata(
+        publisher = "Konami",
+        developer = "WayForward",
+        released = "2007",
+        releasedGranularity = "year",
+        releaseYear = 2007,
+        description = "Run and gun...",
+        libretroFields = setOf(LibretroField.PUBLISHER, LibretroField.DEVELOPER, LibretroField.RELEASED, LibretroField.DESCRIPTION),
+    )
+
+    @Test
+    fun libretroDetailsAreShownAndCreditedWithoutANote() {
+        val sheet = content(libretroMetadata, isHashUnmatched = true)
+
+        assertEquals(RomSheetFactValue.Text("WayForward"), sheet.value(RomSheetFactLabel.DEVELOPER))
+        assertEquals(RomSheetFactValue.Text("2007"), sheet.value(RomSheetFactLabel.RELEASED))
+        assertEquals("Run and gun...", sheet.description)
+        assertTrue(sheet.creditsLibretro)
+        assertNull(sheet.note)
+        assertEquals("Comet Courier", sheet.title)
+    }
+
+    @Test
+    fun libretroDetailsAreNotSaidToComeFromRetroAchievements() {
+        assertEquals(RomSheetCredit.HashNotFound, content(libretroMetadata, isHashUnmatched = true).credit)
+        assertEquals(RomSheetCredit.NoKey, content(libretroMetadata, hasWebApiKey = false).credit)
+        assertEquals(RomSheetCredit.NotDownloaded, content(libretroMetadata).credit)
+        assertNull(content(libretroMetadata).value(RomSheetFactLabel.ACHIEVEMENTS))
+    }
+
+    @Test
+    fun bothSourcesAreCreditedWhenBothHaveAPart() {
+        val sheet = content(fullMetadata.copy(description = "About it", libretroFields = setOf(LibretroField.DESCRIPTION)))
+
+        assertEquals(RomSheetCredit.Cached(3), sheet.credit)
+        assertTrue(sheet.creditsLibretro)
+        assertFalse(content(fullMetadata).creditsLibretro)
     }
 }

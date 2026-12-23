@@ -90,6 +90,7 @@
     <string name="rom_sheet_fact_last_played">Last played</string>
     <string name="rom_sheet_fact_file">File</string>
     <string name="rom_sheet_fact_metadata">Metadata</string>
+    <string name="rom_sheet_fact_description">About</string>
     <string name="rom_sheet_achievements_in_set">%1$d in set</string>
     <string name="rom_sheet_achievements_earned">%1$s · %2$d earned</string>
     <string name="rom_sheet_has_achievements">Has achievements</string>
@@ -114,6 +115,7 @@
     <string name="rom_sheet_credit_title_only_not_downloaded">Title from RetroAchievements · metadata not downloaded yet</string>
     <string name="rom_sheet_credit_no_key">No RetroAchievements Web API key set</string>
     <string name="rom_sheet_credit_not_downloaded">RetroAchievements metadata not downloaded yet</string>
+    <string name="rom_sheet_credit_libretro">Covers and details: libretro, GameTDB</string>
     <string name="rom_sheet_fact_match">Match</string>
     <string name="rom_sheet_manual_match">%1$s, picked by hand. Achievements still follow this ROM\'s own hash.</string>
     <string name="rom_match_fix">Fix match</string>
@@ -773,8 +775,10 @@
     <string name="retroachievements_login_expired_status">Your RetroAchievements login expired. Click to log in again</string>
     <string name="retroachievements_logout">Logout</string>
     <string name="settings_section_game_library">Game library</string>
+    <string name="libretro_metadata">Covers and details from libretro</string>
+    <string name="libretro_metadata_summary">Fills in what RetroAchievements doesn\'t have for DS games. Downloads from GitHub on Wi-Fi, no account needed</string>
     <string name="ra_web_api_key">Web API key</string>
-    <string name="ra_web_api_key_summary_unset">Optional. Adds box art, publisher, genre and release year to the game library</string>
+    <string name="ra_web_api_key_summary_unset">Optional. Adds box art, details and achievement counts from RetroAchievements to the game library</string>
     <string name="ra_web_api_key_summary_set">Key saved. Game details download while on an unmetered network</string>
     <string name="ra_web_api_key_dialog_message">Paste the Web API key from the settings page of your RetroAchievements account. The key stays on this device and is only sent to RetroAchievements. Test tries the saved key if the field is empty.</string>
     <string name="ra_web_api_key_remove">Remove Web API key</string>
@@ -786,10 +790,10 @@
     <string name="ra_web_api_key_test_rejected">RetroAchievements rejected this key</string>
     <string name="ra_web_api_key_test_failed">Could not reach RetroAchievements</string>
     <string name="ra_refresh_metadata">Refresh metadata</string>
-    <string name="ra_refresh_metadata_summary">Fetch again games whose art failed and games last fetched over two weeks ago, including those that weren\'t found</string>
+    <string name="ra_refresh_metadata_summary">Fetches again games last checked over two weeks ago, including those that weren\'t found, and art that\'s missing</string>
     <string name="ra_refresh_metadata_scheduled">Anything due for a refresh updates in the next sync, which runs on an unmetered network</string>
     <string name="ra_clear_art">Clear downloaded art</string>
-    <string name="ra_clear_art_summary">Frees the space box art takes up. The next sync downloads it again if a key is saved</string>
+    <string name="ra_clear_art_summary">Frees the space covers and other game art take up. The next sync downloads them again</string>
     <string name="ra_clear_art_done">Downloaded art cleared</string>
     <string name="retroachievements_logout_confirmation">Are you sure you want to logout from RetroAchievements? You won\'t be able to unlock achievements while playing.</string>
     <string name="retro_achievements_login_error">There was a problem when trying to login. Make sure that your username and password are correct, and that you are connected to the internet</string>

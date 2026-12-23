@@ -1,13 +1,17 @@
 package me.magnum.melonds.impl.retroachievements
 
+import me.magnum.melonds.database.entities.libretro.LibretroGameEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameAchievementCounts
 import me.magnum.melonds.database.entities.retroachievements.RAGameEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameHashEntity
 import me.magnum.melonds.database.entities.retroachievements.RAGameMetadataEntity
 import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
+import me.magnum.melonds.domain.model.rom.LibretroField
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.RomMetadataFetchStatus
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
+import me.magnum.melonds.impl.libretro.LibretroArt
+import me.magnum.melonds.impl.libretro.LibretroArtKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -35,13 +39,15 @@ class RomMetadataMergeTest {
         status: Int = RAGameMetadataEntity.STATUS_OK,
     ) = RAGameMetadataEntity(1, publisher, developer, genre, released, "day", "/Images/2.png", null, null, null, 0, status)
 
+    private fun boxArt(path: String) = RetroAchievementsArt(RetroAchievementsArtKind.BOX_ART, File(path))
+
     private fun merge(
         banner: RomLibraryMetadata = this.banner,
         game: RAGameEntity? = null,
         row: RAGameMetadataEntity? = null,
         artFile: File? = null,
         hasAchievements: Boolean = false,
-    ) = mergeRomMetadata(banner, game, row, artFile, RAGameAchievementCounts(1, 10, 0, false).takeIf { hasAchievements })
+    ) = mergeRomMetadata(banner, game, row, artFile?.let { RetroAchievementsArt(RetroAchievementsArtKind.BOX_ART, it) }, RAGameAchievementCounts(1, 10, 0, false).takeIf { hasAchievements })
 
     @Test
     fun noRetroAchievementsDataLeavesTheBannerOnly() {
@@ -174,7 +180,7 @@ class RomMetadataMergeTest {
             games = listOf(game),
             gameMetadata = listOf(row(), row(publisher = " ", developer = null, genre = null, released = null).copy(gameId = 2)),
             achievementCounts = mapOf(1L to RAGameAchievementCounts(1, 10, 0, false)),
-            artFiles = mapOf(1L to File("1_box_art.png")),
+            art = mapOf(1L to boxArt("1_box_art.png")),
         )
 
         val found = snapshot.metadataFor("hash", "Banner Publisher")
@@ -226,7 +232,7 @@ class RomMetadataMergeTest {
             games = emptyList(),
             gameMetadata = emptyList(),
             achievementCounts = emptyMap(),
-            artFiles = emptyMap(),
+            art = emptyMap(),
             unmatchedRomHashes = setOf("unknown"),
         )
 
@@ -242,7 +248,7 @@ class RomMetadataMergeTest {
             games = listOf(game),
             gameMetadata = listOf(row(), row(publisher = " ", developer = null, genre = null, released = null).copy(gameId = 2)),
             achievementCounts = emptyMap(),
-            artFiles = emptyMap(),
+            art = emptyMap(),
         )
 
         assertSame(snapshot.metadataFor("hash", "Banner"), snapshot.metadataFor("hash", "Banner"))
@@ -279,7 +285,7 @@ class RomMetadataMergeTest {
             games = listOf(game),
             gameMetadata = listOf(row(), picked),
             achievementCounts = emptyMap(),
-            artFiles = mapOf(1L to File("1_box_art.png"), 2L to File("2_box_art.png")),
+            art = mapOf(1L to boxArt("1_box_art.png"), 2L to boxArt("2_box_art.png")),
             manualMatches = listOf(RAManualMatchEntity("hash", 2, "Picked Title")),
         )
 
@@ -298,7 +304,7 @@ class RomMetadataMergeTest {
             games = listOf(game),
             gameMetadata = emptyList(),
             achievementCounts = mapOf(1L to RAGameAchievementCounts(1, 10, 0, false)),
-            artFiles = emptyMap(),
+            art = emptyMap(),
             manualMatches = listOf(RAManualMatchEntity("hack", 1, "Picked Title")),
         )
 
@@ -315,7 +321,7 @@ class RomMetadataMergeTest {
             games = emptyList(),
             gameMetadata = emptyList(),
             achievementCounts = mapOf(1L to RAGameAchievementCounts(1, 10, 3, true), 2L to RAGameAchievementCounts(2, 50, 0, true)),
-            artFiles = emptyMap(),
+            art = emptyMap(),
             manualMatches = listOf(RAManualMatchEntity("hash", 2, "Picked Title")),
             manualMatchLibraryEntries = listOf(RAGameHashEntity("hash", 1)),
         )
@@ -333,7 +339,7 @@ class RomMetadataMergeTest {
             games = listOf(game),
             gameMetadata = emptyList(),
             achievementCounts = emptyMap(),
-            artFiles = emptyMap(),
+            art = emptyMap(),
             manualMatches = emptyList(),
         )
 
@@ -349,7 +355,7 @@ class RomMetadataMergeTest {
             games = emptyList(),
             gameMetadata = listOf(row(status = RAGameMetadataEntity.STATUS_FAILED).copy(gameId = 2, publisher = null, developer = null, genre = null, released = null, imageBoxArt = null)),
             achievementCounts = emptyMap(),
-            artFiles = emptyMap(),
+            art = emptyMap(),
             manualMatches = listOf(RAManualMatchEntity("hack", 2, "Picked Title")),
         )
 
@@ -357,5 +363,94 @@ class RomMetadataMergeTest {
         assertTrue(found.isManualMatch)
         assertFalse(found.hasRetroAchievementsData)
         assertEquals(RomMetadataFetchStatus.FAILED, found.fetchStatus)
+    }
+
+    private val libretroGame = LibretroGameEntity("a", "Libretro Name (USA)", "Dev", "Pub", "Genre", "2007-05", "month", "About it...", matchedAt = 1)
+
+    private fun snapshot(
+        gameMetadata: List<RAGameMetadataEntity> = emptyList(),
+        art: Map<Long, RetroAchievementsArt> = emptyMap(),
+        libretroArtKind: LibretroArtKind? = null,
+        manualMatches: List<RAManualMatchEntity> = emptyList(),
+        libretroGame: LibretroGameEntity = this.libretroGame,
+    ) = buildRomMetadataSnapshot(
+        gameHashes = listOf(RAGameHashEntity("a", 1)).filter { gameMetadata.isNotEmpty() || art.isNotEmpty() },
+        games = emptyList(),
+        gameMetadata = gameMetadata,
+        achievementCounts = emptyMap(),
+        art = art,
+        manualMatches = manualMatches,
+        libretroGames = listOf(libretroGame),
+        libretroArt = libretroArtKind?.let { mapOf("Libretro Name (USA)" to LibretroArt(it, File("libretro.png"))) }.orEmpty(),
+    ).metadataFor("a", "Banner Publisher")
+
+    @Test
+    fun libretroFillsAGameRetroAchievementsHasNothingFor() {
+        val found = snapshot(libretroArtKind = LibretroArtKind.BOX_ART)
+
+        assertNull(found.title)
+        assertEquals("Pub", found.publisher)
+        assertEquals("Dev", found.developer)
+        assertEquals("Genre", found.genre)
+        assertEquals("2007-05" to "month", found.released to found.releasedGranularity)
+        assertEquals(2007, found.releaseYear)
+        assertEquals("About it...", found.description)
+        assertEquals("libretro.png", found.cover?.path)
+        assertFalse(found.hasRetroAchievementsData)
+        assertEquals(LibretroField.entries.toSet(), found.libretroFields)
+    }
+
+    @Test
+    fun eachFieldComesFromRetroAchievementsThenLibretroThenTheBanner() {
+        val found = snapshot(gameMetadata = listOf(row(developer = null, genre = " ")))
+
+        assertEquals("RA Publisher", found.publisher)
+        assertEquals("Dev", found.developer)
+        assertEquals("Genre", found.genre)
+        // The day is only true of the date it came with
+        assertEquals("2009-03-01" to "day", found.released to found.releasedGranularity)
+        assertEquals(setOf(LibretroField.DEVELOPER, LibretroField.GENRE, LibretroField.DESCRIPTION), found.libretroFields)
+        assertTrue(found.hasRetroAchievementsData)
+
+        assertEquals("Banner Publisher", snapshot(libretroGame = libretroGame.copy(publisher = null)).publisher)
+    }
+
+    @Test
+    fun artGoesByKindAndThenBySource() {
+        fun shown(retroAchievements: RetroAchievementsArtKind?, libretro: LibretroArtKind?): String? {
+            val art = retroAchievements?.let { mapOf(1L to RetroAchievementsArt(it, File("ra.png"))) }.orEmpty()
+            return snapshot(art = art, libretroArtKind = libretro).artFile?.path
+        }
+
+        assertEquals("ra.png", shown(RetroAchievementsArtKind.BOX_ART, LibretroArtKind.BOX_ART))
+        assertEquals("libretro.png", shown(RetroAchievementsArtKind.TITLE, LibretroArtKind.BOX_ART))
+        assertEquals("ra.png", shown(RetroAchievementsArtKind.TITLE, LibretroArtKind.TITLE))
+        assertEquals("libretro.png", shown(RetroAchievementsArtKind.ICON, LibretroArtKind.TITLE))
+        assertEquals("ra.png", shown(RetroAchievementsArtKind.ICON, null))
+        assertNull(shown(null, null))
+    }
+
+    @Test
+    fun aGameIconIsNoCover() {
+        val icon = snapshot(art = mapOf(1L to RetroAchievementsArt(RetroAchievementsArtKind.ICON, File("ra.png"))))
+        val overIcon = snapshot(art = mapOf(1L to RetroAchievementsArt(RetroAchievementsArtKind.ICON, File("ra.png"))), libretroArtKind = LibretroArtKind.TITLE)
+
+        assertNull(icon.cover)
+        assertEquals("libretro.png", overIcon.cover?.path)
+    }
+
+    @Test
+    fun libretroSaysNothingAboutAGamePickedByHand() {
+        val found = snapshot(manualMatches = listOf(RAManualMatchEntity("a", 5, "Picked")), libretroArtKind = LibretroArtKind.BOX_ART)
+
+        assertTrue(found.isManualMatch)
+        assertFalse(found.hasLibretroData)
+        assertNull(found.developer)
+        assertNull(found.cover)
+    }
+
+    @Test
+    fun aRomLibretroHasNoMatchForStaysAsItWas() {
+        assertEquals(banner, snapshot(libretroGame = LibretroGameEntity("a", null, matchedAt = 1)))
     }
 }

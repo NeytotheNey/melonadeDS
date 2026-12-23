@@ -14,6 +14,10 @@ data class RomSheetContent(
     val facts: List<RomSheetFact>,
     val note: RomSheetNote?,
     val credit: RomSheetCredit,
+    /** A short text about the game, which may end in an ellipsis. */
+    val description: String? = null,
+    /** Whether libretro has to be credited too. */
+    val creditsLibretro: Boolean = false,
     /** The RetroAchievements title the user picked for this ROM, or null when it matches by its hash. */
     val manualMatchTitle: String? = null,
 )
@@ -40,7 +44,7 @@ sealed interface RomSheetFactValue {
     data object NeverPlayed : RomSheetFactValue
 }
 
-/** The full-width explanation for a ROM RetroAchievements gave nothing for. */
+/** The full-width explanation for a ROM that no source gave anything for. */
 enum class RomSheetNote {
     NOT_FOUND_SHOWING_FILE_NAME,
     NOT_FOUND_SHOWING_BANNER,
@@ -50,7 +54,7 @@ enum class RomSheetNote {
     FETCH_PENDING,
 }
 
-/** The small line saying where the sheet's data came from; ages are in days, null when the row does not say. */
+/** The small line saying what came from RetroAchievements; ages are in days, null when the row does not say. */
 sealed interface RomSheetCredit {
     data class Cached(val days: Long?) : RomSheetCredit
     data object DueForRefresh : RomSheetCredit
@@ -97,31 +101,24 @@ fun buildRomSheetContent(
         value = lastPlayedAt?.let { RomSheetFactValue.Played(relativeAge(it, now)) } ?: RomSheetFactValue.NeverPlayed,
     )
 
-    val facts = if (metadata.hasRetroAchievementsData) {
-        listOfNotNull(
-            metadata.publisher?.let { RomSheetFact(RomSheetFactLabel.PUBLISHER, RomSheetFactValue.Text(it)) },
-            metadata.developer?.let { RomSheetFact(RomSheetFactLabel.DEVELOPER, RomSheetFactValue.Text(it)) },
-            metadata.genre?.let { RomSheetFact(RomSheetFactLabel.GENRE, RomSheetFactValue.Text(it)) },
-            formatReleaseDate(metadata.released, metadata.releasedGranularity, locale)?.let { RomSheetFact(RomSheetFactLabel.RELEASED, RomSheetFactValue.Text(it)) },
-            achievementsFact(metadata, isHashUnmatched),
-            lastPlayed,
-        )
-    } else {
-        listOfNotNull(
-            metadata.publisher?.let { RomSheetFact(RomSheetFactLabel.PUBLISHER, RomSheetFactValue.Text(it)) },
-            RomSheetFact(RomSheetFactLabel.FILE, RomSheetFactValue.Text(fileName)),
-            // Only a manual match has an achievements fact here, from the ROM's own hash
-            achievementsFact(metadata, isHashUnmatched),
-            lastPlayed,
-        )
-    }
+    val facts = listOfNotNull(
+        metadata.publisher?.let { RomSheetFact(RomSheetFactLabel.PUBLISHER, RomSheetFactValue.Text(it)) },
+        metadata.developer?.let { RomSheetFact(RomSheetFactLabel.DEVELOPER, RomSheetFactValue.Text(it)) },
+        metadata.genre?.let { RomSheetFact(RomSheetFactLabel.GENRE, RomSheetFactValue.Text(it)) },
+        formatReleaseDate(metadata.released, metadata.releasedGranularity, locale)?.let { RomSheetFact(RomSheetFactLabel.RELEASED, RomSheetFactValue.Text(it)) },
+        RomSheetFact(RomSheetFactLabel.FILE, RomSheetFactValue.Text(fileName)).takeUnless { metadata.hasRetroAchievementsData },
+        achievementsFact(metadata, isHashUnmatched),
+        lastPlayed,
+    )
 
     return RomSheetContent(
         title = if (style == RomTileStyle.NO_METADATA) romFileStem(fileName) else metadata.displayTitle(customName, name, fileName),
         subtitle = metadata.caption() ?: fileName,
         facts = facts,
-        note = if (metadata.hasRetroAchievementsData) null else sheetNote(metadata, style, isNotFound, isHashMissing, hasWebApiKey),
+        note = if (metadata.hasRetroAchievementsData || metadata.hasLibretroData) null else sheetNote(metadata, style, isNotFound, isHashMissing, hasWebApiKey),
         credit = sheetCredit(metadata, isNotFound, isHashMissing, hasWebApiKey, now),
+        description = metadata.description,
+        creditsLibretro = metadata.hasLibretroData,
         manualMatchTitle = metadata.manualMatchTitle,
     )
 }
@@ -199,7 +196,7 @@ private fun ageInDays(timestamp: Long, now: Long): Long {
     return TimeUnit.MILLISECONDS.toDays((now - timestamp).coerceAtLeast(0))
 }
 
-/** Shows no more of a date than RetroAchievements vouches for; a date with no granularity may be a placeholder. */
+/** Shows no more of a date than its source vouches for; a date with no granularity may be a placeholder. */
 fun formatReleaseDate(released: String?, granularity: String?, locale: Locale = Locale.getDefault()): String? {
     val parts = released?.trim()?.let(RELEASE_DATE::matchEntire)?.groupValues ?: return null
     val year = parts[1]

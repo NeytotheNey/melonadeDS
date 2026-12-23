@@ -7,7 +7,7 @@ import me.magnum.melonds.database.entities.retroachievements.RAGameMetadataEntit
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtKind.BOX_ART
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtKind.ICON
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtKind.TITLE
-import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore.SaveResult
+import me.magnum.melonds.impl.image.ArtFileStore.SaveResult
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner.ArtAction
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner.ArtDownload
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner.ArtDownloadTracker
