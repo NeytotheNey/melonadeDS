@@ -72,8 +72,10 @@ class ShortcutSetupActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val romIcon = viewModel.getRomIcon(rom)
+            // The builder throws on an empty label, and a ROM with a blank header title and an unknown file name has no name
+            val label = (rom.config.customName ?: rom.name).ifBlank { rom.fileName }.ifBlank { getString(R.string.rom_shortcut) }
             val shortcutInfo = ShortcutInfoCompat.Builder(this@ShortcutSetupActivity, rom.uri.toString())
-                .setShortLabel(rom.config.customName ?: rom.name)
+                .setShortLabel(label)
                 .setIcon(IconCompat.createWithAdaptiveBitmap(buildShortcutBitmap(romIcon)))
                 .setIntent(intent)
                 .build()
