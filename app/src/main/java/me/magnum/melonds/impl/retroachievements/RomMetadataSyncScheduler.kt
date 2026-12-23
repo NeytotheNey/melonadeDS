@@ -6,11 +6,19 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import kotlinx.coroutines.flow.first
 import me.magnum.melonds.common.workers.RomMetadataSyncWorker
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 import java.util.concurrent.TimeUnit
+
+/** Replaces a sync that only waits to try again, which can take hours; a running one finds new games by itself, and one that never ran starts as soon as it may. */
+internal fun policyForNewGames(syncs: List<WorkInfo>): ExistingWorkPolicy {
+    val isWaitingToRetry = syncs.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 }
+    return if (isWaitingToRetry) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+}
 
 /** Starts RomMetadataSyncWorker when there is something new to do; a running game, or no key and libretro off, schedules nothing. */
 class RomMetadataSyncScheduler(
@@ -45,9 +53,11 @@ class RomMetadataSyncScheduler(
         }
     }
 
-    /** A scan leaves a waiting or running sync alone, so launch scans cannot pile up on an unmetered-network wait. */
-    fun onRomScanFinished() {
-        schedule(ExistingWorkPolicy.KEEP)
+    /** A scan leaves a waiting or running sync alone, except that [hasNewGames] don't wait for a failed sync's next try. */
+    suspend fun onRomScanFinished(hasNewGames: Boolean) {
+        // Read before taking the lock, as it can be slow; if the sync has started since, a restart costs it little
+        val syncs = if (hasNewGames) WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK_NAME).first() else emptyList()
+        schedule(policyForNewGames(syncs))
     }
 
     /** Restarts the running sync because it began with the old key or before the refresh. */
