@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "GPU3D_Vulkan_Scene.h"
+#include "GPU3D_Vulkan_TexScan.h"
+#include "GPU3D_Vulkan_TexelHeap.h"
 #include "SceneDumpInput.h"
 #include "Test.h"
 
@@ -329,6 +331,98 @@ TEST(VulkanScene, renderKeys)
     for (u32 i = 0; i < std::size(keys); i++)
         CHECK_EQ((int)keys[i], (int)scene.Polygons[i].RenderKey);
     CHECK_EQ(2, scene.FirstTranslucent);
+}
+
+// What a texture lets a polygon's draw leave out: a discard, and with the heap everything but the color plane.
+TEST(VulkanScene, shortcutsByTexture)
+{
+    enum Kind { Kind_Opaque, Kind_Trans, Kind_Shadow, Kind_Mask };
+    enum Word { Word_Param, Word_Color, Word_ColorAlpha, Word_Records };
+    constexpr u32 decal = 1 << 4, color0Clear = 1 << 29;
+    struct Case
+    {
+        const char* Name;
+        u32 Format, Flags;
+        u8 Memory;  // every byte of the texture memory
+        u32 Attr;
+        Kind PolygonKind;
+        bool WBuffer, Texturing;
+        // without and with VkTextureScan
+        bool NoDiscard, ScannedNoDiscard;
+        Word TexWord;
+        bool TexPlane;
+    };
+    const Case cases[] =
+    {
+        {"untextured", 0, 0, 0, OPAQUE_ATTR, Kind_Opaque, false, true, true, true, Word_Param, true},
+        {"textures off", 1, 0, 0, OPAQUE_ATTR, Kind_Opaque, false, false, true, true, Word_Param, true},
+        {"A3I5", 1, 0, 0xFF, OPAQUE_ATTR, Kind_Opaque, false, true, false, false, Word_ColorAlpha, true},
+        {"A5I3", 6, 0, 0xFF, OPAQUE_ATTR, Kind_Opaque, false, true, false, false, Word_ColorAlpha, true},
+        {"I2", 2, 0, 0, OPAQUE_ATTR, Kind_Opaque, false, true, true, true, Word_Color, true},
+        {"I4", 3, 0, 0, OPAQUE_ATTR, Kind_Opaque, false, true, true, true, Word_Color, true},
+        {"I8", 4, 0, 0, OPAQUE_ATTR, Kind_Opaque, false, true, true, true, Word_Color, true},
+        {"I2 with a clear color 0", 2, color0Clear, 0, OPAQUE_ATTR, Kind_Opaque, false, true, false, false, Word_Color, true},
+        {"I8 with a clear color 0", 4, color0Clear, 0, OPAQUE_ATTR, Kind_Opaque, false, true, false, false, Word_Color, true},
+        {"I2 without its clear color 0", 2, color0Clear, 0x55, OPAQUE_ATTR, Kind_Opaque, false, true, false, true, Word_Color, true},
+        {"I8 without its clear color 0", 4, color0Clear, 0x55, OPAQUE_ATTR, Kind_Opaque, false, true, false, true, Word_Color, true},
+        {"4x4 with a clear texel", 5, 0, 0x3F, OPAQUE_ATTR, Kind_Opaque, false, true, false, false, Word_Records, false},
+        {"4x4 without", 5, 0, 0x15, OPAQUE_ATTR, Kind_Opaque, false, true, false, true, Word_Records, false},
+        {"clear direct colors", 7, 0, 0x7F, OPAQUE_ATTR, Kind_Opaque, false, true, false, false, Word_Records, false},
+        {"direct colors", 7, 0, 0x80, OPAQUE_ATTR, Kind_Opaque, false, true, false, true, Word_Records, false},
+        // it keeps the polygon's alpha, whatever the texture's is
+        {"a decal", 1, 0, 0, OPAQUE_ATTR | decal, Kind_Opaque, false, true, true, true, Word_ColorAlpha, true},
+        {"toon shading", 4, color0Clear, 0, OPAQUE_ATTR | 2 << 4, Kind_Opaque, false, true, false, false, Word_Color, true},
+        {"alpha 0, a wireframe", 0, 0, 0, 0, Kind_Opaque, false, true, false, false, Word_Param, true},
+        {"alpha 30", 0, 0, 0, 30 << 16, Kind_Opaque, false, true, false, false, Word_Param, true},
+        {"translucent", 4, 0, 0, HALF_ATTR, Kind_Trans, false, true, false, false, Word_Color, true},
+        {"translucent with alpha 31", 4, 0, 0, OPAQUE_ATTR, Kind_Trans, false, true, false, false, Word_Color, true},
+        {"a shadow", 4, 0, 0, OPAQUE_ATTR, Kind_Shadow, false, true, false, false, Word_Color, true},
+        {"a shadow mask", 4, 0, 0, OPAQUE_ATTR, Kind_Mask, false, true, false, false, Word_Param, false},
+        // no pipelines of their own, but the heap all the same
+        {"W-buffered", 4, 0, 0, OPAQUE_ATTR, Kind_Opaque, true, true, false, false, Word_Color, false},
+        {"W-buffered and untextured", 0, 0, 0, OPAQUE_ATTR, Kind_Opaque, true, true, false, false, Word_Param, false},
+    };
+    constexpr u32 wordBits[] = {0, kVkTexWordHeap | kVkTexWordColor, kVkTexWordHeap | kVkTexWordColor | kVkTexWordAlpha, kVkTexWordHeap};
+
+    const std::vector<u8> palettes(128*1024);
+    for (const Case& c : cases)
+    {
+        MadeScene made;
+        Polygon& polygon = made.Add({{0, 0}, {8, 0}, {8, 8}}, c.Attr);
+        polygon.TexParam = 0x1234 | c.Format << 26 | c.Flags;
+        polygon.Translucent = c.PolygonKind != Kind_Opaque;
+        polygon.IsShadow = c.PolygonKind == Kind_Shadow;
+        polygon.IsShadowMask = c.PolygonKind == Kind_Mask;
+        polygon.WBuffer = c.WBuffer;
+        made.Input.DispCnt = c.Texturing;
+        const auto noDiscard = [&made] { return (made.Build().Polygons[0].RenderKey & kVkRenderKeyNoDiscard) != 0; };
+
+        // as with both switches off
+        bool ok = !noDiscard() && !(made.Scene->Polygons[0].RenderKey & kVkRenderKeyTexPlane) && made.Scene->Vertices[0].TexWord == 0x1234;
+        made.Input.NoDiscard = true;
+        ok &= noDiscard() == c.NoDiscard;
+
+        const std::vector<u8> memory(512*1024, c.Memory);
+        VkTextureDirty dirty;
+        dirty.Texture.SetRange(0, 1024);
+        dirty.Palette.SetRange(0, 256);
+        dirty.TextureChanged = dirty.PaletteChanged = true;
+        const auto scan = std::make_unique<VkTextureScan>();
+        scan->BeginFrame(memory.data(), dirty);
+        made.Input.Scan = scan.get();
+        ok &= noDiscard() == c.ScannedNoDiscard;
+
+        const auto heap = std::make_unique<VkTexelHeap>();
+        heap->BeginFrame(memory.data(), palettes.data(), dirty);
+        made.Input.Heap = heap.get();
+        ok &= noDiscard() == c.ScannedNoDiscard;
+        const u32 word = made.Scene->Vertices[0].TexWord;
+        // the first block of an empty heap
+        ok &= word == (c.TexWord == Word_Param ? 0x1234 : wordBits[c.TexWord]);
+        ok &= ((made.Scene->Polygons[0].RenderKey & kVkRenderKeyTexPlane) != 0) == c.TexPlane;
+        if (!ok)
+            Fail(__FILE__, __LINE__, c.Name);
+    }
 }
 
 TEST(VulkanScene, positionsAtAScale)

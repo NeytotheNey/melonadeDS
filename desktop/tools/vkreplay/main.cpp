@@ -9,6 +9,8 @@
 #include "Compare.h"
 #include "GPU3D_Vulkan_DrawList.h"
 #include "GPU3D_Vulkan_Scene.h"
+#include "GPU3D_Vulkan_TexScan.h"
+#include "GPU3D_Vulkan_TexelHeap.h"
 #include "GpuReplay.h"
 #include "SceneDumpInput.h"
 
@@ -273,6 +275,24 @@ void DrawStages(const Options& options, Scene& scene, GpuReplay& gpu, SceneCheck
     from.FogPass = fogPass;
 }
 
+// How many polygons the shortcuts reach; without any the two pictures match for nothing.
+std::string CountShortcuts(const VkScene& scene)
+{
+    u32 noDiscard = 0, textured = 0, plane = 0, records = 0;
+    for (u32 i = 0; i < scene.NumPolygons; i++)
+    {
+        const VkScenePolygon& polygon = scene.Polygons[i];
+        noDiscard += (polygon.RenderKey & kVkRenderKeyNoDiscard) != 0;
+        textured += (scene.Config.DispCnt & 1) && !polygon.PolyData->IsShadowMask && TextureFormat(polygon.PolyData->TexParam) != 0;
+        plane += (polygon.TexWord & kVkTexWordHeap) && (polygon.TexWord & kVkTexWordColor);
+        records += (polygon.TexWord & kVkTexWordHeap) && !(polygon.TexWord & kVkTexWordColor);
+    }
+    char text[200];
+    snprintf(text, sizeof(text), "%u polygons, %u without a discard, %u textured, of those %u from the color plane, %u from records, %u decoded in the shader",
+             scene.NumPolygons, noDiscard, textured, plane, records, textured - plane - records);
+    return text;
+}
+
 // The scene as the app draws it against the plain way, a few frames long, as the heap decodes only so many texels in one.
 void DrawShortcuts(Scene& scene, GpuReplay& gpu, SceneCheck& check)
 {
@@ -281,29 +301,24 @@ void DrawShortcuts(Scene& scene, GpuReplay& gpu, SceneCheck& check)
     if (!gpu.Resize(scene.Own->Width, scene.Own->Height, true) || !gpu.Draw(scene.Input, *scene.Own, *scene.OwnDraws, plain, capture))
         return check.Problem(gpu.Device->GetErrorPlace());
 
+    // new for each scene, as the heap leaves textures and palettes alone for a while that change from dump to dump
+    const auto scan = std::make_unique<VkTextureScan>();
+    const auto heap = std::make_unique<VkTexelHeap>();
     input.NoDiscard = true;
-    input.Scan = gpu.Scan.get();
-    input.Heap = gpu.Heap.get();
+    input.Scan = scan.get();
+    input.Heap = heap.get();
     for (int frame = 0; frame < 3; frame++)
     {
         const VkTextureDirty dirty = frame ? VkTextureDirty {} : GpuReplay::AllDirty();
-        gpu.Scan->BeginFrame(scene.Input.Texture, dirty);
-        gpu.Heap->BeginFrame(scene.Input.Texture, scene.Input.Palette, dirty);
+        scan->BeginFrame(scene.Input.Texture, dirty);
+        heap->BeginFrame(scene.Input.Texture, scene.Input.Palette, dirty);
         BuildVkScene(input, *scene.Own);
         BuildVkDrawList(*scene.Own, *scene.OwnDraws);
-        u32 noDiscard = 0, plane = 0;
-        for (u32 i = 0; i < scene.Own->NumPolygons; i++)
-        {
-            noDiscard += (scene.Own->Polygons[i].RenderKey & kVkRenderKeyNoDiscard) != 0;
-            plane += (scene.Own->Polygons[i].RenderKey & kVkRenderKeyTexPlane) != 0;
-        }
-        const std::string what = std::to_string(noDiscard) + " polygons without a discard and " + std::to_string(plane) + " from the color plane, of "
-            + std::to_string(scene.Own->NumPolygons);
+        const std::string what = CountShortcuts(*scene.Own);
         if (!gpu.Draw(scene.Input, *scene.Own, *scene.OwnDraws, fast, capture))
             return check.Problem(gpu.Device->GetErrorPlace());
         check.CheckShortcuts(plain, fast, frame, what);
-        if (frame == 2)
-            std::printf("  %s\n", what.c_str());
+        std::printf("  frame %d with %s\n", frame, what.c_str());
     }
     input.NoDiscard = false;
     input.Scan = nullptr;
