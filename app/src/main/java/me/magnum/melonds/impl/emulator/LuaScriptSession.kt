@@ -21,6 +21,7 @@ import me.magnum.melonds.impl.lua.LuaScriptDataStore
 import me.magnum.melonds.impl.lua.LuaScriptHeaderParser
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 
 /** The running game's Lua scripts: their state, the player's script actions and the writes of their storage. */
 internal class LuaScriptSession(
@@ -122,6 +123,7 @@ internal class LuaScriptSession(
         }
 
         val readResults = luaScriptStorage.readScripts(luaScriptFolder, enabledScripts.map { it.fileName })
+        LaunchStepLog.mark("script sources read")
         val loadedScripts = readResults.mapNotNull { (fileName, result) ->
             (result as? LuaScriptStorage.ReadResult.Success)?.let { fileName to it.source }
         }
@@ -150,9 +152,11 @@ internal class LuaScriptSession(
             // Null if the ROM's header couldn't be read, so the scripts' data lives for the session only rather than under a guessed key.
             val dataGameKey = getDataGameKey()
             luaScriptDataStore.setSessionGameKey(dataGameKey)
+            LaunchStepLog.mark("data game key read")
             // Modules and images come from the whole folder tree; every script the game has is left out of the modules.
             val scriptPaths = luaScripts.map { it.fileName }.toSet()
             val folderContent = luaScriptFolder?.let { luaScriptStorage.readFolderContent(it, scriptPaths) }
+            LaunchStepLog.mark("script folder content read")
             DebugLog.event {
                 val modules = folderContent?.modules.orEmpty()
                 val images = folderContent?.images.orEmpty()
@@ -173,6 +177,7 @@ internal class LuaScriptSession(
                 images = folderContent?.images.orEmpty().toTypedArray(),
                 areStateLoadsAllowed = areStateLoadsAllowed,
             )
+            LaunchStepLog.mark("scripts sent to native")
         }
         // Told like a script that fails to load, so the player sees why it isn't running
         failedScripts.forEachIndexed { index, (fileName, error) ->

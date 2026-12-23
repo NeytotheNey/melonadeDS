@@ -72,6 +72,7 @@ import me.magnum.melonds.extensions.find60HzMode
 import me.magnum.melonds.extensions.setLayoutOrientation
 import me.magnum.melonds.extensions.setupGameSystemBars
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 import me.magnum.melonds.impl.diagnostics.PerformanceLogger
 import me.magnum.melonds.impl.emulator.LifecycleOwnerProvider
 import me.magnum.melonds.impl.layout.BuiltInPanels
@@ -320,6 +321,7 @@ class EmulatorActivity : AppCompatActivity() {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        LaunchStepLog.mark("activity onCreate start")
         super.onCreate(savedInstanceState)
         gameTaskStarter = GameTaskStarter(this, dualScreenLayoutController, secondaryDisplaySelector, deviceLayoutDisplayMapper, builtInPanels)
         // Before the view model exists, so this instance loads nothing
@@ -668,6 +670,7 @@ class EmulatorActivity : AppCompatActivity() {
                     emulatorLaunchValidatorDelegate.validateFirmware(it.consoleType)
                 }
                 is EmulatorState.ValidatingRom -> {
+                    LaunchStepLog.mark("ValidatingRom seen")
                     hideGame()
                     emulatorMotionManager.stop()
                     emulatorLaunchValidatorDelegate.validateRom(it.rom)
@@ -738,6 +741,7 @@ class EmulatorActivity : AppCompatActivity() {
         collectWhile(Lifecycle.State.CREATED, appForegroundStateObserver.onAppMovedToBackgroundEvent) {
             emulatorDisplays.dismissPresentation()
         }
+        LaunchStepLog.mark("activity onCreate end")
     }
 
     /** Collects [flow] in [lifecycleScope] while the screen is at least in [state], from the start again each time it gets there. */

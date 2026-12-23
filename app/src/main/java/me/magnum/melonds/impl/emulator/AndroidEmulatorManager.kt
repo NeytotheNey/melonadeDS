@@ -43,6 +43,7 @@ import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.camera.DSiCameraSourceMultiplexer
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
 import me.magnum.melonds.domain.model.rewind.RewindWindow
 import me.magnum.melonds.impl.cheats.GbaCheatCode
@@ -127,6 +128,7 @@ class AndroidEmulatorManager(
         romWideViewWidth = wideViewWidth
         romWideViewMargin = wideViewMargin
         return withContext(Dispatchers.IO) {
+            LaunchStepLog.mark("loadRom IO block")
             val fileRomDocument = DocumentFile.fromSingleUri(context, rom.uri) ?: return@withContext RomLaunchResult.LaunchFailedRomNotFound
             val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(fileRomDocument)
             val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext if (uriPermissionManager.isRomFolderAccessLost(rom)) {
@@ -134,6 +136,7 @@ class AndroidEmulatorManager(
             } else {
                 RomLaunchResult.LaunchFailedRomNotSupported
             }
+            LaunchStepLog.mark("ROM URI resolved")
             if (rom.system == RomSystem.GBA) {
                 return@withContext loadGbaRom(rom, romUri, luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
                     LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
@@ -143,11 +146,13 @@ class AndroidEmulatorManager(
             val configuration = getRomEmulatorConfiguration(rom)
             applyDebugSwitches()
             DebugLog.logConfiguration("rom launch", rom, configuration, cheats.size, settingsRepository)
+            LaunchStepLog.mark("configuration read")
             // Held until the game starts or fails, so the session's end (stopEmulator) can't clean up the native instance halfway
             synchronized(sessionLock) {
                 // A session that ended while the configuration was read sets nothing up
                 ensureActive()
                 setupEmulator(configuration)
+                LaunchStepLog.mark("core set up")
 
                 endSramSession()
                 val sram = try {
@@ -159,11 +164,13 @@ class AndroidEmulatorManager(
                     return@withContext RomLaunchResult.LaunchFailedSramProblem(exception)
                 }
 
+                LaunchStepLog.mark("save file found")
                 // Set before the game reads its .sav, so a restore from the ROM details screen waits for it or is refused
                 currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
 
                 // Before the core reads the .sav, so nothing is writing it: the last game's SaveManager already flushed.
                 backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
+                LaunchStepLog.mark("save backed up")
 
                 val gbaSlotRomConfig = rom.config.gbaSlotConfig
                 val gbaSlotType = when (gbaSlotRomConfig) {
@@ -182,6 +189,7 @@ class AndroidEmulatorManager(
                     gbaRomUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.romPath,
                     gbaSramUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.savePath
                 )
+                LaunchStepLog.mark("ROM loaded")
                 DebugLog.event { "ROM load result: ${loadResult.name}" }
                 if (loadResult.isTerminal || !isActive) {
                     cameraManager.stopCurrentCameraSource()
@@ -191,10 +199,13 @@ class AndroidEmulatorManager(
                 } else {
                     messageQueue.start()
                     MelonEmulator.setupCheats(cheats.toTypedArray())
+                    LaunchStepLog.mark("cheats set up")
                     luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed) {
                         LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
                     }
+                    LaunchStepLog.mark("scripts set up")
                     MelonEmulator.startEmulation()
+                    LaunchStepLog.mark("emulation started")
                     playTimeTracker.start(rom)
 
                     RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)
@@ -215,6 +226,7 @@ class AndroidEmulatorManager(
         val configuration = getRomEmulatorConfiguration(rom)
         applyDebugSwitches()
         DebugLog.logConfiguration("rom launch", rom, configuration, 0, settingsRepository)
+        LaunchStepLog.mark("configuration read")
 
         // Held until the game starts or fails, as in loadRom
         synchronized(sessionLock) {
@@ -229,10 +241,13 @@ class AndroidEmulatorManager(
             } catch (exception: SramLoadException) {
                 return RomLaunchResult.LaunchFailedSramProblem(exception)
             }
+            LaunchStepLog.mark("save file found")
             currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
             backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
+            LaunchStepLog.mark("save backed up")
 
             val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri, screenshotFrameBufferProvider.frameBuffer())
+            LaunchStepLog.mark("ROM loaded")
             DebugLog.event { "GBA ROM load result: $isLoaded" }
             if (!isLoaded || !isActive) {
                 MelonEmulator.stopEmulation()
@@ -243,7 +258,9 @@ class AndroidEmulatorManager(
             messageQueue.start()
             // After the core exists and before start(), which loads the scripts
             luaScriptSession.setupLuaScripts(luaScripts, luaScriptFolder, areLuaStateLoadsAllowed, getLuaDataGameKey)
+            LaunchStepLog.mark("scripts set up")
             MelonEmulator.startEmulation()
+            LaunchStepLog.mark("emulation started")
             playTimeTracker.start(rom)
             return RomLaunchResult.LaunchSuccessful(true)
         }

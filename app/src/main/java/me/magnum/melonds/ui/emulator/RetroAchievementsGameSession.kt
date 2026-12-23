@@ -21,6 +21,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
 import me.magnum.melonds.ui.emulator.model.RAEventUi
@@ -216,6 +217,7 @@ class RetroAchievementsGameSession(
     fun startRetroAchievementsSession(rom: Rom) {
         sessionCoroutineScope.launch {
             val achievementData = getRomAchievementData(rom)
+            LaunchStepLog.mark("achievement data read")
             emulatorSession.updateRetroAchievementsIntegrationStatus(achievementData.retroAchievementsIntegrationStatus)
             if (!achievementData.isRetroAchievementsIntegrationEnabled) {
                 if (achievementData.retroAchievementsIntegrationStatus == GameAchievementData.IntegrationStatus.DISABLED_LOAD_ERROR) {

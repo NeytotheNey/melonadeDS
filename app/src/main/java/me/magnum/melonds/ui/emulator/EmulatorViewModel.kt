@@ -58,6 +58,7 @@ import me.magnum.melonds.domain.services.EmulatorManager
 import me.magnum.melonds.impl.lua.LuaScriptFolderSync
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.impl.diagnostics.LaunchStepLog
 import me.magnum.melonds.impl.diagnostics.PerformanceLogger
 import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.layout.BuiltInPanels
@@ -235,6 +236,7 @@ class EmulatorViewModel @Inject constructor(
     val wideCameraState = wideViewSession.wideCameraState
 
     init {
+        LaunchStepLog.mark("view model init")
         // Here and in onCleared(), not in the activity, since this outlives a recreated activity and every way into a game passes here
         romMetadataSyncScheduler.onGameStarted()
 
@@ -352,7 +354,9 @@ class EmulatorViewModel @Inject constructor(
     }
 
     private suspend fun launchRom(rom: Rom) = coroutineScope {
+        LaunchStepLog.mark("launchRom")
         startEmulatorSession(EmulatorSession.SessionType.RomSession(rom))
+        LaunchStepLog.mark("session started")
         sessionLayouts.startObservingMainScreenBackground()
         sessionLayouts.startObservingSecondaryScreenBackground()
         sessionLayouts.startObservingRuntimeInputLayoutConfiguration()
@@ -361,6 +365,7 @@ class EmulatorViewModel @Inject constructor(
         retroAchievementsGameSession.startObservingAchievementEvents()
         // A GBA game has no wide view
         val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else wideViewSession.getWidescreenLaunch(rom)
+        LaunchStepLog.mark("widescreen launch read")
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideViewSession.renderZoom
         val screensSwapped = (getLibraryRom(rom) ?: rom).config.screensSwapped
@@ -368,14 +373,21 @@ class EmulatorViewModel @Inject constructor(
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
+        LaunchStepLog.mark("before the IO block")
         // In one go off the main thread, where each step would wait its turn behind the launch card's frames
         val (cheats, syncedLuaScripts) = withContext(Dispatchers.IO) {
-            val cheats = getRomInfo(rom)?.let { getRomEnabledCheats(it) } ?: emptyList()
-            cheats to getSyncedLuaScripts(rom)
+            val romInfo = getRomInfo(rom)
+            LaunchStepLog.mark("ROM info read")
+            val cheats = romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()
+            LaunchStepLog.mark("cheats read")
+            val luaScripts = getSyncedLuaScripts(rom)
+            LaunchStepLog.mark("scripts listed")
+            cheats to luaScripts
         }
         val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) syncedLuaScripts.filter { it.enabled } else emptyList()
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
+        LaunchStepLog.mark("before loadRom")
         val result = emulatorManager.loadRom(
             rom,
             cheats,
