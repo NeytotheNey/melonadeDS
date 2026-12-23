@@ -48,7 +48,7 @@ internal class GameLaunch(val card: GameCard?, val style: TerminalStyle, val dar
     var areas by mutableStateOf(emptyList<LaunchArea>())
     /** True with the game's first frame, false when it is not waited for any more. */
     val firstFrame = CompletableDeferred<Boolean>()
-    /** Whether the game runs, with its first frame still to come. */
+    /** Whether the game runs; stays true after its first frame. */
     var isRunning = false
     val times = LaunchTimes()
 }

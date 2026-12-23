@@ -303,9 +303,14 @@ class RomListActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.checkDisplay()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.onConfigurationChanged()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.checkDisplay()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
