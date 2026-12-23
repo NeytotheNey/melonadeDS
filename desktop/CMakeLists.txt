@@ -638,6 +638,6 @@ if (ENABLE_VKRENDERER)
         target_link_options(${tool} PRIVATE -static-libgcc -static-libstdc++)
         target_link_libraries(${tool} PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
     endforeach()
-    # a hidden window for the tests that share images with OpenGL
-    target_link_libraries(vktest PRIVATE SDL2::SDL2)
+    # a hidden window for the tests that share images with OpenGL, and Windows' counters for the GPU memory they hold
+    target_link_libraries(vktest PRIVATE SDL2::SDL2 pdh)
 endif()

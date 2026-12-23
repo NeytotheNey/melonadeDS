@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <pdh.h>
 
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -729,6 +730,29 @@ int OpenHandles()
     return (int)count;
 }
 
+// MB of GPU memory this process holds, or -1; not the "Dedicated Usage" counter, which never goes down for an image imported into OpenGL
+int GpuMemory()
+{
+    const std::string path = "\\GPU Process Memory(pid_" + std::to_string(GetCurrentProcessId()) + "_*)\\Total Committed";
+    PDH_HQUERY query = nullptr;
+    PDH_HCOUNTER counter = nullptr;
+    if (PdhOpenQueryA(nullptr, 0, &query) != ERROR_SUCCESS)
+        return -1;
+    // one entry for each GPU
+    PDH_FMT_COUNTERVALUE_ITEM_A items[64];
+    DWORD bytes = sizeof(items), count = 0;
+    LONGLONG sum = -1;
+    if (PdhAddEnglishCounterA(query, path.c_str(), 0, &counter) == ERROR_SUCCESS && PdhCollectQueryData(query) == ERROR_SUCCESS
+        && PdhGetFormattedCounterArrayA(counter, PDH_FMT_LARGE, &bytes, &count, items) == ERROR_SUCCESS)
+    {
+        sum = 0;
+        for (DWORD i = 0; i < count; i++)
+            sum += items[i].FmtValue.largeValue;
+    }
+    PdhCloseQuery(query);
+    return sum < 0 ? -1 : (int)(sum >> 20);
+}
+
 }
 
 TEST(VulkanShared, PicksOpenGLsGpu)
@@ -865,21 +889,29 @@ TEST(VulkanShared, SizeChanges)
     CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
 }
 
-TEST(VulkanShared, CreateAndDestroyLeavesNoHandles)
+TEST(VulkanShared, CreateAndDestroyLeavesNothing)
 {
     Handoff handoff;
     CHECK(handoff.Create());
-    int warm = 0;
+    int warm = 0, warmMemory = 0;
     for (int round = 1; round <= 200; round++)
     {
         CHECK(handoff.Resize(1024, 768));
         CHECK(round % 2 || (handoff.Render(0, round) && handoff.Blit(0) && handoff.Shows(round)));
         if (round == 50)
+        {
+            // first, as Windows' counters open handles of their own the first time
+            warmMemory = GpuMemory();
             warm = OpenHandles();
+        }
     }
-    const int end = OpenHandles();
+    const int endMemory = GpuMemory(), end = OpenHandles();
     std::printf("shared images: %d handles after 50 rounds, %d after 200\n", warm, end);
-    // a leak of one handle a round would be 150
+    std::printf("shared images: %d MB of GPU memory after 50 rounds, %d after 200\n", warmMemory, endMemory);
+    CHECK(warmMemory > 0 && endMemory > 0);
+    // a leak of one image a round would be 450
+    CHECK(endMemory <= warmMemory + 50);
+    // and of one handle 150
     CHECK(end <= warm + 8);
     CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
 }
