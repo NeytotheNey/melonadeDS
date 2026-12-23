@@ -6,9 +6,12 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
+import android.view.View
+import android.view.WindowInsets
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -28,10 +31,8 @@ import androidx.core.content.getSystemService
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
-import me.magnum.melonds.MelonDSApplication
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.DownloadProgress
@@ -85,13 +86,15 @@ class RomListActivity : AppCompatActivity() {
 
     private val libraryKeys = LibraryKeys()
 
+    // The display this window came up on, and whether it has left it since
+    private var firstDisplayId: Int? = null
+    private var wasMoved = false
+
     /** The URI of the game that just ended, until the library has asked for the focus on it. */
     private var endedGame by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        // installSplashScreen() switches to the post-splash theme, which overrides the dynamic colors applied when the activity was created
-        DynamicColors.applyToActivityIfAvailable(this, (application as MelonDSApplication).dynamicColorsOptions)
         super.onCreate(savedInstanceState)
 
         // Return before the view models and library UI exist, so a frontend launch starts no scan; finishing makes Back go to the frontend
@@ -127,6 +130,7 @@ class RomListActivity : AppCompatActivity() {
         readEndedGame(intent, isRestored = savedInstanceState != null)
 
         applyWindowColors()
+        keepInsetsOfOwnDisplay()
 
         // Whether a settings restore was applied when the app started, read only on this screen's first creation since it can be read once
         val restoreResult = if (savedInstanceState == null) PendingSettingsRestore.consumeResult(this) else null
@@ -302,6 +306,31 @@ class RomListActivity : AppCompatActivity() {
             }
         }
     }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!wasMoved && currentDisplayId() != firstDisplayId) {
+            wasMoved = true
+            window.decorView.requestApplyInsets()
+        }
+    }
+
+    /** After a move to another display, gives the content that display's bars, as the window can go on with those of the one it left. */
+    private fun keepInsetsOfOwnDisplay() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        firstDisplayId = currentDisplayId()
+        findViewById<View>(android.R.id.content).setOnApplyWindowInsetsListener { _, insets ->
+            if (!wasMoved) return@setOnApplyWindowInsetsListener insets
+            val ownInsets = windowManager.currentWindowMetrics.windowInsets
+            val builder = WindowInsets.Builder(insets)
+            for (bar in intArrayOf(WindowInsets.Type.statusBars(), WindowInsets.Type.navigationBars(), WindowInsets.Type.displayCutout())) {
+                builder.setInsets(bar, ownInsets.getInsets(bar))
+            }
+            builder.build()
+        }
+    }
+
+    private fun currentDisplayId(): Int? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.displayId else null
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         return libraryKeys.handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount) || super.dispatchKeyEvent(event)

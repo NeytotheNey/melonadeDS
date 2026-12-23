@@ -11,22 +11,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.common.terminal.TERMINAL_ARROW
 import me.magnum.melonds.ui.common.terminal.TerminalDashedLine
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
-import me.magnum.melonds.ui.common.terminal.linePx
+import me.magnum.melonds.ui.common.terminal.focusedRow
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 
@@ -115,15 +111,7 @@ private fun TextsAndControl(isControlWide: Boolean, texts: @Composable () -> Uni
 
 /** The fill and the bar at the start of a row that has the focus or is pressed. */
 @Composable
-internal fun Modifier.activeRow(active: Boolean): Modifier {
-    if (!active) return this
-    val colors = TerminalTheme.colors
-    return drawBehind {
-        drawRect(colors.rowFill)
-        val bar = linePx(3.dp)
-        drawRect(colors.rowBar, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - bar else 0f, 0f), Size(bar, size.height))
-    }
-}
+internal fun Modifier.activeRow(active: Boolean): Modifier = if (active) focusedRow(TerminalTheme.colors) else this
 
 /** The arrow at the end of a row that opens something. */
 @Composable

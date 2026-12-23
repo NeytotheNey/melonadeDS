@@ -119,6 +119,67 @@ class LibrarySelectionTest {
     }
 
     @Test
+    fun anEditedQueryForgetsTheResultPickedBefore() {
+        listOf<() -> Unit>({ state.focus.onResume() }, { state.openPanel(LibraryPanel.MORE); state.closePanel() }).forEach { comeBack ->
+            state.openSearch()
+            state.focus.onControlFocused(state.focus.searchFocusRequester)
+            state.changeQuery("x")
+            state.focus.pick("c")
+
+            state.changeQuery("xy")
+            comeBack()
+
+            assertEquals("a", shown(LibraryTab.ALL, "a", "c"))
+            state.closeSearch()
+        }
+    }
+
+    @Test
+    fun closingASearchWhoseQueryWasEditedGivesTheGameFromBeforeBack() {
+        state.focus.pick("b")
+        state.openSearch()
+        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.changeQuery("x")
+        state.focus.pick("c")
+        state.changeQuery("xy")
+        state.closeSearch()
+
+        assertEquals("b", shown(LibraryTab.ALL, "a", "b", "c"))
+    }
+
+    @Test
+    fun aGamePlayedFromTheResultsStaysAfterTheSearch() {
+        state.focus.pick("b")
+        state.openSearch()
+        state.focus.onControlFocused(state.focus.searchFocusRequester)
+        state.changeQuery("x")
+        state.goToPlayedGame("c")
+        // Back from the game, the field takes the focus again
+        state.goToPlayedGame("c")
+        state.focus.onControlFocused(state.focus.searchFocusRequester)
+
+        state.closeSearch()
+
+        assertEquals("c", shown(LibraryTab.ALL, "a", "b", "c"))
+    }
+
+    @Test
+    fun onlyATapOnTheShownGameStartsIt() {
+        assertEquals(GameTap.START, gameTap(place = 2, shownPlace = 2))
+        assertEquals(GameTap.SELECT, gameTap(place = 0, shownPlace = 2))
+        assertEquals(GameTap.IGNORE, gameTap(place = -1, shownPlace = 2))
+        // An empty tab, with the last one's list still sliding away
+        assertEquals(GameTap.IGNORE, gameTap(place = -1, shownPlace = -1))
+    }
+
+    @Test
+    fun withoutALibraryTheDetailsButtonDoesNothing() {
+        state.onKeyAction(LibraryKeyAction.DETAILS, hasGames = false, shownGame = "a")
+
+        assertNull(state.detailsGame)
+    }
+
+    @Test
     fun theDetailsButtonOpensTheShownGameButNotOverAPanel() {
         state.onKeyAction(LibraryKeyAction.DETAILS, hasGames = true, shownGame = null)
         assertNull(state.detailsGame)

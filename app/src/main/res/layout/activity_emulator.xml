@@ -28,20 +28,6 @@
             app:layout_constraintTop_toTopOf="parent"
             tools:text="60 FPS  1% 54  CPU 38%"/>
 
-    <TextView
-            android:id="@+id/textLoading"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent"
-            android:fontFamily="sans-serif"
-            android:textSize="32sp"
-            android:textStyle="bold"
-            android:textColor="@android:color/white"
-            android:text="@string/info_loading"/>
-
     <!-- Not focusable or clickable, so controllers, the TV remote and touches go past it -->
     <TextView
             android:id="@+id/textShaderBuild"

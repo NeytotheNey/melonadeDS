@@ -13,6 +13,8 @@ sealed class EmulatorUiEvent {
         data class CheatsScreen(val romInfo: RomInfo) : OpenScreen()
     }
     data class ShowPauseMenu(val pauseMenu: PauseMenu) : EmulatorUiEvent()
+    /** What the player picked in the pause menu can't open. */
+    data object ReturnToPauseMenu : EmulatorUiEvent()
     data class ShowRewindWindow(val rewindWindow: RewindWindow, val windowPosition: RewindWindowPosition) : EmulatorUiEvent()
     data object ShowAchievementList : EmulatorUiEvent()
     data class ShowLuaScripts(val scripts: List<LuaScriptStatus>) : EmulatorUiEvent()

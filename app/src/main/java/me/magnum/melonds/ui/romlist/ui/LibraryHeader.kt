@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -51,8 +52,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -84,28 +87,52 @@ internal class LibraryControls(
     val onSearchQueryChange: (String?) -> Unit,
 )
 
-/** The app's name with "DS" in the accent color where that can be read, keeping a build type's suffix. */
+/** The app's name with "DS" in the accent color where that can be read, and at the end the [version]; where they don't fit, first the version goes and then a build type's suffix. */
 @Composable
-internal fun AppTitle(style: TextStyle, modifier: Modifier = Modifier) {
+internal fun AppTitle(style: TextStyle, modifier: Modifier = Modifier, version: String? = null) {
     val name = stringResource(R.string.app_name)
     val parts = splitAppName(name)
     val colors = TerminalTheme.colors
-    // One name for screen readers, though it's drawn in parts
-    Box(
-        modifier.clearAndSetSemantics {
-            contentDescription = name
+    val part = @Composable { text: String, color: Color -> TerminalText(text, style = style, color = color, maxLines = 1) }
+    Layout(
+        content = {
+            // The parts of the name keep their order in a right-to-left layout
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row {
+                    part(parts.prefix, colors.ink)
+                    part(parts.accent, if (colors.dark) colors.accent else colors.ink)
+                }
+                part(parts.suffix, colors.ink)
+            }
+            TerminalText(version.orEmpty(), style = TerminalTheme.typography.mono12, color = colors.dim, maxLines = 1)
+        },
+        // One name for screen readers, though it's drawn in parts
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = listOfNotNull(name, version).joinToString(" ")
             heading()
         },
-    ) {
-        // The parts of a name keep their order in a right-to-left layout
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row {
-                TerminalText(parts.prefix, style = style, color = colors.ink, maxLines = 1)
-                TerminalText(parts.accent, style = style, color = if (colors.dark) colors.accent else colors.ink, maxLines = 1)
-                TerminalText(parts.suffix, style = style, color = colors.ink, maxLines = 1)
-            }
+    ) { measurables, constraints ->
+        val (base, suffix, number) = measurables.map { it.measure(Constraints()) }
+        val shown = titleParts(constraints.maxWidth, base.width, suffix.width, number.width, VERSION_GAP.roundToPx())
+        val nameWidth = base.width + if (shown.suffix) suffix.width else 0
+        val width = constraints.constrainWidth(if (version != null) constraints.maxWidth else nameWidth)
+        layout(width, maxOf(base.height, constraints.minHeight)) {
+            val nameStart = if (layoutDirection == LayoutDirection.Ltr) 0 else width - nameWidth
+            base.place(nameStart, 0)
+            if (shown.suffix) suffix.place(nameStart + base.width, 0)
+            if (shown.version) number.placeRelative(width - number.width, (base.height - number.height) / 2)
         }
     }
+}
+
+private val VERSION_GAP = 8.dp
+
+/** Which of the title's lesser parts have room beside the name. */
+internal data class TitleParts(val suffix: Boolean, val version: Boolean)
+
+/** The version, with [gap] before it, only shows where the whole name fits too. */
+internal fun titleParts(room: Int, name: Int, suffix: Int, version: Int, gap: Int): TitleParts {
+    return TitleParts(suffix = name + suffix <= room, version = name + suffix + gap + version <= room)
 }
 
 /** The labels' widths for [planControls], measured, since a language or font scale can widen them. */

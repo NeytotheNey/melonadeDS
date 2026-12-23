@@ -20,13 +20,14 @@ import me.magnum.melonds.ui.common.component.romlist.RomListTile
 import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.rememberTerminalMotion
+import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
 /** The library as a list of rows, with the one of [selectedKey] marked and in view. */
 @Composable
 internal fun RomRows(
-    roms: List<Rom>,
+    page: LibraryPage,
     selectedKey: () -> String?,
     metadata: RomMetadataSnapshot,
     art: GameArtSource,
@@ -35,10 +36,11 @@ internal fun RomRows(
     resultsKey: Any?,
     modifier: Modifier = Modifier,
 ) {
+    val roms = page.roms.orEmpty()
     val listState = rememberLazyListState()
     val moves = rememberTerminalMotion().wipes
     KeepAtTop(resultsKey, roms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
-    KeepSelectedInView(listState, roms, selectedKey)
+    KeepSelectedInView(listState, page, selectedKey)
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         items(roms, key = { it.focusKey }) { rom ->
             val key = rom.focusKey
@@ -62,7 +64,7 @@ internal fun RomRows(
 private fun PreviewRomRows() {
     LibraryPreviewTheme {
         RomRows(
-            roms = PreviewRomLibrary.roms,
+            page = LibraryPage(LibraryTab.ALL, hasRomsBeforeFilter = true, PreviewRomLibrary.roms),
             selectedKey = { PreviewRomLibrary.roms[2].focusKey },
             metadata = RomMetadataSnapshot.EMPTY,
             art = GameArtSource.Preview,

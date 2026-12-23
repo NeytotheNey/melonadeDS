@@ -28,9 +28,9 @@ import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
 import me.magnum.melonds.domain.model.rom.config.RuntimeMicSource
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.TerminalLoading
 import me.magnum.melonds.ui.common.component.dialog.TextInputDialog
 import me.magnum.melonds.ui.common.component.dialog.rememberTextInputDialogState
-import me.magnum.melonds.ui.common.component.text.LoadingText
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
 import me.magnum.melonds.ui.common.preference.SingleChoiceItem
 import me.magnum.melonds.ui.layouts.LayoutSelectorActivity
@@ -54,7 +54,7 @@ fun RomConfigUi(
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     when (romConfigUiState) {
-        is RomConfigUiState.Loading -> LoadingText(modifier.padding(contentPadding))
+        is RomConfigUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
         is RomConfigUiState.Ready -> Content(
             modifier = modifier,
             contentPadding = contentPadding,

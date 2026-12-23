@@ -39,9 +39,9 @@ import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.retroachievements.RAUserAchievement
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.TerminalLoading
 import me.magnum.melonds.ui.common.achievements.ui.model.AchievementUiModel
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
-import me.magnum.melonds.ui.common.component.text.LoadingText
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.preference.SETTING_ROW_PADDING
 import me.magnum.melonds.ui.common.preference.activeRow
@@ -81,7 +81,7 @@ fun RomRetroAchievementsUi(
             state = retroAchievementsUiState,
             onLogin = onLogin,
         )
-        is RomRetroAchievementsUiState.Loading -> LoadingText(modifier.padding(contentPadding))
+        is RomRetroAchievementsUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
         is RomRetroAchievementsUiState.Ready -> {
             if (retroAchievementsUiState.hasAchievements()) {
                 Ready(

@@ -8,21 +8,24 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
 import me.magnum.melonds.domain.model.Background
 import me.magnum.melonds.parcelables.BackgroundParcelable
 import me.magnum.melonds.ui.backgrounds.ui.BackgroundListScreen
 import me.magnum.melonds.ui.backgrounds.ui.BackgroundPreviewScreen
+import me.magnum.melonds.ui.common.terminal.rememberTerminalMotion
 import me.magnum.melonds.ui.theme.MelonTheme
-import java.util.UUID
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @AndroidEntryPoint
@@ -41,14 +44,15 @@ class BackgroundsActivity : AppCompatActivity() {
         setContent {
             MelonTheme {
                 val navController = rememberNavController()
+                val fades = rememberTerminalMotion().wipes
 
                 SharedTransitionLayout {
                     NavHost(
                         navController = navController,
                         startDestination = BackgroundsNavigation.BackgroundList,
                         popEnterTransition = { EnterTransition.None },
-                        enterTransition = { fadeIn() },
-                        popExitTransition = { fadeOut() },
+                        enterTransition = { if (fades) fadeIn() else EnterTransition.None },
+                        popExitTransition = { if (fades) fadeOut() else ExitTransition.None },
                     ) {
                         composable<BackgroundsNavigation.BackgroundList> {
                             BackgroundListScreen(

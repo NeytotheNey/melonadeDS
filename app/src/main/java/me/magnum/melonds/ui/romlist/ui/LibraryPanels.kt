@@ -69,7 +69,7 @@ enum class LibraryPanel {
     MORE,
 }
 
-/** A full-size page over the library: [header] with a close tile beside it, [content], and the hints while keys are in use. */
+/** A full-size page over the library: [header] with a close button beside it, [content], and in a wide window the hints while keys are in use. */
 @Composable
 internal fun LibraryPage(title: String, tag: String, onClose: () -> Unit, modifier: Modifier = Modifier, header: @Composable (Modifier) -> Unit, content: @Composable (Modifier) -> Unit) {
     BackHandler(onBack = onClose)
@@ -122,7 +122,7 @@ internal fun SelectedMark(modifier: Modifier) {
     Spacer(modifier.size(10.dp).terminalBox(TerminalTheme.colors.selected))
 }
 
-/** The sort orders and filters as rows with a check mark; choosing the order in use turns it around, and a choice is for the caller to close the panel on. */
+/** The sort orders and filters as rows, with a filled square on those in use; choosing the order in use turns it around, and a choice is for the caller to close the panel on. */
 @Composable
 internal fun SortFilterPanel(
     sortingMode: SortingMode,

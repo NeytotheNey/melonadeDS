@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.domain.model.TerminalAccent
@@ -60,7 +61,7 @@ private fun TerminalGalleryLightPinkPreview() {
 
 // A still picture never shows an animation's end, so the gallery has effects off
 @Composable
-private fun TerminalGallery(dark: Boolean, accent: TerminalAccent) {
+internal fun TerminalGallery(dark: Boolean, accent: TerminalAccent) {
     TerminalTheme(dark, TerminalStyle(accent, TerminalEffects.OFF)) {
         BoxWithConstraints(Modifier.background(TerminalTheme.colors.ground).padding(16.dp)) {
             val columnWidth = if (maxWidth > 800.dp) (maxWidth - 24.dp) / 2 else maxWidth
@@ -130,6 +131,7 @@ private fun GalleryLists() {
         TerminalFlatRow("Mods", onClick = {}, summary = "Scripts running with this game", end = TerminalRowEnd.Toggle(false), focused = true)
         TerminalFlatRow("Reset", onClick = {}, summary = "Not possible here", enabled = false)
         TerminalFlatRow("Exit", onClick = {}, danger = true)
+        GalleryActionRows()
         TerminalFlatRow("Mario Kart DS", onClick = {}, summary = "Yesterday · mario_kart_ds.nds", end = TerminalRowEnd.Value("DS", colors.dsTag), leading = { GalleryArt() })
         TerminalFlatRow("Metroid Fusion", onClick = {}, summary = "2 days ago · metroid_fusion.gba", end = TerminalRowEnd.Value("GBA", colors.gbaTag), focused = true, leading = { GalleryArt() })
     }
@@ -149,6 +151,8 @@ private fun GalleryLists() {
             TerminalToggle(false, onToggle = {}, focused = true)
         }
     }
+    TerminalTextField("Cheat name", TextFieldValue("Infinite HP"), onValueChange = {}, supporting = "One code per line")
+    TerminalTextField("Code", TextFieldValue(""), onValueChange = {}, error = "Code cannot be empty")
     CellBar(2, 8, GalleryTint)
     CellBar(21, 72, colors.ink)
     val picture = remember { galleryPicture() }
@@ -158,6 +162,16 @@ private fun GalleryLists() {
         TerminalSlotCard("Slot 2", null, null, onClick = {}, Modifier.weight(1f))
     }
     TerminalHints(listOf(TerminalHint("A", "Select"), TerminalHint("B", "Back"), TerminalHint("L R", "Tabs"), TerminalHint("START", "Resume")), visible = true)
+}
+
+@Composable
+private fun GalleryActionRows() {
+    val options = TerminalRowAction(TERMINAL_OPTIONS, "Options", onClick = {})
+    val clear = TerminalRowAction(TERMINAL_CLEAR, "Clear", onClick = {}, focused = true)
+    val title = "All items in the first pocket of the bag without the key items"
+    TerminalFlatRow(title, onClick = {}, summary = "Open the bag once, then close it again before you save the game", end = TerminalRowEnd.Toggle(true), titleLines = 2, summaryLines = 2, action = options)
+    TerminalFlatRow("Custom layout", onClick = {}, end = TerminalRowEnd.Check(true), focused = true, action = options)
+    TerminalFlatRow("Button A", onClick = {}, summary = "Not picked", end = TerminalRowEnd.Check(false), action = clear)
 }
 
 @Composable

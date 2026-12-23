@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
@@ -29,8 +30,20 @@ enum class SaveStateMode {
 
 /** The pause menu's look, frozen frame, open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
 @Stable
-class PauseMenuState internal constructor(internal val content: PauseMenuContent, style: TerminalStyle, dark: Boolean, screenCount: Int) {
+class PauseMenuState internal constructor(content: PauseMenuContent, style: TerminalStyle, dark: Boolean, screenCount: Int) {
     constructor(menu: PauseMenu, style: TerminalStyle, dark: Boolean, screenCount: Int = 1) : this(PauseMenuContent(menu), style, dark, screenCount)
+
+    /** What the menu offers, which a screen opened from it can change. */
+    internal var content by mutableStateOf(content)
+        private set
+
+    /** Whether something the menu opened is over it; its keys and touches do nothing until that closes. */
+    var isCovered by mutableStateOf(false)
+        private set
+
+    /** Goes up each time the slots have to be listed again. */
+    internal var slotListing by mutableIntStateOf(0)
+        private set
 
     var style by mutableStateOf(style)
     var dark by mutableStateOf(dark)
@@ -74,6 +87,37 @@ class PauseMenuState internal constructor(internal val content: PauseMenuContent
     // Only the release of a press the menu saw acts, so the press that opened the menu can't also close it
     private val pressedKeys = mutableSetOf<Int>()
 
+    /** Something opens over the menu; false if something already did. */
+    fun cover(): Boolean {
+        if (isCovered) return false
+        isCovered = true
+        // Their releases go to what is over the menu
+        pressedKeys.clear()
+        return true
+    }
+
+    fun uncover() {
+        isCovered = false
+        pressedKeys.clear()
+    }
+
+    /** Takes over what [menu] offers now, on the same tab and with the same focus where they are still there. */
+    fun refresh(menu: PauseMenu) {
+        val newContent = PauseMenuContent(menu)
+        content = newContent
+        isPerformanceOverlayEnabled = newContent.isPerformanceOverlayEnabled
+        if (mode == SaveStateMode.LOAD && !newContent.allowsLoad) mode = SaveStateMode.SAVE
+        if (mode == SaveStateMode.SAVE && !newContent.allowsSave) mode = SaveStateMode.LOAD
+        if (tab !in newContent.tabs) openTab(PauseMenuTab.GAME)
+        if (newContent.hasSlots && slots.isEmpty()) slots = emptySlots()
+        slotListing++
+    }
+
+    /** Moves the focus to an item that is there, for once the items of a [refresh] are composed. */
+    internal fun ensureFocus() {
+        if (pendingDelete == null) focus.ensureFocus(tab)
+    }
+
     /** Opens [tab] with the focus on [focusTag], or on the tab's first item. */
     fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
         // Reopening the open tab without a focus tag changes nothing, so its focus and any pending delete stay
@@ -101,6 +145,7 @@ class PauseMenuState internal constructor(internal val content: PauseMenuContent
 
     /** Handles the menu's controller keys: D-pad moves, A selects, B goes back, Y deletes a slot, L and R switch tabs, START resumes. */
     fun handleKey(event: KeyEvent, onResume: () -> Unit): Boolean {
+        if (isCovered) return event.keyCode in NAVIGATION_KEYS
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> onKeyDown(event)
             KeyEvent.ACTION_UP -> onKeyUp(event.keyCode, onResume)

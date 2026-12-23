@@ -10,7 +10,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.preference.PreferenceManager
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import com.google.android.material.color.DynamicColorsOptions
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -49,9 +48,6 @@ class MelonDSApplication : Application(), Configuration.Provider {
     @Inject lateinit var dualScreenLayoutController: DualScreenLayoutController
 
     private val activeActivities = mutableSetOf<Activity>()
-
-    // Applies nothing; it goes when RomListActivity no longer asks for it
-    val dynamicColorsOptions: DynamicColorsOptions by lazy { DynamicColorsOptions.Builder().setPrecondition { _, _ -> false }.build() }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)

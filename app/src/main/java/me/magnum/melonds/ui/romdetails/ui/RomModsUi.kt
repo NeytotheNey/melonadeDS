@@ -42,10 +42,10 @@ import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.RomModsConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.TerminalLoading
 import me.magnum.melonds.ui.common.component.LuaScriptOptionControl
 import me.magnum.melonds.ui.common.component.LuaScriptOptionSectionHeading
 import me.magnum.melonds.ui.common.component.dialog.ConfirmDialog
-import me.magnum.melonds.ui.common.component.text.LoadingText
 import me.magnum.melonds.ui.common.layoutDisplayName
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
@@ -54,6 +54,7 @@ import me.magnum.melonds.ui.common.preference.SettingGroupLabel
 import me.magnum.melonds.ui.common.preference.SettingRow
 import me.magnum.melonds.ui.common.preference.SingleChoiceItem
 import me.magnum.melonds.ui.common.preference.SwitchItem
+import me.magnum.melonds.ui.common.terminal.TERMINAL_CLEAR
 import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
@@ -77,7 +78,7 @@ fun RomModsUi(
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     when (romConfigUiState) {
-        is RomConfigUiState.Loading -> LoadingText(modifier.padding(contentPadding))
+        is RomConfigUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
         is RomConfigUiState.Ready -> Content(
             modifier = modifier,
             contentPadding = contentPadding,
@@ -407,7 +408,7 @@ private fun ExpandRow(title: String, isExpanded: Boolean, modifier: Modifier, on
 private fun RemoveBox(description: String, modifier: Modifier, onClick: () -> Unit) {
     val focus = rememberPixelFocus()
     TerminalBoxButton(
-        text = "\u00D7",
+        text = TERMINAL_CLEAR,
         onClick = onClick,
         modifier = modifier.then(focus.modifier).clearAndSetSemantics {
             contentDescription = description

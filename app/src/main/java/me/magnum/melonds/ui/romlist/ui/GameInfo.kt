@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +27,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -94,10 +97,11 @@ internal fun GameSide(info: ShownGameInfo?, sizes: LibrarySizes, bottomInset: Dp
     val margin = if (isNarrow) 16.dp else 26.dp
     val isLow = sizes.play < 130.dp
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(start = margin, top = if (isLow) 10.dp else 18.dp, end = margin), verticalAlignment = Alignment.CenterVertically) {
-            AppTitle(if (isNarrow || isLow) typography.title else typography.heading, Modifier.weight(1f))
-            TerminalText("v" + BuildConfig.VERSION_NAME.substringBefore(' '), Modifier.padding(start = 8.dp), typography.mono12, colors.dim, maxLines = 1)
-        }
+        AppTitle(
+            style = if (isNarrow || isLow) typography.title else typography.heading,
+            modifier = Modifier.fillMaxWidth().padding(start = margin, top = if (isLow) 10.dp else 18.dp, end = margin),
+            version = "v" + BuildConfig.VERSION_NAME.substringBefore(' '),
+        )
         if (info == null) return@Column
         Column(
             Modifier
@@ -105,13 +109,8 @@ internal fun GameSide(info: ShownGameInfo?, sizes: LibrarySizes, bottomInset: Dp
                 .detailsLink(onDetails)
                 .padding(start = margin, top = if (isLow) 10.dp else 40.dp, end = margin, bottom = if (isLow) 10.dp else 26.dp),
         ) {
-            TerminalText(
-                info.game.title,
-                Modifier.semantics { heading() },
-                if (isLow) typography.title else if (isNarrow) typography.heading else typography.headline,
-                colors.ink,
-                maxLines = if (isLow) 2 else 3,
-            )
+            val sizes = listOf(TitleSize(typography.headline, 3), TitleSize(typography.heading, 4), TitleSize(typography.title, 4), TitleSize(typography.big(SMALL_TITLE), 6))
+            GameTitle(info.game.title, sizes.drop(if (isLow) 2 else if (isNarrow) 1 else 0), Modifier)
             DetailsLabel(Modifier.padding(top = 8.dp))
             GameFacts(info, isFull = !isLow, Modifier.weight(1f).fillMaxWidth())
         }
@@ -128,15 +127,36 @@ internal fun GameFoot(info: ShownGameInfo, status: LibraryStatus, sizes: Library
         val area = if (isArt) Modifier.height(sizes.info) else Modifier.topLine(colors.line)
         Column(area.detailsLink(onDetails).padding(start = 18.dp, top = 10.dp, end = 18.dp, bottom = if (isArt) 14.dp else 10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val place = listOfNotNull(status.position, status.order?.terminalCaps()).joinToString(" · ")
-                TerminalText(place, Modifier.weight(1f), typography.mono12, colors.dim, maxLines = 1)
+                TerminalText(status.text(), Modifier.weight(1f), typography.mono12, colors.dim, maxLines = 1)
                 DetailsLabel(Modifier)
             }
-            val titleStyle = if (isArt) typography.big(40.dp) else typography.title
-            TerminalText(info.game.title, Modifier.padding(top = 6.dp).semantics { heading() }, titleStyle, colors.ink, maxLines = if (isArt && sizes.info >= 200.dp) 2 else 1)
+            val lines = if (isArt && sizes.info >= 200.dp) 2 else 1
+            val titleSizes = listOf(TitleSize(typography.big(40.dp), lines), TitleSize(typography.title, lines), TitleSize(typography.big(SMALL_TITLE), 2))
+            GameTitle(info.game.title, titleSizes.drop(if (isArt) 0 else 1), Modifier.padding(top = 6.dp))
             if (isArt) GameFacts(info, isFull = false, Modifier.weight(1f).fillMaxWidth())
         }
         LibraryPlayButton(info.tint, sizes, onPlay, Modifier.padding(bottom = bottomInset), height = if (isArt) sizes.play else LIST_PLAY_HEIGHT)
+    }
+}
+
+private val SMALL_TITLE = 20.dp
+
+/** A text style for a title and the lines it may take in it. */
+private class TitleSize(val style: TextStyle, val maxLines: Int)
+
+/** A game's title in the first of [sizes] that shows all of it without breaking a word, else cut off in the last one. */
+@Composable
+private fun GameTitle(title: String, sizes: List<TitleSize>, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val size = remember(title, sizes.map { it.style }, width) {
+            sizes.firstOrNull { size ->
+                val text = measurer.measure(title, size.style, maxLines = size.maxLines, constraints = Constraints(maxWidth = width))
+                !text.hasVisualOverflow && title.split(' ').all { measurer.measure(it, size.style, softWrap = false).size.width <= width }
+            } ?: sizes.last()
+        }
+        TerminalText(title, Modifier.semantics { heading() }, size.style, TerminalTheme.colors.ink, maxLines = size.maxLines)
     }
 }
 
@@ -208,18 +228,30 @@ private fun AchievementsFact(value: RomSheetFactValue?, barColor: Color) {
 @Composable
 private fun countText(count: Int, total: Int): String = stringResource(R.string.terminal_library_count_of, count, total)
 
-/** A dim [label] and its [value] on one line, over a [bar] if there is one. */
+/** A dim [label] and its [value], which goes under it where they don't fit on one line, over a [bar] if there is one. */
 @Composable
 private fun Fact(label: String, value: String, bar: @Composable () -> Unit = {}) {
     val style = TerminalTheme.typography.mono13
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TerminalText(label.terminalCaps(), style = style, color = TerminalTheme.colors.dim, maxLines = 1)
-            TerminalText(value, Modifier.weight(1f), style, TerminalTheme.colors.ink, maxLines = 1, textAlign = TextAlign.End)
+        Layout(
+            content = {
+                TerminalText(label.terminalCaps(), style = style, color = TerminalTheme.colors.dim, maxLines = 1)
+                TerminalText(value, style = style, color = TerminalTheme.colors.ink, maxLines = 1)
+            },
+        ) { measurables, constraints ->
+            val (name, text) = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+            val width = constraints.maxWidth
+            val isOneLine = name.width + FACT_GAP.roundToPx() + text.width <= width
+            layout(width, if (isOneLine) maxOf(name.height, text.height) else name.height + text.height) {
+                name.placeRelative(0, 0)
+                if (isOneLine) text.placeRelative(width - text.width, 0) else text.placeRelative(0, name.height)
+            }
         }
         bar()
     }
 }
+
+private val FACT_GAP = 12.dp
 
 /** A column of the first items that fit whole, [spacing] apart. */
 @Composable

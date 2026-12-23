@@ -2,8 +2,10 @@ package me.magnum.melonds.ui.common.component.romlist
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -31,16 +35,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
-import me.magnum.melonds.ui.common.terminal.TerminalFlatRow
-import me.magnum.melonds.ui.common.terminal.TerminalRowEnd
+import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.linePx
+import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalBox
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.terminal.terminalDashedDivider
@@ -49,6 +54,9 @@ import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
 private val ART_SIZE = 56.dp
 private val CREST_SIZE = 52.dp
+private val BAR = 3.dp
+private val ROW_GAP = 16.dp
+private val ROW_HEIGHT = 76.dp
 private val SETTINGS_WIDTH = 48.dp
 
 /** A row of the library list with the ROM's settings button; a tap is for the caller to select or start the game, long press or a held confirm opens the settings. */
@@ -63,22 +71,37 @@ internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: Game
             .height(IntrinsicSize.Min)
             .then(if (isSelected) Modifier.background(colors.rowFill) else Modifier),
     ) {
-        TerminalFlatRow(
-            title = title,
-            onClick = onClick,
-            modifier = Modifier
+        val interactionSource = remember { MutableInteractionSource() }
+        val pressed by interactionSource.collectIsPressedAsState()
+        val active = isSelected || pressed
+        Row(
+            Modifier
                 .weight(1f)
+                .then(if (active) Modifier.selectedRow(colors.rowFill, colors.rowBar) else Modifier)
+                .terminalDashedDivider(colors.line, BAR + ROW_GAP + ART_SIZE + ROW_GAP)
                 .focusRequester(mainFocusRequester)
                 .focusProperties { end = settingsFocusRequester }
-                .semantics { selected = isSelected },
-            summary = "${lastPlayedText(rom).terminalCaps()} · ${rom.fileName}",
-            end = TerminalRowEnd.Value(stringResource(rom.systemLabel()), if (rom.system == RomSystem.GBA) colors.gbaTag else colors.dsTag),
-            focused = isSelected,
-            leadingWidth = ART_SIZE,
-            leading = { RowArt(rom, title, art) },
-            onLongClickLabel = stringResource(R.string.rom_tile_settings),
-            onLongClick = onConfigClick,
-        )
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClickLabel = stringResource(if (isSelected) R.string.play else R.string.pixel_hint_select),
+                    role = Role.Button,
+                    onLongClickLabel = stringResource(R.string.rom_tile_settings),
+                    onLongClick = onConfigClick,
+                    onClick = onClick,
+                )
+                .semantics { selected = isSelected }
+                .heightIn(min = ROW_HEIGHT)
+                .padding(start = BAR + ROW_GAP, top = 8.dp, end = 12.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RowArt(rom, title, art)
+            RowTexts(rom, title, active, Modifier.weight(1f))
+            // Only the light theme fills the row with the accent, where no other color stays readable
+            val tag = if (active && !colors.dark) colors.ink else if (rom.system == RomSystem.GBA) colors.gbaTag else colors.dsTag
+            TerminalText(stringResource(rom.systemLabel()), style = TerminalTheme.typography.mono13, color = tag, maxLines = 1)
+        }
         SettingsButton(
             onClick = onConfigClick,
             isRowSelected = isSelected,
@@ -90,6 +113,24 @@ internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: Game
                 .focusProperties { start = mainFocusRequester },
         )
     }
+}
+
+/** The title, which a narrow list gives a second line, over when the game was played and its file. */
+@Composable
+private fun RowTexts(rom: Rom, title: String, active: Boolean, modifier: Modifier) {
+    val colors = TerminalTheme.colors
+    val typography = TerminalTheme.typography
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TerminalText(title.terminalCaps(), style = typography.mono16.spaced(), color = if (active) colors.rowTitle else colors.ink, maxLines = 2)
+        TerminalText("${lastPlayedText(rom).terminalCaps()} · ${rom.fileName}", style = typography.mono13, color = if (active) colors.rowDetail else colors.dim, maxLines = 1)
+    }
+}
+
+/** The fill of the selected row, with a bar at its start. */
+private fun Modifier.selectedRow(fill: Color, bar: Color): Modifier = drawBehind {
+    drawRect(fill)
+    val width = linePx(BAR)
+    drawRect(bar, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f, 0f), Size(width, size.height))
 }
 
 @Composable

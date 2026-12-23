@@ -1,7 +1,6 @@
 package me.magnum.melonds.ui.romdetails.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,7 +16,6 @@ import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog
 import me.magnum.melonds.ui.common.component.dialog.ConfirmDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
-import me.magnum.melonds.ui.common.component.text.LoadingText
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.romdetails.model.SaveBackupUiModel
@@ -89,7 +87,7 @@ private fun SaveBackupsDialog(
         onDismiss = onDismiss,
         content = { padding ->
             when (saveBackupsUiState) {
-                SaveBackupsUiState.Loading -> LoadingText(Modifier.fillMaxWidth())
+                SaveBackupsUiState.Loading -> TerminalText(modifier = Modifier.padding(padding), text = stringResource(id = R.string.info_loading))
                 SaveBackupsUiState.Failed -> {
                     TerminalText(modifier = Modifier.padding(padding), text = stringResource(id = R.string.save_backups_unreadable))
                 }

@@ -28,7 +28,7 @@ private val SquareShapes = Shapes(extraSmall = Square, small = Square, medium = 
 @OptIn(ExperimentalMaterial3Api::class)
 private val VisibleFocusRipple = RippleConfiguration(rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.24f, hoveredAlpha = 0.08f, pressedAlpha = 0.1f))
 
-/** The Terminal look for its own components and for Material's, which some screens and dialogs still use. */
+/** The Terminal look for whole activities, with Material in its colors for what has no components of its own. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MelonTheme(
@@ -68,7 +68,7 @@ fun GameOverlayTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun currentTerminalStyle(): TerminalStyle {
-    // Previews have no such application and show the default style
+    // Previews have no such application and show the default look
     val application = LocalContext.current.applicationContext as? MelonDSApplication ?: return TerminalStyle()
     val settingsRepository = application.settingsRepository
     val initialStyle = remember(settingsRepository) { settingsRepository.getTerminalStyle() }

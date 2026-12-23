@@ -58,8 +58,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
+import me.magnum.melonds.ui.common.TerminalLoading
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
-import me.magnum.melonds.ui.common.component.text.LoadingText
 import me.magnum.melonds.ui.common.preference.SettingGroupLabel
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
@@ -159,7 +159,7 @@ fun AchievementList(
         verticalArrangement = Arrangement.Center,
     ) {
         when (state) {
-            RomRetroAchievementsUiState.Loading -> LoadingText()
+            RomRetroAchievementsUiState.Loading -> TerminalLoading()
             is RomRetroAchievementsUiState.Ready -> {
                 // A helper box that captures focus above the list and scrolls the list up first, so keyboard navigation reaches the top
                 Box(Modifier.focusable())

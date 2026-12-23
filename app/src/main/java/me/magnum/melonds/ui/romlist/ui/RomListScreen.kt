@@ -11,9 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -92,7 +94,7 @@ internal fun RomListScreen(
     val state = rememberLibraryScreenState()
     val shownView = viewMode.shown()
     val playRom = rememberGameStart { rom ->
-        state.focus.requestGame(rom.focusKey)
+        state.goToPlayedGame(rom.focusKey)
         onRomSelected(rom)
     }
     LaunchedEffect(Unit) {
@@ -105,14 +107,16 @@ internal fun RomListScreen(
     val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
     val pages = rememberPages(roms, state.filter, metadataSnapshot)
     val openPage = pages[state.tab.ordinal]
-    val shownIndex = state.shownIndex(openPage)
-    val shownRom = openPage.roms?.getOrNull(shownIndex)
-    // Not a game that is shown only for want of another, as new results still come with another first game
-    val selectedInTab = shownRom?.focusKey.takeIf { it == state.focus.selectedGame }
-    LaunchedEffect(openPage.tab, selectedInTab) {
-        selectedInTab?.let { state.rememberSelected(openPage.tab, it) }
+    // Read only by what shows it, so that a new selection leaves the rest of the screen alone
+    val shownRom = remember(state, openPage) { derivedStateOf { openPage.roms?.getOrNull(state.shownIndex(openPage)) } }
+    val hasShownGame by remember(shownRom) { derivedStateOf { shownRom.value != null } }
+    LaunchedEffect(state, openPage) {
+        // Not a game that is shown only for want of another, as new results still come with another first game
+        snapshotFlow { shownRom.value?.focusKey?.takeIf { it == state.focus.selectedGame } }.collect { selected ->
+            selected?.let { state.rememberSelected(openPage.tab, it) }
+        }
     }
-    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories, shownRom?.focusKey) }
+    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories, shownRom.value?.focusKey) }
 
     val hasShowAll = offersShowAll(state.filter, openPage.hasRomsBeforeFilter, isRefreshing)
     val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
@@ -121,12 +125,11 @@ internal fun RomListScreen(
     LibraryFocusEffects(state, shownView, shownGames)
     LaunchedEffect(endedGame) {
         endedGame?.let {
-            state.focus.requestGame(it)
+            state.goToPlayedGame(it)
             onEndedGameTaken()
         }
     }
 
-    val shownInfo = shownRom?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
     val actions = rememberGameActions(state, pages, playRom, onRomConfigClick)
     val resultsKey = remember(state.searchQuery, state.filter, sortingMode, sortingOrder) { listOf(state.searchQuery, state.filter, sortingMode, sortingOrder) }
     val isSearching = state.searchQuery.isNotBlank()
@@ -134,8 +137,10 @@ internal fun RomListScreen(
         LibraryViewState(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) }, resultsKey = resultsKey)
     }
     val status = LibraryStatus(
-        position = if (shownIndex < 0) null else stringResource(R.string.terminal_library_position, shownIndex + 1, openPage.roms?.size ?: 0),
         order = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter) else null,
+        position = {
+            shownRom.value?.let { stringResource(R.string.terminal_library_position, openPage.indexOf(it.focusKey) + 1, openPage.roms?.size ?: 0) }
+        },
     )
     val controls = LibraryControls(
         tabCounts = remember(pages) { pages.mapNotNull { page -> page.roms?.let { page.tab to it.size } }.toMap() },
@@ -152,14 +157,16 @@ internal fun RomListScreen(
             .onTouchDown(state.focus::dropRequest)
             .semantics { testTagsAsResourceId = true },
     ) {
-        val openDetails = { shownRom?.let { state.openDetails(it.focusKey) } ?: Unit }
-        val playShown = { shownRom?.let(playRom) ?: Unit }
+        val openDetails = { shownRom.value?.let { state.openDetails(it.focusKey) } ?: Unit }
+        val playShown = { shownRom.value?.let(playRom) ?: Unit }
         LibraryFrame(
             state = state,
             hasLibrary = hasSearchDirectories,
+            hasShownGame = hasShownGame,
             controls = controls,
             status = status,
             details = { sizes, bottomInset, modifier ->
+                val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
                 if (sizes.isWide) {
                     GameSide(shownInfo, sizes, bottomInset, openDetails, playShown, modifier)
                 } else if (shownInfo != null) {
@@ -265,7 +272,11 @@ private fun rememberGameActions(state: LibraryScreenState, pages: List<LibraryPa
         GameActions(
             onTap = { rom ->
                 val page = currentPages[state.tab.ordinal]
-                if (page.indexOf(rom.focusKey) == state.shownIndex(page)) onPlay(rom) else state.focus.pick(rom.focusKey)
+                when (gameTap(page.indexOf(rom.focusKey), state.shownIndex(page))) {
+                    GameTap.IGNORE -> Unit
+                    GameTap.SELECT -> state.focus.pick(rom.focusKey)
+                    GameTap.START -> onPlay(rom)
+                }
             },
             onSettings = { currentOnSettings(it) },
         )

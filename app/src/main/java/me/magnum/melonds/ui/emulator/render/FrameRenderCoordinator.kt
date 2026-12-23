@@ -17,6 +17,7 @@ import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.ui.emulator.EmulatorSurfaceView
 import me.magnum.melonds.ui.emulator.camera.WideCameraController
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class FrameRenderCoordinator {
 
@@ -51,6 +52,8 @@ class FrameRenderCoordinator {
     // Whether a MSG_REDRAW is queued, so a change made many times a frame queues one message
     private val isRedrawQueued = AtomicBoolean(false)
     private val redrawRequester = Runnable { requestRedraw() }
+    // Set by the main thread, taken once by the render thread
+    private val firstFrameListener = AtomicReference<Runnable?>(null)
 
     init {
         glContext = idleContexts.removeFirstOrNull() ?: GlContext(MelonDSAndroidInterface.getEmulatorGlContext())
@@ -86,6 +89,11 @@ class FrameRenderCoordinator {
         if (isRedrawQueued.compareAndSet(false, true)) {
             renderHandler.sendEmptyMessage(MSG_REDRAW)
         }
+    }
+
+    /** Calls [listener] once, on the render thread, after the next emulated frame is drawn; null drops one that still waits. */
+    fun setFirstFrameListener(listener: Runnable?) {
+        firstFrameListener.set(listener)
     }
 
     fun addSurface(surface: EmulatorSurfaceView) {
@@ -267,6 +275,9 @@ class FrameRenderCoordinator {
                     outputScaleNeed = maxOf(outputScaleNeed, surfaceNeed)
                     outputDeband = outputDeband || surface.debandsOutput()
                     shownScreens = shownScreens or surface.shownScreens()
+                }
+                if (isValidFrame && firstFrameListener.get() != null) {
+                    firstFrameListener.getAndSet(null)?.run()
                 }
                 logSurfaceOutputScaleNeeds(managedSurfaces.size, outputScaleNeed)
                 if (outputScaleNeed != lastOutputScaleNeed) {
