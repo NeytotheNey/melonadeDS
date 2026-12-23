@@ -114,8 +114,8 @@ public:
     void clear();
 
 private:
-    /** Returns the next frame to render to; emulator thread with GL context current, as it deletes long-unused textures. */
-    Frame* getRenderFrame();
+    /** Returns the next frame to render to; emulator thread with GL context current, as it deletes textures long unused or of another size. */
+    Frame* getRenderFrame(int requiredWidth, int requiredHeight);
     void validateRenderFrame(Frame* frame, int requiredWidth, int requiredHeight);
     /** Gives [frame] a depth texture of its width by [rows] (0 deletes it); emulator thread, after validateRenderFrame. */
     void validateDepthTexture(Frame* frame, int rows);
@@ -125,7 +125,7 @@ private:
     void addFreeFrame(Frame* frame);
     Frame* takeFreeFrame();
     bool isPresentFinished(const Frame& frame) const;
-    void releaseIdleFrame();
+    void releaseIdleFrame(int requiredWidth, int requiredHeight);
     void releaseFrameResources(Frame& frame);
 #ifdef MELONADE_DEBUG_TOOLS
     void logTextureCount(const char* reason, u32 width, u32 height);

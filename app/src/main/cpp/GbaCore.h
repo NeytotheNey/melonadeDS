@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "EmulatorCore.h"
+#include "GbaAudioResampler.h"
 #include "GbaMemoryPeek.h"
 #include "RewindManager.h"
 #include "SaveManager.h"
@@ -19,8 +20,6 @@
 
 struct mCore;
 struct VFile;
-struct mAudioBuffer;
-struct mAudioResampler;
 struct mCheatDevice;
 
 namespace MelonDSAndroid
@@ -49,6 +48,7 @@ public:
     int getAudioOutputBufferFill() override;
     int getTargetFps() const override { return TARGET_FPS; }
     int getLinesPerFrame() const override { return LINES_PER_FRAME; }
+    int64_t getFrameStartLeadNs() const override { return FRAME_START_LEAD_NS; }
     double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
     Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
     void abortPresentationWait() override { frameQueue.abortPresentWait(); }
@@ -104,10 +104,12 @@ private:
     static constexpr int TARGET_FPS = 60;
     // 228 scanlines of 1232 cycles, of which 160 are visible
     static constexpr int LINES_PER_FRAME = 228;
+    // The pacer's grid is 0.5 ms after the vsync, so this starts frames 0.5 ms before it, ahead of the display threads the vsync wakes
+    static constexpr int64_t FRAME_START_LEAD_NS = 1000000;
     // 16777216 Hz over 280896 cycles a frame
     static constexpr double NATIVE_FRAME_RATE = 16777216.0 / 280896.0;
-    // Resampled frames taken from mGBA in one go; a 60 fps frame at 48 kHz is 800
-    static constexpr int AUDIO_CHUNK_FRAMES = 4096;
+    // The size of mGBA's sound buffer (AUDIO_BUFFER_SAMPLES), so one read empties it; a frame at the highest rate is 4389
+    static constexpr int AUDIO_CHUNK_FRAMES = 0x4000;
     // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data
     static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
     // Room in a state file for sections a later version adds, which this one skips
@@ -202,8 +204,8 @@ private:
     // EmulatorConfiguration::luaDrawingsInScreenshots; any thread writes, the emulator thread reads
     std::atomic_bool luaDrawingsInScreenshots = false;
 
-    std::unique_ptr<mAudioResampler> resampler;
-    std::unique_ptr<mAudioBuffer> resampledAudio;
+    GbaAudioResampler resampler;
+    std::vector<melonDS::s16> resampledAudio;
     std::vector<melonDS::s16> audioChunk;
     // Written by the output callback, read by the emulator thread before each resample
     std::atomic<double> requestedSkew = 1.0;

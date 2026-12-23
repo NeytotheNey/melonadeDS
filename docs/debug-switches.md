@@ -70,7 +70,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | Switch | Default | What it does |
 |---|---|---|
 | `threaded2d` | setting | `1` or `0` overrides the threaded 2D setting. |
-| `cpusemu` | unset | Comma list of CPU ids to pin the emulator thread to. |
+| `cpusemu` | unset | Comma list of CPU ids to pin the emulator thread to. A GBA game then leaves out the small cores in the list, unless it has only those. |
 | `cpus2d` | unset | Comma list of CPU ids to pin the 2D thread to. |
 | `defercap` | 1 | OpenGL. `0` turns off deferred display capture. |
 | `earlyflush` | 1 | `0` turns off the early GPU flush. |

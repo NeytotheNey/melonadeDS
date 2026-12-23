@@ -90,6 +90,7 @@ add_library(
         ${ANDROID-CPP}/AndroidMelonEventMessenger.cpp
         ${ANDROID-CPP}/EmulatorMessageQueueJNI.cpp
         ${ANDROID-CPP}/EmulatorThread.cpp
+        ${ANDROID-CPP}/GbaAudioResampler.cpp
         ${ANDROID-CPP}/GbaCore.cpp
         ${ANDROID-CPP}/GbaMemoryPeek.cpp
         ${ANDROID-CPP}/GbaStateFile.cpp
@@ -109,6 +110,7 @@ add_library(
         ${ANDROID-CPP}/PlatformAndroid.cpp
         ${ANDROID-CPP}/PlatformAndroid_AAC.cpp
         ${ANDROID-CPP}/RetroAchievementsMapper.cpp
+        ${ANDROID-CPP}/ThreadPlacement.cpp
         ${ANDROID-CPP}/UriFileHandler.cpp
         ${ANDROID-CPP}/debug/AudioDiagnostics.cpp
         ${ANDROID-CPP}/debug/DebugLog.cpp
@@ -162,6 +164,8 @@ foreach(build GL GLES2 GLES3 LIBRETRO PERF TEST SUITE CINEMA HEADLESS EXAMPLE PY
 endforeach()
 add_subdirectory(${ANDROID-CPP}/mgba ./mgba EXCLUDE_FROM_ALL)
 target_link_libraries(melonDS-android-frontend mgba)
+# GbaCore.cpp's guard for mGBA's wait loop search
+target_link_options(melonDS-android-frontend PRIVATE "-Wl,--wrap=ARMDecodeThumb")
 # mGBA's headers need the definitions it keeps to its own directory and target (ENABLE_DIRECTORIES changes struct mCore), so the files that include them get the same
 get_directory_property(MGBA_DIRECTORY_DEFINITIONS DIRECTORY ${ANDROID-CPP}/mgba COMPILE_DEFINITIONS)
 get_target_property(MGBA_TARGET_DEFINITIONS mgba COMPILE_DEFINITIONS)
