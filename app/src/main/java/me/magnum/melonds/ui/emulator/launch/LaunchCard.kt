@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,26 +37,32 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.common.crest.Crest
 import me.magnum.melonds.ui.common.crest.CrestPattern
 import me.magnum.melonds.ui.common.crest.crestSeed
-import me.magnum.melonds.ui.common.crest.rememberGameTint
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.spaced
 
-/** One start of a game or the firmware, for as long as something covers its loading; [cardRom] is the game whose card shows, null for the plain screen. */
-internal class GameLaunch(val cardRom: Rom?, val style: TerminalStyle, val dark: Boolean, val textDelayMillis: Long) {
+/** One start of a game or the firmware, for as long as something covers its loading; [card] is null for the plain screen. */
+internal class GameLaunch(val card: GameCard?, val style: TerminalStyle, val dark: Boolean, val textDelayMillis: Long) {
     /** Of the card's whole way, from 0 to 1. */
     val progress = Animatable(0f)
     var areas by mutableStateOf(emptyList<LaunchArea>())
-    val firstFrame = CompletableDeferred<Unit>()
+    /** True with the game's first frame, false when it is not waited for any more. */
+    val firstFrame = CompletableDeferred<Boolean>()
+    /** Whether the game runs, and with it the screen's views are its own. */
+    var isRunning = false
+    val times = LaunchTimes()
 }
+
+/** The game whose card shows, on its [tint]. */
+internal class GameCard(val rom: Rom, val tint: Color)
 
 // Of the closed card's side, as drawn
 private const val CREST_SHARE = 320f / 360f
 private val JOLT = 24.dp
 
-/** What [display] shows of the launch card of [rom]: its crest on its tint over the theme's ground, which goes when the halves are in place and close. */
+/** What [display] shows of the launch [card]: its crest on its tint over the theme's ground, which goes when the halves are in place and close. */
 @Composable
-internal fun LaunchCard(launch: GameLaunch, rom: Rom, display: LaunchDisplay, cachedTint: (Rom) -> Int?, loadTint: suspend (Rom) -> Int) = TerminalTheme(launch.dark, launch.style) {
+internal fun LaunchCard(launch: GameLaunch, card: GameCard, display: LaunchDisplay) = TerminalTheme(launch.dark, launch.style) {
     val ground = TerminalTheme.colors.ground
     val loading = stringResource(R.string.info_loading)
     BoxWithConstraints(
@@ -66,11 +71,10 @@ internal fun LaunchCard(launch: GameLaunch, rom: Rom, display: LaunchDisplay, ca
             .drawBehind { if (launch.progress.value < LAUNCH_OPEN_END) drawRect(ground) }
             .semantics { contentDescription = loading },
     ) {
-        val crest = remember(rom) { CrestPattern.of(crestSeed(rom)) }
-        val tint = rememberGameTint(rom, cachedTint, loadTint, TerminalTheme.colors.dim)
+        val crest = remember(card) { CrestPattern.of(crestSeed(card.rom)) }
         val crestSide = with(LocalDensity.current) { (launchCardSide(IntSize(constraints.maxWidth, constraints.maxHeight)) * CREST_SHARE).toDp() }
         Layout(
-            content = { LaunchPart.entries.forEach { LaunchPartContent(it, launch, crest, crestSide, tint) } },
+            content = { LaunchPart.entries.forEach { LaunchPartContent(it, launch, crest, crestSide, card.tint) } },
         ) { measurables, constraints ->
             val size = IntSize(constraints.maxWidth, constraints.maxHeight)
             val pieces = launchPieces(launch.progress.value, display, size, launch.areas, JOLT.roundToPx())
@@ -84,7 +88,7 @@ internal fun LaunchCard(launch: GameLaunch, rom: Rom, display: LaunchDisplay, ca
 
 /** A part of the card with its share of the crest at the hinge, which keeps its size while the part grows. */
 @Composable
-private fun LaunchPartContent(part: LaunchPart, launch: GameLaunch, crest: CrestPattern, crestSide: Dp, tint: State<Color>) {
+private fun LaunchPartContent(part: LaunchPart, launch: GameLaunch, crest: CrestPattern, crestSide: Dp, tint: Color) {
     val (alignment, offset) = when (part) {
         LaunchPart.WHOLE -> Alignment.Center to 0.dp
         LaunchPart.TOP -> Alignment.BottomCenter to crestSide / 2
@@ -94,7 +98,7 @@ private fun LaunchPartContent(part: LaunchPart, launch: GameLaunch, crest: Crest
         Modifier.drawWithContent {
             val closed = size.height / 2 * launchClosedShare(launch.progress.value)
             clipRect(top = closed, bottom = size.height - closed) {
-                drawRect(tint.value)
+                drawRect(tint)
                 this@drawWithContent.drawContent()
             }
         },

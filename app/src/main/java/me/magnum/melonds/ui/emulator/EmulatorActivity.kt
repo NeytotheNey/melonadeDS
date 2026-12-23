@@ -314,6 +314,7 @@ class EmulatorActivity : AppCompatActivity() {
             emulatorDisplays.presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
             frameRenderCoordinator.setPausedByOverlay(true)
+            launchCardHost.onGamePaused()
             isGamePausedByOverlay.value = true
         }
     )
@@ -486,13 +487,14 @@ class EmulatorActivity : AppCompatActivity() {
             mainLayoutView = binding.viewLayoutControls,
             mainSurfaceView = binding.surfaceMain,
             presentation = { emulatorDisplays.presentation },
+            expectedLayout = { emulatorViewModel.expectedLayout.value },
             // The first frame can wait for a shader build, whose text then has to show over the card
             onCardShownChanged = { isShown -> binding.textShaderBuild.translationZ = if (isShown) 1f else 0f },
         )
         // After the displays, which opening an overlay changes
         pauseMenuHost.restorePauseMenu()
         overlays = EmulatorOverlays(viewModel, activeOverlays, ::returnToSession)
-        stopQuestion = StopQuestion(this, viewModel, activeOverlays, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
+        stopQuestion = StopQuestion(this, viewModel, activeOverlays, pauseMenuHost::coverPauseMenu, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
         gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion) { isActivityStarted }
         binding.layoutCompose.setContent {
             MelonTheme {
@@ -618,20 +620,26 @@ class EmulatorActivity : AppCompatActivity() {
                 is EmulatorUiEvent.OpenScreen.CheatsScreen -> {
                     val intent = Intent(this@EmulatorActivity, CheatsActivity::class.java)
                     intent.putExtra(CheatsActivity.KEY_ROM_INFO, RomInfoParcelable.fromRomInfo(it.romInfo))
-                    cheatsLauncher.launch(intent)
+                    pauseMenuHost.openScreen { cheatsLauncher.launch(intent) }
                 }
                 EmulatorUiEvent.OpenScreen.SettingsScreen -> {
                     val settingsIntent = Intent(this@EmulatorActivity, SettingsActivity::class.java)
-                    settingsLauncher.launch(settingsIntent)
+                    pauseMenuHost.openScreen { settingsLauncher.launch(settingsIntent) }
                 }
                 is EmulatorUiEvent.OpenScreen.GameSettingsScreen -> {
-                    settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom))
+                    pauseMenuHost.openScreen { settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom)) }
                 }
                 is EmulatorUiEvent.ShowPauseMenu -> pauseMenuHost.showPauseMenu(it.pauseMenu)
                 EmulatorUiEvent.ReturnToPauseMenu -> pauseMenuHost.returnToPauseMenu()
                 is EmulatorUiEvent.ShowRewindWindow -> overlays.showRewindWindow(it.rewindWindow, it.windowPosition)
-                EmulatorUiEvent.ShowAchievementList -> overlays.showAchievementList()
-                is EmulatorUiEvent.ShowLuaScripts -> overlays.showLuaScriptsDialog(it.scripts)
+                EmulatorUiEvent.ShowAchievementList -> {
+                    pauseMenuHost.coverPauseMenu()
+                    overlays.showAchievementList()
+                }
+                is EmulatorUiEvent.ShowLuaScripts -> {
+                    pauseMenuHost.coverPauseMenu()
+                    overlays.showLuaScriptsDialog(it.scripts)
+                }
                 EmulatorUiEvent.ShowPendingSubmissionsDialog -> overlays.showPendingSubmissionsDialog()
                 EmulatorUiEvent.SwapScreens -> swapScreensForPlayer()
             }

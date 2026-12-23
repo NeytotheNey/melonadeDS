@@ -70,6 +70,20 @@ class UILayoutProviderTest {
     }
 
     @Test
+    fun aLayoutCanBeAskedForWithoutBeingShown() = runBlocking {
+        val shown = configuration(RomSystem.DS)
+        val other = configuration(RomSystem.GBA)
+        val provider = provider(shown)
+        val before = provider.layout()
+
+        val (otherVariant, otherLayout) = provider.observeLayoutOf(other).filterNotNull().first()
+
+        assertEquals(variant, otherVariant)
+        assertEquals(provider(other).layout(), otherLayout)
+        assertEquals(before, provider.layout())
+    }
+
+    @Test
     fun hiddenButtonsChangeTheBuiltInLayout() = runBlocking {
         val provider = provider(configuration(RomSystem.GBA))
 

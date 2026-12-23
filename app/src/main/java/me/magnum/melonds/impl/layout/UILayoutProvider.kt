@@ -1,6 +1,7 @@
 package me.magnum.melonds.impl.layout
 
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -58,6 +59,11 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
         } else {
             layoutConfiguration.first to getOptimalLayoutForVariant(layoutConfiguration.first, variant, layoutConfiguration.second)
         }
+    }
+
+    /** The layout [layoutConfiguration] gives for the current variant, as [currentLayout] would, without making it the current one. */
+    fun observeLayoutOf(layoutConfiguration: LayoutConfiguration): Flow<Pair<UILayoutVariant, UILayout>?> = combine(currentLayoutVariant, areGameButtonsHidden) { variant, gameButtonsHidden ->
+        variant?.let { it to getOptimalLayoutForVariant(layoutConfiguration, it, gameButtonsHidden && layoutConfiguration.system == RomSystem.GBA) }
     }
 
     fun setGameButtonsHidden(areHidden: Boolean) {
