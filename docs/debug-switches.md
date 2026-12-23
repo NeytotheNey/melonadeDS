@@ -141,6 +141,7 @@ OpenGL and Compute.
 | `compskiphidden` | 1 | Skips DS halves that no surface shows. `0` draws both halves. [more](debug-switches-details.md#compskiphidden) |
 | `debandfold` | 1 | Frontend. Debands inside the screen shader instead of in a pre-pass. `0` is the old pre-pass. The `DEBANDFOLD` line says which path each surface uses. [more](debug-switches-details.md#debandfold) |
 | `skiprepeat` | 1 | Frontend. Doesn't draw or swap a surface when nothing it shows changed. `0` draws every frame. Check it with `screencap -d` of both displays (`shotdiff.py`). [more](debug-switches-details.md#skiprepeat) |
+| `launchlog` | 0 | Frontend. `1`: a `LAUNCHCARD` line for each game start: when its card showed, the game ran, its first frame was drawn and the card was gone, in ms. |
 | `outcap` | 1 | Caps the output at the scale the screens are shown at. A sum of bits: `2` always allows fractional ratios, `4` never does (`2` wins). `0` keeps the output at the internal scale. The `OUTCAP` line gives the ratio and why. See `notes/plans/plan-k4-output-cap.md`. [more](debug-switches-details.md#outcap) |
 | `outcapneed` | unset | `1`-`16` overrides the scale the screens need. |
 | `outcap3d` | 3 | How a capped output pixel is made from the 3D pixels under it. `0` exact supersample, `1` and `2` cheaper and inexact, `3` exact at edges and clamping blends. |
