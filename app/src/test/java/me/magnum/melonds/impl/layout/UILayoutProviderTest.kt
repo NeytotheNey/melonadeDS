@@ -76,10 +76,11 @@ class UILayoutProviderTest {
         val provider = provider(shown)
         val before = provider.layout()
 
-        val (otherVariant, otherLayout) = provider.observeLayoutOf(other).filterNotNull().first()
+        val layouts = provider.observeLayoutsOf(other).filterNotNull().first()
 
-        assertEquals(variant, otherVariant)
-        assertEquals(provider(other).layout(), otherLayout)
+        assertEquals(variant, layouts.variant)
+        assertEquals(provider(other).layout(), layouts.layout)
+        assertEquals(provider(other).apply { setGameButtonsHidden(true) }.layout(), layouts.layoutWithoutButtons)
         assertEquals(before, provider.layout())
     }
 

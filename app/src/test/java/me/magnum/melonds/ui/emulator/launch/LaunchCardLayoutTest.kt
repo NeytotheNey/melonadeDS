@@ -70,6 +70,29 @@ class LaunchCardLayoutTest {
     }
 
     @Test
+    fun theCardClosesWhereTheGameShows() {
+        val expected = listOf(left, right)
+        val nearby = listOf(left.copy(rect = left.rect.translate(3, -2)), right)
+        val swapped = listOf(right, left)
+
+        // The views have no place yet, a little off, not opened yet, nothing expected
+        assertEquals(expected, launchClosingAreas(expected, emptyList(), hasOpened = true))
+        assertEquals(nearby, launchClosingAreas(expected, nearby, hasOpened = true))
+        assertEquals(swapped, launchClosingAreas(expected, swapped, hasOpened = false))
+        assertEquals(expected, launchClosingAreas(emptyList(), expected, hasOpened = false))
+    }
+
+    @Test
+    fun aCardThatOpenedTowardOtherPlacesIsCut() {
+        val expected = listOf(left, right)
+
+        assertTrue(launchClosingAreas(expected, listOf(right, left), hasOpened = true).isEmpty())
+        assertTrue(launchClosingAreas(expected, listOf(left), hasOpened = true).isEmpty())
+        assertTrue(launchClosingAreas(expected, listOf(left, right.copy(display = LaunchDisplay.SECOND)), hasOpened = true).isEmpty())
+        assertTrue(launchClosingAreas(emptyList(), emptyList(), hasOpened = false).isEmpty())
+    }
+
+    @Test
     fun thePiecesCloseOnlyOnceTheyAreInPlace() {
         assertEquals(0f, launchClosedShare(LAUNCH_OPEN_END), 0f)
         assertEquals(1f, launchClosedShare(1f), 0f)

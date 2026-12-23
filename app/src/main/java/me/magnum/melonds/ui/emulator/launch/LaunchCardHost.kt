@@ -67,6 +67,7 @@ internal class LaunchCardHost(
     private val mainSurfaceView: SurfaceView,
     private val presentation: () -> ExternalPresentation?,
     private val expectedLayout: () -> ExpectedLayout?,
+    private val onLaunchShown: () -> Unit,
     private val onCardShownChanged: (Boolean) -> Unit,
 ) {
     private val launch = mutableStateOf<GameLaunch?>(null)
@@ -108,6 +109,7 @@ internal class LaunchCardHost(
 
     /** Drops the card and what waits for the first frame, also for the activity's onDestroy(). */
     fun hide() {
+        if (launch.value?.isRunning == true) onLaunchShown()
         handler.removeCallbacks(stopWaiting)
         frameRenderCoordinator.setFirstFrameListener(null)
         cardPresentation?.setLaunchContent(null)
@@ -158,10 +160,17 @@ internal class LaunchCardHost(
                 }
                 val hasFrame = current.firstFrame.await()
                 opening.cancelAndJoin()
-                // A quick start can be ready before the screens have settled
-                if (current.areas.isEmpty()) current.areas = findAreas(current, card.rom)
-                if (hasFrame && current.areas.isNotEmpty()) current.animateTo(1f, MAX_COVER_MILLIS)
-                watching.cancel()
+                watching.cancelAndJoin()
+                // Hidden meanwhile, which stops this only with the next composition
+                if (hasFrame && launch.value === current) {
+                    // A quick start can be ready before the expected screens have settled
+                    val expected = current.areas.ifEmpty { findExpectedAreas(card.rom) }
+                    val areas = launchClosingAreas(expected, findShownAreas(card.rom), hasOpened = current.progress.value > LAUNCH_HOLD_END)
+                    if (areas.isNotEmpty()) {
+                        current.areas = areas
+                        current.animateTo(1f, MAX_COVER_MILLIS)
+                    }
+                }
             }
         }
         current.times.end = current.times.now()
@@ -174,7 +183,7 @@ internal class LaunchCardHost(
         progress.animateTo(target, tween(millis, easing = LinearEasing))
     }
 
-    /** Keeps the card's targets on the game's screens, which move when the window or the layout does. */
+    /** Keeps the card's targets on the expected screens, which move when the window or its displays do. */
     private suspend fun watchAreas(current: GameLaunch, card: GameCard) {
         var last = emptyList<LaunchArea>()
         var settledFrames = 0
@@ -184,7 +193,7 @@ internal class LaunchCardHost(
             if (launch.value !== current) return
             if (current.times.shown == 0L) current.times.shown = current.times.now()
             showOnPresentation(current, card)
-            val areas = findAreas(current, card.rom)
+            val areas = findExpectedAreas(card.rom)
             settledFrames = if (areas == last) settledFrames + 1 else 0
             last = areas
             if (areas.isNotEmpty() && settledFrames >= SETTLED_FRAMES) {
@@ -194,20 +203,18 @@ internal class LaunchCardHost(
         }
     }
 
-    /** The game's screens from its views once it runs, which before that can be the last game's, else from its [expectedLayout]. */
-    private fun findAreas(current: GameLaunch, rom: Rom): List<LaunchArea> {
-        val second = presentation()
-        val views = if (current.isRunning) findViewAreas(rom, second) else emptyList()
-        if (views.isNotEmpty()) return views
-        val mainSize = IntSize(mainLayoutView.width, mainLayoutView.height)
-        val secondSize = second?.let { IntSize(it.layoutView.width, it.layoutView.height) }
-        // Both are laid out before the card opens, or a screen would seem to be missing
-        if (secondSize?.width == 0) return emptyList()
-        return expectedLayout()?.areas(rom.system, mainLayoutView.areScreensSwapped(), mainSize, secondSize).orEmpty()
+    /** Where the settings of [rom] put its screens. Not asked of the layout's views: before the first frame they have no place, or the last game's width and swap. */
+    private fun findExpectedAreas(rom: Rom): List<LaunchArea> {
+        val expected = expectedLayout() ?: return emptyList()
+        // The surfaces' sizes, as the second display's layout view is gone until it has a layout
+        val main = IntSize(mainSurfaceView.width, mainSurfaceView.height)
+        val second = presentation()?.surfaceView?.let { IntSize(it.width, it.height) }
+        return expected.areas(rom.system, mainLayoutView.willHideGameButtons(expected.softInputBehaviour), main, second)
     }
 
-    private fun findViewAreas(rom: Rom, second: ExternalPresentation?): List<LaunchArea> {
-        val surfaces = listOfNotNull(GameSurface(mainLayoutView, mainSurfaceView), second?.let { GameSurface(it.layoutView, it.surfaceView) })
+    /** Where the game's first frame was drawn. */
+    private fun findShownAreas(rom: Rom): List<LaunchArea> {
+        val surfaces = listOfNotNull(GameSurface(mainLayoutView, mainSurfaceView), presentation()?.let { GameSurface(it.layoutView, it.surfaceView) })
         return findShownScreens(surfaces, rom.system).map {
             val display = if (it.surfaceView === mainSurfaceView) LaunchDisplay.MAIN else LaunchDisplay.SECOND
             LaunchArea(display, IntRect(it.area.left, it.area.top, it.area.right, it.area.bottom))

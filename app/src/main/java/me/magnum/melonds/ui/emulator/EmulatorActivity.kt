@@ -488,6 +488,7 @@ class EmulatorActivity : AppCompatActivity() {
             mainSurfaceView = binding.surfaceMain,
             presentation = { emulatorDisplays.presentation },
             expectedLayout = { emulatorViewModel.expectedLayout.value },
+            onLaunchShown = { emulatorViewModel.onLaunchShown() },
             // The first frame can wait for a shader build, whose text then has to show over the card
             onCardShownChanged = { isShown -> binding.textShaderBuild.translationZ = if (isShown) 1f else 0f },
         )
