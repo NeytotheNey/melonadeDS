@@ -28,6 +28,7 @@ import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
+import me.magnum.melonds.domain.model.emulator.RomLaunchInfo
 import me.magnum.melonds.domain.model.emulator.RomLaunchResult
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
 import me.magnum.melonds.domain.model.retroachievements.RAEvent
@@ -118,7 +119,7 @@ class AndroidEmulatorManager(
 
     override suspend fun loadRom(
         rom: Rom,
-        cheats: List<Cheat>,
+        romLaunchInfo: Deferred<RomLaunchInfo>,
         luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
@@ -136,15 +137,17 @@ class AndroidEmulatorManager(
                 RomLaunchResult.LaunchFailedRomNotSupported
             }
             LaunchStepLog.mark("ROM URI resolved")
+            // A header that couldn't be read beside the load gets a second try
+            val getLuaDataGameKey = { info: RomLaunchInfo ->
+                LuaScriptDataStore.getGameKey(info.gameCode ?: fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
+            }
             if (rom.system == RomSystem.GBA) {
-                return@withContext loadGbaRom(rom, romUri, luaScripts, areLuaStateLoadsAllowed) {
-                    LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
-                }
+                return@withContext loadGbaRom(rom, romUri, romLaunchInfo, luaScripts, areLuaStateLoadsAllowed, getLuaDataGameKey)
             }
 
             val configuration = getRomEmulatorConfiguration(rom)
             applyDebugSwitches()
-            DebugLog.logConfiguration("rom launch", rom, configuration, cheats.size, settingsRepository)
+            DebugLog.logConfiguration("rom launch", rom, configuration, null, settingsRepository)
             LaunchStepLog.mark("configuration read")
             // Held until the game starts or fails, so the session's end (stopEmulator) can't clean up the native instance halfway
             synchronized(sessionLock) {
@@ -190,19 +193,19 @@ class AndroidEmulatorManager(
                 )
                 LaunchStepLog.mark("ROM loaded")
                 DebugLog.event { "ROM load result: ${loadResult.name}" }
-                val launchScripts = if (loadResult.isTerminal || !isActive) null else awaitLuaScripts(luaScripts)?.takeIf { isActive }
-                if (launchScripts == null) {
+                val launchReads = if (loadResult.isTerminal || !isActive) null else awaitLaunchReads(romLaunchInfo, luaScripts)?.takeIf { isActive }
+                if (launchReads == null) {
                     cameraManager.stopCurrentCameraSource()
                     MelonEmulator.stopEmulation()
                     endSramSession()
                     RomLaunchResult.LaunchFailed(loadResult)
                 } else {
+                    val (launchInfo, launchScripts) = launchReads
                     messageQueue.start()
-                    MelonEmulator.setupCheats(cheats.toTypedArray())
+                    DebugLog.event { "config active_cheats=${launchInfo.cheats.size}" }
+                    MelonEmulator.setupCheats(launchInfo.cheats.toTypedArray())
                     LaunchStepLog.mark("cheats set up")
-                    luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed) {
-                        LuaScriptDataStore.getGameKey(fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
-                    }
+                    luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed) { getLuaDataGameKey(launchInfo) }
                     LaunchStepLog.mark("scripts set up")
                     MelonEmulator.startEmulation()
                     LaunchStepLog.mark("emulation started")
@@ -218,9 +221,10 @@ class AndroidEmulatorManager(
     private suspend fun CoroutineScope.loadGbaRom(
         rom: Rom,
         romUri: Uri,
+        romLaunchInfo: Deferred<RomLaunchInfo>,
         luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
-        getLuaDataGameKey: () -> String?,
+        getLuaDataGameKey: (RomLaunchInfo) -> String?,
     ): RomLaunchResult {
         val configuration = getRomEmulatorConfiguration(rom)
         applyDebugSwitches()
@@ -248,16 +252,17 @@ class AndroidEmulatorManager(
             val isLoaded = MelonEmulator.setupGbaEmulator(configuration, romUri, sram.sramUri, screenshotFrameBufferProvider.frameBuffer())
             LaunchStepLog.mark("ROM loaded")
             DebugLog.event { "GBA ROM load result: $isLoaded" }
-            val launchScripts = if (!isLoaded || !isActive) null else awaitLuaScripts(luaScripts)?.takeIf { isActive }
-            if (launchScripts == null) {
+            val launchReads = if (!isLoaded || !isActive) null else awaitLaunchReads(romLaunchInfo, luaScripts)?.takeIf { isActive }
+            if (launchReads == null) {
                 MelonEmulator.stopEmulation()
                 endSramSession()
                 return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.GBA_FAILED)
             }
 
+            val (launchInfo, launchScripts) = launchReads
             messageQueue.start()
             // After the core exists and before start(), which loads the scripts
-            luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed, getLuaDataGameKey)
+            luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed) { getLuaDataGameKey(launchInfo) }
             LaunchStepLog.mark("scripts set up")
             MelonEmulator.startEmulation()
             LaunchStepLog.mark("emulation started")
@@ -266,11 +271,14 @@ class AndroidEmulatorManager(
         }
     }
 
-    /** Waits for the scripts on the calling thread, as the session lock is held; null if reading them was cancelled or threw, and what it threw still reaches the launch's scope. */
-    private fun awaitLuaScripts(luaScripts: Deferred<LuaScriptStorage.LaunchScripts>): LuaScriptStorage.LaunchScripts? {
-        return runCatching { runBlocking { luaScripts.await() } }
+    /** Waits for the reads on the calling thread, as the session lock is held; null if one was cancelled or threw, and what it threw still reaches the launch's scope. */
+    private fun awaitLaunchReads(
+        romLaunchInfo: Deferred<RomLaunchInfo>,
+        luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
+    ): Pair<RomLaunchInfo, LuaScriptStorage.LaunchScripts>? {
+        return runCatching { runBlocking { romLaunchInfo.await() to luaScripts.await() } }
             .onSuccess { LaunchStepLog.mark("scripts waited for") }
-            .onFailure { DebugLog.warn(DebugLog.TAG, "Not starting the game, its scripts weren't read", it) }
+            .onFailure { DebugLog.warn(DebugLog.TAG, "Not starting the game, its cheats or scripts weren't read", it) }
             .getOrNull()
     }
 

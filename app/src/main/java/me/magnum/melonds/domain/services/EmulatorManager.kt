@@ -9,6 +9,7 @@ import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
+import me.magnum.melonds.domain.model.emulator.RomLaunchInfo
 import me.magnum.melonds.domain.model.emulator.RomLaunchResult
 import me.magnum.melonds.domain.model.retroachievements.GameAchievementData
 import me.magnum.melonds.domain.model.retroachievements.RAEvent
@@ -21,10 +22,10 @@ interface EmulatorManager {
 
     val emulatorEvents: Flow<EmulatorEvent>
 
-    /** Launch parameters: the enabled Lua scripts, which may still be read while the ROM loads, whether scripts may load states, wide width and margin. */
+    /** Launch parameters: the cheats and the enabled Lua scripts, which may still be read while the ROM loads, whether scripts may load states, wide width and margin. */
     suspend fun loadRom(
         rom: Rom,
-        cheats: List<Cheat>,
+        romLaunchInfo: Deferred<RomLaunchInfo>,
         luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,

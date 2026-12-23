@@ -82,7 +82,7 @@ object DebugLog {
         }
     }
 
-    /** Logs every emulation-affecting setting in [configuration], one line per value; [cheatCount] null means unchanged. */
+    /** Logs every emulation-affecting setting in [configuration], one line per value; a null [cheatCount] is left out. */
     fun logConfiguration(reason: String, rom: Rom?, configuration: EmulatorConfiguration, cheatCount: Int?, settingsRepository: SettingsRepository) {
         if (!isEnabled) {
             return

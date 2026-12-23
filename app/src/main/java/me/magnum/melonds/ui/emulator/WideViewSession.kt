@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.rom.Rom
@@ -123,18 +125,24 @@ class WideViewSession(
         }
     }
 
-    /** Whether the game can be wide, its wide layout and starting width, decided once per launch. */
-    suspend fun getWidescreenLaunch(rom: Rom): WidescreenLaunch {
+    /** Whether the game can be wide, its wide layout and starting width, decided once per launch, with the newest copy of [rom] looked up for it. */
+    suspend fun getWidescreenLaunch(rom: Rom): Pair<WidescreenLaunch, Rom> {
         val mods = rom.config.mods
-        // The software renderer only does the normal width
-        val isWideRenderer = settingsRepository.getVideoRenderer().first() != VideoRenderer.SOFTWARE
-        val wideLayout = mods.wideLayoutId?.let { layoutsRepository.getLayout(it) }
+        // Asked for here, since the repository keeps its flows in a map without a lock
+        val videoRenderer = settingsRepository.getVideoRenderer()
+        val defaultAspect = settingsRepository.getDefaultWidescreenAspect()
+        // In one go off the main thread, where each step would wait its turn behind the launch card's frames
+        val (widescreenLaunch, newestRom) = withContext(Dispatchers.IO) {
+            // The software renderer only does the normal width
+            val isWideRenderer = videoRenderer.first() != VideoRenderer.SOFTWARE
+            val wideLayout = mods.wideLayoutId?.let { layoutsRepository.getLayout(it) }
+            WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer, defaultAspect.first()) to (getLibraryRom(rom) ?: rom)
+        }
         // The camera's remembered zoom from the newest config, since the last session may have picked one after this rom was read
-        val startZoom = (getLibraryRom(rom) ?: rom).config.mods.validWideCameraZoom
+        val startZoom = newestRom.config.mods.validWideCameraZoom
         _wideCameraState.update { it.copy(startZoom = startZoom) }
         wideCameraRenderZoom.value = startZoom
         wideCameraRom = rom
-        val defaultAspect = settingsRepository.getDefaultWidescreenAspect().first()
-        return WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer, defaultAspect)
+        return widescreenLaunch to newestRom
     }
 }

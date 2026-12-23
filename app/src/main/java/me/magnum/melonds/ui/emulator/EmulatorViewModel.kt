@@ -30,7 +30,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.impl.roms.processors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
-import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.RomInfo
 import me.magnum.melonds.domain.model.SaveStateSlot
@@ -38,6 +37,7 @@ import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.EmulatorSessionUpdateAction
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaLayoutChoice
+import me.magnum.melonds.domain.model.emulator.RomLaunchInfo
 import me.magnum.melonds.domain.model.emulator.RomLaunchResult
 import me.magnum.melonds.domain.model.emulator.toLuaLayoutChoices
 import me.magnum.melonds.domain.model.layout.Insets
@@ -357,8 +357,10 @@ class EmulatorViewModel @Inject constructor(
         LaunchStepLog.mark("launchRom")
         startEmulatorSession(EmulatorSession.SessionType.RomSession(rom))
         LaunchStepLog.mark("session started")
+        val areCheatsAllowed = areCheatsAllowed()
         val areLuaScriptsAllowed = emulatorSession.areLuaScriptsAllowed()
         // Beside the rest of the launch, since reading the linked folder can take as long as loading the game
+        val romLaunchInfo = async(Dispatchers.IO) { readRomLaunchInfo(rom, areCheatsAllowed) }
         val luaScripts = async(Dispatchers.IO) { readLuaScripts(rom, areLuaScriptsAllowed) }
         sessionLayouts.startObservingMainScreenBackground()
         sessionLayouts.startObservingSecondaryScreenBackground()
@@ -367,28 +369,26 @@ class EmulatorViewModel @Inject constructor(
         startObservingEmulatorEvents()
         retroAchievementsGameSession.startObservingAchievementEvents()
         // A GBA game has no wide view
-        val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else wideViewSession.getWidescreenLaunch(rom)
+        val (widescreenLaunch, newestRom) = if (rom.system == RomSystem.GBA) {
+            WidescreenLaunch.OFF to (getLibraryRom(rom) ?: rom)
+        } else {
+            wideViewSession.getWidescreenLaunch(rom)
+        }
         LaunchStepLog.mark("widescreen launch read")
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideViewSession.renderZoom
-        val screensSwapped = (getLibraryRom(rom) ?: rom).config.screensSwapped
+        val screensSwapped = newestRom.config.screensSwapped
         sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch, screensSwapped)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
         LaunchStepLog.mark("before the IO block")
-        // In one go off the main thread, where each step would wait its turn behind the launch card's frames
-        val cheats = withContext(Dispatchers.IO) {
-            val romInfo = getRomInfo(rom)
-            LaunchStepLog.mark("ROM info read")
-            (romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()).also { LaunchStepLog.mark("cheats read") }
-        }
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
         LaunchStepLog.mark("before loadRom")
         val result = emulatorManager.loadRom(
             rom,
-            cheats,
+            romLaunchInfo,
             luaScripts,
             emulatorSession.areSaveStateLoadsAllowed(),
             // With the camera zoomed out the core renders wider (and taller) than the layout shows
@@ -826,7 +826,7 @@ class EmulatorViewModel @Inject constructor(
 
     /** Syncs the ROM's script list with its linked folder, saving it to the ROM config if it changed, and reads the enabled scripts if [areAllowed]. */
     private suspend fun readLuaScripts(rom: Rom, areAllowed: Boolean): LuaScriptStorage.LaunchScripts {
-        // The ROM given may be an older copy whose config would put back stale values, so the newest one is synced and saved
+        // The ROM given may be an older copy whose config would put back stale values, so the newest one is looked up here, synced and saved
         val libraryRom = getLibraryRom(rom)
         val config = (libraryRom ?: rom).config
         val mods = config.mods
@@ -845,10 +845,23 @@ class EmulatorViewModel @Inject constructor(
         return romsRepository.getLibraryRom(rom)
     }
 
+    private fun readRomHeader(rom: Rom): RomInfo? {
+        return romFileProcessorFactory.getFileRomProcessorForDocument(rom.uri)?.getRomInfo(rom)
+    }
+
+    /** Reads the ROM's header and, if [areCheatsAllowed], its cheats; a GBA game's cheats need the loaded core, so they go on after the launch. */
+    private suspend fun readRomLaunchInfo(rom: Rom, areCheatsAllowed: Boolean): RomLaunchInfo {
+        val romInfo = readRomHeader(rom)
+        LaunchStepLog.mark("ROM info read")
+        val hasCheats = romInfo != null && areCheatsAllowed && rom.system != RomSystem.GBA
+        val cheats = if (hasCheats) cheatsRepository.getRomEnabledCheats(romInfo) else emptyList()
+        LaunchStepLog.mark("cheats read")
+        return RomLaunchInfo(romInfo?.gameCode, cheats)
+    }
+
     /** For a GBA game, null until its core is loaded: its cheats are keyed by the whole ROM's CRC32, since a ROM hack keeps its base game's header. */
     private suspend fun getRomInfo(rom: Rom): RomInfo? = withContext(Dispatchers.IO) {
-        val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(rom.uri)
-        val romInfo = fileRomProcessor?.getRomInfo(rom)
+        val romInfo = readRomHeader(rom)
         if (rom.system == RomSystem.GBA) {
             emulatorManager.getGbaRomCrc32()?.let { romInfo?.copy(headerChecksum = it) }
         } else {
@@ -925,10 +938,6 @@ class EmulatorViewModel @Inject constructor(
 
     fun isStatusBarShown(): Boolean {
         return settingsRepository.showStatusBar()
-    }
-
-    private suspend fun getRomEnabledCheats(romInfo: RomInfo): List<Cheat> {
-        return if (areCheatsAllowed()) cheatsRepository.getRomEnabledCheats(romInfo) else emptyList()
     }
 
     private fun areCheatsAllowed(): Boolean {
