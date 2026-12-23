@@ -63,12 +63,12 @@ void DesktopEventMessenger::onEmulatorStop(Platform::StopReason reason)
     Post([this, reason] { if (OnStop) OnStop(reason); });
 }
 
-void DesktopEventMessenger::onVulkanFailed()
+void DesktopEventMessenger::onVulkanFailed(bool wasRunning, bool isOpenGlUsed)
 {
-    Post([this]
+    Post([this, isOpenGlUsed]
     {
         if (OnVulkanFailed)
-            OnVulkanFailed();
+            OnVulkanFailed(isOpenGlUsed);
     });
 }
 

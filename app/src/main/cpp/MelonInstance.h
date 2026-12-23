@@ -190,8 +190,8 @@ public:
 private:
     // Before each frame's updateRenderer(): a Vulkan renderer that failed is replaced by OpenGL there.
     void checkVulkanFailure();
-    // Logs why Vulkan failed, tells the player, and has updateRenderer() use OpenGL in its place.
-    void noteVulkanFailure(const char* reason);
+    // From updateRenderer(), once it is known what draws in Vulkan's place: logs why it failed and tells the player.
+    void reportVulkanFailure();
     void updateRenderer();
     // Before each frame: applies the GPU 2D shadow mode, wide battle modes, field edge carry and weather wings; emulator thread.
     void applyShadow2DMode();
@@ -357,6 +357,9 @@ private:
     std::optional<Renderer> failedRenderer;
     // Vulkan failed in this game, so OpenGL draws it; retried only after another renderer was asked for. Emulator thread only.
     bool hasVulkanFailed = false;
+    // Why, until reportVulkanFailure() has told it, and whether that was in the middle of the game
+    const char* unreportedVulkanFailure = nullptr;
+    bool wasVulkanRunning = false;
     // Set by updateConfiguration() from other threads, after it replaced the configuration
     std::atomic_bool isRenderConfigurationDirty;
     // Inputs for applyShadow2DMode(): the setting's shadow mode, Gen 4 battle mode 3, debug override and gpu2dwide.

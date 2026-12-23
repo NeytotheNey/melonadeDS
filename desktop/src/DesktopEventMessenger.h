@@ -20,8 +20,8 @@ class DesktopEventMessenger : public MelonDSAndroid::MelonEventMessenger
 public:
     // UI thread: what to do when the emulator stops (the core's SignalStop), set before the emulator thread starts
     std::function<void(melonDS::Platform::StopReason)> OnStop;
-    // UI thread: Vulkan failed and the game goes on with OpenGL
-    std::function<void()> OnVulkanFailed;
+    // UI thread: Vulkan failed and the game goes on with OpenGL, or software if that failed too
+    std::function<void(bool isOpenGlUsed)> OnVulkanFailed;
     // UI thread: the Rumble Pak's motor on (for up to [durationMs]) and off
     std::function<void(int durationMs)> OnRumble;
     std::function<void()> OnRumbleStop;
@@ -51,7 +51,7 @@ public:
     void onRumbleStart(int durationMs) override;
     void onRumbleStop() override;
     void onEmulatorStop(melonDS::Platform::StopReason reason) override;
-    void onVulkanFailed() override;
+    void onVulkanFailed(bool wasRunning, bool isOpenGlUsed) override;
 
     void onAchievementPrimed(long achievementId) override;
     void onAchievementTriggered(long achievementId) override;

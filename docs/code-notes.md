@@ -710,7 +710,7 @@ A render that is left out does none of this, and the next Blit reads the same im
 
 **In the app.** Kotlin's `VideoRenderer.VULKAN` and the native `Renderer::Vulkan` are 4, as 3 is SporkGL. The settings offer it only where `VulkanRenderer::IsSupported` says yes (`VulkanSupport` on Android, `Host::IsVulkanSupported` on the desktop, both off the UI thread and asked once per process, as the check can take over 200 ms). A stored `vulkan` that can't run stays in the list, and its row says so. It gets `OpenGlRenderSettings`, so its fallback has them too. It draws the edge marking and floor seams settings; dynamic resolution, adaptive 3D, the depth effects and sun shadows do nothing with it.
 
-**The fallback to OpenGL** is in `MelonInstanceRender.cpp`. `updateRenderer` finds out that Vulkan doesn't start, `checkVulkanFailure` that it failed since the last frame. Either way `noteVulkanFailure` logs why and sends `onVulkanFailed` (a toast), and OpenGL draws until the game ends or another renderer was asked for in between. The stored setting stays. If OpenGL fails as well, software takes over as for the other renderers.
+**The fallback to OpenGL** is in `MelonInstanceRender.cpp`. `updateRenderer` finds out that Vulkan doesn't start, `checkVulkanFailure` that it failed since the last frame. Either way OpenGL draws until the game ends or another renderer was asked for in between, and the stored setting stays. If OpenGL fails as well, software takes over as for the other renderers. `reportVulkanFailure` then logs why and what draws now, and sends `onVulkanFailed`: a toast, and on Android `active_renderer` in the performance log's summary.
 
 **Where Vulkan differs from GL:**
 

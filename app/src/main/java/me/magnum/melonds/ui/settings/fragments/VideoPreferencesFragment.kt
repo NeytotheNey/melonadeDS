@@ -90,12 +90,11 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (VulkanSupport.isSupported != null) {
-            return
-        }
         viewLifecycleOwner.lifecycleScope.launch {
             VulkanSupport.check()
             showRenderers(rendererPreference.value)
+            // A longer list alone doesn't draw the row again, and its next arrow depends on it
+            refreshRows()
         }
     }
 
