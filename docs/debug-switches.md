@@ -213,7 +213,7 @@ A `FUSE` line each second (every build) counts fused renders and fallbacks. A `F
 
 | Switch | Default | What it does |
 |---|---|---|
-| `halfcam` | setting | OpenGL and Compute, for 30 FPS games. `4` is the one to use. `1` camera only, `2` adds characters, `3` adds batch logging, `5` a per-pair trace. Set, it replaces the Smooth 30 FPS setting, so `0` forces it off. See `notes/research/frame-interpolation.md`. |
+| `halfcam` | setting | OpenGL and Compute, for 30 FPS games. `4` is the one to use: camera, characters and 3D models. `1` camera only, `2` adds sprites, `3` adds batch logging, `5` a per-pair trace. Set, it replaces the Smooth 30 FPS setting, so `0` forces it off. See [code-notes.md](code-notes.md#frame-interpolation-gpu3d_halfcamera-smooth-30-fps). |
 
 The `Debug switches` line shows `halfcam` as `-1` when unset; the setting itself is on the `frame_pacing_smooth_30fps` config line.
 
