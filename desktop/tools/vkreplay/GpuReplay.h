@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 
@@ -65,6 +66,8 @@ public:
         options.ShareWithGL = false;
         options.Gpu = gpu;
         options.Validation = validation;
+        if (const char* range = std::getenv("MELONADE_VK_DEPTH_RANGE"))
+            options.DepthRange = (melonDS::VulkanDepthRange)std::atoi(range);
         Device = melonDS::VulkanDevice::New(options);
         if (!Device)
             return false;
@@ -93,8 +96,7 @@ public:
         for (melonDS::u32 i = 0; i < melonDS::kVkFrames; i++)
         {
             Device->DestroyImage(Colors[i]);
-            constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
-                | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
             if (!Device->CreateImage(Colors[i], (melonDS::u32)width, (melonDS::u32)height, melonDS::kVkColorFormat, usage, VK_IMAGE_ASPECT_COLOR_BIT))
                 return false;
             views[i] = Colors[i].View;

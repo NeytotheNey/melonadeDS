@@ -714,7 +714,10 @@ A render that is left out does none of this, and the next Blit reads the same im
 
 **Where Vulkan differs from GL:**
 
-- Clip space z goes from 0 to w, so the vertex shader writes depth / 2^24, not depth / 2^23 - 1.
+- Clip space z goes from 0 to w. OpenGL's -w to w rounds a depth by up to 2 of 2^24 otherwise, which decides between polygons at almost the same depth, so the scene's Z-buffered draws use OpenGL's range where the GPU can (`VulkanDepthRange`):
+    - `Control`: `VK_EXT_depth_clip_control` gives exactly OpenGL's.
+    - `ClipOff`: the viewport's depth goes from 0.5 to 1 and nothing is clipped by depth, so z from -w to 0 falls below 0.5. Vulkan only allows depths outside the viewport's with `depthClampZeroOne`, so it needs `VK_EXT_depth_clamp_zero_one` besides `VK_EXT_depth_clip_enable`. What a depth bias moves past either end is drawn at that end, where OpenGL clips it; the vertex shader clamps it, as AMD keeps it in a float target.
+    - `ZeroToOne`: without either, the vertex shader writes depth / 2^24, not depth / 2^23 - 1.
 - At even scales a nearest blit to the native size samples between two texels. GL takes texel scale / 2 of each pixel (NVIDIA and AMD), but NVIDIA's `vkCmdBlitImage` takes the one before for many, so the readback picks its texels itself.
 - There is no Y flip: both put DS line 0 in row 0.
 - `vkCmdClearAttachments` ignores the stencil write mask, so the shadow bit is cleared with a drawn triangle (`VkProgram_StencilClear`), scissored to the mask's rows.
