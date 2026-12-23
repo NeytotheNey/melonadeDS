@@ -363,7 +363,8 @@ class EmulatorViewModel @Inject constructor(
         val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else wideViewSession.getWidescreenLaunch(rom)
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideViewSession.renderZoom
-        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch)
+        val screensSwapped = (getLibraryRom(rom) ?: rom).config.screensSwapped
+        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch, screensSwapped)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
@@ -372,7 +373,6 @@ class EmulatorViewModel @Inject constructor(
         val syncedLuaScripts = getSyncedLuaScripts(rom)
         val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) syncedLuaScripts.filter { it.enabled } else emptyList()
         // Before the scripts run, so their requests come after it
-        val screensSwapped = (getLibraryRom(rom) ?: rom).config.screensSwapped
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
         val result = emulatorManager.loadRom(
             rom,
@@ -471,6 +471,11 @@ class EmulatorViewModel @Inject constructor(
 
     fun setScreenFolds(folds: List<ScreenFold>) {
         uiLayoutProvider.updateFolds(folds)
+    }
+
+    /** The started game shows, or its launch card is gone. */
+    fun onLaunchShown() {
+        sessionLayouts.clearExpectedLayout()
     }
 
     fun setConnectedDisplays(displays: LayoutDisplayPair) {

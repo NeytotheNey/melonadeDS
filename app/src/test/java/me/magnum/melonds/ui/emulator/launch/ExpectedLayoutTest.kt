@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.emulator.launch
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import me.magnum.melonds.domain.model.Rect
+import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.domain.model.layout.PositionedLayoutComponent
 import me.magnum.melonds.domain.model.layout.ScreenLayout
@@ -18,15 +19,27 @@ class ExpectedLayoutTest {
     private val top = PositionedLayoutComponent(Rect(0, 0, 640, 480), LayoutComponent.TOP_SCREEN)
     private val bottom = PositionedLayoutComponent(Rect(640, 0, 640, 480), LayoutComponent.BOTTOM_SCREEN)
 
-    private fun expected(main: List<PositionedLayoutComponent>?, second: List<PositionedLayoutComponent>? = null, isWide: Boolean = false, viewWidth: Int = 0) =
-        ExpectedLayout(UILayout(ScreenLayout(main), ScreenLayout(second)), isWide, viewWidth)
+    private fun expected(
+        main: List<PositionedLayoutComponent>?,
+        second: List<PositionedLayoutComponent>? = null,
+        isWide: Boolean = false,
+        viewWidth: Int = 0,
+        isSwapped: Boolean = false,
+        withoutButtons: List<PositionedLayoutComponent>? = main,
+    ) = ExpectedLayout(
+        layout = UILayout(ScreenLayout(main), ScreenLayout(second)),
+        layoutWithoutButtons = UILayout(ScreenLayout(withoutButtons), ScreenLayout(second)),
+        softInputBehaviour = SoftInputBehaviour.ALWAYS_VISIBLE,
+        isWideLayout = isWide,
+        viewWidth = viewWidth,
+        areScreensSwapped = isSwapped,
+        hasSecondDisplay = second != null,
+    )
 
     @Test
     fun theTopScreenComesFirst() {
-        val layout = expected(listOf(bottom, top))
-
-        assertEquals(listOf(IntRect(0, 0, 640, 480), IntRect(640, 0, 1280, 480)), layout.areas(RomSystem.DS, false, size, null).map { it.rect })
-        assertEquals(listOf(IntRect(640, 0, 1280, 480), IntRect(0, 0, 640, 480)), layout.areas(RomSystem.DS, true, size, null).map { it.rect })
+        assertEquals(listOf(IntRect(0, 0, 640, 480), IntRect(640, 0, 1280, 480)), expected(listOf(bottom, top)).areas(RomSystem.DS, false, size, null).map { it.rect })
+        assertEquals(listOf(IntRect(640, 0, 1280, 480), IntRect(0, 0, 640, 480)), expected(listOf(bottom, top), isSwapped = true).areas(RomSystem.DS, false, size, null).map { it.rect })
     }
 
     @Test
@@ -36,7 +49,26 @@ class ExpectedLayoutTest {
         val areas = layout.areas(RomSystem.DS, false, size, size)
 
         assertEquals(listOf(LaunchArea(LaunchDisplay.MAIN, IntRect(0, 0, 640, 480)), LaunchArea(LaunchDisplay.SECOND, IntRect(0, 0, 1280, 960))), areas)
-        assertEquals(1, layout.areas(RomSystem.DS, false, size, null).size)
+    }
+
+    @Test
+    fun twoDisplaysHaveToBeThereAndLaidOut() {
+        val layout = expected(listOf(top), listOf(bottom))
+
+        // The presentation is gone, or one of the two has no size yet: half a card would go to one display
+        assertTrue(layout.areas(RomSystem.DS, false, size, null).isEmpty())
+        assertTrue(layout.areas(RomSystem.DS, false, IntSize.Zero, size).isEmpty())
+        assertTrue(layout.areas(RomSystem.DS, false, size, IntSize(1280, 0)).isEmpty())
+        assertTrue(expected(listOf(top, bottom)).areas(RomSystem.DS, false, size, size).isEmpty())
+    }
+
+    @Test
+    fun hiddenButtonsGiveTheirRoomToTheGbaPicture() {
+        val large = PositionedLayoutComponent(Rect(0, 0, 1280, 960), LayoutComponent.TOP_SCREEN)
+        val layout = expected(listOf(top), withoutButtons = listOf(large))
+
+        assertEquals(640, layout.areas(RomSystem.GBA, false, size, null).single().rect.width)
+        assertEquals(1280, layout.areas(RomSystem.GBA, true, size, null).single().rect.width)
     }
 
     @Test

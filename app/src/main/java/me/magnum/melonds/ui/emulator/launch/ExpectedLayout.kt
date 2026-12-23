@@ -6,6 +6,7 @@ import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
+import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.domain.model.layout.ScreenLayout
 import me.magnum.melonds.domain.model.layout.ScreensDrawing
@@ -15,14 +16,25 @@ import me.magnum.melonds.domain.model.layout.getScreensDrawing
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.emulator.pause.clipToSurface
 
-/** The [layout] a loading game will be shown in, [viewWidth] DS pixels wide or 0 for the normal width. */
-data class ExpectedLayout(val layout: UILayout, val isWideLayout: Boolean, val viewWidth: Int)
+/** The layout a started game will be shown in, from its settings alone; [viewWidth] is in DS pixels, 0 for the normal width. */
+data class ExpectedLayout(
+    val layout: UILayout,
+    /** In its place while [softInputBehaviour] hides the game's on-screen buttons. */
+    val layoutWithoutButtons: UILayout,
+    val softInputBehaviour: SoftInputBehaviour,
+    val isWideLayout: Boolean,
+    val viewWidth: Int,
+    val areScreensSwapped: Boolean,
+    val hasSecondDisplay: Boolean,
+)
 
-/** Where a game will show its screens in this layout, the DS's top one first, as the views and DSRenderer place them; [second] is null without a second display. */
-internal fun ExpectedLayout.areas(system: RomSystem, areScreensSwapped: Boolean, main: IntSize, second: IntSize?): List<LaunchArea> {
+/** Where a game will show its screens, the DS's top one first, as the views and DSRenderer place them; none while a surface has no size or the displays are not the layout's, and [second] is null without a second one. */
+internal fun ExpectedLayout.areas(system: RomSystem, areButtonsHidden: Boolean, main: IntSize, second: IntSize?): List<LaunchArea> {
+    if (hasSecondDisplay != (second != null) || listOfNotNull(main, second).any { it.width <= 0 || it.height <= 0 }) return emptyList()
+    val shown = if (areButtonsHidden) layoutWithoutButtons else layout
     val displays = listOfNotNull(
-        Triple(LaunchDisplay.MAIN, main, drawing(layout.mainScreenLayout, system, areScreensSwapped, main.width)),
-        second?.let { Triple(LaunchDisplay.SECOND, it, drawing(layout.secondaryScreenLayout, system, areScreensSwapped, it.width)) },
+        Triple(LaunchDisplay.MAIN, main, drawing(shown.mainScreenLayout, system, main.width)),
+        second?.let { Triple(LaunchDisplay.SECOND, it, drawing(shown.secondaryScreenLayout, system, it.width)) },
     )
     fun area(pick: (ScreensDrawing) -> Rect?): LaunchArea? = displays.firstNotNullOfOrNull { (display, size, drawing) ->
         pick(drawing)?.let { clipToSurface(it, size.width, size.height) }?.let { LaunchArea(display, IntRect(it.x, it.y, it.right, it.bottom)) }
@@ -30,7 +42,7 @@ internal fun ExpectedLayout.areas(system: RomSystem, areScreensSwapped: Boolean,
     return listOfNotNull(area { it.topScreen?.drawRect }, area { it.bottomScreen?.drawRect })
 }
 
-private fun ExpectedLayout.drawing(screenLayout: ScreenLayout, system: RomSystem, areScreensSwapped: Boolean, surfaceWidth: Int): ScreensDrawing {
+private fun ExpectedLayout.drawing(screenLayout: ScreenLayout, system: RomSystem, surfaceWidth: Int): ScreensDrawing {
     fun rectOf(component: LayoutComponent): Rect? = screenLayout.components?.firstOrNull { it.component == component }?.rect
     val top = rectOf(LayoutComponent.TOP_SCREEN)
     val bottom = rectOf(LayoutComponent.BOTTOM_SCREEN)

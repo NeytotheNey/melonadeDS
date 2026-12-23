@@ -30,6 +30,22 @@ internal fun launchCardSide(size: IntSize): Int = minOf(size.width, size.height)
 /** How much of a piece is gone at [progress], from its top and bottom edges toward its middle. */
 internal fun launchClosedShare(progress: Float): Float = share(progress, LAUNCH_OPEN_END, 1f)
 
+// How far a screen can be from where it was expected, in pixels, for its half to close there without a visible jump
+private const val MAX_AREA_SHIFT = 8
+
+/** Where the card closes once the game shows on [shown] (none while its views have no place yet): empty for a plain cut, when it had opened toward other places. */
+internal fun launchClosingAreas(expected: List<LaunchArea>, shown: List<LaunchArea>, hasOpened: Boolean): List<LaunchArea> = when {
+    shown.isEmpty() -> expected
+    !hasOpened || expected.isEmpty() -> shown
+    expected.size == shown.size && expected.zip(shown).all { (from, to) -> from.isNear(to) } -> shown
+    else -> emptyList()
+}
+
+private fun LaunchArea.isNear(other: LaunchArea): Boolean {
+    val shifts = listOf(rect.left - other.rect.left, rect.top - other.rect.top, rect.right - other.rect.right, rect.bottom - other.rect.bottom)
+    return display == other.display && shifts.all { abs(it) <= MAX_AREA_SHIFT }
+}
+
 /** What [display], [size] large, shows at [progress]: the closed card until the game's [areas] are known, the DS's top one first, then its parts on their way to them. */
 internal fun launchPieces(progress: Float, display: LaunchDisplay, size: IntSize, areas: List<LaunchArea>, jolt: Int): List<LaunchPiece> {
     val side = launchCardSide(size)
