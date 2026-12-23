@@ -33,6 +33,7 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.common.crest.Crest
 import me.magnum.melonds.ui.common.crest.CrestPattern
 import me.magnum.melonds.ui.common.crest.crestSeed
+import me.magnum.melonds.ui.common.crest.rememberGameTint
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.spaced
@@ -49,8 +50,8 @@ internal class GameLaunch(val card: GameCard?, val style: TerminalStyle, val dar
     val times = LaunchTimes()
 }
 
-/** The game whose card shows, on its [tint]. */
-internal class GameCard(val rom: Rom, val tint: Color)
+/** The game whose card shows, on its tint: from memory if it is there, else as soon as it is loaded. */
+internal class GameCard(val rom: Rom, val cachedTint: (Rom) -> Int?, val loadTint: suspend (Rom) -> Int)
 
 private val JOLT = 24.dp
 
@@ -59,6 +60,7 @@ private val JOLT = 24.dp
 internal fun LaunchCard(launch: GameLaunch, card: GameCard, display: LaunchDisplay) = TerminalTheme(launch.dark, launch.style) {
     val ground = TerminalTheme.colors.ground
     val loading = stringResource(R.string.info_loading)
+    val tint = rememberGameTint(card.rom, card.cachedTint, card.loadTint, TerminalTheme.colors.dim)
     Box(
         Modifier
             .fillMaxSize()
@@ -72,7 +74,7 @@ internal fun LaunchCard(launch: GameLaunch, card: GameCard, display: LaunchDispl
                 val closedShare by derivedStateOf { launchClosedShare(launch.progress.value) }
                 onDrawWithContent {
                     if (hasGround) drawRect(ground)
-                    pieces.forEach { drawPiece(it, closedShare, launchCrestSide(shownSize), card.tint) }
+                    pieces.forEach { drawPiece(it, closedShare, launchCrestSide(shownSize), tint.value) }
                 }
             },
     ) {
