@@ -361,7 +361,7 @@ TEST(VulkanDevice, EachNeedOfTheGpuMissing)
     CHECK(FailsWith({.Lacks = "library 1.1"}, "not supported: Vulkan 1.1"));
     CHECK(FailsWith({.Lacks = "GPU 1.1"}, "not supported: a GPU with Vulkan 1.1"));
     CHECK_EQ(0, Fault.Calls11);
-    CHECK(FailsWith({.Lacks = "graphics"}, "not supported: a graphics queue"));
+    CHECK(FailsWith({.Lacks = "graphics"}, "not supported: a queue for graphics and compute"));
     CHECK(FailsWith({.Lacks = "independentBlend"}, "not supported: independentBlend"));
     CHECK(FailsWith({.Lacks = "depth"}, "not supported: a depth and stencil format"));
     CHECK(FailsWith({.LacksFormat = kVkColorFormat}, "not supported: R8G8B8A8_UNORM targets"));
