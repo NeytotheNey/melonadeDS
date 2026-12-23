@@ -142,10 +142,13 @@ add_executable(melonade-desktop
     src/DesktopPlatform.cpp
     src/EmulatorThread.cpp
     src/EmulatorThread.h
+    src/FileBrowser.cpp
+    src/FileBrowser.h
     src/FileDialog.cpp
     src/FileDialog.h
     src/FileUtil.cpp
     src/FileUtil.h
+    src/Gamescope.h
     src/GameSession.cpp
     src/GameSession.h
     src/HostBindings.cpp
@@ -252,6 +255,7 @@ add_executable(melonade-desktop
     src/WindowPlaces.cpp
     src/WindowPlaces.h
     src/ui/AchievementsScreen.cpp
+    src/ui/FileBrowserScreen.cpp
     src/ui/Fonts.cpp
     src/ui/Fonts.h
     src/ui/GameDetailsScreen.cpp
@@ -569,8 +573,10 @@ target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
 if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE
+        tests/FileBrowserTests.cpp
         tests/LinuxPathTests.cpp
         src/ArtImage.cpp
+        src/FileBrowser.cpp
         src/Http.cpp
         src/ImageFile.cpp
         src/Library.cpp

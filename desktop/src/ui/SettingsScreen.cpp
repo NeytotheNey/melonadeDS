@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 
+#include "Gamescope.h"
 #include "Icons.h"
 #include "PosixCompat.h"
 #include "Input.h"
@@ -244,8 +245,8 @@ private:
             Host& host = app.GetHost();
             if (host.Hidden || !host.PickFolder)
                 app.Toast("The folder picker doesn't open in a hidden run");
-            else if (std::optional<std::string> picked = host.PickFolder(value))
-                Change(app, key, picojson::value(*picked));
+            else
+                host.PickFolder(value, [this, ui = &app, key](const std::string& picked) { Change(*ui, key, picojson::value(picked)); });
         }
         Track(key);
     }
@@ -341,9 +342,12 @@ private:
     void DrawDisplay(App& app)
     {
         Frontend::Settings& s = Store(app);
-        bool detached = s.GetString("desktop_screens", "together") == "detached";
+        // gamescope shows one window, so there the screens stay together and the detached ones' rows do nothing
+        bool canDetach = !Frontend::IsUnderGamescope();
+        bool detached = canDetach && s.GetString("desktop_screens", "together") == "detached";
         SectionLabel(app, "Screens");
-        Choice(app, "desktop_screens", Icon::OpenInNew, "Screens", kScreens, "together");
+        if (canDetach)
+            Choice(app, "desktop_screens", Icon::OpenInNew, "Screens", kScreens, "together");
         {
             // the global layout (input_layout_id, the app's key); a game with its own shows that one instead
             Host& host = app.GetHost();
@@ -362,11 +366,14 @@ private:
             Track("input_layout_id");
         }
         Toggle(app, "desktop_swap_screens", Icon::SwapVert, "Swap screens", "The bottom screen where the top one is", false);
-        SectionLabel(app, "Detached screens");
-        Choice(app, "desktop_fit_top", Icon::FitScreen, "Top screen fit", kFits, "aspect");
-        Choice(app, "desktop_fit_bottom", Icon::FitScreen, "Bottom screen fit", kFits, "aspect");
-        Toggle(app, "desktop_bottom_no_title", Icon::Title, "Bottom window without a title bar", "Drag it by the black bars or with Alt held", false);
-        Toggle(app, "desktop_bottom_on_top", Icon::PushPin, "Bottom window always on top", nullptr, false);
+        if (canDetach)
+        {
+            SectionLabel(app, "Detached screens");
+            Choice(app, "desktop_fit_top", Icon::FitScreen, "Top screen fit", kFits, "aspect");
+            Choice(app, "desktop_fit_bottom", Icon::FitScreen, "Bottom screen fit", kFits, "aspect");
+            Toggle(app, "desktop_bottom_no_title", Icon::Title, "Bottom window without a title bar", "Drag it by the black bars or with Alt held", false);
+            Toggle(app, "desktop_bottom_on_top", Icon::PushPin, "Bottom window always on top", nullptr, false);
+        }
         SectionLabel(app, "Window");
         Choice(app, "desktop_fullscreen_mode", Icon::Fullscreen, "Fullscreen", kFullscreen, "borderless", "What F11 does to the main window");
         SectionLabel(app, "Look");
@@ -442,6 +449,33 @@ private:
         Change(app, "rom_search_dirs", picojson::value(list));
     }
 
+    // another folder in place of [folders]' [index], or a new one at its end
+    void PickRomFolder(App& app, const std::vector<std::string>& folders, size_t index)
+    {
+        Host& host = app.GetHost();
+        if (host.Hidden || !host.PickFolder)
+        {
+            app.Toast("The folder picker doesn't open in a hidden run");
+            return;
+        }
+        std::string start = folders.empty() ? "" : folders[std::min(index, folders.size() - 1)];
+        host.PickFolder(start, [this, ui = &app, folders, index](const std::string& picked)
+        {
+            std::vector<std::string> changed = folders;
+            changed.resize(std::max(folders.size(), index + 1));
+            changed[index] = picked;
+            for (size_t i = 0; i < folders.size(); i++)
+            {
+                if (i != index && Frontend::Library::SameFolder(folders[i], picked))
+                {
+                    ui->Toast("That folder is in the library already");
+                    return;
+                }
+            }
+            SetRomFolders(*ui, changed);
+        });
+    }
+
     // the ROM folders (rom_search_dirs, the app's key), each one changed with A or removed with X, then adding one and a rescan
     void DrawLibrary(App& app)
     {
@@ -457,42 +491,12 @@ private:
                 name = folders[i];
             std::string id = "##" + key;
             if (DetailRow(app, id.c_str(), Icon::Folder, name.c_str(), folders[i].c_str(), TakeFirst(key.c_str())))
-            {
-                if (host.Hidden || !host.PickFolder)
-                    app.Toast("The folder picker doesn't open in a hidden run");
-                else if (std::optional<std::string> picked = host.PickFolder(folders[i]))
-                {
-                    bool known = false;
-                    for (size_t j = 0; j < folders.size(); j++)
-                        known = known || (j != i && Frontend::Library::SameFolder(folders[j], *picked));
-                    if (known)
-                        app.Toast("That folder is in the library already");
-                    else
-                    {
-                        folders[i] = *picked;
-                        SetRomFolders(app, folders);
-                    }
-                }
-            }
+                PickRomFolder(app, folders, i);
             if (ImGui::IsItemFocused())
                 FocusedKey = key;
         }
         if (MenuRow(app, "##addfolder", Icon::CreateNewFolder, "Add a ROM folder", nullptr, TakeFirst("addfolder")))
-        {
-            if (host.Hidden || !host.PickFolder)
-                app.Toast("The folder picker doesn't open in a hidden run");
-            else if (std::optional<std::string> picked = host.PickFolder(folders.empty() ? "" : folders.back()))
-            {
-                bool known = std::any_of(folders.begin(), folders.end(), [&](const std::string& f) { return Frontend::Library::SameFolder(f, *picked); });
-                if (known)
-                    app.Toast("That folder is in the library already");
-                else
-                {
-                    folders.push_back(*picked);
-                    SetRomFolders(app, folders);
-                }
-            }
-        }
+            PickRomFolder(app, folders, folders.size());
         Track("addfolder");
         SectionLabel(app, "Library");
         std::string status;

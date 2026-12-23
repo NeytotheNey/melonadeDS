@@ -12,6 +12,7 @@
 #include <cstring>
 #include <vector>
 
+#include "Gamescope.h"
 #include "ImageFile.h"
 #include "PosixCompat.h"
 #include "Settings.h"
@@ -148,7 +149,8 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
 {
     Store = &settings;
     Opts = options;
-    IsDetachedMode = settings.GetString("desktop_screens", "together") == "detached";
+    // gamescope shows one window: together for the run, the setting left as it is
+    IsDetachedMode = settings.GetString("desktop_screens", "together") == "detached" && !IsUnderGamescope();
     Swap = settings.GetBool("desktop_swap_screens", false);
     FitTop = ParseFit(settings.GetString("desktop_fit_top", "aspect"));
     FitBottom = ParseFit(settings.GetString("desktop_fit_bottom", "aspect"));
@@ -165,8 +167,11 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
     MainTogetherPlace.W = scaled(togetherW);
     MainTogetherPlace.H = scaled(togetherH);
     std::string full;
-    LoadPlace(settings, "desktop_window", MainTogetherPlace, &full);
+    bool isStored = LoadPlace(settings, "desktop_window", MainTogetherPlace, &full);
     MainFull = ParseFullscreen(full);
+    // SteamOS Game Mode starts fullscreen until a window place is stored or asked for
+    if (!isStored && !Opts.MainOverride && IsUnderGamescope())
+        MainFull = Fullscreen::Borderless;
     MainDetachedPlace = {};
     MainDetachedPlace.W = scaled(Swap ? 256 : Opts.TopW);
     MainDetachedPlace.H = scaled(Swap ? 192 : Opts.TopH);
@@ -462,7 +467,8 @@ void ScreenWindows::RecordNormal(SDL_Window* window, WindowPlace& place)
 
 void ScreenWindows::Track(SDL_Window* window)
 {
-    if (!window || (window != MainWindow && window != SecondWindow))
+    // gamescope places the window, the user can't
+    if (!window || (window != MainWindow && window != SecondWindow) || IsUnderGamescope())
         return;
     Uint32 flags = SDL_GetWindowFlags(window);
     if (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED))
@@ -855,6 +861,11 @@ void ScreenWindows::SetDetached(bool detached)
 {
     if (detached == IsDetachedMode)
         return;
+    if (detached && IsUnderGamescope())
+    {
+        printf("screens: still together (gamescope shows one window)\n");
+        return;
+    }
     // the main window's place in the mode it leaves
     Track(MainWindow);
     if (detached)

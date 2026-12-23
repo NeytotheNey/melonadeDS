@@ -1,0 +1,99 @@
+#include "FileBrowser.h"
+
+#ifndef _WIN32
+#include <mntent.h>
+#endif
+
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+
+#include "PosixCompat.h"
+#include "Settings.h"
+
+namespace fs = std::filesystem;
+
+namespace Frontend
+{
+
+namespace
+{
+
+bool HasExtension(const fs::path& file, const std::vector<std::string>& extensions)
+{
+    std::string extension = PathToUtf8(file.extension());
+    return std::any_of(extensions.begin(), extensions.end(),
+        [&](const std::string& wanted) { return !extension.empty() && _stricmp(extension.c_str() + 1, wanted.c_str()) == 0; });
+}
+
+bool ComesBefore(const BrowserEntry& a, const BrowserEntry& b)
+{
+    if (a.IsFolder != b.IsFolder)
+        return a.IsFolder;
+    int order = _stricmp(a.Name.c_str(), b.Name.c_str());
+    return order != 0 ? order < 0 : a.Name < b.Name;
+}
+
+}
+
+bool ListBrowserFolder(const fs::path& folder, const std::vector<std::string>& extensions, std::vector<BrowserEntry>& entries)
+{
+    entries.clear();
+    std::error_code error;
+    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+    {
+        std::string name = PathToUtf8(it->path().filename());
+        if (name.empty() || name[0] == '.')
+            continue;
+        // an entry that can't be looked at (a broken link) is neither
+        std::error_code entryError;
+        bool isFolder = it->is_directory(entryError);
+        if (isFolder || (it->is_regular_file(entryError) && HasExtension(it->path(), extensions)))
+            entries.push_back({it->path(), std::move(name), isFolder});
+    }
+    std::sort(entries.begin(), entries.end(), ComesBefore);
+    return !error;
+}
+
+fs::path BrowserStart(const std::string& start, const fs::path& home)
+{
+    std::error_code error;
+    fs::path folder = fs::absolute(PathFromUtf8(start), error).lexically_normal();
+    if (start.empty() || error || !fs::is_directory(folder, error))
+        return home;
+    // without its last slash, which would be a step of its own on the way up
+    return folder.has_filename() || !folder.has_relative_path() ? folder : folder.parent_path();
+}
+
+bool IsInFolder(const fs::path& path, const fs::path& folder)
+{
+    fs::path relative = path.lexically_relative(folder);
+    return !relative.empty() && *relative.begin() != "..";
+}
+
+fs::path HomeFolder()
+{
+    const char* home = getenv("HOME");
+    return home && *home ? fs::path(home) : fs::path("/");
+}
+
+std::vector<fs::path> RemovableDrives(const char* mountsFile)
+{
+    std::vector<fs::path> drives;
+#ifndef _WIN32
+    FILE* mounts = setmntent(mountsFile, "r");
+    if (!mounts)
+        return drives;
+    const fs::path media = "/run/media";
+    while (const mntent* mount = getmntent(mounts))
+    {
+        fs::path folder = mount->mnt_dir;
+        if (folder != media && IsInFolder(folder, media) && std::find(drives.begin(), drives.end(), folder) == drives.end())
+            drives.push_back(folder);
+    }
+    endmntent(mounts);
+#endif
+    return drives;
+}
+
+}

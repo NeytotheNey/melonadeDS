@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "Library.h"
 #include "Screen.h"
@@ -55,6 +56,9 @@ struct LayoutEditorOpen
     std::string Id;
 };
 std::unique_ptr<Screen> MakeLayoutEditorScreen(const LayoutEditorOpen& open);
+// The in-app file browser, from [start] (home when it's gone); without [extensions] it picks a folder. [picked] isn't called when it's left.
+std::unique_ptr<Screen> MakeFileBrowserScreen(const std::string& title, const std::vector<std::string>& extensions, const std::string& start,
+    std::function<void(const std::string& path)> picked);
 // A card with a title, [body] and [rows]; a chosen row pops the card first. [id] is its log name.
 std::unique_ptr<Screen> MakePanelScreen(const std::string& id, const std::string& title, const std::string& body,
     std::function<void(App&)> rows);

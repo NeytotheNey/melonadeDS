@@ -76,9 +76,9 @@ The Linux build talks to the XDG desktop portal (`org.freedesktop.portal.Desktop
 sd-bus (`src/Portal.cpp`) for three things. The file and folder dialogs are its `FileChooser.OpenFile`, with the Windows dialogs'
 titles, filters and start folder; the dialog's parent is the X11 window, and on Wayland it has none (SDL2 gives no xdg-foreign
 handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding; presses, text and
-motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait as cancelled. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
-slot's state goes through `Trash.TrashFile`. Without a portal the dialogs act as cancelled, the theme is light and a slot is deleted
-for good; the log says which.
+motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait; a quit is a cancel. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
+slot's state goes through `Trash.TrashFile`. Without a portal, or when its dialog fails, the app's own
+[file browser](#the-file-browser) opens instead; the theme is light and a slot is deleted for good. The log says which.
 
 ## Tests
 
@@ -390,12 +390,21 @@ them in its own files; they don't travel with the states. The screenshot is read
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
 first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
+### The file browser
+
+`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM or a background image in
+[SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
+when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
+Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
+mounted under `/run/media`. By touch, a drag scrolls the list and the arrow leaves. Only files of the kind asked for are listed, and
+names that start with a dot are left out.
+
 ### Settings screen
 
 **Settings**: seven tabs (L / R): Video (renderer, internal resolution, the renderer settings, the screen filter in the app's list and
 order, smooth gradients, DS screen colors, screen shadow, the app's Frame pacing section: VSync, Force 60 Hz, Triple buffering, greyed
 out while VSync is off, and Frame interpolation, greyed out on Software; then JIT), Display (screens together or detached, the global layout's list, swap, each detached
-screen's fit, the bottom window's title bar and on-top, fullscreen mode, theme), Emulation (console, custom BIOS and its folders through the Windows folder picker, boot screen, fast-forward
+screen's fit, the bottom window's title bar and on-top, fullscreen mode, theme), Emulation (console, custom BIOS and its folders through the folder picker, boot screen, fast-forward
 speed), Audio (on/off, volume, latency, mute while fast forwarding), Controls (the input setup, rumble) and Library (the ROM folders:
 A changes one through the folder picker, X removes it, then Add a ROM folder and Rescan the library) and Achievements (the
 [RetroAchievements](README.md#retroachievements) account, hardcore, rich presence and the indicators). A change is saved at
@@ -864,7 +873,8 @@ running CRTC, the output is the only one whose kernel name (`DP-4`) is a word of
 `... DP-4-DP1080P60`, its X11 name `DP-4 22"`), else the only one at the display's mode. SDL2 on Xorg names a display by its monitor
 (`DELL U2720Q 27"`), so there the mode decides, and two monitors at the same mode find none. When the main window goes to another
 monitor (`SDL_WINDOWEVENT_DISPLAY_CHANGED`) the thread finds the output again within 16 vsyncs, and after a failed wait (the output off
-or gone) it opens the card again after a pause.
+or gone) it opens the card again after a pause of 16 ms. While no output matches it reads the cards again once a second, or at once
+when the window goes to another monitor.
 
 While no output can be used (no card this user can open, as in a sandbox; the display on a GPU without DRM, as NVIDIA without
 `nvidia-drm.modeset=1`, unless another card's output has its mode; no single match), or after 3 failed waits in a row (simpledrm has no
@@ -1084,8 +1094,8 @@ and vertically, swap places with the other screen, remove this screen (the menu 
 
 **The menu** (the app's): Properties (the name on the on-screen keyboard, and the orientation and buttons' opacity the phone uses),
 Background (the app's built-ins and the user's from `backgrounds.json`, None, the six modes, and Add an image file, which goes into
-`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard and isn't offered in a
-hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
+`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard except in
+[Game Mode](#steamos-game-mode), and isn't offered in a hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
 window (detached), Revert changes (to the layout as saved last), Reset to default (no variants of its own; detached, no detached pair),
 Save, Save and exit, Exit without saving (asked when there are unsaved changes). A layout without a name asks for one before it's saved,
 with the app's "My Layout". Back with nothing selected leaves, asking first (Save and exit, Exit without saving, Keep editing) when
@@ -1148,6 +1158,17 @@ where they are and swaps what they show; the fit goes with the screen. Touch com
 whichever window shows the bottom screen. Closing the second window goes back to together; closing
 the main one quits. The second window can have no title bar (`desktop_bottom_no_title`; drag it by
 the black bars or with Alt held, resize it at its edges) and stay on top (`desktop_bottom_on_top`).
+
+### SteamOS Game Mode
+
+Game Mode runs the app inside gamescope, which the app tells by `GAMESCOPE_WAYLAND_DISPLAY` (gamescope sets it for what it starts).
+gamescope shows one window and none of the desktop's dialogs, so there:
+
+- Files and folders are picked in the app's own [file browser](#the-file-browser).
+- The app starts borderless fullscreen while no `desktop_window` is stored and `--window` isn't given. A stored place wins, windowed
+  or not. gamescope's own moves and resizes of the window are never stored.
+- Detached screens are together for the run (`desktop_screens`, F9, `--detach`), and the settings and the pause menu leave their rows
+  out. The stored setting stays as it was.
 
 ### One context, two windows
 

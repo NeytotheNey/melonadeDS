@@ -25,8 +25,8 @@ struct OpenFileOptions
     std::string CurrentFolder;
 };
 
-// FileChooser.OpenFile: the picked path, or nothing when cancelled or without a portal; [keepWaiting] runs about every 16 ms, false gives up
-std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting);
+// FileChooser.OpenFile: [path] stays empty when cancelled; [keepWaiting] runs about every 16 ms, false gives up. False when there's no portal or it failed.
+bool OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting, std::optional<std::string>& path);
 // org.freedesktop.appearance color-scheme: 0 no preference, 1 dark, 2 light; nothing without a portal
 std::optional<uint32_t> ColorScheme();
 // Trash.TrashFile: true when the portal put the file in the trash

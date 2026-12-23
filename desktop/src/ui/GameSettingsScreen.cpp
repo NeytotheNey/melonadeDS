@@ -187,11 +187,13 @@ public:
                 {
                     if (host.Hidden || !host.PickGbaRom)
                         app.Toast("The file dialog doesn't open in a hidden run");
-                    else if (std::optional<std::string> picked = host.PickGbaRom(config.GbaRomPath))
-                    {
-                        config.GbaRomPath = *picked;
-                        Store(app, config);
-                    }
+                    else
+                        host.PickGbaRom(config.GbaRomPath, [this, ui = &app](const std::string& picked)
+                        {
+                            RomConfig changed = Current(*ui);
+                            changed.GbaRomPath = picked;
+                            Store(*ui, changed);
+                        });
                 }
                 Track("gbarom");
             }
@@ -464,8 +466,7 @@ private:
             app.Toast("The folder picker doesn't open in a hidden run");
             return;
         }
-        if (std::optional<std::string> picked = host.PickFolder(Current(app).LuaScriptFolder))
-            SetLuaFolder(app, *picked);
+        host.PickFolder(Current(app).LuaScriptFolder, [this, ui = &app](const std::string& picked) { SetLuaFolder(*ui, picked); });
     }
 
     // the app's updateLuaScriptFolder: the same folder keeps the switches and is read again, another one (or none) starts the list over

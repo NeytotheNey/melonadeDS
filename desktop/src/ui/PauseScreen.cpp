@@ -1,4 +1,5 @@
 // The pause menu panel; hardcore sessions have no Load state or Mods.
+#include "Gamescope.h"
 #include "Icons.h"
 #include "Screens.h"
 #include "Ui.h"
@@ -81,7 +82,8 @@ public:
         Divider(app);
 
         bool detached = host.IsDetached && host.IsDetached();
-        if (ToggleRow(app, "##detach", Icon::OpenInNew, "Detached screens", "Each screen in its own window", detached) && host.SetDetached)
+        // gamescope shows one window
+        if (!Frontend::IsUnderGamescope() && ToggleRow(app, "##detach", Icon::OpenInNew, "Detached screens", "Each screen in its own window", detached) && host.SetDetached)
             host.SetDetached(!detached);
         bool swapped = host.IsSwapped && host.IsSwapped();
         if (ToggleRow(app, "##swap", Icon::SwapVert, "Swap screens", nullptr, swapped) && host.ToggleSwap)
