@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -22,6 +21,7 @@ import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.contracts.DirectoryPickerContract
+import me.magnum.melonds.ui.common.component.romlist.LocalLibraryFocus
 import me.magnum.melonds.ui.common.component.romlist.libraryControlFocus
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
@@ -148,10 +148,15 @@ private fun NoDirectoriesLayout(
     TerminalMessage(stringResource(R.string.terminal_library_no_folder), message, modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         if (buttonText != null) {
             val focus = rememberPixelFocus()
-            val focusRequester = remember { FocusRequester() }
+            val libraryFocus = LocalLibraryFocus.current
             val keysInUse = terminalKeysInUse()
-            LaunchedEffect(keysInUse) { if (keysInUse) focusRequester.requestFocus() }
-            TerminalBoxButton(buttonText, onButtonClick, Modifier.libraryControlFocus(focusRequester).then(focus.modifier), focused = focus.showsRing)
+            LaunchedEffect(libraryFocus, keysInUse) { if (keysInUse) libraryFocus?.focusFolderButton() }
+            TerminalBoxButton(
+                text = buttonText,
+                onClick = onButtonClick,
+                modifier = (libraryFocus?.let { Modifier.libraryControlFocus(it.folderFocusRequester) } ?: Modifier).then(focus.modifier),
+                focused = focus.showsRing,
+            )
         }
     }
 }
