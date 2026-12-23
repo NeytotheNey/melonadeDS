@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.romlist.LibraryTab
@@ -10,12 +11,16 @@ import me.magnum.melonds.ui.romlist.LibraryTab
 internal val CONTROL_HEIGHT = 44.dp
 internal val CONTROL_GAP = 6.dp
 
+/** The height of the buttons with the tabs under them. */
+internal val CONTROLS_HEIGHT = CONTROL_HEIGHT * 2 + CONTROL_GAP
+
 /** The width that the L and R boxes add to the tabs. */
 private val STEPS_WIDTH = (CONTROL_HEIGHT + CONTROL_GAP) * 2
-private val GROUP_GAP = 12.dp
 private val WIDE_PADDING = 14.dp
 private val NARROW_PADDING = 8.dp
-private const val BUTTONS = 4
+
+// Four squares
+private val MIN_ROW_WIDTH = CONTROL_HEIGHT * 4 + CONTROL_GAP * 3
 
 // Narrower than this, the sideways word is no longer one
 private val MIN_WORD_WIDTH = 48.dp
@@ -45,49 +50,26 @@ internal fun librarySizes(width: Dp, height: Dp): LibrarySizes = if (width > hei
     )
 }
 
-/** The widths of the controls' labels at the font scale in use: the widest tab without and with its count, a button, and the view button that names the view. */
-internal data class ControlLabels(val tab: Dp, val countedTab: Dp, val button: Dp, val namedView: Dp) {
-    fun tabs(padding: Dp, counts: Boolean): Dp = ((if (counts) countedTab else tab) + padding * 2) * LibraryTab.entries.size + CONTROL_GAP * (LibraryTab.entries.size - 1)
-
-    fun oneRow(padding: Dp, namesView: Boolean): Dp {
-        val view = if (namesView) namedView else button
-        return tabs(padding, counts = true) + GROUP_GAP + (button + padding * 2) * (BUTTONS - 1) + view + padding * 2 + CONTROL_GAP * (BUTTONS - 1)
-    }
-
-    fun twoRows(counts: Boolean): Dp {
-        val buttons = (button + NARROW_PADDING * 2) * BUTTONS + CONTROL_GAP * (BUTTONS - 1)
-        return maxOf(tabs(NARROW_PADDING, counts), buttons)
+/** The widths of the tabs' labels at the font scale in use: the widest without and with its count. */
+internal data class ControlLabels(val tab: Dp, val countedTab: Dp) {
+    /** The width of the tabs with [padding] at both sides of their labels, and of the buttons over them. */
+    fun row(padding: Dp, counts: Boolean): Dp {
+        val tabs = LibraryTab.entries.size
+        return (((if (counts) countedTab else tab) + padding * 2) * tabs + CONTROL_GAP * (tabs - 1)).coerceAtLeast(MIN_ROW_WIDTH)
     }
 }
 
-/** How the controls are laid out: the width left for the sideways word at their start, 0 without one, and that of the tabs, null where they fill their row. */
-internal data class ControlPlan(val rows: Int, val word: Dp, val padding: Dp, val tabs: Dp?, val counts: Boolean, val namesView: Boolean, val steps: Boolean) {
-    val height: Dp get() = CONTROL_HEIGHT * rows + CONTROL_GAP * (rows - 1)
-}
+/** How the controls are laid out: the width left for the sideways word at their start, 0 without one, and that of both rows. */
+internal data class ControlPlan(val word: Dp, val row: Dp, val counts: Boolean, val steps: Boolean)
 
-/** Fits the controls into [width], from the start edge to the end margin, beside a word of [wantedWord] width; they come first, so the word gets narrower or goes, and then the counts go. */
-internal fun planControls(width: Dp, wantedWord: Dp, margin: Dp, labels: ControlLabels, mayUseOneRow: Boolean, wantsSteps: Boolean): ControlPlan {
-    val word = if (wantedWord >= MIN_WORD_WIDTH) wantedWord else 0.dp
-    val beside = width - word.coerceAtLeast(margin)
-    if (mayUseOneRow) {
-        for (isRoomy in listOf(true, false)) {
-            val padding = if (isRoomy) WIDE_PADDING else NARROW_PADDING
-            val need = labels.oneRow(padding, namesView = isRoomy)
-            if (need <= beside) {
-                val steps = wantsSteps && need + STEPS_WIDTH <= beside
-                val tabs = labels.tabs(padding, counts = true) + if (steps) STEPS_WIDTH else 0.dp
-                return ControlPlan(1, word, padding, tabs, counts = true, namesView = isRoomy, steps = steps)
-            }
-        }
-    }
-    fun twoRows(word: Dp, counts: Boolean): ControlPlan {
-        val room = width - word.coerceAtLeast(margin)
-        return ControlPlan(2, word, NARROW_PADDING, tabs = null, counts, namesView = false, steps = wantsSteps && labels.twoRows(counts) + STEPS_WIDTH <= room)
-    }
-    val need = labels.twoRows(counts = true)
-    val fittingWord = minOf(word, width - need)
-    return when {
-        fittingWord >= MIN_WORD_WIDTH -> twoRows(fittingWord, counts = true)
-        else -> twoRows(0.dp, counts = need <= width - margin)
-    }
+/** Fits the controls into [width], from the start edge to the end margin, beside a word of [wantedWord] width; they come first, so the word gets narrower or goes, and then the counts go; without [fillsRoom] they are as wide as the tabs need. */
+internal fun planControls(width: Dp, wantedWord: Dp, margin: Dp, labels: ControlLabels, fillsRoom: Boolean, wantsSteps: Boolean): ControlPlan {
+    val need = labels.row(NARROW_PADDING, counts = true)
+    val fittingWord = minOf(wantedWord, width - need)
+    val word = if (fittingWord >= MIN_WORD_WIDTH) fittingWord else 0.dp
+    val room = width - word.coerceAtLeast(margin)
+    val counts = need <= room
+    val steps = wantsSteps && labels.row(NARROW_PADDING, counts) + STEPS_WIDTH <= room
+    val wantedRow = labels.row(WIDE_PADDING, counts) + if (steps) STEPS_WIDTH else 0.dp
+    return ControlPlan(word, row = if (fillsRoom) room else wantedRow.coerceAtMost(room), counts, steps)
 }

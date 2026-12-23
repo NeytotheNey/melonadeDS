@@ -127,8 +127,8 @@ internal fun LibraryFrame(
                 width = width - sizes.margin,
                 wantedWord = word,
                 margin = sizes.margin,
-                labels = rememberControlLabels(controls.tabCounts, controls.viewMode),
-                mayUseOneRow = sizes.isWide,
+                labels = rememberControlLabels(controls.tabCounts),
+                fillsRoom = !sizes.isWide,
                 wantsSteps = terminalKeysInUse(),
             )
             val top = insets.top + if (sizes.isWide) WIDE_TOP else TALL_TOP + TITLE_HEIGHT + TITLE_GAP
@@ -136,7 +136,7 @@ internal fun LibraryFrame(
             val hasFoot = if (sizes.isWide) isArt || insets.keyboard == 0.dp else hasLibrary && hasShownGame && (isArt || insets.keyboard == 0.dp)
             val room = ContentRoom(
                 sizes = sizes,
-                padding = PaddingValues(start = insets.start, top = top + if (hasLibrary) plan.height else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = if (hasFoot) 0.dp else maxOf(insets.keyboard, insets.bottom)),
+                padding = PaddingValues(start = insets.start, top = top + if (hasLibrary) CONTROLS_HEIGHT else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = if (hasFoot) 0.dp else maxOf(insets.keyboard, insets.bottom)),
                 word = plan.word,
             )
             val header = @Composable {
@@ -267,13 +267,14 @@ private fun libraryHints(hasGames: Boolean, playsGame: Boolean): List<TerminalHi
 
 /** Keeps left and right inside a row of controls: D-pad goes by bounds, so at the row's ends they would find something above or below it. */
 @Composable
-internal fun FocusRow(modifier: Modifier = Modifier, downFocusRequester: FocusRequester? = null, content: @Composable () -> Unit) {
+internal fun FocusRow(upFocusRequester: FocusRequester? = null, downFocusRequester: FocusRequester? = null, content: @Composable () -> Unit) {
     Box(
-        modifier
+        Modifier
             .focusProperties {
                 onExit = {
                     when (requestedFocusDirection) {
                         FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                        FocusDirection.Up -> upFocusRequester?.requestFocus()
                         FocusDirection.Down -> downFocusRequester?.requestFocus()
                         else -> {}
                     }

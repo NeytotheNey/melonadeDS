@@ -12,11 +12,11 @@ class LibraryLayoutTest {
     /** JetBrains Mono at 13dp: 0.6 em a letter and 0.06 em after it. */
     private fun labels(fontScale: Float, count: String): ControlLabels {
         fun width(text: String): Dp = (text.length * 13 * 0.66f * fontScale).dp
-        return ControlLabels(tab = width("ALL"), countedTab = width("ALL") + 8.dp + width(count), button = width("FIND"), namedView = width("VIEW") + 8.dp + width("LIST"))
+        return ControlLabels(tab = width("ALL"), countedTab = width("ALL") + 8.dp + width(count))
     }
 
-    private fun plan(width: Float, word: Float, margin: Float, fontScale: Float = 1f, count: String = "15", oneRow: Boolean = false, steps: Boolean = false): ControlPlan {
-        return planControls(width.dp, word.dp, margin.dp, labels(fontScale, count), oneRow, steps)
+    private fun plan(width: Float, word: Float, margin: Float, fontScale: Float = 1f, count: String = "15", isWide: Boolean = false, steps: Boolean = false): ControlPlan {
+        return planControls(width.dp, word.dp, margin.dp, labels(fontScale, count), fillsRoom = !isWide, wantsSteps = steps)
     }
 
     @Test
@@ -37,32 +37,38 @@ class LibraryLayoutTest {
     }
 
     @Test
-    fun theWideDesignHasItsControlsInOneRowWithAllTheirWords() {
-        val plan = plan(width = 880f, word = 195f, margin = 20f, oneRow = true)
+    fun inTheWideDesignTheControlsAreAsWideAsTheTabsNeed() {
+        val plan = plan(width = 880f, word = 195f, margin = 20f, isWide = true)
 
-        assertEquals(1, plan.rows)
         assertEquals(195.dp, plan.word)
-        assertTrue(plan.counts && plan.namesView)
+        assertTrue(plan.counts)
+        assertEquals(249f, plan.row.value, 1f)
     }
 
     @Test
-    fun aLowWindowHasNoWordInOneRowEither() {
-        listOf(40f, 0f, -20f).forEach { assertEquals(0.dp, plan(width = 880f, word = it, margin = 20f, oneRow = true).word) }
+    fun aLowWindowHasNoWord() {
+        listOf(40f, 0f, -20f).forEach { assertEquals(0.dp, plan(width = 880f, word = it, margin = 20f, isWide = true).word) }
     }
 
     @Test
-    fun theStepsOnlyShowWhereTheyFit() {
-        assertTrue(plan(width = 880f, word = 195f, margin = 20f, oneRow = true, steps = true).steps)
-        assertFalse(plan(width = 800f, word = 195f, margin = 20f, fontScale = 1.3f, count = "500", oneRow = true, steps = true).steps)
+    fun theStepsOnlyShowWhereTheyFitAndWidenTheControls() {
+        val plan = plan(width = 880f, word = 195f, margin = 20f, isWide = true, steps = true)
+        assertTrue(plan.steps)
+        assertEquals(349f, plan.row.value, 1f)
         assertFalse(plan(width = 400f, word = 140f, margin = 12f, steps = true).steps)
     }
 
     @Test
-    fun aNarrowWideWindowUsesTwoRows() {
-        val plan = plan(width = 360f, word = 90f, margin = 20f, count = "500", oneRow = true)
+    fun aNarrowWideWindowGivesTheControlsAllItsRoom() {
+        val plan = plan(width = 360f, word = 90f, margin = 20f, count = "500", isWide = true)
 
-        assertEquals(2, plan.rows)
-        assertEquals(94.dp, plan.height)
+        assertEquals(90.dp, plan.word)
+        assertEquals(270.dp, plan.row)
+    }
+
+    @Test
+    fun withShortTabsTheFourButtonsCanStillBeTouched() {
+        assertEquals(194.dp, labels(fontScale = 0.5f, count = "5").row(padding = 8.dp, counts = false))
     }
 
     @Test
@@ -70,6 +76,7 @@ class LibraryLayoutTest {
         val plan = plan(width = 400f, word = 140f, margin = 12f)
 
         assertEquals(140.dp, plan.word)
+        assertEquals(260.dp, plan.row)
         assertTrue(plan.counts)
     }
 
@@ -79,7 +86,7 @@ class LibraryLayoutTest {
 
         assertTrue(plan.word > 48.dp)
         assertTrue(plan.counts)
-        assertTrue(348.dp - plan.word >= labels(1.3f, "500").twoRows(counts = true))
+        assertTrue(348.dp - plan.word >= labels(1.3f, "500").row(padding = 8.dp, counts = true))
     }
 
     @Test

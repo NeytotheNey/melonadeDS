@@ -1115,7 +1115,6 @@
     <string name="terminal_error">Error</string>
 
     <!-- Terminal look: library -->
-    <string name="terminal_library_find">Find</string>
     <string name="terminal_library_view">View</string>
     <string name="terminal_library_view_art">Art</string>
     <string name="terminal_library_details">Details</string>

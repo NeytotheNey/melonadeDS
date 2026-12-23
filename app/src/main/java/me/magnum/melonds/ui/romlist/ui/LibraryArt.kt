@@ -208,7 +208,7 @@ private fun ArtPicture(game: ShownGame, room: ContentRoom, art: GameArtSource, m
                 modifier = Modifier.padding(start = startInset + room.word * WORD_START).fillMaxHeight(),
             )
         }
-        val gap = if (room.sizes.isWide) PaddingValues(top = 20.dp, bottom = 13.dp) else PaddingValues(top = 26.dp, bottom = 26.dp)
+        val gap = if (room.sizes.isWide) PaddingValues(top = 12.dp, bottom = 13.dp) else PaddingValues(top = 26.dp, bottom = 26.dp)
         val area = Modifier
             .fillMaxSize()
             .padding(start = startInset + maxOf(room.word, room.sizes.margin), top = room.padding.calculateTopPadding(), end = endInset + room.sizes.margin)
