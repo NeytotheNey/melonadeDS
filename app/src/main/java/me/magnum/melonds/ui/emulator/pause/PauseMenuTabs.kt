@@ -104,7 +104,7 @@ internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screensho
     }
 }
 
-private class GameButton(val tag: String, val text: Int, val onClick: () -> Unit)
+private class GameButton(val tag: String, val text: Int, val danger: Boolean = false, val onClick: () -> Unit)
 
 private fun gameButtons(state: PauseMenuState, actions: PauseMenuActions): List<GameButton> {
     val content = state.content
@@ -115,7 +115,7 @@ private fun gameButtons(state: PauseMenuState, actions: PauseMenuActions): List<
         content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", it.textResource) { actions.onOptionSelected(it) }) }
         // The same option as Exit on the System tab
         content.options[PauseEntry.EXIT]?.let {
-            add(GameButton("pause_game_exit", if (content.isFirmware) R.string.exit else R.string.pause_menu_exit_game) { actions.onOptionSelected(it) })
+            add(GameButton("pause_game_exit", if (content.isFirmware) R.string.exit else R.string.pause_menu_exit_game, danger = true) { actions.onOptionSelected(it) })
         }
     }
 }
@@ -125,7 +125,7 @@ private fun GameButtonRow(buttons: List<GameButton>, labels: List<ActionLabel>, 
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
         buttons.forEachIndexed { index, button ->
             val item = rememberMenuItem(button.tag, button.onClick)
-            PauseActionButton(stringResource(button.text), labels[index].spacing, item.onClick, item.focused, height, item.modifier.weight(1f).fillMaxHeight())
+            PauseActionButton(stringResource(button.text), labels[index].spacing, item.onClick, item.focused, height, item.modifier.weight(1f).fillMaxHeight(), button.danger)
         }
     }
 }
