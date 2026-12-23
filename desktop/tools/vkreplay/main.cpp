@@ -1,9 +1,17 @@
-// vkreplay: draws a dumped 3D frame (SceneDumpFormat.h) with the core's Vulkan renderer parts and compares the images with OpenGL's
+// vkreplay: draws dumped 3D frames (SceneDumpFormat.h) with the core's Vulkan renderer parts and compares all they make with OpenGL's
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 
 #include "Compare.h"
+#include "GPU3D_Vulkan_DrawList.h"
+#include "GPU3D_Vulkan_Scene.h"
+#include "GpuReplay.h"
 #include "SceneDumpInput.h"
-#include "VulkanDevice.h"
+
+using namespace melonDS;
+namespace SD = SceneDump;
 
 // the core's parts that share images with OpenGL ask for it, but nothing here does that
 void* PcGl_GetProcAddress(const char* name)
@@ -11,20 +19,503 @@ void* PcGl_GetProcAddress(const char* name)
     return nullptr;
 }
 
+namespace
+{
+
+constexpr const char* STAGE_NAMES[SD::Stage_Count] = {"clear", "opaque", "clear0", "translucent", "edge", "final"};
+constexpr const char* KIND_NAMES[SD::Image_Count] = {"color", "attributes", "depth", "stencil"};
+constexpr const char* USAGE = R"(usage: vkreplay [options] FILE|FOLDER...
+Draws dumped 3D frames with Vulkan and compares every step with OpenGL's. MELONADE_VK_GPU picks the GPU by its number.
+  --color N, --attr N, --depth N, --stencil N
+                   the difference a pixel may have: of 255 for colors and attributes, of 2^24 for depth (default 0)
+  --pixels N       how many pixels of an image may differ by more (default 0)
+  --images FOLDER  writes each image that differs there: OpenGL's, Vulkan's and the difference side by side
+  --cpu            compares only the scene and the draw list, which needs no GPU
+  --own            draws with Vulkan's own scene and draws even where they differ from OpenGL's
+  --repeat N       draws each scene N times as the renderer would and prints the time a frame takes, comparing nothing
+  --self-test      checks the comparison itself with the dump's own images, unchanged and with one thing changed
+Exits with 0 when all is within the tolerance, 1 when something isn't, and 2 when something couldn't be compared.
+)";
+
+enum Exit { Exit_Same, Exit_Different, Exit_Failed };
+
+struct Options
+{
+    uint32_t Tolerance[SD::Image_Count] {};
+    size_t AllowedPixels = 0;
+    std::string ImageFolder;
+    bool CpuOnly = false, Own = false, SelfTest = false;
+    int Repeat = 0;
+    std::vector<std::filesystem::path> Files;
+};
+
+// A dump with OpenGL's scene and what the Vulkan renderer's CPU parts make of it.
+struct Scene
+{
+    std::string Name;
+    SD::Reader Dump;
+    SceneDumpInput Input;
+    std::unique_ptr<GLScene> GL = std::make_unique<GLScene>();
+    std::unique_ptr<VkScene> Own = std::make_unique<VkScene>();
+    std::unique_ptr<VkDrawList> OwnDraws = std::make_unique<VkDrawList>();
+
+    // Returns what is wrong with the file, empty when nothing is.
+    std::string Load(const std::filesystem::path& path)
+    {
+        Name = path.stem().string();
+        if (!Dump.Load(path.string()))
+            return Dump.Error;
+        if (!Input.Load(Dump))
+            return "the dump lacks a part of the renderer's input";
+        return ReadGLScene(Dump, Input, *GL);
+    }
+
+    bool HasStage(uint32_t stage) const { return Dump.Has(SD::Tag_Image, SD::ImageIndex(stage, SD::Image_Color)); }
+};
+
+// Compares one scene, prints what differs, and keeps a row for the table at the end.
+class SceneCheck
+{
+public:
+    SceneCheck(const Options& options, const Scene& scene, bool quiet) : Settings(options), Data(scene), Quiet(quiet) {}
+
+    void CheckParts(const VkScene& scene, const VkDrawList& draws)
+    {
+        const std::vector<PartDifference> sceneDifferences = CompareScenes(Data.GL->Scene, scene);
+        const std::vector<PartDifference> drawDifferences = CompareDraws(Data.GL->Draws, draws);
+        SceneSame = sceneDifferences.empty();
+        DrawsSame = drawDifferences.empty();
+        for (const std::vector<PartDifference>* list : {&sceneDifferences, &drawDifferences})
+            for (const PartDifference& difference : *list)
+                Fail(difference.File, "  " + std::string(difference.File) + ": " + difference.Text);
+    }
+
+    // images is indexed by SceneDump::ImageKind.
+    void CheckStage(uint32_t stage, const Pixels (&images)[SD::Image_Count])
+    {
+        const VkScene& scene = Data.GL->Scene;
+        for (uint32_t kind = 0; kind < SD::Image_Count; kind++)
+        {
+            const std::string what = std::string(STAGE_NAMES[stage]) + " " + KIND_NAMES[kind];
+            Pixels gl;
+            if (!ReadImage(Data.Dump, stage, kind, gl) || images[kind].size() != gl.size())
+            {
+                Problem("there is no image of " + what);
+                continue;
+            }
+            const ImageDifference d = CompareImages(gl, images[kind], scene.Width, scene.Height, kind, Settings.Tolerance[kind]);
+            Counts[stage][kind] = d.Count;
+            Report(what, StageFile(stage), d, gl, images[kind], scene.Width, scene.Height, kind);
+        }
+        Compared[stage] = true;
+    }
+
+    void CheckCapture(const Pixels& capture)
+    {
+        Pixels gl;
+        if (!ReadCapture(Data.Dump, gl) || capture.size() != gl.size())
+            return Problem("there is no display capture picture");
+        // six bits a color, so a quarter of the tolerance
+        const ImageDifference d = CompareImages(gl, capture, 256, 192, SD::Image_Color, (Settings.Tolerance[SD::Image_Color] + 3) / 4);
+        Report("capture", "GPU3D_Vulkan_Readback.cpp", d, gl, capture, 256, 192, SD::Image_Color);
+        CaptureCount = d.Count;
+        CaptureCompared = true;
+    }
+
+    void Problem(const std::string& text)
+    {
+        if (!Quiet)
+            std::printf("  not compared: %s\n", text.c_str());
+        Result = Exit_Failed;
+    }
+
+    static void PrintHeader()
+    {
+        std::printf("\nPixels that differ at all, as color/attributes/depth/stencil, and the first file to look at\n%-34s %-7s %-7s", "", "scene", "draws");
+        for (const char* name : STAGE_NAMES)
+            std::printf(" %-19s", name);
+        std::printf(" %-8s result\n", "capture");
+    }
+
+    void PrintRow() const
+    {
+        std::printf("%-34s %-7s %-7s", Data.Name.c_str(), SceneSame ? "same" : "DIFFERS", DrawsSame ? "same" : "DIFFERS");
+        for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+        {
+            char text[64] = "-";
+            const size_t (&c)[SD::Image_Count] = Counts[stage];
+            if (Compared[stage] && !(c[0] | c[1] | c[2] | c[3]))
+                snprintf(text, sizeof(text), "same");
+            else if (Compared[stage])
+                snprintf(text, sizeof(text), "%zu/%zu/%zu/%zu", c[0], c[1], c[2], c[3]);
+            std::printf(" %-19s", text);
+        }
+        const std::string capture = !CaptureCompared ? "-" : CaptureCount ? std::to_string(CaptureCount) : "same";
+        constexpr const char* RESULTS[] = {"ok", "DIFFERS", "NOT COMPARED"};
+        std::printf(" %-8s %s%s%s\n", capture.c_str(), RESULTS[Result], File ? ": " : "", File ? File : "");
+    }
+
+    bool SceneSame = false, DrawsSame = false;
+    Exit Result = Exit_Same;
+
+private:
+    // What makes a stage's picture out of the one before it.
+    const char* StageFile(uint32_t stage) const
+    {
+        const VkScene& scene = Data.GL->Scene;
+        switch (stage)
+        {
+        case SD::Stage_Clear: return scene.ClearBitmap ? "ClearBitmap.frag" : "GPU3D_Vulkan_Record.cpp, the clear";
+        case SD::Stage_Edge: return "Edge.frag";
+        case SD::Stage_Final: return scene.FogPass ? "Fog.frag" : scene.EdgePass ? "Edge.frag" : "GPU3D_Vulkan_Record.cpp";
+        default: return "RenderFrag.glsl, RenderVert.glsl or the pipelines";
+        }
+    }
+
+    void Fail(const char* file, const std::string& text)
+    {
+        if (!Quiet)
+            std::printf("%s\n", text.c_str());
+        if (!File)
+            File = file;
+        if (Result == Exit_Same)
+            Result = Exit_Different;
+    }
+
+    void Report(const std::string& what, const char* file, const ImageDifference& d, const Pixels& gl, const Pixels& vulkan, int width, int height,
+                uint32_t kind)
+    {
+        if (!d.Count)
+            return;
+        char text[400];
+        snprintf(text, sizeof(text), "  %s: %zu pixels (%.3f%%), %zu over the tolerance, largest %u; first %d,%d: OpenGL 0x%x, Vulkan 0x%x; in %d,%d to %d,%d",
+                 what.c_str(), d.Count, 100.0 * (double)d.Count / (double)gl.size(), d.Over, d.Max, d.FirstX, d.FirstY, d.FirstGL, d.FirstVulkan,
+                 d.Left, d.Top, d.Right, d.Bottom);
+        if (d.Over > Settings.AllowedPixels)
+            Fail(file, text);
+        else if (!Quiet)
+            std::printf("%s (within the tolerance)\n", text);
+        if (Settings.ImageFolder.empty())
+            return;
+        std::string name = Data.Name + "-" + what + ".png";
+        std::replace(name.begin(), name.end(), ' ', '-');
+        if (!WriteDifferencePng((std::filesystem::path(Settings.ImageFolder) / name).string(), gl, vulkan, width, height, kind))
+            Problem("writing " + name + " failed");
+    }
+
+    const Options& Settings;
+    const Scene& Data;
+    const bool Quiet;
+    const char* File = nullptr;
+    size_t Counts[SD::Stage_Count][SD::Image_Count] {};
+    bool Compared[SD::Stage_Count] {};
+    size_t CaptureCount = 0;
+    bool CaptureCompared = false;
+};
+
+// The scene drawn once more for each stage in the dump, up to the stage's last draw.
+void DrawStages(const Options& options, Scene& scene, GpuReplay& gpu, SceneCheck& check)
+{
+    const bool ownScene = check.SceneSame || options.Own, ownDraws = check.DrawsSame || options.Own;
+    if (!ownScene || !ownDraws)
+        std::printf("  drawn with OpenGL's %s\n", ownScene ? "draws" : ownDraws ? "scene" : "scene and draws");
+    VkScene& from = ownScene ? *scene.Own : scene.GL->Scene;
+    VkDrawList& draws = ownDraws ? *scene.OwnDraws : scene.GL->Draws;
+    if (!gpu.Resize(from.Width, from.Height, true))
+        return check.Problem(gpu.Device->GetErrorPlace());
+
+    const bool edgePass = from.EdgePass, fogPass = from.FogPass;
+    const u32 numDraws = draws.NumDraws;
+    for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+    {
+        // other draws than OpenGL's have no stages to compare but the last
+        if (!scene.HasStage(stage) || (stage != SD::Stage_Final && ownDraws && !check.DrawsSame))
+            continue;
+        draws.NumDraws = stage == SD::Stage_Final ? numDraws : scene.GL->StageDraws[stage];
+        from.EdgePass = edgePass && stage >= SD::Stage_Edge;
+        from.FogPass = fogPass && stage == SD::Stage_Final;
+        Pixels images[SD::Image_Count], capture;
+        if (!gpu.Draw(scene.Input, from, draws, images, capture))
+        {
+            check.Problem(gpu.Device->GetErrorPlace());
+            break;
+        }
+        check.CheckStage(stage, images);
+        if (stage == SD::Stage_Final)
+            check.CheckCapture(capture);
+    }
+    draws.NumDraws = numDraws;
+    from.EdgePass = edgePass;
+    from.FogPass = fogPass;
+}
+
+double Median(std::vector<double> values)
+{
+    if (values.empty())
+        return -1;
+    std::nth_element(values.begin(), values.begin() + (ptrdiff_t)(values.size() / 2), values.end());
+    return values[values.size() / 2];
+}
+
+// Prints the median times of a frame with the renderer's whole work, less the sharing with OpenGL.
+Exit RepeatScene(const Options& options, Scene& scene, GpuReplay& gpu)
+{
+    // for the pipelines, the caches and the GPU's clock
+    const int warmUp = std::max(options.Repeat / 10, 10);
+    std::vector<double> gpuTimes, cpu, build, list, upload, record, submit;
+    for (int i = -warmUp; i < options.Repeat; i++)
+    {
+        GpuReplay::Clock::time_point start = GpuReplay::Clock::now();
+        BuildVkScene(scene.Input.Input, *scene.Own);
+        const double buildMs = GpuReplay::Step(start);
+        BuildVkDrawList(*scene.Own, *scene.OwnDraws);
+        const double listMs = GpuReplay::Step(start);
+
+        GpuReplay::StepTimes times;
+        double gpuMs = -1;
+        if (!gpu.Resize(scene.Own->Width, scene.Own->Height, false)
+            || !gpu.DrawFrame(scene.Input, i == -warmUp ? GpuReplay::AllDirty() : scene.Input.Dirty, *scene.Own, *scene.OwnDraws, false, times, gpuMs))
+        {
+            std::printf("%-34s failed: %s\n", scene.Name.c_str(), gpu.Device->GetErrorPlace());
+            return Exit_Failed;
+        }
+        if (i < 0)
+            continue;
+        build.push_back(buildMs);
+        list.push_back(listMs);
+        upload.push_back(times.Upload);
+        record.push_back(times.Record);
+        submit.push_back(times.Submit);
+        cpu.push_back(buildMs + listMs + times.Upload + times.Record + times.Submit);
+        if (gpuMs >= 0)
+            gpuTimes.push_back(gpuMs);
+    }
+    std::printf("%-34s", scene.Name.c_str());
+    for (const std::vector<double>* times : {&gpuTimes, &cpu, &build, &list, &upload, &record, &submit})
+        std::printf(" %8.3f", Median(*times));
+    std::printf("\n");
+    return Exit_Same;
+}
+
+// ---- the comparison's own check
+
+using StageImages = Pixels[SD::Stage_Count][SD::Image_Count];
+
+// Compares the dump with its own content after change, on the way a drawn scene takes; false when the result isn't expected.
+template <class Change>
+bool Expect(const Scene& scene, const Options& options, const std::string& what, Exit expected, Change&& change)
+{
+    const auto gl = std::make_unique<GLScene>(*scene.GL);
+    StageImages images;
+    Pixels capture;
+    for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+        for (uint32_t kind = 0; kind < SD::Image_Count; kind++)
+            (void)ReadImage(scene.Dump, stage, kind, images[stage][kind]);
+    (void)ReadCapture(scene.Dump, capture);
+    change(*gl, images, capture);
+
+    SceneCheck check(options, scene, true);
+    check.CheckParts(gl->Scene, gl->Draws);
+    for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+        if (scene.HasStage(stage))
+            check.CheckStage(stage, images[stage]);
+    check.CheckCapture(capture);
+    std::printf("  %-40s %s\n", what.c_str(), check.Result == expected ? "ok" : "WRONG");
+    return check.Result == expected;
+}
+
+bool TestImages(const Scene& scene)
+{
+    const Options exact;
+    Options loose;
+    loose.Tolerance[SD::Image_Depth] = 1;
+    bool ok = Expect(scene, exact, "unchanged", Exit_Same, [](GLScene&, StageImages&, Pixels&) {});
+    for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+        for (uint32_t kind = 0; scene.HasStage(stage) && kind < SD::Image_Count; kind++)
+            ok &= Expect(scene, exact, std::string("one pixel of ") + STAGE_NAMES[stage] + " " + KIND_NAMES[kind], Exit_Different,
+                         [&](GLScene&, StageImages& images, Pixels&) { images[stage][kind].back() ^= 1; });
+    ok &= Expect(scene, exact, "one pixel of the capture", Exit_Different, [](GLScene&, StageImages&, Pixels& capture) { capture.back() ^= 1; });
+    ok &= Expect(scene, exact, "an image missing", Exit_Failed,
+                 [](GLScene&, StageImages& images, Pixels&) { images[SD::Stage_Final][SD::Image_Color].clear(); });
+    ok &= Expect(scene, loose, "a depth off by the tolerance", Exit_Same,
+                 [](GLScene&, StageImages& images, Pixels&) { images[SD::Stage_Final][SD::Image_Depth][0]++; });
+    ok &= Expect(scene, loose, "a depth off by more", Exit_Different,
+                 [](GLScene&, StageImages& images, Pixels&) { images[SD::Stage_Final][SD::Image_Depth][0] += 2; });
+    return ok;
+}
+
+bool TestParts(const Scene& scene)
+{
+    const Options exact;
+    const auto differs = [&](const char* what, void (*change)(VkScene& scene, VkDrawList& draws)) {
+        return Expect(scene, exact, what, Exit_Different, [&](GLScene& gl, StageImages&, Pixels&) { change(gl.Scene, gl.Draws); });
+    };
+    bool ok = differs("one bit of the config", [](VkScene& s, VkDrawList&) { s.Config.DispCnt ^= 1; });
+    if (scene.GL->Scene.NumVertices)
+    {
+        ok &= differs("one bit of a vertex", [](VkScene& s, VkDrawList&) { s.Vertices[s.NumVertices - 1].Position[2] ^= 1; });
+        ok &= differs("a vertex less", [](VkScene& s, VkDrawList&) { s.NumVertices--; });
+        ok &= differs("another index", [](VkScene& s, VkDrawList&) { s.Indices[s.NumIndices - 1] ^= 1; });
+    }
+    if (scene.GL->Scene.NumEdges)
+    {
+        ok &= differs("the smallest step of an edge", [](VkScene& s, VkDrawList&) { s.Edges[0].Offset = std::nextafter(s.Edges[0].Offset, 1e9f); });
+        ok &= differs("one bit of an edge info", [](VkScene& s, VkDrawList&) { s.EdgeInfo[0] ^= 1; });
+    }
+    if (scene.GL->Draws.NumDraws)
+    {
+        ok &= differs("a draw less", [](VkScene&, VkDrawList& d) { d.NumDraws--; });
+        ok &= differs("a draw's depth compare", [](VkScene&, VkDrawList& d) { d.Draws[d.NumDraws - 1].Key.DepthCompare ^= 2; });
+        ok &= differs("a draw's stencil reference", [](VkScene&, VkDrawList& d) { d.Draws[0].StencilRef ^= 1; });
+        ok &= differs("a draw's first index", [](VkScene&, VkDrawList& d) { d.Draws[0].FirstIndex += 3; });
+        ok &= differs("a draw's scissor", [](VkScene&, VkDrawList& d) { d.Draws[0].RowTop++; });
+    }
+    return ok;
+}
+
+Exit TestComparison(const Scene& scene)
+{
+    std::printf("%s\n", scene.Name.c_str());
+    const bool images = TestImages(scene), parts = TestParts(scene);
+    return images && parts ? Exit_Same : Exit_Different;
+}
+
+// ---- the command line
+
+void AddFiles(const std::filesystem::path& path, std::vector<std::filesystem::path>& files)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_directory(path, ec))
+    {
+        files.push_back(path);
+        return;
+    }
+    const size_t first = files.size();
+    for (std::filesystem::directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec))
+        if (it->path().extension() == ".scn")
+            files.push_back(it->path());
+    std::sort(files.begin() + (ptrdiff_t)first, files.end());
+}
+
+bool ParseNumber(const char* text, unsigned long& number)
+{
+    char* end = nullptr;
+    number = text ? std::strtoul(text, &end, 10) : 0;
+    return text && *text && !*end && number <= 1000000000;
+}
+
+bool ParseOptions(int argc, char** argv, Options& options)
+{
+    for (int i = 1; i < argc; i++)
+    {
+        const std::string arg = argv[i];
+        unsigned long number = 0;
+        if (arg == "--cpu") options.CpuOnly = true;
+        else if (arg == "--own") options.Own = true;
+        else if (arg == "--self-test") options.SelfTest = true;
+        else if (arg.rfind("--", 0) != 0) AddFiles(arg, options.Files);
+        else if (++i >= argc) return false;
+        else if (arg == "--images") options.ImageFolder = argv[i];
+        else if (!ParseNumber(argv[i], number)) return false;
+        else if (arg == "--color") options.Tolerance[SD::Image_Color] = (uint32_t)number;
+        else if (arg == "--attr") options.Tolerance[SD::Image_Attr] = (uint32_t)number;
+        else if (arg == "--depth") options.Tolerance[SD::Image_Depth] = (uint32_t)number;
+        else if (arg == "--stencil") options.Tolerance[SD::Image_Stencil] = (uint32_t)number;
+        else if (arg == "--pixels") options.AllowedPixels = number;
+        else if (arg == "--repeat" && number) options.Repeat = (int)number;
+        else return false;
+    }
+    std::error_code ec;
+    if (!options.ImageFolder.empty())
+        std::filesystem::create_directories(options.ImageFolder, ec);
+    return !options.Files.empty() && (options.ImageFolder.empty() || std::filesystem::is_directory(options.ImageFolder, ec));
+}
+
+Exit CompareAll(const Options& options, GpuReplay* gpu)
+{
+    Exit result = Exit_Same;
+    std::vector<std::unique_ptr<Scene>> scenes;
+    std::vector<SceneCheck> checks;
+    for (const std::filesystem::path& file : options.Files)
+    {
+        auto scene = std::make_unique<Scene>();
+        const std::string problem = scene->Load(file);
+        std::printf("%s%s%s\n", file.stem().string().c_str(), problem.empty() ? "" : ": ", problem.c_str());
+        if (!problem.empty())
+        {
+            result = Exit_Failed;
+            continue;
+        }
+        SceneCheck check(options, *scene, false);
+        BuildVkScene(scene->Input.Input, *scene->Own);
+        BuildVkDrawList(*scene->Own, *scene->OwnDraws);
+        check.CheckParts(*scene->Own, *scene->OwnDraws);
+        if (gpu)
+            DrawStages(options, *scene, *gpu, check);
+        result = std::max(result, check.Result);
+        checks.push_back(check);
+        // hundreds of MB at large scales, and the table only needs the name
+        scene->Dump = {};
+        scenes.push_back(std::move(scene));
+    }
+    SceneCheck::PrintHeader();
+    for (const SceneCheck& check : checks)
+        check.PrintRow();
+    return result;
+}
+
+template <class Run>
+Exit ForEachScene(const Options& options, Run&& run)
+{
+    Exit result = Exit_Same;
+    for (const std::filesystem::path& file : options.Files)
+    {
+        Scene scene;
+        const std::string problem = scene.Load(file);
+        if (!problem.empty())
+            std::printf("%s: %s\n", file.stem().string().c_str(), problem.c_str());
+        result = std::max(result, problem.empty() ? run(scene) : Exit_Failed);
+    }
+    return result;
+}
+
+Exit RunOnGpu(const Options& options)
+{
+    const char* number = std::getenv("MELONADE_VK_GPU");
+    GpuReplay gpu;
+    if (!gpu.Open(number ? (u32)std::strtoul(number, nullptr, 10) : 0, !options.Repeat))
+    {
+        std::printf("the GPU's part didn't start: %s\n", gpu.Device ? gpu.Device->GetErrorPlace() : "no Vulkan device");
+        return Exit_Failed;
+    }
+    std::printf("%s\n", gpu.Device->Caps.Name);
+    Exit result;
+    if (options.Repeat)
+    {
+        std::printf("%-34s %8s %8s %8s %8s %8s %8s %8s\n", "median ms of a frame", "GPU", "CPU", "scene", "draws", "upload", "record", "submit");
+        result = ForEachScene(options, [&](Scene& scene) { return RepeatScene(options, scene, gpu); });
+    }
+    else
+        result = CompareAll(options, &gpu);
+    if (gpu.Device->ValidationErrors)
+    {
+        std::printf("%u errors from the validation layer\n", gpu.Device->ValidationErrors);
+        result = Exit_Failed;
+    }
+    return result;
+}
+
+}
+
 int main(int argc, char** argv)
 {
-    if (argc < 2)
+    Options options;
+    if (!ParseOptions(argc, argv, options))
     {
-        std::printf("usage: vkreplay FILE...\n");
-        return 2;
+        std::printf("%s", USAGE);
+        return Exit_Failed;
     }
-    melonDS::VulkanDeviceOptions options;
-    options.ShareWithGL = false;
-    std::unique_ptr<melonDS::VulkanDevice> device = melonDS::VulkanDevice::New(options);
-    if (!device)
-    {
-        std::printf("no Vulkan device\n");
-        return 1;
-    }
-    return 0;
+    if (options.SelfTest)
+        return ForEachScene(options, TestComparison);
+    return options.CpuOnly ? CompareAll(options, nullptr) : RunOnGpu(options);
 }
