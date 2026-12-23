@@ -368,9 +368,11 @@ class EmulatorViewModel @Inject constructor(
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
-        val romInfo = getRomInfo(rom)
-        val cheats = romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()
-        val syncedLuaScripts = getSyncedLuaScripts(rom)
+        // In one go off the main thread, where each step would wait its turn behind the launch card's frames
+        val (cheats, syncedLuaScripts) = withContext(Dispatchers.IO) {
+            val cheats = getRomInfo(rom)?.let { getRomEnabledCheats(it) } ?: emptyList()
+            cheats to getSyncedLuaScripts(rom)
+        }
         val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) syncedLuaScripts.filter { it.enabled } else emptyList()
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))

@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.lerp
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** The display a part of the launch card is on: the activity's or the presentation's. */
 internal enum class LaunchDisplay { MAIN, SECOND }
@@ -26,6 +27,23 @@ internal const val LAUNCH_OPEN_END = 0.7f
 
 /** The side of the closed card, an even number of pixels so both halves are the same. */
 internal fun launchCardSide(size: IntSize): Int = minOf(size.width, size.height) / 4 * 2
+
+// Of the closed card's side, as drawn
+private const val CREST_SHARE = 320f / 360f
+
+/** The side of the crest, which stays that of the closed card. */
+internal fun launchCrestSide(size: IntSize): Int = (launchCardSide(size) * CREST_SHARE).roundToInt()
+
+/** Where the crest of [side] goes for [piece]: in its middle, or with its own middle on the hinge, so each half has its share. */
+internal fun launchCrestOffset(piece: LaunchPiece, side: Int): IntOffset {
+    val rect = piece.rect
+    val top = when (piece.part) {
+        LaunchPart.WHOLE -> rect.top + ((rect.height - side) / 2f).roundToInt()
+        LaunchPart.TOP -> rect.bottom - side / 2
+        LaunchPart.BOTTOM -> rect.top - side / 2
+    }
+    return IntOffset(rect.left + ((rect.width - side) / 2f).roundToInt(), top)
+}
 
 /** How much of a piece is gone at [progress], from its top and bottom edges toward its middle. */
 internal fun launchClosedShare(progress: Float): Float = share(progress, LAUNCH_OPEN_END, 1f)
