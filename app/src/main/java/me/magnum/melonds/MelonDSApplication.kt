@@ -3,7 +3,6 @@ package me.magnum.melonds
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationChannelCompat
@@ -11,7 +10,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.preference.PreferenceManager
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.DynamicColorsOptions
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -52,12 +50,8 @@ class MelonDSApplication : Application(), Configuration.Provider {
 
     private val activeActivities = mutableSetOf<Activity>()
 
-    val dynamicColorsOptions: DynamicColorsOptions by lazy {
-        DynamicColorsOptions.Builder()
-            .setThemeOverlay(R.style.ThemeOverlay_MelonDS_DynamicColors)
-            .setPrecondition { _, _ -> settingsRepository.isDynamicColorsEnabled() }
-            .build()
-    }
+    // Applies nothing; it goes when RomListActivity no longer asks for it
+    val dynamicColorsOptions: DynamicColorsOptions by lazy { DynamicColorsOptions.Builder().setPrecondition { _, _ -> false }.build() }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -73,7 +67,6 @@ class MelonDSApplication : Application(), Configuration.Provider {
         applyTheme()
         trackActivities()
         applyTerminalAccent()
-        applyDynamicColors()
         dualScreenLayoutController.register(this)
         performMigrations()
         deleteOldLuaScriptCopies()
@@ -131,27 +124,6 @@ class MelonDSApplication : Application(), Configuration.Provider {
                 activeActivities.forEach { it.theme.applyTerminalAccent(accent) }
             }
         }
-    }
-
-    @OptIn(DelicateCoroutinesApi::class)
-    private fun applyDynamicColors() {
-        DynamicColors.applyToActivitiesIfAvailable(this, dynamicColorsOptions)
-
-        if (!DynamicColors.isDynamicColorAvailable()) {
-            return
-        }
-
-        // Dynamic colors apply at creation, so recreate activities on change except those handling UI mode changes
-        GlobalScope.launch(Dispatchers.Main) {
-            settingsRepository.observeDynamicColorsEnabled().distinctUntilChanged().drop(1).collect {
-                activeActivities.filterNot { it.handlesUiModeChanges() }.forEach { it.recreate() }
-            }
-        }
-    }
-
-    private fun Activity.handlesUiModeChanges(): Boolean {
-        val activityInfo = packageManager.getActivityInfo(componentName, 0)
-        return activityInfo.configChanges and ActivityInfo.CONFIG_UI_MODE != 0
     }
 
     private fun performMigrations() {

@@ -299,10 +299,6 @@ class SharedPreferencesSettingsRepository(
         return enumPreference("theme", Theme.SYSTEM)
     }
 
-    override fun isDynamicColorsEnabled(): Boolean {
-        return preferences.getBoolean(PreferenceKeys.DYNAMIC_COLORS, true)
-    }
-
     override fun getPixelPalette(): PixelPaletteChoice {
         return PixelPaletteChoice.fromPreferenceValue(preferences.getString(PreferenceKeys.PIXEL_PALETTE, null), DynamicColors.isDynamicColorAvailable())
     }
@@ -907,12 +903,6 @@ class SharedPreferencesSettingsRepository(
     override fun observeTheme(): Flow<Theme> {
         return getOrCreatePreferenceSharedFlow("theme") {
             getTheme()
-        }
-    }
-
-    override fun observeDynamicColorsEnabled(): Flow<Boolean> {
-        return getOrCreatePreferenceSharedFlow(PreferenceKeys.DYNAMIC_COLORS) {
-            isDynamicColorsEnabled()
         }
     }
 

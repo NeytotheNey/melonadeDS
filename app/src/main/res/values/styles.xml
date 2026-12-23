@@ -1,5 +1,5 @@
 <resources>
-    <!-- Base for AppTheme and EmulatorTheme: the Terminal look, whose colors are used when dynamic colors are off or unavailable -->
+    <!-- Base for AppTheme and EmulatorTheme: the Terminal look -->
     <style name="Base.AppTheme" parent="Platform.AppTheme">
         <item name="colorOnPrimary">@color/terminalGround</item>
         <item name="colorPrimaryContainer">?attr/terminalAccent</item>
@@ -55,11 +55,6 @@
         <item name="toolbarNavigationButtonStyle">@style/Toolbar.Button.Navigation</item>
         <item name="actionOverflowMenuStyle">@style/Menu.OverflowUnder</item>
         <item name="preferenceTheme">@style/ThemeOverlay.MelonDS.Preference</item>
-    </style>
-
-    <!-- Applied on top of the activity theme by DynamicColors when dynamic colors are enabled -->
-    <style name="ThemeOverlay.MelonDS.DynamicColors" parent="ThemeOverlay.Material3.DynamicColors.DayNight">
-        <item name="melonDynamicColorsApplied">true</item>
     </style>
 
     <!-- DualScreenNameActivity: the app name on the upper panel of a dual-screen device -->
