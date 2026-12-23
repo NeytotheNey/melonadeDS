@@ -1,8 +1,10 @@
 // vkreplay: draws dumped 3D frames (SceneDumpFormat.h) with the core's Vulkan renderer parts and compares all they make with OpenGL's
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <utility>
 
 #include "Compare.h"
 #include "GPU3D_Vulkan_DrawList.h"
@@ -32,7 +34,8 @@ Draws dumped 3D frames with Vulkan and compares every step with OpenGL's. MELONA
   --images FOLDER  writes each image that differs there: OpenGL's, Vulkan's and the difference side by side
   --cpu            compares only the scene and the draw list, which needs no GPU
   --own            draws with Vulkan's own scene and draws even where they differ from OpenGL's
-  --repeat N       draws each scene N times as the renderer would and prints the time a frame takes, comparing nothing
+  --repeat N       draws each scene N times as the renderer would, up to each stage, and prints the times of a frame, comparing nothing
+  --pixel X,Y      compares nothing and prints each draw that changes the pixel, with what an opaque one leaves there on its own
   --self-test      checks the comparison itself with the dump's own images, unchanged and with one thing changed
 Exits with 0 when all is within the tolerance, 1 when something isn't, and 2 when something couldn't be compared.
 )";
@@ -46,6 +49,7 @@ struct Options
     std::string ImageFolder;
     bool CpuOnly = false, Own = false, SelfTest = false;
     int Repeat = 0;
+    int PixelX = -1, PixelY = -1;
     std::vector<std::filesystem::path> Files;
 };
 
@@ -254,6 +258,59 @@ void DrawStages(const Options& options, Scene& scene, GpuReplay& gpu, SceneCheck
     from.FogPass = fogPass;
 }
 
+// The draws one more at a time; an opaque one alone too, for the depth of those that lose.
+Exit TracePixel(const Options& options, Scene& scene, GpuReplay& gpu)
+{
+    VkScene& from = scene.GL->Scene;
+    VkDrawList& draws = scene.GL->Draws;
+    std::printf("%s, pixel %d,%d\n", scene.Name.c_str(), options.PixelX, options.PixelY);
+    if (options.PixelX >= from.Width || options.PixelY >= from.Height || !gpu.Resize(from.Width, from.Height, true))
+        return Exit_Failed;
+    const size_t at = (size_t)options.PixelY * from.Width + options.PixelX;
+    Pixels images[SD::Image_Count], capture;
+    const auto print = [&](const char* what) {
+        std::printf("  %-12s color %08x attributes %08x depth %06x stencil %02x\n", what, images[0][at], images[1][at], images[2][at], images[3][at]);
+    };
+    for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+    {
+        bool found = scene.HasStage(stage);
+        for (uint32_t kind = 0; found && kind < SD::Image_Count; kind++)
+            found = ReadImage(scene.Dump, stage, kind, images[kind]);
+        if (found)
+            print((std::string("GL ") + STAGE_NAMES[stage]).c_str());
+    }
+
+    from.EdgePass = from.FogPass = false;
+    const u32 numDraws = std::exchange(draws.NumDraws, 0);
+    if (!gpu.Draw(scene.Input, from, draws, images, capture))
+        return Exit_Failed;
+    print("cleared");
+    const auto pixel = [&] { return std::array {images[0][at], images[1][at], images[2][at], images[3][at]}; };
+    const auto cleared = pixel();
+    auto last = cleared;
+    for (u32 i = 0; i < numDraws; i++)
+    {
+        draws.NumDraws = i + 1;
+        if (!gpu.Draw(scene.Input, from, draws, images, capture))
+            return Exit_Failed;
+        const bool changed = pixel() != last;
+        last = pixel();
+        if (changed)
+            print(("draw " + std::to_string(i)).c_str());
+        if (draws.Draws[i].Key.Stencil != VkStencil_Opaque)
+            continue;
+        const VkDraw first = std::exchange(draws.Draws[0], draws.Draws[i]);
+        draws.NumDraws = 1;
+        const bool drawn = gpu.Draw(scene.Input, from, draws, images, capture);
+        draws.Draws[0] = first;
+        if (!drawn)
+            return Exit_Failed;
+        if (pixel() != cleared)
+            print(("  " + std::to_string(i) + " alone").c_str());
+    }
+    return Exit_Same;
+}
+
 double Median(std::vector<double> values)
 {
     if (values.empty())
@@ -262,42 +319,87 @@ double Median(std::vector<double> values)
     return values[values.size() / 2];
 }
 
-// Prints the median times of a frame with the renderer's whole work, less the sharing with OpenGL.
-Exit RepeatScene(const Options& options, Scene& scene, GpuReplay& gpu)
+// The times in ms of the frames of one measurement.
+struct FrameTimes
 {
-    // for the pipelines, the caches and the GPU's clock
-    const int warmUp = std::max(options.Repeat / 10, 10);
-    std::vector<double> gpuTimes, cpu, build, list, upload, record, submit;
-    for (int i = -warmUp; i < options.Repeat; i++)
+    std::vector<double> Gpu, Cpu, Build, List, Upload, Record, Submit;
+};
+
+// Makes count frames up to a stage, less the sharing with OpenGL, after some for the pipelines, the caches and the GPU's clock.
+bool TimeFrames(Scene& scene, GpuReplay& gpu, uint32_t stage, int count, FrameTimes& out)
+{
+    for (int i = -std::max(count / 10, 10); i < count; i++)
     {
         GpuReplay::Clock::time_point start = GpuReplay::Clock::now();
         BuildVkScene(scene.Input.Input, *scene.Own);
-        const double buildMs = GpuReplay::Step(start);
+        const double build = GpuReplay::Step(start);
         BuildVkDrawList(*scene.Own, *scene.OwnDraws);
-        const double listMs = GpuReplay::Step(start);
+        const double list = GpuReplay::Step(start);
+        if (stage != SD::Stage_Final)
+        {
+            scene.OwnDraws->NumDraws = std::min(scene.OwnDraws->NumDraws, scene.GL->StageDraws[stage]);
+            scene.Own->FogPass = false;
+            scene.Own->EdgePass &= stage == SD::Stage_Edge;
+        }
 
         GpuReplay::StepTimes times;
         double gpuMs = -1;
         if (!gpu.Resize(scene.Own->Width, scene.Own->Height, false)
-            || !gpu.DrawFrame(scene.Input, i == -warmUp ? GpuReplay::AllDirty() : scene.Input.Dirty, *scene.Own, *scene.OwnDraws, false, times, gpuMs))
+            || !gpu.DrawFrame(scene.Input, i < 0 ? GpuReplay::AllDirty() : scene.Input.Dirty, *scene.Own, *scene.OwnDraws, false, times, gpuMs))
+            return false;
+        if (i < 0)
+            continue;
+        // the first ones are of the warm-up's last frames
+        if (gpuMs >= 0 && i >= (int)kVkFrames)
+            out.Gpu.push_back(gpuMs);
+        out.Build.push_back(build);
+        out.List.push_back(list);
+        out.Upload.push_back(times.Upload);
+        out.Record.push_back(times.Record);
+        out.Submit.push_back(times.Submit);
+        out.Cpu.push_back(build + list + times.Upload + times.Record + times.Submit);
+    }
+    return true;
+}
+
+void PrintTimesHeader()
+{
+    std::printf("Median ms of a frame: the CPU's steps, and the GPU's whole frame up to each stage\n%-34s", "");
+    for (const char* name : {"CPU", "scene", "draws", "upload", "record", "submit"})
+        std::printf(" %8s", name);
+    std::printf(" |");
+    for (const char* name : STAGE_NAMES)
+        std::printf(" %11s", name);
+    std::printf("\n");
+}
+
+Exit RepeatScene(const Options& options, Scene& scene, GpuReplay& gpu)
+{
+    DropStrayIndices(*scene.GL);
+    double gpuMs[SD::Stage_Count];
+    FrameTimes whole;
+    for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+    {
+        FrameTimes times;
+        if (scene.HasStage(stage) && !TimeFrames(scene, gpu, stage, options.Repeat, times))
         {
             std::printf("%-34s failed: %s\n", scene.Name.c_str(), gpu.Device->GetErrorPlace());
             return Exit_Failed;
         }
-        if (i < 0)
-            continue;
-        build.push_back(buildMs);
-        list.push_back(listMs);
-        upload.push_back(times.Upload);
-        record.push_back(times.Record);
-        submit.push_back(times.Submit);
-        cpu.push_back(buildMs + listMs + times.Upload + times.Record + times.Submit);
-        if (gpuMs >= 0)
-            gpuTimes.push_back(gpuMs);
+        gpuMs[stage] = Median(times.Gpu);
+        whole = std::move(times);
     }
     std::printf("%-34s", scene.Name.c_str());
-    for (const std::vector<double>* times : {&gpuTimes, &cpu, &build, &list, &upload, &record, &submit})
+    for (const std::vector<double>* times : {&whole.Cpu, &whole.Build, &whole.List, &whole.Upload, &whole.Record, &whole.Submit})
         std::printf(" %8.3f", Median(*times));
+    std::printf(" |");
+    for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
+    {
+        if (scene.HasStage(stage))
+            std::printf(" %11.3f", gpuMs[stage]);
+        else
+            std::printf(" %11s", "-");
+    }
     std::printf("\n");
     return Exit_Same;
 }
@@ -422,6 +524,11 @@ bool ParseOptions(int argc, char** argv, Options& options)
         else if (arg.rfind("--", 0) != 0) AddFiles(arg, options.Files);
         else if (++i >= argc) return false;
         else if (arg == "--images") options.ImageFolder = argv[i];
+        else if (arg == "--pixel")
+        {
+            if (sscanf(argv[i], "%d,%d", &options.PixelX, &options.PixelY) != 2 || options.PixelX < 0 || options.PixelY < 0)
+                return false;
+        }
         else if (!ParseNumber(argv[i], number)) return false;
         else if (arg == "--color") options.Tolerance[SD::Image_Color] = (uint32_t)number;
         else if (arg == "--attr") options.Tolerance[SD::Image_Attr] = (uint32_t)number;
@@ -498,9 +605,11 @@ Exit RunOnGpu(const Options& options)
     Exit result;
     if (options.Repeat)
     {
-        std::printf("%-34s %8s %8s %8s %8s %8s %8s %8s\n", "median ms of a frame", "GPU", "CPU", "scene", "draws", "upload", "record", "submit");
+        PrintTimesHeader();
         result = ForEachScene(options, [&](Scene& scene) { return RepeatScene(options, scene, gpu); });
     }
+    else if (options.PixelX >= 0)
+        result = ForEachScene(options, [&](Scene& scene) { return TracePixel(options, scene, gpu); });
     else
         result = CompareAll(options, &gpu);
     if (gpu.Device->ValidationErrors)

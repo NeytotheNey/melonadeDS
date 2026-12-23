@@ -716,6 +716,7 @@ uint32_t DropStrayIndices(GLScene& gl)
     }
     // a draw of nothing but such lines goes too
     u32 kept = 0;
+    std::vector<u32> keptBefore(gl.Draws.NumDraws + 1);
     for (u32 i = 0; i < gl.Draws.NumDraws; i++)
     {
         VkDraw draw = gl.Draws.Draws[i];
@@ -724,7 +725,10 @@ uint32_t DropStrayIndices(GLScene& gl)
         draw.IndexCount = end - before(end) - draw.FirstIndex;
         if (draw.IndexCount || !gl.Draws.Draws[i].IndexCount)
             gl.Draws.Draws[kept++] = draw;
+        keptBefore[i + 1] = kept;
     }
+    for (uint32_t& end : gl.StageDraws)
+        end = keptBefore[end];
     gl.Draws.NumDraws = kept;
     scene.NumIndices -= count;
     return count;
