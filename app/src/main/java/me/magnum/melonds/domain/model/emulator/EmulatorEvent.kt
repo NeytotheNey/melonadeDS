@@ -10,6 +10,8 @@ import me.magnum.melonds.domain.model.render.TiltShift
 sealed class EmulatorEvent {
     data class RumbleStart(val duration: Int) : EmulatorEvent()
     data object RumbleStop : EmulatorEvent()
+    // The game goes on with OpenGL
+    data object VulkanFailed : EmulatorEvent()
     // scriptId is the script's position in the list sent at launch
     data class LuaScriptStopped(val scriptId: Int, val scriptName: String, val error: String) : EmulatorEvent()
     data class LuaSwapScreens(val scriptId: Int, val swapped: Boolean) : EmulatorEvent()

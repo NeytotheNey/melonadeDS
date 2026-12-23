@@ -6,6 +6,7 @@ enum class EmulatorEventType(val event: Int) {
     EventRumbleStart(100),
     EventRumbleStop(101),
     EventEmulatorStop(102),
+    EventVulkanFailed(103),
 
     /** RA achievement primed, with the achievement ID (`i64`). */
     EventRAAchievementPrimed(200),

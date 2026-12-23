@@ -60,6 +60,7 @@ import me.magnum.melonds.ui.settings.rows.dpPx
 import me.magnum.melonds.ui.settings.rows.linePx
 import me.magnum.melonds.ui.settings.rows.pickValueAt
 import me.magnum.melonds.ui.settings.rows.useThinScrollBar
+import me.magnum.melonds.utils.VulkanSupport
 import javax.inject.Inject
 
 // The keys that bring the focus back after a touch
@@ -160,6 +161,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // For the renderer list on the Display page, usually done before the player opens it
+        VulkanSupport.start()
         sizes = resources.configuration.let { SettingsSizes(it.screenWidthDp, it.screenHeightDp) }
         openPage = savedInstanceState?.getString(KEY_OPEN_PAGE)
         isEntryPage = savedInstanceState?.getBoolean(KEY_IS_ENTRY_PAGE) ?: false

@@ -24,7 +24,7 @@ data class RendererConfiguration(
     val sharperRotated2d: Boolean = false,
     // Compute 3D depth at full precision instead of the DS's steps (GPU::PreciseDepth, any renderer, read natively)
     val preciseDepth: Boolean = false,
-    // The OpenGL floor seams fix, "Fix floor seams" (GPU::GLSeams 3; read natively, which ignores it for software and compute)
+    // The OpenGL floor seams fix, "Fix floor seams" (GPU::GLSeams 3; read natively, which only OpenGL and Vulkan draw)
     val glSeams: Boolean = false,
 ) {
 
@@ -33,7 +33,7 @@ data class RendererConfiguration(
 
     val resolutionScaling get() = when (renderer) {
         VideoRenderer.SOFTWARE -> 1
-        VideoRenderer.OPENGL -> internalResolutionScaling
+        VideoRenderer.OPENGL, VideoRenderer.VULKAN -> internalResolutionScaling
         // SporkGL too: its fallback renders need Compute's buffers at the same size
         VideoRenderer.COMPUTE, VideoRenderer.SPORKGL -> internalResolutionScaling.coerceAtMost(MAX_COMPUTE_RESOLUTION_SCALING)
     }

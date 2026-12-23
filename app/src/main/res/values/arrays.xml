@@ -52,6 +52,7 @@
         <item>opengl</item>
         <item>compute</item>
         <item>sporkgl</item>
+        <item>vulkan</item>
     </string-array>
 
     <string-array name="video_internal_resolution_values">
