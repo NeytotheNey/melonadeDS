@@ -31,7 +31,7 @@ import kotlin.math.ceil
 private const val DISABLED_ALPHA = 0.4f
 internal val CONTROL_HEIGHT = 44.dp
 internal val FOCUS_WIDTH = 2.dp
-private val FOCUS_INSET = 4.dp
+internal val FOCUS_INSET = 4.dp
 private val BIG_FOCUS_WIDTH = 3.dp
 private val BIG_BUTTON_MIN_HEIGHT = 48.dp
 

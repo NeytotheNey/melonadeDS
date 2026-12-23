@@ -1,10 +1,11 @@
 package me.magnum.melonds.ui.backgrounds.ui
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
@@ -13,20 +14,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,19 +30,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.Background
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.rememberTerminalMotion
 
-@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun BackgroundPreviewScreen(
@@ -84,7 +82,8 @@ fun BackgroundPreviewScreen(
         }
     }
 
-    Scaffold(containerColor = Color.Black) {
+    val slides = rememberTerminalMotion().wipes
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         with(sharedTransitionScope) {
             AsyncImage(
                 modifier = Modifier
@@ -109,41 +108,22 @@ fun BackgroundPreviewScreen(
         AnimatedVisibility(
             modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility),
             visible = isWindowDecorVisible,
-            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            enter = if (slides) slideInVertically(initialOffsetY = { -it }) + fadeIn() else EnterTransition.None,
+            exit = if (slides) slideOutVertically(targetOffsetY = { -it }) + fadeOut() else ExitTransition.None,
         ) {
-            AppBar(onBackClick = onBackClick)
+            // Over a black screen in either theme
+            TerminalTheme(dark = true, TerminalTheme.style) {
+                val focus = rememberPixelFocus()
+                Box(Modifier.padding(12.dp)) {
+                    TerminalBoxButton(
+                        text = stringResource(R.string.navigate_back),
+                        onClick = onBackClick,
+                        modifier = Modifier.background(TerminalTheme.colors.ground).then(focus.modifier),
+                        focused = focus.showsRing,
+                        compact = true,
+                    )
+                }
+            }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AppBar(onBackClick: () -> Unit) {
-    TopAppBar(
-        modifier = Modifier.background(
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black,
-                    Color.Transparent,
-                )
-            )
-        ),
-        title = { },
-        navigationIcon = {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    painter = rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack),
-                    contentDescription = null,
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = Color.Transparent,
-            navigationIconContentColor = Color.White,
-            titleContentColor = Color.White,
-            actionIconContentColor = Color.White,
-        ),
-        windowInsets = WindowInsets(0),
-    )
 }
