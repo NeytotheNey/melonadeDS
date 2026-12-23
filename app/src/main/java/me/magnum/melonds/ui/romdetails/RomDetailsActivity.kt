@@ -11,13 +11,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.remember
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.parcelables.RomParcelable
+import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.common.rom.RomLauncher
 import me.magnum.melonds.ui.romdetails.model.LuaScriptEvent
@@ -100,9 +102,14 @@ class RomDetailsActivity : AppCompatActivity() {
                 }
             }
 
+            val art = remember {
+                with(romDetailsViewModel) { GameArtSource(::getCachedRomIcon, ::getRomIcon, ::getCachedGameTint, ::getGameTint) }
+            }
+
             MelonTheme {
                 RomDetailsScreen(
                     rom = rom,
+                    art = art,
                     romMetadata = romMetadata,
                     romConfigUiState = romConfig,
                     saveBackupsUiState = saveBackups,

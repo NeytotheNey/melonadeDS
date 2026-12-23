@@ -1115,4 +1115,8 @@
     <!-- The isolates around these keep the first number first in a right-to-left layout -->
     <string name="terminal_library_position" translatable="false">\u2066%1$02d / %2$02d\u2069</string>
     <string name="terminal_library_count_of" translatable="false">\u2066%1$d / %2$d\u2069</string>
+    <!-- Terminal look: game settings and the dialogs in a game -->
+    <string name="terminal_details_config">Config</string>
+    <string name="terminal_sync_waiting">Waiting</string>
+    <string name="terminal_sync_sent">Sent</string>
 </resources>

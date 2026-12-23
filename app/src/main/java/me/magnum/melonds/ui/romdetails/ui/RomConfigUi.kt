@@ -5,17 +5,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +30,7 @@ import me.magnum.melonds.domain.model.rom.config.RuntimeMicSource
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.dialog.TextInputDialog
 import me.magnum.melonds.ui.common.component.dialog.rememberTextInputDialogState
+import me.magnum.melonds.ui.common.component.text.LoadingText
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
 import me.magnum.melonds.ui.common.preference.SingleChoiceItem
 import me.magnum.melonds.ui.layouts.LayoutSelectorActivity
@@ -57,7 +54,7 @@ fun RomConfigUi(
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     when (romConfigUiState) {
-        is RomConfigUiState.Loading -> Loading(modifier.padding(contentPadding))
+        is RomConfigUiState.Loading -> LoadingText(modifier.padding(contentPadding))
         is RomConfigUiState.Ready -> Content(
             modifier = modifier,
             contentPadding = contentPadding,
@@ -65,16 +62,6 @@ fun RomConfigUi(
             romConfig = romConfigUiState.romConfigUiModel,
             saveBackupsUiState = saveBackupsUiState,
             onConfigUpdate = onConfigUpdate,
-        )
-    }
-}
-
-@Composable
-private fun Loading(modifier: Modifier) {
-    Box(modifier) {
-        CircularProgressIndicator(
-            modifier = Modifier.align(Alignment.Center),
-            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -88,9 +75,7 @@ private fun Content(
     saveBackupsUiState: SaveBackupsUiState,
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(contentPadding),
-    ) {
+    DetailsPage(modifier, contentPadding) {
         val renameDialogState = rememberTextInputDialogState()
         ActionLauncherItem(
             name = stringResource(id = R.string.label_rom_config_custom_name),
@@ -179,26 +164,24 @@ private fun Content(
                 }
             }
 
-            AnimatedVisibility(visible = romConfig.gbaSlotConfig.type == RomGbaSlotConfigUiModel.Type.GbaRom) {
-                Column {
-                    ActionLauncherItem(
-                        name = stringResource(id = R.string.label_rom_config_gba_rom_path),
-                        value = romConfig.gbaSlotConfig.gbaRomPath ?: stringResource(id = R.string.not_set),
-                        enabled = true,
-                        onLaunchAction = {
-                            gbaRomSelectorLauncher.launch(Pair(null, null))
-                        }
-                    )
+            if (romConfig.gbaSlotConfig.type == RomGbaSlotConfigUiModel.Type.GbaRom) {
+                ActionLauncherItem(
+                    name = stringResource(id = R.string.label_rom_config_gba_rom_path),
+                    value = romConfig.gbaSlotConfig.gbaRomPath ?: stringResource(id = R.string.not_set),
+                    enabled = true,
+                    onLaunchAction = {
+                        gbaRomSelectorLauncher.launch(Pair(null, null))
+                    }
+                )
 
-                    ActionLauncherItem(
-                        name = stringResource(id = R.string.label_rom_config_gba_save_path),
-                        value = romConfig.gbaSlotConfig.gbaSavePath ?: stringResource(id = R.string.not_set),
-                        enabled = true,
-                        onLaunchAction = {
-                            gbaSaveSelectorLauncher.launch(Pair(null, null))
-                        }
-                    )
-                }
+                ActionLauncherItem(
+                    name = stringResource(id = R.string.label_rom_config_gba_save_path),
+                    value = romConfig.gbaSlotConfig.gbaSavePath ?: stringResource(id = R.string.not_set),
+                    enabled = true,
+                    onLaunchAction = {
+                        gbaSaveSelectorLauncher.launch(Pair(null, null))
+                    }
+                )
             }
         }
 
@@ -207,6 +190,14 @@ private fun Content(
             onShown = { onConfigUpdate(RomConfigUpdateEvent.SaveBackupsShown) },
             onRestore = { onConfigUpdate(RomConfigUpdateEvent.SaveBackupRestore(it)) },
         )
+    }
+}
+
+/** A page's rows, which scroll from edge to edge but don't get wider than they stay readable. */
+@Composable
+internal fun DetailsPage(modifier: Modifier, contentPadding: PaddingValues, rows: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(contentPadding), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.pageWidth().padding(bottom = 12.dp), content = rows)
     }
 }
 

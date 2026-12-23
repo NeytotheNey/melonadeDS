@@ -1,18 +1,8 @@
 package me.magnum.melonds.ui.romdetails.ui
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,17 +10,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog
+import me.magnum.melonds.ui.common.component.dialog.ConfirmDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
-import me.magnum.melonds.ui.common.component.dialog.dialogBorder
-import me.magnum.melonds.ui.common.component.text.CaptionText
+import me.magnum.melonds.ui.common.component.text.LoadingText
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
+import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.romdetails.model.SaveBackupUiModel
 import me.magnum.melonds.ui.romdetails.model.SaveBackupsUiState
 import me.magnum.melonds.ui.theme.MelonTheme
@@ -75,28 +64,16 @@ fun SaveBackupsItem(
         (saveBackupsUiState as? SaveBackupsUiState.Ready)?.backups?.find { it.fileName == fileName }
     }
     if (pendingBackup != null) {
-        AlertDialog(
-            onDismissRequest = { pendingRestore = null },
-            modifier = Modifier.border(dialogBorder()),
-            title = { Text(text = stringResource(id = R.string.save_backup_restore_title)) },
-            text = { Text(text = stringResource(id = R.string.save_backup_restore_message, formatBackupTime(pendingBackup.time))) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingRestore = null
-                        isListShown = false
-                        onRestore(pendingBackup.fileName)
-                    },
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(text = stringResource(id = R.string.save_backup_restore))
-                }
+        ConfirmDialog(
+            title = stringResource(id = R.string.save_backup_restore_title),
+            text = stringResource(id = R.string.save_backup_restore_message, formatBackupTime(pendingBackup.time)),
+            confirmText = stringResource(id = R.string.save_backup_restore),
+            onConfirm = {
+                pendingRestore = null
+                isListShown = false
+                onRestore(pendingBackup.fileName)
             },
-            dismissButton = {
-                TextButton(onClick = { pendingRestore = null }, shape = MaterialTheme.shapes.small) {
-                    Text(text = stringResource(id = R.string.cancel))
-                }
-            },
+            onDismiss = { pendingRestore = null },
         )
     }
 }
@@ -112,21 +89,17 @@ private fun SaveBackupsDialog(
         onDismiss = onDismiss,
         content = { padding ->
             when (saveBackupsUiState) {
-                SaveBackupsUiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
+                SaveBackupsUiState.Loading -> LoadingText(Modifier.fillMaxWidth())
                 SaveBackupsUiState.Failed -> {
-                    Text(modifier = Modifier.padding(padding), text = stringResource(id = R.string.save_backups_unreadable))
+                    TerminalText(modifier = Modifier.padding(padding), text = stringResource(id = R.string.save_backups_unreadable))
                 }
                 is SaveBackupsUiState.Ready -> {
                     if (saveBackupsUiState.backups.isEmpty()) {
-                        Text(modifier = Modifier.padding(padding), text = stringResource(id = R.string.save_backups_empty))
+                        TerminalText(modifier = Modifier.padding(padding), text = stringResource(id = R.string.save_backups_empty))
                     } else {
                         Column {
                             saveBackupsUiState.backups.forEach { backup ->
-                                SaveBackupRow(backup = backup, padding = padding, onClick = { onBackupClick(backup) })
+                                SaveBackupRow(backup = backup, onClick = { onBackupClick(backup) })
                             }
                         }
                     }
@@ -140,20 +113,14 @@ private fun SaveBackupsDialog(
 }
 
 @Composable
-private fun SaveBackupRow(backup: SaveBackupUiModel, padding: PaddingValues, onClick: () -> Unit) {
+private fun SaveBackupRow(backup: SaveBackupUiModel, onClick: () -> Unit) {
     // Rounded up, so a small save doesn't show as 0 KB
     val sizeInKb = (backup.sizeBytes + 1023) / 1024
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(padding)
-            .padding(vertical = 8.dp),
-    ) {
-        Text(text = formatBackupTime(backup.time), style = MaterialTheme.typography.bodyLarge)
-        CaptionText(text = stringResource(id = R.string.save_backup_size, sizeInKb))
-    }
+    ActionLauncherItem(
+        name = formatBackupTime(backup.time),
+        value = stringResource(id = R.string.save_backup_size, sizeInKb),
+        onLaunchAction = onClick,
+    )
 }
 
 /** The backup's date and time in the user's locale. */

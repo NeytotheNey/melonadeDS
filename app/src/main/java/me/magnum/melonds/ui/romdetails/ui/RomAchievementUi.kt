@@ -1,28 +1,23 @@
 package me.magnum.melonds.ui.romdetails.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,25 +25,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.component1
-import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.component2
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -57,26 +46,39 @@ import me.magnum.melonds.domain.model.retroachievements.RARuntimeUserAchievement
 import me.magnum.melonds.domain.model.retroachievements.RAUserAchievement
 import me.magnum.melonds.ui.common.MelonPreviewSet
 import me.magnum.melonds.ui.common.achievements.ui.model.AchievementUiModel
+import me.magnum.melonds.ui.common.component.dialog.DialogButton
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.preference.SETTING_ROW_PADDING
+import me.magnum.melonds.ui.common.preference.activeRow
+import me.magnum.melonds.ui.common.terminal.CellBar
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.spaced
+import me.magnum.melonds.ui.common.terminal.terminalCaps
+import me.magnum.melonds.ui.common.terminal.terminalDashedDivider
 import me.magnum.melonds.ui.romdetails.ui.preview.mockRAAchievementPreview
 import me.magnum.melonds.ui.theme.MelonTheme
+import java.net.URL
 
+private val BADGE_SIZE = 52.dp
+private val BADGE_GAP = 14.dp
+
+/** An achievement as a flat row with its badge, points and state; a tap shows all of its text and the way to its page. */
 @Composable
 fun RomAchievementUi(
     modifier: Modifier,
     achievementModel: AchievementUiModel,
     onViewAchievement: () -> Unit,
-    badgeSize: Dp = 52.dp,
+    barColor: Color = TerminalTheme.colors.selected,
 ) {
     val (bodyFocusRequester, linkFocusRequester) = remember { FocusRequester.createRefs() }
-    var expanded by remember(achievementModel) {
-        mutableStateOf(false)
-    }
-
-    val (achievement, isUnlocked) = when (achievementModel) {
-        is AchievementUiModel.RuntimeAchievementUiModel -> achievementModel.runtimeAchievement.userAchievement.achievement to achievementModel.runtimeAchievement.userAchievement.isUnlocked
-        is AchievementUiModel.UserAchievementUiModel -> achievementModel.userAchievement.achievement to achievementModel.userAchievement.isUnlocked
-        is AchievementUiModel.PrimedAchievementUiModel -> achievementModel.achievement to true
-    }
+    var expanded by remember(achievementModel) { mutableStateOf(false) }
+    val achievement = achievementModel.actualAchievement()
+    val colors = TerminalTheme.colors
+    val focus = rememberPixelFocus()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val active = focus.showsRing || pressed
 
     Column(
         modifier = modifier
@@ -84,165 +86,117 @@ fun RomAchievementUi(
             .focusProperties {
                 end = if (expanded) linkFocusRequester else FocusRequester.Default
             }
-            .clickable { expanded = !expanded }
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .animateContentSize()
+            .then(focus.modifier)
+            .activeRow(active)
+            .terminalDashedDivider(colors.line, SETTING_ROW_PADDING + BADGE_SIZE + BADGE_GAP)
+            .clickable(interactionSource, indication = null) { expanded = !expanded }
+            .heightIn(min = 76.dp)
+            .padding(horizontal = SETTING_ROW_PADDING, vertical = 10.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Row(Modifier.fillMaxWidth()) {
-            val image = if (isUnlocked) {
-                achievement.badgeUrlUnlocked
-            } else {
-                achievement.badgeUrlLocked
-            }
-
-            if (LocalInspectionMode.current) {
-                Box(
-                    Modifier
-                        .size(badgeSize)
-                        .background(Color.Gray)
-                )
-            } else {
-                AsyncImage(
-                    modifier = Modifier.size(badgeSize),
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(image.toString())
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = null,
-                )
-            }
-
-            Spacer(Modifier.width(4.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                val nameMaxLines = if (expanded) Int.MAX_VALUE else 1
-                Text(
-                    text = buildAnnotatedString {
-                        append(achievement.getCleanTitle())
-                        if (achievement.isMissable()) {
-                            append(' ')
-                            appendInlineContent(id = "icon-missable", alternateText = stringResource(id = R.string.achievement_missable))
-                        }
-                    },
-                    inlineContent = mapOf(
-                        "icon-missable" to InlineTextContent(Placeholder(MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge.fontSize, PlaceholderVerticalAlign.Center)) {
-                            Icon(
-                                modifier = Modifier.fillMaxSize(),
-                                painter = painterResource(id = R.drawable.ic_status_warn),
-                                tint = MaterialTheme.typography.bodyLarge.color,
-                                contentDescription = null,
-                            )
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = nameMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                val descriptionMaxLines = if (expanded) Int.MAX_VALUE else 2
-                Text(
-                    text = achievement.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = descriptionMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                if (achievementModel is AchievementUiModel.RuntimeAchievementUiModel && achievementModel.hasProgress()) {
-                    Spacer(Modifier.height(4.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            modifier = Modifier.padding(end = 8.dp),
-                            text = stringResource(R.string.achievement_progress, achievementModel.runtimeAchievement.progress, achievementModel.runtimeAchievement.target),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-
-                        val achievementProgress = achievementModel.runtimeAchievement.relativeProgress()
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(50)),
-                            progress = { achievementProgress },
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.width(16.dp))
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = buildAnnotatedString {
-                        append(achievement.points.toString())
-                        appendInlineContent(id = "icon-points", alternateText = stringResource(id = R.string.points))
-                    },
-                    inlineContent = mapOf(
-                        "icon-points" to InlineTextContent(Placeholder(MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge.fontSize, PlaceholderVerticalAlign.Center)) {
-                            Image(
-                                modifier = Modifier.fillMaxSize(),
-                                painter = painterResource(id = R.drawable.ic_points),
-                                contentDescription = null,
-                            )
-                        }
-                    ),
-                    fontWeight = FontWeight.Bold
-                )
-                Text(text = stringResource(id = R.string.points_abbreviated), style = MaterialTheme.typography.bodySmall)
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BADGE_GAP)) {
+            Badge(if (achievementModel.isUnlocked() != false) achievement.badgeUrlUnlocked else achievement.badgeUrlLocked)
+            AchievementTexts(achievementModel, expanded, active, barColor, Modifier.weight(1f))
+            AchievementEnd(achievement.points, achievementModel.isUnlocked(), active)
         }
-
         if (expanded) {
-            Spacer(Modifier.height(8.dp))
-
-            if (achievement.isMissable()) {
-                Text(
-                    modifier = Modifier.align(Alignment.End),
-                    text = buildAnnotatedString {
-                        appendInlineContent(id = "icon-missable", alternateText = stringResource(id = R.string.achievement_missable))
-                        append(' ')
-                        append(stringResource(id = R.string.achievement_missable_description))
-                    },
-                    inlineContent = mapOf(
-                        "icon-missable" to InlineTextContent(Placeholder(MaterialTheme.typography.bodySmall.fontSize, MaterialTheme.typography.bodySmall.fontSize, PlaceholderVerticalAlign.Center)) {
-                            Icon(
-                                modifier = Modifier.fillMaxSize(),
-                                painter = painterResource(id = R.drawable.ic_status_warn),
-                                tint = MaterialTheme.typography.bodySmall.color,
-                                contentDescription = null,
-                            )
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            TextButton(
-                modifier = Modifier.align(Alignment.End)
-                    .focusRequester(linkFocusRequester)
-                    .focusProperties {
-                        start = bodyFocusRequester
-                    },
-                onClick = onViewAchievement,
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Icon(
-                    modifier = Modifier.size(18.dp),
-                    imageVector = ImageVector.vectorResource(id = R.drawable.ic_link),
-                    contentDescription = null,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(id = R.string.view_achievement).uppercase(),
-                    style = MaterialTheme.typography.labelLarge,
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.End) {
+                if (achievement.isMissable()) MissableNote(if (active) colors.rowDetail else colors.dim)
+                DialogButton(
+                    text = stringResource(id = R.string.view_achievement),
+                    modifier = Modifier
+                        .focusRequester(linkFocusRequester)
+                        .focusProperties { start = bodyFocusRequester },
+                    onClick = onViewAchievement,
                 )
             }
         }
     }
+}
+
+/** Whether the player has the achievement; null for one that is only being tried now. */
+private fun AchievementUiModel.isUnlocked(): Boolean? = when (this) {
+    is AchievementUiModel.RuntimeAchievementUiModel -> runtimeAchievement.userAchievement.isUnlocked
+    is AchievementUiModel.UserAchievementUiModel -> userAchievement.isUnlocked
+    is AchievementUiModel.PrimedAchievementUiModel -> null
+}
+
+@Composable
+private fun Badge(url: URL) {
+    if (LocalInspectionMode.current) {
+        Box(Modifier.size(BADGE_SIZE).background(Color.Gray))
+        return
+    }
+    AsyncImage(
+        modifier = Modifier.size(BADGE_SIZE),
+        model = ImageRequest.Builder(LocalContext.current).data(url.toString()).build(),
+        contentDescription = null,
+    )
+}
+
+@Composable
+private fun AchievementTexts(achievementModel: AchievementUiModel, expanded: Boolean, active: Boolean, barColor: Color, modifier: Modifier) {
+    val colors = TerminalTheme.colors
+    val typography = TerminalTheme.typography
+    val achievement = achievementModel.actualAchievement()
+    val titleColor = if (active) colors.rowTitle else colors.ink
+    val detailColor = if (active) colors.rowDetail else colors.dim
+    val titleStyle = typography.mono14.spaced(0.04f)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        BasicText(
+            text = buildAnnotatedString {
+                append(achievement.getCleanTitle().terminalCaps())
+                if (achievement.isMissable()) {
+                    append(' ')
+                    appendInlineContent(id = "icon-missable", alternateText = stringResource(id = R.string.achievement_missable))
+                }
+            },
+            inlineContent = mapOf(
+                "icon-missable" to InlineTextContent(Placeholder(titleStyle.fontSize, titleStyle.fontSize, PlaceholderVerticalAlign.Center)) {
+                    MissableIcon(titleColor, Modifier.fillMaxSize())
+                },
+            ),
+            style = titleStyle.copy(color = titleColor),
+            maxLines = if (expanded) Int.MAX_VALUE else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        TerminalText(achievement.description, style = typography.mono12, color = detailColor, maxLines = if (expanded) Int.MAX_VALUE else 2)
+        if (achievementModel is AchievementUiModel.RuntimeAchievementUiModel && achievementModel.hasProgress()) {
+            val progress = achievementModel.runtimeAchievement.progress
+            val target = achievementModel.runtimeAchievement.target
+            Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                CellBar(progress, target, if (active) colors.selected else barColor, Modifier.weight(1f), height = 8.dp)
+                TerminalText(stringResource(R.string.achievement_progress, progress, target), style = typography.mono12, color = detailColor, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AchievementEnd(points: Int, isUnlocked: Boolean?, active: Boolean) {
+    val colors = TerminalTheme.colors
+    val typography = TerminalTheme.typography
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        TerminalText("$points ${stringResource(id = R.string.points_abbreviated)}", style = typography.mono14, color = colors.ink, maxLines = 1)
+        if (isUnlocked != null) {
+            val state = stringResource(if (isUnlocked) R.string.retro_achievements_unlocked else R.string.retro_achievements_locked)
+            val color = if (isUnlocked || active && !colors.dark) colors.ink else colors.dim
+            TerminalText(state.terminalCaps(), style = typography.mono12, color = color, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun MissableNote(color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        MissableIcon(color, Modifier.size(14.dp))
+        TerminalText(stringResource(id = R.string.achievement_missable_description), Modifier.weight(1f, fill = false), TerminalTheme.typography.mono12, color)
+    }
+}
+
+@Composable
+private fun MissableIcon(color: Color, modifier: Modifier) {
+    Image(painterResource(id = R.drawable.ic_status_warn), contentDescription = null, modifier, colorFilter = ColorFilter.tint(color))
 }
 
 @MelonPreviewSet

@@ -4,41 +4,31 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.common.Permission
@@ -52,14 +42,22 @@ import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
 import me.magnum.melonds.domain.model.rom.config.RomModsConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
-import me.magnum.melonds.ui.common.component.dialog.dialogBorder
-import me.magnum.melonds.ui.common.layoutDisplayName
 import me.magnum.melonds.ui.common.component.LuaScriptOptionControl
 import me.magnum.melonds.ui.common.component.LuaScriptOptionSectionHeading
-import me.magnum.melonds.ui.common.component.text.CaptionText
+import me.magnum.melonds.ui.common.component.dialog.ConfirmDialog
+import me.magnum.melonds.ui.common.component.text.LoadingText
+import me.magnum.melonds.ui.common.layoutDisplayName
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
+import me.magnum.melonds.ui.common.preference.SETTING_ROW_PADDING
+import me.magnum.melonds.ui.common.preference.SettingGroupLabel
+import me.magnum.melonds.ui.common.preference.SettingRow
 import me.magnum.melonds.ui.common.preference.SingleChoiceItem
 import me.magnum.melonds.ui.common.preference.SwitchItem
+import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.layouts.LayoutSelectorActivity
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiModel
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiState
@@ -79,7 +77,7 @@ fun RomModsUi(
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     when (romConfigUiState) {
-        is RomConfigUiState.Loading -> Loading(modifier.padding(contentPadding))
+        is RomConfigUiState.Loading -> LoadingText(modifier.padding(contentPadding))
         is RomConfigUiState.Ready -> Content(
             modifier = modifier,
             contentPadding = contentPadding,
@@ -87,16 +85,6 @@ fun RomModsUi(
             romMods = romConfigUiState.romModsUiModel,
             isWidescreenShown = isWidescreenShown,
             onConfigUpdate = onConfigUpdate,
-        )
-    }
-}
-
-@Composable
-private fun Loading(modifier: Modifier) {
-    Box(modifier) {
-        CircularProgressIndicator(
-            modifier = Modifier.align(Alignment.Center),
-            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -110,9 +98,7 @@ private fun Content(
     isWidescreenShown: Boolean,
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(contentPadding),
-    ) {
+    DetailsPage(modifier, contentPadding) {
         if (isWidescreenShown) {
             WidescreenSection(romConfig, romMods, onConfigUpdate)
         }
@@ -131,7 +117,7 @@ private fun WidescreenSection(
     // Switching on picks the global default's ratio, or 16:9 while that is off
     val onWidth = (romMods.defaultWideAspect ?: WidescreenAspect.DEFAULT).viewWidth
 
-    SectionTitle(stringResource(id = R.string.widescreen))
+    SettingGroupLabel(stringResource(id = R.string.widescreen))
 
     // The width is still kept, for when the renderer is switched to OpenGL or Compute
     if (!romMods.isWidescreenSupported) {
@@ -268,7 +254,7 @@ private fun LuaScriptsSection(
     val scriptsUiModel = romConfig.luaScripts
     val areScriptsBlocked = scriptsUiModel.areScriptsBlockedByHardcore
 
-    SectionTitle(stringResource(id = R.string.lua_scripts))
+    SettingGroupLabel(stringResource(id = R.string.lua_scripts))
 
     if (areScriptsBlocked) {
         SectionNote(stringResource(id = R.string.lua_scripts_off_in_hardcore))
@@ -280,19 +266,19 @@ private fun LuaScriptsSection(
         }
     }
     val folderPath = scriptsUiModel.folderPath
+    val (folderFocusRequester, removeFocusRequester) = remember { FocusRequester.createRefs() }
     ActionLauncherItem(
         name = stringResource(id = R.string.lua_script_folder),
         value = folderPath ?: stringResource(id = R.string.lua_script_folder_not_set),
+        modifier = Modifier
+            .focusRequester(folderFocusRequester)
+            .focusProperties { end = if (folderPath != null) removeFocusRequester else FocusRequester.Default },
         onLaunchAction = { folderPickerLauncher.launch(romConfig.mods.luaScriptFolder) },
         valueMaxLines = 2,
         trailingContent = {
             if (folderPath != null) {
-                IconButton(onClick = { onConfigUpdate(RomConfigUpdateEvent.LuaScriptFolderUpdate(null)) }) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(id = R.string.lua_script_folder_remove),
-                    )
-                }
+                val removeModifier = Modifier.focusRequester(removeFocusRequester).focusProperties { start = folderFocusRequester }
+                RemoveBox(stringResource(id = R.string.lua_script_folder_remove), removeModifier) { onConfigUpdate(RomConfigUpdateEvent.LuaScriptFolderUpdate(null)) }
             }
         },
     )
@@ -308,14 +294,12 @@ private fun LuaScriptsSection(
 
     luaScripts.forEach { script ->
         val header = scriptsUiModel.headers[script.fileName]
-        // Two lines tall even without a description, so the scripts line up
         SwitchItem(
             name = script.fileName,
             caption = header?.description,
             captionMaxLines = 1,
             isOn = script.enabled,
             enabled = !areScriptsBlocked,
-            isTwoLine = true,
             onToggle = { isOn -> onConfigUpdate(RomConfigUpdateEvent.LuaScriptToggle(script.fileName, isOn)) },
         )
         if (header != null && (header.options.isNotEmpty() || header.unreadableOptionCount > 0)) {
@@ -336,6 +320,8 @@ private fun LuaScriptsSection(
     }
 }
 
+private val OPTION_INDENT = 16.dp
+
 /** The script's options, folded away until the player opens them. */
 @Composable
 private fun LuaScriptOptionsSection(
@@ -345,46 +331,25 @@ private fun LuaScriptOptionsSection(
     onOptionChange: (key: String, value: String) -> Unit,
 ) {
     var isExpanded by rememberSaveable(script.fileName) { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { isExpanded = !isExpanded }
-            .focusable()
-            .heightIn(min = 48.dp)
-            .padding(start = 32.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(id = R.string.lua_script_options),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Icon(
-            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-        )
-    }
+    ExpandRow(stringResource(id = R.string.lua_script_options), isExpanded, Modifier.padding(start = OPTION_INDENT)) { isExpanded = !isExpanded }
 
     if (isExpanded) {
         header.options.forEachIndexed { index, option ->
             header.options.sectionHeadingBefore(index)?.let {
-                LuaScriptOptionSectionHeading(title = it, isFirst = index == 0, modifier = Modifier.padding(start = 16.dp))
+                LuaScriptOptionSectionHeading(title = it, modifier = Modifier.padding(start = OPTION_INDENT))
             }
             LuaScriptOptionControl(
                 option = option,
                 value = option.resolve(script.options[option.key]),
                 onValueChange = { onOptionChange(option.key, it) },
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = OPTION_INDENT),
                 layouts = layouts,
             )
         }
         if (header.unreadableOptionCount > 0) {
-            CaptionText(
+            SectionNote(
                 text = pluralStringResource(id = R.plurals.lua_script_options_unreadable, count = header.unreadableOptionCount, header.unreadableOptionCount),
-                modifier = Modifier.padding(start = 32.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = OPTION_INDENT),
             )
         }
     }
@@ -400,64 +365,66 @@ private fun LuaScriptDataItem(
     // Rounded up, so a few bytes don't show as 0 KB
     val sizeInKb = (dataSize + 1023) / 1024
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(start = 32.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CaptionText(
-            text = stringResource(id = R.string.lua_script_saved_data, sizeInKb),
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = { isConfirmationShown = true }, shape = MaterialTheme.shapes.small) {
-            Text(text = stringResource(id = R.string.lua_script_saved_data_clear))
-        }
-    }
+    ActionLauncherItem(
+        name = stringResource(id = R.string.lua_script_saved_data, sizeInKb),
+        value = null,
+        modifier = Modifier.padding(start = OPTION_INDENT),
+        onLaunchAction = { isConfirmationShown = true },
+        trailingContent = {
+            TerminalText(stringResource(id = R.string.lua_script_saved_data_clear).terminalCaps(), style = TerminalTheme.typography.mono13, color = TerminalTheme.colors.ink)
+        },
+    )
 
     if (isConfirmationShown) {
-        AlertDialog(
-            onDismissRequest = { isConfirmationShown = false },
-            modifier = Modifier.border(dialogBorder()),
-            title = { Text(text = stringResource(id = R.string.lua_script_saved_data_clear_title)) },
-            text = { Text(text = stringResource(id = R.string.lua_script_saved_data_clear_message, scriptName)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        isConfirmationShown = false
-                        onClear()
-                    },
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(text = stringResource(id = R.string.lua_script_saved_data_clear))
-                }
+        ConfirmDialog(
+            title = stringResource(id = R.string.lua_script_saved_data_clear_title),
+            text = stringResource(id = R.string.lua_script_saved_data_clear_message, scriptName),
+            confirmText = stringResource(id = R.string.lua_script_saved_data_clear),
+            onConfirm = {
+                isConfirmationShown = false
+                onClear()
             },
-            dismissButton = {
-                TextButton(onClick = { isConfirmationShown = false }, shape = MaterialTheme.shapes.small) {
-                    Text(text = stringResource(id = R.string.cancel))
-                }
-            },
+            onDismiss = { isConfirmationShown = false },
         )
     }
 }
 
+/** A row that shows or hides the rows under it. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+private fun ExpandRow(title: String, isExpanded: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = TerminalTheme.colors
+    val focus = rememberPixelFocus()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val active = focus.showsRing || pressed
+    val press = focus.modifier.clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
+    SettingRow(title, summary = null, active, modifier.then(press)) {
+        TerminalText(if (isExpanded) "-" else "+", Modifier.clearAndSetSemantics { }, TerminalTheme.typography.mono16, if (active) colors.rowDetail else colors.dim)
+    }
+}
+
+@Composable
+private fun RemoveBox(description: String, modifier: Modifier, onClick: () -> Unit) {
+    val focus = rememberPixelFocus()
+    TerminalBoxButton(
+        text = "\u00D7",
+        onClick = onClick,
+        modifier = modifier.then(focus.modifier).clearAndSetSemantics {
+            contentDescription = description
+            role = Role.Button
+            onClick {
+                onClick()
+                true
+            }
+        },
+        focused = focus.showsRing,
+        compact = true,
     )
 }
 
 @Composable
-private fun SectionNote(text: String) {
-    CaptionText(
-        text = text,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
+private fun SectionNote(text: String, modifier: Modifier = Modifier) {
+    TerminalText(text, modifier.padding(horizontal = SETTING_ROW_PADDING, vertical = 6.dp), TerminalTheme.typography.mono12, TerminalTheme.colors.dim)
 }
 
 @MelonPreviewSet
