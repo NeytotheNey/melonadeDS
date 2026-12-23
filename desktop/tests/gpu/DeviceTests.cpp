@@ -9,6 +9,7 @@
 #include <type_traits>
 
 #include "Frontend.h"
+#include "GPU3D_Vulkan_Frames.h"
 #include "GpuTest.h"
 
 namespace Tests
@@ -489,6 +490,54 @@ TEST(VulkanDevice, AFenceThatNeverComes)
     CHECK(!image.Image);
     device.reset();
     CHECK_EQ(before - messenger, Fault.Live);
+}
+
+// the GPU may still be drawing the frame, so nothing goes
+TEST(VulkanDevice, AWaitThatRunsOutOfMemory)
+{
+    for (const VkResult result : {VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_OUT_OF_DEVICE_MEMORY})
+    {
+        auto device = MakeFaultyDevice({});
+        CHECK(device);
+        VulkanPipelines pipelines;
+        VulkanTextures textures;
+        VulkanFrames frames;
+        for (VulkanImage* image : {&textures.Memory, &textures.Palette})
+            CHECK(device->CreateImage(*image, 16, 16, kVkColorFormat, VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT));
+        CHECK(pipelines.Create(*device, "") && frames.Create(*device, pipelines, textures));
+        VkFrame* frame = frames.Begin();
+        CHECK(frame && frames.Submit(*frame, VK_NULL_HANDLE, VK_NULL_HANDLE));
+        Fault.Failing = "vkWaitForFences";
+        Fault.Result = result;
+        CHECK(!frames.WaitAll());
+        CHECK(device->GetError() == VulkanError::OutOfMemory && !device->CanDestroy() && frame->Pending);
+        const int before = Fault.Live;
+        frames.Destroy();
+        device->DestroyImage(textures.Memory);
+        device->DestroyImage(textures.Palette);
+        pipelines.Destroy();
+        CHECK_EQ(before, Fault.Live);
+        CHECK_EQ(0, (int)device->ValidationErrors);
+        const bool messenger = std::getenv("VK_ADD_LAYER_PATH") != nullptr;
+        device.reset();
+        CHECK_EQ(before - messenger, Fault.Live);
+    }
+}
+
+// a lost device uses nothing anymore, so everything goes
+TEST(VulkanDevice, AWaitThatLosesTheDevice)
+{
+    auto device = MakeFaultyDevice({});
+    CHECK(device);
+    VulkanImage image;
+    CHECK(device->CreateImage(image, 64, 64, kVkColorFormat, VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT));
+    Fault.Failing = "vkWaitForFences";
+    Fault.Result = VK_ERROR_DEVICE_LOST;
+    CHECK(!device->WaitFence(VK_NULL_HANDLE, "the test"));
+    CHECK(device->GetError() == VulkanError::DeviceLost && device->CanDestroy());
+    device->DestroyImage(image);
+    device.reset();
+    CHECK_EQ(0, Fault.Live);
 }
 
 TEST(VulkanDevice, ValidationSeesMistakes)
