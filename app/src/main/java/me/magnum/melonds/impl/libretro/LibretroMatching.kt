@@ -28,7 +28,8 @@ class NoIntroIndex(games: List<DatGame>) {
 
     /** The entry with [gameCode] that [fileStem] names, or else one that [fileStem] or [bannerTitle] speaks for, as a patched ROM can carry another game's code. */
     fun findByGameCode(gameCode: String, fileStem: String, bannerTitle: String): DatGame? {
-        val candidates = gamesByCode[gameCode].orEmpty()
+        // Also for a code that is empty or garbage, as a ROM's header can hold anything
+        val candidates = gamesByCode[gameCode] ?: return null
         candidates.firstOrNull { it.name.equals(fileStem, ignoreCase = true) }?.let { return it }
 
         val region = regionOf(gameCode)

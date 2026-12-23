@@ -56,6 +56,13 @@ class LibretroMatchingTest {
     }
 
     @Test
+    fun anyHeaderBytesAreSafeAsAGameCode() {
+        listOf("", "\u0000\u0000\u0000\u0000", "AS\u0000\u0000", "\uFFFD\uFFFD", "ポケモン", "####", "ASMEE").forEach {
+            assertNull(it, find(it, "Super Mario 64 DS (USA)", "Super Mario 64 DS"))
+        }
+    }
+
+    @Test
     fun accentsCaseAndPunctuationDoNotMatter() {
         assertTrue(isSameTitle("Pokemon - Black Version 2 (USA)", "POKÉMON_black"))
         assertTrue(isSameTitle("Professor Layton's Game (USA)", "laytons"))
@@ -94,6 +101,13 @@ class LibretroMatchingTest {
         assertEquals(LibretroDetails("Atlus", null, "Simulation", null, "2005-10", "month"), details.find(DatGame("Trauma Center - Under the Knife (USA)", serial = "ABCE")))
         assertNull(details.find(DatGame("Crash Landed (USA) (Proto)", serial = "ABCE")))
         assertNull(details.find(DatGame("Trauma Center (USA)", serial = null)))
+    }
+
+    @Test
+    fun aGameWithoutAUsableCodeIsNotFoundByOne() {
+        val index = NoIntroIndex(listOf(DatGame("Game (USA)", serial = ""), DatGame("Game (USA)", serial = null)))
+
+        assertNull(index.findByGameCode("", "Game (USA)", "Game"))
     }
 
     @Test
