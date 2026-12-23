@@ -100,14 +100,42 @@ class LibretroArtRulesTest {
         tracker.record(image("a"), Outcome.RATE_LIMITED)
 
         assertTrue(tracker.isStopped)
-        // With nothing saved, only the next scan tries again
+        assertTrue(tracker.shouldRetry)
+    }
+
+    @Test
+    fun oneFailureAmongSuccessesIsWorthAnotherRun() {
+        tracker.record(image("a"), Outcome.FAILED)
+        repeat(10) { tracker.record(image("$it"), Outcome.SAVED) }
+
+        assertFalse(tracker.isStopped)
+        assertTrue(tracker.shouldRetry)
+    }
+
+    @Test
+    fun aFailureThatWasMadeUpForIsNotWorthAnotherRun() {
+        listOf(Outcome.SAVED, Outcome.MISSING, Outcome.DISCARDED).forEach { outcome ->
+            tracker.record(image("a"), Outcome.FAILED)
+            tracker.record(image("a"), outcome)
+
+            assertFalse("$outcome", tracker.shouldRetry)
+        }
+    }
+
+    @Test
+    fun missingAndClearedImagesAreNotWorthAnotherRun() {
+        tracker.record(image("a"), Outcome.SAVED)
+        tracker.record(image("b"), Outcome.MISSING)
+        tracker.record(image("c"), Outcome.DISCARDED)
+
         assertFalse(tracker.shouldRetry)
     }
 
     @Test
     fun aFullDiskSaysNothingAboutTheHost() {
-        repeat(20) { tracker.record(image("$it"), Outcome.INCONCLUSIVE) }
+        repeat(20) { tracker.record(image("$it"), Outcome.SAVE_FAILED) }
 
         assertFalse(tracker.isStopped)
+        assertTrue(tracker.shouldRetry)
     }
 }

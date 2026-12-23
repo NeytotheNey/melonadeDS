@@ -44,6 +44,8 @@ class LibretroSyncTest {
     private val artStore by lazy { LibretroArtStore { File(temporaryFolder.root, "libretro_art") } }
     private val retroAchievementsArtStore by lazy { RetroAchievementsArtStore { File(temporaryFolder.root, "ra_art") } }
     private val images = mutableMapOf<Pair<String, LibretroArtKind>, LibretroImageResult>()
+    // What an image's first request gets instead
+    private val hiccups = mutableMapOf<Pair<String, LibretroArtKind>, LibretroImageResult>()
     private val asked = mutableListOf<Pair<String, LibretroArtKind>>()
     private val unavailableDats = mutableSetOf<LibretroDatFile>()
     private var manualMatches = emptyList<RAManualMatchEntity>()
@@ -97,7 +99,7 @@ class LibretroSyncTest {
         }
         LibretroSync(dao, gameMetadataDao, datCache, artStore, retroAchievementsArtStore) { name, kind ->
             asked += name to kind
-            images[name to kind] ?: LibretroImageResult.NotFound
+            hiccups.remove(name to kind) ?: images[name to kind] ?: LibretroImageResult.NotFound
         }.sync(roms.toList(), tracker)
     }
 
@@ -231,7 +233,54 @@ class LibretroSyncTest {
         images[contra to LibretroArtKind.BOX_ART] = LibretroImageResult.Failed
         sync(rom("a", "contra_4", "YCTE"))
 
-        assertEquals(List(2) { contra to LibretroArtKind.BOX_ART }, asked)
+        // Each run tries twice
+        assertEquals(List(4) { contra to LibretroArtKind.BOX_ART }, asked)
         assertTrue(artStore.findArt(listOf(contra)).isEmpty())
+    }
+
+    @Test
+    fun aPassingFailureIsMadeUpForInTheSameRun() {
+        val tracker = LibretroArtTracker()
+        hiccups[contra to LibretroArtKind.BOX_ART] = LibretroImageResult.Failed
+        images[contra to LibretroArtKind.BOX_ART] = LibretroImageResult.Image(png)
+
+        sync(rom("a", "contra_4", "YCTE"), tracker = tracker)
+
+        assertTrue(artStore.exists(contra, LibretroArtKind.BOX_ART))
+        assertFalse(tracker.shouldRetry)
+    }
+
+    @Test
+    fun theSecondTryDoesNotAskAgainForWhatIsMissing() {
+        images[contra to LibretroArtKind.TITLE] = LibretroImageResult.Failed
+
+        sync(rom("a", "contra_4", "YCTE"))
+
+        assertEquals(listOf(LibretroArtKind.BOX_ART, LibretroArtKind.TITLE, LibretroArtKind.TITLE).map { contra to it }, asked)
+    }
+
+    @Test
+    fun aLaterRunAsksOnlyForWhatFailed() {
+        val walking = "Personal Trainer - Walking (USA) (En,Fr,Es)"
+        val roms = arrayOf(rom("a", "contra_4", "YCTE"), rom("b", "Walking", "IMWE"))
+        images[contra to LibretroArtKind.BOX_ART] = LibretroImageResult.Image(png)
+        images[walking to LibretroArtKind.BOX_ART] = LibretroImageResult.Failed
+        val tracker = LibretroArtTracker()
+        sync(*roms, tracker = tracker)
+        assertTrue(tracker.shouldRetry)
+        asked.clear()
+
+        sync(*roms)
+
+        assertEquals(List(2) { walking to LibretroArtKind.BOX_ART }, asked)
+    }
+
+    @Test
+    fun aRateLimitGetsNoSecondTry() {
+        images[contra to LibretroArtKind.BOX_ART] = LibretroImageResult.RateLimited
+
+        sync(rom("a", "contra_4", "YCTE"))
+
+        assertEquals(1, asked.size)
     }
 }

@@ -123,15 +123,20 @@ class LibretroSync(
 
         val games = libretroGameDao.getAll().filter { it.romHash in romHashes }
         val downloads = libretroArtToDownload(games, findRetroAchievementsArt(games.map { it.romHash }), artStore::exists)
+        // Shuffled so images that always fail don't line up and stop every run
+        val failedDownloads = downloadAll(downloads.shuffled(), tracker)
+        // One more try for a passing hiccup, as another run is at least 15 minutes away; a stop holds here too
+        downloadAll(failedDownloads, tracker)
+    }
+
+    /** Returns what is left of the downloads that failed. */
+    private suspend fun downloadAll(downloads: List<LibretroArtDownload>, tracker: LibretroArtTracker): List<LibretroArtDownload> = coroutineScope {
         val semaphore = Semaphore(MAX_CONCURRENT_ART_DOWNLOADS)
-        coroutineScope {
-            // Shuffled so images that always fail don't line up and stop every run
-            downloads.shuffled().map { download ->
-                async {
-                    semaphore.withPermit { downloadFirstImage(download, tracker) }
-                }
-            }.awaitAll()
-        }
+        downloads.map { download ->
+            async {
+                semaphore.withPermit { downloadFirstImage(download, tracker) }
+            }
+        }.awaitAll().filterNotNull()
     }
 
     private suspend fun findRetroAchievementsArt(romHashes: List<String>): Map<String, RetroAchievementsArtKind> {
@@ -140,18 +145,21 @@ class LibretroSync(
         return gameIds.mapNotNull { (romHash, gameId) -> art[gameId]?.let { romHash to it.kind } }.toMap()
     }
 
-    /** Goes on to the next image only when the host says that there is none. */
-    private suspend fun downloadFirstImage(download: LibretroArtDownload, tracker: LibretroArtTracker) {
-        for (kind in download.kinds) {
+    /** Goes on to the next image only when the host says that there is none; returns the images still to ask for if one failed. */
+    private suspend fun downloadFirstImage(download: LibretroArtDownload, tracker: LibretroArtTracker): LibretroArtDownload? {
+        download.kinds.forEachIndexed { index, kind ->
             if (tracker.isStopped) {
-                return
+                return null
             }
             val outcome = downloadImage(download.name, kind, artStore.clearCount)
             tracker.record(LibretroArtTracker.Image(download.name, kind), outcome).forEach { rememberMissing(it) }
-            if (outcome != LibretroArtTracker.Outcome.MISSING) {
-                return
+            when (outcome) {
+                LibretroArtTracker.Outcome.MISSING -> {}
+                LibretroArtTracker.Outcome.FAILED -> return download.copy(kinds = download.kinds.drop(index))
+                else -> return null
             }
         }
+        return null
     }
 
     private suspend fun downloadImage(name: String, kind: LibretroArtKind, clearCount: Int): LibretroArtTracker.Outcome {
@@ -159,7 +167,8 @@ class LibretroSync(
             is LibretroImageResult.Image -> when (artStore.save(name, kind, result.bytes, clearCount)) {
                 SaveResult.SAVED -> LibretroArtTracker.Outcome.SAVED
                 SaveResult.NOT_AN_IMAGE -> LibretroArtTracker.Outcome.FAILED
-                SaveResult.DISCARDED, SaveResult.FAILED -> LibretroArtTracker.Outcome.INCONCLUSIVE
+                SaveResult.DISCARDED -> LibretroArtTracker.Outcome.DISCARDED
+                SaveResult.FAILED -> LibretroArtTracker.Outcome.SAVE_FAILED
             }
             LibretroImageResult.NotFound -> LibretroArtTracker.Outcome.MISSING
             LibretroImageResult.RateLimited -> LibretroArtTracker.Outcome.RATE_LIMITED

@@ -37,8 +37,10 @@ class LibretroArtTracker {
         /** Could be this image or the whole host. */
         FAILED,
         RATE_LIMITED,
-        /** Says nothing about the host, as a full disk or cleared art does. */
-        INCONCLUSIVE,
+        /** The image came but couldn't be stored, as on a full disk, which says nothing about the host. */
+        SAVE_FAILED,
+        /** The art was cleared in the meantime, so the image isn't wanted now. */
+        DISCARDED,
     }
 
     data class Image(val name: String, val kind: LibretroArtKind)
@@ -52,19 +54,22 @@ class LibretroArtTracker {
     private var hasSavedAny = false
     // Missing images that no saved one has vouched for yet
     private val heldImages = mutableListOf<Image>()
-    private var hasFailed = false
+    // Those whose last try failed
+    private val failedImages = mutableSetOf<Image>()
+    private var isRateLimited = false
 
     @Volatile
     var isStopped = false
         private set
 
-    /** Whether another run soon is worth it; with nothing saved the next scan tries instead. */
+    /** Whether some image may come in another run, even if only one failed; missing ones don't count. */
     val shouldRetry: Boolean
-        @Synchronized get() = hasFailed && hasSavedAny
+        @Synchronized get() = isRateLimited || failedImages.isNotEmpty()
 
     /** Takes in what came of [image], and returns the images to remember as missing. */
     @Synchronized
     fun record(image: Image, outcome: Outcome): List<Image> {
+        if (outcome == Outcome.FAILED || outcome == Outcome.SAVE_FAILED) failedImages += image else failedImages -= image
         when (outcome) {
             Outcome.SAVED -> {
                 hasSavedAny = true
@@ -76,19 +81,17 @@ class LibretroArtTracker {
             }
             Outcome.FAILED -> {
                 consecutiveFailures++
-                if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) stopFailed()
+                if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) isStopped = true
             }
-            Outcome.RATE_LIMITED -> stopFailed()
-            Outcome.INCONCLUSIVE -> {}
+            Outcome.RATE_LIMITED -> {
+                isStopped = true
+                isRateLimited = true
+            }
+            Outcome.SAVE_FAILED, Outcome.DISCARDED -> {}
         }
         if (!hasSavedAny) {
             return emptyList()
         }
         return heldImages.toList().also { heldImages.clear() }
-    }
-
-    private fun stopFailed() {
-        isStopped = true
-        hasFailed = true
     }
 }
