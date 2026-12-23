@@ -31,6 +31,11 @@ void AndroidMelonEventMessenger::onEmulatorStop(melonDS::Platform::StopReason re
     MelonDSAndroid::fireEmulatorEvent(EVENT_EMULATOR_STOP, sizeof(reasonInt), &reasonInt);
 }
 
+void AndroidMelonEventMessenger::onVulkanFailed()
+{
+    MelonDSAndroid::fireEmulatorEvent(EVENT_VULKAN_FAILED);
+}
+
 void AndroidMelonEventMessenger::onAchievementPrimed(long achievementId)
 {
     int64_t achievementIdLong = (int64_t) achievementId;

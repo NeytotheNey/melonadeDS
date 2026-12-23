@@ -46,6 +46,7 @@ internal object EmulatorEventDecoder {
             EmulatorEventType.EventRumbleStart -> EmulatorEvent.RumbleStart(data.getInt())
             EmulatorEventType.EventRumbleStop -> EmulatorEvent.RumbleStop
             EmulatorEventType.EventEmulatorStop -> getStopReason(data.getInt())?.let { EmulatorEvent.Stop(it) }
+            EmulatorEventType.EventVulkanFailed -> EmulatorEvent.VulkanFailed
             EmulatorEventType.EventRAAchievementPrimed,
             EmulatorEventType.EventRAAchievementTriggered,
             EmulatorEventType.EventRAAchievementUnprimed,

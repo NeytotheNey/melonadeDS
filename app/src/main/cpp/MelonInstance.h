@@ -188,6 +188,10 @@ public:
     bool loadLuaState(const std::vector<melonDS::u8>& data) override;
 
 private:
+    // Before each frame's updateRenderer(): a Vulkan renderer that failed is replaced by OpenGL there.
+    void checkVulkanFailure();
+    // Logs why Vulkan failed, tells the player, and has updateRenderer() use OpenGL in its place.
+    void noteVulkanFailure(const char* reason);
     void updateRenderer();
     // Before each frame: applies the GPU 2D shadow mode, wide battle modes, field edge carry and weather wings; emulator thread.
     void applyShadow2DMode();
@@ -218,7 +222,7 @@ private:
         int topScreenMargin;
         FrameGuard topScreenGuard;
     };
-    // runFrame() step, after updateOutputNeed(): gives the GL or Compute renderer the output need, then the frame's size at its scale.
+    // runFrame() step, after updateOutputNeed(): gives the GPU renderer the output need, then the frame's size at its scale.
     FrameSize getFrameSize();
     // runFrame() step, after getFrameSize(): the frame to render to at [frameSize], with depth when an effect wants it.
     Frame* beginFrame(const FrameSize& frameSize);
@@ -323,7 +327,7 @@ private:
     // Top screen 3D width and margin as shown by the emulator thread; they follow setWideView() only.
     int wideViewWidth;
     int wideViewMargin;
-    // The view the GL or Compute renderer is told to draw (updateRenderView): the shown one, widened by the sun's guard band on OpenGL
+    // The view the GPU renderer is told to draw (updateRenderView): the shown one, widened by the sun's guard band on OpenGL
     int renderViewWidth;
     int renderViewMargin;
     // The view's shift and the guard band in it, sunGuard as far as it fits; shift without the debug one.
@@ -351,6 +355,8 @@ private:
     Renderer currentRenderer;
     // The requested renderer whose New() failed and fell back to software; retried only when a different renderer is asked for.
     std::optional<Renderer> failedRenderer;
+    // Vulkan failed in this game, so OpenGL draws it; retried only after another renderer was asked for. Emulator thread only.
+    bool hasVulkanFailed = false;
     // Set by updateConfiguration() from other threads, after it replaced the configuration
     std::atomic_bool isRenderConfigurationDirty;
     // Inputs for applyShadow2DMode(): the setting's shadow mode, Gen 4 battle mode 3, debug override and gpu2dwide.

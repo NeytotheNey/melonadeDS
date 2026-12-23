@@ -702,11 +702,15 @@ The files, all in the core's `src/`:
 
 A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.
 
-**A size change** waits for all frames (`WaitAll`), makes new shared images and targets, and clears the image the next Blit shows (`RecordVkTransparent`), as a Blit can come before the next render.
+**A size change** waits for all frames (`WaitAll`), makes new shared images and targets, and clears the image the next Blit shows (`RecordVkTransparent`), as a Blit can come before the next render. If that fails, the old picture and its size stay.
 
 **The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On Windows it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
 
-**Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every CPU wait has a limit of a second. After a timeout the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
+**Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every CPU wait has a limit of a second. After a timeout, or a wait that failed for any reason but a lost device, the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
+
+**In the app.** Kotlin's `VideoRenderer.VULKAN` and the native `Renderer::Vulkan` are 4, as 3 is SporkGL. The settings offer it only where `VulkanRenderer::IsSupported` says yes (`VulkanSupport` on Android, `Host::IsVulkanSupported` on the desktop, both off the UI thread and asked once per process, as the check can take over 200 ms). A stored `vulkan` that can't run stays in the list, and its row says so. It gets `OpenGlRenderSettings`, so its fallback has them too. It draws the edge marking and floor seams settings; dynamic resolution, adaptive 3D, the depth effects and sun shadows do nothing with it.
+
+**The fallback to OpenGL** is in `MelonInstanceRender.cpp`. `updateRenderer` finds out that Vulkan doesn't start, `checkVulkanFailure` that it failed since the last frame. Either way `noteVulkanFailure` logs why and sends `onVulkanFailed` (a toast), and OpenGL draws until the game ends or another renderer was asked for in between. The stored setting stays. If OpenGL fails as well, software takes over as for the other renderers.
 
 **Where Vulkan differs from GL:**
 

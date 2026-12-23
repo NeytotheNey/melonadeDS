@@ -73,7 +73,25 @@ OpenGL, default 1, `0` is the old path. OpenGL's version of Compute's `computepa
 
 Setting it logs a `GLPACE` line once a second: `waits`, `wait_ms`, `maxwait_ms`, `timeouts`, `stale` (fences over half a second old, dropped unsignaled) and `maxpending`.
 
+The Vulkan renderer paces the same way. Its line is `VKPACE`, which also comes with `glpace 0`. Each `x_ms=total/longest` is time the emulator thread spent in one second:
+
+| Field | What it waits for |
+|---|---|
+| `wait_ms`, `maxwait_ms` | the pacing itself |
+| `begin_ms` | Vulkan's render before the last |
+| `gldone_ms` | OpenGL to be done with the image that is drawn next (on Android the GPU waits for that instead) |
+| `submit_ms`, `handoff_ms` | the submit, and the calls that pass the image to OpenGL and back |
+| `readback_ms` | the picture a display capture reads |
+
+`same` counts renders left out because nothing changed.
+
 Kept on by default after the 11-17 A/B on all three phones (free while the GPU keeps up; see `PERF-NOTES.md`, "OpenGL render pacing").
+
+## glpriority
+
+The context is made when the app's process starts, so force-stop the app first; a pair typed in the app comes too late. The Duo's log drops the `GLPRIORITY` line, as it comes before `logaserror` is read.
+
+It is for a GPU that is full: the frame then doesn't queue behind the presenter's draws, and `glpace` holds the emulator thread less. The price is a less smooth system UI, so it is off until it is measured with the Vulkan renderer.
 
 ## computepace
 

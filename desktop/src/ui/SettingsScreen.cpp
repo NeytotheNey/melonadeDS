@@ -27,7 +27,8 @@ namespace
 
 struct Option { const char* Value; const char* Name; };
 
-const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}};
+// Vulkan is last, so the list can end before it
+const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}, {"vulkan", "Vulkan (Experimental)"}};
 const Option kThemes[] = {{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}};
 const Option kScreens[] = {{"together", "Together"}, {"detached", "Detached (two windows)"}};
 const Option kFits[] = {{"aspect", "Keep aspect"}, {"integer", "Integer scale"}, {"stretch", "Stretch"}};
@@ -258,13 +259,32 @@ private:
         ImGui::Dummy(ImVec2(1, s.y));
     }
 
+    // The renderers this PC can run; a stored Vulkan it can't run still shows, and steps into the list at either end.
+    void DrawRenderer(App& app)
+    {
+        std::optional<bool> isVulkanSupported = app.GetHost().IsVulkanSupported();
+        int count = IM_ARRAYSIZE(kRenderers) - (isVulkanSupported.value_or(false) ? 0 : 1);
+        int index = IndexOf(kRenderers, Store(app).GetString("video_renderer", "compute"));
+        if (index < 0)
+            index = IndexOf(kRenderers, "compute");
+        bool isUnavailable = index >= count && isVulkanSupported.has_value();
+        if (int change = ChoiceRow(app, "##video_renderer", Icon::Memory, "Renderer", kRenderers[index].Name, TakeFirst(),
+                isUnavailable ? "Can't run on this PC" : nullptr))
+        {
+            index = index >= count ? (change > 0 ? 0 : count - 1) : (index + change + count) % count;
+            Change(app, "video_renderer", picojson::value(std::string(kRenderers[index].Value)));
+        }
+        Track("video_renderer");
+    }
+
     void DrawVideo(App& app)
     {
         Frontend::Settings& s = Store(app);
         bool soft = s.GetString("video_renderer", "compute") == "software";
-        bool gl = s.GetString("video_renderer", "compute") == "opengl";
+        std::string renderer = s.GetString("video_renderer", "compute");
+        bool canDrawSeams = renderer == "opengl" || renderer == "vulkan";
         SectionLabel(app, "Renderer");
-        Choice(app, "video_renderer", Icon::Memory, "Renderer", kRenderers, "compute");
+        DrawRenderer(app);
         {
             int scale = std::clamp(s.GetInt("video_internal_resolution", 4), 1, 16);
             char value[16];
@@ -287,7 +307,7 @@ private:
             soft ? "OpenGL and Compute (Software always draws it)" : "Draws the outlines games add around 3D models", true);
         Toggle(app, "video_precise_depth", Icon::Layers, "Precise depth (Experimental)", "Fixes overlap flickering in some games", false);
         Toggle(app, "video_gl_seams", Icon::GridOn, "Fix floor seams",
-            gl ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL only", false);
+            canDrawSeams ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL only", false);
         SectionLabel(app, "Image");
         {
             std::string filtering = s.GetString("video_filtering", "none");

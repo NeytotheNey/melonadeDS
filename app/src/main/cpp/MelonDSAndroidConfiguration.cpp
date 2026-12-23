@@ -198,7 +198,7 @@ std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::bui
     jboolean colorDithering = env->GetBooleanField(renderSettings, env->GetFieldID(renderSettingsClass, "colorDithering", "Z"));
 
     std::unique_ptr<MelonDSAndroid::RenderSettings> settings;
-    if (renderer == MelonDSAndroid::Renderer::OpenGl)
+    if (renderer == MelonDSAndroid::Renderer::OpenGl || renderer == MelonDSAndroid::Renderer::Vulkan)
     {
         settings = std::make_unique<MelonDSAndroid::OpenGlRenderSettings>(
             MelonDSAndroid::OpenGlRenderSettings {
