@@ -6,7 +6,6 @@ import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -65,8 +64,10 @@ import coil.size.Scale
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.GameCover
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.ui.common.component.romlist.FramedCover
 import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.GameEmblem
+import me.magnum.melonds.ui.common.component.romlist.coverRatio
 import me.magnum.melonds.ui.common.component.romlist.focusKey
 import me.magnum.melonds.ui.common.component.romlist.rememberCover
 import me.magnum.melonds.ui.common.component.romlist.rememberTint
@@ -207,13 +208,13 @@ private fun ArtPicture(game: ShownGame, room: ContentRoom, art: GameArtSource, m
             .fillMaxSize()
             .padding(start = startInset + maxOf(room.word, room.sizes.margin), top = room.padding.calculateTopPadding(), end = endInset + room.sizes.margin)
             .padding(gap)
-        val alignment = if (room.sizes.isWide) Alignment.Center else Alignment.TopCenter
-        BoxWithConstraints(area, contentAlignment = alignment) {
+        BoxWithConstraints(area, contentAlignment = if (room.sizes.isWide) Alignment.Center else Alignment.TopCenter) {
             val picture = rememberCover(game.cover, DpSize(maxWidth, maxHeight), Scale.FIT)
+            val ink = if (colors.dark) tint.value else colors.ink
             if (picture != null) {
-                Image(picture, contentDescription = null, Modifier.fillMaxSize(), alignment = alignment)
+                FramedCover(picture, ink, borderWidth = 2.dp, Modifier.aspectRatio(picture.coverRatio()))
             } else {
-                GameEmblem(game.rom, game.title, art, if (colors.dark) tint.value else colors.ink, Modifier.aspectRatio(1f))
+                GameEmblem(game.rom, game.title, art, ink, Modifier.aspectRatio(1f))
             }
         }
     }

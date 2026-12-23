@@ -2,7 +2,6 @@ package me.magnum.melonds.ui.romlist.ui
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -29,7 +28,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,6 +47,7 @@ import me.magnum.melonds.domain.model.rom.GameCover
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
+import me.magnum.melonds.ui.common.component.romlist.FramedCover
 import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.GameEmblem
 import me.magnum.melonds.ui.common.component.romlist.focusKey
@@ -159,7 +158,7 @@ private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boo
     ) {
         val picture = rememberCover(cover, DpSize(artSize, artSize), Scale.FILL)
         if (picture != null) {
-            Image(picture, contentDescription = null, Modifier.size(artSize), contentScale = ContentScale.Crop)
+            FramedCover(picture, ink, borderWidth = 1.dp, Modifier.size(artSize))
         } else {
             GameEmblem(rom, title, art, ink, Modifier.size(artSize))
         }

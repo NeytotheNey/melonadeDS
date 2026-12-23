@@ -198,11 +198,12 @@ private fun rememberDetailsKeys(scrollState: ScrollState, actions: List<FocusReq
 @Composable
 private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, art: GameArtSource) {
     val colors = TerminalTheme.colors
+    val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+    val ink = if (colors.dark) tint.value else colors.ink
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
-        RomArtThumbnail(metadata, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
-            val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+        RomArtThumbnail(metadata, ink, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
             Box(artModifier.drawBehind { if (!colors.dark) drawRect(tint.value) }.padding(6.dp)) {
-                GameEmblem(rom, content.title, art, if (colors.dark) tint.value else colors.ink, Modifier.fillMaxSize())
+                GameEmblem(rom, content.title, art, ink, Modifier.fillMaxSize())
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

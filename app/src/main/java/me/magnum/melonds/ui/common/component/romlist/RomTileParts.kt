@@ -20,21 +20,31 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.ui.common.terminal.terminalFrameOver
 import me.magnum.melonds.ui.romlist.RelativeAge
 import me.magnum.melonds.ui.romlist.relativeAge
 
-/** The picture on the details: the downloaded art, cropped, else [emblem]. */
+/** The picture on the details: the downloaded art, cropped, else [emblem]; a cover has a border in [frameColor], and a game icon none. */
 @Composable
-internal fun RomArtThumbnail(metadata: RomLibraryMetadata, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
+internal fun RomArtThumbnail(metadata: RomLibraryMetadata, frameColor: Color, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
     val image = metadata.tileImage
     var failedImage by remember(metadata.artModifiedAt) { mutableStateOf<Any?>(null) }
+    var loadedImage by remember(metadata.artModifiedAt) { mutableStateOf<Any?>(null) }
+    val frame = if (metadata.cover != null) Modifier.terminalFrameOver(frameColor) else Modifier
     when {
         image == null || image == failedImage -> emblem(modifier)
         LocalInspectionMode.current -> {
             // Previews can't load files, so a game's art is a color of its own
-            Box(modifier.background(previewArtBrush(image)))
+            Box(modifier.then(frame).background(previewArtBrush(image)))
         }
-        else -> AsyncImage(modifier = modifier, model = image, contentDescription = null, contentScale = ContentScale.Crop, onError = { failedImage = image })
+        else -> AsyncImage(
+            modifier = if (loadedImage == image) modifier.then(frame) else modifier,
+            model = image,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            onSuccess = { loadedImage = image },
+            onError = { failedImage = image },
+        )
     }
 }
 

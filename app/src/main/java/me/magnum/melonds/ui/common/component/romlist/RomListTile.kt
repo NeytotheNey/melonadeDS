@@ -1,6 +1,5 @@
 package me.magnum.melonds.ui.common.component.romlist
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -31,7 +30,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -141,15 +139,16 @@ private fun Modifier.selectedRow(fill: Color, bar: Color): Modifier = drawBehind
 
 @Composable
 private fun RowArt(rom: Rom, title: String, cover: GameCover?, art: GameArtSource) {
-    val picture = rememberCover(cover, DpSize(ART_SIZE, ART_SIZE), Scale.FILL)
-    if (picture != null) {
-        Image(picture, contentDescription = null, Modifier.size(ART_SIZE), contentScale = ContentScale.Crop)
-        return
-    }
     val colors = TerminalTheme.colors
     val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+    val ink = if (colors.dark) tint.value else colors.ink
+    val picture = rememberCover(cover, DpSize(ART_SIZE, ART_SIZE), Scale.FILL)
+    if (picture != null) {
+        FramedCover(picture, ink, borderWidth = 1.dp, Modifier.size(ART_SIZE))
+        return
+    }
     Box(Modifier.size(ART_SIZE).drawBehind { if (!colors.dark) drawRect(tint.value) }, contentAlignment = Alignment.Center) {
-        GameEmblem(rom, title, art, if (colors.dark) tint.value else colors.ink, Modifier.size(CREST_SIZE))
+        GameEmblem(rom, title, art, ink, Modifier.size(CREST_SIZE))
     }
 }
 
