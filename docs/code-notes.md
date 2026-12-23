@@ -217,6 +217,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 
 ## Per-game settings during a game
 
+- The pause menu stays open under what it opens (Settings, Game settings, Cheats, Mods, Achievements: `PauseMenuOption.returnsToMenu`) and takes no input meanwhile (`PauseMenuState.isCovered`). Its overlay entry keeps the game paused, so nothing may resume without asking `EmulatorOverlayTracker` or `EmulatorActivity.returnToSession()`. `EmulatorViewModel.openPauseMenu` holds it for an activity that is made again; a killed process starts the game anew without it.
 - The pause menu's Game settings opens `RomDetailsActivity` over the running game. The controller layout and the microphone source apply when the player returns; everything else is saved for the next start (`RomConfig.withLiveSettingsOf`). `EmulatorState.RunningRom` keeps the launch config, in a copy of its own, since `FileSystemRomsRepository` changes its ROMs in place.
 - `onSettingsChanged()` reads the library's newest config, so a return from Settings also applies both values. It changes `SessionLayouts.romLayoutId` and not the emulator state, because a new `RunningRom` would run the activity's start code again (fast-forward reset, motion sensors). A new layout of the ROM's own counts as the player's pick and wins over a script's, except while the wide layout chosen at launch is shown.
 - The row is left out for a ROM opened from outside the library, since `updateRomConfig` saves nothing for it.

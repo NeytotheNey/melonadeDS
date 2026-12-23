@@ -15,6 +15,7 @@ class StopQuestion(
     private val context: Context,
     private val viewModel: EmulatorViewModel,
     private val activeOverlays: EmulatorOverlayTracker,
+    private val returnToSession: () -> Unit,
     private val scheduleFreeScreenReport: () -> Unit,
     private val onStopConfirmed: (launchIntent: Intent, launchArgs: LaunchArgs) -> Unit,
 ) {
@@ -68,7 +69,7 @@ class StopQuestion(
                     }
                     .setOnCancelListener { cancelled ->
                         if (cancelled === stopQuestion) {
-                            viewModel.resumeEmulator()
+                            cancelStopQuestion()
                         }
                     }
                     .show()
@@ -81,7 +82,7 @@ class StopQuestion(
         val question = stopQuestion ?: return
         endStopQuestion()
         question.dismiss()
-        viewModel.resumeEmulator()
+        returnToSession()
         scheduleFreeScreenReport()
     }
 

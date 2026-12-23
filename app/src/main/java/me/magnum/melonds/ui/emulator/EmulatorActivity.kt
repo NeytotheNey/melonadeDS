@@ -472,8 +472,10 @@ class EmulatorActivity : AppCompatActivity() {
             pauseMenuHost = pauseMenuHost,
             updateDisplays = ::updateDisplays,
         )
-        overlays = EmulatorOverlays(viewModel, activeOverlays)
-        stopQuestion = StopQuestion(this, viewModel, activeOverlays, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
+        // After the displays, which opening an overlay changes
+        pauseMenuHost.restorePauseMenu()
+        overlays = EmulatorOverlays(viewModel, activeOverlays, ::returnToSession)
+        stopQuestion = StopQuestion(this, viewModel, activeOverlays, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
         gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion) { isActivityStarted }
         binding.layoutCompose.setContent {
             MelonTheme {
@@ -608,6 +610,7 @@ class EmulatorActivity : AppCompatActivity() {
                     settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom))
                 }
                 is EmulatorUiEvent.ShowPauseMenu -> pauseMenuHost.showPauseMenu(it.pauseMenu)
+                EmulatorUiEvent.ReturnToPauseMenu -> pauseMenuHost.returnToPauseMenu()
                 is EmulatorUiEvent.ShowRewindWindow -> overlays.showRewindWindow(it.rewindWindow, it.windowPosition)
                 EmulatorUiEvent.ShowAchievementList -> overlays.showAchievementList()
                 is EmulatorUiEvent.ShowLuaScripts -> overlays.showLuaScriptsDialog(it.scripts)
@@ -624,6 +627,10 @@ class EmulatorActivity : AppCompatActivity() {
         collectLatestWhile(Lifecycle.State.CREATED, viewModel.emulatorState) {
             // Every session change passes here: GBA to DS, DS to GBA, a game to firmware
             updateDisplaysForSystem()
+            if (!it.isRunning()) {
+                // Another game took the place of the one the menu was opened in
+                pauseMenuHost.closePauseMenu()
+            }
             when (it) {
                 is EmulatorState.Uninitialized -> showStoppedState()
                 is EmulatorState.ValidatingFirmware -> {
@@ -734,6 +741,13 @@ class EmulatorActivity : AppCompatActivity() {
         performanceLogger.logEvent("activity_start")
     }
 
+    /** After a dialog over the paused game closed: back to the pause menu if one is open, else to the game. */
+    private fun returnToSession() {
+        if (!pauseMenuHost.returnToPauseMenu()) {
+            viewModel.resumeEmulator()
+        }
+    }
+
     private fun updateDisplays() {
         val currentDisplay = ContextCompat.getDisplayOrDefault(this)
         keepsOtherScreenFree = getSessionKeepsOtherScreenFree()
@@ -816,8 +830,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // An open menu may come back to colors changed in Settings meanwhile
-        pauseMenuHost.updateLook()
+        pauseMenuHost.onActivityResumed()
         performanceLogger.logEvent("activity_resume")
         performanceOverlay.setResumed(true)
         frameRenderCoordinator.startRendering()
