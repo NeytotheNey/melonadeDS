@@ -231,10 +231,10 @@ float MelonInstance::updateDepthFocus(const melonDS::DepthCamera& camera)
 }
 
 // Null when Vulkan can't run here or isn't built in
-static std::unique_ptr<Renderer3D> createVulkanRenderer()
+static std::unique_ptr<Renderer3D> createVulkanRenderer(bool highPriority)
 {
 #ifdef VKRENDERER_ENABLED
-    return VulkanRenderer::New();
+    return VulkanRenderer::New(highPriority);
 #else
     return nullptr;
 #endif
@@ -291,7 +291,7 @@ void MelonInstance::updateRenderer()
     std::unique_ptr<Renderer3D> vulkanRenderer;
     if (newRenderer == Renderer::Vulkan && currentRenderer != Renderer::Vulkan && !hasVulkanFailed)
     {
-        vulkanRenderer = createVulkanRenderer();
+        vulkanRenderer = createVulkanRenderer(nds->GPU.VKPriority);
         if (!vulkanRenderer)
         {
             hasVulkanFailed = true;

@@ -17,6 +17,13 @@ inline melonDS::VulkanDepthRange TestDepthRange()
     return range ? (melonDS::VulkanDepthRange)std::atoi(range) : melonDS::VulkanDepthRange::Control;
 }
 
+// MELONADE_VK_PRIORITY=1 asks for a queue of high priority, for runs of all tests with one
+inline bool TestHighPriority()
+{
+    const char* priority = std::getenv("MELONADE_VK_PRIORITY");
+    return priority && std::atoi(priority);
+}
+
 // MELONADE_VK_GPU picks the GPU by its number, 0 without it; null, with the reason in the log, when there's none
 inline std::unique_ptr<melonDS::VulkanDevice> MakeTestDevice(melonDS::VulkanDepthRange range = TestDepthRange())
 {
@@ -26,6 +33,7 @@ inline std::unique_ptr<melonDS::VulkanDevice> MakeTestDevice(melonDS::VulkanDept
     options.Gpu = gpu ? (melonDS::u32)std::strtoul(gpu, nullptr, 10) : 0;
     options.Validation = true;
     options.DepthRange = range;
+    options.HighPriority = TestHighPriority();
     return melonDS::VulkanDevice::New(options);
 }
 

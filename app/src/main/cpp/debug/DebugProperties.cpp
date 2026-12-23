@@ -128,6 +128,7 @@ static const BoolSwitch BOOL_SWITCHES[] = {
     { "computessbo", &GPU::ComputeSSBO },
     { "widepolys", &GPU::WidePolys },
     { "widey", &GPU::WideY },
+    { "vkpriority", &GPU::VKPriority },
 };
 
 bool read(const char* name, char* value)

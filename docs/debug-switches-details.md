@@ -93,6 +93,12 @@ The context is made when the app's process starts, so force-stop the app first; 
 
 It is for a GPU that is full: the frame then doesn't queue behind the presenter's draws, and `glpace` holds the emulator thread less. The price is a less smooth system UI, so it is off until it is measured with the Vulkan renderer.
 
+## vkpriority
+
+It uses `VK_EXT_global_priority`. Where the driver doesn't have it or refuses, the renderer runs with a normal queue, and the line says `got the default` with the driver's error code (`-7`: no extension, `-1000174001`: not permitted). `got high` means the driver accepted it: AMD's on Windows does although it doesn't list high priority for that queue. NVIDIA is never asked (`-7` too), as its Windows driver crashes instead of refusing.
+
+It is for a GPU that is full: the 3D then waits less behind other programs' work, the system drawing the screens included. The game runs faster and shows fewer new frames. On the Duo at 8x, one run each, White 2 went from 47 to 52 emulated FPS and from 40 to 34 shown. `glpriority` does the same for the OpenGL half of the frame, and works on its own or with this one.
+
 ## computepace
 
 Keeps the emulator from queueing 3D renders faster than the GPU finishes them (`GPU::ComputePace`).

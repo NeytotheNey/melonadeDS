@@ -356,6 +356,7 @@ std::unique_ptr<VulkanDevice> MakeSharingDevice()
 {
     VulkanDeviceOptions options;
     options.Validation = true;
+    options.HighPriority = TestHighPriority();
     return HasContext() ? VulkanDevice::New(options) : nullptr;
 }
 
