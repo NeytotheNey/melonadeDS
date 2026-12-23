@@ -471,49 +471,15 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         return Rect(area.x - touchScreenView.x.toInt(), area.y - touchScreenView.y.toInt(), area.width, area.height)
     }
 
+    /** Whether the GBA game's buttons will be hidden here once a layout with [softInputBehaviour] is shown. */
+    fun willHideGameButtons(softInputBehaviour: SoftInputBehaviour): Boolean {
+        return hidesGbaGameButtons(getHiddenComponents(softInputBehaviour, connectedControllersState, isSoftInputVisible))
+    }
+
     private fun updateVisibility() {
-        val currentConnectedControllersState = connectedControllersState
-        var hiddenComponents = when(currentRuntimeLayout?.softInputBehaviour) {
-            SoftInputBehaviour.ALWAYS_VISIBLE -> emptyList()
-            SoftInputBehaviour.HIDE_SYSTEM_BUTTONS_WHEN_CONTROLLERS_CONNECTED, null -> {
-                when(currentConnectedControllersState) {
-                    ConnectedControllersState.NoControllers -> emptyList()
-                    is ConnectedControllersState.ControllersConnected -> listOf(
-                        LayoutComponent.BUTTONS,
-                        LayoutComponent.BUTTONS_AB,
-                        LayoutComponent.DPAD,
-                        LayoutComponent.BUTTON_L,
-                        LayoutComponent.BUTTON_R,
-                        LayoutComponent.BUTTON_START,
-                        LayoutComponent.BUTTON_SELECT
-                    )
-                }
-            }
-            SoftInputBehaviour.HIDE_ALL_BUTTONS_ASSIGNED_TO_CONNECTED_CONTROLLERS -> when(currentConnectedControllersState) {
-                ConnectedControllersState.NoControllers -> emptyList()
-                is ConnectedControllersState.ControllersConnected -> {
-                    LayoutComponent.entries.filter {
-                        // The component can be hidden if all matching inputs are assigned to connected controllers
-                        it.matchingInputs.all {
-                            currentConnectedControllersState.assignedInputs.contains(it)
-                        }
-                    }
-                }
-            }
-            SoftInputBehaviour.ALWAYS_INVISIBLE -> LayoutComponent.entries.toList()
-        }
-
-        if (!isSoftInputVisible) {
-            // Hide everything except the soft input toggle button if it was not already hidden by the soft input behaviour logic
-            hiddenComponents = if (hiddenComponents.contains(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT)) {
-                LayoutComponent.entries.toList()
-            } else {
-                LayoutComponent.entries.toList().filter { it != LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT}
-            }
-        }
-
+        val hiddenComponents = getHiddenComponents(currentRuntimeLayout?.softInputBehaviour, connectedControllersState, isSoftInputVisible)
         val visibleComponents = LayoutComponent.entries.filter { !hiddenComponents.contains(it) }
-        val gameButtonsHidden = hiddenComponents.containsAll(GBA_GAME_BUTTONS)
+        val gameButtonsHidden = hidesGbaGameButtons(hiddenComponents)
         if (gameButtonsHidden != areGameButtonsHidden) {
             areGameButtonsHidden = gameButtonsHidden
             onGameButtonsHiddenChanged?.invoke(gameButtonsHidden)
@@ -565,12 +531,3 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         }
     }
 }
-
-private val GBA_GAME_BUTTONS = listOf(
-    LayoutComponent.DPAD,
-    LayoutComponent.BUTTONS_AB,
-    LayoutComponent.BUTTON_L,
-    LayoutComponent.BUTTON_R,
-    LayoutComponent.BUTTON_START,
-    LayoutComponent.BUTTON_SELECT,
-)

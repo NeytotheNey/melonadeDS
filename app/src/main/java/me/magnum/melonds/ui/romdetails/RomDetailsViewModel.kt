@@ -248,9 +248,19 @@ class RomDetailsViewModel @Inject constructor(
     }
 
     suspend fun getRomIcon(rom: Rom): RomIcon {
-        val romIconBitmap = romIconProvider.getRomIcon(rom)
-        val iconFiltering = settingsRepository.getRomIconFiltering()
-        return RomIcon(romIconBitmap, iconFiltering)
+        return toRomIcon(romIconProvider.loadRomIcon(rom))
+    }
+
+    /** The icon if the provider has it in memory, without a wait; null when [getRomIcon] must load it. */
+    fun getCachedRomIcon(rom: Rom): RomIcon? = romIconProvider.getCachedRomIcon(rom)?.let(::toRomIcon)
+
+    suspend fun getGameTint(rom: Rom): Int = romIconProvider.loadGameTint(rom)
+
+    /** The game's tint if its icon is in memory, without a wait; null when [getGameTint] must load it. */
+    fun getCachedGameTint(rom: Rom): Int? = romIconProvider.getCachedGameTint(rom)
+
+    private fun toRomIcon(icon: RomIconProvider.CachedRomIcon): RomIcon {
+        return RomIcon(icon.bitmap?.takeUnless { icon.isBlank }, settingsRepository.getRomIconFiltering())
     }
 
     /** Syncs the script list with the linked folder and reads the scripts' headers and saved-data sizes. */

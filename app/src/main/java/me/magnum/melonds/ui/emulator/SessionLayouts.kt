@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.emulator
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,15 +17,18 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import me.magnum.melonds.common.opengl.ScreenColors
 import me.magnum.melonds.domain.model.RuntimeBackground
+import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.model.layout.BackgroundMode
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.domain.model.rom.config.WidescreenLaunch
 import me.magnum.melonds.domain.repositories.BackgroundRepository
 import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.layout.UILayoutProvider
+import me.magnum.melonds.ui.emulator.launch.ExpectedLayout
 import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
 import me.magnum.melonds.ui.emulator.lua.getPlayerLayoutPicks
 import me.magnum.melonds.ui.emulator.model.RuntimeInputLayoutConfiguration
@@ -37,7 +41,7 @@ class SessionLayouts(
     private val settingsRepository: SettingsRepository,
     private val layoutsRepository: LayoutsRepository,
     private val backgroundsRepository: BackgroundRepository,
-    uiLayoutProvider: UILayoutProvider,
+    private val uiLayoutProvider: UILayoutProvider,
     private val emulatorSession: EmulatorSession,
     private val luaSessionRequests: LuaSessionRequests,
     viewModelScope: CoroutineScope,
@@ -52,6 +56,12 @@ class SessionLayouts(
 
     private val _runtimeLayout = MutableStateFlow<RuntimeInputLayoutConfiguration?>(null)
     val runtimeLayout = _runtimeLayout.asStateFlow()
+
+    private val _expectedLayout = MutableStateFlow<ExpectedLayout?>(null)
+    /** Until a started game shows, the layout it will be shown in as far as its settings tell; the views and the core learn of it only once the game runs. */
+    val expectedLayout = _expectedLayout.asStateFlow()
+    // Main thread only
+    private var expectedLayoutJob: Job? = null
 
     private val _runtimeRendererConfiguration = MutableStateFlow<RuntimeRendererConfiguration?>(null)
     val runtimeRendererConfiguration = _runtimeRendererConfiguration.asStateFlow()
@@ -70,6 +80,7 @@ class SessionLayouts(
         _mainScreenBackground.value = RuntimeBackground.None
         _secondaryScreenBackground.value = RuntimeBackground.None
         _layout.value = null
+        clearExpectedLayout()
     }
 
     /** Game settings changed the running ROM's own layout. */
@@ -136,12 +147,14 @@ class SessionLayouts(
         }
     }
 
-    /** [wideLayoutId]: The wide layout used in place of the ROM's own while widescreen is on. */
-    fun startObservingLayoutForRom(rom: Rom, wideLayoutId: UUID?) {
+    /** [widescreenLaunch] names the wide layout used in place of the ROM's own while widescreen is on; [areScreensSwapped] is how the game starts. */
+    fun startObservingLayoutForRom(rom: Rom, widescreenLaunch: WidescreenLaunch, areScreensSwapped: Boolean) {
         romLayoutId.value = rom.config.layoutId
-        val wideLayoutFlow = wideLayoutId?.let { observeLayout(it, rom.system) }
+        val wideLayoutFlow = widescreenLaunch.wideLayoutId?.let { observeLayout(it, rom.system) }
         val romLayoutFlows = romLayoutId.map { id -> id?.let { observeLayout(it, rom.system) } }
         val playerLayoutFlow = getPlayerLayout(wideLayoutFlow, romLayoutFlows, getGlobalLayoutFlow(rom.system))
+
+        startObservingExpectedLayout(playerLayoutFlow, widescreenLaunch, areScreensSwapped)
 
         // The player picking another layout by hand wins over the scripts, like a screen swap does
         sessionCoroutineScope.launch {
@@ -177,6 +190,42 @@ class SessionLayouts(
                 layout
             }.collect(_layout)
         }
+    }
+
+    /** Works out [expectedLayout] from the settings of the game that starts, until [clearExpectedLayout]. */
+    private fun startObservingExpectedLayout(playerLayout: Flow<LayoutConfiguration>, widescreenLaunch: WidescreenLaunch, areScreensSwapped: Boolean) {
+        clearExpectedLayout()
+        expectedLayoutJob = sessionCoroutineScope.launch {
+            playerLayout.flatMapLatest { configuration ->
+                combine(uiLayoutProvider.observeLayoutsOf(configuration), settingsRepository.getSoftInputBehaviour()) { layouts, softInputBehaviour ->
+                    layouts?.takeIf { configuration.keepsOrientation(it.variant.orientation) }?.let {
+                        ExpectedLayout(
+                            layout = it.layout,
+                            layoutWithoutButtons = it.layoutWithoutButtons,
+                            softInputBehaviour = softInputBehaviour,
+                            isWideLayout = configuration.isWide,
+                            viewWidth = widescreenLaunch.getViewWidth(configuration, it.layout),
+                            areScreensSwapped = areScreensSwapped,
+                            hasSecondDisplay = it.variant.displays.secondaryScreenDisplay != null,
+                        )
+                    }
+                }
+            }.collect(_expectedLayout)
+        }
+    }
+
+    /** The game shows, so nothing needs to know any more where it was going to. */
+    fun clearExpectedLayout() {
+        expectedLayoutJob?.cancel()
+        expectedLayoutJob = null
+        _expectedLayout.value = null
+    }
+
+    // A layout with an orientation of its own can turn the window when the game runs, and then nothing worked out before fits
+    private fun LayoutConfiguration.keepsOrientation(windowOrientation: Orientation): Boolean = when (orientation) {
+        LayoutConfiguration.LayoutOrientation.FOLLOW_SYSTEM -> true
+        LayoutConfiguration.LayoutOrientation.PORTRAIT -> windowOrientation == Orientation.PORTRAIT
+        LayoutConfiguration.LayoutOrientation.LANDSCAPE -> windowOrientation == Orientation.LANDSCAPE
     }
 
     fun startObservingRendererConfiguration() {

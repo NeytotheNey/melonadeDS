@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pixel header and the controller hints around the settings pages; the window's background is the menu colors'.
-     Wide windows show the main page and the open page side by side, narrow ones one of them (SettingsActivity.updateSides). -->
+<!-- Wide windows show the main page and the open page side by side, narrow ones one of them (SettingsActivity.updateSides) -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -26,24 +25,45 @@
         app:layout_constraintTop_toBottomOf="@id/settings_header"
         app:layout_constraintBottom_toTopOf="@id/settings_hints">
 
+        <!-- Beside the open page this gets the menu's width in code -->
         <androidx.fragment.app.FragmentContainerView
             android:id="@+id/settings_main_container"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="2" />
+            android:layout_weight="1" />
 
-        <!-- One cell wide; the width and color are set in code -->
-        <View
-            android:id="@+id/settings_side_divider"
-            android:layout_width="2dp"
-            android:layout_height="match_parent"
-            android:visibility="gone" />
-
-        <androidx.fragment.app.FragmentContainerView
-            android:id="@+id/settings_container"
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/settings_page_side"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="3"
+            android:layout_weight="1"
+            android:visibility="gone">
+
+            <!-- The Appearance page's preview in a narrow window -->
+            <androidx.compose.ui.platform.ComposeView
+                android:id="@+id/settings_preview_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:descendantFocusability="blocksDescendants"
+                android:importantForAccessibility="noHideDescendants"
+                android:visibility="gone"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/settings_container"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                app:layout_constraintTop_toBottomOf="@id/settings_preview_card"
+                app:layout_constraintBottom_toBottomOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- The Appearance page's preview in a wide window -->
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/settings_preview_column"
+            android:layout_width="300dp"
+            android:layout_height="match_parent"
+            android:descendantFocusability="blocksDescendants"
+            android:importantForAccessibility="noHideDescendants"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -52,7 +72,6 @@
         android:id="@+id/settings_value_panel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:clipToPadding="false"
         android:scrollbarStyle="outsideOverlay"
         android:scrollbars="vertical"
         android:visibility="gone"

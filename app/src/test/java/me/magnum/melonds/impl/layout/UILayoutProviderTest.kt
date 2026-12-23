@@ -70,6 +70,21 @@ class UILayoutProviderTest {
     }
 
     @Test
+    fun aLayoutCanBeAskedForWithoutBeingShown() = runBlocking {
+        val shown = configuration(RomSystem.DS)
+        val other = configuration(RomSystem.GBA)
+        val provider = provider(shown)
+        val before = provider.layout()
+
+        val layouts = provider.observeLayoutsOf(other).filterNotNull().first()
+
+        assertEquals(variant, layouts.variant)
+        assertEquals(provider(other).layout(), layouts.layout)
+        assertEquals(provider(other).apply { setGameButtonsHidden(true) }.layout(), layouts.layoutWithoutButtons)
+        assertEquals(before, provider.layout())
+    }
+
+    @Test
     fun hiddenButtonsChangeTheBuiltInLayout() = runBlocking {
         val provider = provider(configuration(RomSystem.GBA))
 

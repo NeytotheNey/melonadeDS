@@ -6,52 +6,24 @@ import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -67,8 +39,15 @@ import me.magnum.melonds.domain.model.DSiWareTitle
 import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.dsinand.DSiWareTitleFileType
 import me.magnum.melonds.domain.model.dsinand.ImportDSiWareTitleResult
-import me.magnum.melonds.ui.common.FabActionItem
-import me.magnum.melonds.ui.common.MultiActionFloatingActionButton
+import me.magnum.melonds.ui.common.TerminalLoading
+import me.magnum.melonds.ui.common.TerminalLoadingBox
+import me.magnum.melonds.ui.common.TerminalPage
+import me.magnum.melonds.ui.common.TerminalPageAction
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalMenu
+import me.magnum.melonds.ui.common.terminal.TerminalMenuItem
+import me.magnum.melonds.ui.common.terminal.TerminalMessage
 import me.magnum.melonds.ui.dsiwaremanager.DSiWareManagerViewModel
 import me.magnum.melonds.ui.dsiwaremanager.model.DSiWareManagerUiState
 import me.magnum.melonds.ui.dsiwaremanager.model.ImportExportDSiWareTitleFileEvent
@@ -76,10 +55,6 @@ import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.settings.SettingsActivity
 import me.magnum.melonds.ui.theme.MelonTheme
 
-private const val FAB_ITEM_FROM_FILE = 1
-private const val FAB_ITEM_FROM_ROM_LIST = 2
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DSiWareManagerScreen(
     viewModel: DSiWareManagerViewModel,
@@ -104,67 +79,26 @@ fun DSiWareManagerScreen(
     }
 
     val currentState = state
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dsiware_manager)) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            painter = rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                windowInsets = WindowInsets.safeDrawing.exclude(WindowInsets(bottom = Int.MAX_VALUE)),
-            )
-        },
-        floatingActionButton = {
-            if (currentState is DSiWareManagerUiState.Ready) {
-                MultiActionFloatingActionButton(
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets(top = Int.MAX_VALUE, bottom = Int.MAX_VALUE))),
-                    actions = listOf(
-                        FabActionItem(
-                            FAB_ITEM_FROM_FILE,
-                            stringResource(id = R.string.dsiware_import_from_file),
-                            rememberVectorPainter(Icons.AutoMirrored.Filled.InsertDriveFile)
-                        ),
-                        FabActionItem(
-                            FAB_ITEM_FROM_ROM_LIST,
-                            stringResource(id = R.string.dsiware_import_from_rom_list),
-                            rememberVectorPainter(image = Icons.AutoMirrored.Filled.List)
-                        ),
-                    ),
-                    onActionClicked = {
-                        when (it.id) {
-                            FAB_ITEM_FROM_FILE -> { importTitleLauncher.launch(null to arrayOf("*/*")) }
-                            FAB_ITEM_FROM_ROM_LIST -> showingRomList.value = true
-                            else -> {}
-                        }
-                    }
-                ) {
-                    Icon(
-                        painter = rememberVectorPainter(Icons.Default.Add),
-                        contentDescription = stringResource(R.string.import_dsiware_title),
-                    )
-                }
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.safeDrawing,
-    ) { padding ->
-        when (currentState) {
-            is DSiWareManagerUiState.DSiSetupInvalid -> {
-                InvalidSetup(
-                    modifier = Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(),
-                    configurationStatus = currentState.status,
-                    onBiosConfigurationFinished = viewModel::revalidateBiosConfiguration,
+    TerminalPage(
+        title = stringResource(R.string.dsiware_manager),
+        onBack = onBackClick,
+        actions = if (currentState is DSiWareManagerUiState.Ready) {
+            {
+                ImportTitleAction(
+                    onImportFromFile = { importTitleLauncher.launch(null to arrayOf("*/*")) },
+                    onImportFromRomList = { showingRomList.value = true },
                 )
             }
-            is DSiWareManagerUiState.Loading -> Loading(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize())
+        } else {
+            null
+        },
+    ) { padding ->
+        val fill = Modifier.fillMaxSize().padding(padding)
+        when (currentState) {
+            is DSiWareManagerUiState.DSiSetupInvalid -> InvalidSetup(fill, currentState.status, viewModel::revalidateBiosConfiguration)
+            is DSiWareManagerUiState.Loading -> TerminalLoading(fill)
             is DSiWareManagerUiState.Ready -> {
                 Ready(
-                    modifier = Modifier.fillMaxSize(),
                     contentPadding = padding,
                     titles = currentState.titles,
                     onDeleteTitle = viewModel::deleteTitle,
@@ -173,7 +107,7 @@ fun DSiWareManagerScreen(
                     retrieveTitleIcon = viewModel::getTitleIcon,
                 )
             }
-            is DSiWareManagerUiState.Error -> Error(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize())
+            is DSiWareManagerUiState.Error -> TerminalMessage(stringResource(R.string.terminal_error), stringResource(R.string.dsiware_manager_load_error), fill)
         }
     }
 
@@ -192,7 +126,7 @@ fun DSiWareManagerScreen(
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
             onDismissRequest = { },
         ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            TerminalLoadingBox()
         }
     }
 
@@ -209,69 +143,58 @@ fun DSiWareManagerScreen(
     }
 }
 
+/** The button that adds a title, with a menu of where from. */
 @Composable
-private fun InvalidSetup(modifier: Modifier, configurationStatus: ConfigurationDirResult.Status, onBiosConfigurationFinished: () -> Unit) {
+internal fun ImportTitleAction(onImportFromFile: () -> Unit, onImportFromRomList: () -> Unit) {
+    var isMenuOpen by remember { mutableStateOf(false) }
+    Box {
+        TerminalPageAction(stringResource(R.string.import_dsiware_title), onClick = { isMenuOpen = true })
+        TerminalMenu(
+            expanded = isMenuOpen,
+            onDismissRequest = { isMenuOpen = false },
+            items = listOf(
+                TerminalMenuItem(stringResource(R.string.dsiware_import_from_file)) {
+                    isMenuOpen = false
+                    onImportFromFile()
+                },
+                TerminalMenuItem(stringResource(R.string.dsiware_import_from_rom_list)) {
+                    isMenuOpen = false
+                    onImportFromRomList()
+                },
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun InvalidSetup(modifier: Modifier, configurationStatus: ConfigurationDirResult.Status, onBiosConfigurationFinished: () -> Unit) {
     val context = LocalContext.current
-    
     val biosSetupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         onBiosConfigurationFinished()
     }
-
-    Column(modifier.padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        when (configurationStatus) {
-            ConfigurationDirResult.Status.UNSET -> {
-                Text(
-                    text = stringResource(R.string.dsiware_manager_no_dsi_setup),
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        val intent = Intent(context, SettingsActivity::class.java).apply {
-                            putExtra(SettingsActivity.KEY_ENTRY_POINT, SettingsActivity.CUSTOM_FIRMWARE_ENTRY_POINT)
-                        }
-                        biosSetupLauncher.launch(intent)
-                    },
-                ) {
-                    Text(text = stringResource(R.string.dsiware_manager_setup).uppercase())
-                }
-            }
-            ConfigurationDirResult.Status.INVALID -> {
-                Text(
-                    text = stringResource(R.string.dsiware_manager_invalid_dsi_setup),
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        val intent = Intent(context, SettingsActivity::class.java).apply {
-                            putExtra(SettingsActivity.KEY_ENTRY_POINT, SettingsActivity.CUSTOM_FIRMWARE_ENTRY_POINT)
-                        }
-                        biosSetupLauncher.launch(intent)
-                    },
-                ) {
-                    Text(text = stringResource(R.string.dsiware_manager_fix_setup).uppercase())
-                }
-            }
-            ConfigurationDirResult.Status.VALID -> {
-            }
-        }
+    val (message, button) = when (configurationStatus) {
+        ConfigurationDirResult.Status.UNSET -> R.string.dsiware_manager_no_dsi_setup to R.string.dsiware_manager_setup
+        ConfigurationDirResult.Status.INVALID -> R.string.dsiware_manager_invalid_dsi_setup to R.string.dsiware_manager_fix_setup
+        ConfigurationDirResult.Status.VALID -> return
     }
-}
-
-@Composable
-private fun Loading(modifier: Modifier) {
-    Box(modifier) {
-        CircularProgressIndicator(
-            modifier = Modifier.align(Alignment.Center),
-            color = MaterialTheme.colorScheme.primary,
+    TerminalMessage(stringResource(R.string.terminal_dsi_setup), stringResource(message), modifier) {
+        val focus = rememberPixelFocus()
+        TerminalBoxButton(
+            text = stringResource(button),
+            onClick = {
+                val intent = Intent(context, SettingsActivity::class.java).apply {
+                    putExtra(SettingsActivity.KEY_ENTRY_POINT, SettingsActivity.CUSTOM_FIRMWARE_ENTRY_POINT)
+                }
+                biosSetupLauncher.launch(intent)
+            },
+            modifier = focus.modifier,
+            focused = focus.showsRing,
         )
     }
 }
 
 @Composable
-private fun Ready(
-    modifier: Modifier,
+internal fun Ready(
     contentPadding: PaddingValues,
     titles: List<DSiWareTitle>,
     onDeleteTitle: (DSiWareTitle) -> Unit,
@@ -279,68 +202,16 @@ private fun Ready(
     onExportTitleFile: (DSiWareTitle, DSiWareTitleFileType) -> Unit,
     retrieveTitleIcon: (DSiWareTitle) -> RomIcon,
 ) {
-    Box(modifier = modifier) {
-        if (titles.isEmpty()) {
-            Text(
-                modifier = Modifier
-                    .padding(contentPadding)
-                    .consumeWindowInsets(contentPadding)
-                    .align(Alignment.Center)
-                    .padding(24.dp),
-                text = stringResource(R.string.no_dsiware_titles_installed),
-            )
-        } else {
-            DSiWareTitleList(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = contentPadding,
-                titles = titles,
-                onDeleteTitle = onDeleteTitle,
-                onImportTitleFile = onImportTitleFile,
-                onExportTitleFile = onExportTitleFile,
-                retrieveTitleIcon = retrieveTitleIcon,
-            )
-        }
+    if (titles.isEmpty()) {
+        TerminalMessage(stringResource(R.string.terminal_no_titles), stringResource(R.string.no_dsiware_titles_installed), Modifier.fillMaxSize().padding(contentPadding))
+        return
     }
-}
-
-@Composable
-private fun Error(modifier: Modifier) {
-    Box(
-        modifier = modifier.padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.dsiware_manager_load_error),
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun DSiWareTitleList(
-    modifier: Modifier,
-    contentPadding: PaddingValues,
-    titles: List<DSiWareTitle>,
-    onDeleteTitle: (DSiWareTitle) -> Unit,
-    onImportTitleFile: (DSiWareTitle, DSiWareTitleFileType) -> Unit,
-    onExportTitleFile: (DSiWareTitle, DSiWareTitleFileType) -> Unit,
-    retrieveTitleIcon: (DSiWareTitle) -> RomIcon,
-) {
-    LazyColumn(
-        modifier = modifier.consumeWindowInsets(contentPadding),
-        contentPadding = PaddingValues(
-            start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
-            top = contentPadding.calculateTopPadding(),
-            end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
-            bottom = contentPadding.calculateBottomPadding() + 16.dp + 56.dp + 16.dp, // Add FAB size and FAB padding
-        ),
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         items(
             items = titles,
             key = { it.titleId },
         ) { dSiWareTitle ->
             DSiWareItem(
-                modifier = Modifier.fillMaxWidth(),
                 item = dSiWareTitle,
                 onDeleteClicked = { onDeleteTitle(dSiWareTitle) },
                 onImportFile = { onImportTitleFile(dSiWareTitle, it) },
@@ -381,7 +252,6 @@ private fun PreviewDSiWareManagerReady() {
 
     MelonTheme {
         Ready(
-            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(0.dp),
             titles = listOf(
                 DSiWareTitle("Legit Game", "Notendo", 0, ByteArray(0), 0, 0, 0),
@@ -406,14 +276,5 @@ private fun PreviewDSiWareManagerInvalidSetup() {
             configurationStatus = ConfigurationDirResult.Status.INVALID,
             onBiosConfigurationFinished = {},
         )
-    }
-}
-
-@Preview(showBackground = true)
-@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun PreviewDSiWareManagerError() {
-    MelonTheme {
-        Error(Modifier.fillMaxSize())
     }
 }

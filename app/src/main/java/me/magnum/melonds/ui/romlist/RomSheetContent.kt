@@ -126,9 +126,13 @@ fun buildRomSheetContent(
     )
 }
 
-/** A game never opened with a login has no local cache entry, so its achievement set is left out as unknown. */
 private fun achievementsFact(metadata: RomLibraryMetadata, isHashUnmatched: Boolean): RomSheetFact? {
-    val value = when {
+    return achievementsValue(metadata, isHashUnmatched)?.let { RomSheetFact(RomSheetFactLabel.ACHIEVEMENTS, it) }
+}
+
+/** What is known of the game's achievements; null for a game never opened with a login, as it has no local cache entry. */
+fun achievementsValue(metadata: RomLibraryMetadata, isHashUnmatched: Boolean): RomSheetFactValue? {
+    return when {
         metadata.achievementsInSet != null -> RomSheetFactValue.AchievementCount(metadata.achievementsInSet, metadata.achievementsEarned)
         metadata.hasAchievements -> RomSheetFactValue.HasAchievements
         // A picked game's title says nothing about the set, which follows the ROM's own hash
@@ -136,7 +140,6 @@ private fun achievementsFact(metadata: RomLibraryMetadata, isHashUnmatched: Bool
         metadata.title != null -> RomSheetFactValue.NoAchievementSet
         else -> null
     }
-    return value?.let { RomSheetFact(RomSheetFactLabel.ACHIEVEMENTS, it) }
 }
 
 private fun sheetNote(metadata: RomLibraryMetadata, style: RomTileStyle, isHashUnmatched: Boolean, isHashMissing: Boolean, hasWebApiKey: Boolean): RomSheetNote {

@@ -88,11 +88,23 @@ fun libraryOrderLabel(sortingMode: SortingMode, sortingOrder: SortingOrder): Lib
     }
 }
 
-/** The views the library offers, in their order. */
-val LIBRARY_VIEWS = listOf(RomListViewMode.LIST, RomListViewMode.GRID)
+/** The view that opens for a stored view mode: [RomListViewMode.GRID] is the art view, which a Mosaic choice from an older install opens too. */
+fun RomListViewMode.shown(): RomListViewMode = if (this == RomListViewMode.LIST) this else RomListViewMode.GRID
 
-/** The view that opens for a stored view mode; a Mosaic choice from an older install opens the grid, and stays stored until the player picks a view. */
-fun RomListViewMode.shown(): RomListViewMode = if (this in LIBRARY_VIEWS) this else RomListViewMode.GRID
+/** The view that the VIEW button changes to. */
+fun RomListViewMode.other(): RomListViewMode = if (this == RomListViewMode.LIST) RomListViewMode.GRID else RomListViewMode.LIST
+
+/** The letters that stand for a game without an icon: the first of its title's first two words, or the first two of a single word. */
+fun titleInitials(title: String): String {
+    val words = title.split(' ').map { word -> word.filter { it.isLetterOrDigit() || it.isSurrogate() } }.filter { it.isNotEmpty() }
+    return when (words.size) {
+        0 -> title.trim().firstLetters(1)
+        1 -> words[0].firstLetters(2)
+        else -> words[0].firstLetters(1) + words[1].firstLetters(1)
+    }
+}
+
+private fun String.firstLetters(count: Int): String = substring(0, offsetByCodePoints(0, minOf(count, codePointCount(0, length))))
 
 enum class RomTileStyle {
     /** Real art fills the tile. */

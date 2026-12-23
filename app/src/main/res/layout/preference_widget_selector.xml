@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The value of a list setting between two arrows -->
+<me.magnum.melonds.ui.settings.rows.TerminalSelectorView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row_control"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content" />

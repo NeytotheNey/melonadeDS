@@ -1,10 +1,12 @@
 package me.magnum.melonds.impl.layout
 
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import me.magnum.melonds.domain.model.Point
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.layout.Insets
@@ -59,6 +61,18 @@ class UILayoutProvider(private val defaultLayoutProvider: DefaultLayoutProvider)
             layoutConfiguration.first to getOptimalLayoutForVariant(layoutConfiguration.first, variant, layoutConfiguration.second)
         }
     }
+
+    /** What [currentLayout] would give for [layoutConfiguration] and the current variant, without making it the current one. */
+    fun observeLayoutsOf(layoutConfiguration: LayoutConfiguration): Flow<VariantLayouts?> = currentLayoutVariant.map { variant ->
+        variant?.let {
+            val layout = getOptimalLayoutForVariant(layoutConfiguration, it, areGameButtonsHidden = false)
+            val layoutWithoutButtons = if (layoutConfiguration.system == RomSystem.GBA) getOptimalLayoutForVariant(layoutConfiguration, it, areGameButtonsHidden = true) else layout
+            VariantLayouts(it, layout, layoutWithoutButtons)
+        }
+    }
+
+    /** A configuration's [layout] for [variant], and the one while the game's on-screen buttons are hidden, which only differs for a GBA layout. */
+    class VariantLayouts(val variant: UILayoutVariant, val layout: UILayout, val layoutWithoutButtons: UILayout)
 
     fun setGameButtonsHidden(areHidden: Boolean) {
         areGameButtonsHidden.value = areHidden

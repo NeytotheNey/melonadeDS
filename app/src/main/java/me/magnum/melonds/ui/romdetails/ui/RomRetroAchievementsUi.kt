@@ -1,27 +1,20 @@
 package me.magnum.melonds.ui.romdetails.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -31,28 +24,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.retroachievements.RAUserAchievement
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.TerminalLoading
 import me.magnum.melonds.ui.common.achievements.ui.model.AchievementUiModel
+import me.magnum.melonds.ui.common.component.dialog.DialogButton
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.preference.SETTING_ROW_PADDING
+import me.magnum.melonds.ui.common.preference.activeRow
+import me.magnum.melonds.ui.common.terminal.CellBar
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.terminalCaps
+import me.magnum.melonds.ui.common.terminal.terminalDashedDivider
 import me.magnum.melonds.ui.romdetails.model.AchievementBucketUiModel
 import me.magnum.melonds.ui.romdetails.model.AchievementSetUiModel
 import me.magnum.melonds.ui.romdetails.model.RomAchievementsSummary
@@ -67,11 +64,13 @@ private const val SETS_TABS_ITEM_TYPE = "sets"
 private const val HEADER_ITEM_TYPE = "header"
 private const val ACHIEVEMENT_ITEM_TYPE = "achievement"
 
+/** The game's achievements, with their bars in [barColor], or why there are none to show. */
 @Composable
 fun RomRetroAchievementsUi(
     modifier: Modifier,
     contentPadding: PaddingValues,
     retroAchievementsUiState: RomRetroAchievementsUiState,
+    barColor: Color,
     onLogin: (username: String, password: String) -> Unit,
     onRetryLoad: () -> Unit,
     onViewAchievement: (RAAchievement) -> Unit,
@@ -82,13 +81,14 @@ fun RomRetroAchievementsUi(
             state = retroAchievementsUiState,
             onLogin = onLogin,
         )
-        is RomRetroAchievementsUiState.Loading -> Loading(modifier.padding(contentPadding))
+        is RomRetroAchievementsUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
         is RomRetroAchievementsUiState.Ready -> {
             if (retroAchievementsUiState.hasAchievements()) {
                 Ready(
                     modifier = modifier,
                     contentPadding = contentPadding,
                     content = retroAchievementsUiState,
+                    barColor = barColor,
                     onViewAchievement = onViewAchievement,
                 )
             } else {
@@ -106,37 +106,26 @@ private fun LoggedOut(
     state: RomRetroAchievementsUiState.LoggedOut,
     onLogin: (username: String, password: String) -> Unit,
 ) {
-    var showLoginPopup by rememberSaveable {
-        mutableStateOf(false)
-    }
+    LoginMessage(modifier, stringResource(id = R.string.retro_achievements_login_description), state.existingUsername, onLogin)
+}
 
-    Box(
-        modifier = modifier.padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(id = R.string.retro_achievements_login_description),
-                textAlign = TextAlign.Center,
-            )
+@Composable
+private fun LoginError(
+    modifier: Modifier,
+    onLogin: (username: String, password: String) -> Unit,
+) {
+    LoginMessage(modifier, stringResource(id = R.string.retro_achievements_login_error), existingUsername = null, onLogin)
+}
 
-            Button(
-                onClick = { showLoginPopup = true },
-            ) {
-                Text(
-                    text = stringResource(id = R.string.login_with_retro_achievements).uppercase(),
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
+@Composable
+private fun LoginMessage(modifier: Modifier, text: String, existingUsername: String?, onLogin: (username: String, password: String) -> Unit) {
+    var showLoginPopup by rememberSaveable { mutableStateOf(false) }
+
+    Message(modifier, text, stringResource(id = R.string.login_with_retro_achievements)) { showLoginPopup = true }
 
     if (showLoginPopup) {
         RetroAchievementsLoginDialog(
-            existingUsername = state.existingUsername,
+            existingUsername = existingUsername,
             onDismiss = { showLoginPopup = false },
             onLogin = { username, password ->
                 onLogin(username, password)
@@ -147,12 +136,23 @@ private fun LoggedOut(
 }
 
 @Composable
-private fun Loading(modifier: Modifier) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
+private fun LoadError(
+    modifier: Modifier,
+    onRetry: () -> Unit,
+) {
+    Message(modifier, stringResource(id = R.string.retro_achievements_load_error), stringResource(id = R.string.retry), onRetry)
+}
+
+/** [text] in the middle over a button that helps; it scrolls in a low window. */
+@Composable
+private fun Message(modifier: Modifier, text: String, action: String, onAction: () -> Unit) {
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        TerminalText(text, Modifier.widthIn(max = 480.dp), textAlign = TextAlign.Center)
+        DialogButton(action, onClick = onAction)
     }
 }
 
@@ -162,11 +162,7 @@ private fun NoAchievements(modifier: Modifier) {
         modifier = modifier.padding(32.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            modifier = Modifier.focusable(),
-            text = stringResource(id = R.string.retro_achievements_no_achievements),
-            textAlign = TextAlign.Center,
-        )
+        TerminalText(stringResource(id = R.string.retro_achievements_no_achievements), Modifier.focusable(), textAlign = TextAlign.Center)
     }
 }
 
@@ -175,6 +171,7 @@ private fun Ready(
     modifier: Modifier,
     contentPadding: PaddingValues,
     content: RomRetroAchievementsUiState.Ready,
+    barColor: Color,
     onViewAchievement: (RAAchievement) -> Unit,
 ) {
     var selectedSetId by rememberSaveable {
@@ -225,10 +222,10 @@ private fun Ready(
 
         item(contentType = HEADER_ITEM_TYPE) {
             Header(
-                modifier = Modifier.fillMaxWidth().focusable(),
+                modifier = Modifier.pageWidth(),
                 achievementsSummary = selectedSet.setSummary,
+                barColor = barColor,
             )
-            HorizontalDivider(Modifier.fillMaxWidth())
         }
 
         items(
@@ -236,145 +233,47 @@ private fun Ready(
             contentType = { ACHIEVEMENT_ITEM_TYPE },
         ) { userAchievement ->
             RomAchievementUi(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.pageWidth(),
                 achievementModel = userAchievement,
+                barColor = barColor,
                 onViewAchievement = { onViewAchievement(userAchievement.actualAchievement()) },
             )
         }
     }
 }
 
+/** The set's points and mode, and how many of its achievements the player has, as a number and a bar. */
 @Composable
 private fun Header(
     modifier: Modifier,
     achievementsSummary: RomAchievementsSummary,
+    barColor: Color,
 ) {
+    val colors = TerminalTheme.colors
+    val style = TerminalTheme.typography.mono13
+    val focus = rememberPixelFocus()
     Column(
-        modifier = modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .then(focus.modifier)
+            .activeRow(focus.showsRing)
+            .focusable()
+            .semantics(mergeDescendants = true) { }
+            .terminalDashedDivider(colors.line)
+            .padding(horizontal = SETTING_ROW_PADDING, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = buildAnnotatedString {
-                appendInlineContent("icon-points")
-                append(' ')
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(achievementsSummary.totalPoints.toString())
-                }
-                append(' ')
-                append(stringResource(id = R.string.points_abbreviated))
-                append(" (")
-                if (achievementsSummary.forHardcoreMode) {
-                    append(stringResource(id = R.string.ra_mode_hardcore))
-                } else {
-                    append(stringResource(id = R.string.ra_mode_softcore))
-                }
-                append(')')
-            },
-            inlineContent = mapOf(
-                "icon-points" to InlineTextContent(Placeholder(MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge.fontSize, PlaceholderVerticalAlign.Center)) {
-                    Image(
-                        modifier = Modifier.fillMaxSize(),
-                        painter = painterResource(id = R.drawable.ic_points),
-                        contentDescription = null,
-                    )
-                }
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(4.dp)) {
+            val mode = stringResource(if (achievementsSummary.forHardcoreMode) R.string.ra_mode_hardcore else R.string.ra_mode_softcore)
+            TerminalText("${achievementsSummary.totalPoints} ${stringResource(id = R.string.points_abbreviated)} · ${mode.terminalCaps()}", style = style, color = colors.ink)
+            val completed = stringResource(
+                id = R.string.completed_achievements,
+                achievementsSummary.completedAchievements,
+                achievementsSummary.totalAchievements,
+                achievementsSummary.completedPercentage,
             )
-        )
-
-        Text(
-            text = buildAnnotatedString {
-                appendInlineContent(id = "icon-completed", alternateText = stringResource(id = R.string.completed))
-                append(' ')
-                append(stringResource(id = R.string.completed_achievements, achievementsSummary.completedAchievements, achievementsSummary.totalAchievements, achievementsSummary.completedPercentage))
-            },
-            inlineContent = mapOf(
-                "icon-completed" to InlineTextContent(Placeholder(MaterialTheme.typography.bodyLarge.fontSize, MaterialTheme.typography.bodyLarge.fontSize, PlaceholderVerticalAlign.Center)) {
-                    Image(
-                        modifier = Modifier.fillMaxSize(),
-                        painter = painterResource(id = R.drawable.ic_completed),
-                        contentDescription = null,
-                    )
-                }
-            )
-        )
-
-        LinearProgressIndicator(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(50)),
-            progress = { achievementsSummary.completedAchievements / achievementsSummary.totalAchievements.toFloat() },
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-@Composable
-private fun LoginError(
-    modifier: Modifier,
-    onLogin: (username: String, password: String) -> Unit,
-) {
-    var showLoginPopup by remember {
-        mutableStateOf(false)
-    }
-
-    Box(
-        modifier = modifier.padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(id = R.string.retro_achievements_login_error),
-                textAlign = TextAlign.Center,
-            )
-
-            Button(
-                onClick = { showLoginPopup = true },
-            ) {
-                Text(text = stringResource(id = R.string.login_with_retro_achievements).uppercase())
-            }
+            TerminalText(completed.terminalCaps(), style = style, color = colors.ink)
         }
-    }
-
-    if (showLoginPopup) {
-        RetroAchievementsLoginDialog(
-            existingUsername = null,
-            onDismiss = { showLoginPopup = false },
-            onLogin = { username, password ->
-                onLogin(username, password)
-                showLoginPopup = false
-            },
-        )
-    }
-}
-
-@Composable
-private fun LoadError(
-    modifier: Modifier,
-    onRetry: () -> Unit,
-) {
-    Box(
-        modifier = modifier.padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(id = R.string.retro_achievements_load_error),
-                textAlign = TextAlign.Center,
-            )
-
-            Button(
-                onClick = onRetry,
-            ) {
-                Text(text = stringResource(id = R.string.retry).uppercase())
-            }
-        }
+        CellBar(achievementsSummary.completedAchievements, achievementsSummary.totalAchievements, if (focus.showsRing) colors.selected else barColor)
     }
 }
 
@@ -421,6 +320,7 @@ private fun PreviewContent() {
                     ),
                 ),
             ),
+            barColor = TerminalTheme.colors.selected,
             onViewAchievement = {},
         )
     }

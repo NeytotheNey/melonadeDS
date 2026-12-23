@@ -7,11 +7,11 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,11 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,12 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
@@ -54,6 +51,11 @@ import me.magnum.melonds.domain.model.Point
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.ui.common.componentbuilders.SingleButtonIcons
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.terminalBox
+import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.view.RaisedButtonView
 import me.magnum.melonds.ui.common.view.RaisedButtons
 import me.magnum.melonds.ui.emulator.input.ButtonsInputHandler
@@ -62,7 +64,7 @@ import me.magnum.melonds.ui.emulator.input.IInputListener
 import me.magnum.melonds.ui.emulator.input.SingleButtonInputHandler
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.settingsContentPadding
-import me.magnum.melonds.ui.theme.MelonTheme
+import me.magnum.melonds.ui.settings.settingsPageView
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -73,14 +75,7 @@ class ControllerStylePreferencesFragment : Fragment(), PreferenceFragmentTitlePr
     override fun getTitle() = getString(R.string.controller_style)
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                MelonTheme {
-                    ControllerStylePreferencesScreen(touchVibrator)
-                }
-            }
-        }
+        return settingsPageView { ControllerStylePreferencesScreen(touchVibrator) }
     }
 }
 
@@ -96,8 +91,8 @@ private fun ControllerStylePreferencesScreen(touchVibrator: TouchVibrator) {
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
-        modifier = Modifier.fillMaxSize().padding(settingsContentPadding()),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxSize().selectableGroup(),
+        contentPadding = settingsContentPadding(left = 10.dp, right = 10.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -140,34 +135,34 @@ private fun ControllerStyleItem(
     touchVibrator: TouchVibrator,
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier = if (isSelected) {
-            Modifier.border(
-                width = 4.dp,
-                color = MaterialTheme.colorScheme.primary,
-                shape = MaterialTheme.shapes.medium,
-            )
-        } else {
-            Modifier
-        },
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        onClick = onClick,
+    val colors = TerminalTheme.colors
+    val focus = rememberPixelFocus()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val border = if (isSelected) colors.selected else if (focus.showsRing) colors.ink else colors.line
+    Column(
+        modifier = Modifier
+            .terminalBox(if (pressed) colors.pressed else Color.Transparent, border, borderWidth = if (isSelected) 2.dp else 1.dp)
+            .then(if (focus.showsRing) Modifier.terminalBox(border = colors.ink, borderWidth = 2.dp, borderInset = 3.dp) else Modifier)
+            .then(focus.modifier)
+            .selectable(isSelected, interactionSource, indication = null, role = Role.RadioButton, onClick = onClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ControllerPreview(
-                modifier = Modifier.fillMaxWidth(),
-                style = style,
-                touchVibrator = touchVibrator.takeIf { isSelected },
-            )
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
+        ControllerPreview(
+            modifier = Modifier.fillMaxWidth(),
+            style = style,
+            touchVibrator = touchVibrator.takeIf { isSelected },
+        )
+        // The picked name is filled, as a picked value is
+        TerminalText(
+            name.terminalCaps(),
+            Modifier.fillMaxWidth().terminalBox(if (isSelected) colors.selected else Color.Transparent).padding(horizontal = 4.dp, vertical = 6.dp),
+            TerminalTheme.typography.mono12,
+            if (isSelected) colors.onSelected else colors.dim,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -181,7 +176,7 @@ private fun ControllerPreview(
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(1.5f)
-            .clip(RoundedCornerShape(12.dp))
+            .clipToBounds()
             .background(Color(0xFF1B1D22)),
     ) {
         val margin = maxWidth * 0.04f

@@ -1,0 +1,84 @@
+package me.magnum.melonds.ui.common.crest
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CrestPatternTest {
+
+    // The mockup's paths, made by running crest() of TerminalLibrary.dc.html in node
+    @Test
+    fun aSeedGivesTheMockupsShapes() {
+        val gameCode = CrestPattern.of("IRAO")
+        assertEquals(GAME_CODE_STRONG, svgPath(gameCode.strong))
+        assertEquals(GAME_CODE_FAINT, svgPath(gameCode.faint))
+
+        val hash = CrestPattern.of("0123456789abcdef0123456789abcdef")
+        assertEquals(HASH_STRONG, svgPath(hash.strong))
+        assertEquals(HASH_FAINT, svgPath(hash.faint))
+    }
+
+    @Test
+    fun edgesAreMirroredAndLeaveNoGap() {
+        assertArrayEquals(IntArray(15) { it * 10 }, crestEdges(140))
+        for (side in 1..600) {
+            val edges = crestEdges(side)
+            assertEquals(0, edges.first())
+            assertEquals(side, edges.last())
+            assertEquals(edges.sorted(), edges.toList())
+            // An odd side has one pixel too many, which the middle takes
+            (0..6).forEach { assertEquals(side - edges[it], edges[14 - it]) }
+        }
+    }
+
+    // The way the mockup writes a cell, 10 units wide
+    private fun svgPath(cells: List<CrestCell>) = cells.joinToString("") { cell ->
+        val x = cell.column * 10
+        val y = cell.row * 10
+        if (cell.cutCorner == null) {
+            "M$x ${y}h10v10h-10z"
+        } else {
+            val corners = listOf("$x $y", "${x + 10} $y", "${x + 10} ${y + 10}", "$x ${y + 10}")
+            corners.filterIndexed { index, _ -> index != cell.cutCorner.ordinal }.joinToString("L", "M", "Z")
+        }
+    }
+
+    private companion object {
+        const val GAME_CODE_STRONG =
+            "M20 10L30 20L20 20ZM120 10L120 20L110 20ZM20 20L30 30L20 30ZM120 20L120 30L110 30ZM50 20L60 20L50 30ZM80 20L90 20L90 30ZM20 30h10v10h-10zM11" +
+            "0 30h10v10h-10zM30 30h10v10h-10zM100 30h10v10h-10zM40 30L50 30L50 40ZM90 30L100 30L90 40ZM50 30h10v10h-10zM80 30h10v10h-10zM10 40h10v10h-10z" +
+            "M120 40h10v10h-10zM40 40L40 50L30 50ZM100 40L110 50L100 50ZM40 40L50 40L40 50ZM90 40L100 40L100 50ZM50 40h10v10h-10zM80 40h10v10h-10zM70 40L" +
+            "70 50L60 50ZM70 40L80 50L70 50ZM0 50h10v10h-10zM130 50h10v10h-10zM10 50h10v10h-10zM120 50h10v10h-10zM50 50L60 50L50 60ZM80 50L90 50L90 60ZM6" +
+            "0 50L70 50L70 60ZM70 50L80 50L70 60ZM0 60h10v10h-10zM130 60h10v10h-10zM10 60h10v10h-10zM120 60h10v10h-10zM30 60L40 60L30 70ZM100 60L110 60L1" +
+            "10 70ZM60 60L70 60L70 70ZM70 60L80 60L70 70ZM0 70h10v10h-10zM130 70h10v10h-10zM20 70h10v10h-10zM110 70h10v10h-10zM30 70L40 70L30 80ZM100 70L" +
+            "110 70L110 80ZM70 70L70 80L60 80ZM70 70L80 80L70 80ZM0 80h10v10h-10zM130 80h10v10h-10zM10 80h10v10h-10zM120 80h10v10h-10zM40 80L40 90L30 90Z" +
+            "M100 80L110 90L100 90ZM50 80L50 90L40 90ZM90 80L100 90L90 90ZM50 80h10v10h-10zM80 80h10v10h-10zM60 80h10v10h-10zM70 80h10v10h-10zM10 90L20 9" +
+            "0L20 100ZM120 90L130 90L120 100ZM20 90h10v10h-10zM110 90h10v10h-10zM30 90h10v10h-10zM100 90h10v10h-10zM40 90h10v10h-10zM90 90h10v10h-10zM10 " +
+            "100L20 100L10 110ZM120 100L130 100L130 110ZM20 100h10v10h-10zM110 100h10v10h-10zM30 100h10v10h-10zM100 100h10v10h-10zM60 100L60 110L50 110ZM" +
+            "80 100L90 110L80 110ZM60 100L70 100L70 110ZM70 100L80 100L70 110ZM20 110h10v10h-10zM110 110h10v10h-10zM30 110L40 120L30 120ZM110 110L110 120" +
+            "L100 120ZM20 120h10v10h-10zM110 120h10v10h-10zM50 130h10v10h-10zM80 130h10v10h-10z"
+        const val GAME_CODE_FAINT =
+            "M30 10h10v10h-10zM100 10h10v10h-10zM70 10L70 20L60 20ZM70 10L80 20L70 20ZM10 20L20 20L20 30ZM120 20L130 20L120 30ZM0 40L10 50L0 50ZM140 40L1" +
+            "40 50L130 50ZM20 60h10v10h-10zM110 60h10v10h-10zM50 60h10v10h-10zM80 60h10v10h-10zM50 70h10v10h-10zM80 70h10v10h-10zM20 80h10v10h-10zM110 80" +
+            "h10v10h-10zM50 90h10v10h-10zM80 90h10v10h-10zM40 110h10v10h-10zM90 110h10v10h-10zM50 120L60 120L60 130ZM80 120L90 120L80 130ZM40 130h10v10h-" +
+            "10zM90 130h10v10h-10zM60 130L70 140L60 140ZM80 130L80 140L70 140Z"
+        const val HASH_STRONG =
+            "M40 0h10v10h-10zM90 0h10v10h-10zM50 0h10v10h-10zM80 0h10v10h-10zM10 20h10v10h-10zM120 20h10v10h-10zM40 20L50 20L50 30ZM90 20L100 20L90 30ZM5" +
+            "0 20L60 20L50 30ZM80 20L90 20L90 30ZM60 20h10v10h-10zM70 20h10v10h-10zM10 30h10v10h-10zM120 30h10v10h-10zM60 30h10v10h-10zM70 30h10v10h-10zM" +
+            "10 40h10v10h-10zM120 40h10v10h-10zM30 40h10v10h-10zM100 40h10v10h-10zM40 40L50 40L50 50ZM90 40L100 40L90 50ZM50 40h10v10h-10zM80 40h10v10h-1" +
+            "0zM60 40h10v10h-10zM70 40h10v10h-10zM10 50h10v10h-10zM120 50h10v10h-10zM50 50h10v10h-10zM80 50h10v10h-10zM60 50h10v10h-10zM70 50h10v10h-10zM" +
+            "60 60h10v10h-10zM70 60h10v10h-10zM0 70h10v10h-10zM130 70h10v10h-10zM20 70L20 80L10 80ZM120 70L130 80L120 80ZM60 70h10v10h-10zM70 70h10v10h-1" +
+            "0zM10 90L10 100L0 100ZM130 90L140 100L130 100ZM40 90h10v10h-10zM90 90h10v10h-10zM50 90h10v10h-10zM80 90h10v10h-10zM60 90h10v10h-10zM70 90h10" +
+            "v10h-10zM30 100h10v10h-10zM100 100h10v10h-10zM40 100h10v10h-10zM90 100h10v10h-10zM10 110h10v10h-10zM120 110h10v10h-10zM30 110L40 110L40 120Z" +
+            "M100 110L110 110L100 120ZM50 110L50 120L40 120ZM90 110L100 120L90 120ZM50 110h10v10h-10zM80 110h10v10h-10zM60 110h10v10h-10zM70 110h10v10h-1" +
+            "0zM20 120L30 130L20 130ZM120 120L120 130L110 130ZM30 120L40 130L30 130ZM110 120L110 130L100 130ZM50 120h10v10h-10zM80 120h10v10h-10zM60 120L" +
+            "70 120L70 130ZM70 120L80 120L70 130ZM40 130L50 130L50 140ZM90 130L100 130L90 140ZM50 130h10v10h-10zM80 130h10v10h-10zM70 130L70 140L60 140ZM" +
+            "70 130L80 140L70 140Z"
+        const val HASH_FAINT =
+            "M60 10h10v10h-10zM70 10h10v10h-10zM20 20L30 30L20 30ZM120 20L120 30L110 30ZM20 30h10v10h-10zM110 30h10v10h-10zM40 30h10v10h-10zM90 30h10v10h" +
+            "-10zM0 60h10v10h-10zM130 60h10v10h-10zM40 60h10v10h-10zM90 60h10v10h-10zM50 60L60 60L60 70ZM80 60L90 60L80 70ZM40 70L50 80L40 80ZM100 70L100" +
+            " 80L90 80ZM50 70h10v10h-10zM80 70h10v10h-10zM10 80h10v10h-10zM120 80h10v10h-10zM20 80L30 80L20 90ZM110 80L120 80L120 90ZM30 80h10v10h-10zM10" +
+            "0 80h10v10h-10zM40 80h10v10h-10zM90 80h10v10h-10zM50 80L60 90L50 90ZM90 80L90 90L80 90ZM60 100h10v10h-10zM70 100h10v10h-10zM20 110L30 120L20" +
+            " 120ZM120 110L120 120L110 120Z"
+    }
+}

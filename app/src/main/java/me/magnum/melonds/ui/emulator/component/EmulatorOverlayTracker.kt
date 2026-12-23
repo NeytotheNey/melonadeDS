@@ -26,4 +26,8 @@ class EmulatorOverlayTracker(
     fun hasActiveOverlays(): Boolean {
         return activeOverlays.isNotEmpty()
     }
+
+    fun isOnlyActiveOverlay(overlay: EmulatorOverlay): Boolean {
+        return activeOverlays.isNotEmpty() && activeOverlays.all { it == overlay }
+    }
 }

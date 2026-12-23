@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.PreferenceKeys
@@ -27,7 +28,9 @@ import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
-import me.magnum.melonds.domain.model.PixelPaletteChoice
+import me.magnum.melonds.domain.model.TerminalAccent
+import me.magnum.melonds.domain.model.TerminalEffects
+import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rom.RomSystem
@@ -84,19 +87,33 @@ class SharedPreferencesSettingsRepositoryTest {
     }
 
     @Test
-    fun thePixelPaletteIsClassicUnlessAKnownOneIsStored() {
-        assertEquals(PixelPaletteChoice.CLASSIC, repository(FakeSharedPreferences(emptyMap())).getPixelPalette())
-        assertEquals(PixelPaletteChoice.LIGHT_BLUE, repository(FakeSharedPreferences(mapOf(PreferenceKeys.PIXEL_PALETTE to "light_blue"))).getPixelPalette())
-        assertEquals(PixelPaletteChoice.CLASSIC, repository(FakeSharedPreferences(mapOf(PreferenceKeys.PIXEL_PALETTE to "green"))).getPixelPalette())
+    fun theTerminalStyleHasItsDefaultsUnlessKnownValuesAreStored() {
+        assertEquals(TerminalStyle(TerminalAccent.MELON, TerminalEffects.FULL, crests = true), repository(FakeSharedPreferences(emptyMap())).getTerminalStyle())
+
+        val stored = mapOf(PreferenceKeys.TERMINAL_ACCENT to "cyan", PreferenceKeys.TERMINAL_EFFECTS to "low", PreferenceKeys.TERMINAL_CRESTS to false)
+        assertEquals(TerminalStyle(TerminalAccent.CYAN, TerminalEffects.LOW, crests = false), repository(FakeSharedPreferences(stored)).getTerminalStyle())
+
+        val unknown = mapOf(PreferenceKeys.TERMINAL_ACCENT to "green", PreferenceKeys.TERMINAL_EFFECTS to "some")
+        assertEquals(TerminalStyle(), repository(FakeSharedPreferences(unknown)).getTerminalStyle())
     }
 
-    // The JVM reads as a device without wallpaper colors
     @Test
-    fun theWallpaperPaletteIsClassicWithoutWallpaperColorsAndKeepsTheStoredValue() {
-        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.PIXEL_PALETTE to "wallpaper"))
+    fun aChangeOfAnyTerminalSettingIsObserved() = runBlocking {
+        val preferences = FakeSharedPreferences()
+        val repository = repository(preferences)
+        val seen = mutableListOf<TerminalStyle>()
+        val collection = scope.launch { repository.observeTerminalStyle().collect(seen::add) }
 
-        assertEquals(PixelPaletteChoice.CLASSIC, repository(preferences).getPixelPalette())
-        assertEquals("wallpaper", preferences.getString(PreferenceKeys.PIXEL_PALETTE, null))
+        preferences.edit().putString(PreferenceKeys.TERMINAL_ACCENT, "pink").apply()
+        repository.onSharedPreferenceChanged(preferences, PreferenceKeys.TERMINAL_ACCENT)
+        preferences.edit().putString(PreferenceKeys.TERMINAL_EFFECTS, "off").apply()
+        repository.onSharedPreferenceChanged(preferences, PreferenceKeys.TERMINAL_EFFECTS)
+        preferences.edit().putBoolean(PreferenceKeys.TERMINAL_CRESTS, false).apply()
+        repository.onSharedPreferenceChanged(preferences, PreferenceKeys.TERMINAL_CRESTS)
+        collection.cancel()
+
+        val pink = TerminalStyle(accent = TerminalAccent.PINK)
+        assertEquals(listOf(TerminalStyle(), pink, pink.copy(effects = TerminalEffects.OFF), pink.copy(effects = TerminalEffects.OFF, crests = false)), seen)
     }
 
     // "Smooth gradients" (compute's dithering) was merged into deband: an old "on" with Compute turns deband on, once, and the old key goes

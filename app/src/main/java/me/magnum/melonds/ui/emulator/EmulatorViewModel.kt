@@ -80,6 +80,7 @@ import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
 import me.magnum.melonds.ui.emulator.lua.LuaUiOverrides
 import me.magnum.melonds.ui.emulator.pause.PauseMenuOption
+import me.magnum.melonds.ui.emulator.pause.PauseMenuState
 import me.magnum.melonds.ui.emulator.pause.RomPauseMenuOption
 import me.magnum.melonds.utils.EventSharedFlow
 import java.util.Date
@@ -126,6 +127,11 @@ class EmulatorViewModel @Inject constructor(
     private var hasGateStarted = false
     // Main thread only
     private var pauseMenuJob: Job? = null
+    private var settingsUpdateJob: Job? = null
+    // The look-up before a screen the pause menu opens
+    private var openingScreenJob: Job? = null
+    /** The open pause menu, kept here so an activity that is made again shows it instead of resuming the game; main thread only. */
+    var openPauseMenu: PauseMenuState? = null
     // Main thread only; a relaunch waits for the one before it, so its stop can't land after the earlier relaunch started a game
     private var relaunchJob: Job? = null
     /** The URI this session was started with and the one its ROM has in the library, as a shortcut can hold an old one; null for other starts. */
@@ -210,6 +216,7 @@ class EmulatorViewModel @Inject constructor(
         ::ensureEmulatorIsRunning,
     )
     val runtimeLayout = sessionLayouts.runtimeLayout
+    val expectedLayout = sessionLayouts.expectedLayout
     val runtimeRendererConfiguration = sessionLayouts.runtimeRendererConfiguration
     val mainScreenBackground = sessionLayouts.mainScreenBackground
     val secondaryScreenBackground = sessionLayouts.secondaryScreenBackground
@@ -356,16 +363,18 @@ class EmulatorViewModel @Inject constructor(
         val widescreenLaunch = if (rom.system == RomSystem.GBA) WidescreenLaunch.OFF else wideViewSession.getWidescreenLaunch(rom)
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideViewSession.renderZoom
-        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch.wideLayoutId)
+        val screensSwapped = (getLibraryRom(rom) ?: rom).config.screensSwapped
+        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch, screensSwapped)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
-        val romInfo = getRomInfo(rom)
-        val cheats = romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()
-        val syncedLuaScripts = getSyncedLuaScripts(rom)
+        // In one go off the main thread, where each step would wait its turn behind the launch card's frames
+        val (cheats, syncedLuaScripts) = withContext(Dispatchers.IO) {
+            val cheats = getRomInfo(rom)?.let { getRomEnabledCheats(it) } ?: emptyList()
+            cheats to getSyncedLuaScripts(rom)
+        }
         val luaScripts = if (emulatorSession.areLuaScriptsAllowed()) syncedLuaScripts.filter { it.enabled } else emptyList()
         // Before the scripts run, so their requests come after it
-        val screensSwapped = (getLibraryRom(rom) ?: rom).config.screensSwapped
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
         val result = emulatorManager.loadRom(
             rom,
@@ -466,6 +475,11 @@ class EmulatorViewModel @Inject constructor(
         uiLayoutProvider.updateFolds(folds)
     }
 
+    /** The started game shows, or its launch card is gone. */
+    fun onLaunchShown() {
+        sessionLayouts.clearExpectedLayout()
+    }
+
     fun setConnectedDisplays(displays: LayoutDisplayPair) {
         uiLayoutProvider.updateDisplays(displays)
     }
@@ -473,7 +487,7 @@ class EmulatorViewModel @Inject constructor(
     fun onSettingsChanged() {
         val currentState = _emulatorState.value
         updatePerformanceLoggingSession(currentState)
-        sessionCoroutineScope.launch {
+        settingsUpdateJob = sessionCoroutineScope.launch {
             val sessionUpdateActions = emulatorSession.updateRetroAchievementsSettings(
                 retroAchievementsRepository.isUserAuthenticated(),
                 settingsRepository.isRetroAchievementsHardcoreEnabled(),
@@ -540,27 +554,30 @@ class EmulatorViewModel @Inject constructor(
         val job = sessionCoroutineScope.launch {
             emulatorManager.pauseEmulator()
             if (showPauseMenu) {
-                val pauseMenu = when (val state = _emulatorState.value) {
-                    is EmulatorState.RunningRom -> {
-                        val options = RomPauseMenuOption.entries.filter {
-                            filterRomPauseMenuOption(it, state.rom)
-                        }
-                        PauseMenu(state.rom.name, options, settingsRepository.getPerformanceOverlaySettings().isEnabled)
-                    }
-                    is EmulatorState.RunningFirmware -> {
-                        PauseMenu(null, FirmwarePauseMenuOption.entries, null)
-                    }
-                    else -> null
-                }
-
-                if (pauseMenu != null) {
-                    _uiEvent.emit(EmulatorUiEvent.ShowPauseMenu(pauseMenu))
-                }
+                getPauseMenu()?.let { _uiEvent.emit(EmulatorUiEvent.ShowPauseMenu(it)) }
             }
         }
         if (showPauseMenu) {
             pauseMenuJob = job
         }
+    }
+
+    /** What the pause menu offers now, null when nothing runs. */
+    private suspend fun getPauseMenu(): PauseMenu? = when (val state = _emulatorState.value) {
+        is EmulatorState.RunningRom -> {
+            val options = RomPauseMenuOption.entries.filter {
+                filterRomPauseMenuOption(it, state.rom)
+            }
+            PauseMenu(state.rom.name, options, settingsRepository.getPerformanceOverlaySettings().isEnabled, state.rom.system)
+        }
+        is EmulatorState.RunningFirmware -> PauseMenu(null, FirmwarePauseMenuOption.entries, null, null)
+        else -> null
+    }
+
+    /** What the open pause menu offers once the settings the player came back from are applied. */
+    suspend fun getPauseMenuAfterChanges(): PauseMenu? {
+        settingsUpdateJob?.join()
+        return getPauseMenu()
     }
 
     /** The running game's save state slots for the pause menu, listed off the main thread; none for the firmware or an unreadable folder. */
@@ -649,10 +666,9 @@ class EmulatorViewModel @Inject constructor(
                     }
                     RomPauseMenuOption.CHEATS -> {
                         (_emulatorState.value as? EmulatorState.RunningRom)?.let {
-                            sessionCoroutineScope.launch {
-                                getRomInfo(it.rom)?.let { romInfo ->
-                                    _uiEvent.tryEmit(EmulatorUiEvent.OpenScreen.CheatsScreen(romInfo))
-                                }
+                            openingScreenJob = sessionCoroutineScope.launch {
+                                val romInfo = getRomInfo(it.rom)
+                                _uiEvent.tryEmit(if (romInfo != null) EmulatorUiEvent.OpenScreen.CheatsScreen(romInfo) else EmulatorUiEvent.ReturnToPauseMenu)
                             }
                         }
                     }
@@ -677,15 +693,20 @@ class EmulatorViewModel @Inject constructor(
         }
     }
 
+    /** The player went back to the pause menu before the screen picked there was ready. */
+    fun cancelOpeningScreen() {
+        openingScreenJob?.cancel()
+    }
+
     private fun openGameSettings() {
         val rom = (_emulatorState.value as? EmulatorState.RunningRom)?.rom ?: return
-        sessionCoroutineScope.launch {
+        openingScreenJob = sessionCoroutineScope.launch {
             val libraryRom = getLibraryRom(rom)
             if (libraryRom != null) {
                 _uiEvent.emit(EmulatorUiEvent.OpenScreen.GameSettingsScreen(libraryRom))
             } else {
-                // A scan removed it while the menu was open, and the menu has closed, so the game goes on
-                emulatorManager.resumeEmulator()
+                // A scan removed it while the menu was open, so the menu stops offering it
+                _uiEvent.emit(EmulatorUiEvent.ReturnToPauseMenu)
             }
         }
     }
@@ -748,6 +769,7 @@ class EmulatorViewModel @Inject constructor(
         endSessionTracking()
         sessionCoroutineScope.notifyNewSessionStarted()
         resolvedRomUri = null
+        openPauseMenu = null
         emulatorSession.reset()
         retroAchievementsGameSession.forgetSessionJob()
         _emulatorState.value = newState

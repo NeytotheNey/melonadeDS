@@ -8,7 +8,6 @@ import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
-import com.google.android.material.color.DynamicColors
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
@@ -48,7 +47,9 @@ import me.magnum.melonds.domain.model.MacAddress
 import me.magnum.melonds.domain.model.MicSource
 import me.magnum.melonds.domain.model.PerformanceMonitor
 import me.magnum.melonds.domain.model.PerformanceOverlaySettings
-import me.magnum.melonds.domain.model.PixelPaletteChoice
+import me.magnum.melonds.domain.model.TerminalAccent
+import me.magnum.melonds.domain.model.TerminalEffects
+import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.model.RendererConfiguration
 import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -296,12 +297,12 @@ class SharedPreferencesSettingsRepository(
         return enumPreference("theme", Theme.SYSTEM)
     }
 
-    override fun isDynamicColorsEnabled(): Boolean {
-        return preferences.getBoolean(PreferenceKeys.DYNAMIC_COLORS, true)
-    }
-
-    override fun getPixelPalette(): PixelPaletteChoice {
-        return PixelPaletteChoice.fromPreferenceValue(preferences.getString(PreferenceKeys.PIXEL_PALETTE, null), DynamicColors.isDynamicColorAvailable())
+    override fun getTerminalStyle(): TerminalStyle {
+        return TerminalStyle(
+            accent = TerminalAccent.fromPreferenceValue(preferences.getString(PreferenceKeys.TERMINAL_ACCENT, null)),
+            effects = TerminalEffects.fromPreferenceValue(preferences.getString(PreferenceKeys.TERMINAL_EFFECTS, null)),
+            crests = preferences.getBoolean(PreferenceKeys.TERMINAL_CRESTS, true),
+        )
     }
 
     override fun isDualScreenLayoutEnabled(): Boolean {
@@ -899,16 +900,10 @@ class SharedPreferencesSettingsRepository(
         }
     }
 
-    override fun observeDynamicColorsEnabled(): Flow<Boolean> {
-        return getOrCreatePreferenceSharedFlow(PreferenceKeys.DYNAMIC_COLORS) {
-            isDynamicColorsEnabled()
-        }
-    }
-
-    override fun observePixelPalette(): Flow<PixelPaletteChoice> {
-        return getOrCreatePreferenceSharedFlow(PreferenceKeys.PIXEL_PALETTE) {
-            getPixelPalette()
-        }
+    override fun observeTerminalStyle(): Flow<TerminalStyle> {
+        val changes = listOf(PreferenceKeys.TERMINAL_ACCENT, PreferenceKeys.TERMINAL_EFFECTS, PreferenceKeys.TERMINAL_CRESTS)
+            .map { getOrCreatePreferenceSharedFlow(it) {} }
+        return combine(changes) { getTerminalStyle() }
     }
 
     override fun observeDualScreenLayoutEnabled(): Flow<Boolean> {

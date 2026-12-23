@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Trailing arrow for settings rows that open another screen or picker; PixelIconView draws an arrow unless told otherwise -->
-<me.magnum.melonds.ui.settings.rows.PixelIconView
+<!-- Trailing arrow for settings rows that open or do something -->
+<me.magnum.melonds.ui.settings.rows.TerminalArrowView
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content" />

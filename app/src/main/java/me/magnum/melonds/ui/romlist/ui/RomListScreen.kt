@@ -1,61 +1,70 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.RomListViewMode
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
-import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
 import me.magnum.melonds.ui.common.component.romlist.ShownGames
 import me.magnum.melonds.ui.common.component.romlist.focusKey
+import me.magnum.melonds.ui.common.component.romlist.rememberTint
 import me.magnum.melonds.ui.common.component.romlist.step
-import me.magnum.melonds.ui.common.pixel.PixelTheme
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
 import me.magnum.melonds.ui.romlist.LibraryKeys
 import me.magnum.melonds.ui.romlist.LibraryTab
-import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
+import me.magnum.melonds.ui.romlist.SavedSlots
 import me.magnum.melonds.ui.romlist.filterLibrary
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import me.magnum.melonds.ui.romlist.offersShowAll
 import me.magnum.melonds.ui.romlist.shown
+import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
 private const val FocusSettleTimeMs = 500L
+// A second tap on the way into a game must not start it twice
+private const val StartPauseMs = 1000L
 
-/** The game library in the pixel look; it takes its palette from the pixel theme around it and its controller buttons from [keys]. */
+/** The game library in the Terminal look; it takes its colors from the theme around it and its controller buttons from [keys]. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun RomListScreen(
+internal fun RomListScreen(
     roms: List<Rom>?,
     isRefreshing: Boolean,
     hasSearchDirectories: Boolean,
@@ -72,8 +81,8 @@ fun RomListScreen(
     onDirectorySelected: (Uri) -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToDsiWareManager: () -> Unit,
-    retrieveRomIcon: suspend (Rom) -> RomIcon,
-    cachedRomIcon: (Rom) -> RomIcon?,
+    art: GameArtSource,
+    loadSavedSlots: suspend (Rom) -> SavedSlots?,
     romMetadata: StateFlow<RomMetadataSnapshot>,
     hasRetroAchievementsWebApiKey: () -> Boolean,
     onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
@@ -84,8 +93,8 @@ fun RomListScreen(
 ) {
     val state = rememberLibraryScreenState()
     val shownView = viewMode.shown()
-    val playRom = { rom: Rom ->
-        state.focus.requestGame(rom.focusKey)
+    val playRom = rememberGameStart { rom ->
+        state.goToPlayedGame(rom.focusKey)
         onRomSelected(rom)
     }
     LaunchedEffect(Unit) {
@@ -94,77 +103,82 @@ fun RomListScreen(
             onSearchQueryChange(state.searchQuery)
         }
     }
-    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories) }
     // Stops with the activity, so this costs nothing during a game
     val metadataSnapshot by romMetadata.collectAsStateWithLifecycle()
-    val pages = remember(roms, state.filter, if (state.filter == RomLibraryFilter.HAS_ACHIEVEMENTS) metadataSnapshot else null) {
-        LibraryTab.entries.map { tab ->
-            val tabRoms = roms?.filter { tab.includes(it.system) }
-            LibraryPage(
-                tab = tab,
-                hasRomsBeforeFilter = !tabRoms.isNullOrEmpty(),
-                roms = tabRoms?.let {
-                    filterLibrary(
-                        items = it,
-                        filter = state.filter,
-                        isPlayed = { rom -> rom.lastPlayed != null },
-                        hasAchievements = { rom -> metadataSnapshot.metadataFor(rom).hasAchievements },
-                    )
-                },
-            )
+    val pages = rememberPages(roms, state.filter, metadataSnapshot)
+    val openPage = pages[state.tab.ordinal]
+    // Read only by what shows it, so that a new selection leaves the rest of the screen alone
+    val shownRom = remember(state, openPage) { derivedStateOf { openPage.roms?.getOrNull(state.shownIndex(openPage)) } }
+    val hasShownGame by remember(shownRom) { derivedStateOf { shownRom.value != null } }
+    LaunchedEffect(state, openPage) {
+        // Not a game that is shown only for want of another, as new results still come with another first game
+        snapshotFlow { shownRom.value?.focusKey?.takeIf { it == state.focus.selectedGame } }.collect { selected ->
+            selected?.let { state.rememberSelected(openPage.tab, it) }
         }
     }
+    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories, shownRom.value?.focusKey) }
 
-    val openPage = pages[state.tab.ordinal]
     val hasShowAll = offersShowAll(state.filter, openPage.hasRomsBeforeFilter, isRefreshing)
     val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
-        gamesForFocus(openPage.roms, isRefreshing)?.let { shownGames(it, hasShowAll) }
+        gamesForFocus(openPage.roms, isRefreshing)?.let { shownGames(it, hasShowAll, state.rememberedGame(openPage.tab)) }
     }
-    LibraryFocusEffects(state, shownView, shownGames)
+    LibraryFocusEffects(state, shownView, shownGames, hasSearchDirectories)
     LaunchedEffect(endedGame) {
         endedGame?.let {
-            state.focus.requestGame(it)
+            state.goToPlayedGame(it)
             onEndedGameTaken()
         }
     }
 
+    val actions = rememberGameActions(state, pages, playRom, onRomConfigClick)
+    val resultsKey = remember(state.searchQuery, state.filter, sortingMode, sortingOrder) { listOf(state.searchQuery, state.filter, sortingMode, sortingOrder) }
+    val isSearching = state.searchQuery.isNotBlank()
+    val view = remember(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, resultsKey) {
+        LibraryViewState(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) }, resultsKey = resultsKey)
+    }
+    val status = LibraryStatus(
+        order = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter) else null,
+        position = {
+            shownRom.value?.let { stringResource(R.string.terminal_library_position, openPage.indexOf(it.focusKey) + 1, openPage.roms?.size ?: 0) }
+        },
+    )
+    val controls = LibraryControls(
+        tabCounts = remember(pages) { pages.mapNotNull { page -> page.roms?.let { page.tab to it.size } }.toMap() },
+        viewMode = shownView,
+        isFiltered = state.filter != RomLibraryFilter.ALL,
+        onViewModeChange = onViewModeChange,
+        onSearchQueryChange = onSearchQueryChange,
+    )
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(PixelTheme.palette.background)
+            .background(TerminalTheme.colors.ground)
             .onTouchDown(state.focus::dropRequest)
             .semantics { testTagsAsResourceId = true },
     ) {
+        val openDetails = { shownRom.value?.let { state.openDetails(it.focusKey) } ?: Unit }
+        val playShown = { shownRom.value?.let(playRom) ?: Unit }
         LibraryFrame(
             state = state,
-            status = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter, openPage.roms?.size) else null,
-            viewMode = shownView,
-            onViewModeChange = onViewModeChange,
-            onSearchQueryChange = onSearchQueryChange,
-        ) { modifier, insets ->
-            if (!hasSearchDirectories) {
-                NoSearchDirectoriesContent(modifier.windowInsetsPadding(insets), onDirectorySelected)
-                return@LibraryFrame
+            hasLibrary = hasSearchDirectories,
+            hasShownGame = hasShownGame,
+            controls = controls,
+            status = status,
+            details = { sizes, bottomInset, modifier ->
+                val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
+                if (sizes.isWide) {
+                    GameSide(shownInfo, sizes, bottomInset, openDetails, playShown, modifier)
+                } else if (shownInfo != null) {
+                    GameFoot(shownInfo, status, sizes, isArt = shownView != RomListViewMode.LIST, bottomInset, openDetails, playShown, modifier)
+                }
+            },
+        ) { modifier, room ->
+            if (hasSearchDirectories) {
+                LibraryContent(state, shownView, pages, view, room, modifier)
+            } else {
+                NoSearchDirectoriesContent(modifier.padding(room.padding), onDirectorySelected)
             }
-            LibraryContent(
-                modifier = modifier,
-                viewMode = shownView,
-                pages = pages,
-                openTab = state.tab,
-                onTabChange = state::chooseTab,
-                isRefreshing = isRefreshing,
-                onRefresh = onRefresh,
-                contentPadding = libraryContentPadding(insets.asPaddingValues()),
-                filter = state.filter,
-                isSearching = state.searchQuery.isNotBlank(),
-                onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) },
-                resultsKey = remember(state.searchQuery, state.filter, sortingMode, sortingOrder) { listOf(state.searchQuery, state.filter, sortingMode, sortingOrder) },
-                onRomClick = { rom -> state.openDetails(rom.focusKey) },
-                onRomConfigClick = onRomConfigClick,
-                retrieveRomIcon = retrieveRomIcon,
-                cachedRomIcon = cachedRomIcon,
-                romMetadata = romMetadata,
-            )
         }
 
         when (state.panel) {
@@ -200,7 +214,7 @@ fun RomListScreen(
                 },
                 onFixMatch = onFixMatch,
                 onRemoveMatch = onRemoveMatch,
-                retrieveRomIcon = retrieveRomIcon,
+                art = art,
             )
         } else if (roms != null && state.detailsGame != null) {
             // The ROM is gone since
@@ -209,6 +223,72 @@ fun RomListScreen(
             }
         }
     }
+}
+
+/** Each tab's games that the filter leaves. */
+@Composable
+private fun rememberPages(roms: List<Rom>?, filter: RomLibraryFilter, metadata: RomMetadataSnapshot): List<LibraryPage> {
+    return remember(roms, filter, if (filter == RomLibraryFilter.HAS_ACHIEVEMENTS) metadata else null) {
+        LibraryTab.entries.map { tab ->
+            val tabRoms = roms?.filter { tab.includes(it.system) }
+            LibraryPage(
+                tab = tab,
+                hasRomsBeforeFilter = !tabRoms.isNullOrEmpty(),
+                roms = tabRoms?.let {
+                    filterLibrary(
+                        items = it,
+                        filter = filter,
+                        isPlayed = { rom -> rom.lastPlayed != null },
+                        hasAchievements = { rom -> metadata.metadataFor(rom).hasAchievements },
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** Runs [onStart] for a game unless one was started a moment ago. */
+@Composable
+private fun rememberGameStart(onStart: (Rom) -> Unit): (Rom) -> Unit {
+    val currentOnStart by rememberUpdatedState(onStart)
+    return remember {
+        var lastStart: Long? = null
+        { rom ->
+            val now = SystemClock.uptimeMillis()
+            if (lastStart.let { it == null || now - it >= StartPauseMs }) {
+                lastStart = now
+                currentOnStart(rom)
+            }
+        }
+    }
+}
+
+/** A tap on the game that is shown large, or that has the focus, starts it, and on another one shows that. */
+@Composable
+private fun rememberGameActions(state: LibraryScreenState, pages: List<LibraryPage>, onPlay: (Rom) -> Unit, onSettings: (Rom) -> Unit): GameActions {
+    val currentPages by rememberUpdatedState(pages)
+    val currentOnSettings by rememberUpdatedState(onSettings)
+    return remember(state, onPlay) {
+        GameActions(
+            onTap = { rom ->
+                val page = currentPages[state.tab.ordinal]
+                when (gameTap(page.indexOf(rom.focusKey), state.shownIndex(page))) {
+                    GameTap.IGNORE -> Unit
+                    GameTap.SELECT -> state.focus.pick(rom.focusKey)
+                    GameTap.START -> onPlay(rom)
+                }
+            },
+            onSettings = { currentOnSettings(it) },
+        )
+    }
+}
+
+@Composable
+private fun rememberShownInfo(rom: Rom, metadataSnapshot: RomMetadataSnapshot, art: GameArtSource, loadSavedSlots: suspend (Rom) -> SavedSlots?): ShownGameInfo {
+    val metadata = metadataSnapshot.metadataFor(rom)
+    val tint by rememberTint(rom, art, TerminalTheme.colors.dim)
+    val savedSlots by rememberSlotCount(rom, loadSavedSlots)
+    return ShownGameInfo(ShownGame(rom, metadata.displayTitle(rom)), metadata, metadataSnapshot.isUnmatched(rom), tint, savedSlots)
 }
 
 @Composable
@@ -234,14 +314,23 @@ private fun Modifier.onTouchDown(onDown: () -> Unit): Modifier = pointerInput(on
     }
 }
 
-private fun shownGames(roms: List<Rom>, hasShowAll: Boolean): ShownGames {
-    return ShownGames(roms.mapTo(HashSet()) { it.focusKey }, roms.firstOrNull()?.focusKey, hasShowAll)
+private fun shownGames(roms: List<Rom>, hasShowAll: Boolean, remembered: String?): ShownGames {
+    val keys = roms.mapTo(HashSet()) { it.focusKey }
+    return ShownGames(keys, roms.firstOrNull()?.focusKey, hasShowAll, remembered.takeIf { it in keys })
 }
 
-/** Carries out the focus's one request, and asks for the same game when the library resumes or shows a new view or order. */
+/** Carries out the focus's one request, and asks for the shown game when keys come into use and for the same game when the library resumes or shows a new view or order. */
 @Composable
-private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, games: ShownGames?) {
+private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListViewMode, games: ShownGames?, hasLibrary: Boolean) {
     val focus = state.focus
+    val usesKeys = state.usesKeys
+    DisposableEffect(focus, hasLibrary) {
+        focus.onLibraryChanged(hasLibrary)
+        onDispose { }
+    }
+    LaunchedEffect(usesKeys, hasLibrary) {
+        if (usesKeys && hasLibrary) state.onKeysInUse()
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         focus.onResume()
@@ -281,7 +370,7 @@ private fun LibraryDetails(
     onSettings: () -> Unit,
     onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
     onRemoveMatch: (Rom) -> Unit,
-    retrieveRomIcon: suspend (Rom) -> RomIcon,
+    art: GameArtSource,
 ) {
     val metadata = metadataSnapshot.metadataFor(rom)
     val isChange = metadata.hasRetroAchievementsData || metadata.isManualMatch
@@ -299,13 +388,13 @@ private fun LibraryDetails(
             onFixOrChange = { onFixMatch(rom, isChange) },
             onRemove = if (metadata.isManualMatch) ({ onRemoveMatch(rom) }) else null,
         ),
-        retrieveRomIcon = retrieveRomIcon,
+        art = art,
     )
 }
 
 @Composable
 private fun PreviewScreen(viewMode: RomListViewMode) {
-    PixelTheme {
+    LibraryPreviewTheme {
         RomListScreen(
             roms = PreviewRomLibrary.roms,
             isRefreshing = false,
@@ -323,8 +412,8 @@ private fun PreviewScreen(viewMode: RomListViewMode) {
             onDirectorySelected = { },
             onNavigateToSettings = { },
             onNavigateToDsiWareManager = { },
-            retrieveRomIcon = { PreviewRomLibrary.icon },
-            cachedRomIcon = { null },
+            art = GameArtSource.Preview,
+            loadSavedSlots = { null },
             romMetadata = PreviewRomLibrary.metadataSnapshot,
             hasRetroAchievementsWebApiKey = { true },
             onFixMatch = { _, _ -> },
@@ -334,14 +423,22 @@ private fun PreviewScreen(viewMode: RomListViewMode) {
     }
 }
 
-@MelonPreviewSet
+@Preview(widthDp = 1280, heightDp = 720)
+@Preview(widthDp = 1280, heightDp = 720, uiMode = UI_MODE_NIGHT_YES)
+@Preview(widthDp = 412, heightDp = 915)
+@Preview(widthDp = 412, heightDp = 915, uiMode = UI_MODE_NIGHT_YES)
+@Preview(widthDp = 915, heightDp = 412, uiMode = UI_MODE_NIGHT_YES)
+@Preview(widthDp = 360, heightDp = 640, fontScale = 1.3f)
+private annotation class LibraryPreviews
+
+@LibraryPreviews
 @Composable
 private fun PreviewRomListScreenList() {
     PreviewScreen(RomListViewMode.LIST)
 }
 
-@MelonPreviewSet
+@LibraryPreviews
 @Composable
-private fun PreviewRomListScreenGrid() {
+private fun PreviewRomListScreenArt() {
     PreviewScreen(RomListViewMode.GRID)
 }

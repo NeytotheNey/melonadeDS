@@ -4,9 +4,11 @@ import android.view.KeyEvent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,10 +18,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -27,10 +31,12 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -39,38 +45,34 @@ import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.ui.common.CarriedOverKeyFilter
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.component.romlist.GameArtSource
+import me.magnum.melonds.ui.common.component.romlist.GameEmblem
 import me.magnum.melonds.ui.common.component.romlist.RomArtThumbnail
 import me.magnum.melonds.ui.common.component.romlist.relativeAgeText
-import me.magnum.melonds.ui.common.pixel.PixelButton
-import me.magnum.melonds.ui.common.pixel.PixelButtonColors
-import me.magnum.melonds.ui.common.pixel.PixelIconImage
-import me.magnum.melonds.ui.common.pixel.PixelInk
-import me.magnum.melonds.ui.common.pixel.PixelText
-import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.pixelTileCells
+import me.magnum.melonds.ui.common.component.romlist.rememberTint
 import me.magnum.melonds.ui.common.pixel.rememberKeyFocusRequester
 import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
-import me.magnum.melonds.ui.common.view.PixelIcons
-import me.magnum.melonds.ui.romlist.RomIcon
+import me.magnum.melonds.ui.common.terminal.PlayButton
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.spaced
+import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.romlist.RomSheetContent
 import me.magnum.melonds.ui.romlist.RomSheetCredit
 import me.magnum.melonds.ui.romlist.RomSheetFactLabel
 import me.magnum.melonds.ui.romlist.RomSheetFactValue
 import me.magnum.melonds.ui.romlist.RomSheetNote
 import me.magnum.melonds.ui.romlist.buildRomSheetContent
+import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
 private val ArtWidth = 96.dp
 private val ArtHeight = 107.dp
 private val ScrollStep = 96.dp
-
-// Sizes in cells
-private const val ART_GAP = 8
-private const val ROW_GAP = 4
-private const val FACT_GAP = 5
-private const val PLAY_HEIGHT = 36
+private val SectionGap = 16.dp
+private val PlayHeight = 84.dp
+private val TwoPanesMinWidth = 560.dp
 
 /** The match actions of the details; [onRemove] is null unless the user picked the game. */
 class RomMatchActions(val isChange: Boolean, val onFixOrChange: () -> Unit, val onRemove: (() -> Unit)?)
@@ -86,7 +88,7 @@ fun GameDetails(
     onPlay: () -> Unit,
     onSettings: () -> Unit,
     matchActions: RomMatchActions?,
-    retrieveRomIcon: suspend (Rom) -> RomIcon,
+    art: GameArtSource,
 ) {
     val content = rememberSheetContent(rom, metadata, isHashUnmatched, hasWebApiKey)
     // Play first, then settings, the match and its removal
@@ -107,16 +109,30 @@ fun GameDetails(
         tag = "library_details",
         onClose = onClose,
         modifier = Modifier.onPreviewKeyEvent(keys::onPreviewKey),
-        header = { DetailsHeader(it, rom, content, metadata, retrieveRomIcon) },
+        header = { DetailsHeader(it, rom, content, metadata, art) },
     ) { modifier ->
-        Column(modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP))) {
-            PlayButton(onPlay, Modifier.focusRequester(playFocusRequester).onFocusChanged { if (it.isFocused) keys.focusedAction = 0 })
-            Column {
-                DetailsRows(onSettings, matchActions) { index ->
-                    Modifier.focusRequester(rowFocusRequesters[index]).onFocusChanged { if (it.isFocused) keys.focusedAction = index + 1 }
+        val actionList = @Composable { listModifier: Modifier ->
+            Column(listModifier, verticalArrangement = Arrangement.spacedBy(SectionGap)) {
+                DetailsPlayButton(rom, art, onPlay, Modifier.focusRequester(playFocusRequester).onFocusChanged { if (it.isFocused) keys.focusedAction = 0 })
+                Column {
+                    DetailsRows(onSettings, matchActions) { index ->
+                        Modifier.focusRequester(rowFocusRequesters[index]).onFocusChanged { if (it.isFocused) keys.focusedAction = index + 1 }
+                    }
                 }
             }
-            DetailsFacts(content)
+        }
+        val window = LocalWindowInfo.current.containerDpSize
+        // Side by side, all of it fits into a low window
+        if (window.width > window.height && window.width >= TwoPanesMinWidth) {
+            Row(modifier.verticalScroll(scrollState), horizontalArrangement = Arrangement.spacedBy(SectionGap * 2)) {
+                actionList(Modifier.weight(1f))
+                DetailsFacts(content, columns = 1, Modifier.weight(1f))
+            }
+        } else {
+            Column(modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(SectionGap)) {
+                actionList(Modifier)
+                DetailsFacts(content, columns = 2, Modifier)
+            }
         }
     }
 }
@@ -180,36 +196,34 @@ private fun rememberDetailsKeys(scrollState: ScrollState, actions: List<FocusReq
 }
 
 @Composable
-private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, retrieveRomIcon: suspend (Rom) -> RomIcon) {
-    Row(modifier.padding(end = cellsDp(ROW_GAP)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(ART_GAP))) {
-        RomArtThumbnail(
-            modifier = Modifier.size(ArtWidth, ArtHeight),
-            rom = rom,
-            retrieveTitleIcon = { retrieveRomIcon(rom) },
-            metadata = metadata,
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP))) {
-            PixelText(content.title, style = PixelTheme.typography.title, maxLines = 3)
-            PixelText(content.subtitle, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 2)
+private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, art: GameArtSource) {
+    val colors = TerminalTheme.colors
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
+        RomArtThumbnail(metadata, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
+            val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+            Box(artModifier.drawBehind { if (!colors.dark) drawRect(tint.value) }.padding(6.dp)) {
+                GameEmblem(rom, content.title, art, if (colors.dark) tint.value else colors.ink, Modifier.fillMaxSize())
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            TerminalText(content.title, Modifier.semantics { heading() }, TerminalTheme.typography.title, colors.ink, maxLines = 3)
+            TerminalText(content.subtitle, style = TerminalTheme.typography.mono13, color = colors.dim, maxLines = 2)
         }
     }
 }
 
 @Composable
-private fun PlayButton(onPlay: () -> Unit, modifier: Modifier) {
+private fun DetailsPlayButton(rom: Rom, art: GameArtSource, onPlay: () -> Unit, modifier: Modifier) {
     val focus = rememberPixelFocus()
-    val typography = PixelTheme.typography
-    PixelButton(
+    val tint by rememberTint(rom, art, TerminalTheme.colors.dim)
+    PlayButton(
+        text = stringResource(R.string.play),
+        tint = tint,
         onClick = onPlay,
-        modifier = modifier.testTag("library_play").then(focus.modifier).fillMaxWidth().height(cellsDp(pixelTileCells(PLAY_HEIGHT, typography.big))),
-        colors = PixelButtonColors.A,
+        modifier = modifier.testTag("library_play").then(focus.modifier).fillMaxWidth().height(PlayHeight),
         focused = focus.showsRing,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(ART_GAP))) {
-            PixelIconImage(PixelIcons.PLAY)
-            PixelText(stringResource(R.string.play), style = typography.big, maxLines = 1)
-        }
-    }
+        size = PlayHeight,
+    )
 }
 
 @Composable
@@ -219,7 +233,6 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
         title = stringResource(R.string.pause_menu_game_settings),
         onClick = onSettings,
         modifier = rowModifier(0),
-        icon = PixelIcons.GAME_SETTINGS,
         summary = stringResource(R.string.pause_menu_game_settings_summary),
         divider = matchActions != null,
     )
@@ -229,24 +242,23 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
         title = stringResource(if (matchActions.isChange) R.string.rom_match_change else R.string.rom_match_fix),
         onClick = matchActions.onFixOrChange,
         modifier = rowModifier(1),
-        icon = PixelIcons.SEARCH,
         divider = matchActions.onRemove != null,
     )
     matchActions.onRemove?.let {
-        PanelRow("library_match_remove", stringResource(R.string.rom_match_remove), onClick = it, modifier = rowModifier(2), icon = PixelIcons.CLOSE, divider = false)
+        PanelRow("library_match_remove", stringResource(R.string.rom_match_remove), onClick = it, modifier = rowModifier(2), divider = false)
     }
 }
 
-/** The facts two in a row, then the full-width match line and note, and where it all came from. */
+/** The facts in [columns], then the full-width match line and note, and where it all came from. */
 @Composable
-private fun DetailsFacts(content: RomSheetContent) {
-    Column(Modifier.padding(vertical = cellsDp(FACT_GAP)), verticalArrangement = Arrangement.spacedBy(cellsDp(FACT_GAP))) {
-        content.facts.chunked(2).forEach { rowFacts ->
-            Row(horizontalArrangement = Arrangement.spacedBy(cellsDp(ART_GAP))) {
+private fun DetailsFacts(content: RomSheetContent, columns: Int, modifier: Modifier) {
+    Column(modifier.padding(bottom = SectionGap), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        content.facts.chunked(columns).forEach { rowFacts ->
+            Row(horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
                 rowFacts.forEach { fact ->
                     DetailsFact(stringResource(fact.label.stringRes()), sheetFactValueText(fact.value), Modifier.weight(1f), maxLines = 1)
                 }
-                if (rowFacts.size == 1) {
+                if (rowFacts.size < columns) {
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -257,21 +269,15 @@ private fun DetailsFacts(content: RomSheetContent) {
         content.note?.let {
             DetailsFact(stringResource(R.string.rom_sheet_fact_metadata), sheetNoteText(it), Modifier.fillMaxWidth())
         }
-        PixelText(
-            text = sheetCreditText(content.credit),
-            modifier = Modifier.fillMaxWidth(),
-            style = PixelTheme.typography.small,
-            ink = PixelInk(PixelTheme.palette.muted, null),
-            textAlign = TextAlign.Center,
-        )
+        TerminalText(sheetCreditText(content.credit), Modifier.fillMaxWidth(), TerminalTheme.typography.mono12, TerminalTheme.colors.dim)
     }
 }
 
 @Composable
 private fun DetailsFact(label: String, value: String, modifier: Modifier, maxLines: Int = Int.MAX_VALUE) {
-    Column(modifier) {
-        PixelText(label.uppercase(), style = PixelTheme.typography.small, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
-        PixelText(value, maxLines = maxLines)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        TerminalText(label.terminalCaps(), style = TerminalTheme.typography.mono12.spaced(), color = TerminalTheme.colors.dim, maxLines = 1)
+        TerminalText(value, color = TerminalTheme.colors.ink, maxLines = maxLines)
     }
 }
 
@@ -303,7 +309,7 @@ private fun RomSheetFactLabel.stringRes(): Int = when (this) {
 }
 
 @Composable
-private fun sheetFactValueText(value: RomSheetFactValue): String {
+internal fun sheetFactValueText(value: RomSheetFactValue): String {
     return when (value) {
         is RomSheetFactValue.Text -> value.text
         is RomSheetFactValue.AchievementCount -> {
@@ -361,7 +367,7 @@ private fun daysAgoText(days: Long): String {
 
 @Composable
 private fun PreviewDetails(rom: Rom, isHashUnmatched: Boolean = false, hasWebApiKey: Boolean = true) {
-    PixelTheme {
+    LibraryPreviewTheme {
         val metadata = PreviewRomLibrary.metadataFor(rom)
         GameDetails(
             rom = rom,
@@ -372,7 +378,7 @@ private fun PreviewDetails(rom: Rom, isHashUnmatched: Boolean = false, hasWebApi
             onPlay = { },
             onSettings = { },
             matchActions = RomMatchActions(isChange = metadata.hasRetroAchievementsData, onFixOrChange = { }, onRemove = null),
-            retrieveRomIcon = { PreviewRomLibrary.icon },
+            art = GameArtSource.Preview,
         )
     }
 }

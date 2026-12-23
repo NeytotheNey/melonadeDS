@@ -1,20 +1,25 @@
 package me.magnum.melonds.ui.settings
 
+import android.animation.ValueAnimator
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
-import android.util.TypedValue
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,27 +37,43 @@ import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.recyclerview.widget.RecyclerView
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.databinding.ActivitySettingsBinding
+import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.ui.common.pixel.PixelPalette
-import me.magnum.melonds.ui.common.pixel.PixelPalettes
-import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.common.pixel.dividerColor
-import me.magnum.melonds.ui.common.pixel.toPixelPalette
+import me.magnum.melonds.ui.common.terminal.TerminalColors
+import me.magnum.melonds.ui.common.terminal.terminalCaps
+import me.magnum.melonds.ui.common.terminal.terminalColors
+import me.magnum.melonds.ui.common.terminal.terminalMotion
+import me.magnum.melonds.ui.settings.fragments.AppearancePreferencesFragment
 import me.magnum.melonds.ui.settings.fragments.BasePreferenceFragment
 import me.magnum.melonds.ui.settings.fragments.CustomFirmwarePreferencesFragment
 import me.magnum.melonds.ui.settings.fragments.MainPreferencesFragment
 import me.magnum.melonds.ui.settings.fragments.VideoPreferencesFragment
+import me.magnum.melonds.ui.settings.rows.TerminalPanelDrawable
 import me.magnum.melonds.ui.settings.rows.ValuePanelAdapter
 import me.magnum.melonds.ui.settings.rows.afterRowsLaidOut
-import me.magnum.melonds.ui.settings.rows.cellPx
+import me.magnum.melonds.ui.settings.rows.dpPx
+import me.magnum.melonds.ui.settings.rows.linePx
+import me.magnum.melonds.ui.settings.rows.pickValueAt
+import me.magnum.melonds.ui.settings.rows.useThinScrollBar
 import javax.inject.Inject
 
-/** The settings pages under a pixel header, as the main page beside the open one in a wide window and one page in a narrow window. */
+// The keys that bring the focus back after a touch
+private val FOCUS_KEYS = setOf(
+    KeyEvent.KEYCODE_DPAD_UP,
+    KeyEvent.KEYCODE_DPAD_DOWN,
+    KeyEvent.KEYCODE_DPAD_LEFT,
+    KeyEvent.KEYCODE_DPAD_RIGHT,
+    KeyEvent.KEYCODE_DPAD_CENTER,
+    KeyEvent.KEYCODE_ENTER,
+    KeyEvent.KEYCODE_TAB,
+)
+
+/** The settings pages under a header, as the main page beside the open one in a wide window and one page in a narrow window. */
 @AndroidEntryPoint
 class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
 
@@ -61,15 +82,16 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
         const val CUSTOM_FIRMWARE_ENTRY_POINT = "custom_firmware_entry_point"
 
-        // The Duo's lower screen, about 555dp wide, is the smallest that has room for both sides
-        private const val TWO_SIDES_MIN_WIDTH_DP = 520
-
         private const val KEY_OPEN_PAGE = "open_page"
         private const val KEY_IS_ENTRY_PAGE = "is_entry_page"
         private const val KEY_VALUE_PANEL = "value_panel"
+        private const val KEY_FOCUSED_ROW = "focused_row"
+        private const val KEY_IS_FOCUS_ON_PAGE = "is_focus_on_page"
 
-        // The space between the screen edges and the panel's rows, as on the pages
-        private const val PANEL_MARGIN_CELLS = 8
+        private const val HINTS_GAP_DP = 10f
+
+        // The strip of the gap beside the menu that its scroll bar is in
+        private const val MENU_SCROLL_BAR_DP = 8f
     }
 
     @Inject
@@ -77,13 +99,27 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     private lateinit var binding: ActivitySettingsBinding
 
-    /** The menu colors Settings is drawn in; they follow a change on the Menu colors page at once. */
-    var palette by mutableStateOf(PixelPalettes.CLASSIC)
+    /** The look Settings is drawn in; it follows a change on the Appearance page at once. */
+    var style by mutableStateOf(TerminalStyle())
         private set
 
-    /** Whether the window is wide enough for the main page and the open page side by side. */
-    var isTwoSides = false
+    /** The colors of [style] in the theme of this configuration. */
+    lateinit var colors: TerminalColors
         private set
+
+    /** Whether the theme the app shows now is the dark one. */
+    val isDark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    private lateinit var sizes: SettingsSizes
+
+    /** The width of the menu's items beside the open page, in pixels. */
+    val menuItemWidth get() = binding.root.dpPx(sizes.menuWidth.toFloat())
+
+    /** The room for the menu's scroll bar beside its items, in pixels. */
+    val menuScrollBarRoom get() = binding.root.dpPx(MENU_SCROLL_BAR_DP)
+
+    /** Whether the window is wide enough for the main page and the open page side by side. */
+    val isTwoSides get() = sizes.isTwoSides
 
     /** The class of the page opened from the main page, under any pages it opened itself. */
     var openPage: String? = null
@@ -100,14 +136,23 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     // The list setting whose panel was open before a width change, until its page loads its values, another panel opens or the page changes
     private var pendingValuePanelKey: String? = null
 
-    private var headerTitle by mutableStateOf("")
-    private var headerSubtitle by mutableStateOf<String?>(null)
+    // When the focus was placed because keys came into use; the press that did it must not move it on
+    private var focusPlacedAt = 0L
+
+    private var headerTitle by mutableStateOf(SettingsTitle(""))
     private var hintSet by mutableStateOf(SettingsHintSet.PAGE)
 
-    // Asks for the palette each time, since the system bars are also set up again on some configuration changes
-    private val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !palette.isLight }
+    // Asks each time, since the system bars are also set up again on some configuration changes
+    private val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { isDark }
 
-    private val touchModeListener = ViewTreeObserver.OnTouchModeChangeListener { updateHints() }
+    private val touchModeListener = ViewTreeObserver.OnTouchModeChangeListener { isInTouchMode ->
+        // Before the hints, whose appearance lays the lists out again
+        if (!isInTouchMode && currentFocus == null && valuePanel == null) {
+            focusPlacedAt = SystemClock.uptimeMillis()
+            focusStart()
+        }
+        updateHints()
+    }
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateHintSet() }
 
     private val mainFragment get() = supportFragmentManager.findFragmentById(R.id.settings_main_container) as? MainPreferencesFragment
@@ -115,42 +160,21 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        isTwoSides = resources.configuration.screenWidthDp >= TWO_SIDES_MIN_WIDTH_DP
+        sizes = resources.configuration.let { SettingsSizes(it.screenWidthDp, it.screenHeightDp) }
         openPage = savedInstanceState?.getString(KEY_OPEN_PAGE)
         isEntryPage = savedInstanceState?.getBoolean(KEY_IS_ENTRY_PAGE) ?: false
 
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         // Before the content, so its first frame has the player's colors
-        applyPalette(settingsRepository.getPixelPalette().toPixelPalette(this))
+        applyStyle(settingsRepository.getTerminalStyle())
+        enableEdgeToEdge(barStyle, barStyle)
         setContentView(binding.root)
-
-        binding.settingsHeader.setContent {
-            PixelTheme(palette) {
-                SettingsHeader(headerTitle, headerSubtitle, onBack = { onBackPressedDispatcher.onBackPressed() })
-            }
-        }
-        binding.settingsHints.setContent {
-            PixelTheme(palette) {
-                SettingsHints(hintSet)
-            }
-        }
-        binding.settingsSideDivider.updateLayoutParams { width = binding.root.cellPx }
-
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            binding.settingsHeader.updatePadding(left = insets.left, top = insets.top, right = insets.right)
-            binding.settingsHints.updatePadding(left = insets.left, right = insets.right, bottom = insets.bottom)
-            binding.settingsSides.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                leftMargin = insets.left
-                rightMargin = insets.right
-            }
-
-            // The pages take the bottom inset, unless the hints are under them
-            val bottom = if (binding.settingsHints.isVisible) insets.bottom else 0
-            val margin = PANEL_MARGIN_CELLS * binding.root.cellPx
-            // The panel ends above the hints while they show, else at the screen's bottom edge
-            binding.settingsValuePanel.updatePadding(left = insets.left + margin, right = insets.right + margin, bottom = insets.bottom - bottom + margin)
-            windowInsets.inset(insets.left, insets.top, insets.right, bottom)
+        setUpChrome()
+        setUpSides()
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets -> applyInsets(windowInsets) }
+        // The page's panel already ends above the system bars
+        ViewCompat.setOnApplyWindowInsetsListener(binding.settingsContainer) { _, windowInsets ->
+            windowInsets.inset(0, 0, 0, windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).bottom)
         }
         binding.root.viewTreeObserver.addOnTouchModeChangeListener(touchModeListener)
         binding.root.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
@@ -160,9 +184,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = goBack()
         })
-        supportFragmentManager.registerFragmentLifecycleCallbacks(PageBackgrounds(), false)
         supportFragmentManager.addOnBackStackChangedListener {
             pendingValuePanelKey = null
+            updateSides()
             updateTitle()
         }
 
@@ -182,10 +206,10 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         updateTitle()
         if (savedInstanceState == null) {
             // Keys start on the main page unless Settings was opened on a page, posted since the pages have no views before the activity starts
-            binding.root.post {
-                if (isEntryPage) focusPage(pageFragment) else mainFragment?.focusPageRow(openPage)
-            }
+            binding.root.post { focusStart() }
         }
+
+        savedInstanceState?.let(::restoreFocus)
 
         // A list setting's panel stays open through a width change, also when its values load later
         savedInstanceState?.getString(KEY_VALUE_PANEL)?.let { key ->
@@ -197,9 +221,10 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         }
 
         lifecycleScope.launch {
-            settingsRepository.observePixelPalette().distinctUntilChanged().collect {
-                applyPalette(it.toPixelPalette(this@SettingsActivity))
-                refreshRows()
+            settingsRepository.observeTerminalStyle().collect {
+                val hasNewColors = it.accent != style.accent
+                applyStyle(it)
+                if (hasNewColors) refreshRows()
             }
         }
     }
@@ -209,6 +234,34 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         outState.putString(KEY_OPEN_PAGE, openPage)
         outState.putBoolean(KEY_IS_ENTRY_PAGE, isEntryPage)
         outState.putString(KEY_VALUE_PANEL, valuePanel?.preference?.key ?: pendingValuePanelKey)
+        saveFocus(outState)
+    }
+
+    // A theme change draws the activity again; the rows have no ids, so the system can't restore their focus
+    private fun saveFocus(outState: Bundle) {
+        val focus = currentFocus ?: return
+        val isOnPage = isOnPageSide(focus)
+        val page = (if (isOnPage) pageFragment else mainFragment) as? BasePreferenceFragment
+        page?.focusedPosition()?.let {
+            outState.putInt(KEY_FOCUSED_ROW, it)
+            outState.putBoolean(KEY_IS_FOCUS_ON_PAGE, isOnPage)
+        }
+    }
+
+    private fun restoreFocus(savedInstanceState: Bundle) {
+        val position = savedInstanceState.getInt(KEY_FOCUSED_ROW, RecyclerView.NO_POSITION)
+        if (position == RecyclerView.NO_POSITION) return
+        // The pages have no views before the activity starts
+        binding.root.post {
+            if (valuePanel != null) return@post
+            val wasOnPage = savedInstanceState.getBoolean(KEY_IS_FOCUS_ON_PAGE)
+            when {
+                wasOnPage -> (pageFragment as? BasePreferenceFragment)?.focusPosition(position)
+                binding.settingsMainContainer.isVisible -> mainFragment?.focusPosition(position)
+                // The window got too narrow for the menu beside the page
+                else -> focusPage(pageFragment)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -217,21 +270,73 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         super.onDestroy()
     }
 
-    /** Takes [newPalette], with system bar icons that can be seen on it. */
-    private fun applyPalette(newPalette: PixelPalette) {
-        palette = newPalette
-        enableEdgeToEdge(barStyle, barStyle)
-        window.setBackgroundDrawable(newPalette.background.toArgb().toDrawable())
-        binding.settingsSideDivider.setBackgroundColor(newPalette.dividerColor.toArgb())
+    private fun setUpChrome() {
+        binding.settingsHeader.setThemedContent { SettingsHeader(headerTitle, sizes, onBack = { onBackPressedDispatcher.onBackPressed() }) }
+        binding.settingsHints.setThemedContent { SettingsHints(hintSet, sizes) }
+        if (sizes.hasPreviewColumn) binding.settingsPreviewColumn.setThemedContent { AppearancePreviewColumn() }
+        if (sizes.hasPreviewCard) binding.settingsPreviewCard.setThemedContent { AppearancePreviewCard(sizes.hasResumeInCard) }
+    }
+
+    private fun ComposeView.setThemedContent(content: @Composable () -> Unit) = setContent { SettingsTheme(this@SettingsActivity, content) }
+
+    private fun setUpSides() {
+        val padding = binding.root.dpPx(sizes.pagePadding.toFloat())
+        val verticalPadding = binding.root.dpPx(sizes.pagePaddingVertical.toFloat())
+        binding.settingsContainer.setPadding(padding, verticalPadding, padding, verticalPadding)
+        binding.settingsValuePanel.setPadding(padding, verticalPadding, padding, verticalPadding)
+
+        binding.settingsValuePanel.useThinScrollBar(colors)
+
+        val gap = binding.root.dpPx(sizes.gap.toFloat())
+        binding.settingsPreviewColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = gap }
+        if (!isTwoSides) return
+        binding.settingsMainContainer.updateLayoutParams<LinearLayout.LayoutParams> {
+            width = menuItemWidth + menuScrollBarRoom
+            weight = 0f
+        }
+        binding.settingsPageSide.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = gap - menuScrollBarRoom }
+    }
+
+    private fun applyInsets(windowInsets: WindowInsetsCompat): WindowInsetsCompat {
+        val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        binding.settingsHeader.updatePadding(left = insets.left, top = insets.top, right = insets.right)
+        binding.settingsHints.updatePadding(left = insets.left, right = insets.right, bottom = insets.bottom)
+
+        // Under the panels is the hints' line, or the screen's bottom edge
+        val hasHints = binding.settingsHints.isVisible
+        val bottom = if (hasHints) binding.root.dpPx(HINTS_GAP_DP) else insets.bottom + binding.root.dpPx(sizes.bottomMargin.toFloat())
+        val side = binding.root.dpPx(sizes.sideMargin.toFloat())
+        listOf(binding.settingsSides, binding.settingsValuePanel).forEach { view ->
+            view.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                leftMargin = insets.left + side
+                rightMargin = insets.right + side
+            }
+        }
+        binding.settingsPageSide.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = bottom }
+        binding.settingsPreviewColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = bottom }
+        binding.settingsValuePanel.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = bottom }
+
+        // The menu scrolls behind the system bars and takes the bottom inset itself, unless the hints are under it
+        return windowInsets.inset(insets.left, insets.top, insets.right, if (hasHints) insets.bottom else 0)
+    }
+
+    /** Takes [newStyle]; the rows of the pages keep their colors until they are bound again. */
+    private fun applyStyle(newStyle: TerminalStyle) {
+        style = newStyle
+        colors = terminalColors(isDark, newStyle.accent)
+        window.setBackgroundDrawable(colors.ground.toArgb().toDrawable())
+        listOf(binding.settingsContainer, binding.settingsValuePanel).forEach {
+            it.background = TerminalPanelDrawable(colors.line.toArgb(), it.dpPx(sizes.panelCut.toFloat()).toFloat(), it.linePx)
+        }
     }
 
     private fun refreshRows() {
         supportFragmentManager.fragments.forEach { (it as? BasePreferenceFragment)?.refreshRows() }
     }
 
-    // The hints show only while keys are in use, and take the bottom inset from the pages while they show
+    // The hints show only while keys are in use and never in a narrow window, and take the bottom inset from the pages while they show
     private fun updateHints() {
-        val showsHints = !binding.root.isInTouchMode
+        val showsHints = isTwoSides && !binding.root.isInTouchMode
         if (binding.settingsHints.isVisible != showsHints) {
             binding.settingsHints.isVisible = showsHints
             ViewCompat.requestApplyInsets(binding.root)
@@ -244,9 +349,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         hintSet = when {
             valuePanel != null -> SettingsHintSet.PANEL
             focus == null -> SettingsHintSet.PAGE
-            !isOnMainSide(focus) -> if (focus.getTag(R.id.pixel_row_adjustable) == true) SettingsHintSet.PAGE_ADJUST else SettingsHintSet.PAGE
-            isTwoSides -> SettingsHintSet.MAIN_SIDE
-            else -> SettingsHintSet.MAIN
+            isOnMainSide(focus) -> SettingsHintSet.MAIN_SIDE
+            focus.getTag(R.id.terminal_row_adjustable) == true -> SettingsHintSet.PAGE_ADJUST
+            else -> SettingsHintSet.PAGE
         }
     }
 
@@ -254,32 +359,31 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun updateSides() {
         val hasPage = pageFragment != null
         binding.settingsMainContainer.isVisible = isTwoSides || !hasPage
-        binding.settingsContainer.isVisible = hasPage
-        binding.settingsSideDivider.isVisible = isTwoSides
+        binding.settingsPageSide.isVisible = hasPage
+        val isAppearanceOpen = pageFragment is AppearancePreferencesFragment
+        binding.settingsPreviewColumn.isVisible = sizes.hasPreviewColumn && isAppearanceOpen
+        binding.settingsPreviewCard.isVisible = sizes.hasPreviewCard && isAppearanceOpen
     }
 
     private fun updateTitle() {
-        val page = pageFragment as? PreferenceFragmentTitleProvider
-        val settings = getString(R.string.settings)
+        val pageTitle = (pageFragment as? PreferenceFragmentTitleProvider)?.getTitle()
+        val settings = getString(R.string.settings).terminalCaps()
         val panel = valuePanel
-        when {
+        headerTitle = when {
             panel != null -> {
-                headerTitle = panel.preference.title?.toString().orEmpty()
-                headerSubtitle = (panel.page as? PreferenceFragmentTitleProvider)?.getTitle()
+                val panelPage = (panel.page as? PreferenceFragmentTitleProvider)?.getTitle()
+                SettingsTitle(panel.preference.title?.toString().orEmpty(), panelPage, isPage = !isTwoSides)
             }
-            isTwoSides -> {
-                headerTitle = settings
-                headerSubtitle = page?.getTitle()
-            }
-            page != null -> {
-                headerTitle = page.getTitle()
-                headerSubtitle = settings
-            }
-            else -> {
-                headerTitle = settings
-                headerSubtitle = null
-            }
+            isTwoSides -> SettingsTitle(settings, pageTitle.takeUnless { isPageNamedInMenu() })
+            pageTitle != null -> SettingsTitle(pageTitle, isPage = true)
+            else -> SettingsTitle(settings)
         }
+    }
+
+    // The menu marks the open page, but not one opened from that page or by another screen
+    private fun isPageNamedInMenu(): Boolean {
+        val page = openPage ?: return false
+        return supportFragmentManager.backStackEntryCount == 0 && mainFragment?.hasPageRow(page) == true
     }
 
     override fun onPreferenceStartFragment(caller: PreferenceFragmentCompat, pref: Preference): Boolean {
@@ -309,7 +413,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     /** Opens [fragment] as a new settings page on top of the current one; Back returns. */
     fun showPage(fragment: Fragment) {
         supportFragmentManager.commit {
-            setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push, R.anim.fragment_translate_enter_pop, R.anim.fragment_translate_exit_pop)
+            if (isMotionOn()) setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push, R.anim.fragment_translate_enter_pop, R.anim.fragment_translate_exit_pop)
             replace(R.id.settings_container, fragment)
             addToBackStack(null)
         }
@@ -317,12 +421,15 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         focusPage(fragment)
     }
 
+    // Pages change at once with Effects off
+    private fun isMotionOn() = terminalMotion(style.effects, if (ValueAnimator.areAnimatorsEnabled()) 1f else 0f).wipes
+
     // A page of the main page replaces the open page and the pages it opened
     private fun openRootPage(fragment: Fragment, animate: Boolean) {
         pendingValuePanelKey = null
         supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
         supportFragmentManager.commitNow {
-            if (animate) setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push)
+            if (animate && isMotionOn()) setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push)
             replace(R.id.settings_container, fragment)
         }
         openPage = fragment.javaClass.name
@@ -352,7 +459,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         pendingValuePanelKey = null
         valuePanel = ValuePanel(preference, page)
         val list = binding.settingsValuePanel
-        list.adapter = ValuePanelAdapter(entries, checked, palette, ::pickValue)
+        list.adapter = ValuePanelAdapter(entries, checked, colors, ::pickValue)
         list.isVisible = true
         // Nothing under the panel takes the focus or a touch
         binding.settingsSides.isInvisible = true
@@ -369,14 +476,10 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         openValuePanel(preference, page)
     }
 
-    // Picks the value at [index], if the setting's change listener takes it, as the list dialog does
     private fun pickValue(index: Int) {
         val preference = valuePanel?.preference ?: return
-        val value = preference.entryValues?.getOrNull(index)?.toString() ?: return
         closeValuePanel()
-        if (preference.callChangeListener(value)) {
-            preference.value = value
-        }
+        preference.pickValueAt(index)
     }
 
     private fun closeValuePanel() {
@@ -407,6 +510,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.eventTime <= focusPlacedAt && event.keyCode in FOCUS_KEYS) return true
         if (super.dispatchKeyEvent(event)) return true
         if (!isTwoSides || event.action != KeyEvent.ACTION_DOWN) return false
         val focus = currentFocus ?: return false
@@ -430,6 +534,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         }
     }
 
+    // Keys start on the main page, at the open page's row, unless Settings was opened on a page or the main page is hidden
+    private fun focusStart() {
+        val page = pageFragment
+        if (page == null || (isTwoSides && !isEntryPage)) mainFragment?.focusPageRow(openPage) else focusPage(page)
+    }
+
     // While keys are in use, the focus goes to the first row of the page, or into a Compose page
     private fun focusPage(page: Fragment?) {
         when (page) {
@@ -450,16 +560,5 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             current = current.parent as? View
         }
         return false
-    }
-
-    // The Compose pages keep their Material look, so they get the Material surface behind them rather than the menu colors
-    private inner class PageBackgrounds : FragmentManager.FragmentLifecycleCallbacks() {
-        override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
-            if (f !is PreferenceFragmentCompat) {
-                val surface = TypedValue()
-                theme.resolveAttribute(com.google.android.material.R.attr.colorSurface, surface, true)
-                v.setBackgroundColor(surface.data)
-            }
-        }
     }
 }

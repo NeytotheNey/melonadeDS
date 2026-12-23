@@ -1,29 +1,32 @@
 package me.magnum.melonds.ui.common.component.dialog
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.ui.common.DetachedDialog
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalPanel
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+
+internal val DIALOG_PADDING = 16.dp
+
+// Over a keyboard in a low window, the title's room goes to the content
+private val TITLE_MIN_HEIGHT = 230.dp
 
 @Composable
 fun BaseDialog(
@@ -33,48 +36,41 @@ fun BaseDialog(
     buttons: (@Composable () -> Unit)? = null,
     allowContentScroll: Boolean = true,
 ) {
-    DetachedDialog(
-        onDismissRequest = onDismiss,
-        //properties = DialogProperties(decorFitsSystemWindows = false),
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth().safeDrawingPadding(),
-            shape = AlertDialogDefaults.shape,
-            colors = CardDefaults.cardColors(containerColor = AlertDialogDefaults.containerColor),
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 64.dp)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+    DetachedDialog(onDismissRequest = onDismiss) {
+        DialogPanel(title, Modifier.safeDrawingPadding(), allowContentScroll, buttons) {
+            content(PaddingValues(horizontal = DIALOG_PADDING))
+        }
+    }
+}
+
+/** The box of every dialog: [title] over [content], which scrolls by itself unless it is a list, and [buttons] at the bottom end. */
+@Composable
+internal fun DialogPanel(
+    title: String,
+    modifier: Modifier = Modifier,
+    isScrollable: Boolean = true,
+    buttons: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val colors = TerminalTheme.colors
+    BoxWithConstraints(modifier) {
+        val isTitleShown = maxHeight >= TITLE_MIN_HEIGHT
+        TerminalPanel(Modifier.fillMaxWidth(), fill = colors.ground, border = colors.segmentLine) {
+            // The line around it stays clear of the rows' focus fill
+            Column(Modifier.fillMaxWidth().padding(1.dp)) {
+                if (isTitleShown) {
+                    val titleModifier = Modifier.padding(start = DIALOG_PADDING, top = 14.dp, end = DIALOG_PADDING, bottom = 8.dp).semantics { heading() }
+                    TerminalText(title, titleModifier, TerminalTheme.typography.title, colors.ink, maxLines = 2)
                 }
-
-                Column(modifier = if (allowContentScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
-                    if (allowContentScroll) {
-                        content(PaddingValues(horizontal = 24.dp))
-                    } else {
-                        Box(Modifier.weight(1f, fill = false)) {
-                            content(PaddingValues(horizontal = 24.dp))
-                        }
-                    }
-
-                    buttons?.let {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(start = 24.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                        ) {
-                            buttons()
-                        }
+                val scroll = if (isScrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                Column(Modifier.weight(1f, fill = false).padding(top = if (isTitleShown) 0.dp else 12.dp).then(scroll)) { content() }
+                if (buttons != null) {
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(horizontal = DIALOG_PADDING, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        buttons()
                     }
                 }
             }
@@ -85,13 +81,10 @@ fun BaseDialog(
 @Composable
 fun DialogButton(
     text: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-    ) {
-        Text(text.uppercase())
-    }
+    val focus = rememberPixelFocus()
+    TerminalBoxButton(text, onClick, modifier.then(focus.modifier), focused = focus.showsRing, enabled = enabled, compact = true)
 }

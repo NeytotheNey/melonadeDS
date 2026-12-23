@@ -2,45 +2,49 @@ package me.magnum.melonds.ui.common
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
-import me.magnum.melonds.domain.model.PixelPaletteChoice
+import me.magnum.melonds.domain.model.Theme
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.ui.common.pixel.LINE_FONT_PIXELS
-import me.magnum.melonds.ui.common.pixel.PIXEL_FONT
-import me.magnum.melonds.ui.common.pixel.UNITS_PER_EM
-import me.magnum.melonds.ui.common.pixel.UNITS_PER_FONT_PIXEL
-import me.magnum.melonds.ui.common.pixel.toPixelPalette
+import me.magnum.melonds.ui.common.terminal.TERMINAL_BIG_FONT
+import me.magnum.melonds.ui.common.terminal.TerminalColors
+import me.magnum.melonds.ui.common.terminal.terminalBigFontPx
+import me.magnum.melonds.ui.common.terminal.terminalColors
 import me.magnum.melonds.ui.romlist.splitAppName
 
-/** The app name in the pixel font in the middle of the screen, in the chosen menu colors, which it follows while it shows. */
+/** The wordmark in the middle of the screen in the Terminal look, whose theme and accent it follows while it shows. */
 @SuppressLint("ViewConstructor") // Only made in code
 class AppNameView(context: Context, private val settingsRepository: SettingsRepository) : View(context) {
     private val name = context.getString(R.string.app_name)
     private val parts = splitAppName(name)
     private val paint = Paint().apply {
         isAntiAlias = false
-        typeface = context.resources.getFont(PIXEL_FONT)
+        typeface = context.resources.getFont(TERMINAL_BIG_FONT)
     }
-    private var palette = settingsRepository.getPixelPalette().toPixelPalette(context)
+    private var colors = currentColors()
     private var scope: CoroutineScope? = null
 
     init {
         contentDescription = name
-        setBackgroundColor(palette.background.toArgb())
+        setBackgroundColor(colors.ground.toArgb())
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         scope = MainScope().also {
-            it.launch { settingsRepository.observePixelPalette().collect(::applyChoice) }
+            it.launch {
+                combine(settingsRepository.observeTheme(), settingsRepository.observeTerminalStyle()) { _, _ -> }.collect { updateColors() }
+            }
         }
     }
 
@@ -50,46 +54,54 @@ class AppNameView(context: Context, private val settingsRepository: SettingsRepo
         super.onDetachedFromWindow()
     }
 
-    private fun applyChoice(choice: PixelPaletteChoice) {
-        palette = choice.toPixelPalette(context)
-        setBackgroundColor(palette.background.toArgb())
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateColors()
+    }
+
+    private fun currentColors(): TerminalColors {
+        // The app's own theme is read from the setting, as AppCompat doesn't put it on a presentation's resources
+        val dark = when (settingsRepository.getTheme()) {
+            Theme.LIGHT -> false
+            Theme.DARK -> true
+            Theme.SYSTEM -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
+        return terminalColors(dark, settingsRepository.getTerminalStyle().accent)
+    }
+
+    private fun updateColors() {
+        colors = currentColors()
+        setBackgroundColor(colors.ground.toArgb())
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        setFontPixel(1)
+        paint.textSize = terminalBigFontPx(1)
         // The largest whole font pixel that keeps the name within two thirds of the width, so the letters stay on the pixel grid
-        val fontPixel = (width * 2 / 3 / nameWidth(1)).toInt().coerceAtLeast(1)
-        setFontPixel(fontPixel)
+        val fontPixel = (width * 2 / 3 / nameWidth()).toInt().coerceAtLeast(1)
+        paint.textSize = terminalBigFontPx(fontPixel)
 
-        val left = ((width - nameWidth(fontPixel)) / 2).toInt().toFloat()
-        val baseline = ((height - LINE_FONT_PIXELS.toInt() * fontPixel) / 2 + ASCENT_FONT_PIXELS * fontPixel).toFloat()
-        // The whole shadow goes first, so no letter's shadow falls on the letter before it
-        drawName(canvas, left + fontPixel, baseline + fontPixel, fontPixel) { palette.tiles.inkShadow }
-        val accent = parts.prefix.length until parts.prefix.length + parts.accent.length
-        drawName(canvas, left, baseline, fontPixel) { if (it in accent) palette.focus.toArgb() else palette.tiles.ink }
+        val left = ((width - nameWidth()) / 2).toInt().toFloat()
+        val baseline = ((height - LINE_FONT_PIXELS * fontPixel) / 2 + ASCENT_FONT_PIXELS * fontPixel).toFloat()
+        // The accent is too pale for text on the light ground
+        val accent = if (colors.dark) colors.accent else colors.ink
+        val accentLeft = drawPart(canvas, parts.prefix, left, baseline, colors.ink)
+        val suffixLeft = drawPart(canvas, parts.accent, accentLeft, baseline, accent)
+        drawPart(canvas, parts.suffix, suffixLeft, baseline, colors.ink)
     }
 
-    private fun setFontPixel(fontPixel: Int) {
-        paint.textSize = fontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
-    }
+    private fun nameWidth() = paint.measureText(parts.prefix) + paint.measureText(parts.accent) + paint.measureText(parts.suffix)
 
-    // One font pixel of extra space follows each letter but the last
-    private fun nameWidth(fontPixel: Int) = name.indices.sumOf { letterWidth(it).toDouble() }.toFloat() + (name.length - 1) * fontPixel
-
-    private fun letterWidth(index: Int) = paint.measureText(name, index, index + 1)
-
-    private inline fun drawName(canvas: Canvas, left: Float, baseline: Float, fontPixel: Int, color: (Int) -> Int) {
-        var x = left
-        for (index in name.indices) {
-            paint.color = color(index)
-            canvas.drawText(name, index, index + 1, x, baseline, paint)
-            x += letterWidth(index) + fontPixel
-        }
+    /** Draws [text] from [left] and returns where the next part starts. */
+    private fun drawPart(canvas: Canvas, text: String, left: Float, baseline: Float, color: Color): Float {
+        paint.color = color.toArgb()
+        canvas.drawText(text, left, baseline, paint)
+        return left + paint.measureText(text)
     }
 
     private companion object {
+        const val LINE_FONT_PIXELS = 20
         const val ASCENT_FONT_PIXELS = 15
     }
 }

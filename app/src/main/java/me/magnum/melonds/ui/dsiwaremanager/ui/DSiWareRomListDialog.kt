@@ -2,36 +2,16 @@ package me.magnum.melonds.ui.dsiwaremanager.ui
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import android.net.Uri
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Devices
@@ -46,10 +26,12 @@ import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.ui.common.FullScreen
+import me.magnum.melonds.ui.common.PickerRomRow
+import me.magnum.melonds.ui.common.TerminalLoading
+import me.magnum.melonds.ui.common.TerminalPage
 import me.magnum.melonds.ui.common.component.dialog.BaseDialog
 import me.magnum.melonds.ui.common.component.dialog.DialogButton
-import me.magnum.melonds.ui.common.component.romlist.DefaultRomItemPadding
-import me.magnum.melonds.ui.common.component.romlist.RomItem
+import me.magnum.melonds.ui.common.terminal.TerminalMessage
 import me.magnum.melonds.ui.dsiwaremanager.DSiWareRomListViewModel
 import me.magnum.melonds.ui.dsiwaremanager.model.DSiWareMangerRomListUiState
 import me.magnum.melonds.ui.romlist.RomIcon
@@ -97,7 +79,6 @@ private fun DSiWareRomListDialogImpl(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FullScreenDialog(
     romsUiState: DSiWareMangerRomListUiState,
@@ -106,46 +87,8 @@ private fun FullScreenDialog(
     retrieveRomIcon: suspend (Rom) -> RomIcon
 ) {
     FullScreen(onDismiss = onDismiss) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    title = {
-                        Text(
-                            text = stringResource(id = R.string.select_dsiware_title),
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(id = R.string.close),
-                            )
-                        }
-                    },
-                    windowInsets = WindowInsets.safeDrawing.exclude(WindowInsets(bottom = Int.MAX_VALUE)),
-                )
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentWindowInsets = WindowInsets.safeDrawing,
-        ) { padding ->
-            when (romsUiState) {
-                is DSiWareMangerRomListUiState.Loading -> {
-                    Loading(Modifier.fillMaxSize().padding(padding))
-                }
-                is DSiWareMangerRomListUiState.Loaded -> {
-                    DSiWareRomList(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = padding,
-                        roms = romsUiState.roms,
-                        onRomSelected = onRomSelected,
-                        retrieveRomIcon = retrieveRomIcon,
-                    )
-                }
-                is DSiWareMangerRomListUiState.Empty -> {
-                    Empty(Modifier.fillMaxSize().padding(padding))
-                }
-            }
+        TerminalPage(stringResource(R.string.select_dsiware_title), onBack = onDismiss) { padding ->
+            RomListContent(romsUiState, Modifier.fillMaxSize(), padding, onRomSelected, retrieveRomIcon)
         }
     }
 }
@@ -162,26 +105,7 @@ private fun PopupDialog(
         title = stringResource(id = R.string.select_dsiware_title),
         allowContentScroll = false,
         content = {
-            when (romsUiState) {
-                is DSiWareMangerRomListUiState.Loading -> {
-                    Loading(Modifier.fillMaxWidth())
-                }
-
-                is DSiWareMangerRomListUiState.Loaded -> {
-                    DSiWareRomList(
-                        modifier = Modifier,
-                        contentPadding = PaddingValues(0.dp),
-                        roms = romsUiState.roms,
-                        onRomSelected = onRomSelected,
-                        retrieveRomIcon = retrieveRomIcon,
-                        romItemContentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-                    )
-                }
-
-                is DSiWareMangerRomListUiState.Empty -> {
-                    Empty(Modifier.fillMaxWidth())
-                }
-            }
+            RomListContent(romsUiState, Modifier.fillMaxWidth(), PaddingValues(horizontal = 24.dp), onRomSelected, retrieveRomIcon)
         },
         buttons = {
             DialogButton(
@@ -193,71 +117,25 @@ private fun PopupDialog(
 }
 
 @Composable
-private fun Loading(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.padding(16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator()
-    }
-}
-
-@Composable
-private fun DSiWareRomList(
+internal fun RomListContent(
+    romsUiState: DSiWareMangerRomListUiState,
     modifier: Modifier,
     contentPadding: PaddingValues,
-    roms: List<Rom>,
     onRomSelected: (Rom) -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
-    romItemContentPadding: PaddingValues = DefaultRomItemPadding,
 ) {
-    val state = rememberLazyListState()
-    val canBeScrolled by remember {
-        derivedStateOf {
-            val layoutInfo = state.layoutInfo
-            val visibleItemsInfo = layoutInfo.visibleItemsInfo
-            if (layoutInfo.totalItemsCount == 0) {
-                false
-            } else {
-                val firstVisibleItem = visibleItemsInfo.first()
-                val lastVisibleItem = visibleItemsInfo.last()
-
-                val viewportHeight = layoutInfo.viewportEndOffset + layoutInfo.viewportStartOffset
-
-                !(firstVisibleItem.index == 0 &&
-                        firstVisibleItem.offset == 0 &&
-                        lastVisibleItem.index + 1 == layoutInfo.totalItemsCount &&
-                        lastVisibleItem.offset + lastVisibleItem.size <= viewportHeight)
+    when (romsUiState) {
+        is DSiWareMangerRomListUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
+        is DSiWareMangerRomListUiState.Loaded -> {
+            LazyColumn(modifier, contentPadding = contentPadding) {
+                items(romsUiState.roms) {
+                    PickerRomRow(it, onClick = { onRomSelected(it) }, retrieveRomIcon)
+                }
             }
         }
-    }
-
-    Column(modifier) {
-        if (canBeScrolled) {
-            HorizontalDivider()
+        is DSiWareMangerRomListUiState.Empty -> {
+            TerminalMessage(stringResource(R.string.terminal_no_roms), stringResource(R.string.no_dsiware_roms_found), modifier.padding(contentPadding))
         }
-
-        LazyColumn(
-            state = state,
-            contentPadding = contentPadding,
-        ) {
-            items(roms) {
-                RomItem(
-                    modifier = Modifier.fillMaxWidth(),
-                    item = it,
-                    onClick = { onRomSelected(it) },
-                    retrieveTitleIcon = { retrieveRomIcon(it) },
-                    contentPadding = romItemContentPadding,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Empty(modifier: Modifier = Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Text(text = stringResource(id = R.string.no_dsiware_roms_found))
     }
 }
 

@@ -2,39 +2,29 @@ package me.magnum.melonds.ui.settings.fragments
 
 import android.os.Bundle
 import android.view.View
+import android.widget.TextView
 import androidx.core.view.isVisible
+import androidx.core.view.updatePaddingRelative
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
 import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
-import me.magnum.melonds.ui.common.view.PixelIcons
+import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
-import me.magnum.melonds.ui.settings.SettingsActivity
-import me.magnum.melonds.ui.settings.rows.PixelIconView
-import me.magnum.melonds.ui.settings.rows.PixelRowLayout
+import me.magnum.melonds.ui.settings.rows.TerminalRowLayout
+import me.magnum.melonds.ui.settings.rows.useMonoFontForWords
 
-/** The list of pages; on the left side of two-side Settings its rows are compact and the open page's row keeps the band. */
+private const val ITEM_FONT_DP = 14f
+private const val ITEM_SPACING_EM = 0.04f
+
+/** The list of pages; beside the open page its rows are one line menu items, and the open page's is a filled block. */
 @AndroidEntryPoint
 class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitleProvider {
 
-    private companion object {
-        // Each page's pixel icon, by the class of the page
-        val PAGE_ICONS = mapOf(
-            VideoPreferencesFragment::class.java.name to PixelIcons.SETTINGS_DISPLAY,
-            InputPreferencesFragment::class.java.name to PixelIcons.SETTINGS_CONTROLS,
-            AudioPreferencesFragment::class.java.name to PixelIcons.SETTINGS_AUDIO,
-            PerformancePreferencesFragment::class.java.name to PixelIcons.SETTINGS_PERFORMANCE,
-            RomsPreferencesFragment::class.java.name to PixelIcons.SETTINGS_LIBRARY,
-            SaveFilesPreferencesFragment::class.java.name to PixelIcons.QUICK_SAVE,
-            RetroAchievementsPreferencesFragment::class.java.name to PixelIcons.TROPHY,
-            CheatsPreferencesFragment::class.java.name to PixelIcons.CHEATS,
-            SystemPreferencesFragment::class.java.name to PixelIcons.SETTINGS_SYSTEM,
-            AppearancePreferencesFragment::class.java.name to PixelIcons.SETTINGS_APPEARANCE,
-            AboutFragment::class.java.name to PixelIcons.SETTINGS_ABOUT,
-        )
-    }
+    override val groupLabelInset = 0
 
-    private val settingsActivity get() = requireActivity() as SettingsActivity
+    // In the gap beside the menu, so the bar never crosses the open page's block
+    override val scrollBarRoom get() = if (settingsActivity.isTwoSides) settingsActivity.menuScrollBarRoom else 0
 
     override fun getTitle() = getString(R.string.settings)
 
@@ -42,17 +32,25 @@ class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
         setPreferencesFromResource(R.xml.pref_main, rootKey)
     }
 
-    override fun onBindPixelRow(row: PixelRowLayout, preference: Preference) {
-        PAGE_ICONS[preference.fragment]?.let { row.findViewById<PixelIconView>(R.id.pixel_icon)?.icon = it }
-        val isCompact = settingsActivity.isTwoSides
-        row.findViewById<PixelIconView>(R.id.pixel_arrow)?.isVisible = !isCompact
-        if (isCompact) {
-            row.findViewById<View>(android.R.id.summary)?.isVisible = false
+    override fun onBindRow(row: TerminalRowLayout, preference: Preference) {
+        val isMenuItem = settingsActivity.isTwoSides
+        val padding = resources.getDimensionPixelSize(if (isMenuItem) R.dimen.terminal_menu_item_padding else R.dimen.terminal_menu_row_padding)
+        row.updatePaddingRelative(start = padding, end = padding)
+        row.minimumHeight = resources.getDimensionPixelSize(if (isMenuItem) R.dimen.terminal_menu_item_height else R.dimen.terminal_menu_row_min_height)
+        row.isMenuItem = isMenuItem
+        row.isActivated = isMenuItem && preference.fragment == settingsActivity.openPage
+        if (!isMenuItem) return
+        row.findViewById<View>(android.R.id.summary).isVisible = false
+        row.findViewById<TextView>(android.R.id.title).apply {
+            // Screen readers spell out some words in capitals
+            contentDescription = preference.title
+            text = preference.title?.toString()?.terminalCaps()
+            useMonoFontForWords(settingsActivity.menuItemWidth - 2 * padding, ITEM_FONT_DP, ITEM_SPACING_EM)
         }
-        row.minimumHeight = resources.getDimensionPixelSize(if (isCompact) R.dimen.pixel_row_min_height else R.dimen.pixel_page_row_min_height)
-        row.showsDivider = row.showsDivider && !isCompact
-        row.isActivated = isCompact && preference.fragment == settingsActivity.openPage
     }
+
+    /** Whether the menu has an item for the page of class [pageClassName]. */
+    fun hasPageRow(pageClassName: String): Boolean = findPageRow(preferenceScreen, pageClassName) != null
 
     /** Puts the focus on the row that opens the page of class [pageClassName], or on the first row if none does. */
     fun focusPageRow(pageClassName: String?) {

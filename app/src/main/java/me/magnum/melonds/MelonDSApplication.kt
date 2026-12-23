@@ -3,7 +3,6 @@ package me.magnum.melonds
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationChannelCompat
@@ -11,14 +10,13 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.preference.PreferenceManager
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import com.google.android.material.color.DynamicColors
-import com.google.android.material.color.DynamicColorsOptions
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.magnum.melonds.impl.uridelegates.UriFileHandler
 import me.magnum.melonds.impl.uridelegates.UriHandler
@@ -27,6 +25,7 @@ import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.backup.PendingSettingsRestore
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
 import me.magnum.melonds.ui.common.DualScreenLayoutController
+import me.magnum.melonds.ui.theme.applyTerminalAccent
 import me.magnum.melonds.migrations.Migrator
 import javax.inject.Inject
 
@@ -50,13 +49,6 @@ class MelonDSApplication : Application(), Configuration.Provider {
 
     private val activeActivities = mutableSetOf<Activity>()
 
-    val dynamicColorsOptions: DynamicColorsOptions by lazy {
-        DynamicColorsOptions.Builder()
-            .setThemeOverlay(R.style.ThemeOverlay_MelonDS_DynamicColors)
-            .setPrecondition { _, _ -> settingsRepository.isDynamicColorsEnabled() }
-            .build()
-    }
-
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         // Built by hand: a settings restore must run before content providers, Hilt injection and migrations
@@ -69,7 +61,8 @@ class MelonDSApplication : Application(), Configuration.Provider {
         debugLogRecorder.start()
         createNotificationChannels()
         applyTheme()
-        applyDynamicColors()
+        trackActivities()
+        applyTerminalAccent()
         dualScreenLayoutController.register(this)
         performMigrations()
         deleteOldLuaScriptCopies()
@@ -94,15 +87,12 @@ class MelonDSApplication : Application(), Configuration.Provider {
         }
     }
 
-    @OptIn(DelicateCoroutinesApi::class)
-    private fun applyDynamicColors() {
-        DynamicColors.applyToActivitiesIfAvailable(this, dynamicColorsOptions)
-
-        if (!DynamicColors.isDynamicColorAvailable()) {
-            return
-        }
-
+    private fun trackActivities() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
+                activity.theme.applyTerminalAccent(settingsRepository.getTerminalStyle().accent)
+            }
+
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 activeActivities.add(activity)
             }
@@ -117,18 +107,19 @@ class MelonDSApplication : Application(), Configuration.Provider {
             override fun onActivityStopped(activity: Activity) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
         })
-
-        // Dynamic colors apply at creation, so recreate activities on change except those handling UI mode changes
-        GlobalScope.launch(Dispatchers.Main) {
-            settingsRepository.observeDynamicColorsEnabled().distinctUntilChanged().drop(1).collect {
-                activeActivities.filterNot { it.handlesUiModeChanges() }.forEach { it.recreate() }
-            }
-        }
     }
 
-    private fun Activity.handlesUiModeChanges(): Boolean {
-        val activityInfo = packageManager.getActivityInfo(componentName, 0)
-        return activityInfo.configChanges and ActivityInfo.CONFIG_UI_MODE != 0
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun applyTerminalAccent() {
+        // Views made with the application context read this theme
+        theme.applyTerminalAccent(settingsRepository.getTerminalStyle().accent)
+        // Changed in place, so that the settings screen keeps its place; dialogs opened later read the new color
+        GlobalScope.launch(Dispatchers.Main) {
+            settingsRepository.observeTerminalStyle().map { it.accent }.distinctUntilChanged().drop(1).collect { accent ->
+                theme.applyTerminalAccent(accent)
+                activeActivities.forEach { it.theme.applyTerminalAccent(accent) }
+            }
+        }
     }
 
     private fun performMigrations() {

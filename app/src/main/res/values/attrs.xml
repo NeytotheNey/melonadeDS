@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Set by ThemeOverlay.MelonDS.DynamicColors so that Compose screens know if dynamic colors were applied to the activity -->
-    <attr name="melonDynamicColorsApplied" format="boolean" />
+    <!-- The accent the user chose, and the overlay that sets it, to put it on another theme -->
+    <attr name="terminalAccent" format="color" />
+    <attr name="terminalAccentOverlay" format="reference" />
 </resources>

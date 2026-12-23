@@ -50,22 +50,16 @@
     <string name="action_search_roms">Search ROMs</string>
     <string name="action_more_options">More options</string>
     <string name="rom_list_view_list">List</string>
-    <string name="rom_list_view_grid">Grid</string>
     <string name="rom_library_sort">Sort</string>
     <string name="rom_library_filter">Filter</string>
     <string name="rom_library_sort_and_filter">Sort and filter</string>
     <string name="rom_library_ascending">Ascending</string>
     <string name="rom_library_descending">Descending</string>
-    <plurals name="rom_library_game_count">
-        <item quantity="one">%1$d game</item>
-        <item quantity="other">%1$d games</item>
-    </plurals>
     <string name="rom_library_more">More</string>
     <string name="rom_library_dsiware_summary">Install titles, manage saves</string>
     <string name="rom_library_refresh_summary">Look for new games</string>
     <string name="rom_library_boot_ds_summary">Start the DS home menu</string>
     <string name="rom_library_boot_dsi_summary">Start the DSi home menu</string>
-    <string name="rom_library_hint_open">Open</string>
     <string name="rom_library_hint_search">Search</string>
     <string name="rom_library_hint_system">System</string>
     <string name="rom_filter_all">All</string>
@@ -84,12 +78,9 @@
     <string name="rom_mosaic_label_least_recently_played">Least recently played</string>
     <string name="rom_mosaic_label_a_to_z">A to Z</string>
     <string name="rom_mosaic_label_z_to_a">Z to A</string>
-    <string name="rom_list_played">Played %1$s</string>
-    <string name="rom_list_never_played">Never played</string>
     <string name="rom_system_ds" translatable="false">DS</string>
     <string name="rom_system_dsiware" translatable="false">DSiWare</string>
     <string name="rom_system_gba" translatable="false">GBA</string>
-    <string name="rom_tile_has_achievements">Has RetroAchievements</string>
     <string name="rom_tile_settings">ROM settings</string>
     <string name="rom_sheet_fact_publisher">Publisher</string>
     <string name="rom_sheet_fact_developer">Developer</string>
@@ -264,6 +255,12 @@
     <string name="pixel_hint_pick">Pick</string>
     <string name="pixel_previous_tab">Previous tab</string>
     <string name="pixel_next_tab">Next tab</string>
+    <!-- The two states of a toggle box -->
+    <string name="terminal_on">On</string>
+    <string name="terminal_off">Off</string>
+    <!-- What a screen reader says for the arrows of a selector; the argument is the name of the setting -->
+    <string name="terminal_previous_value">Previous: %1$s</string>
+    <string name="terminal_next_value">Next: %1$s</string>
     <string name="pause_menu_paused">PAUSED</string>
     <string name="pause_menu_firmware">Firmware</string>
     <string name="pause_menu_resume">Resume</string>
@@ -271,7 +268,6 @@
     <string name="pause_menu_tab_states">States</string>
     <string name="pause_menu_tab_tools">Tools</string>
     <string name="pause_menu_tab_system">System</string>
-    <string name="pause_menu_quick_slots">QUICK SLOTS</string>
     <string name="pause_menu_quick_slot">Quick</string>
     <string name="pause_menu_slot">Slot %1$d</string>
     <string name="pause_menu_load">Load</string>
@@ -282,8 +278,6 @@
     <string name="pause_menu_mods_summary">Scripts running with this game</string>
     <string name="pause_menu_achievements_summary">RetroAchievements progress</string>
     <string name="pause_menu_performance_overlay_summary">FPS, CPU, GPU, RAM and temperature</string>
-    <string name="pause_menu_on">ON</string>
-    <string name="pause_menu_off">OFF</string>
     <string name="pause_menu_settings_summary">Video, audio and controls</string>
     <string name="pause_menu_game_settings">Game settings</string>
     <string name="pause_menu_game_settings_summary">Layout and mods for this game</string>
@@ -316,7 +310,7 @@
     <string name="settings_bios_and_firmware">BIOS and firmware</string>
     <string name="settings_bios_and_firmware_summary">Firmware profile, custom BIOS, DSi camera</string>
     <string name="settings_appearance_and_backup">Appearance and backup</string>
-    <string name="settings_appearance_and_backup_summary">Theme, Material You colors, backups</string>
+    <string name="settings_appearance_and_backup_summary">Theme, accent, effects, backups</string>
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version, credits and licenses</string>
     <string name="settings_section_renderer">Renderer</string>
@@ -357,18 +351,6 @@
     <string name="settings_restore_newer_version">This backup was made with a newer version of melonadeDS. Update the app, then try again.</string>
     <string name="settings_restore_failed_kept">Restore failed, so your previous settings were kept.</string>
     <string name="theme">Theme</string>
-    <string name="dynamic_colors">Dynamic colors</string>
-    <string name="dynamic_colors_summary">Use colors based on your wallpaper (Material You)</string>
-    <string name="menu_colors">Menu colors</string>
-    <string name="pixel_palette_classic">Classic</string>
-    <string name="pixel_palette_console_white">Console white</string>
-    <string name="pixel_palette_console_black">Console black</string>
-    <string name="pixel_palette_red">Red</string>
-    <string name="pixel_palette_yellow">Yellow</string>
-    <string name="pixel_palette_purple">Purple</string>
-    <string name="pixel_palette_light_blue">Light blue</string>
-    <string name="pixel_palette_indigo">Indigo</string>
-    <string name="pixel_palette_wallpaper">Match wallpaper</string>
     <string name="dual_screen_layout">Dual-screen layout</string>
     <string name="dual_screen_layout_summary">On a device with two built-in screens, keep the menus on the lower screen and show the app name on the upper screen</string>
     <string name="gba_game_screen">GBA game screen</string>
@@ -825,8 +807,6 @@
     <string name="password">Password</string>
     <string name="retry">Retry</string>
     <string name="points_abbreviated">PTS</string>
-    <string name="points">Points</string>
-    <string name="completed">Completed</string>
     <string name="ra_mode_hardcore">Hardcore</string>
     <string name="ra_mode_softcore">Softcore</string>
     <string name="ra_base_set">Base Set</string>
@@ -1098,4 +1078,50 @@
     <string name="about_source_code_upstream">melonDS-android (upstream)</string>
     <string name="about_link_open_failed">No app found to open this link</string>
     <string name="about_license_not_found">This license text couldn\'t be found.</string>
+
+    <!-- Settings: the Terminal look on the Appearance page -->
+    <string name="terminal_accent">Accent</string>
+    <string name="terminal_accent_melon">Melon</string>
+    <string name="terminal_accent_orange">Orange</string>
+    <string name="terminal_accent_cyan">Cyan</string>
+    <string name="terminal_accent_pink">Pink</string>
+    <string name="terminal_effects">Effects</string>
+    <string name="terminal_effects_full">Full</string>
+    <string name="terminal_effects_low">Low</string>
+    <string name="terminal_effects_full_summary">Splits, shears, prints and wipes</string>
+    <string name="terminal_effects_low_summary">Only short wipes</string>
+    <string name="terminal_effects_off_summary">Screens change at once</string>
+    <string name="terminal_crests">Crests</string>
+    <string name="terminal_crests_summary">A pattern made from the game file</string>
+    <string name="terminal_preview_game">Your game</string>
+
+    <!-- Terminal look: the big words over the reason where a page has nothing to show -->
+    <string name="terminal_no_cheats">No cheats</string>
+    <string name="terminal_no_titles">No titles</string>
+    <string name="terminal_no_roms">No ROMs</string>
+    <string name="terminal_dsi_setup">DSi setup</string>
+    <string name="terminal_error">Error</string>
+
+    <!-- Terminal look: library -->
+    <string name="terminal_library_find">Find</string>
+    <string name="terminal_library_view">View</string>
+    <string name="terminal_library_view_art">Art</string>
+    <string name="terminal_library_details">Details</string>
+    <string name="terminal_library_no_games">No games</string>
+    <string name="terminal_library_no_folder">No folder</string>
+    <string name="terminal_library_scanning">Scanning</string>
+    <string name="terminal_library_refresh">Refresh</string>
+    <string name="terminal_library_system">System</string>
+    <string name="terminal_library_play_time">Play time</string>
+    <string name="terminal_library_play_time_hours">\u2066%1$d h %2$d min\u2069</string>
+    <string name="terminal_library_play_time_minutes">\u2066%1$d min\u2069</string>
+    <string name="terminal_library_play_time_short">Under 1 min</string>
+    <string name="terminal_library_save_states">Save states</string>
+    <!-- The isolates around these keep the first number first in a right-to-left layout -->
+    <string name="terminal_library_position" translatable="false">\u2066%1$02d / %2$02d\u2069</string>
+    <string name="terminal_library_count_of" translatable="false">\u2066%1$d / %2$d\u2069</string>
+    <!-- Terminal look: game settings and the dialogs in a game -->
+    <string name="terminal_details_config">Config</string>
+    <string name="terminal_sync_waiting">Waiting</string>
+    <string name="terminal_sync_sent">Sent</string>
 </resources>

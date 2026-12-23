@@ -67,8 +67,9 @@ object PreferenceKeys {
     const val SYNC_RTC_TO_DEVICE = "sync_rtc_to_device"
 
     // pref_appearance.xml
-    const val DYNAMIC_COLORS = "dynamic_colors"
-    const val PIXEL_PALETTE = "pixel_palette"
+    const val TERMINAL_ACCENT = "terminal_accent"
+    const val TERMINAL_EFFECTS = "terminal_effects"
+    const val TERMINAL_CRESTS = "terminal_crests"
     const val DUAL_SCREEN_LAYOUT = "second_screen_splash"
     const val GBA_GAME_SCREEN = "gba_game_screen"
     const val COMPANION_APP = "companion_app"

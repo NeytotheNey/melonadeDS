@@ -1,0 +1,42 @@
+package me.magnum.melonds.domain.model
+
+/** The color of the menus' controls. */
+enum class TerminalAccent {
+    MELON,
+    ORANGE,
+    CYAN,
+    PINK;
+
+    /** The lower-case name, which installs have saved, so entries can't be renamed. */
+    fun toPreferenceValue(): String = name.lowercase()
+
+    companion object {
+        /** A missing or unknown value gives [MELON]. */
+        fun fromPreferenceValue(value: String?): TerminalAccent = entries.firstOrNull { it.toPreferenceValue() == value } ?: MELON
+    }
+}
+
+/** How much the menus move. */
+enum class TerminalEffects {
+    /** Splits, shears, prints and wipes. */
+    FULL,
+
+    /** Only short wipes. */
+    LOW,
+    OFF;
+
+    /** The lower-case name, which installs have saved, so entries can't be renamed. */
+    fun toPreferenceValue(): String = name.lowercase()
+
+    companion object {
+        /** A missing or unknown value gives [FULL]. */
+        fun fromPreferenceValue(value: String?): TerminalEffects = entries.firstOrNull { it.toPreferenceValue() == value } ?: FULL
+    }
+}
+
+/** What the player chose for the look of the menus; light or dark comes from [Theme]. */
+data class TerminalStyle(
+    val accent: TerminalAccent = TerminalAccent.MELON,
+    val effects: TerminalEffects = TerminalEffects.FULL,
+    val crests: Boolean = true,
+)

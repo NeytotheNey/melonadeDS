@@ -5,43 +5,23 @@ import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.component1
-import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.component2
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -52,6 +32,17 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.InputConfig
 import me.magnum.melonds.ui.common.MelonPreviewSet
+import me.magnum.melonds.ui.common.PAGE_ROW_HEIGHT
+import me.magnum.melonds.ui.common.TerminalPage
+import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
+import me.magnum.melonds.ui.common.terminal.TERMINAL_CLEAR
+import me.magnum.melonds.ui.common.terminal.TerminalBigText
+import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalFlatRow
+import me.magnum.melonds.ui.common.terminal.TerminalRowAction
+import me.magnum.melonds.ui.common.terminal.TerminalRowEnd
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.inputsetup.InputSetupViewModel
 import me.magnum.melonds.ui.theme.MelonTheme
 
@@ -75,9 +66,8 @@ fun InputSetupScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InputSetupScreenContent(
+internal fun InputSetupScreenContent(
     inputConfig: List<InputConfig>,
     inputUnderConfiguration: Input?,
     onInputAssignedEvent: Flow<Input>,
@@ -97,29 +87,9 @@ private fun InputSetupScreenContent(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.key_mapping)) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            painter = rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack),
-                            contentDescription = stringResource(R.string.clear),
-                        )
-                    }
-                },
-                windowInsets = WindowInsets.safeDrawing.exclude(WindowInsets(bottom = Int.MAX_VALUE)),
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.safeDrawing,
-    ) { padding ->
-        Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = padding,
-            ) {
+    Box {
+        TerminalPage(stringResource(R.string.key_mapping), onBackClick) { padding ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 items(
                     items = inputConfig,
                     key = { it.input },
@@ -132,10 +102,10 @@ private fun InputSetupScreenContent(
                     )
                 }
             }
+        }
 
-            if (inputUnderConfiguration != null) {
-                WaitingForInputOverlay(onCancelInputConfiguration)
-            }
+        if (inputUnderConfiguration != null) {
+            WaitingForInputOverlay(onCancelInputConfiguration)
         }
     }
 }
@@ -147,63 +117,61 @@ private fun Input(
     onClick: () -> Unit,
     onClearClick: () -> Unit,
 ) {
-    val (main, clear) = remember { FocusRequester.createRefs() }
-
-    Row(
-        modifier = Modifier.focusRequester(main)
-            .focusProperties { end = if (config.hasKeyAssigned()) clear else FocusRequester.Default }
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 16.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            val inputString = if (isBeingConfigured) {
-                stringResource(R.string.press_any_button)
-            } else {
-                val assignments = listOf(config.assignment, config.altAssignment).filter { it != InputConfig.Assignment.None }
-                if (assignments.isEmpty()) {
-                    stringResource(R.string.not_set)
-                } else {
-                    assignments.joinToString(" / ") { assignment ->
-                        when (assignment) {
-                            is InputConfig.Assignment.Key -> {
-                                val keyCodeString = KeyEvent.keyCodeToString(assignment.keyCode)
-                                keyCodeString.replace("KEYCODE", "").replace("_", " ").trim()
-                            }
-                            is InputConfig.Assignment.Axis -> {
-                                val axisString = MotionEvent.axisToString(assignment.axisCode)
-                                val axisPrettyName = axisString.replace("_", " ").trim()
-                                val prefix = if (assignment.direction == InputConfig.Assignment.Axis.Direction.NEGATIVE) "-" else ""
-                                "$prefix$axisPrettyName"
-                            }
-                            InputConfig.Assignment.None -> ""
-                        }
+    val mainFocusRequester = remember { FocusRequester() }
+    val clearFocusRequester = remember { FocusRequester() }
+    val focus = rememberPixelFocus()
+    val clearFocus = rememberPixelFocus()
+    val inputString = if (isBeingConfigured) {
+        stringResource(R.string.press_any_button)
+    } else {
+        val assignments = listOf(config.assignment, config.altAssignment).filter { it != InputConfig.Assignment.None }
+        if (assignments.isEmpty()) {
+            stringResource(R.string.not_set)
+        } else {
+            assignments.joinToString(" / ") { assignment ->
+                when (assignment) {
+                    is InputConfig.Assignment.Key -> {
+                        val keyCodeString = KeyEvent.keyCodeToString(assignment.keyCode)
+                        keyCodeString.replace("KEYCODE", "").replace("_", " ").trim()
                     }
+                    is InputConfig.Assignment.Axis -> {
+                        val axisString = MotionEvent.axisToString(assignment.axisCode)
+                        val axisPrettyName = axisString.replace("_", " ").trim()
+                        val prefix = if (assignment.direction == InputConfig.Assignment.Axis.Direction.NEGATIVE) "-" else ""
+                        "$prefix$axisPrettyName"
+                    }
+                    InputConfig.Assignment.None -> ""
                 }
-            }
-
-            Text(
-                text = getInputName(config.input) ?: "",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-
-            Text(
-                text = inputString,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (config.hasKeyAssigned()) {
-            IconButton(
-                modifier = Modifier.focusRequester(clear).focusProperties { start = main },
-                onClick = onClearClick,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Clear,
-                    contentDescription = stringResource(R.string.clear),
-                )
             }
         }
     }
+    val isClearFocused = clearFocus.showsRing
+    val clear = TerminalRowAction(
+        symbol = TERMINAL_CLEAR,
+        description = stringResource(R.string.clear),
+        onClick = {
+            // The button goes with the key, so the row takes the focus back first
+            if (isClearFocused) mainFocusRequester.requestFocus()
+            onClearClick()
+        },
+        modifier = Modifier.focusRequester(clearFocusRequester).focusProperties { start = mainFocusRequester }.then(clearFocus.modifier),
+        focused = isClearFocused,
+    )
+    TerminalFlatRow(
+        title = getInputName(config.input).orEmpty(),
+        onClick = onClick,
+        modifier = Modifier
+            .focusRequester(mainFocusRequester)
+            .focusProperties { end = if (config.hasKeyAssigned()) clearFocusRequester else FocusRequester.Default }
+            .then(focus.modifier),
+        summary = inputString,
+        end = TerminalRowEnd.None,
+        focused = focus.showsRing,
+        minHeight = PAGE_ROW_HEIGHT,
+        titleLines = 2,
+        summaryLines = 2,
+        action = clear.takeIf { config.hasKeyAssigned() },
+    )
 }
 
 @Composable
@@ -211,21 +179,18 @@ private fun WaitingForInputOverlay(onCancel: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.8f))
-            .clickable(enabled = true, onClick = { })
+            .background(TerminalTheme.colors.ground.copy(alpha = 0.9f))
+            .clickable(interactionSource = null, indication = null, onClick = { }),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = stringResource(R.string.waiting_for_input),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(Modifier.height(16.dp))
-            TextButton(onClick = onCancel) {
-                Text(stringResource(android.R.string.cancel))
-            }
+            val focus = rememberPixelFocus()
+            TerminalBigText(stringResource(R.string.waiting_for_input).terminalCaps(), 66.dp)
+            TerminalBoxButton(stringResource(android.R.string.cancel), onCancel, focus.modifier, focused = focus.showsRing)
         }
     }
 }

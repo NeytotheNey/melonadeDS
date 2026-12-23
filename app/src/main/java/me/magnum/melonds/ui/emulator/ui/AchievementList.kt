@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,11 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
@@ -64,6 +58,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
+import me.magnum.melonds.ui.common.TerminalLoading
+import me.magnum.melonds.ui.common.component.dialog.DialogButton
+import me.magnum.melonds.ui.common.preference.SettingGroupLabel
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.romdetails.model.AchievementBucketUiModel
 import me.magnum.melonds.ui.romdetails.model.AchievementSetUiModel
 import me.magnum.melonds.ui.romdetails.model.RomRetroAchievementsUiState
@@ -160,11 +159,7 @@ fun AchievementList(
         verticalArrangement = Arrangement.Center,
     ) {
         when (state) {
-            RomRetroAchievementsUiState.Loading -> {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            RomRetroAchievementsUiState.Loading -> TerminalLoading()
             is RomRetroAchievementsUiState.Ready -> {
                 // A helper box that captures focus above the list and scrolls the list up first, so keyboard navigation reaches the top
                 Box(Modifier.focusable())
@@ -201,7 +196,7 @@ private fun Content(
     val selectedSet = remember(selectedSetId) {
         sets.first { it.setId == selectedSetId }
     }
-    val backgroundColor = MaterialTheme.colorScheme.background
+    val backgroundColor = TerminalTheme.colors.ground
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val coroutineScope = rememberCoroutineScope()
@@ -301,23 +296,13 @@ private fun Content(
                         selectedSetId = selectedSetId,
                         onSetSelected = { selectedSetId = it },
                     )
-                    Spacer(Modifier.height(16.dp))
                 }
             }
 
             selectedSet.buckets.forEachIndexed { index, bucket ->
                 item(contentType = CONTENT_TYPE_BUCKET_HEADER) {
-                    Text(
-                        modifier = Modifier.padding(start = 16.dp, top = if (index == 0) 0.dp else 16.dp, end = 16.dp, bottom = 4.dp).fillMaxWidth(),
-                        text = getBucketTitle(bucket.bucket),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    SettingGroupLabel(getBucketTitle(bucket.bucket), Modifier.padding(top = if (index == 0) 0.dp else 8.dp))
                 }
-
                 items(
                     items = bucket.achievements,
                     contentType = { CONTENT_TYPE_ACHIEVEMENT },
@@ -326,7 +311,7 @@ private fun Content(
                         modifier = Modifier.fillMaxWidth(),
                         achievementModel = it,
                         onViewAchievement = { onViewAchievement(it.actualAchievement()) },
-                        badgeSize = 52.dp,
+                        isPending = bucket.bucket == AchievementBucketUiModel.Bucket.PendingSubmissions,
                     )
                 }
             }
@@ -356,15 +341,7 @@ private fun LoadError(
         verticalArrangement = Arrangement.spacedBy(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = stringResource(id = R.string.retro_achievements_load_error),
-            textAlign = TextAlign.Center,
-        )
-
-        Button(
-            onClick = onRetry,
-        ) {
-            Text(text = stringResource(id = R.string.retry).uppercase())
-        }
+        TerminalText(text = stringResource(id = R.string.retro_achievements_load_error), textAlign = TextAlign.Center)
+        DialogButton(text = stringResource(id = R.string.retry), onClick = onRetry)
     }
 }

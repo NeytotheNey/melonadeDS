@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
@@ -16,28 +17,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.impl.diagnostics.DebugLog
-import me.magnum.melonds.ui.common.pixel.PixelButtonBadge
-import me.magnum.melonds.ui.common.pixel.PixelButtonColors
-import me.magnum.melonds.ui.common.pixel.PixelHint
-import me.magnum.melonds.ui.common.pixel.PixelHintRow
+import me.magnum.melonds.ui.common.terminal.TerminalHint
 import java.text.SimpleDateFormat
 
 private const val MAX_SCREENSHOT_WIDTH = 256
@@ -51,9 +53,9 @@ internal val LocalPauseMenuScreen = staticCompositionLocalOf { PauseMenuTab.GAME
 /** A menu item's controller focus, its click (which also moves the focus to it) and the modifier that tags it and tracks where it is. */
 internal class MenuItem(val focused: Boolean, val onClick: () -> Unit, val modifier: Modifier)
 
-/** Registers the item [tag] for D-pad navigation unless it's not [enabled], scrolling it into view while it has the focus. */
+/** Registers the item [tag] for D-pad navigation unless it's not [enabled], scrolling it into view while it has the focus; the D-pad aims from the first [aimShare] of its width. */
 @Composable
-internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolean = true): MenuItem {
+internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolean = true, aimShare: Float = 1f): MenuItem {
     val focus = LocalPauseMenuFocus.current
     val screen = LocalPauseMenuScreen.current
     val currentOnSelect by rememberUpdatedState(onSelect)
@@ -65,17 +67,26 @@ internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolea
     }
     val focused = enabled && focus?.focused == tag
     val requester = remember { BringIntoViewRequester() }
+    // Not a state, since nothing is drawn from it
+    val size = remember { arrayOf(IntSize.Zero) }
+    val edge = with(LocalDensity.current) { SCROLL_EDGE.toPx() }
     LaunchedEffect(focused) {
         if (focused) {
-            requester.bringIntoView()
+            // With room around it, so the faded edge of the list doesn't lie over the item
+            val item = size[0].toSize()
+            requester.bringIntoView(if (item.isEmpty()) null else Rect(0f, -edge, item.width, item.height + edge))
         }
     }
-    val modifier = remember(focus, tag) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val modifier = remember(focus, tag, aimShare, isRtl) {
         Modifier
             .testTag(tag)
             .focusProperties { canFocus = false }
             .bringIntoViewRequester(requester)
-            .onGloballyPositioned { focus?.setBounds(tag, Rect(it.positionInRoot(), it.size.toSize())) }
+            .onGloballyPositioned {
+                size[0] = it.size
+                focus?.setBounds(tag, aimBounds(it.positionInRoot(), it.size.toSize(), aimShare, isRtl))
+            }
     }
     val onClick = remember(focus, tag) {
         {
@@ -84,6 +95,13 @@ internal fun rememberMenuItem(tag: String, onSelect: () -> Unit, enabled: Boolea
         }
     }
     return MenuItem(focused, onClick, modifier)
+}
+
+/** The first [share] of an item's width, from its right edge in a right-to-left layout. */
+internal fun aimBounds(position: Offset, size: Size, share: Float, isRtl: Boolean): Rect {
+    val width = size.width * share
+    val left = if (isRtl) position.x + size.width - width else position.x
+    return Rect(Offset(left, position.y), Size(width, size.height))
 }
 
 internal fun slotTag(slot: Int) = "pause_slot_$slot"
@@ -99,13 +117,14 @@ internal fun slotName(slot: SaveStateSlot): String {
     return if (slot.slot == SaveStateSlot.QUICK_SAVE_SLOT) stringResource(R.string.pause_menu_quick_slot) else stringResource(R.string.pause_menu_slot, slot.slot)
 }
 
-/** The slot's save date and time in the locale's short form, or null when the slot is empty. */
+/** The slot's save date and time in the locale's short form, or null when the slot is empty; [brief] is the time for a save of today and the date for an older one. */
 @Composable
-internal fun slotDate(slot: SaveStateSlot): String? {
+internal fun slotDate(slot: SaveStateSlot, brief: Boolean): String? {
     val locale = LocalConfiguration.current.locales[0]
-    val format = remember(locale) { SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "MMddjjmm"), locale) }
-    val date = slot.lastUsedDate
-    return if (slot.exists && date != null) format.format(date) else null
+    val date = slot.lastUsedDate?.takeIf { slot.exists } ?: return null
+    val skeleton = if (!brief) "MMddjjmm" else if (DateUtils.isToday(date.time)) "jjmm" else "MMdd"
+    val format = remember(locale, skeleton) { SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale) }
+    return format.format(date)
 }
 
 /** The slots' screenshots by slot number, loaded off the main thread; slots without one are left out. */
@@ -145,21 +164,15 @@ private fun topScreen(bitmap: Bitmap): Bitmap {
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height / 2)
 }
 
-/** The controller hints along the bottom: A Select, B Back, L R Tabs, START Resume and Y Delete on a saved slot. */
+/** The controller hints for along the bottom: A Select, B Back, L R Tabs, START Resume and Y Delete on a saved slot. */
 @Composable
-internal fun PauseHints(showTabs: Boolean, showDelete: Boolean) {
-    PixelHintRow {
-        PixelHint(stringResource(R.string.pixel_hint_select)) { PixelButtonBadge("A", PixelButtonColors.A) }
-        PixelHint(stringResource(R.string.pixel_hint_back)) { PixelButtonBadge("B", PixelButtonColors.B) }
-        if (showTabs) {
-            PixelHint(stringResource(R.string.pause_menu_hint_tabs)) {
-                PixelButtonBadge("L")
-                PixelButtonBadge("R")
-            }
-        }
-        PixelHint(stringResource(R.string.pause_menu_resume)) { PixelButtonBadge("START") }
-        // Always laid out but only shown while Y would delete the focused slot, and last, so the other hints never move or rewrap
-        val deleteHint = if (showDelete) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
-        PixelHint(stringResource(R.string.delete), deleteHint) { PixelButtonBadge("Y", PixelButtonColors.Y) }
-    }
+internal fun pauseHints(showTabs: Boolean, showDelete: Boolean): List<TerminalHint> {
+    return listOfNotNull(
+        // First, so the room it keeps while hidden is at the open end of the row
+        TerminalHint("Y", stringResource(R.string.delete), shown = showDelete),
+        TerminalHint("A", stringResource(R.string.pixel_hint_select)),
+        TerminalHint("B", stringResource(R.string.pixel_hint_back)),
+        if (showTabs) TerminalHint("L R", stringResource(R.string.pause_menu_hint_tabs)) else null,
+        TerminalHint("START", stringResource(R.string.pause_menu_resume)),
+    )
 }

@@ -1,50 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Row used by SliderPreference: the title, the current value and the pixel slider on one line -->
-<me.magnum.melonds.ui.settings.rows.PixelRowLayout
+<!-- Row used by SliderPreference: the title, and the current value over the bar -->
+<me.magnum.melonds.ui.settings.rows.TerminalRowLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="@dimen/pixel_row_min_height"
-    android:gravity="center_vertical"
-    android:paddingStart="@dimen/pixel_row_padding"
-    android:paddingEnd="@dimen/pixel_row_padding"
-    android:baselineAligned="false">
+    android:background="@android:color/transparent"
+    android:defaultFocusHighlightEnabled="false"
+    android:minHeight="@dimen/terminal_row_min_height"
+    android:paddingStart="@dimen/terminal_row_padding"
+    android:paddingEnd="@dimen/terminal_row_padding"
+    android:paddingTop="@dimen/terminal_row_padding_vertical"
+    android:paddingBottom="@dimen/terminal_row_padding_vertical">
 
     <TextView
         android:id="@android:id/title"
-        style="@style/PixelRowTitle"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:paddingTop="@dimen/pixel_row_text_padding"
-        android:paddingBottom="@dimen/pixel_row_text_padding"
-        android:maxLines="2" />
+        style="@style/TerminalRowText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
 
-    <TextView
-        android:id="@android:id/summary"
-        style="@style/PixelRowDetail"
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/pixel_row_gap"
-        android:textAlignment="viewEnd"
-        android:maxLines="2" />
+        android:orientation="vertical">
 
-    <me.magnum.melonds.ui.settings.rows.PixelSliderView
-        android:id="@+id/slider"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/pixel_row_gap" />
+        <TextView
+            android:id="@android:id/summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:textAlignment="viewEnd" />
 
-    <!-- Hidden views SeekBarPreference requires when binding -->
-    <SeekBar
-        android:id="@+id/seekbar"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
+        <me.magnum.melonds.ui.settings.rows.TerminalSliderView
+            android:id="@+id/slider"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
 
-    <TextView
-        android:id="@+id/seekbar_value"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
-</me.magnum.melonds.ui.settings.rows.PixelRowLayout>
+        <!-- Hidden views SeekBarPreference requires when binding -->
+        <SeekBar
+            android:id="@+id/seekbar"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/seekbar_value"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+    </LinearLayout>
+</me.magnum.melonds.ui.settings.rows.TerminalRowLayout>

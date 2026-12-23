@@ -10,22 +10,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.settingsContentPadding
-import me.magnum.melonds.ui.theme.MelonTheme
+import me.magnum.melonds.ui.settings.settingsPageView
 
 /** Shows the full text of one license from the generated licenses list. */
 class LicenseTextFragment : Fragment(), PreferenceFragmentTitleProvider {
@@ -47,14 +45,7 @@ class LicenseTextFragment : Fragment(), PreferenceFragmentTitleProvider {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val licenseHash = requireArguments().getString(KEY_LICENSE_HASH)
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                MelonTheme {
-                    LicenseTextScreen(licenseHash)
-                }
-            }
-        }
+        return settingsPageView { LicenseTextScreen(licenseHash) }
     }
 }
 
@@ -73,14 +64,10 @@ private fun LicenseTextScreen(licenseHash: String?) {
     SelectionContainer {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = settingsContentPadding(left = 16.dp, top = 8.dp, right = 16.dp, bottom = 16.dp),
+            contentPadding = settingsContentPadding(left = 10.dp, right = 10.dp, bottom = 12.dp),
         ) {
             items(paragraphs) {
-                Text(
-                    modifier = Modifier.padding(vertical = 6.dp),
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                TerminalText(it, Modifier.padding(vertical = 6.dp), TerminalTheme.typography.mono13)
             }
         }
     }

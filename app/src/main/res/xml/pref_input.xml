@@ -8,8 +8,7 @@
         <Preference
                 android:key="input_key_mapping"
                 android:title="@string/key_mapping"
-                android:summary="@string/key_mapping_summary"
-                android:widgetLayout="@layout/preference_widget_chevron" />
+                android:summary="@string/key_mapping_summary" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_section_on_screen_controls">
@@ -17,14 +16,12 @@
         <Preference
             android:key="input_layouts"
             android:title="@string/ds_layouts"
-            android:summary="@string/layouts_summary"
-            android:widgetLayout="@layout/preference_widget_chevron" />
+            android:summary="@string/layouts_summary" />
 
         <Preference
             android:key="input_gba_layouts"
             android:title="@string/gba_layouts"
-            android:summary="@string/layouts_summary"
-            android:widgetLayout="@layout/preference_widget_chevron" />
+            android:summary="@string/layouts_summary" />
 
         <me.magnum.melonds.ui.settings.preferences.PageListPreference
             android:key="soft_input_behaviour"

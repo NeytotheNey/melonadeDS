@@ -1,70 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Flat settings row; PixelRowLayout draws the focus band and the line under it, and a list value shows in preference_value -->
-<me.magnum.melonds.ui.settings.rows.PixelRowLayout
+<!-- Settings row: the texts and the control, which TerminalRowLayout places; it also sets the fonts and colors -->
+<me.magnum.melonds.ui.settings.rows.TerminalRowLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="@dimen/pixel_row_min_height"
-    android:gravity="center_vertical"
-    android:paddingStart="@dimen/pixel_row_padding"
-    android:paddingEnd="@dimen/pixel_row_padding"
-    android:baselineAligned="false">
+    android:background="@android:color/transparent"
+    android:defaultFocusHighlightEnabled="false"
+    android:minHeight="@dimen/terminal_row_min_height"
+    android:paddingStart="@dimen/terminal_row_padding"
+    android:paddingEnd="@dimen/terminal_row_padding"
+    android:paddingTop="@dimen/terminal_row_padding_vertical"
+    android:paddingBottom="@dimen/terminal_row_padding_vertical">
 
     <LinearLayout
-        android:id="@+id/icon_frame"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="start|center_vertical"
-        android:layout_marginEnd="@dimen/pixel_row_gap">
-
-        <androidx.preference.internal.PreferenceImageView
-            android:id="@android:id/icon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:maxWidth="24dp"
-            app:maxHeight="24dp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:paddingTop="@dimen/pixel_row_text_padding"
-        android:paddingBottom="@dimen/pixel_row_text_padding">
+        android:orientation="vertical">
 
         <TextView
             android:id="@android:id/title"
-            style="@style/PixelRowTitle"
-            android:layout_width="wrap_content"
+            style="@style/TerminalRowText"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
         <TextView
             android:id="@android:id/summary"
-            style="@style/PixelRowDetail"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="20" />
+            style="@style/TerminalRowText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/preference_value"
-        style="@style/PixelRowDetail"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/pixel_row_gap"
-        android:maxWidth="@dimen/pixel_row_value_max_width"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:visibility="gone" />
-
-    <!-- Preference should place its actual preference widget here -->
-    <LinearLayout
+    <!-- The preference's own control goes here -->
+    <FrameLayout
         android:id="@android:id/widget_frame"
         android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:gravity="end|center_vertical"
-        android:layout_marginStart="@dimen/pixel_row_gap"
-        android:orientation="vertical" />
-</me.magnum.melonds.ui.settings.rows.PixelRowLayout>
+        android:layout_height="wrap_content" />
+</me.magnum.melonds.ui.settings.rows.TerminalRowLayout>

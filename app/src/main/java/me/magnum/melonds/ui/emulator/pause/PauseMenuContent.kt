@@ -18,9 +18,21 @@ internal enum class PauseEntry {
     EXIT,
 }
 
+/** Whether this opens a screen or a dialog over the menu, which is there again once it closes; everything else ends the pause. */
+internal val PauseMenuOption.returnsToMenu: Boolean get() = when (this) {
+    RomPauseMenuOption.SETTINGS,
+    RomPauseMenuOption.GAME_SETTINGS,
+    RomPauseMenuOption.CHEATS,
+    RomPauseMenuOption.MODS,
+    RomPauseMenuOption.VIEW_ACHIEVEMENTS,
+    FirmwarePauseMenuOption.SETTINGS -> true
+    else -> false
+}
+
 /** The pause menu's tabs and items, worked out once from what [PauseMenu] allows. */
 internal class PauseMenuContent(menu: PauseMenu) {
     val title = menu.title
+    val system = menu.system
     val isFirmware = menu.title == null
     val options: Map<PauseEntry, PauseMenuOption> = menu.options.mapNotNull { option -> option.entry()?.let { it to option } }.toMap()
     val allowsSave = PauseEntry.SAVE_STATE in options
@@ -29,7 +41,7 @@ internal class PauseMenuContent(menu: PauseMenu) {
 
     val hasSlots = allowsSave || allowsLoad
 
-    /** The tabs with something in them, fixed for the menu's life so nothing moves when the slots arrive. */
+    /** The tabs with something in them, fixed so nothing moves when the slots arrive. */
     val tabs: List<PauseMenuTab> = buildList {
         add(PauseMenuTab.GAME)
         if (hasSlots) add(PauseMenuTab.STATES)
@@ -68,7 +80,7 @@ internal class PauseMenuContent(menu: PauseMenu) {
     }
 }
 
-private const val QUICK_STRIP_SIZE = 4
+internal const val QUICK_STRIP_SIZE = 4
 
 /** The fixed quick strip: the quick slot and slots 1 to 3, whether saved or not. */
 internal fun pickQuickSlots(slots: List<SaveStateSlot>): List<SaveStateSlot> {

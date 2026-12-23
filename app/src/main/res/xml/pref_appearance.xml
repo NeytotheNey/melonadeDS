@@ -5,7 +5,7 @@
 
     <PreferenceCategory android:title="@string/settings_section_look">
 
-        <ListPreference
+        <me.magnum.melonds.ui.settings.preferences.ChoiceListPreference
                 android:key="theme"
                 android:title="@string/theme"
                 android:summary="%s"
@@ -13,17 +13,27 @@
                 android:entryValues="@array/theme_values"
                 android:defaultValue="system" />
 
-        <SwitchPreference
-                android:key="dynamic_colors"
-                android:title="@string/dynamic_colors"
-                android:summary="@string/dynamic_colors_summary"
-                android:defaultValue="true" />
+        <me.magnum.melonds.ui.settings.preferences.AccentPreference
+                android:key="terminal_accent"
+                android:title="@string/terminal_accent"
+                android:summary="%s"
+                android:entries="@array/terminal_accent_options"
+                android:entryValues="@array/terminal_accent_values"
+                android:defaultValue="melon" />
 
-        <!-- The summary is the chosen palette's name, set in code -->
-        <Preference
-                android:key="pixel_palette"
-                android:title="@string/menu_colors"
-                app:fragment="me.magnum.melonds.ui.settings.fragments.MenuColorsPreferencesFragment" />
+        <!-- The summary explains the picked value (set up in AppearancePreferencesFragment) -->
+        <me.magnum.melonds.ui.settings.preferences.ChoiceListPreference
+                android:key="terminal_effects"
+                android:title="@string/terminal_effects"
+                android:entries="@array/terminal_effects_options"
+                android:entryValues="@array/terminal_effects_values"
+                android:defaultValue="full" />
+
+        <SwitchPreference
+                android:key="terminal_crests"
+                android:title="@string/terminal_crests"
+                android:summary="@string/terminal_crests_summary"
+                android:defaultValue="true" />
 
         <SwitchPreference
                 android:key="second_screen_splash"

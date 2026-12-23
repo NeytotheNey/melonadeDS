@@ -3,7 +3,6 @@ package me.magnum.melonds.ui.settings.preferences
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.children
 import androidx.preference.Preference
@@ -12,6 +11,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.magnum.melonds.R
 import me.magnum.melonds.databinding.DialogFirmwareColourPickerBinding
 import me.magnum.melonds.domain.model.FirmwareColour
+import me.magnum.melonds.ui.settings.rows.TerminalColorView
 
 class FirmwareColourPickerPreference(context: Context, attrs: AttributeSet?) : Preference(context, attrs) {
     companion object {
@@ -35,7 +35,7 @@ class FirmwareColourPickerPreference(context: Context, attrs: AttributeSet?) : P
         )
     }
 
-    private lateinit var viewSelectedColour: View
+    private lateinit var viewSelectedColour: TerminalColorView
 
     init {
         widgetLayoutResource = R.layout.preference_firmware_colour_picker_colour
@@ -70,14 +70,14 @@ class FirmwareColourPickerPreference(context: Context, attrs: AttributeSet?) : P
         val firmwareColor = FirmwareColour.entries[selectedColor]
         colorMapper[firmwareColor]?.let {
             val colorWithAlpha = (0xFF000000 or it.toLong())
-            viewSelectedColour.setBackgroundColor(colorWithAlpha.toInt())
+            viewSelectedColour.color = colorWithAlpha.toInt()
         }
     }
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
 
-        viewSelectedColour = holder.findViewById(R.id.viewSelectedColour)
+        viewSelectedColour = holder.findViewById(R.id.viewSelectedColour) as TerminalColorView
         updateSelectedColor(getPersistedInt(0))
     }
 }

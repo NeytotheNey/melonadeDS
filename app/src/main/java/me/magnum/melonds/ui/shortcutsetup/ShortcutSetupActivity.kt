@@ -11,18 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -40,7 +29,8 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.RomIconFiltering
 import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.rom.Rom
-import me.magnum.melonds.ui.common.component.romlist.RomItem
+import me.magnum.melonds.ui.common.PickerRomRow
+import me.magnum.melonds.ui.common.TerminalPage
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.romlist.RomIcon
 import me.magnum.melonds.ui.romlist.RomListViewModel
@@ -66,6 +56,7 @@ class ShortcutSetupActivity : AppCompatActivity() {
                     isRefreshing = romScanningStatus == RomScanningStatus.SCANNING,
                     onRefresh = { viewModel.refreshRoms() },
                     onRomSelected = { rom -> onRomSelected(rom) },
+                    onBackClick = ::finish,
                     retrieveRomIcon = { rom ->
                         viewModel.getRomIcon(rom)
                     },
@@ -108,27 +99,16 @@ class ShortcutSetupActivity : AppCompatActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShortcutSetupScreen(
+internal fun ShortcutSetupScreen(
     roms: List<Rom>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onRomSelected: (Rom) -> Unit,
+    onBackClick: () -> Unit,
     retrieveRomIcon: suspend (Rom) -> RomIcon,
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(stringResource(R.string.rom_shortcut))
-                },
-                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.safeDrawing,
-    ) { padding ->
+    TerminalPage(stringResource(R.string.rom_shortcut), onBackClick) { padding ->
         RomList(
             modifier = Modifier.fillMaxSize(),
             roms = roms,
@@ -136,12 +116,7 @@ private fun ShortcutSetupScreen(
             onRefresh = onRefresh,
             contentPadding = padding,
         ) { modifier, rom ->
-            RomItem(
-                modifier = modifier.fillMaxWidth(),
-                item = rom,
-                onClick = { onRomSelected(rom) },
-                retrieveTitleIcon = { retrieveRomIcon(rom) },
-            )
+            PickerRomRow(rom, onClick = { onRomSelected(rom) }, retrieveRomIcon, modifier)
         }
     }
 }

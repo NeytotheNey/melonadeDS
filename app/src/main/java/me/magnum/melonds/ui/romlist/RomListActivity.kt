@@ -4,7 +4,9 @@ import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -14,9 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,14 +29,13 @@ import androidx.core.content.getSystemService
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
-import me.magnum.melonds.MelonDSApplication
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.DownloadProgress
 import me.magnum.melonds.domain.model.RomScanningStatus
+import me.magnum.melonds.domain.model.TerminalAccent
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -45,21 +44,23 @@ import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.ui.common.DualScreenLayoutController
 import me.magnum.melonds.parcelables.RomParcelable
-import me.magnum.melonds.ui.common.pixel.PixelPalettes
-import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.common.pixel.toPixelPalette
+import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.common.rom.RomLauncher
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.terminalColors
 import me.magnum.melonds.ui.dsiwaremanager.DSiWareManagerActivity
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.romdetails.RomDetailsActivity
+import me.magnum.melonds.ui.romlist.ui.DialogAction
 import me.magnum.melonds.ui.romlist.ui.DownloadProgressDialog
 import me.magnum.melonds.ui.romlist.ui.NightlyUpdateDialog
 import me.magnum.melonds.ui.romlist.ui.ProdUpdateAvailableDialog
 import me.magnum.melonds.ui.romlist.ui.RomListScreen
 import me.magnum.melonds.ui.romlist.ui.RomMatchDialog
+import me.magnum.melonds.ui.romlist.ui.TerminalDialog
 import me.magnum.melonds.ui.settings.SettingsActivity
-import me.magnum.melonds.ui.theme.MelonTheme
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -82,18 +83,14 @@ class RomListActivity : AppCompatActivity() {
     lateinit var settingsRepository: SettingsRepository
 
     private val libraryKeys = LibraryKeys()
-    private var palette by mutableStateOf(PixelPalettes.CLASSIC)
+
+    private var ownDisplayInsets: OwnDisplayInsets? = null
 
     /** The URI of the game that just ended, until the library has asked for the focus on it. */
     private var endedGame by mutableStateOf<String?>(null)
 
-    // Asks for the palette each time, since the system bars are also set up again on some configuration changes
-    private val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !palette.isLight }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        // installSplashScreen() switches to the post-splash theme, which overrides the dynamic colors applied when the activity was created
-        DynamicColors.applyToActivityIfAvailable(this, (application as MelonDSApplication).dynamicColorsOptions)
         super.onCreate(savedInstanceState)
 
         // Return before the view models and library UI exist, so a frontend launch starts no scan; finishing makes Back go to the frontend
@@ -128,8 +125,8 @@ class RomListActivity : AppCompatActivity() {
         endedGame = savedInstanceState?.getString(KEY_ENDED_GAME)
         readEndedGame(intent, isRestored = savedInstanceState != null)
 
-        // Before the content, so its first frame has the player's colors
-        applyPalette()
+        applyWindowColors()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets = OwnDisplayInsets(this, findViewById(android.R.id.content))
 
         // Whether a settings restore was applied when the app started, read only on this screen's first creation since it can be read once
         val restoreResult = if (savedInstanceState == null) PendingSettingsRestore.consumeResult(this) else null
@@ -177,56 +174,56 @@ class RomListActivity : AppCompatActivity() {
                 }
             }
 
-            MelonTheme {
-                PixelTheme(palette) {
-                    RomListScreen(
-                        roms = roms,
-                        isRefreshing = romScanningStatus == RomScanningStatus.SCANNING,
-                        hasSearchDirectories = hasSearchDirectories,
-                        onSearchQueryChange = viewModel::setRomSearchQuery,
-                        sortingMode = sortingMode,
-                        sortingOrder = sortingOrder,
-                        onSortChange = viewModel::setRomSorting,
-                        viewMode = viewMode,
-                        onViewModeChange = viewModel::setRomListViewMode,
-                        onFirmwareBoot = { consoleType ->
-                            emulatorLauncherValidatorDelegate.validateFirmware(consoleType)
-                        },
-                        onRomSelected = { rom ->
-                            emulatorLauncherValidatorDelegate.validateRom(rom)
-                        },
-                        onRomConfigClick = { rom ->
-                            val intent = Intent(this@RomListActivity, RomDetailsActivity::class.java).apply {
-                                putExtra(RomDetailsActivity.KEY_ROM, RomParcelable(rom))
-                            }
-                            startActivity(intent)
-                        },
-                        onRefresh = viewModel::refreshRoms,
-                        onDirectorySelected = viewModel::addRomSearchDirectory,
-                        onNavigateToSettings = {
-                            val intent = Intent(this@RomListActivity, SettingsActivity::class.java)
-                            startActivity(intent)
-                        },
-                        onNavigateToDsiWareManager = {
-                            val intent = Intent(this@RomListActivity, DSiWareManagerActivity::class.java)
-                            startActivity(intent)
-                        },
-                        retrieveRomIcon = { rom ->
-                            viewModel.getRomIcon(rom)
-                        },
-                        cachedRomIcon = viewModel::getCachedRomIcon,
-                        romMetadata = viewModel.romMetadata,
-                        hasRetroAchievementsWebApiKey = viewModel::hasRetroAchievementsWebApiKey,
-                        onFixMatch = { rom, isChange ->
-                            val initialQuery = rom.config.customName ?: rom.name.ifBlank { rom.fileName.substringBeforeLast('.') }
-                            matchViewModel.open(rom.retroAchievementsHash, rom.system, initialQuery, isChange)
-                        },
-                        onRemoveMatch = { rom -> matchViewModel.removeMatch(rom.retroAchievementsHash) },
-                        keys = libraryKeys,
-                        endedGame = endedGame,
-                        onEndedGameTaken = { endedGame = null },
-                    )
-                }
+            // The current style comes first, so the first frame has the player's colors
+            val terminalStyle by remember { settingsRepository.observeTerminalStyle() }.collectAsStateWithLifecycle(remember { settingsRepository.getTerminalStyle() })
+            val art = remember { GameArtSource(viewModel::getCachedRomIcon, viewModel::getRomIcon, viewModel::getCachedGameTint, viewModel::getGameTint) }
+
+            TerminalTheme(isSystemInDarkTheme(), terminalStyle) {
+                RomListScreen(
+                    roms = roms,
+                    isRefreshing = romScanningStatus == RomScanningStatus.SCANNING,
+                    hasSearchDirectories = hasSearchDirectories,
+                    onSearchQueryChange = viewModel::setRomSearchQuery,
+                    sortingMode = sortingMode,
+                    sortingOrder = sortingOrder,
+                    onSortChange = viewModel::setRomSorting,
+                    viewMode = viewMode,
+                    onViewModeChange = viewModel::setRomListViewMode,
+                    onFirmwareBoot = { consoleType ->
+                        emulatorLauncherValidatorDelegate.validateFirmware(consoleType)
+                    },
+                    onRomSelected = { rom ->
+                        emulatorLauncherValidatorDelegate.validateRom(rom)
+                    },
+                    onRomConfigClick = { rom ->
+                        val intent = Intent(this@RomListActivity, RomDetailsActivity::class.java).apply {
+                            putExtra(RomDetailsActivity.KEY_ROM, RomParcelable(rom))
+                        }
+                        startActivity(intent)
+                    },
+                    onRefresh = viewModel::refreshRoms,
+                    onDirectorySelected = viewModel::addRomSearchDirectory,
+                    onNavigateToSettings = {
+                        val intent = Intent(this@RomListActivity, SettingsActivity::class.java)
+                        startActivity(intent)
+                    },
+                    onNavigateToDsiWareManager = {
+                        val intent = Intent(this@RomListActivity, DSiWareManagerActivity::class.java)
+                        startActivity(intent)
+                    },
+                    art = art,
+                    loadSavedSlots = viewModel::getSavedSlots,
+                    romMetadata = viewModel.romMetadata,
+                    hasRetroAchievementsWebApiKey = viewModel::hasRetroAchievementsWebApiKey,
+                    onFixMatch = { rom, isChange ->
+                        val initialQuery = rom.config.customName ?: rom.name.ifBlank { rom.fileName.substringBeforeLast('.') }
+                        matchViewModel.open(rom.retroAchievementsHash, rom.system, initialQuery, isChange)
+                    },
+                    onRemoveMatch = { rom -> matchViewModel.removeMatch(rom.retroAchievementsHash) },
+                    keys = libraryKeys,
+                    endedGame = endedGame,
+                    onEndedGameTaken = { endedGame = null },
+                )
 
                 val matchTarget by matchViewModel.target.collectAsStateWithLifecycle()
                 matchTarget?.let { target ->
@@ -288,35 +285,19 @@ class RomListActivity : AppCompatActivity() {
                     )
                 }
 
+                val ok = stringResource(R.string.ok)
                 if (showInvalidDirectoryDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showInvalidDirectoryDialog = false },
-                        title = { Text(stringResource(R.string.error_invalid_directory)) },
-                        text = { Text(stringResource(R.string.error_invalid_directory_description)) },
-                        confirmButton = {
-                            TextButton(
-                                onClick = { showInvalidDirectoryDialog = false },
-                            ) {
-                                Text(stringResource(R.string.ok).uppercase())
-                            }
-                        },
-                    )
+                    val close = { showInvalidDirectoryDialog = false }
+                    TerminalDialog(stringResource(R.string.error_invalid_directory), listOf(DialogAction(ok, close)), close) {
+                        TerminalText(stringResource(R.string.error_invalid_directory_description))
+                    }
                 }
 
                 restoreResultToShow?.let { restoreSucceeded ->
-                    AlertDialog(
-                        onDismissRequest = { restoreResultToShow = null },
-                        text = {
-                            Text(stringResource(if (restoreSucceeded) R.string.settings_restore_success else R.string.settings_restore_failed_kept))
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = { restoreResultToShow = null },
-                            ) {
-                                Text(stringResource(R.string.ok).uppercase())
-                            }
-                        },
-                    )
+                    val close = { restoreResultToShow = null }
+                    TerminalDialog(title = null, listOf(DialogAction(ok, close)), close) {
+                        TerminalText(stringResource(if (restoreSucceeded) R.string.settings_restore_success else R.string.settings_restore_failed_kept))
+                    }
                 }
             }
         }
@@ -324,20 +305,25 @@ class RomListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // The library may come back to colors changed in Settings meanwhile
-        applyPalette()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.checkDisplay()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.checkDisplay()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         return libraryKeys.handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount) || super.dispatchKeyEvent(event)
     }
 
-    /** Takes the chosen colors, with system bar icons that can be seen on them. */
-    private fun applyPalette() {
-        palette = settingsRepository.getPixelPalette().toPixelPalette(this)
+    /** Gives the system's bars icons that can be seen on the theme's ground; a change of the theme makes a new activity. */
+    private fun applyWindowColors() {
+        val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(barStyle, barStyle)
-        // Behind the first frame and whatever a resize uncovers
-        window.setBackgroundDrawable(palette.background.toArgb().toDrawable())
+        val isDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        // Behind the first frame and whatever a resize uncovers; the ground is the same with every accent
+        window.setBackgroundDrawable(terminalColors(isDark, TerminalAccent.MELON).ground.toArgb().toDrawable())
     }
 
     override fun onNewIntent(intent: Intent) {

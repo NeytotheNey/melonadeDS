@@ -4,12 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.LocalTextSelectionColors
-import androidx.compose.foundation.text.selection.TextSelectionColors
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +22,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.flow.first
 import me.magnum.melonds.R
+import me.magnum.melonds.ui.common.terminal.TerminalTextField
 
 @Composable
 fun TextInputDialog(
@@ -42,37 +38,31 @@ fun TextInputDialog(
             title = title,
             onDismiss = dialogState::cancel,
             content = { padding ->
-                CompositionLocalProvider(
-                    LocalTextSelectionColors provides TextSelectionColors(
-                        handleColor = MaterialTheme.colorScheme.primary,
-                        backgroundColor = LocalTextSelectionColors.current.backgroundColor,
-                    )
-                ) {
-                    val focusRequester = remember { FocusRequester() }
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(padding)
-                            .focusRequester(focusRequester),
-                        value = dialogState.textField,
-                        onValueChange = {
-                            dialogState.textField = it
-                            hasError = !textValidator(it.text)
-                        },
-                        isError = hasError,
-                        singleLine = dialogState.singleLine,
-                        keyboardOptions = dialogState.keyboardOptions,
-                        keyboardActions = KeyboardActions(onDone = { if (!hasError) dialogState.confirm() }),
-                    )
+                val focusRequester = remember { FocusRequester() }
+                TerminalTextField(
+                    label = null,
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(padding)
+                        .focusRequester(focusRequester),
+                    value = dialogState.textField,
+                    onValueChange = {
+                        dialogState.textField = it
+                        hasError = !textValidator(it.text)
+                    },
+                    isError = hasError,
+                    singleLine = dialogState.singleLine,
+                    keyboardOptions = dialogState.keyboardOptions,
+                    keyboardActions = KeyboardActions(onDone = { if (!hasError) dialogState.confirm() }),
+                )
 
-                    val keyboardController = LocalSoftwareKeyboardController.current
-                    val windowInfo = LocalWindowInfo.current
-                    LaunchedEffect(Unit) {
-                        focusRequester.requestFocus()
-                        if (dialogState.showKeyboard) {
-                            // The keyboard only shows for a focused window, which the dialog's window may get after its first frame.
-                            snapshotFlow { windowInfo.isWindowFocused }.first { it }
-                            keyboardController?.show()
-                        }
+                val keyboardController = LocalSoftwareKeyboardController.current
+                val windowInfo = LocalWindowInfo.current
+                LaunchedEffect(Unit) {
+                    focusRequester.requestFocus()
+                    if (dialogState.showKeyboard) {
+                        // The keyboard only shows for a focused window, which the dialog's window may get after its first frame.
+                        snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                        keyboardController?.show()
                     }
                 }
             },

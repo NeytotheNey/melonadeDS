@@ -1,218 +1,171 @@
 package me.magnum.melonds.ui.emulator.pause
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.SaveStateSlot
-import me.magnum.melonds.ui.common.pixel.FlatDetailStyle
-import me.magnum.melonds.ui.common.pixel.FlatMenuRow
-import me.magnum.melonds.ui.common.pixel.FlatTitleStyle
-import me.magnum.melonds.ui.common.pixel.LocalPixelInk
-import me.magnum.melonds.ui.common.pixel.LocalPixelTileCache
-import me.magnum.melonds.ui.common.pixel.PixelButton
-import me.magnum.melonds.ui.common.pixel.PixelButtonColors
-import me.magnum.melonds.ui.common.pixel.PixelIconImage
-import me.magnum.melonds.ui.common.pixel.PixelInk
-import me.magnum.melonds.ui.common.pixel.PixelSlotCard
-import me.magnum.melonds.ui.common.pixel.PixelSwitch
-import me.magnum.melonds.ui.common.pixel.PixelText
-import me.magnum.melonds.ui.common.pixel.PixelTheme
-import me.magnum.melonds.ui.common.pixel.cellsDp
-import me.magnum.melonds.ui.common.pixel.pixelFocusOutline
-import me.magnum.melonds.ui.common.pixel.pixelTileCells
-import me.magnum.melonds.ui.common.pixel.rememberFlatRowBackgrounds
-import me.magnum.melonds.ui.common.view.PixelIcon
-import me.magnum.melonds.ui.common.view.PixelIcons
+import me.magnum.melonds.ui.common.terminal.ResumeButton
+import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
+import me.magnum.melonds.ui.common.terminal.TerminalSegment
+import me.magnum.melonds.ui.common.terminal.TerminalSlotCard
+import me.magnum.melonds.ui.common.terminal.TerminalText
+import me.magnum.melonds.ui.common.terminal.TerminalTheme
 
-// Sizes in cells; a tile's height takes in its focus margin, outline and lip, 8 cells in all
-private const val ROW_GAP = 4
-private const val GRID_BUTTON_HEIGHT = 28
-private const val RESUME_WIDTH = 100
-private const val RESUME_GAP = 8
-private const val NARROW_RESUME_HEIGHT = 30
-private const val ACTION_ROW_HEIGHT = 21
-private const val MENU_ROW_HEIGHT = 28
-private const val QUICK_SLOT_GAP = 2
-private const val SLOT_ROW_GAP = 1
-private const val SLOT_COLUMN_GAP = 3
-private const val MODE_TAB_WIDTH = 48
-private const val MODE_ROW_HEIGHT = 18
-private const val MODE_GAP = 3
+internal val TAB_GAP = 10.dp
+private val BUTTON_GAP = 8.dp
+private val MODE_WIDTH = 104.dp
+private val MODE_HEIGHT = 44.dp
+private val MODE_GAP = 6.dp
+private val THREE_COLUMNS_MIN_WIDTH = 400.dp
+private val FOUR_COLUMNS_MIN_WIDTH = 560.dp
 
+/** The space a tab has before it scrolls, without the part only Resume reaches into. */
+internal class TabRoom(val width: Dp, val height: Dp) {
+    val isWide get() = width >= THREE_COLUMNS_MIN_WIDTH
+
+    val slotColumns get() = if (width >= FOUR_COLUMNS_MIN_WIDTH) 4 else if (isWide) 3 else 2
+
+    fun cellWidth(columns: Int, gap: Dp = SLOT_GAP): Dp = (width - gap * (columns - 1)) / columns
+}
+
+/** Resume over the whole width, and the rest within [modifier]. */
 @Composable
-internal fun GameTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
+internal fun GameTab(state: PauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, layout: PauseMenuLayout, room: TabRoom, modifier: Modifier) {
     val buttons = gameButtons(state, actions)
-    val resumeHeight = pixelTileCells(NARROW_RESUME_HEIGHT, PixelTheme.typography.big)
-    if (wide) {
-        // Resume as tall as the list beside it, which grows with large text
-        val height = maxOf(buttons.size * ACTION_ROW_HEIGHT, resumeHeight)
-        Row(Modifier.fillMaxWidth().heightIn(min = cellsDp(height)).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(cellsDp(RESUME_GAP))) {
-            ResumeButton(actions, Modifier.width(cellsDp(RESUME_WIDTH)).fillMaxHeight())
-            GameActionList(buttons, Modifier.weight(1f))
+    val rows = actionRows(buttons.size, room.isWide)
+    val buttonRows = buildList {
+        var first = 0
+        rows.forEach { count ->
+            add(buttons.subList(first, first + count))
+            first += count
         }
-    } else {
-        ResumeButton(actions, Modifier.fillMaxWidth().height(cellsDp(resumeHeight)))
-        GameActionList(buttons, Modifier.fillMaxWidth())
     }
-    if (state.quickSlots.isNotEmpty()) {
-        QuickSlots(state, actions, screenshots, wide)
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
+    val labels = buttonRows.map { row -> row.map { fitActionLabel(stringResource(it.text), room.cellWidth(row.size, BUTTON_GAP), fontScale) } }
+    val slotGrid = if (layout.sideBySide) quickSlotGrid(room.width, fontScale) else QuickSlotGrid(if (room.isWide) QUICK_STRIP_SIZE else 2, SLOT_GAP)
+    val slotWidth = slotGrid.cardWidth(room.width)
+    val slotRows = state.quickSlots.chunked(slotGrid.columns).size
+    val heights = if (layout.sideBySide) {
+        val slotSize = QuickSlotSize(slotWidth, slotLabelHeight(if (slotDateFits(slotWidth, full = false, fontScale)) 1 else 2, fontScale), slotLabelHeight(1, fontScale))
+        // A second row of slots scrolls, and shows that it is there
+        val firstRowRoom = if (slotRows > 1) room.height - SCROLL_PEEK else room.height
+        fitGameTab(firstRowRoom, layout.resumeHeight, labels.map { row -> row.maxOf { it.minHeight } }, slotSize.takeIf { slotRows > 0 })
+    } else {
+        val above = GameTabHeights(layout.resumeHeight, TAB_GAP, rows.map { BUTTON_HEIGHT }, BUTTON_GAP, 0.dp)
+        above.withCard(slotCardHeight(slotWidth, slotRows.coerceAtLeast(1), room.height - above.aboveCards))
+    }
+    val cardHeight = density.cardHeightInPixels(heights.card, slotRows, heights.partsAboveCards, room.height)
+    val resumeScale = heights.resume / layout.resumeHeight
+    // Aimed from its letters, so down goes to the first button and not to the middle one
+    val resume = rememberMenuItem(PauseMenuState.TAG_RESUME, actions.onResume, aimShare = 0.5f)
+    Column(verticalArrangement = Arrangement.spacedBy(heights.gap)) {
+        ResumeButton(
+            stringResource(R.string.pause_menu_resume),
+            resume.onClick,
+            resume.modifier.fillMaxWidth().height(heights.resume),
+            chip = if (layout.sideBySide) "START" else null,
+            focused = resume.focused,
+            size = layout.resumeSize * resumeScale,
+            cut = layout.resumeCut * resumeScale,
+        )
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(heights.buttonGap)) {
+            buttonRows.forEachIndexed { index, row -> GameButtonRow(row, labels[index], heights.buttons[index]) }
+        }
+        if (state.quickSlots.isNotEmpty()) {
+            val dates = when {
+                !heights.showsDates -> SlotDates.NONE
+                layout.sideBySide && !slotDateFits(slotWidth, full = true, fontScale) -> SlotDates.BRIEF
+                else -> SlotDates.FULL
+            }
+            QuickSlots(state, actions, screenshots, slotGrid, cardHeight, dates, modifier)
+        }
     }
 }
 
-private class GameButton(val tag: String, val icon: PixelIcon, val text: Int, val danger: Boolean = false, val onClick: () -> Unit)
+private class GameButton(val tag: String, val text: Int, val onClick: () -> Unit)
 
-private fun gameButtons(state: PixelPauseMenuState, actions: PauseMenuActions): List<GameButton> {
+private fun gameButtons(state: PauseMenuState, actions: PauseMenuActions): List<GameButton> {
     val content = state.content
     return buildList {
-        if (state.content.allowsSave) add(GameButton("pause_save_state", PixelIcons.QUICK_SAVE, R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
-        if (state.content.allowsLoad) add(GameButton("pause_load_state", PixelIcons.QUICK_LOAD, R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
-        content.options[PauseEntry.REWIND]?.let { add(GameButton("pause_rewind", PixelIcons.REWIND, R.string.rewind) { actions.onOptionSelected(it) }) }
-        content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", PixelIcons.SWAP_SCREENS, it.textResource) { actions.onOptionSelected(it) }) }
+        if (content.allowsSave) add(GameButton("pause_save_state", R.string.save_state) { state.openStates(SaveStateMode.SAVE, slotTag(SaveStateSlot.QUICK_SAVE_SLOT)) })
+        if (content.allowsLoad) add(GameButton("pause_load_state", R.string.load_state) { state.openStates(SaveStateMode.LOAD, newestSlotTag(state.slots)) })
+        content.options[PauseEntry.REWIND]?.let { add(GameButton("pause_rewind", R.string.rewind) { actions.onOptionSelected(it) }) }
+        content.options[PauseEntry.SWAP_SCREENS]?.let { add(GameButton("pause_swap_screens", it.textResource) { actions.onOptionSelected(it) }) }
         // The same option as Exit on the System tab
         content.options[PauseEntry.EXIT]?.let {
-            val text = if (content.isFirmware) R.string.exit else R.string.pause_menu_exit_game
-            add(GameButton("pause_game_exit", PixelIcons.EXIT, text, danger = true) { actions.onOptionSelected(it) })
+            add(GameButton("pause_game_exit", if (content.isFirmware) R.string.exit else R.string.pause_menu_exit_game) { actions.onOptionSelected(it) })
         }
     }
 }
 
 @Composable
-private fun ResumeButton(actions: PauseMenuActions, modifier: Modifier) {
-    val item = rememberMenuItem(PixelPauseMenuState.TAG_RESUME, actions.onResume)
-    PixelButton(onClick = item.onClick, modifier = item.modifier.then(modifier), colors = PixelButtonColors.RESUME, focused = item.focused) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(7))) {
-            PixelIconImage(PixelIcons.PLAY)
-            PixelText(stringResource(R.string.pause_menu_resume), style = PixelTheme.typography.big, maxLines = 1)
-        }
-    }
-}
-
-// Flat rows with a line between them and none under the last
-@Composable
-private fun GameActionList(buttons: List<GameButton>, modifier: Modifier) {
-    Column(modifier) {
+private fun GameButtonRow(buttons: List<GameButton>, labels: List<ActionLabel>, height: Dp) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
         buttons.forEachIndexed { index, button ->
             val item = rememberMenuItem(button.tag, button.onClick)
-            FlatMenuRow(
-                icon = button.icon,
-                title = stringResource(button.text),
-                summary = null,
-                focused = item.focused,
-                onClick = item.onClick,
-                modifier = item.modifier.heightIn(min = cellsDp(ACTION_ROW_HEIGHT)),
-                danger = button.danger,
-                divider = index < buttons.lastIndex,
-            )
+            PauseActionButton(stringResource(button.text), labels[index].spacing, item.onClick, item.focused, height, item.modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
-@Composable
-private fun QuickSlots(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    val content = state.content
-    PixelText(stringResource(R.string.pause_menu_quick_slots), style = PixelTheme.typography.caps, ink = PixelInk(PixelTheme.palette.muted, null), maxLines = 1)
-    val perRow = if (wide) state.quickSlots.size else 2
-    state.quickSlots.withIndex().chunked(perRow).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(QUICK_SLOT_GAP))) {
-            row.forEach { (index, slot) ->
-                val onClick = {
-                    if (state.isSlotBusy(slot)) {
-                        Unit
-                    } else if (slot.exists && state.canLoad) {
-                        actions.onLoadFromSlot(slot)
-                    } else {
-                        state.openStates(SaveStateMode.SAVE, slotTag(slot.slot))
-                    }
-                }
-                val item = rememberMenuItem("pause_quick_$index", onClick)
-                val quickModifier = item.modifier.weight(1f)
-                PixelSlotCard(
-                    name = slotName(slot),
-                    date = slotDateOrStandIn(state, slot),
-                    screenshot = screenshots[slot.slot],
-                    onClick = item.onClick,
-                    modifier = quickModifier,
-                    focused = item.focused,
-                    compact = true,
-                )
-            }
-        }
-    }
-}
+/** How much of a quick slot's date there is room for. */
+private enum class SlotDates { FULL, BRIEF, NONE }
 
 @Composable
-internal fun StatesTab(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    val pendingDelete = state.pendingDelete
-    if (pendingDelete != null) {
-        DeleteConfirm(state, pendingDelete)
-    } else {
-        SlotGrid(state, actions, screenshots, wide)
-    }
-}
-
-@Composable
-private fun SlotGrid(state: PixelPauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, wide: Boolean) {
-    Row(Modifier.heightIn(min = cellsDp(MODE_ROW_HEIGHT)).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(MODE_GAP))) {
-        if (state.content.allowsSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
-        if (state.content.allowsLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
-        val prompt = if (state.mode == SaveStateMode.SAVE) R.string.pause_menu_pick_save_slot else R.string.pause_menu_pick_load_slot
-        BasicText(stringResource(prompt), Modifier.padding(start = cellsDp(1)), style = FlatDetailStyle.copy(color = PixelTheme.palette.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    val loading = state.mode == SaveStateMode.LOAD
-    Column(verticalArrangement = Arrangement.spacedBy(cellsDp(SLOT_ROW_GAP))) {
-        state.slots.chunked(if (wide) 3 else 2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(cellsDp(SLOT_COLUMN_GAP))) {
-                row.forEach { slot ->
-                    val onClick = {
-                        if (state.isSlotBusy(slot)) {
-                            Unit
-                        } else if (!loading) {
-                            actions.onSaveToSlot(slot)
-                        } else if (slot.exists) {
-                            actions.onLoadFromSlot(slot)
+private fun QuickSlots(
+    state: PauseMenuState,
+    actions: PauseMenuActions,
+    screenshots: Map<Int, ImageBitmap>,
+    grid: QuickSlotGrid,
+    cardHeight: Dp,
+    dates: SlotDates,
+    modifier: Modifier,
+) {
+    val rows = state.quickSlots.withIndex().chunked(grid.columns)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(SLOT_GAP)) {
+        rows.forEach { row ->
+            SlotRow(grid.gap) {
+                row.forEach { (index, slot) ->
+                    val date = slotDateOrStandIn(state, slot, brief = dates != SlotDates.FULL)
+                    // Without room for the date on the card a screen reader still says it
+                    val spokenDate = date ?: stringResource(R.string.pixel_slot_empty)
+                    val item = rememberMenuItem("pause_quick_$index", {
+                        when {
+                            state.isSlotBusy(slot) -> Unit
+                            slot.exists && state.canLoad -> actions.onLoadFromSlot(slot)
+                            else -> state.openStates(SaveStateMode.SAVE, slotTag(slot.slot))
                         }
-                    }
-                    val item = rememberMenuItem(slotTag(slot.slot), onClick)
-                    val slotModifier = item.modifier.weight(1f)
-                    PixelSlotCard(
+                    })
+                    TerminalSlotCard(
                         name = slotName(slot),
-                        date = slotDateOrStandIn(state, slot),
-                        screenshot = screenshots[slot.slot],
+                        date = if (dates == SlotDates.NONE) "" else date,
+                        picture = screenshots[slot.slot],
                         onClick = item.onClick,
-                        modifier = slotModifier,
-                        focused = item.focused,
-                        faded = loading && state.slotsLoaded && !slot.exists,
-                        onLongClick = { state.requestDelete(slot) },
+                        modifier = item.modifier.weight(1f).height(cardHeight).then(if (dates == SlotDates.NONE) Modifier.semantics { stateDescription = spokenDate } else Modifier),
+                        selected = item.focused,
+                        fillHeight = true,
                     )
                 }
             }
@@ -220,138 +173,146 @@ private fun SlotGrid(state: PixelPauseMenuState, actions: PauseMenuActions, scre
     }
 }
 
+@Composable
+private fun SlotRow(gap: Dp = SLOT_GAP, content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), content = content)
+}
+
+@Composable
+internal fun StatesTab(state: PauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, room: TabRoom, modifier: Modifier) {
+    val pendingDelete = state.pendingDelete
+    if (pendingDelete != null) {
+        DeleteConfirm(state, pendingDelete, modifier)
+    } else {
+        ModeRow(state, modifier)
+        SlotGrid(state, actions, screenshots, room, modifier)
+    }
+}
+
+@Composable
+private fun ModeRow(state: PauseMenuState, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(MODE_GAP), verticalAlignment = Alignment.CenterVertically) {
+        if (state.content.allowsSave) ModeTab(state, SaveStateMode.SAVE, stringResource(R.string.save), "pause_states_save")
+        if (state.content.allowsLoad) ModeTab(state, SaveStateMode.LOAD, stringResource(R.string.pause_menu_load), "pause_states_load")
+        val prompt = if (state.mode == SaveStateMode.SAVE) R.string.pause_menu_pick_save_slot else R.string.pause_menu_pick_load_slot
+        TerminalText(stringResource(prompt), Modifier.padding(start = 10.dp), TerminalTheme.typography.mono13, TerminalTheme.colors.dim, maxLines = 2)
+    }
+}
+
+@Composable
+private fun ModeTab(state: PauseMenuState, mode: SaveStateMode, text: String, tag: String) {
+    val item = rememberMenuItem(tag, { state.mode = mode })
+    TerminalSegment(text, state.mode == mode, item.onClick, item.modifier.width(MODE_WIDTH), focused = item.focused)
+}
+
+@Composable
+private fun SlotGrid(state: PauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, room: TabRoom, modifier: Modifier) {
+    val loading = state.mode == SaveStateMode.LOAD
+    val columns = room.slotColumns
+    val rows = state.slots.chunked(columns)
+    val fittedHeight = slotGridCardHeight(room.cellWidth(columns), rows.size, room.height - MODE_HEIGHT - TAB_GAP)
+    val cardHeight = LocalDensity.current.cardHeightInPixels(fittedHeight, rows.size, listOf(MODE_HEIGHT, TAB_GAP), room.height)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(SLOT_GAP)) {
+        rows.forEach { row ->
+            SlotRow {
+                row.forEach { slot ->
+                    val item = rememberMenuItem(slotTag(slot.slot), {
+                        when {
+                            state.isSlotBusy(slot) -> Unit
+                            !loading -> actions.onSaveToSlot(slot)
+                            slot.exists -> actions.onLoadFromSlot(slot)
+                        }
+                    })
+                    TerminalSlotCard(
+                        name = slotName(slot),
+                        date = slotDateOrStandIn(state, slot),
+                        picture = screenshots[slot.slot],
+                        onClick = item.onClick,
+                        modifier = item.modifier.weight(1f).height(cardHeight),
+                        selected = item.focused,
+                        enabled = !loading || !state.slotsLoaded || slot.exists,
+                        fillHeight = true,
+                        onLongClickLabel = stringResource(R.string.delete),
+                        onLongClick = { state.requestDelete(slot) },
+                    )
+                }
+                // The last row's cards stay as wide as the others
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 // Until the slots are listed, a saved-looking card with a blank date line: it claims nothing, and the real card's text lands in the same place
 @Composable
-private fun slotDateOrStandIn(state: PixelPauseMenuState, slot: SaveStateSlot): String? {
-    val date = slotDate(slot)
+private fun slotDateOrStandIn(state: PauseMenuState, slot: SaveStateSlot, brief: Boolean = false): String? {
+    val date = slotDate(slot, brief)
     return if (state.slotsLoaded) date else " "
 }
 
 // Its buttons aren't registered for D-pad navigation: the state drives them while the delete is pending
 @Composable
-private fun DeleteConfirm(state: PixelPauseMenuState, slot: SaveStateSlot) {
-    PixelText(stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot)), style = PixelTheme.typography.label, maxLines = 1)
-    Row(Modifier.fillMaxWidth().height(cellsDp(pixelTileCells(GRID_BUTTON_HEIGHT, PixelTheme.typography.body))), horizontalArrangement = Arrangement.spacedBy(cellsDp(ROW_GAP + 2))) {
+private fun DeleteConfirm(state: PauseMenuState, slot: SaveStateSlot, modifier: Modifier) {
+    TerminalText(stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot)), modifier, TerminalTheme.typography.mono16, TerminalTheme.colors.ink, maxLines = 2)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
         val focused = state.focus.focused
-        PixelButton(
+        TerminalBoxButton(
+            stringResource(R.string.delete),
             onClick = { state.confirmDelete(slot) },
-            modifier = Modifier.confirmButton(PixelPauseMenuState.TAG_DELETE_CONFIRM).weight(1f).fillMaxHeight(),
-            focused = focused == PixelPauseMenuState.TAG_DELETE_CONFIRM,
-        ) {
-            PixelText(stringResource(R.string.delete), ink = PixelInk(PixelTheme.palette.danger, LocalPixelInk.current.shadow), maxLines = 1)
-        }
-        PixelButton(
+            modifier = Modifier.confirmButton(PauseMenuState.TAG_DELETE_CONFIRM).weight(1f),
+            focused = focused == PauseMenuState.TAG_DELETE_CONFIRM,
+            danger = true,
+        )
+        TerminalBoxButton(
+            stringResource(R.string.cancel),
             onClick = state::cancelDelete,
-            modifier = Modifier.confirmButton(PixelPauseMenuState.TAG_DELETE_CANCEL).weight(1f).fillMaxHeight(),
-            focused = focused != PixelPauseMenuState.TAG_DELETE_CONFIRM,
-        ) {
-            PixelText(stringResource(R.string.cancel), maxLines = 1)
-        }
+            modifier = Modifier.confirmButton(PauseMenuState.TAG_DELETE_CANCEL).weight(1f),
+            focused = focused != PauseMenuState.TAG_DELETE_CONFIRM,
+        )
     }
 }
 
 private fun Modifier.confirmButton(tag: String) = testTag(tag).focusProperties { canFocus = false }
 
-// The selected or pressed mode fills with the accent band, the other is plain muted text; controller focus is the stepped outline on either
 @Composable
-private fun ModeTab(state: PixelPauseMenuState, mode: SaveStateMode, text: String, tag: String) {
-    val item = rememberMenuItem(tag, { state.mode = mode })
-    val selected = state.mode == mode
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val banded = selected || pressed
-    val band = rememberFlatRowBackgrounds().band
-    val palette = PixelTheme.palette
-    val cache = LocalPixelTileCache.current
-    val ring = remember(item.focused, palette.focus, cache) { Modifier.pixelFocusOutline(item.focused, palette.focus, cache) }
-    Box(
-        item.modifier
-            .width(cellsDp(MODE_TAB_WIDTH))
-            .fillMaxHeight()
-            .then(if (banded) band else Modifier)
-            .then(ring)
-            .selectable(selected, interactionSource, indication = null, role = Role.Tab, onClick = item.onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        val color = if (banded) Color(palette.accent.ink) else palette.muted
-        BasicText(text, style = FlatTitleStyle.copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-internal fun ToolsTab(state: PixelPauseMenuState, actions: PauseMenuActions) = Column {
+internal fun ToolsTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) = Column(modifier) {
     val content = state.content
     content.options[PauseEntry.CHEATS]?.let {
-        MenuRow("pause_cheats", PixelIcons.CHEATS, stringResource(R.string.cheats), stringResource(R.string.pause_menu_cheats_summary)) { actions.onOptionSelected(it) }
+        MenuRow("pause_cheats", R.string.cheats, R.string.pause_menu_cheats_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     content.options[PauseEntry.MODS]?.let {
-        MenuRow("pause_mods", PixelIcons.MODS, stringResource(R.string.label_rom_config_mods), stringResource(R.string.pause_menu_mods_summary)) { actions.onOptionSelected(it) }
+        MenuRow("pause_mods", R.string.label_rom_config_mods, R.string.pause_menu_mods_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     content.options[PauseEntry.ACHIEVEMENTS]?.let {
-        MenuRow("pause_achievements", PixelIcons.TROPHY, stringResource(R.string.achievements), stringResource(R.string.pause_menu_achievements_summary)) { actions.onOptionSelected(it) }
+        MenuRow("pause_achievements", R.string.achievements, R.string.pause_menu_achievements_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     state.isPerformanceOverlayEnabled?.let { enabled ->
-        PerformanceOverlayRow(enabled) {
-            state.isPerformanceOverlayEnabled = it
-            actions.onPerformanceOverlayChanged(it)
+        MenuRow("pause_perf_overlay", R.string.performance_overlay, R.string.pause_menu_performance_overlay_summary, rowHeight, enabled) {
+            state.isPerformanceOverlayEnabled = !enabled
+            actions.onPerformanceOverlayChanged(!enabled)
         }
     }
 }
 
 @Composable
-private fun PerformanceOverlayRow(enabled: Boolean, onChanged: (Boolean) -> Unit) {
-    val label = stringResource(if (enabled) R.string.pause_menu_on else R.string.pause_menu_off)
-    val toggle = Modifier.semantics {
-        role = Role.Switch
-        toggleableState = ToggleableState(enabled)
-        stateDescription = label
-    }
-    MenuRow(
-        tag = "pause_perf_overlay",
-        icon = PixelIcons.PERF_CHART,
-        title = stringResource(R.string.performance_overlay),
-        summary = stringResource(R.string.pause_menu_performance_overlay_summary),
-        modifier = toggle,
-        trailing = { color ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(cellsDp(5))) {
-                BasicText(label, style = FlatDetailStyle.copy(color = color), maxLines = 1)
-                PixelSwitch(enabled)
-            }
-        },
-    ) {
-        onChanged(!enabled)
-    }
-}
-
-@Composable
-internal fun SystemTab(state: PixelPauseMenuState, actions: PauseMenuActions) = Column {
+internal fun SystemTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) = Column(modifier) {
     val content = state.content
     content.options[PauseEntry.SETTINGS]?.let {
-        MenuRow("pause_settings", PixelIcons.GEAR, stringResource(R.string.settings), stringResource(R.string.pause_menu_settings_summary)) { actions.onOptionSelected(it) }
+        MenuRow("pause_settings", R.string.settings, R.string.pause_menu_settings_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     content.options[PauseEntry.GAME_SETTINGS]?.let {
-        MenuRow("pause_game_settings", PixelIcons.GAME_SETTINGS, stringResource(R.string.pause_menu_game_settings), stringResource(R.string.pause_menu_game_settings_summary)) { actions.onOptionSelected(it) }
+        MenuRow("pause_game_settings", R.string.pause_menu_game_settings, R.string.pause_menu_game_settings_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     content.options[PauseEntry.RESET]?.let {
-        MenuRow("pause_reset", PixelIcons.REFRESH, stringResource(R.string.reset), stringResource(R.string.pause_menu_reset_summary)) { actions.onOptionSelected(it) }
+        MenuRow("pause_reset", R.string.reset, R.string.pause_menu_reset_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     content.options[PauseEntry.EXIT]?.let {
-        MenuRow("pause_exit", PixelIcons.EXIT, stringResource(R.string.exit), stringResource(R.string.pause_menu_exit_summary), danger = true) { actions.onOptionSelected(it) }
+        MenuRow("pause_exit", R.string.exit, R.string.pause_menu_exit_summary, rowHeight) { actions.onOptionSelected(it) }
     }
 }
 
-// The rows of the Tools and System tabs: a flat row with a title and a summary
 @Composable
-private fun MenuRow(
-    tag: String,
-    icon: PixelIcon,
-    title: String,
-    summary: String,
-    modifier: Modifier = Modifier,
-    danger: Boolean = false,
-    trailing: (@Composable (detailColor: Color) -> Unit)? = null,
-    onClick: () -> Unit,
-) {
+private fun MenuRow(tag: String, title: Int, summary: Int, height: Dp, on: Boolean? = null, onClick: () -> Unit) {
     val item = rememberMenuItem(tag, onClick)
-    FlatMenuRow(icon, title, summary, item.focused, item.onClick, item.modifier.then(modifier).heightIn(min = cellsDp(MENU_ROW_HEIGHT)), danger, trailing = trailing)
+    PauseMenuRow(stringResource(title), stringResource(summary), on, item.onClick, item.focused, height, item.modifier)
 }

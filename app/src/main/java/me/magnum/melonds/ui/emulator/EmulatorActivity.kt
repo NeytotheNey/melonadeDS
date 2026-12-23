@@ -27,7 +27,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.documentfile.provider.DocumentFile
@@ -79,6 +78,7 @@ import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
+import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
 import me.magnum.melonds.impl.system.CompanionApps
 import me.magnum.melonds.ui.common.DualScreenLayoutController
@@ -97,6 +97,7 @@ import me.magnum.melonds.ui.emulator.camera.WideCameraController
 import me.magnum.melonds.ui.emulator.camera.CameraStickReader
 import me.magnum.melonds.ui.emulator.input.InputProcessor
 import me.magnum.melonds.ui.emulator.launch.GameTaskStarter
+import me.magnum.melonds.ui.emulator.launch.LaunchCardHost
 import me.magnum.melonds.ui.emulator.launch.StopQuestion
 import me.magnum.melonds.ui.emulator.input.MelonTouchHandler
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
@@ -189,6 +190,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var romIconProvider: RomIconProvider
 
     @Inject
     lateinit var dualScreenLayoutController: DualScreenLayoutController
@@ -285,6 +289,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private lateinit var overlays: EmulatorOverlays
     private lateinit var pauseMenuHost: PauseMenuHost
+    private lateinit var launchCardHost: LaunchCardHost
     private lateinit var emulatorDisplays: EmulatorDisplays
     // Whether an overlay is open, which keeps the game paused
     private val isGamePausedByOverlay = MutableStateFlow(false)
@@ -309,6 +314,7 @@ class EmulatorActivity : AppCompatActivity() {
             emulatorDisplays.presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
             frameRenderCoordinator.setPausedByOverlay(true)
+            launchCardHost.onGamePaused()
             isGamePausedByOverlay.value = true
         }
     )
@@ -444,7 +450,18 @@ class EmulatorActivity : AppCompatActivity() {
         updateOrientation(resources.configuration)
         disableScreenTimeOut()
 
-        pauseMenuHost = PauseMenuHost(this, handler, viewModel, activeOverlays, settingsRepository, binding.root, { emulatorDisplays.presentation }, performanceOverlay)
+        pauseMenuHost = PauseMenuHost(
+            activity = this,
+            handler = handler,
+            viewModel = viewModel,
+            activeOverlays = activeOverlays,
+            settingsRepository = settingsRepository,
+            rootView = binding.root,
+            mainLayoutView = binding.viewLayoutControls,
+            mainSurfaceView = binding.surfaceMain,
+            presentation = { emulatorDisplays.presentation },
+            performanceOverlay = performanceOverlay,
+        )
         emulatorDisplays = EmulatorDisplays(
             activity = this,
             handler = handler,
@@ -461,12 +478,30 @@ class EmulatorActivity : AppCompatActivity() {
             pauseMenuHost = pauseMenuHost,
             updateDisplays = ::updateDisplays,
         )
-        overlays = EmulatorOverlays(viewModel, activeOverlays)
-        stopQuestion = StopQuestion(this, viewModel, activeOverlays, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
+        launchCardHost = LaunchCardHost(
+            activity = this,
+            handler = handler,
+            settingsRepository = settingsRepository,
+            romIconProvider = romIconProvider,
+            frameRenderCoordinator = frameRenderCoordinator,
+            mainLayoutView = binding.viewLayoutControls,
+            mainSurfaceView = binding.surfaceMain,
+            presentation = { emulatorDisplays.presentation },
+            expectedLayout = emulatorViewModel.expectedLayout,
+            controllersState = connectedControllerManager.controllersState,
+            onLaunchShown = { emulatorViewModel.onLaunchShown() },
+            // The first frame can wait for a shader build, whose text then has to show over the card
+            onCardShownChanged = { isShown -> binding.textShaderBuild.translationZ = if (isShown) 1f else 0f },
+        )
+        // After the displays, which opening an overlay changes
+        pauseMenuHost.restorePauseMenu()
+        overlays = EmulatorOverlays(viewModel, activeOverlays, ::returnToSession)
+        stopQuestion = StopQuestion(this, viewModel, activeOverlays, pauseMenuHost::coverPauseMenu, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
         gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion) { isActivityStarted }
         binding.layoutCompose.setContent {
             MelonTheme {
                 val achievementsViewModel = viewModels<EmulatorRetroAchievementsViewModel>().value
+                launchCardHost.Content()
                 overlays.Content(achievementsViewModel) {
                     pauseMenuHost.Content()
                 }
@@ -587,19 +622,26 @@ class EmulatorActivity : AppCompatActivity() {
                 is EmulatorUiEvent.OpenScreen.CheatsScreen -> {
                     val intent = Intent(this@EmulatorActivity, CheatsActivity::class.java)
                     intent.putExtra(CheatsActivity.KEY_ROM_INFO, RomInfoParcelable.fromRomInfo(it.romInfo))
-                    cheatsLauncher.launch(intent)
+                    pauseMenuHost.openScreen { cheatsLauncher.launch(intent) }
                 }
                 EmulatorUiEvent.OpenScreen.SettingsScreen -> {
                     val settingsIntent = Intent(this@EmulatorActivity, SettingsActivity::class.java)
-                    settingsLauncher.launch(settingsIntent)
+                    pauseMenuHost.openScreen { settingsLauncher.launch(settingsIntent) }
                 }
                 is EmulatorUiEvent.OpenScreen.GameSettingsScreen -> {
-                    settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom))
+                    pauseMenuHost.openScreen { settingsLauncher.launch(RomDetailsActivity.getIntentFromGame(this@EmulatorActivity, it.rom)) }
                 }
                 is EmulatorUiEvent.ShowPauseMenu -> pauseMenuHost.showPauseMenu(it.pauseMenu)
+                EmulatorUiEvent.ReturnToPauseMenu -> pauseMenuHost.returnToPauseMenu()
                 is EmulatorUiEvent.ShowRewindWindow -> overlays.showRewindWindow(it.rewindWindow, it.windowPosition)
-                EmulatorUiEvent.ShowAchievementList -> overlays.showAchievementList()
-                is EmulatorUiEvent.ShowLuaScripts -> overlays.showLuaScriptsDialog(it.scripts)
+                EmulatorUiEvent.ShowAchievementList -> {
+                    pauseMenuHost.coverPauseMenu()
+                    overlays.showAchievementList()
+                }
+                is EmulatorUiEvent.ShowLuaScripts -> {
+                    pauseMenuHost.coverPauseMenu()
+                    overlays.showLuaScriptsDialog(it.scripts)
+                }
                 EmulatorUiEvent.ShowPendingSubmissionsDialog -> overlays.showPendingSubmissionsDialog()
                 EmulatorUiEvent.SwapScreens -> swapScreensForPlayer()
             }
@@ -613,20 +655,25 @@ class EmulatorActivity : AppCompatActivity() {
         collectLatestWhile(Lifecycle.State.CREATED, viewModel.emulatorState) {
             // Every session change passes here: GBA to DS, DS to GBA, a game to firmware
             updateDisplaysForSystem()
+            launchCardHost.onStateChanged(it)
+            if (!it.isRunning()) {
+                // Another game took the place of the one the menu was opened in
+                pauseMenuHost.closePauseMenu()
+            }
             when (it) {
-                is EmulatorState.Uninitialized -> showStoppedState()
+                is EmulatorState.Uninitialized -> hideGame()
                 is EmulatorState.ValidatingFirmware -> {
-                    showLoadingState()
+                    hideGame()
                     emulatorMotionManager.stop()
                     emulatorLaunchValidatorDelegate.validateFirmware(it.consoleType)
                 }
                 is EmulatorState.ValidatingRom -> {
-                    showLoadingState()
+                    hideGame()
                     emulatorMotionManager.stop()
                     emulatorLaunchValidatorDelegate.validateRom(it.rom)
                 }
                 EmulatorState.LoadingFirmware,
-                EmulatorState.LoadingRom -> showLoadingState()
+                EmulatorState.LoadingRom -> hideGame()
                 is EmulatorState.RunningRom,
                 is EmulatorState.RunningFirmware -> {
                     frontendInputHandler.resetFastForward()
@@ -634,7 +681,6 @@ class EmulatorActivity : AppCompatActivity() {
                     applyScreenSettings()
                     performanceOverlay.setGameRunning(true)
                     performanceOverlay.setUsesBarAboveScreen((it as? EmulatorState.RunningRom)?.rom?.system == RomSystem.GBA)
-                    binding.textLoading.isGone = true
                     binding.viewLayoutControls.isVisible = true
                     backPressedCallback.isEnabled = true
                     if (it is EmulatorState.RunningRom) {
@@ -652,23 +698,23 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                 }
                 is EmulatorState.RomLoadError -> {
-                    showStoppedState()
+                    hideGame()
                     showRomLoadErrorDialog(R.string.error_load_rom_message)
                 }
                 is EmulatorState.RomFolderUnreadableError -> {
-                    showStoppedState()
+                    hideGame()
                     showRomLoadErrorDialog(R.string.error_rom_folder_unreadable_message)
                 }
                 is EmulatorState.RomFolderAccessLostError -> {
-                    showStoppedState()
+                    hideGame()
                     showRomFolderAccessLostDialog()
                 }
                 is EmulatorState.FirmwareLoadError -> {
-                    showStoppedState()
+                    hideGame()
                     showFirmwareLoadErrorDialog(it)
                 }
                 is EmulatorState.RomNotFoundError -> {
-                    showStoppedState()
+                    hideGame()
                     showRomNotFoundDialog(it.romPath)
                 }
             }
@@ -723,6 +769,13 @@ class EmulatorActivity : AppCompatActivity() {
         performanceLogger.logEvent("activity_start")
     }
 
+    /** After a dialog over the paused game closed: back to the pause menu if one is open, else to the game. */
+    private fun returnToSession() {
+        if (!pauseMenuHost.returnToPauseMenu()) {
+            viewModel.resumeEmulator()
+        }
+    }
+
     private fun updateDisplays() {
         val currentDisplay = ContextCompat.getDisplayOrDefault(this)
         keepsOtherScreenFree = getSessionKeepsOtherScreenFree()
@@ -737,6 +790,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         emulatorDisplays.showExternalDisplay(secondaryDisplay)
+        launchCardHost.onDisplaysChanged()
 
         gbaScreenMover.scheduleFreeScreenReport()
     }
@@ -805,8 +859,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // An open menu may come back to colors changed in Settings meanwhile
-        pauseMenuHost.updatePalette()
+        pauseMenuHost.onActivityResumed()
         performanceLogger.logEvent("activity_resume")
         performanceOverlay.setResumed(true)
         frameRenderCoordinator.startRendering()
@@ -1092,16 +1145,9 @@ class EmulatorActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showLoadingState() {
+    private fun hideGame() {
         binding.viewLayoutControls.isInvisible = true
         performanceOverlay.setGameRunning(false)
-        binding.textLoading.isVisible = true
-    }
-
-    private fun showStoppedState() {
-        binding.viewLayoutControls.isInvisible = true
-        performanceOverlay.setGameRunning(false)
-        binding.textLoading.isGone = true
     }
 
     private fun updateOrientation(configuration: Configuration) {
@@ -1131,6 +1177,8 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
         updateOrientation(newConfig)
+        // An open menu follows a switch between dark and light
+        pauseMenuHost.updateLook()
         // After a display move the app still reports the old display; one frame of delay fixes it
         handler.post {
             updateDisplays()
@@ -1156,6 +1204,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (isForwardedAway) {
             return
         }
+        launchCardHost.hide()
         pauseMenuHost.release()
         handler.removeCallbacks(refreshAfterResume)
         gbaScreenMover.release()

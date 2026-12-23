@@ -2,18 +2,17 @@ package me.magnum.melonds.ui.settings.fragments
 
 import android.os.Bundle
 import android.view.View
+import androidx.annotation.StringRes
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
-import androidx.preference.SwitchPreference
-import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
-import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.domain.model.TerminalEffects
 import me.magnum.melonds.impl.backup.SettingsBackupManager
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.system.CompanionApps
@@ -28,18 +27,19 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
     @Inject lateinit var settingsBackupManager: SettingsBackupManager
     @Inject lateinit var builtInPanels: BuiltInPanels
     @Inject lateinit var companionApps: CompanionApps
-    @Inject lateinit var settingsRepository: SettingsRepository
 
     private val settingsBackupLauncher = SettingsBackupLauncher(this) { settingsBackupManager }
+
+    override val hasDividers = true
 
     override fun getTitle() = getString(R.string.settings_appearance_and_backup)
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.pref_appearance, rootKey)
 
-        val dynamicColorsPreference = findPreference<SwitchPreference>(PreferenceKeys.DYNAMIC_COLORS)!!
-        // Dynamic colors are not supported by every Android 12 device, so this can't be decided from the API level alone
-        dynamicColorsPreference.isVisible = DynamicColors.isDynamicColorAvailable()
+        findPreference<ListPreference>(PreferenceKeys.TERMINAL_EFFECTS)!!.summaryProvider = Preference.SummaryProvider<ListPreference> {
+            getString(TerminalEffects.fromPreferenceValue(it.value).summaryRes)
+        }
 
         val gbaGameScreenPreference = findPreference<ListPreference>(PreferenceKeys.GBA_GAME_SCREEN)!!
         val hasTwoPanels = builtInPanels.getBottomPanelId() != null
@@ -75,11 +75,13 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Here, as the palette is picked on its own page
-        findPreference<Preference>(PreferenceKeys.PIXEL_PALETTE)!!.setSummary(settingsRepository.getPixelPalette().displayNameRes)
-    }
+    @get:StringRes
+    private val TerminalEffects.summaryRes: Int
+        get() = when (this) {
+            TerminalEffects.FULL -> R.string.terminal_effects_full_summary
+            TerminalEffects.LOW -> R.string.terminal_effects_low_summary
+            TerminalEffects.OFF -> R.string.terminal_effects_off_summary
+        }
 
     private fun showCompanionApps(preference: ListPreference, apps: List<CompanionApps.App>) {
         preference.entries = (listOf(getString(R.string.none)) + apps.map { it.name }).toTypedArray()
