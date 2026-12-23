@@ -9,15 +9,28 @@ enum class RomMetadataFetchStatus {
     FAILED,
 }
 
+/** The parts of a [RomLibraryMetadata] that libretro's database can fill where RetroAchievements has nothing. */
+enum class LibretroField {
+    PUBLISHER,
+    DEVELOPER,
+    GENRE,
+    RELEASED,
+    DESCRIPTION,
+    ART,
+}
+
+/** Art that is fit to be shown large; [modifiedAt] tells apart art that was downloaded again to the same [path]. */
+data class GameCover(val path: String, val modifiedAt: Long)
+
 /** What a library card can show about a ROM beyond the launcher's data; every field is optional (uneven sources). */
 data class RomLibraryMetadata(
     val publisher: String? = null,
     val developer: String? = null,
     val genre: String? = null,
     val releaseYear: Int? = null,
-    /** The game's name on RetroAchievements. */
+    /** The game's name on RetroAchievements; null means that it isn't known there, so no other source's name goes here. */
     val title: String? = null,
-    /** The downloaded art, the preferred tile image: box art when RetroAchievements has it, otherwise its title screen or icon. */
+    /** The downloaded art, the preferred tile image: box art, otherwise a title screen or RetroAchievements' game icon. */
     val artFile: File? = null,
     /** The RetroAchievements game icon; a string because URL.equals() can do a DNS lookup. */
     val gameIconUrl: String? = null,
@@ -25,9 +38,9 @@ data class RomLibraryMetadata(
     val hasAchievements: Boolean = false,
     /** When [artFile] was written, so that art downloaded again to the same path can be told apart from what failed to load before. */
     val artModifiedAt: Long? = null,
-    /** The release date as RetroAchievements gave it ("YYYY-MM-DD", maybe with a time); [releasedGranularity] says how much is real. */
+    /** The release date as its source gave it ("YYYY-MM-DD", maybe with a time); [releasedGranularity] says how much is real. */
     val released: String? = null,
-    /** "day", "month" or "year", or null when RetroAchievements doesn't say. */
+    /** "day", "month" or "year", or null when the source doesn't say. */
     val releasedGranularity: String? = null,
     /** How many achievements are in the local cache for this game, or null when none are. */
     val achievementsInSet: Int? = null,
@@ -39,6 +52,12 @@ data class RomLibraryMetadata(
     val fetchedAt: Long? = null,
     /** The game the user picked, kept apart from [title] so it doesn't count as data from RetroAchievements; null when matched by hash. */
     val manualMatchTitle: String? = null,
+    /** True when [artFile] is RetroAchievements' small game icon, which looks bad enlarged. */
+    val isArtGameIcon: Boolean = false,
+    /** A short text about the game; only libretro has these. */
+    val description: String? = null,
+    /** Which of the fields here came from libretro. */
+    val libretroFields: Set<LibretroField> = emptySet(),
 ) {
 
     /** True when the user picked the game; achievements still come from the ROM's own hash, so they can be missing here. */
@@ -48,14 +67,22 @@ data class RomLibraryMetadata(
     /** True when anything here came from RetroAchievements rather than the banner; a picked game's comes only from fetching it. */
     val hasRetroAchievementsData: Boolean
         get() = title != null ||
-            developer != null ||
-            genre != null ||
-            released != null ||
-            artFile != null ||
+            (developer != null && LibretroField.DEVELOPER !in libretroFields) ||
+            (genre != null && LibretroField.GENRE !in libretroFields) ||
+            (released != null && LibretroField.RELEASED !in libretroFields) ||
+            (artFile != null && LibretroField.ART !in libretroFields) ||
             gameIconUrl != null ||
             // A manual match's achievements are the ROM's own hash's, not data about the picked game
             (hasAchievements && !isManualMatch) ||
             fetchStatus == RomMetadataFetchStatus.OK
+
+    /** True when anything here came from libretro, which then has to be credited. */
+    val hasLibretroData: Boolean
+        get() = libretroFields.isNotEmpty()
+
+    /** The box art or title screen, or null when there's only an icon or nothing. */
+    val cover: GameCover?
+        get() = artFile?.takeUnless { isArtGameIcon }?.let { GameCover(it.path, artModifiedAt ?: 0L) }
 
     /** The best image for a tile (a [File] or a URL string), or null when only the banner icon is available. */
     val tileImage: Any?

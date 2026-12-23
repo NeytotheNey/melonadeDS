@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.common.network.MelonOkHttpInterceptor
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.retroachievements.AndroidRASignatureProvider
 import me.magnum.melonds.impl.retroachievements.AndroidRAUserAuthStore
 import me.magnum.melonds.impl.retroachievements.AndroidRAWebApiKeyStore
@@ -91,7 +92,7 @@ object RAModule {
 
     @Provides
     @Singleton
-    fun provideRomMetadataSyncScheduler(@ApplicationContext context: Context, keyStore: RAWebApiKeyStore): RomMetadataSyncScheduler {
-        return RomMetadataSyncScheduler(context, keyStore)
+    fun provideRomMetadataSyncScheduler(@ApplicationContext context: Context, keyStore: RAWebApiKeyStore, settingsRepository: SettingsRepository): RomMetadataSyncScheduler {
+        return RomMetadataSyncScheduler(context, keyStore, settingsRepository)
     }
 }

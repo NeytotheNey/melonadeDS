@@ -21,6 +21,10 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
+import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.impl.libretro.LibretroArtTracker
+import me.magnum.melonds.impl.libretro.LibretroRomReader
+import me.magnum.melonds.impl.libretro.LibretroSync
 import me.magnum.melonds.impl.retroachievements.RetroAchievementsArtStore
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncPlanner.ArtAction
@@ -31,7 +35,7 @@ import me.magnum.rcheevosapi.RAWebApi
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 import me.magnum.rcheevosapi.model.RAGameId
 
-/** Fills the metadata cache one game at a time, storing as it goes so a stopped run loses nothing. */
+/** Fills the metadata cache from RetroAchievements, if there is a key, and then from libretro, storing as it goes so a stopped run loses nothing. */
 @HiltWorker
 class RomMetadataSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
@@ -42,6 +46,9 @@ class RomMetadataSyncWorker @AssistedInject constructor(
     private val raWebApi: RAWebApi,
     private val gameMetadataDao: RAGameMetadataDao,
     private val artStore: RetroAchievementsArtStore,
+    private val settingsRepository: SettingsRepository,
+    private val libretroRomReader: LibretroRomReader,
+    private val libretroSync: LibretroSync,
 ) : CoroutineWorker(appContext, workerParams) {
 
     private companion object {
@@ -53,17 +60,41 @@ class RomMetadataSyncWorker @AssistedInject constructor(
         const val MAX_RUN_ATTEMPTS = 5
     }
 
+    private val artTracker = ArtDownloadTracker()
+    private val notFounds = NotFoundHoldBack()
+    private val libretroArtTracker = LibretroArtTracker()
+    private var isRetroAchievementsStopped = false
+    private var shouldRetry = false
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        if (keyStore.getApiKey() == null) {
-            return@withContext Result.success()
+        val syncedHashes = mutableSetOf<String>()
+        while (true) {
+            // Looked at again after each round, since a scan that ends during one schedules nothing
+            val newRoms = getScannedRoms().filter { it.retroAchievementsHash.isNotBlank() && it.retroAchievementsHash !in syncedHashes }
+            if (newRoms.isEmpty()) {
+                break
+            }
+            val newHashes = newRoms.map { it.retroAchievementsHash }.distinct()
+
+            if (keyStore.getApiKey() != null && !isRetroAchievementsStopped) {
+                syncRetroAchievements(newHashes)
+            }
+            // Second, since it only fills the gaps, but whatever became of the first
+            if (settingsRepository.isLibretroMetadataEnabled() && libretroSync.sync(libretroRomReader.matchableRoms(newRoms), libretroArtTracker)) {
+                shouldRetry = true
+            }
+            syncedHashes += newHashes
         }
 
-        val gameHashes = getScannedRoms().map { it.retroAchievementsHash }.filter { it.isNotBlank() }.distinct()
+        // After a stop for good, another run would only ask RetroAchievements again
+        val shouldRetryArt = artTracker.shouldRetry && !isRetroAchievementsStopped
+        if (shouldRetry || shouldRetryArt || libretroArtTracker.shouldRetry) retryUnlessOutOfAttempts() else Result.success()
+    }
+
+    private suspend fun syncRetroAchievements(gameHashes: List<String>) {
         val libraryGameIds = retroAchievementsRepository.getGameIds(gameHashes).mapValues { it.value.id }
         val manualGameIds = gameMetadataDao.getManualMatches().associate { it.gameHash to it.gameId }
         val gameIds = RomMetadataSyncPlanner.resolveGameIds(gameHashes, libraryGameIds, manualGameIds)
-        val artTracker = ArtDownloadTracker()
-        val notFounds = NotFoundHoldBack()
 
         // First the art an earlier run left missing, which needs no API calls
         downloadMissingArt(gameIds, artTracker)
@@ -76,17 +107,15 @@ class RomMetadataSyncWorker @AssistedInject constructor(
             // Art downloads still run after a stop, since an API slowdown says nothing about the media host.
             downloadMissingArt(batch - notFounds.heldGameIds(), artTracker)
 
-            when (stopDecision) {
-                is FetchDecision.StopRun -> return@withContext Result.success()
-                is FetchDecision.StopAndRetryLater -> return@withContext retryUnlessOutOfAttempts()
-                else -> {}
+            if (stopDecision != null) {
+                isRetroAchievementsStopped = true
+                if (stopDecision is FetchDecision.StopAndRetryLater) shouldRetry = true
+                return
             }
         }
 
         // Every game got its turn, so what's still held was never contradicted, and this few can really be missing from RetroAchievements
         notFounds.release().forEach { gameMetadataDao.upsertMetadata(it) }
-
-        if (artTracker.shouldRetry) retryUnlessOutOfAttempts() else Result.success()
     }
 
     private fun retryUnlessOutOfAttempts(): Result {

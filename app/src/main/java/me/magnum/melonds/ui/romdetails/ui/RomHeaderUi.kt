@@ -145,10 +145,11 @@ private fun BackBox(onNavigateBack: () -> Unit) {
 private fun HeaderArt(rom: Rom, metadata: RomLibraryMetadata?, art: GameArtSource) {
     val colors = TerminalTheme.colors
     val modifier = Modifier.size(ART_WIDTH, ART_HEIGHT)
-    RomArtThumbnail(metadata ?: RomLibraryMetadata(), modifier) { artModifier ->
-        val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+    val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+    val ink = if (colors.dark) tint.value else colors.ink
+    RomArtThumbnail(metadata ?: RomLibraryMetadata(), ink, modifier) { artModifier ->
         Box(artModifier.drawBehind { if (!colors.dark) drawRect(tint.value) }.padding(4.dp)) {
-            GameEmblem(rom, titleOf(rom, metadata), art, if (colors.dark) tint.value else colors.ink, Modifier.fillMaxSize())
+            GameEmblem(rom, titleOf(rom, metadata), art, ink, Modifier.fillMaxSize())
         }
     }
 }

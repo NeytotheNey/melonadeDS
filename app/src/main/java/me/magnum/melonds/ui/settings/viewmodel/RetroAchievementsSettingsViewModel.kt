@@ -10,9 +10,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.ui.settings.model.RAWebApiKeyTestState
 import me.magnum.melonds.ui.settings.model.RetroAchievementsAccountState
@@ -29,10 +33,14 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
     private val webApiKeyStore: RAWebApiKeyStore,
     private val raWebApi: RAWebApi,
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
+    settingsRepository: SettingsRepository,
 ): ViewModel() {
 
     private val _hasWebApiKey = MutableStateFlow(webApiKeyStore.getApiKey() != null)
     val hasWebApiKey = _hasWebApiKey.asStateFlow()
+
+    /** Whether there is anywhere to refresh from. */
+    val canRefreshMetadata = combine(_hasWebApiKey, settingsRepository.observeLibretroMetadataEnabled()) { hasKey, isLibretroEnabled -> hasKey || isLibretroEnabled }
 
     private val _webApiKeyTestState = MutableStateFlow(RAWebApiKeyTestState.IDLE)
     val webApiKeyTestState = _webApiKeyTestState.asStateFlow()
@@ -52,6 +60,14 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
 
     private val _loginErrorEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val loginErrorEvent = _loginErrorEvent.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.observeLibretroMetadataEnabled().distinctUntilChanged().drop(1).collect {
+                romMetadataSyncScheduler.onSourcesChanged()
+            }
+        }
+    }
 
     fun logoutFromRetroAchievements() {
         viewModelScope.launch {
@@ -88,7 +104,7 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
 
     fun removeWebApiKey() {
         webApiKeyStore.clearApiKey()
-        romMetadataSyncScheduler.cancelSync()
+        romMetadataSyncScheduler.onSourcesChanged()
         _hasWebApiKey.value = false
     }
 

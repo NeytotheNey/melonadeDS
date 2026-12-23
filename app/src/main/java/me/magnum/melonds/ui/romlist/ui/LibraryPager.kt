@@ -144,9 +144,11 @@ private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> Str
     val libraryFocus = LocalLibraryFocus.current
     val index = shownKey()?.let(page::indexOf) ?: -1
     val rom = roms.getOrNull(index) ?: return Box(modifier)
-    val title = view.metadata.metadataFor(rom).displayTitle(rom)
+    val metadata = view.metadata.metadataFor(rom)
+    val title = metadata.displayTitle(rom)
+    val cover = metadata.cover
     LibraryArt(
-        game = remember(rom, title) { ShownGame(rom, title) },
+        game = remember(rom, title, cover) { ShownGame(rom, title, cover) },
         room = room,
         art = view.art,
         onStep = { step -> roms.getOrNull(index + step)?.let { libraryFocus?.pick(it.focusKey) } },
