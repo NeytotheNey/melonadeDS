@@ -30,7 +30,27 @@ struct Faults
     VkFormat LacksFormat = VK_FORMAT_UNDEFINED;
     int Live = 0;                     // Vulkan objects made and not destroyed
     int Calls11 = 0;                  // of functions a GPU with Vulkan 1.0 doesn't have
+    VkResult Refusal = VK_SUCCESS;    // what vkCreateDevice returns when it's asked for a queue priority
+    int PriorityCalls = 0;            // of vkCreateDevice that asked for one
 } Fault;
+
+struct Tag_vkCreateDevice;
+struct Tag_vkEnumerateDeviceExtensionProperties;
+
+VkResult AnswerPriority(const VkDeviceCreateInfo& info)
+{
+    if (!info.pQueueCreateInfos->pNext)
+        return VK_SUCCESS;
+    Fault.PriorityCalls++;
+    return Fault.Refusal;
+}
+
+void HidePriority(const u32* count, VkExtensionProperties* extensions)
+{
+    for (u32 i = 0; extensions && i < *count && Fault.Lacks == "priority"; i++)
+        if (!strcmp(extensions[i].extensionName, VK_EXT_GLOBAL_PRIORITY_EXTENSION_NAME))
+            extensions[i].extensionName[0] = 0;
+}
 
 template <class Tag, class Function>
 struct Wrapped;
@@ -42,19 +62,26 @@ struct Wrapped<Tag, VkResult (VKAPI_PTR*)(Args...)>
     static VKAPI_ATTR VkResult VKAPI_CALL Call(Args... args)
     {
         const bool makes = !strncmp(Tag::Name, "vkCreate", 8) || !strncmp(Tag::Name, "vkAllocate", 10);
-        if (Fault.Failing != Tag::Name)
+        const std::tuple<Args...> all(args...);
+        VkResult answer = Fault.Failing == Tag::Name ? Fault.Result : VK_SUCCESS;
+        if constexpr (std::is_same_v<Tag, Tag_vkCreateDevice>)
+            if (const VkResult refusal = AnswerPriority(*std::get<1>(all)); answer == VK_SUCCESS)
+                answer = refusal;
+        if (answer == VK_SUCCESS)
         {
             const VkResult result = Real(args...);
+            if constexpr (std::is_same_v<Tag, Tag_vkEnumerateDeviceExtensionProperties>)
+                HidePriority(std::get<2>(all), std::get<3>(all));
             Fault.Live += makes && result == VK_SUCCESS;
             return result;
         }
         // a failed call leaves its handle undefined
-        auto last = std::get<sizeof...(Args) - 1>(std::tuple<Args...>(args...));
+        auto last = std::get<sizeof...(Args) - 1>(all);
         if constexpr (std::is_pointer_v<decltype(last)>)
             if constexpr (!std::is_const_v<std::remove_pointer_t<decltype(last)>>)
                 if (makes)
                     memset((void*)last, 0xba, sizeof(*last));
-        return Fault.Result;
+        return answer;
     }
 };
 
@@ -195,6 +222,7 @@ VulkanDeviceOptions FaultyOptions()
     options.ShareWithGL = false;
     options.Gpu = gpu ? (u32)std::strtoul(gpu, nullptr, 10) : 0;
     options.Validation = true;
+    options.HighPriority = TestHighPriority();
     return options;
 }
 
@@ -373,6 +401,62 @@ TEST(VulkanDevice, EachNeedOfTheGpuMissing)
     Fault = {};
     CHECK(!VulkanDevice::New(options));
     CHECK_EQ(0, Fault.Live);
+}
+
+TEST(VulkanDevice, AsksForNoPriorityByItself)
+{
+    VulkanDeviceOptions options = FaultyOptions();
+    options.HighPriority = false;
+    Fault = {};
+    const std::string log = LogOf([&] { CHECK(VulkanDevice::New(options)); });
+    CHECK_EQ(0, Fault.PriorityCalls);
+    CHECK(log.find("VKPRIORITY") == std::string::npos);
+}
+
+// NVIDIA isn't asked, as its driver crashes
+bool AsksForPriority(const VulkanDevice& device)
+{
+    return device.Caps.VendorID != 0x10de;
+}
+
+TEST(VulkanDevice, HighPriority)
+{
+    VulkanDeviceOptions options = FaultyOptions();
+    options.HighPriority = true;
+    Fault = {};
+    bool asks = false;
+    const std::string log = LogOf([&] {
+        auto device = VulkanDevice::New(options);
+        CHECK(device && !device->HasFailed());
+        CHECK_EQ(0, (int)device->ValidationErrors);
+        asks = AsksForPriority(*device);
+    });
+    CHECK_EQ(asks ? 1 : 0, Fault.PriorityCalls);
+    CHECK(log.find(asks ? "VKPRIORITY asked for high, got high (0)" : "VKPRIORITY asked for high, got the default (-7)") != std::string::npos);
+    CHECK_EQ(0, Fault.Live);
+}
+
+// the driver says no, or doesn't know the extension: a device all the same, and one line about it
+TEST(VulkanDevice, HighPriorityRefused)
+{
+    const Faults faults[] = {{.Refusal = VK_ERROR_NOT_PERMITTED_EXT}, {.Refusal = VK_ERROR_INITIALIZATION_FAILED}, {.Lacks = "priority"}};
+    for (const Faults& fault : faults)
+    {
+        VulkanDeviceOptions options = FaultyOptions();
+        options.HighPriority = true;
+        Fault = fault;
+        bool asks = false;
+        const std::string log = LogOf([&] {
+            auto device = VulkanDevice::New(options);
+            CHECK(device && !device->HasFailed());
+            CHECK_EQ(0, (int)device->ValidationErrors);
+            asks = AsksForPriority(*device) && fault.Lacks.empty();
+        });
+        CHECK_EQ(asks ? 1 : 0, Fault.PriorityCalls);
+        const size_t at = log.find("VKPRIORITY asked for high, got the default (-");
+        CHECK(at != std::string::npos && log.find("VKPRIORITY", at + 1) == std::string::npos);
+        CHECK_EQ(0, Fault.Live);
+    }
 }
 
 TEST(VulkanDevice, DepthFormatWithoutD24)

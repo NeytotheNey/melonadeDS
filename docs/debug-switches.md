@@ -87,6 +87,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 |---|---|---|
 | `glpace` | 1 | OpenGL and Vulkan. Holds the emulator thread (100 ms at most) while two frames are unfinished on the GPU, so a slow GPU drops fps a little instead of piling up delay. Setting it logs a `GLPACE` or `VKPACE` line. `0` is the old path. [more](debug-switches-details.md#glpace) |
 | `glpriority` | 0 | Android, every GPU renderer. `1`: the emulator thread's GL context asks for high priority, and `GLPRIORITY` in the log says what the driver gave. Set it with adb before the app starts. [more](debug-switches-details.md#glpriority) |
+| `vkpriority` | 0 | Vulkan. `1`: the renderer asks for a queue of high priority, and `VKPRIORITY` in the log says what the driver gave. Read each time the renderer is made. [more](debug-switches-details.md#vkpriority) |
 | `computepace` | 2 | Compute. `0` off. `1` waits before a render until at most one is unfinished. `2` skips the render instead and keeps the last 3D image. Setting it logs a `COMPPACE` line. [more](debug-switches-details.md#computepace) |
 | `capspin` | -1 | Compute. `-1` picks by GPU (`0` on Tegra, `6000` elsewhere). `0` sleeps in the capture readback's map. `1`-`20000` polls a fence for up to that many µs first. |
 | `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `notes/plans/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
@@ -227,6 +228,7 @@ The desktop build takes most core switches as `--set Name=N`.
 | `heldworker` | `--set HeldTo2DThread=N` |
 | `capspin` | `--set CaptureSpinUs=N` |
 | `glpace` | `--set GLPace=N`, `--set GLPaceLog=1` |
+| `vkpriority` | `--set VKPriority=1` |
 | `adaptive3d` | `--set Adaptive3D=N` (forces N; no auto mode) |
 | `gpu2d`, `gpu2dwide` | `--gpu2d N` (0, 1, 2 all, 3 all with the line, 4 check), `--gpu2d-wide` |
 | `filter2d`, `filter2drows` | `--filter2d-mode N`, `--set Filter2DRows=N`, `--set Filter2DLogging=1` |
