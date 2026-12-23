@@ -167,11 +167,12 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
     MainTogetherPlace.W = scaled(togetherW);
     MainTogetherPlace.H = scaled(togetherH);
     std::string full;
-    bool isStored = LoadPlace(settings, "desktop_window", MainTogetherPlace, &full);
+    // SteamOS Game Mode starts fullscreen: the stored place is Desktop Mode's, and a controller can't change it
+    if (!IsUnderGamescope())
+        LoadPlace(settings, "desktop_window", MainTogetherPlace, &full);
+    else if (!Opts.MainOverride)
+        full = "borderless";
     MainFull = ParseFullscreen(full);
-    // SteamOS Game Mode starts fullscreen until a window place is stored or asked for
-    if (!isStored && !Opts.MainOverride && IsUnderGamescope())
-        MainFull = Fullscreen::Borderless;
     MainDetachedPlace = {};
     MainDetachedPlace.W = scaled(Swap ? 256 : Opts.TopW);
     MainDetachedPlace.H = scaled(Swap ? 192 : Opts.TopH);
@@ -467,8 +468,7 @@ void ScreenWindows::RecordNormal(SDL_Window* window, WindowPlace& place)
 
 void ScreenWindows::Track(SDL_Window* window)
 {
-    // gamescope places the window, the user can't
-    if (!window || (window != MainWindow && window != SecondWindow) || IsUnderGamescope())
+    if (!window || (window != MainWindow && window != SecondWindow))
         return;
     Uint32 flags = SDL_GetWindowFlags(window);
     if (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED))
@@ -1000,15 +1000,15 @@ void ScreenWindows::SavePlaces()
         return;
     Track(MainWindow);
     Track(SecondWindow);
-    // only places from the settings or that the user changed (WindowPlace::Keep), never the command line's
-    if (!Opts.MainOverride)
+    // only places from the settings or that the user changed (WindowPlace::Keep), never the command line's or gamescope's
+    if (!Opts.MainOverride && !IsUnderGamescope())
     {
         if (MainTogetherPlace.Keep)
             Store->SetStored("desktop_window", PlaceJson(MainTogetherPlace, FullscreenName(MainFull), PixelsPerUnit));
         if (MainDetachedPlace.Keep)
             Store->SetStored("desktop_window_detached", PlaceJson(MainDetachedPlace, nullptr, PixelsPerUnit));
     }
-    if (!Opts.SecondOverride && SecondPlace.Keep)
+    if (!Opts.SecondOverride && !IsUnderGamescope() && SecondPlace.Keep)
         Store->SetStored("desktop_window2", PlaceJson(SecondPlace, SecondFull ? "borderless" : "off", PixelsPerUnit));
     Store->Save();
 }

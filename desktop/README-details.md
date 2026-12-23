@@ -1165,8 +1165,8 @@ Game Mode runs the app inside gamescope, which the app tells by `GAMESCOPE_WAYLA
 gamescope shows one window and none of the desktop's dialogs, so there:
 
 - Files and folders are picked in the app's own [file browser](#the-file-browser).
-- The app starts borderless fullscreen while no `desktop_window` is stored and `--window` isn't given. A stored place wins, windowed
-  or not. gamescope's own moves and resizes of the window are never stored.
+- The app always starts borderless fullscreen, unless `--window` is given. The stored window places are Desktop Mode's: they're
+  neither used nor written.
 - Detached screens are together for the run (`desktop_screens`, F9, `--detach`), and the settings and the pause menu leave their rows
   out. The stored setting stays as it was.
 

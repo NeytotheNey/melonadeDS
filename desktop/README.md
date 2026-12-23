@@ -546,7 +546,7 @@ screen's corner that's nearest a corner of the window in place; a dragged handle
 - F11 toggles fullscreen on the focused window: the main window goes borderless or exclusive (`desktop_fullscreen_mode`), the second one always borderless.
 - Detached (F9, `--detach`), the top and bottom screens each get a window, each with its own place and layout or fit. Closing the second window goes back to together. [more](README-details.md#detached)
 - Only the main window waits for vsync, so detaching doesn't halve the frame rate. [more](README-details.md#one-context-two-windows)
-- In SteamOS Game Mode (gamescope) a first run starts fullscreen, detached screens stay together and files are picked in the app's own browser. [more](README-details.md#steamos-game-mode)
+- In SteamOS Game Mode (gamescope) the app always starts fullscreen, detached screens stay together and files are picked in the app's own browser. [more](README-details.md#steamos-game-mode)
 - `--hidden` runs never go fullscreen and save no window places unless `--save-window-places` asks.
 - With sdl2-compat (SDL3) the app uses Wayland when the session has it; SDL2 2.32 itself picks X11 (XWayland) unless `SDL_VIDEODRIVER=wayland`. On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. [more](README-details.md#wayland-and-x11)
 
