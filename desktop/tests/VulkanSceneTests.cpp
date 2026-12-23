@@ -441,6 +441,30 @@ TEST(VulkanScene, theMostPolygonsAndCornersFit)
     CHECK(InBounds(scene));
 }
 
+// a damaged savestate can hold any count
+TEST(VulkanScene, moreCornersThanAPolygonHoldsAreLeftOut)
+{
+    MadeScene made;
+    const std::initializer_list<std::pair<int, int>> corners = {{4, 0}, {8, 0}, {12, 2}, {14, 5}, {14, 9}, {12, 12}, {8, 14}, {4, 14}, {1, 10}, {1, 4}};
+    Polygon& polygon = made.Add(corners, OPAQUE_ATTR);
+    made.Add({{0, 0}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+    made.Input.DispCnt = 1<<5;
+    made.Input.Seams = 3;
+    for (u32 count : {11u, 0x7FFFFFFFu, 0xFFFFFFFFu})
+    {
+        polygon.NumVertices = count;
+        polygon.Type = 0;
+        const VkScene& scene = made.Build();
+        CHECK(InBounds(scene));
+        CHECK_EQ(24, (int)scene.Polygons[0].NumIndices);
+        CHECK_EQ(3, (int)scene.Polygons[1].NumIndices);
+        polygon.Type = 1;
+        made.Build();
+        CHECK(InBounds(scene));
+        CHECK_EQ(2, (int)scene.Polygons[0].NumIndices);
+    }
+}
+
 TEST(VulkanScene, polygonsWithoutRoomDrawNothing)
 {
     MadeScene made;
