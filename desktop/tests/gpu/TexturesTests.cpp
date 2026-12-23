@@ -451,6 +451,8 @@ TEST(VulkanTextures, KeepTheMemoryOfEachFrameInFlight)
         Memory memory, expected[kVkFrames];
         float worst = 0;
         constexpr u32 frames = 210;
+        // doubled until a frame is still drawing when the next is submitted
+        u32 repeats = 16;
         for (u32 n = 0; n < frames + kVkFrames; n++)
         {
             VkFrame* frame = drawer.Frames.Begin();
@@ -467,9 +469,12 @@ TEST(VulkanTextures, KeepTheMemoryOfEachFrameInFlight)
                 memory.Dirty = {};
                 memory.Change(n ? random() % 7 : 6, random);
                 expected[i] = memory;
-                RecordTextures(*device, textures, drawer, *frame, targets[i], results[i], memory, 24);
+                RecordTextures(*device, textures, drawer, *frame, targets[i], results[i], memory, repeats);
             }
+            const int overlaps = drawer.Overlaps;
             CHECK(drawer.Submit(*frame));
+            if (n && drawer.Overlaps == overlaps && repeats < 2048)
+                repeats *= 2;
         }
         std::printf("%s: %d of %u submits with the one before still running, palette off by at most %g\n", device->Caps.Name, drawer.Overlaps,
             frames, worst);
@@ -479,7 +484,7 @@ TEST(VulkanTextures, KeepTheMemoryOfEachFrameInFlight)
             drawer.DestroyTarget(targets[i]);
             device->DestroyBuffer(results[i]);
         }
-        CHECK(drawer.Overlaps > 0);
+        CHECK(drawer.Overlaps > (int)frames / 2);
     }
     CHECK(!device->HasFailed());
     CHECK_EQ(0, (int)device->ValidationErrors);
