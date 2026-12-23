@@ -209,7 +209,7 @@ Floor seams (`notes/plans/plan-gl-floor-seams.md`), a sum of bits, default 0 (`0
 - `1` keeps the hi-res vertex positions' fraction at scales above 1x instead of truncating them to whole target pixels.
 - `2` gives opaque polygons (not lines, translucent, wireframe, depth-equal, shadow or shadow mask polygons) a skirt a target pixel wide, half a DS pixel at 1x, with depth, color and texcoords extrapolated from each polygon's planes. It is drawn after the opaque pass and only over the clear plane (by stencil), to copy the DS's inclusive edges. With `2`, no pixel a polygon drew changes.
 
-The app's "Fix floor seams" setting (Display → Accuracy, OpenGL only) sets `3` or `0`, also mid-game. When the switch is set, it overrides the setting for the whole game.
+The app's "Fix floor seams" setting (Display → Accuracy, OpenGL and Vulkan only) sets `3` or `0`, also mid-game. When the switch is set, it overrides the setting for the whole game.
 
 ## gltexcache
 

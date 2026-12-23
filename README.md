@@ -12,6 +12,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 # What this fork adds
 *  Optimizations for OpenGL and Compute (it's probably faster for your device, idk)
 *  Compute for Mali devices (probably)
+*  An experimental Vulkan renderer, picked in Settings > Display > Renderer. It needs Vulkan 1.1 and a driver with everything it uses, and is only listed on devices that can run it. If it fails, the game goes on with OpenGL. Depth effects, sun shadows, adaptive 3D and dynamic resolution don't work with it
 *  Edge rendering
 *  LUA scripts
 *  Frame interpolation for 30fps games
