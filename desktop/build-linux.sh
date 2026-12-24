@@ -157,24 +157,43 @@ RUN sed '/^DBPath/d; /^CheckSpace/d' /host/pacman.conf > /etc/pacman.conf \\
     IMAGE="$IMAGE_NAME:$BUILD_ID-$(cksum <<< "$recipe" | cut -d ' ' -f 1)"
     podman image exists "$IMAGE" && return
     echo "making the build container's image for SteamOS $VERSION_ID (once per SteamOS version; it downloads the compiler and libraries)"
+    # Ctrl-C isn't a failed build, so it skips the message
+    trap 'exit 130' INT
     if ! podman build --no-cache --tag "$IMAGE" --volume /etc/pacman.conf:/host/pacman.conf:ro \
         --volume /etc/pacman.d/mirrorlist:/host/mirrorlist:ro --volume /usr/share/pacman/keyrings:/host/keyrings:ro - <<< "$recipe"
     then
         echo "The build container's image couldn't be made; podman's error is above. It needs the network and 2 GB of free disk." >&2
         exit 1
     fi
-    # the images of other SteamOS versions go; one that's in use stays
-    podman images --format '{{.Repository}}:{{.Tag}}' --filter "reference=$IMAGE_NAME" | { grep -v ":$BUILD_ID-" || true; } \
+    trap - INT
+    # the images of other SteamOS versions go, by this script's tags only; one that's in use stays
+    podman images --format '{{.Repository}}:{{.Tag}}' | { grep "^$IMAGE_NAME:" || true; } | { grep -v ":$BUILD_ID-" || true; } \
         | xargs -r podman rmi >/dev/null 2>&1 || true
 }
 
-# Runs a command in the container, in the repo at its host path, with the MOUNTS too; the container's root is the user outside
-MOUNTS=()
+# Warns when the image has newer libraries than the host: Valve's repos can move on before the host's next update
+warn_newer() {
+    local db newer
+    db="$(sed -n 's/^DBPath *= *//p' /etc/pacman.conf)"
+    packages 0 "${LIBS[@]}"
+    # shellcheck disable=SC2016
+    newer="$(podman run --rm --volume "${db:-/var/lib/pacman}:/host/db:ro" "$IMAGE" bash -c 'for pkg in "$@"; do
+        image="$(pacman -Q "$pkg" | cut -d " " -f 2)"
+        host="$(pacman -Q --dbpath /host/db "$pkg" | cut -d " " -f 2)"
+        [ "$(vercmp "$image" "$host")" -le 0 ] || echo "    $pkg $image (this system has ${host:-none})"
+    done' bash glibc gcc-libs "${PKGS[@]}")"
+    if [ -n "$newer" ]; then
+        echo "warning: the build container has newer libraries than this system, so the app may not start here; update SteamOS:" >&2
+        echo "$newer" >&2
+    fi
+}
+
+# Runs a command in the container, in the repo at its host path; the container's root is the user outside
 in_container() {
     local tty=()
     # both, or podman swallows Ctrl-C
     [ -t 0 ] && [ -t 1 ] && tty=(--interactive --tty)
-    podman run --rm --init "${tty[@]}" --volume "$PWD:$PWD" "${MOUNTS[@]}" --workdir "$PWD" "$IMAGE" "$@"
+    podman run --rm --init "${tty[@]}" --volume "$PWD:$PWD" --workdir "$PWD" "$IMAGE" "$@"
 }
 
 # the submodules the desktop's CMake project uses: the core and the app's enet
@@ -269,7 +288,15 @@ fi
 # what runs the build's commands: nothing, or SteamOS's container (its compiler is new enough, so it skips the check below)
 RUN=()
 if [ ${#need[@]} -gt 0 ] && [ "${ID:-}" = steamos ]; then
+    if [ -n "$INSTALL" ]; then
+        if ! mkdir -p "$INSTALL" || [ ! -w "$INSTALL" ]; then
+            echo "$INSTALL can't be written to; SteamOS's root is read-only, so give a PREFIX in your home folder" >&2
+            exit 1
+        fi
+        INSTALL="$(cd "$INSTALL" && pwd)"
+    fi
     make_image
+    warn_newer
     RUN=(in_container)
 elif [ ${#need[@]} -gt 0 ]; then
     missing "${need[@]}"
@@ -290,6 +317,14 @@ fi
 init_submodules
 BUILD=build-desktop-linux
 "${RUN[@]}" cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
+if [ ${#RUN[@]} -gt 0 ]; then
+    # packages keep their old file dates, so ninja can't see that another image's headers and libraries changed
+    image_id="$(podman image inspect --format '{{.Id}}' "$IMAGE")"
+    if [ "$(cat "$BUILD/container-image" 2>/dev/null)" != "$image_id" ]; then
+        "${RUN[@]}" cmake --build "$BUILD" --target clean
+        echo "$image_id" > "$BUILD/container-image"
+    fi
+fi
 if [ "$TEST" = 1 ]; then
     "${RUN[@]}" cmake --build "$BUILD"
     echo "built $BUILD/melonade-desktop"
@@ -299,17 +334,16 @@ else
     echo "built $BUILD/melonade-desktop"
 fi
 if [ -n "$INSTALL" ]; then
-    if [ ${#RUN[@]} -gt 0 ]; then
-        # the container sees PREFIX at its host path, so the menu entry's Exec is right
-        mkdir -p "$INSTALL"
-        INSTALL="$(cd "$INSTALL" && pwd)"
-        if [ ! -w "$INSTALL" ]; then
-            echo "$INSTALL can't be written to; SteamOS's root is read-only, so give a PREFIX in your home folder" >&2
-            exit 1
-        fi
-        MOUNTS=(--volume "$INSTALL:$INSTALL")
-    fi
     # only the app's own rules (the enet submodule has rules for its library and headers)
-    "${RUN[@]}" cmake --install "$BUILD" --component melonade --prefix "$INSTALL"
+    if [ ${#RUN[@]} -gt 0 ]; then
+        # the container installs into the build folder, and the copy to PREFIX, made here, follows any folder symlinks in it
+        STAGE="$PWD/$BUILD/install-stage"
+        rm -rf "$STAGE"
+        "${RUN[@]}" env DESTDIR="$STAGE" cmake --install "$BUILD" --component melonade --prefix "$INSTALL" >/dev/null
+        (cd "$STAGE$INSTALL" && umask 022 && find . -type f -exec cp --parents --remove-destination -t "$INSTALL" {} +)
+        rm -rf "$STAGE"
+    else
+        cmake --install "$BUILD" --component melonade --prefix "$INSTALL"
+    fi
     echo "installed into $INSTALL: run $INSTALL/bin/melonade-desktop, or start melonadeDS from the menu"
 fi

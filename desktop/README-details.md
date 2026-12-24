@@ -74,13 +74,22 @@ the run, and each build folder keeps its own Compute cache.
 
 SteamOS's root is read-only, has no compiler or library headers, and an update drops what was installed there. So when something is
 missing on SteamOS, the script runs CMake in a rootless podman container (SteamOS comes with podman); it changes nothing in the
-system. The submodules are fetched, and `--test`'s tests and the finished binary run, outside it. The container sees only the repo and
-`--install`'s PREFIX, at their own paths, and what it writes there belongs to you. PREFIX must be writable, so not `/usr`.
+system. The submodules are fetched, and `--test`'s tests and the finished binary run, outside it. The container writes only to the
+repo, and those files belong to you. `--install` copies the files to PREFIX outside it, through any folder symlinks there; PREFIX must
+be writable, so not `/usr`.
 
 The image, `localhost/melonade-desktop-build`, is Arch's base image moved to SteamOS's own package repos with the host's pacman
-settings and keys, so the binary is built against the glibc and libraries the host has. It takes 1.5 GB of disk. Its tag is SteamOS's
-`BUILD_ID` and a checksum of the recipe, so the first build after a SteamOS update makes a new image and removes the old one.
-To free the space, run `podman rmi -f $(podman images -q localhost/melonade-desktop-build)`; the next build makes it again.
+settings and keys. It takes 1.5 GB of disk. Its tag is SteamOS's `BUILD_ID` and a checksum of the recipe, so the first build after a
+SteamOS update makes a new image, removes the old one and compiles everything again. Valve's repos can be ahead of your SteamOS, so
+the image can have a newer glibc or library than the system; the script then prints a warning that names it. If the app doesn't start,
+update SteamOS and build again.
+
+To free the space, run this; the next build makes the image again:
+
+    podman images --format '{{.Repository}}:{{.Tag}}' | grep '^localhost/melonade-desktop-build:' | xargs -r podman rmi
+
+An image build that was interrupted can leave a container: `podman ps -a --external` lists it as `archlinux-working-container`, and
+`podman rm -f` with its ID removes it.
 
 ### The desktop portal on Linux
 
