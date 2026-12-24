@@ -45,6 +45,11 @@ public:
     // Takes the state's save image as the in-memory copy without writing it; a pending save is written first.
     void SyncFromState(const u8* savedata, u32 savelen);
 
+    // Any thread: whether something the game saved isn't in the file yet.
+    bool IsPending();
+    // Any thread: while held, the writer thread starts no write; let go, its two seconds start over, for a game that stopped in the middle of a save.
+    void SetHeld(bool held);
+
     // Returns false if the data could not be flushed and is left pending for a retry, true if there was nothing to flush.
     bool FlushSecondaryBuffer();
 
@@ -58,6 +63,8 @@ private:
     // The writer thread sleeps on WakeCondition; CheckFlush() and the destructor take WakeLock before they notify it.
     std::mutex WakeLock;
     std::condition_variable WakeCondition;
+    // under WakeLock
+    bool IsHeld = false;
 
     std::unique_ptr<u8[]> Buffer;
     u32 Length;

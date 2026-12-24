@@ -143,6 +143,30 @@ void SaveManager::CheckFlush()
     WakeCondition.notify_one();
 }
 
+bool SaveManager::IsPending()
+{
+    Platform::Mutex_Lock(SecondaryBufferLock);
+    bool pending = FlushVersion != PreviousFlushVersion;
+    Platform::Mutex_Unlock(SecondaryBufferLock);
+    return pending;
+}
+
+void SaveManager::SetHeld(bool held)
+{
+    {
+        std::lock_guard<std::mutex> lock(WakeLock);
+        if (IsHeld && !held)
+        {
+            Platform::Mutex_Lock(SecondaryBufferLock);
+            if (TimeAtLastFlushRequest != 0)
+                TimeAtLastFlushRequest = time(nullptr);
+            Platform::Mutex_Unlock(SecondaryBufferLock);
+        }
+        IsHeld = held;
+    }
+    WakeCondition.notify_one();
+}
+
 void SaveManager::SyncFromState(const u8* savedata, u32 savelen)
 {
     // Write a pending in-game save before the state replaces it; on failure it stays pending for retry.
@@ -189,8 +213,8 @@ void SaveManager::run()
         time_t timeAtLastFlushRequest = TimeAtLastFlushRequest;
         Platform::Mutex_Unlock(SecondaryBufferLock);
 
-        // Nothing pending: sleep until CheckFlush() or the destructor wakes the thread.
-        if (timeAtLastFlushRequest == 0)
+        // Nothing pending, or held: sleep until CheckFlush(), SetHeld() or the destructor wakes the thread.
+        if (timeAtLastFlushRequest == 0 || IsHeld)
         {
             WakeCondition.wait(wakeLock);
             continue;

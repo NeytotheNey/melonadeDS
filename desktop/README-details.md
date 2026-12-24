@@ -859,12 +859,17 @@ filtered fill, the ratio, underruns and overflows once a second.
 
 systemd freezes the user's processes some seconds before the machine is really off, and the sound card meanwhile plays its ring buffer
 (0.7 s with PipeWire's defaults) over and over. So the app (`src/SleepWatch.cpp`) holds a `delay` inhibitor lock from logind on the
-system bus and listens for its `PrepareForSleep`. When a sleep is announced it pauses the game, writes a save that was still waiting for
-its 2 s pause, and lets go of the lock once it has played silence for the longest buffer of the cards that are open
-(`/proc/asound/card*/pcm*p/sub*/hw_params`) plus 0.1 s for the sound server. That's about 0.8 s with a game running, next to nothing with
-a paused one or none, and never more than 2 s. On wake the game goes on, unless it was paused or has a menu over it. The log says
-`sleep: the computer may sleep after 785 ms`. Without a system bus or logind nothing changes, and when logind refuses the lock the game
-still pauses, but the sleep doesn't wait for it.
+system bus and listens for its `PrepareForSleep`. When a sleep is announced it silences the game, pauses it, and lets go of the lock once
+it has played silence for the longest buffer of the cards that are open (`/proc/asound/card*/pcm*p/sub*/hw_params`) plus 0.1 s for the
+sound server. That's about 0.8 s with a game running, next to nothing with a paused one or none, and never more than 2 s. The log says
+`sleep: the computer may sleep after 785 ms`.
+
+A game that's saving runs on, muted, until its save is in the file, which the writer thread writes once the game has been done with it
+for up to 2 s. A save that takes longer than 1.9 s stays out of the file until after the wake, so a half one never replaces the old one.
+
+On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
+the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a
+system bus or logind nothing changes, and when logind refuses the lock the game still pauses, but the sleep doesn't wait for it.
 
 ## Frame pacing
 

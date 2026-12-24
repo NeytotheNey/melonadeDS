@@ -78,6 +78,7 @@
 #include "PosixCompat.h"
 #include "ScreenWindows.h"
 #include "Settings.h"
+#include "SleepHold.h"
 #include "SleepWatch.h"
 #include "StateFiles.h"
 #include "UiScript.h"
@@ -1702,6 +1703,8 @@ int main(int argc, char** argv)
             lastCursor = cursor;
         }
     };
+    // the game around the computer's sleep
+    Frontend::SleepHold sleepHold;
     // [events] and [drained]: this pass took SDL events and messenger tasks, which wake idle menus
     auto presentPass = [&](int events, bool drained)
     {
@@ -1765,6 +1768,7 @@ int main(int argc, char** argv)
                 ui.BuildFrame();
             present(frame);
             lastPresent = std::chrono::steady_clock::now();
+            sleepHold.OnPresent(std::chrono::duration_cast<std::chrono::milliseconds>(lastPresent - renderStart).count());
             if (vsync.On)
             {
                 lastPresentVsyncNs = vsync.Ns;
@@ -1833,48 +1837,49 @@ int main(int argc, char** argv)
         }
     };
     // The computer going to sleep: its sound card plays its last buffer over and over until it's off, so that's filled with silence first.
-    std::atomic_bool isGameHeld = false; // for the sleep: paused, with its saves written
+    std::atomic_bool isGameHeld = false; // nothing more to do before the sleep but play silence
     int silenceMs = 0;                   // the watch's thread
-    bool resumeOnWake = false;           // the UI thread
-    auto holdForSleep = [&]
+    auto nowMs = [] { return monotonicNanos() / 1000000; };
+    auto takeSleepStep = [&](Frontend::SleepHold::Step step)
     {
-        if (!session.Emu)
-        {
-            isGameHeld = true;
-            return;
-        }
-        if (!emuThread.IsPaused())
-        {
-            resumeOnWake = true;
-            emuThread.Pause();
+        using Step = Frontend::SleepHold::Step;
+        if (step == Step::Mute || step == Step::Hold)
             audio.SetRunning(false);
-        }
-        emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
-        {
-            instance.flushSaves();
+        if (step == Step::Hold && !session.Emu)
             isGameHeld = true;
-        });
-    };
-    auto wakeFromSleep = [&]
-    {
-        // a pause or a menu from after the announcement stays
-        if (resumeOnWake && session.Emu && !session.Paused && !menuOverGame)
+        else if (step == Step::Hold)
         {
-            emuThread.Resume();
-            audio.SetRunning(true);
+            emuThread.Pause();
+            // after the frame that runs now, whose save writes are held back too
+            emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+            {
+                instance.setSavesHeld(true);
+                isGameHeld = true;
+            });
         }
-        resumeOnWake = false;
+        else if ((step == Step::Release || step == Step::Resume) && session.Emu)
+        {
+            emuThread.Post([](MelonDSAndroid::MelonInstance& instance) { instance.setSavesHeld(false); });
+            if (step == Step::Resume)
+            {
+                emuThread.Resume();
+                audio.SetRunning(true);
+            }
+        }
     };
+    auto isPlayerPaused = [&] { return !session.Emu || session.Paused || menuOverGame; };
+    auto onSleep = [&] { takeSleepStep(sleepHold.OnSleep(nowMs())); };
+    auto onWake = [&] { takeSleepStep(sleepHold.OnWake(isPlayerPaused(), nowMs())); };
     Frontend::SleepWatch sleepWatch;
     sleepWatch.Start({
         .OnSleep = [&]
         {
             isGameHeld = false;
             silenceMs = Frontend::LongestCardBufferMs() + SOUND_SERVER_MS;
-            messenger->Post(holdForSleep);
+            messenger->Post(onSleep);
         },
         .IsReady = [&] { return isGameHeld && audio.SilentForMs() >= silenceMs; },
-        .OnWake = [&] { messenger->Post(wakeFromSleep); },
+        .OnWake = [&] { messenger->Post(onWake); },
     });
     steps = {};
     while (running)
@@ -1965,6 +1970,8 @@ int main(int argc, char** argv)
             }
             session.UpdateFastForward();
         }
+        takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
+        redraw = redraw || sleepHold.WantsPresents();
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
         steps.End("the app's own tasks");

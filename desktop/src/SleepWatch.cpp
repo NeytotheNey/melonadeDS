@@ -52,99 +52,42 @@ constexpr int MAX_CARD_BUFFER_MS = 2000;
 
 struct BusClose
 {
-    void operator()(sd_bus* bus) const { sd_bus_flush_close_unref(bus); }
+    // without a flush, which waits for a bus that doesn't answer
+    void operator()(sd_bus* bus) const { sd_bus_close_unref(bus); }
 };
 using Bus = std::unique_ptr<sd_bus, BusClose>;
 
-// the bus side of a watch, on its thread
-struct Session
-{
-    const SleepWatch::Hooks& Hooks;
-    const std::atomic_bool& StopRequested;
-    sd_bus* Connection = nullptr;
-    // logind's delay lock; sleep waits until it's closed
-    int LockFd = -1;
-    bool IsAsleep = false;
-
-    ~Session() { Unlock(); }
-
-    void Unlock()
-    {
-        if (LockFd >= 0)
-            close(LockFd);
-        LockFd = -1;
-    }
-    void Lock();
-    void Sleep();
-    void Wake();
-};
-
 int OnLocked(sd_bus_message* reply, void* userdata, sd_bus_error* error)
 {
-    Session* session = static_cast<Session*>(userdata);
     int fd = -1;
     // without the lock (no logind, or it says no) the game still pauses, as far as it gets before the sleep
     if (sd_bus_message_is_method_error(reply, nullptr) || sd_bus_message_read(reply, "h", &fd) <= 0)
     {
-        printf("sleep: no lock from logind, so a sleep isn't held up\n");
+        const sd_bus_error* reason = sd_bus_message_get_error(reply);
+        printf("sleep: no lock from logind, so a sleep isn't held up (%s)\n", reason && reason->message ? reason->message : "unexpected reply");
         fflush(stdout);
         return 0;
     }
-    // the message owns its descriptor; a lock that comes once the sleep is announced would only hold it up
-    if (!session->IsAsleep)
-    {
-        session->Unlock();
-        session->LockFd = fcntl(fd, F_DUPFD_CLOEXEC, 3);
-    }
+    // the message owns its descriptor
+    static_cast<SleepSession*>(userdata)->OnLock(fcntl(fd, F_DUPFD_CLOEXEC, 3));
     return 0;
-}
-
-void Session::Lock()
-{
-    // answered in the loop, so a logind that hangs blocks nothing
-    (void)sd_bus_call_method_async(Connection, nullptr, DESTINATION, OBJECT_PATH, INTERFACE, "Inhibit", OnLocked, this, "ssss", "sleep",
-        "melonadeDS", "Pausing the game and its sound", "delay"); // a failure leaves it without the lock
-}
-
-void Session::Sleep()
-{
-    IsAsleep = true;
-    auto start = std::chrono::steady_clock::now();
-    auto held = [&] { return std::chrono::steady_clock::now() - start; };
-    Hooks.OnSleep();
-    bool isReady = false;
-    while (LockFd >= 0 && !StopRequested && !(isReady = Hooks.IsReady()) && held() < MAX_HOLD)
-        std::this_thread::sleep_for(READY_POLL);
-    if (LockFd >= 0)
-    {
-        Unlock();
-        printf("sleep: the computer may sleep after %d ms%s\n", (int)std::chrono::duration_cast<std::chrono::milliseconds>(held()).count(),
-            isReady ? "" : ", without waiting longer for the game");
-        fflush(stdout);
-    }
-}
-
-void Session::Wake()
-{
-    if (!IsAsleep)
-        return;
-    IsAsleep = false;
-    printf("sleep: the computer is awake\n");
-    fflush(stdout);
-    Hooks.OnWake();
-    Lock();
 }
 
 int OnPrepareForSleep(sd_bus_message* message, void* userdata, sd_bus_error* error)
 {
-    Session* session = static_cast<Session*>(userdata);
     int isStarting = 0;
-    if (sd_bus_message_read(message, "b", &isStarting) <= 0)
-        return 0;
-    if (!isStarting)
-        session->Wake();
-    else if (!session->IsAsleep)
-        session->Sleep();
+    if (sd_bus_message_read(message, "b", &isStarting) > 0)
+        static_cast<SleepSession*>(userdata)->OnPrepareForSleep(isStarting);
+    return 0;
+}
+
+int OnOwnerChanged(sd_bus_message* message, void* userdata, sd_bus_error* error)
+{
+    const char* name = nullptr;
+    const char* oldOwner = nullptr;
+    const char* newOwner = nullptr;
+    if (sd_bus_message_read(message, "sss", &name, &oldOwner, &newOwner) > 0)
+        static_cast<SleepSession*>(userdata)->OnLogind(newOwner[0] != '\0');
     return 0;
 }
 
@@ -165,6 +108,69 @@ void WaitForBus(sd_bus* bus, int stopEvent)
     (void)poll(fds, 2, timeoutMs); // a failed wait shows as a failed process next pass
 }
 
+}
+
+void SleepSession::Unlock()
+{
+    if (LockFd >= 0)
+        close(LockFd);
+    LockFd = -1;
+}
+
+void SleepSession::OnLock(int fd)
+{
+    Unlock();
+    LockFd = fd;
+    // one that comes once the sleep is announced would only hold it up
+    if (IsAsleep)
+        Unlock();
+}
+
+void SleepSession::OnPrepareForSleep(bool isStarting)
+{
+    if (isStarting == IsAsleep)
+        return;
+    if (isStarting)
+    {
+        Sleep();
+        return;
+    }
+    Wake();
+    RequestLock();
+}
+
+void SleepSession::OnLogind(bool isThere)
+{
+    if (IsAsleep)
+        Wake();
+    if (isThere)
+        RequestLock();
+}
+
+void SleepSession::Sleep()
+{
+    IsAsleep = true;
+    auto start = std::chrono::steady_clock::now();
+    auto held = [&] { return std::chrono::steady_clock::now() - start; };
+    Hooks.OnSleep();
+    bool isReady = false;
+    while (LockFd >= 0 && !StopRequested && !(isReady = Hooks.IsReady()) && held() < MAX_HOLD)
+        std::this_thread::sleep_for(READY_POLL);
+    if (LockFd >= 0)
+    {
+        Unlock();
+        printf("sleep: the computer may sleep after %d ms%s\n", (int)std::chrono::duration_cast<std::chrono::milliseconds>(held()).count(),
+            isReady ? "" : ", without waiting longer for the game");
+        fflush(stdout);
+    }
+}
+
+void SleepSession::Wake()
+{
+    IsAsleep = false;
+    printf("sleep: the computer is awake\n");
+    fflush(stdout);
+    Hooks.OnWake();
 }
 
 void SleepWatch::Start(Hooks hooks)
@@ -199,11 +205,21 @@ void SleepWatch::Run()
     sd_bus* opened = nullptr;
     int r = sd_bus_open_system(&opened);
     Bus bus(opened);
-    Session session {Hook, StopRequested, opened};
+    SleepSession session {Hook, StopRequested, nullptr};
+    auto requestLock = [&]
+    {
+        // answered in the loop, so a logind that hangs blocks nothing; a failure leaves it without the lock
+        (void)sd_bus_call_method_async(opened, nullptr, DESTINATION, OBJECT_PATH, INTERFACE, "Inhibit", OnLocked, &session, "ssss", "sleep",
+            "melonadeDS", "Pausing the game and its sound", "delay");
+    };
+    session.RequestLock = requestLock;
     if (r >= 0)
         r = sd_bus_match_signal_async(opened, nullptr, DESTINATION, OBJECT_PATH, INTERFACE, "PrepareForSleep", OnPrepareForSleep, nullptr, &session);
     if (r >= 0)
-        session.Lock();
+        r = sd_bus_add_match_async(opened, nullptr, "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+            "member='NameOwnerChanged',arg0='org.freedesktop.login1'", OnOwnerChanged, nullptr, &session);
+    if (r >= 0)
+        requestLock();
     while (r >= 0 && !StopRequested)
     {
         r = sd_bus_process(opened, nullptr);
@@ -214,8 +230,7 @@ void SleepWatch::Run()
     {
         printf("sleep: not watched (%s)\n", strerror(-r));
         fflush(stdout);
-        // no signal will say so
-        session.Wake();
+        session.OnLogind(false);
     }
 }
 
