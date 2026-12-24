@@ -1329,6 +1329,9 @@ int main(int argc, char** argv)
     u64 lastSequence = 0;
     hotkey = [&](SDL_Keycode key, Uint16 mod, Uint32 windowId)
     {
+        // the player's own binding takes a fixed key's place
+        if (input.TakesKey(key, mod))
+            return;
         switch (key)
         {
         case SDLK_p:

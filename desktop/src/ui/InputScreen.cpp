@@ -199,7 +199,7 @@ private:
         for (Action action : kHotkeys)
             BindingRow(app, input, profile, action);
         NoteText(app, profile.Keyboard
-            ? "Keyboard combos (Ctrl + S) fire at once. The F-keys F2 to F8 and F10, P and Ctrl + R stay as they are."
+            ? "Keyboard combos (Ctrl + S) fire at once. The F-keys F2 to F8 and F10, P and Ctrl + R keep their own jobs unless you bind them here."
             : "Controller combos fire once held for half a second, so the game's own combos still reach it. The right stick moves the touch cursor "
               "unless something here uses it; with the wide camera on it pans the camera, and its click switches it between the two.");
     }

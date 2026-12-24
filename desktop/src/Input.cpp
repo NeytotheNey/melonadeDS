@@ -615,13 +615,38 @@ Input::Cursor Input::GetCursor() const
     return cursor;
 }
 
-void Input::TypeKeyHotkeys(SDL_Keycode key, Uint16 mod)
+namespace
+{
+
+std::set<InputPart> HeldKeys(SDL_Keycode key, Uint16 mod)
 {
     std::set<InputPart> held {Key(NormalizeKey(key))};
     if (mod & KMOD_CTRL) held.insert(Key(SDLK_LCTRL));
     if (mod & KMOD_ALT) held.insert(Key(SDLK_LALT));
     if (mod & KMOD_LSHIFT) held.insert(Key(SDLK_LSHIFT));
     if (mod & KMOD_RSHIFT) held.insert(Key(SDLK_RSHIFT));
+    return held;
+}
+
+}
+
+bool Input::TakesKey(SDL_Keycode key, Uint16 mod)
+{
+    std::set<InputPart> held = HeldKeys(key, mod);
+    const InputPart pressed = Key(NormalizeKey(key)), ctrl = Key(SDLK_LCTRL);
+    auto takes = [&](const Binding& b)
+    {
+        auto has = [&](const InputPart& part) { return std::find(b.Parts.begin(), b.Parts.end(), part) != b.Parts.end(); };
+        return has(pressed) && has(ctrl) == (held.count(ctrl) != 0)
+            && std::all_of(b.Parts.begin(), b.Parts.end(), [&](const InputPart& p) { return held.count(p) != 0; });
+    };
+    const DeviceProfile& keyboard = *Profile("keyboard");
+    return std::any_of(keyboard.Map.begin(), keyboard.Map.end(), [&](const ActionBinding& b) { return takes(b.Primary) || takes(b.Alt); });
+}
+
+void Input::TypeKeyHotkeys(SDL_Keycode key, Uint16 mod)
+{
+    std::set<InputPart> held = HeldKeys(key, mod);
     const DeviceProfile& keyboard = *Profile("keyboard");
     for (int a = kDsButtonCount; a < kActionCount; a++)
     {

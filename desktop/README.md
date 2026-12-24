@@ -231,7 +231,7 @@ Keys and buttons are the input mapping's ([Input](#input)). Keys and controllers
 | F12 | screenshot |
 | The mouse on the bottom screen | touches |
 
-These stay fixed:
+These are fixed, unless the key is bound to something in the input setup:
 P = pause, Ctrl+R = reset, F5/F6/F7 = software/OpenGL/Compute, F3/F4 = scale down/up, F2 = the next layout, F8 = the linear filter on and off,
 F10 = fit of the focused detached window.
 
