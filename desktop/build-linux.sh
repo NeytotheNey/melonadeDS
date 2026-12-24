@@ -181,7 +181,7 @@ warn_newer() {
         image="$(pacman -Q "$pkg" | cut -d " " -f 2)"
         host="$(pacman -Q --dbpath /host/db "$pkg" | cut -d " " -f 2)"
         [ "$(vercmp "$image" "$host")" -le 0 ] || echo "    $pkg $image (this system has ${host:-none})"
-    done' bash glibc gcc-libs "${PKGS[@]}")"
+    done' bash glibc gcc-libs glib2 "${PKGS[@]}")"
     if [ -n "$newer" ]; then
         echo "warning: the build container has newer libraries than this system, so the app may not start here; update SteamOS:" >&2
         echo "$newer" >&2
@@ -287,13 +287,20 @@ else
 fi
 # what runs the build's commands: nothing, or SteamOS's container (its compiler is new enough, so it skips the check below)
 RUN=()
+BUILD=build-desktop-linux
+STAGE="$PWD/$BUILD/install-stage"
 if [ ${#need[@]} -gt 0 ] && [ "${ID:-}" = steamos ]; then
     if [ -n "$INSTALL" ]; then
+        if [[ "$(realpath -m "$INSTALL")/" == "$STAGE/"* ]]; then
+            echo "$INSTALL is in the folder this script installs through and then deletes; give another PREFIX" >&2
+            exit 1
+        fi
         if ! mkdir -p "$INSTALL" || [ ! -w "$INSTALL" ]; then
             echo "$INSTALL can't be written to; SteamOS's root is read-only, so give a PREFIX in your home folder" >&2
             exit 1
         fi
-        INSTALL="$(cd "$INSTALL" && pwd)"
+        # -s keeps symlinks; CMake refuses a prefix that starts with //
+        INSTALL="$(realpath -s "$INSTALL")"
     fi
     make_image
     warn_newer
@@ -315,7 +322,6 @@ if [ ${#RUN[@]} -eq 0 ] && ! printf '%s\n' '#include <list>' '#include <stdint.h
 fi
 
 init_submodules
-BUILD=build-desktop-linux
 "${RUN[@]}" cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
 if [ ${#RUN[@]} -gt 0 ]; then
     # packages keep their old file dates, so ninja can't see that another image's headers and libraries changed
@@ -337,7 +343,6 @@ if [ -n "$INSTALL" ]; then
     # only the app's own rules (the enet submodule has rules for its library and headers)
     if [ ${#RUN[@]} -gt 0 ]; then
         # the container installs into the build folder, and the copy to PREFIX, made here, follows any folder symlinks in it
-        STAGE="$PWD/$BUILD/install-stage"
         rm -rf "$STAGE"
         "${RUN[@]}" env DESTDIR="$STAGE" cmake --install "$BUILD" --component melonade --prefix "$INSTALL" >/dev/null
         (cd "$STAGE$INSTALL" && umask 022 && find . -type f -exec cp --parents --remove-destination -t "$INSTALL" {} +)
