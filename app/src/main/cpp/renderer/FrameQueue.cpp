@@ -230,7 +230,7 @@ static ColorMaskiFn getColorMaski()
                 if (auto function = (ColorMaskiFn) eglGetProcAddress(entryPoint))
                     return function;
 #else
-                // The desktop's context is always GLES 3.2, which returned above
+                // The desktop's context is GLES 3.2 or OpenGL 4.5 core, which both returned above
                 (void) entryPoint;
 #endif
             }
