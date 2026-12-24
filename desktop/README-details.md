@@ -735,14 +735,16 @@ ra popup "LABEL" "TITLE"` when it's queued.
 (its badge and "12/50"; Progress indicators), and each leaderboard's tracker (a timer and its value; Leaderboard trackers), plus
 "Leaderboard attempt started" with the leaderboard's title for 3 seconds when one starts (also Leaderboard trackers). The switches
 apply at once. Where the column would overlap the popup (a narrow window), it starts 8 under the popup, moving with its fade. A game
-that stops takes its indicators and the popups still waiting with it.
+that stops takes its indicators and the popups still waiting with it; an unlock, a completed set or a score that a menu held back shows
+as a toast instead.
 
 ### Where popups and indicators draw
 
-Both draw over the game without taking any input, under the menus (which cover them), in the main window only when the screens
-are detached, and in `--window-shot` and the `shot` script step but never in the game's own frame (`--screenshot`, `--at F:shot`, the
+Both draw over the game without taking any input, in the main window only when the screens are detached, and in `--window-shot` and the `shot` script step but never in the game's own frame (`--screenshot`, `--at F:shot`, the
 `screenshot` step, F12). While a popup is up the window is drawn every pass, as with a toast; an indicator alone is drawn with each frame
-the game presents. Nothing is allocated between events: the text is fitted once per popup and scale and kept.
+the game presents. A menu that fills the window (the pause menu, Settings) holds them back: nothing of them is drawn or timed, and the
+popup that was up, like "Leaderboard attempt started", has its whole time again once the game is in sight (`src/ui/ScreenStack.cpp`). Under
+the layout list and the layout editor, which show the game, they go on. Nothing is allocated between events: the text is fitted once per popup and scale and kept.
 
 ### Achievement list
 

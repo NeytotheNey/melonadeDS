@@ -91,6 +91,7 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
     {
     case T::AchievementTriggered:
         popup.Label = "Achievement unlocked";
+        popup.IsEarned = true;
         popup.Title = Frontend::TitleWithoutTag(e.Title);
         popup.Body = e.Description;
         popup.ImageUrl = e.ImageUrl;
@@ -126,6 +127,7 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
         Frontend::Achievements::Session session = ra ? ra->GetSession() : Frontend::Achievements::Session();
         Frontend::Achievements::User user = ra ? ra->GetUser() : Frontend::Achievements::User();
         popup.Label = ra && ra->IsHardcoreSession() ? "Mastered" : "Completed";
+        popup.IsEarned = true;
         popup.Title = e.Kind == T::SubsetCompleted && !e.Title.empty() ? e.Title : session.Title;
         popup.Body = user.DisplayName.empty() ? user.UserName : user.DisplayName;
         popup.ImageUrl = session.IconUrl;
@@ -139,6 +141,7 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
         popup.Label = "Leaderboard";
         popup.Title = e.Title;
         popup.Score = e.Display;
+        popup.IsEarned = true;
         popup.LeaderboardId = e.Id;
         popup.WaitUntil = Clock::now() + SCOREBOARD_WAIT;
         popup.ImageUrl = session.IconUrl;
@@ -220,7 +223,6 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
         started.Id = e.Id;
         started.Text = "Leaderboard attempt started";
         started.Detail = e.Title;
-        started.Until = Clock::now() + STARTED_SHOWN;
         Started.push_back(std::move(started));
         break;
     }
@@ -229,8 +231,22 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
     }
 }
 
-void RaOverlay::EndSession()
+void RaOverlay::Hold()
 {
+    IsHeld = true;
+    HeadShown = false;
+    for (Indicator& started : Started)
+        started.Until = {};
+}
+
+void RaOverlay::EndSession(App& app)
+{
+    for (const Popup& popup : Popups)
+    {
+        if (IsHeld && popup.IsEarned)
+            app.Toast(popup.Label + ": " + popup.Title);
+    }
+    IsHeld = false;
     Popups.clear();
     HeadShown = false;
     Challenges.clear();
@@ -416,6 +432,12 @@ float RaOverlay::DrawIndicator(App& app, ImDrawList* draw, Indicator& indicator,
 void RaOverlay::Draw(App& app, ImDrawList* draw)
 {
     Clock::time_point now = Clock::now();
+    IsHeld = false;
+    for (Indicator& started : Started)
+    {
+        if (started.Until == Clock::time_point())
+            started.Until = now + STARTED_SHOWN;
+    }
     Started.erase(std::remove_if(Started.begin(), Started.end(), [&](const Indicator& i) { return i.Until <= now; }), Started.end());
     ImVec4 popupRect(0, 0, 0, 0);
     float popupAlpha = 0;

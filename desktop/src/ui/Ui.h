@@ -21,6 +21,7 @@
 #include "RaOverlay.h"
 #include "Screen.h"
 #include "Screens.h"
+#include "ScreenStack.h"
 #include "TerminalColors.h"
 #include "TerminalMath.h"
 #include "Theme.h"
@@ -75,7 +76,7 @@ public:
 
     // RetroAchievements hooks: events from DrainEvents, session end, and list changes outside events.
     void OnAchievementEvent(const Frontend::AchievementEvent& event) { Ra.OnEvent(*this, event); }
-    void EndAchievementSession() { Ra.EndSession(); }
+    void EndAchievementSession() { Ra.EndSession(*this); }
     void AchievementsChanged() { Ra.Changed(); }
     uint32_t AchievementChanges() const { return Ra.Changes(); }
     // an indicator is up: the menus' frame is built with each present (drawn over the game), without drawing every pass as Active() does
@@ -134,8 +135,6 @@ public:
     void OpenKeyboard(std::string* target, const std::string& title, size_t maxLength = 32, bool masked = false);
     bool KeyboardOpen() const { return KeyboardTarget != nullptr; }
 
-    // a slot thumbnail's texture (the file read and uploaded once per [stamp]); 0 when it can't be read
-    GLuint Thumbnail(const std::filesystem::path& file, long long stamp, int& width, int& height);
     // A 32x32 banner icon as a nearest-filtered texture, cached per [key] until its data changes.
     GLuint IconTexture(long long key, const std::shared_ptr<const std::vector<unsigned char>>& rgba);
     // A downloaded image as a texture (max 512 px), read on a worker; 0 until ready; [stamp] forces a reread.
@@ -209,8 +208,6 @@ private:
     bool KeyboardShift = false;
     bool KeyboardFocus = false;
 
-    struct Texture { GLuint Id = 0; long long Stamp = 0; int W = 0, H = 0; };
-    std::map<std::filesystem::path, Texture> Textures;
     std::vector<GLuint> DroppedTextures;
     void DeleteDroppedTextures();
     struct IconTex { GLuint Id = 0; std::shared_ptr<const std::vector<unsigned char>> Data; };

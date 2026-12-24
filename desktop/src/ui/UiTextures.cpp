@@ -56,43 +56,6 @@ GLuint App::IconTexture(long long key, const std::shared_ptr<const std::vector<u
     return texture.Id;
 }
 
-GLuint App::Thumbnail(const std::filesystem::path& file, long long stamp, int& width, int& height)
-{
-    Texture& texture = Textures[file];
-    if (!texture.Id || texture.Stamp != stamp)
-    {
-        std::vector<unsigned char> rgba;
-        int w = 0, h = 0;
-        if (!Frontend::ReadImage(file, rgba, w, h))
-        {
-            if (texture.Id)
-                glDeleteTextures(1, &texture.Id);
-            texture = {};
-            Textures.erase(file);
-            return 0;
-        }
-        if (!texture.Id)
-            glGenTextures(1, &texture.Id);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, texture.Id);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-        glBindTexture(GL_TEXTURE_2D, 0);
-        texture.Stamp = stamp;
-        texture.W = w;
-        texture.H = h;
-    }
-    width = texture.W;
-    height = texture.H;
-    return texture.Id;
-}
-
 GLuint App::ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, int& width, int& height)
 {
     width = height = 0;

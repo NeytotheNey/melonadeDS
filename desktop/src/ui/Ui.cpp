@@ -113,9 +113,6 @@ void App::Shutdown()
 {
     if (!Initialized)
         return;
-    for (auto& [path, texture] : Textures)
-        glDeleteTextures(1, &texture.Id);
-    Textures.clear();
     for (auto& [key, texture] : IconTextures)
         glDeleteTextures(1, &texture.Id);
     IconTextures.clear();
@@ -172,7 +169,7 @@ bool App::NeedsFrames() const
 {
     const int dead = Frontend::kStickDeadZone;
     const Screen* top = Top();
-    return !Toasts.empty() || KeyboardTarget != nullptr || Ra.Animating() || Busy || IsMoving || !HeldKeys.empty() || !HeldButtons.empty()
+    return !Toasts.empty() || KeyboardTarget != nullptr || (Ra.Animating() && !HidesGame(Stack)) || Busy || IsMoving || !HeldKeys.empty() || !HeldButtons.empty()
         || std::abs(StickX) > dead || std::abs(StickY) > dead || ImGui::IsKeyDown(ImGuiKey_GamepadL2) || ImGui::IsKeyDown(ImGuiKey_GamepadR2)
         || ImGui::IsAnyItemActive() || ImGui::IsAnyMouseDown() || !GImGui->InputEventsQueue.empty()
         || (top && (top->WantFocus || top->RefocusFrames > 0 || top->IsWaiting()));
@@ -243,8 +240,11 @@ void App::BuildFrame()
     FrameTime = Hidden ? FrameTime + 1 / 60. : std::chrono::duration<double>(now.time_since_epoch()).count();
     IsMoving = false;
     Toasts.erase(std::remove_if(Toasts.begin(), Toasts.end(), [&](const ToastItem& t) { return t.Until <= now; }), Toasts.end());
-    // RetroAchievements' popups and indicators with the game, under a screen and its dimming
-    Ra.Draw(*this, ImGui::GetBackgroundDrawList());
+    // RetroAchievements' popups and indicators with the game, under a screen's dimming; a screen that fills the window holds them back
+    if (HidesGame(Stack))
+        Ra.Hold();
+    else
+        Ra.Draw(*this, ImGui::GetBackgroundDrawList());
 
     if (Screen* top = Top())
     {
@@ -252,9 +252,7 @@ void App::BuildFrame()
         ImDrawList* background = ImGui::GetBackgroundDrawList();
         ImVec2 end(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
         // a dialog's screen stays in sight under it; otherwise an overlay has the game's last frame, dimmed, and the rest the ground
-        Screen* covered = top->IsDialog() && Stack.size() > 1 ? Stack[Stack.size() - 2].get() : nullptr;
-        if (covered && !covered->ShowsCovered())
-            covered = nullptr;
+        Screen* covered = CoveredScreen(Stack);
         ImGuiWindow* coveredWindow = nullptr;
         Screen* lowest = covered ? covered : top;
         if (!lowest->Overlay() || lowest->Dims())
@@ -297,7 +295,7 @@ ImGuiWindow* App::DrawScreen(Screen& screen, bool isCovered)
         flags |= ImGuiWindowFlags_NoInputs;
     ImGui::Begin(screen.Id(), nullptr, flags);
     ImGuiWindow* window = ImGui::GetCurrentWindow();
-    if (!isCovered && screen.IsDialog() && Stack.size() > 1 && Stack[Stack.size() - 2]->ShowsCovered())
+    if (!isCovered && CoveredScreen(Stack))
     {
         ImVec2 end(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
         ImGui::GetWindowDrawList()->AddRectFilled(viewport->Pos, end, WithAlpha(Terminal_.Ground, 0.6f));

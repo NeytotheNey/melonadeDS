@@ -25,13 +25,15 @@ class RaOverlay
 public:
     // an event from Achievements::DrainEvents
     void OnEvent(App& app, const Frontend::AchievementEvent& event);
-    // the game stopped: its indicators and the popups still to come go
-    void EndSession();
+    // the game stopped: its indicators and the popups still to come go; an unlock that was held back becomes a toast
+    void EndSession(App& app);
     // a popup is up or waiting, or a timed indicator is shown: the window is drawn every pass meanwhile
     bool Animating() const { return !Popups.empty() || !Started.empty(); }
     // an indicator the settings let show is up: drawn with each present
     bool HasIndicators(App& app) const;
     void Draw(App& app, ImDrawList* draw);
+    // instead of Draw while a screen covers the game: the popup and the timed indicators start their time again in the next Draw
+    void Hold();
     // bumped by the events that change the achievement list (an unlock, a game loaded, a reset)
     uint32_t Changes() const { return ChangeCount; }
     void Changed() { ChangeCount++; }
@@ -45,6 +47,7 @@ private:
         uint32_t GameId = 0;              // the image is the game's icon
         uint32_t LeaderboardId = 0;       // a submitted score waiting for its rank (its scoreboard event)
         bool Disconnect = false;          // "Can't reach RetroAchievements"
+        bool IsEarned = false;            // an unlock, a completed set or a score
         std::string Score;                // that score
         Clock::time_point WaitUntil {};
         // the text fitted to the card, made again when the scale changes
@@ -57,7 +60,7 @@ private:
     {
         uint32_t Id = 0;
         std::string ImageUrl, Text, Detail;
-        Clock::time_point Until {};       // a leaderboard start's, shown for a while
+        Clock::time_point Until {};       // a leaderboard start's, set once it's drawn
         float FittedScale = 0;
         std::string TextFit, DetailFit;
     };
@@ -79,6 +82,7 @@ private:
     std::deque<Popup> Popups;
     // when the head popup started showing; unset while it waits
     bool HeadShown = false;
+    bool IsHeld = false;
     Clock::time_point HeadStart {};
     std::vector<Indicator> Challenges, Trackers, Started;
     bool ProgressShown = false;
