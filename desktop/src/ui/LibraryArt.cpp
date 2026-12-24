@@ -68,9 +68,10 @@ void LibraryScreen::ShowLayer(App& app, const LibraryEntry& e)
         Under.reset();
 }
 
-void LibraryScreen::MoveNames(App& app)
+void LibraryScreen::MoveNames(App& app, const Place& place)
 {
-    bool isStill = app.KeyboardOpen() || ImGui::GetIO().AppFocusLost;
+    // a name that isn't drawn or that something covers doesn't keep the menus drawing
+    bool isStill = place.NameWidth <= 0 || app.KeyboardOpen() || app.TopId() != Id();
     double now = isStill ? 0 : LoopSeconds(app);
     float step = now > 0 && NamesMovedAt > 0 ? (float)std::clamp(now - NamesMovedAt, 0.0, 0.1) * app.Px(NAME_SPEED) : 0;
     NamesMovedAt = now;
@@ -151,7 +152,7 @@ void LibraryScreen::DrawLayer(App& app, const Place& place, ArtLayer& layer)
 void LibraryScreen::DrawArt(App& app, const Place& place)
 {
     ShowLayer(app, *Shown(app));
-    MoveNames(app);
+    MoveNames(app, place);
     ImVec2 min = place.Min, max(place.GamesRight, place.GamesBottom);
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
@@ -172,7 +173,10 @@ void LibraryScreen::PressArt(App& app, const Place& place)
     ImVec2 min = place.Min, max(place.GamesRight, place.GamesBottom);
     int shown = ShownIndex(app);
     ImGui::SetCursorScreenPos(min);
+    // a press belongs to the game that was shown when it began
+    ImGui::PushID((int)(Visible[shown]->Id ^ (Visible[shown]->Id >> 32)));
     ImGui::InvisibleButton("##picture", ImVec2(max.x - min.x, max.y - min.y), ImGuiButtonFlags_NoNavFocus);
+    ImGui::PopID();
     bool isLetGo = ImGui::IsItemDeactivated();
     ImVec2 swiped(ImGui::GetIO().MousePos.x - ImGui::GetIO().MouseClickedPos[0].x, ImGui::GetIO().MousePos.y - ImGui::GetIO().MouseClickedPos[0].y);
     if ((ImGui::IsItemActive() || isLetGo) && std::max(std::fabs(swiped.x), std::fabs(swiped.y)) >= app.Px(PRESS_ROOM))

@@ -39,7 +39,12 @@ void GameEmblem(App& app, CrestCache& crests, const Frontend::LibraryEntry& entr
 void GameThumbnail(App& app, CrestCache& crests, const Frontend::LibraryEntry& entry, ImVec2 min, ImVec2 max, float inset);
 
 // A game's title in the first of [sizes] that shows all of it, else cut off in the last one; too slow for every frame.
-struct TitleSize { float Size; int Lines; };
+struct TitleSize
+{
+    float Size;
+    int Lines;
+    bool operator==(const TitleSize&) const = default;
+};
 std::vector<BigLine> FitTitle(App& app, const std::string& title, const std::vector<TitleSize>& sizes, float width);
 
 // the date and time it was played, "Nov 18, 2026, 9:41 PM" ("Never" when never)

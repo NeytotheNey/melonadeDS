@@ -101,7 +101,7 @@ private:
     MotionKind Kind;
     MotionTimer Timer;
 };
-// Seconds that keep running, for a motion without an end, which keeps the menus drawing; 0 without full effects
+// Seconds that keep running, for a motion without an end, which keeps the menus drawing; 0 without full effects or while the window isn't the one in use
 double LoopSeconds(App& app);
 
 // ---- rows

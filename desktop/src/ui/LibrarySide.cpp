@@ -96,13 +96,13 @@ float AppTitleAt(App& app, ImVec2 pos, float right, float size, bool hasVersion)
 
 float LibraryScreen::DrawTitle(App& app, const std::string& title, const std::vector<TitleSize>& sizes, ImVec2 pos, float width)
 {
-    if (title != TitleText || width != TitleWidth || app.GetScale() != TitleScale || sizes[0].Size != TitleSizeUsed)
+    if (title != TitleText || width != TitleWidth || app.GetScale() != TitleScale || sizes != TitleSizes)
     {
         TitleLines = FitTitle(app, title, sizes, width);
         TitleText = title;
         TitleWidth = width;
         TitleScale = app.GetScale();
-        TitleSizeUsed = sizes[0].Size;
+        TitleSizes = sizes;
     }
     for (const BigLine& line : TitleLines)
     {
@@ -128,12 +128,16 @@ void LibraryScreen::DrawPlay(App& app, ImVec2 min, float width, float height)
     ImGui::SetCursorScreenPos(min);
     // for the mouse and touch, as a controller starts the game with A
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    // a press belongs to the game that was shown when it began
+    const LibraryEntry& game = *Shown(app);
+    ImGui::PushID((int)(game.Id ^ (game.Id >> 32)));
     bool isPressed = PlayButton(app, "##play", "Play", width, height, height * PLAY_LETTERS);
+    ImGui::PopID();
     ImGui::PopItemFlag();
     if (ImGui::IsItemDeactivated())
         RefocusGame();
     if (isPressed)
-        Play(app, *Shown(app));
+        Play(app, game);
 }
 
 void LibraryScreen::DrawSide(App& app, const Place& place)

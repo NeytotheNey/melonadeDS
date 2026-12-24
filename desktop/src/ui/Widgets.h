@@ -21,8 +21,6 @@ ImVec2 TextSize(App& app, ImFont* font, float size, const char* text, float wrap
 // [text] cut with an ellipsis to fit [width] window pixels
 std::string Ellipsize(App& app, ImFont* font, float size, const std::string& text, float width);
 void IconAt(App& app, ImWchar icon, float size, ImVec2 center, ImU32 color);
-// text slanted like italics (the glyphs sheared, since no font here has an italic face); returns its size like TextAt
-ImVec2 ItalicTextAt(App& app, ImFont* font, float size, ImVec2 pos, ImU32 color, const char* text);
 // [text] on at most [lines] lines of [width] window pixels, broken at spaces where it can, the last line cut with an ellipsis
 std::vector<std::string> WrapLines(App& app, ImFont* font, float size, const std::string& text, float width, int lines);
 

@@ -62,19 +62,6 @@ void IconAt(App& app, ImWchar icon, float size, ImVec2 center, ImU32 color)
         color, text);
 }
 
-ImVec2 ItalicTextAt(App& app, ImFont* font, float size, ImVec2 pos, ImU32 color, const char* text)
-{
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    int first = draw->VtxBuffer.Size;
-    ImVec2 at(IM_ROUND(pos.x), IM_ROUND(pos.y));
-    draw->AddText(font, FontPx(app, font, size), at, color, text);
-    // about 12 degrees, around the baseline
-    float baseline = at.y + app.Px(size) * 0.8f;
-    for (int i = first; i < draw->VtxBuffer.Size; i++)
-        draw->VtxBuffer[i].pos.x += (baseline - draw->VtxBuffer[i].pos.y) * 0.21f;
-    return TextSize(app, font, size, text);
-}
-
 std::vector<std::string> WrapLines(App& app, ImFont* font, float size, const std::string& text, float width, int lines)
 {
     std::vector<std::string> out;

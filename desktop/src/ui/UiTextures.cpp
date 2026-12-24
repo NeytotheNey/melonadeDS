@@ -205,7 +205,7 @@ void App::UploadArt()
         texture.W = d.W;
         texture.H = d.H;
     }
-    // over 160 (about 160 MB at most), the ones not drawn for the last few seconds go, the longest unused first
+    // over 160 (about 215 MB at most, with their smaller copies), the ones not drawn for the last few seconds go, the longest unused first
     constexpr size_t kMaxArt = 160;
     if (ArtTextures.size() > kMaxArt)
     {

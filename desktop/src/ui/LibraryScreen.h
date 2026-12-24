@@ -35,6 +35,7 @@ public:
     void Tab(App& app, int direction) override;
     void MenuButton(App& app) override;
     void Clear(App& app) override;
+    bool ShowsCovered() const override { return true; }
     // for the search
     bool TakesXKey() const override { return true; }
     void DeleteKey(App& app) override;
@@ -113,7 +114,7 @@ private:
     void DrawArt(App& app, const Place& place);
     void PressArt(App& app, const Place& place);
     void ShowLayer(App& app, const LibraryEntry& e);
-    void MoveNames(App& app);
+    void MoveNames(App& app, const Place& place);
     ImU32 LayerTint(App& app, ArtLayer& layer);
     Backdrop LayerBackdrop(App& app, ArtLayer& layer, bool& isCoverReady);
     void DrawLayer(App& app, const Place& place, ArtLayer& layer);
@@ -181,7 +182,8 @@ private:
 
     std::string TitleText;
     std::vector<BigLine> TitleLines;
-    float TitleWidth = 0, TitleScale = 0, TitleSizeUsed = 0;
+    std::vector<TitleSize> TitleSizes;
+    float TitleWidth = 0, TitleScale = 0;
 
     std::shared_ptr<const std::vector<LibraryEntry>> Source;
     int BuiltSort = -1, BuiltFilter = -1;

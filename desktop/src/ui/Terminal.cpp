@@ -304,9 +304,20 @@ float Motion::Progress(App& app)
     return progress;
 }
 
+// whether the window has the keyboard; a hidden run's never does and counts as if
+static bool IsWindowInUse(App& app)
+{
+    if (app.GetHost().Hidden)
+        return true;
+    // the SDL backend keeps the window's id there; ImGui's own AppFocusLost only lasts a frame
+    SDL_Window* window = SDL_GetWindowFromID((Uint32)(uintptr_t)ImGui::GetMainViewport()->PlatformHandle);
+    Uint32 flags = window ? SDL_GetWindowFlags(window) : 0;
+    return (flags & SDL_WINDOW_INPUT_FOCUS) && !(flags & SDL_WINDOW_MINIMIZED);
+}
+
 double LoopSeconds(App& app)
 {
-    if (app.Style().Effects != TerminalEffects::Full)
+    if (app.Style().Effects != TerminalEffects::Full || !IsWindowInUse(app))
         return 0;
     app.KeepMoving();
     return app.Now();
