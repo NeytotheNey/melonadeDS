@@ -20,7 +20,6 @@
 #include "FileUtil.h"
 #include "Gamescope.h"
 #include "GameSession.h"
-#include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
 #include "Presenter.h"
@@ -72,7 +71,7 @@ bool CanOpenGLShareWithVulkan()
 
 void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, Settings& settings, Library& library, MetadataSync& metadata,
     LuaSession& luaSession, Achievements& achievements, BadgeCache& badges, Layouts& layouts, Backgrounds& backgrounds, ScreenWindows& windows,
-    Input& input, Presenter& presenter, AudioOutput& audio, EmulatorThread& emuThread, const std::shared_ptr<DesktopEventMessenger>& messenger,
+    Presenter& presenter, AudioOutput& audio, EmulatorThread& emuThread, const std::shared_ptr<DesktopEventMessenger>& messenger,
     const fs::path& profileDir, SDL_Window* const& window, bool& running, bool& redraw, TitleStats& titleStats, std::string& raKeySource,
     bool& menuBooting, std::function<void()> applyFramePacing, std::function<AudioOutput::Config()> audioConfig,
     std::function<void()> applyRendererConfig)
@@ -276,22 +275,6 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             });
         });
     };
-    host.ListSaveBackups = [&](const std::string& romPath, auto done)
-    {
-        fs::path save = Frontend::PathFromUtf8(session.SavePathOf(romPath));
-        session.Backups.Run([&, save, done]
-        {
-            messenger->Post([done, backups = session.Backups.List(save)] { done(backups); });
-        });
-    };
-    host.RestoreSaveBackup = [&](const std::string& romPath, const std::string& name, auto done)
-    {
-        fs::path save = Frontend::PathFromUtf8(session.SavePathOf(romPath));
-        session.Backups.Run([&, save, name, keep = session.SaveBackupsToKeep(), done]
-        {
-            messenger->Post([done, result = session.Backups.Restore(save, name, keep)] { done(result); });
-        });
-    };
     host.QuitToStart = [&, confirmStop]
     {
         confirmStop([&]
@@ -459,7 +442,6 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         windows.ToggleSwap();
         session.RefreshTouchRect();
     };
-    host.Input = &input;
     host.DeleteSlot = [&](int slot) { return session.Slots.Delete(slot); };
     host.PickFolder = [pickPath](const std::string& start, std::function<void(const std::string&)> picked)
     {
@@ -633,22 +615,6 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             session.UpdateFastForward();
             return true;
         }
-        if (key == "desktop_rumble")
-        {
-            input.RumbleEnabled = settings.GetBool("desktop_rumble", true);
-            if (!input.RumbleEnabled)
-                input.StopRumble();
-            return true;
-        }
-        if (key.rfind("save_backup", 0) == 0)
-        {
-            session.ApplySaveBackupSettings();
-            return true;
-        }
-        // the console, the BIOS, the JIT and the GBA slot are set up as a game boots
-        if (key == "enable_jit" || key == "console_type" || key == "use_custom_bios" || key == "bios_dir" || key == "dsi_bios_dir"
-            || key == "show_bios")
-            return false;
         // the rest is read when it's used
         return true;
     };

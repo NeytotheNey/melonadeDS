@@ -15,12 +15,14 @@ namespace
 {
 
 constexpr const char* kConsoleKey = "runtimeConsoleType";
+constexpr const char* kMicKey = "runtimeMicSource";
 constexpr const char* kNameKey = "customName";
 constexpr const char* kGbaKey = "gbaSlotConfig.type";
 constexpr const char* kGbaRomKey = "gbaSlotConfig.gbaRomPath";
 constexpr const char* kLayoutKey = "layoutId";
 // RomConfigDto.mods (RomModsConfigDto)
 constexpr const char* kWideViewWidthKey = "mods.wideViewWidth";
+constexpr const char* kWideOffKey = "mods.wideOff";
 constexpr const char* kWideCameraKey = "mods.wideCamera";
 constexpr const char* kWideCameraMaxWidthKey = "mods.wideCameraMaxWidth";
 constexpr const char* kWideCameraReturnToCenterKey = "mods.wideCameraReturnToCenter";
@@ -183,7 +185,20 @@ const char* GbaValue(RomConfig::GbaSlot s)
     case RomConfig::GbaSlot::GbaRom: return "GbaRom";
     case RomConfig::GbaSlot::RumblePak: return "RumblePak";
     case RomConfig::GbaSlot::MemoryExpansion: return "MemoryExpansion";
+    case RomConfig::GbaSlot::MotionPakHomebrew: return "MotionPakHomebrew";
+    case RomConfig::GbaSlot::MotionPakRetail: return "MotionPakRetail";
     default: return "None";
+    }
+}
+
+const char* MicValue(RomConfig::MicSource s)
+{
+    switch (s)
+    {
+    case RomConfig::MicSource::None: return "NONE";
+    case RomConfig::MicSource::Blow: return "BLOW";
+    case RomConfig::MicSource::Device: return "DEVICE";
+    default: return "DEFAULT";
     }
 }
 
@@ -191,8 +206,9 @@ const char* GbaValue(RomConfig::GbaSlot s)
 
 const std::vector<std::string>& RomConfig::Keys()
 {
-    static const std::vector<std::string> keys = {kConsoleKey, kNameKey, kGbaKey, kGbaRomKey, kLayoutKey, kWideViewWidthKey, kWideCameraKey,
-        kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kLuaScriptFolderKey, kLuaScriptsKey};
+    static const std::vector<std::string> keys = {kConsoleKey, kMicKey, kNameKey, kGbaKey, kGbaRomKey, kLayoutKey, kWideViewWidthKey, kWideOffKey,
+        kWideCameraKey, kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kLuaScriptFolderKey,
+        kLuaScriptsKey};
     return keys;
 }
 
@@ -206,6 +222,8 @@ std::map<std::string, std::string> RomConfig::ToFields() const
     std::map<std::string, std::string> fields;
     if (ConsoleType != Console::Default)
         fields[kConsoleKey] = ConsoleValue(ConsoleType);
+    if (Mic != MicSource::Default)
+        fields[kMicKey] = MicValue(Mic);
     if (!CustomName.empty())
         fields[kNameKey] = CustomName;
     if (Gba != GbaSlot::None)
@@ -217,6 +235,8 @@ std::map<std::string, std::string> RomConfig::ToFields() const
         fields[kLayoutKey] = LayoutId;
     if (WideViewWidth)
         fields[kWideViewWidthKey] = std::to_string(*WideViewWidth);
+    if (WideOff)
+        fields[kWideOffKey] = "true";
     if (WideCamera)
         fields[kWideCameraKey] = "true";
     if (WideCameraMaxWidth)
@@ -244,9 +264,15 @@ RomConfig RomConfig::FromFields(const std::map<std::string, std::string>& fields
     };
     std::string console = get(kConsoleKey);
     c.ConsoleType = console == "DS" ? Console::Ds : console == "DSi" ? Console::Dsi : Console::Default;
+    std::string mic = get(kMicKey);
+    for (MicSource s : {MicSource::None, MicSource::Blow, MicSource::Device})
+    {
+        if (mic == MicValue(s))
+            c.Mic = s;
+    }
     c.CustomName = get(kNameKey);
     std::string gba = get(kGbaKey);
-    for (GbaSlot s : {GbaSlot::GbaRom, GbaSlot::RumblePak, GbaSlot::MemoryExpansion})
+    for (GbaSlot s : {GbaSlot::GbaRom, GbaSlot::RumblePak, GbaSlot::MemoryExpansion, GbaSlot::MotionPakHomebrew, GbaSlot::MotionPakRetail})
     {
         if (gba == GbaValue(s))
             c.Gba = s;
@@ -255,6 +281,7 @@ RomConfig RomConfig::FromFields(const std::map<std::string, std::string>& fields
     c.LayoutId = get(kLayoutKey);
     // what doesn't read as its type counts as missing, as Gson's null does in the app: the field's default
     c.WideViewWidth = ParseWidth(get(kWideViewWidthKey));
+    c.WideOff = get(kWideOffKey) == "true";
     c.WideCamera = get(kWideCameraKey) == "true";
     c.WideCameraMaxWidth = ParseWidth(get(kWideCameraMaxWidthKey));
     c.WideCameraReturnToCenter = get(kWideCameraReturnToCenterKey) != "false";
@@ -274,13 +301,23 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
         else if (value == "dsi") ConsoleType = Console::Dsi;
         else { error = "console is default, ds or dsi"; return false; }
     }
+    else if (key == "mic")
+    {
+        if (value == "default") Mic = MicSource::Default;
+        else if (value == "none") Mic = MicSource::None;
+        else if (value == "blow") Mic = MicSource::Blow;
+        else if (value == "device") Mic = MicSource::Device;
+        else { error = "mic is default, none, blow or device"; return false; }
+    }
     else if (key == "gba-slot")
     {
         if (value == "none") Gba = GbaSlot::None;
         else if (value == "gba-rom") Gba = GbaSlot::GbaRom;
         else if (value == "rumble-pak") Gba = GbaSlot::RumblePak;
         else if (value == "memory-expansion") Gba = GbaSlot::MemoryExpansion;
-        else { error = "gba-slot is none, gba-rom, rumble-pak or memory-expansion"; return false; }
+        else if (value == "motion-pak-homebrew") Gba = GbaSlot::MotionPakHomebrew;
+        else if (value == "motion-pak-retail") Gba = GbaSlot::MotionPakRetail;
+        else { error = "gba-slot is none, gba-rom, rumble-pak, memory-expansion, motion-pak-homebrew or motion-pak-retail"; return false; }
     }
     else if (key == "gba-rom")
     {
@@ -296,14 +333,14 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
     {
         bool isView = key == "wideViewWidth";
         std::optional<int> width = ParseWidth(value);
-        if (value == (isView ? "off" : "default"))
-            width.reset();
-        else if (!width)
+        if (!width && value != "default" && !(isView && value == "off"))
         {
-            error = key + (isView ? " is a width or off" : " is a width or default");
+            error = key + (isView ? " is a width, off or default" : " is a width or default");
             return false;
         }
         (isView ? WideViewWidth : WideCameraMaxWidth) = width;
+        if (isView)
+            WideOff = value == "off";
     }
     else if (key == "wideCameraZoom")
     {
@@ -326,7 +363,7 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
     }
     else
     {
-        error = "the keys are console, gba-slot, gba-rom, name, layout, wideViewWidth, wideCamera, wideCameraMaxWidth, "
+        error = "the keys are console, mic, gba-slot, gba-rom, name, layout, wideViewWidth, wideCamera, wideCameraMaxWidth, "
                 "wideCameraReturnToCenter, wideCameraZoom and wideCameraZoomOnText";
         return false;
     }
@@ -350,7 +387,20 @@ const char* RomConfig::GbaSlotName(GbaSlot s)
     case GbaSlot::GbaRom: return "GBA ROM";
     case GbaSlot::RumblePak: return "Rumble Pak";
     case GbaSlot::MemoryExpansion: return "Memory expansion";
+    case GbaSlot::MotionPakHomebrew: return "Motion Pak (Homebrew)";
+    case GbaSlot::MotionPakRetail: return "Motion Pak (Retail)";
     default: return "None";
+    }
+}
+
+const char* RomConfig::MicSourceName(MicSource s)
+{
+    switch (s)
+    {
+    case MicSource::None: return "None";
+    case MicSource::Blow: return "Blow";
+    case MicSource::Device: return "Device microphone";
+    default: return "Default";
     }
 }
 
@@ -360,6 +410,8 @@ std::string RomConfig::Describe() const
     auto add = [&](const std::string& part) { text += (text.empty() ? "" : ", ") + part; };
     if (ConsoleType != Console::Default)
         add(std::string("console ") + ConsoleName(ConsoleType));
+    if (Mic != MicSource::Default)
+        add(std::string("microphone ") + MicSourceName(Mic));
     if (Gba != GbaSlot::None)
         add(std::string("GBA slot ") + GbaSlotName(Gba) + (Gba == GbaSlot::GbaRom ? " (" + (GbaRomPath.empty() ? std::string("not set") : GbaRomPath) + ")" : ""));
     else if (!GbaRomPath.empty())
@@ -370,6 +422,8 @@ std::string RomConfig::Describe() const
         add("layout " + LayoutId);
     if (WideViewWidth)
         add("widescreen " + std::to_string(*WideViewWidth));
+    if (WideOff)
+        add("widescreen off");
     if (WideCamera)
         add("wide camera");
     if (WideCameraMaxWidth)

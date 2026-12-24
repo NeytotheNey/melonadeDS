@@ -12,6 +12,7 @@
 #include "picojson/picojson.h"
 #include "types.h"
 
+#include "CoreSettings.h"
 #include "RewindSettings.h"
 #include "RunOptions.h"
 #include "ScreenWindows.h"
@@ -76,6 +77,7 @@ struct Options
     int TexUpscale = 0;        // GPU::TexUpscale from desktop_smooth_textures, set as a game boots
     // from the settings, which the emulator thread's copy follows as Toggles does
     Frontend::RewindSettings Rewind;
+    Frontend::CoreSettings Core; // the same way
     // the booted game's GBA slot, for the size of its rewind states; set at each boot
     bool HasMemoryExpansion = false;
     int Filter2DMode = -1;     // --filter2d-mode: 2 or 3, the debug modes without a setting
@@ -103,6 +105,7 @@ struct Options
     std::string AudioWav;      // --audio-wav: what the audio callback plays, as a WAV
     bool AudioLog = false;     // --audio-log: the ring's fill and the ratio once a second
     std::string AudioTrace;    // --audio-trace: every callback and frame's ring fill, as a CSV
+    std::string MicWav;        // --mic-wav: a WAV in place of the recording device
     std::string VirtualPad;    // --virtual-pad: an SDL virtual controller for tests
     // Screen look settings from ApplySettings; the presenter keeps its own copy.
     Frontend::RendererConfig Render;

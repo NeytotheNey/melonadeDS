@@ -116,6 +116,8 @@ target_link_libraries(rcheevos INTERFACE rcheevos-rapi)
 
 add_executable(melonade-desktop
     src/main.cpp
+    src/BuiltInMotion.cpp
+    src/BuiltInMotion.h
     src/achievements/Achievements.cpp
     src/achievements/Achievements.h
     src/achievements/AchievementsLogic.cpp
@@ -156,6 +158,8 @@ add_executable(melonade-desktop
     src/CommandLine.h
     src/Controls.cpp
     src/Controls.h
+    src/CoreSettings.cpp
+    src/CoreSettings.h
     src/DebugDumps.cpp
     src/DebugDumps.h
     src/DesktopEventMessenger.cpp
@@ -170,6 +174,10 @@ add_executable(melonade-desktop
     src/FileDialog.h
     src/FileUtil.cpp
     src/FileUtil.h
+    src/FirmwareProfile.cpp
+    src/FirmwareProfile.h
+    src/FirmwareStore.cpp
+    src/FirmwareStore.h
     src/Gamescope.h
     src/GameSession.cpp
     src/GameSession.h
@@ -183,10 +191,14 @@ add_executable(melonade-desktop
     src/ImageFile.h
     src/Input.cpp
     src/Input.h
+    src/InputBindings.cpp
+    src/InputBindings.h
     src/InputCapture.cpp
     src/InputInternal.h
     src/InputLabels.cpp
     src/InputProfiles.cpp
+    src/KeyTaken.cpp
+    src/KeyTaken.h
     src/layout/LayoutEditing.cpp
     src/layout/LayoutEditing.h
     src/layout/LayoutEditSession.cpp
@@ -216,6 +228,8 @@ add_executable(melonade-desktop
     src/MetadataSync.cpp
     src/MetadataSync.h
     src/MetadataSyncInternal.h
+    src/NetSetup.cpp
+    src/NetSetup.h
     src/overlay/FrameIntervals.cpp
     src/overlay/FrameIntervals.h
     src/overlay/GpuEngines.cpp
@@ -228,6 +242,15 @@ add_executable(melonade-desktop
     src/overlay/SysfsText.h
     src/overlay/SystemSources.cpp
     src/overlay/SystemSources.h
+    src/MicDevices.cpp
+    src/MicDevices.h
+    src/MicInput.cpp
+    src/MicInput.h
+    src/MicRing.cpp
+    src/MicRing.h
+    src/MotionInput.cpp
+    src/MotionInput.h
+    src/MotionSample.h
     src/PlatformBase.cpp
     src/Frontend.h
     src/PlayTime.cpp
@@ -282,6 +305,8 @@ add_executable(melonade-desktop
     src/SaveBackupNames.h
     src/SaveBackups.cpp
     src/SaveBackups.h
+    src/SaveBindings.cpp
+    src/SaveBindings.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -295,6 +320,8 @@ add_executable(melonade-desktop
     src/SleepWatch.h
     src/StateFiles.cpp
     src/StateFiles.h
+    src/SystemBindings.cpp
+    src/SystemBindings.h
     src/UiScript.cpp
     src/UiScript.h
     src/UiScriptRunner.cpp
@@ -316,6 +343,7 @@ add_executable(melonade-desktop
     src/ui/DragScroll.cpp
     src/ui/DragScroll.h
     src/ui/FileBrowserScreen.cpp
+    src/ui/FirmwareScreen.cpp
     src/ui/FocusReturn.cpp
     src/ui/FocusReturn.h
     src/ui/Fonts.cpp
@@ -546,8 +574,12 @@ add_executable(melonade-desktop-tests
     src/camera/WideCameraController.h
     src/camera/WidescreenLaunch.cpp
     src/camera/WidescreenLaunch.h
+    src/layout/LayoutEditing.cpp
+    src/layout/LayoutEditing.h
     src/layout/LayoutGeometry.cpp
-    src/layout/LayoutGeometry.h)
+    src/layout/LayoutGeometry.h
+    src/layout/LayoutModel.cpp
+    src/layout/LayoutModel.h)
 # the scripts' arbiters (src/lua/requests); the effects' values are render/PresentFrame.h's, whose core and GL headers are only declarations
 target_sources(melonade-desktop-tests PRIVATE
     src/lua/requests/LuaEffectRequests.h
@@ -654,6 +686,29 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/RewindManager.cpp"
     src/RewindSettings.cpp
     src/RewindSettings.h)
+# the app's settings for the core (src/CoreSettings), over Settings, which each platform's own part below links
+target_sources(melonade-desktop-tests PRIVATE
+    tests/CoreSettingsTests.cpp
+    src/CoreSettings.cpp
+    src/CoreSettings.h)
+# the microphone (src/MicInput) with a made-up device
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MicInputTests.cpp
+    src/MicInput.cpp
+    src/MicInput.h
+    src/MicRing.cpp
+    src/MicRing.h)
+# which keys the player's bindings take from the fixed hotkeys (src/KeyTaken), with SDL's headers only
+target_sources(melonade-desktop-tests PRIVATE
+    tests/KeyTakenTests.cpp
+    src/KeyTaken.cpp
+    src/KeyTaken.h)
+# the Motion Pak's axes and the computer's own sensor (src/BuiltInMotion), with files in place of /sys
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MotionTests.cpp
+    src/BuiltInMotion.cpp
+    src/BuiltInMotion.h
+    src/MotionSample.h)
 # the performance overlay's texts, places and readings (src/overlay), without its thread
 target_sources(melonade-desktop-tests PRIVATE
     tests/PerformanceOverlayTests.cpp
@@ -767,6 +822,28 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/TestLinks.h
     src/FileUtil.cpp
     src/FileUtil.h)
+# the DS's Wi-Fi (src/NetSetup) on the core's net code, without the emulator
+target_sources(melonade-desktop-tests PRIVATE
+    tests/NetSetupTests.cpp
+    src/NetSetup.cpp
+    src/NetSetup.h
+    "${APP_CPP}/PlatformCommon.cpp")
+target_link_libraries(melonade-desktop-tests PRIVATE net-utils)
+# a firmware.bin as a start reads it (src/RunOptions.h), with the platform's file calls and log, which the other tests use too
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FirmwareFileTests.cpp
+    src/PlatformBase.cpp
+    src/RunOptions.h)
+# the firmware's settings and the file for what games change in it, on the core's own firmware
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FirmwareProfileTests.cpp
+    tests/FirmwareStoreTests.cpp
+    src/FirmwareProfile.cpp
+    src/FirmwareProfile.h
+    src/FirmwareStore.cpp
+    src/FirmwareStore.h
+    "${CORE_LIB}/src/CRC32.cpp"
+    "${CORE_LIB}/src/SPI_Firmware.cpp")
 # the play time clock and the save backups' names and rules, plain logic
 target_sources(melonade-desktop-tests PRIVATE
     tests/PlayTimeTests.cpp

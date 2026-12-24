@@ -347,6 +347,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
     while (running)
     {
         // Between frames: the posted commands, and the pause, during which commands still run
+        bool hasWaited = false;
         for (;;)
         {
             RunCommands();
@@ -377,23 +378,25 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                     Hooks.OnIdle(*Emu);
                     lock.lock();
                 }
-                if (!Paused && Held == kNoFrame)
-                {
-                    frameLimitError = 0;
-                    lastTick = NowMs();
-                    isFirstAfterPause = true;
-                    // the pause isn't part of the frame rate
-                    observedFrames = 0;
-                    lastMeasureFpsTick = lastTick;
-                    Fps = 0;
-                    // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
-                    pacing.framePacer.unlock();
-                    ResetPacing(pacing, 0);
-                }
+                hasWaited = true;
             }
         }
         if (!running)
             break;
+        // here, as a command posted just before the resume can end the wait too
+        if (hasWaited)
+        {
+            frameLimitError = 0;
+            lastTick = NowMs();
+            isFirstAfterPause = true;
+            // the pause isn't part of the frame rate
+            observedFrames = 0;
+            lastMeasureFpsTick = lastTick;
+            Fps = 0;
+            // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
+            pacing.framePacer.unlock();
+            ResetPacing(pacing, 0);
+        }
 
         // --ui-script's frame step: parked before this frame, until a Resume()
         if (frame == HoldFrame.load())
@@ -430,8 +433,13 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
             Hooks.AfterFrame(*Emu, frame, lines, workMs);
         frame++;
 
+        int64_t workNs = std::chrono::nanoseconds(workTime).count();
+        // the auto mode only follows frames paced at normal speed
+        bool isSteady = LimitFps.load(std::memory_order_relaxed) && !FastForward.load(std::memory_order_relaxed) && !isFirstAfterPause;
+        Emu->updateAdaptive3D(workNs, 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
+
         double frameTick = lastTick;
-        PaceNextFrame(pacing, lines, std::chrono::duration_cast<std::chrono::nanoseconds>(workTime).count(), frameLimitError, lastTick);
+        PaceNextFrame(pacing, lines, workNs, frameLimitError, lastTick);
         if (KeepsIntervals.load(std::memory_order_relaxed) && !isFirstAfterPause) [[unlikely]]
             Intervals.push({(int64_t)((lastTick - frameTick) * 1e6)});
         isFirstAfterPause = false;

@@ -11,6 +11,7 @@
 #include "MemConstants.h"
 #include "NDS.h"
 
+#include "MelonInstance.h"
 #include "RewindStates.h"
 #include "RunOptions.h"
 
@@ -106,6 +107,7 @@ void ApplySettings(Options& opts, const Frontend::Settings& settings)
     opts.Toggles = ReadToggles(opts, settings);
     opts.TexUpscale = TexUpscaleFromSetting(settings);
     opts.Rewind = ReadRewindSettings(settings);
+    opts.Core = Frontend::ReadCoreSettings(settings);
     // the interpreter by default here (the JIT is slower on x86-64, see the README), where the app's default is on
     opts.Jit = settings.GetBool("enable_jit", false);
     // FreeBIOS unless the custom BIOS is on and its folder set (--bios sets both)
@@ -185,23 +187,24 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     config->internalFilesDir = empty;
     float fastForward = opts.FastForwardSpeed.load();
     config->fastForwardSpeedMultiplier = fastForward > 0 ? fastForward : -1.0f;
+    config->adaptive3D = opts.Core.Adaptive3D;
     // only the app's JNI reads the pacing switches here; the desktop's emulator thread gets them itself (EmulatorThread::SetFramePacing)
     config->framePacingVsync = false;
     config->framePacingBuffer = false;
     config->framePacingSmooth30Fps = opts.Toggles.Smooth30Fps;
     config->showBootScreen = opts.BootScreen;
     config->useJit = opts.Jit;
-    config->syncRtcToDevice = false;
+    // not with --fixed-time, whose runs start the same every time
+    config->syncRtcToDevice = opts.Core.SyncsRtcToDevice && !opts.FixedTime;
     config->consoleType = opts.ConsoleType;
-    // no interpolation and the full 16 bits, the SPU's defaults (only applied when the settings change during a run)
     config->audioSettings = AudioSettings {
         .soundEnabled = opts.Audio,
         .muteFastForwardAudio = false,
         .volume = 256,
-        .audioInterpolation = (int)AudioInterpolation::None,
-        .audioBitrate = (int)AudioBitDepth::_16Bit,
+        .audioInterpolation = (int)opts.Core.Interpolation,
+        .audioBitrate = (int)opts.Core.BitDepth,
         .audioLatency = AudioLatency::Medium,
-        .micSource = 0,
+        .micSource = opts.Core.MicSource,
     };
     config->rewindEnabled = opts.Rewind.IsEnabled;
     config->rewindCaptureSpacingSeconds = opts.Rewind.PeriodSeconds;
@@ -318,4 +321,16 @@ void SetDateTime(const Options& opts, NDS& nds)
         const std::array<int, 6>& t = opts.FixedDateTime;
         nds.RTC.SetDateTime(t[0], t[1], t[2], t[3], t[4], t[5]);
     }
+}
+
+void SyncClock(MelonDSAndroid::MelonInstance& instance)
+{
+    std::array<int, 6> before {}, now {};
+    auto read = [&](std::array<int, 6>& t) { instance.getNds()->RTC.GetDateTime(t[0], t[1], t[2], t[3], t[4], t[5]); };
+    read(before);
+    instance.syncDateTimeToDevice();
+    read(now);
+    if (now != before)
+        printf("clock: forward from %04d-%02d-%02d %02d:%02d:%02d to %04d-%02d-%02d %02d:%02d:%02d\n", before[0], before[1], before[2], before[3],
+            before[4], before[5], now[0], now[1], now[2], now[3], now[4], now[5]);
 }

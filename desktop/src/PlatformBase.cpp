@@ -22,6 +22,17 @@ namespace Frontend
 FILE* LogFile = nullptr;
 bool VerboseLog = false;
 
+// the log's file and lines
+static std::mutex LogLock;
+
+void CloseLogFile()
+{
+    std::lock_guard guard(LogLock);
+    if (LogFile)
+        fclose(LogFile);
+    LogFile = nullptr;
+}
+
 }
 
 namespace melonDS::Platform
@@ -99,8 +110,7 @@ bool CheckLocalFileWritable(const std::string& filepath)
 void Log(LogLevel level, const char* fmt, ...)
 {
     // everything goes to the log file, debug lines only to the console with --verbose
-    static std::mutex lock;
-    std::lock_guard<std::mutex> guard(lock);
+    std::lock_guard<std::mutex> guard(Frontend::LogLock);
     va_list args;
     if (Frontend::LogFile)
     {
