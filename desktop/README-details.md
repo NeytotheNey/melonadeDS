@@ -434,9 +434,9 @@ first, and Y, X, Delete or holding a used slot for half a second deletes it, onc
 [SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
 when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
 Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
-mounted under `/run/media`. By touch, a drag scrolls the list and the arrow leaves. Only files of the kind asked for are listed, and
+mounted under `/run/media`. By touch, a drag scrolls the list and the Back box leaves. Only files of the kind asked for are listed, and
 names that start with a dot are left out. Each folder is read on a thread of its own that nothing waits for, so a network drive whose
-server is gone shows "Reading…" while Back, Up one folder and the tabs keep working; what it still gives after that is dropped.
+server is gone shows "Reading" while Back, Up one folder and the tabs keep working; what it still gives after that is dropped.
 
 ### Settings screen
 
@@ -746,16 +746,18 @@ the game presents. Nothing is allocated between events: the text is fitted once 
 
 ### Achievement list
 
-**The achievement list** (`src/ui/AchievementsScreen.cpp`, the app's `AchievementList`; Achievements in the pause menu, with a trophy,
-while the session has a loaded game with achievements; `--open pause/achievements`): the game's icon, title, "X of Y unlocked · P of Q
-points" for the whole game and a Hardcore or Softcore chip on top; a tab per set when the game has more than one (core first, L / R);
-then the set's achievements in `rc_client`'s progress grouping, a section each in this order, empty ones left out: Not sent yet, Active
-challenges, Recently unlocked, Almost there, Locked, Unlocked, Unsupported. A row has the badge (the locked one while it's locked), the
-title with a Missable chip, two lines of description, a locked one's progress bar and measured value, and the points. It's virtualized
-per section and moves with the controller, keyboard and mouse like the library's list. Confirm opens
-`https://retroachievements.org/achievement/<id>` in the default browser (in exclusive fullscreen a toast says to leave it first; a hidden
-run only prints `ui: open URL`). It's copied out of `rc_client`'s lists when it opens and again on an unlock, a reset or a state load,
-closes by itself on a logout or when the session ends, and Back returns to the pause menu.
+**The achievement list** (`src/ui/AchievementsScreen.cpp`, the app's `AchievementList`; Achievements in the pause menu,
+while the session has a loaded game with achievements; `--open pause/achievements`) is always dark and at most 640 wide, as the app's.
+On top are the game's icon and title, Hardcore or Softcore, "X of Y unlocked · P of Q points" for the whole game and its bar; a tab per
+set when the game has more than one (core first, L / R); then the set's achievements in `rc_client`'s progress grouping, a section each
+in this order, empty ones left out: Not sent yet, Active challenges, Recently unlocked, Almost there, Locked, Unlocked, Unsupported. A
+row has the badge (the locked one while it's locked and not being tried), the title with a warning sign when it can be missed, two lines
+of description, the points, Unlocked or Locked (neither for one that isn't sent yet or is being tried), and a locked one's measured
+progress as a bar of cells. Confirm shows all of a row's text and its View achievement button (Down from the row), and hides them again.
+The button opens `https://retroachievements.org/achievement/<id>` in the default browser (in exclusive fullscreen a toast says to leave
+it first; a hidden run only prints `ui: open URL`). Only the rows near the ones in sight are drawn. The list is copied out of
+`rc_client`'s lists when it opens and again on an unlock, a reset or a state load, closes by itself on a logout or when the session ends,
+and Back returns to the pause menu.
 
 ### Badges
 
@@ -1136,7 +1138,7 @@ decals' words ("MLN-01", "HANDLE WITH CARE").
 
 **Ways in.** The layout lists (Settings > Screens > Layout, a game's settings, the pause menu's Layout) start with New layout, which
 starts from the Default as the app's does; a custom layout's options button (Right from its row, or the mouse) has Edit, Rename, Copy
-(asks the copy's name, as the app's) and Delete (asked first: the app deletes at once with an Undo). The built-in layouts have no options,
+(asks the copy's name, as the app's) and Delete (asked first, with Cancel picked: the app deletes at once with an Undo). The built-in layouts have no options,
 as the app's Default has none. The pause menu's Edit layout opens the layout in use; with a built-in one in use it's New layout from this
 one, which starts from what the window shows (the arrangement on whole pixels, placed for a 256-wide frame so WideMelon grows it as it
 does a normal layout; asked again after a swap or a resize, and back after an undone Reset), is saved with those screens even when
@@ -1178,7 +1180,7 @@ Background (the app's built-ins and the user's from `backgrounds.json`, None, th
 [Game Mode](#steamos-game-mode), and isn't offered in a hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
 window (detached), Revert changes (to the layout as saved last), Reset to default (no variants of its own; detached, no detached pair),
 Save, Save and exit, Exit without saving (asked when there are unsaved changes). A layout without a name asks for one before it's saved,
-with the app's "My Layout". Back with nothing selected leaves, asking first (Save and exit, Exit without saving, Keep editing) when
+with the app's "My Layout". Back with nothing selected leaves, asking first (Keep editing, Discard, or Save, which also exits) when
 something's unsaved.
 
 ### Snapping

@@ -1,6 +1,8 @@
 #include "AchievementsLogic.h"
 
+#include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -184,6 +186,20 @@ std::string TitleWithoutTag(const std::string& title)
             out.pop_back();
     }
     return out.empty() ? title : out;
+}
+
+MeasuredProgress ReadMeasuredProgress(const std::string& text, float percent)
+{
+    MeasuredProgress progress;
+    const char* end = text.data() + text.size();
+    auto value = std::from_chars(text.data(), end, progress.Value);
+    if (value.ec == std::errc() && value.ptr != end && *value.ptr == '/')
+    {
+        auto target = std::from_chars(value.ptr + 1, end, progress.Target);
+        if (target.ec == std::errc() && target.ptr == end && progress.Value >= 0 && progress.Target > 0)
+            return progress;
+    }
+    return {percent > 0 ? (int)std::min(percent, 100.f) : 0, 100};
 }
 
 bool CopyClientEvent(const rc_client_event_t& event, uint32_t frame, AchievementEvent& out)

@@ -248,4 +248,22 @@ TEST(AchievementsBadges, titleTagIsDropped)
     CHECK(std::string("[m]") == TitleWithoutTag("[m]"));
 }
 
+TEST(AchievementsProgress, measuredTextIsReadAsCounts)
+{
+    auto check = [](const std::string& text, float percent, int value, int target)
+    {
+        MeasuredProgress progress = ReadMeasuredProgress(text, percent);
+        CHECK_EQ(value, progress.Value);
+        CHECK_EQ(target, progress.Target);
+    };
+    check("12/50", 24, 12, 50);
+    check("0/3", 0, 0, 3);
+    check("24%", 24.9f, 24, 100);
+    // what isn't a count falls back to the percentage
+    check("", 0, 0, 100);
+    check("12/", 24, 24, 100);
+    check("12/0", 140, 100, 100);
+    check("4000000000/4100000000", 97.5f, 97, 100);
+}
+
 }

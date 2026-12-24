@@ -389,7 +389,7 @@ The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client
 | Settings > RetroAchievements | The account, Hardcore mode, Rich presence and the three indicator switches. [more](README-details.md#settings--retroachievements) |
 | Popups | At the top center of the main window, one at a time, 5.5 seconds each. [more](README-details.md#popups) |
 | Indicators | Challenges, progress and leaderboard trackers at the top left. [more](README-details.md#indicators) |
-| Achievement list | In the pause menu while the game has achievements: a section per progress group. [more](README-details.md#achievement-list) |
+| Achievement list | In the pause menu while the game has achievements: a section per progress group. Confirm on a row shows all of it and a button to its web page. [more](README-details.md#achievement-list) |
 | Badges | Downloaded on two threads of their own and kept in the profile's `media\ra\badges`. [more](README-details.md#badges) |
 | Flags | `--no-ra`, `--ra-hardcore`, `--ra-host`, `--ra-user` with `--ra-token`, all for the run only. [more](README-details.md#retroachievements-flags) |
 | Fake server | `tools/fake-ra-server.py` stands in for retroachievements.org in tests. [more](README-details.md#fake-server) |
