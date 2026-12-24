@@ -2,6 +2,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#undef DialogBox // Terminal.h has a function of this name
 #else
 #include <sys/mman.h>
 
