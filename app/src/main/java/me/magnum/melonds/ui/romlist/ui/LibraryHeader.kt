@@ -83,6 +83,7 @@ import me.magnum.melonds.ui.romlist.splitAppName
 
 /** The gap between the two parts of a label, such as a tab and its count. */
 private val LABEL_GAP = 8.dp
+private val CLOSE_PADDING = 10.dp
 
 /** What the controls show and do. */
 internal class LibraryControls(
@@ -146,47 +147,59 @@ internal fun titleParts(room: Int, name: Int, suffix: Int, version: Int, gap: In
 internal fun rememberControlLabels(tabCounts: Map<LibraryTab, Int>): ControlLabels {
     val tabs = LibraryTab.entries.map { stringResource(it.label()).terminalCaps() to tabCounts[it]?.toString() }
     val style = TerminalTheme.typography.mono13.spaced()
+    val close = stringResource(R.string.close).terminalCaps()
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(tabs, style, density) {
+    return remember(tabs, close, style, density) {
         fun width(text: String): Dp = with(density) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toDp() } + 1.dp
         ControlLabels(
             tab = tabs.maxOf { width(it.first) },
             countedTab = tabs.maxOf { (name, count) -> width(name) + if (count != null) LABEL_GAP + width(count) else 0.dp },
+            close = (width(close) + CLOSE_PADDING * 2).coerceAtLeast(CONTROL_HEIGHT),
         )
     }
 }
 
-/** The find, sort, view and more buttons, or the search field, over the tabs with their counts; without [hasLibrary] there is only the last button. */
+/** The find, sort, view and more buttons, or the search field, over the tabs with their counts, or beside them where the [plan] has one row; without [hasLibrary] there is only the last button. */
 @Composable
 internal fun LibraryControlRows(state: LibraryScreenState, plan: ControlPlan, hasLibrary: Boolean, controls: LibraryControls, onCloseSearch: () -> Unit, modifier: Modifier) {
     if (!hasLibrary) {
         Row(modifier, horizontalArrangement = Arrangement.End) { MoreButton(state, Modifier) }
         return
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(CONTROL_GAP), horizontalAlignment = Alignment.End) {
-        // Back to the tab that up from the games goes to
-        FocusRow(downFocusRequester = state.focus.openTabFocusRequester) {
-            if (state.isSearchActive) {
-                LibrarySearchBar(
-                    query = state.searchQuery,
-                    onQueryChange = { query ->
-                        state.changeQuery(query)
-                        controls.onSearchQueryChange(query)
-                    },
-                    focus = state.focus,
-                    onGoToResults = state::goToResults,
-                    onClose = onCloseSearch,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                LibraryButtons(state, controls, Modifier.width(plan.row))
+    val tabs = @Composable { LibraryTabs(state.tab, plan, controls.tabCounts, state::chooseTab, Modifier.width(plan.tabs)) }
+    val buttons = @Composable { buttonsModifier: Modifier, searchModifier: Modifier ->
+        if (state.isSearchActive) {
+            LibrarySearchBar(
+                query = state.searchQuery,
+                onQueryChange = { query ->
+                    state.changeQuery(query)
+                    controls.onSearchQueryChange(query)
+                },
+                focus = state.focus,
+                isOverGames = plan.isOneRow,
+                onGoToResults = state::goToResults,
+                onClose = onCloseSearch,
+                modifier = searchModifier,
+            )
+        } else {
+            LibraryButtons(state, controls, buttonsModifier)
+        }
+    }
+    if (plan.isOneRow) {
+        FocusRow {
+            Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
+                tabs()
+                buttons(Modifier.width(BUTTONS_WIDTH), Modifier.weight(1f).padding(start = ONE_ROW_GAP))
             }
         }
+        return
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(CONTROL_GAP), horizontalAlignment = Alignment.End) {
+        // Back to the tab that up from the games goes to
+        FocusRow(downFocusRequester = state.focus.openTabFocusRequester) { buttons(Modifier.width(plan.row), Modifier.fillMaxWidth()) }
         // From the last tab, the close button is nearer than the search field
-        FocusRow(upFocusRequester = state.focus.searchFocusRequester.takeIf { state.isSearchActive }) {
-            LibraryTabs(state.tab, plan, controls.tabCounts, state::chooseTab, Modifier.width(plan.row))
-        }
+        FocusRow(upFocusRequester = state.focus.searchFocusRequester.takeIf { state.isSearchActive }) { tabs() }
     }
 }
 
@@ -298,14 +311,18 @@ private fun ControlButton(description: String, tag: String, modifier: Modifier, 
     }
 }
 
-/** The search field with a button that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use, which leaves the focus in the field when there are none. */
+/** The search field with a button that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use, which leaves the focus in the field when there are none; down does the same from the button when the bar [isOverGames] and not over the tabs. */
 @Composable
-private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, focus: LibraryFocus, onGoToResults: (staysInField: Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, focus: LibraryFocus, isOverGames: Boolean, onGoToResults: (staysInField: Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     LaunchedEffect(Unit) {
         focus.onSearchFieldShown()
     }
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputModeManager = LocalInputModeManager.current
+    val downToResults = Modifier.onPreviewKeyEvent {
+        if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults(false)
+        it.key == Key.DirectionDown
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP)) {
         TerminalSearchField(
             query = query,
@@ -320,14 +337,11 @@ private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, foc
                 .testTag("library_search_field")
                 .libraryControlFocus(focus.searchFocusRequester)
                 // The field would take it to move its cursor
-                .onPreviewKeyEvent {
-                    if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults(false)
-                    it.key == Key.DirectionDown
-                },
+                .then(downToResults),
         )
         val close = stringResource(R.string.close)
-        ControlButton(close, tag = "library_search_close", Modifier, onClick = onClose) { ink ->
-            TerminalText(close.terminalCaps(), Modifier.clearAndSetSemantics {}.padding(horizontal = 10.dp), TerminalTheme.typography.mono13.spaced(), ink, maxLines = 1)
+        ControlButton(close, tag = "library_search_close", if (isOverGames) downToResults else Modifier, onClick = onClose) { ink ->
+            TerminalText(close.terminalCaps(), Modifier.clearAndSetSemantics {}.padding(horizontal = CLOSE_PADDING), TerminalTheme.typography.mono13.spaced(), ink, maxLines = 1)
         }
     }
 }

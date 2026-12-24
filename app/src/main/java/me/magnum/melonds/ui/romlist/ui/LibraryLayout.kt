@@ -19,22 +19,40 @@ private val STEPS_WIDTH = (CONTROL_HEIGHT + CONTROL_GAP) * 2
 private val WIDE_PADDING = 14.dp
 private val NARROW_PADDING = 8.dp
 
-// Four squares
-private val MIN_ROW_WIDTH = CONTROL_HEIGHT * 4 + CONTROL_GAP * 3
+/** The width of the four buttons as squares. */
+internal val BUTTONS_WIDTH = CONTROL_HEIGHT * 4 + CONTROL_GAP * 3
+
+/** The least gap between the tabs and what is beside them in the one row of a low window. */
+internal val ONE_ROW_GAP = 16.dp
+
+// Three squares
+private val MIN_TABS_WIDTH = CONTROL_HEIGHT * 3 + CONTROL_GAP * 2
+
+// Beside the tabs, a search field takes the room of their counts before it gets narrower than the first, and there is no one row where it can't have the second
+private val FIELD_WIDTH = 200.dp
+private val MIN_FIELD_WIDTH = 120.dp
 
 // Narrower than this, the sideways word is no longer one
 private val MIN_WORD_WIDTH = 48.dp
 private val MIN_WIDE_WIDTH = 480.dp
 
+// Over every phone held sideways, also at a small display size, and well under an unfolded or tablet screen
+private val LOW_HEIGHT = 560.dp
+
+private fun isWideWindow(width: Dp, height: Dp) = width > height && width >= MIN_WIDE_WIDTH
+
+/** Whether a window is as low as that of a phone held sideways, by its whole size, as the room without the system's bars would change with the answer. */
+internal fun isLowWindow(width: Dp, height: Dp): Boolean = isWideWindow(width, height) && height < LOW_HEIGHT
+
 /** The sizes of the library's parts in a window: with the details beside the games when [isWide], else below them. */
 internal data class LibrarySizes(val isWide: Boolean, val side: Dp, val strip: Dp, val info: Dp, val play: Dp, val margin: Dp)
 
 /** The shares of the 1280x720 and 412x915 designs, within what stays usable in smaller and larger windows. */
-internal fun librarySizes(width: Dp, height: Dp): LibrarySizes = if (width > height && width >= MIN_WIDE_WIDTH) {
+internal fun librarySizes(width: Dp, height: Dp): LibrarySizes = if (isWideWindow(width, height)) {
     LibrarySizes(
         isWide = true,
         side = (width * 0.297f).coerceIn(232.dp, 380.dp),
-        strip = if (height >= 560.dp) 102.dp else 64.dp,
+        strip = if (height >= LOW_HEIGHT) 102.dp else 64.dp,
         info = 0.dp,
         play = (height * 0.239f).coerceIn(80.dp, 172.dp),
         margin = 20.dp,
@@ -50,27 +68,51 @@ internal fun librarySizes(width: Dp, height: Dp): LibrarySizes = if (width > hei
     )
 }
 
-/** The widths of the tabs' labels at the font scale in use: the widest without and with its count. */
-internal data class ControlLabels(val tab: Dp, val countedTab: Dp) {
+/** The widths at the font scale in use of the tabs' labels, the widest without and with its count, and of the button that closes the search. */
+internal data class ControlLabels(val tab: Dp, val countedTab: Dp, val close: Dp) {
     /** The width of the tabs with [padding] at both sides of their labels and the L and R boxes if there are [steps], and of the buttons over them. */
-    fun row(padding: Dp, counts: Boolean, steps: Boolean): Dp {
+    fun row(padding: Dp, counts: Boolean, steps: Boolean): Dp = (tabs(padding, counts) + stepsWidth(steps)).coerceAtLeast(BUTTONS_WIDTH)
+
+    /** The same for tabs that have the buttons beside them, each at least a square. */
+    fun tabsOfOneRow(padding: Dp, counts: Boolean, steps: Boolean): Dp = tabs(padding, counts).coerceAtLeast(MIN_TABS_WIDTH) + stepsWidth(steps)
+
+    private fun tabs(padding: Dp, counts: Boolean): Dp {
         val count = LibraryTab.entries.size
-        val tabs = ((if (counts) countedTab else tab) + padding * 2) * count + CONTROL_GAP * (count - 1)
-        return (tabs + if (steps) STEPS_WIDTH else 0.dp).coerceAtLeast(MIN_ROW_WIDTH)
+        return ((if (counts) countedTab else tab) + padding * 2) * count + CONTROL_GAP * (count - 1)
     }
+
+    private fun stepsWidth(steps: Boolean): Dp = if (steps) STEPS_WIDTH else 0.dp
 }
 
-/** How the controls are laid out: the width left for the sideways word at their start, 0 without one, and that of both rows. */
-internal data class ControlPlan(val word: Dp, val row: Dp, val counts: Boolean, val steps: Boolean)
+/** How the controls are laid out: the width left for the sideways word at their start, 0 without one, that of the [row] or rows, and that of the [tabs] in it, which are narrower when it [isOneRow] with the buttons. */
+internal data class ControlPlan(val word: Dp, val row: Dp, val counts: Boolean, val steps: Boolean, val tabs: Dp = row, val isOneRow: Boolean = false)
 
 /** Fits the controls into [width], from the start edge to the end margin, beside a word of [wantedWord] width; they come first, so the word gets narrower or goes, and then the counts go; without [fillsRoom] they are as wide as the tabs need. */
 internal fun planControls(width: Dp, wantedWord: Dp, margin: Dp, labels: ControlLabels, fillsRoom: Boolean, wantsSteps: Boolean): ControlPlan {
     val need = labels.row(NARROW_PADDING, counts = true, steps = false)
-    val fittingWord = minOf(wantedWord, width - need)
-    val word = if (fittingWord >= MIN_WORD_WIDTH) fittingWord else 0.dp
+    val word = fittingWord(wantedWord, width - need)
     // A window can be tiny for a moment
     val room = (width - word.coerceAtLeast(margin)).coerceAtLeast(0.dp)
     val counts = need <= room
     val steps = wantsSteps && labels.row(NARROW_PADDING, counts, steps = true) <= room
     return ControlPlan(word, row = if (fillsRoom) room else labels.row(WIDE_PADDING, counts, steps).coerceAtMost(room), counts, steps)
 }
+
+/** Fits the tabs and the buttons, or the search field with its close button, into one row of a low window as [planControls] does with two; null where they don't fit even without the word and the counts, so that opening the search never changes the number of rows. */
+internal fun planOneRow(width: Dp, wantedWord: Dp, margin: Dp, labels: ControlLabels, isSearching: Boolean, wantsSteps: Boolean): ControlPlan? {
+    val leastTabs = labels.tabsOfOneRow(NARROW_PADDING, counts = false, steps = false)
+    val closeWidth = CONTROL_GAP + labels.close
+    val leastSearch = MIN_FIELD_WIDTH + closeWidth
+    if (leastTabs + ONE_ROW_GAP + maxOf(BUTTONS_WIDTH, leastSearch) > width - margin) return null
+    val need = maxOf(labels.tabsOfOneRow(NARROW_PADDING, counts = true, steps = false) + BUTTONS_WIDTH, leastTabs + leastSearch) + ONE_ROW_GAP
+    val word = fittingWord(wantedWord, width - need)
+    val room = width - word.coerceAtLeast(margin)
+    val tabsRoom = room - ONE_ROW_GAP - if (isSearching) FIELD_WIDTH + closeWidth else BUTTONS_WIDTH
+    val counts = labels.tabsOfOneRow(NARROW_PADDING, counts = true, steps = false) <= tabsRoom
+    val steps = wantsSteps && labels.tabsOfOneRow(NARROW_PADDING, counts, steps = true) <= tabsRoom
+    val narrowTabs = labels.tabsOfOneRow(NARROW_PADDING, counts, steps)
+    val tabs = labels.tabsOfOneRow(WIDE_PADDING, counts, steps).coerceAtMost(maxOf(tabsRoom, narrowTabs))
+    return ControlPlan(word, room, counts, steps, tabs, isOneRow = true)
+}
+
+private fun fittingWord(wantedWord: Dp, room: Dp): Dp = minOf(wantedWord, room).let { if (it >= MIN_WORD_WIDTH) it else 0.dp }

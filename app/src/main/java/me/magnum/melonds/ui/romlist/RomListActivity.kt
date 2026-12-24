@@ -25,10 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.layout.WindowMetricsCalculator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import me.magnum.melonds.R
@@ -39,6 +41,7 @@ import me.magnum.melonds.domain.model.TerminalAccent
 import me.magnum.melonds.domain.model.appupdate.AppUpdate
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.extensions.setStatusBarHidden
 import me.magnum.melonds.impl.backup.PendingSettingsRestore
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
@@ -60,6 +63,7 @@ import me.magnum.melonds.ui.romlist.ui.ProdUpdateAvailableDialog
 import me.magnum.melonds.ui.romlist.ui.RomListScreen
 import me.magnum.melonds.ui.romlist.ui.RomMatchDialog
 import me.magnum.melonds.ui.romlist.ui.TerminalDialog
+import me.magnum.melonds.ui.romlist.ui.isLowWindow
 import me.magnum.melonds.ui.settings.SettingsActivity
 import javax.inject.Inject
 
@@ -85,6 +89,12 @@ class RomListActivity : AppCompatActivity() {
     private val libraryKeys = LibraryKeys()
 
     private var ownDisplayInsets: OwnDisplayInsets? = null
+
+    // As the library last told, or before its first layout as the window's bounds say
+    private var isWindowLow = false
+
+    // Null until the first call, which always counts, as a resize can hand the old activity's window with its hidden bar to this one
+    private var hidesStatusBar: Boolean? = null
 
     /** The URI of the game that just ended, until the library has asked for the focus on it. */
     private var endedGame by mutableStateOf<String?>(null)
@@ -127,6 +137,9 @@ class RomListActivity : AppCompatActivity() {
 
         applyWindowColors()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets = OwnDisplayInsets(this, findViewById(android.R.id.content))
+        // Before the first frame, so the bar is not seen leaving
+        val windowSize = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(this)
+        onLowWindowChange(isLowWindow(windowSize.widthDp.dp, windowSize.heightDp.dp))
 
         // Whether a settings restore was applied when the app started, read only on this screen's first creation since it can be read once
         val restoreResult = if (savedInstanceState == null) PendingSettingsRestore.consumeResult(this) else null
@@ -221,6 +234,7 @@ class RomListActivity : AppCompatActivity() {
                     },
                     onRemoveMatch = { rom -> matchViewModel.removeMatch(rom.retroAchievementsHash) },
                     keys = libraryKeys,
+                    onLowWindowChange = ::onLowWindowChange,
                     endedGame = endedGame,
                     onEndedGameTaken = { endedGame = null },
                 )
@@ -305,6 +319,8 @@ class RomListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The setting may have changed
+        updateStatusBar()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.checkDisplay()
     }
 
@@ -315,6 +331,20 @@ class RomListActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         return libraryKeys.handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount) || super.dispatchKeyEvent(event)
+    }
+
+    private fun onLowWindowChange(isLow: Boolean) {
+        isWindowLow = isLow
+        updateStatusBar()
+    }
+
+    /** Leaves the height of a low window to the games, unless the player's setting keeps the status bar. */
+    private fun updateStatusBar() {
+        val hides = isWindowLow && !settingsRepository.showStatusBar()
+        if (hides == hidesStatusBar) return
+        hidesStatusBar = hides
+        window.setStatusBarHidden(hides)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.hidesStatusBar = hides
     }
 
     /** Gives the system's bars icons that can be seen on the theme's ground; a change of the theme makes a new activity. */

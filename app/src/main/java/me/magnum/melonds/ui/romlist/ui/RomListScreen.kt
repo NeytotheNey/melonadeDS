@@ -88,6 +88,7 @@ internal fun RomListScreen(
     onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
     onRemoveMatch: (Rom) -> Unit,
     keys: LibraryKeys,
+    onLowWindowChange: (Boolean) -> Unit = { },
     endedGame: String? = null,
     onEndedGameTaken: () -> Unit = { },
 ) {
@@ -165,6 +166,7 @@ internal fun RomListScreen(
             hasShownGame = hasShownGame,
             controls = controls,
             status = status,
+            onLowWindowChange = onLowWindowChange,
             details = { sizes, bottomInset, modifier ->
                 val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
                 if (sizes.isWide) {
