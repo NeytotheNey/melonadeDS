@@ -512,8 +512,8 @@ if (MINGW)
     # a GUI program (no console window of its own; a run from a console writes to it, see AttachParentConsole in main.cpp); static so the
     # exe only needs SDL2.dll next to it
     target_link_options(melonade-desktop PRIVATE -static-libgcc -static-libstdc++ -mwindows)
-    # std::thread pulls in winpthread; link it statically too, or the exe won't start without MSYS2 on PATH
-    target_link_libraries(melonade-desktop PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+    # winpthread, which libstdc++ needs, statically too, or the exe won't start without MSYS2; not all of it, as it has version info of its own
+    target_link_libraries(melonade-desktop PRIVATE -Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic)
     # SDL2.dll next to the exe so it runs outside the MSYS2 shell, and the controller mappings (third_party/gamecontrollerdb)
     add_custom_command(TARGET melonade-desktop POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE_DIR:melonade-desktop>
