@@ -25,6 +25,12 @@ bool TakeSuffix(std::string& key, std::string_view suffix)
 
 }
 
+void App::DeleteDroppedTextures()
+{
+    glDeleteTextures((GLsizei)DroppedTextures.size(), DroppedTextures.data());
+    DroppedTextures.clear();
+}
+
 GLuint App::IconTexture(long long key, const std::shared_ptr<const std::vector<unsigned char>>& icon)
 {
     if (!icon || icon->size() != 32 * 32 * 4)

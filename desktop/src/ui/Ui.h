@@ -140,6 +140,8 @@ public:
     GLuint IconTexture(long long key, const std::shared_ptr<const std::vector<unsigned char>>& rgba);
     // A downloaded image as a texture (max 512 px), read on a worker; 0 until ready; [stamp] forces a reread.
     GLuint ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, int& width, int& height);
+    // a screen's own texture, deleted once the frame being built is drawn
+    void DropTexture(GLuint texture) { DroppedTextures.push_back(texture); }
     // images asked for and not ready yet (what --ui-script's wait-sync also waits for)
     bool ArtPending();
 
@@ -206,6 +208,8 @@ private:
 
     struct Texture { GLuint Id = 0; long long Stamp = 0; int W = 0, H = 0; };
     std::map<std::filesystem::path, Texture> Textures;
+    std::vector<GLuint> DroppedTextures;
+    void DeleteDroppedTextures();
     struct IconTex { GLuint Id = 0; std::shared_ptr<const std::vector<unsigned char>> Data; };
     std::map<long long, IconTex> IconTextures;
     // the art: textures by file (with "#top" for a top screen), what the worker has to read and what it has read

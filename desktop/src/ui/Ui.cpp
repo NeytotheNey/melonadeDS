@@ -127,6 +127,7 @@ void App::Shutdown()
     ArtTextures.clear();
     Stack.clear();
     Closed.clear();
+    DeleteDroppedTextures();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();
@@ -219,6 +220,7 @@ void App::ApplyScale(int w, int h, float framebufferScale)
 
 void App::BuildFrame()
 {
+    DeleteDroppedTextures();
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGuiIO& io = ImGui::GetIO();
@@ -317,9 +319,9 @@ void App::TrackFocus(bool isDefault)
     if (s->WantFocus && !disabled && (s->FocusId ? id == s->FocusId : isDefault))
     {
         ImGuiContext& g = *GImGui;
-        ImGui::SetFocusID(id, ImGui::GetCurrentWindow());
-        // and as the window's first item, since its appearing would otherwise focus its first one at the end of the frame
+        // as the window's first item too, or its appearing focuses its first one next frame; before SetFocusID, which makes a child the focused window
         ImGui::SetItemDefaultFocus();
+        ImGui::SetFocusID(id, ImGui::GetCurrentWindow());
         g.NavCursorVisible = true;
         g.NavHighlightItemUnderNav = true;
         ImGui::ScrollToItem();
