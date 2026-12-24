@@ -340,9 +340,9 @@ private:
     {
         // Default: the setting's, which it says
         Host& host = app.GetHost();
-        std::string stored = host.Settings ? host.Settings->GetString("mic_source", "blow") : "blow";
-        RomConfig::MicSource global = stored == "none" ? RomConfig::MicSource::None : stored == "device" ? RomConfig::MicSource::Device
-            : RomConfig::MicSource::Blow;
+        std::string stored = host.Settings ? host.Settings->GetString("mic_source", "none") : "none";
+        RomConfig::MicSource global = stored == "blow" ? RomConfig::MicSource::Blow : stored == "device" ? RomConfig::MicSource::Device
+            : RomConfig::MicSource::None;
         std::vector<std::string> names;
         for (RomConfig::MicSource source : kMicSources)
             names.push_back(source == RomConfig::MicSource::Default ? std::string("Default (") + RomConfig::MicSourceName(global) + ")"

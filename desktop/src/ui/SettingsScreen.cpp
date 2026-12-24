@@ -625,7 +625,7 @@ private:
     {
         SectionLabel(app, "Microphone");
         std::string own = app.GetHost().GameMicSource ? app.GetHost().GameMicSource() : "";
-        Selector(app, "mic_source", "Microphone source", kMicSources, "blow", own.empty() ? nullptr : ("This game has its own: " + own).c_str());
+        Selector(app, "mic_source", "Microphone source", kMicSources, "none", own.empty() ? nullptr : ("This game has its own: " + own).c_str());
         NoteText(app, "Blow is a steady blowing sound. The device microphone is only open while a game listens to it.");
     }
 
