@@ -291,7 +291,7 @@ F10 = fit of the focused detached window.
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
 | `use_rom_dir` | `true`, `false` | new games save beside their ROMs (the app's key, default on), or in `sram_dir` |
 | `sram_dir` | a folder | the [save folder](README-details.md#save-folder) (the app's key; its value is a content URI, this is a path). `desktop_sram_dir_place` is the folder's place on its drive, stored with it |
-| `desktop_earlier_sram_dirs` | a list of folders with their places | the save folders before it, newest first, whose saves are still used |
+| `desktop_earlier_sram_dirs` | a list of folders with their places | the save folders before it, newest first, where saves are still looked for |
 | `save_state_location` | `save_dir`, `rom_dir`, `internal_dir` | where new save states go (the app's key, default `save_dir`): with the saves, beside the ROM, or in the profile's `savestates` folder |
 | `save_backup_on_game_start`, `save_backup_on_state_load` | `true`, `false` | the [save backups](README-details.md#save-backups) (the app's keys, default on) |
 | `save_backups_to_keep` | `"3"`, `"5"`, `"10"`, `"20"`, `"50"` | the newest backups kept per game (the app's key, default `"10"`, never fewer than 3) |
@@ -378,7 +378,7 @@ The home screen (`src/ui/LibraryScreen.cpp`, with its parts in the other `Librar
 | Views | A big picture of one game over a strip of all of them, or a list; L / R switches. The game's title, facts and PLAY are beside them, or below in a tall window. [more](README-details.md#views) |
 | Buttons | A plays, held for half a second it opens the game's settings. X searches, Y sorts and filters, Select opens the details, Start opens the menu under the last button (settings, ROM folders, rescan, Open ROM, quit). [more](README-details.md#library-buttons) |
 | Scanning | Runs on a worker thread (`src/Library.cpp`) over the ROM folders for `.nds`, `.dsi`, `.zip` and `.7z` files. Unchanged files aren't opened again. [more](README-details.md#scanning) |
-| `library.db` | SQLite in the profile folder: the ROMs, the play history and each game's own settings (`rom_config`). [more](README-details.md#librarydb) |
+| `library.db` | SQLite in the profile folder: the ROMs, the play history, each game's own settings (`rom_config`) and the save it used last (`game_saves`). [more](README-details.md#librarydb) |
 | Playing | Records when the game was played and for how long, and applies its game settings. A zip or 7z is unpacked into the profile's `rom-cache` folder first. [more](README-details.md#playing) |
 
 ### Metadata and art

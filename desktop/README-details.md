@@ -142,28 +142,39 @@ Compute program cache and log (`melonade.log`) next to the exe.
 
 ### Save folder
 
-**Where a game's save is** (`src/SaveLocations.cpp`, which every part of the app asks) follows the app's settings: beside the ROM, or with
-`use_rom_dir` off in the save folder (`sram_dir`). A save is never moved, copied, overwritten or deleted to get there:
+**Which save a game uses** follows the app's settings: beside the ROM, or with `use_rom_dir` off in the save folder (`sram_dir`). `src/SaveSearch.cpp`
+looks for saves, `src/SaveDecision.cpp` has the rules, and every part of the app asks them. While no save folder was ever set, the save is the one beside
+the ROM, unseen, and nothing below happens. A save is never moved, copied, overwritten or deleted:
 
-- The first place with a save is used, where it is: the place the settings name, then the other of the two (also a save folder that's switched off but still
-  set), then the earlier save folders, newest first. An empty file is no save.
-- A toast and a `saves:` log line say so when that isn't the place the settings name, and when several places have a save; the log lists the others.
-- With no save anywhere, a new one starts in the place the settings name, never in another, and a toast says so.
-- Picking another folder, or clearing it (X), makes the old one an earlier folder (`desktop_earlier_sram_dirs`, the newest 10). The Saves page lists them,
-  and Forget empties the list, not the folders.
-- The game doesn't start when the save folder in use isn't there, can't be read or lost its drive (an empty mount point that stayed), when a save is there
-  but can't be read, or when another game of the library or the recent ones has the same file name (in any case) and would share the save. The folder is
-  never made.
-- With no save found and another of the folders not to be opened, the app asks before it starts a new one, as the save may be in there. When a save is found
-  elsewhere, only the log tells.
+- **Where it looks:** the place the settings name, the other of the two (also a save folder that's switched off but still set), the earlier save folders,
+  newest first, and the saves the app kept. A save whose name only has other capitals counts, an empty file doesn't, and equal copies count as one.
+- **The save used last:** the app remembers it for each game, with the saves there were then (`game_saves` in [library.db](#librarydb)). The game goes on
+  with it wherever it is, and with several saves the app asks only when one turns up that wasn't there at the last decision. The choice is kept.
+- **It also asks** when the save used last can't be reached, isn't there anymore or is empty now, when an empty or missing save has backups, when no save
+  is found but one of the folders can't be reached, and when a save may be another game's. "Don't start" has the focus then.
+- **A new save** only starts in the place the settings name, and a toast says so. "Start with a new save" while a folder is away is asked about again
+  once the folder is back and has a save.
+- **No start** when the save folder in use can't be reached, unless the save used last is somewhere else, and none with a save that another game of the
+  same file name uses. The folder is never made.
+- **Earlier folders:** picking another folder, or clearing it (X), makes the old one an earlier folder (`desktop_earlier_sram_dirs`). The same path on another
+  drive is another folder. The Saves page lists them, and Forget empties the list, not the folders.
 
-A start that's refused says why in a dialog that stays until it's closed, over the library also when the game was started from outside. A hidden run ends
-instead, with the reason in the log.
+The question lists each save's date and folder. A refused start says why in a dialog that stays until it's closed, over the library also when the game was
+started from outside. A hidden run ends instead, with the reason in the log.
 
-**Save states** follow the same rules per slot, from `save_state_location`: a slot whose state is in another of the places
-(the profile's folder comes before the earlier save folders) is listed, loaded and saved over there, with its picture, and a new one goes to the place the settings name.
+Each folder is looked at on a thread of its own (`src/FolderProbe.cpp`), so one that doesn't answer in 2 seconds counts as away; its thread is left behind
+and gets no second one.
 
-A running game keeps the files it started with when the settings change. `--sav` and `--state-dir` win over the settings, and a test run copies the save found by these rules.
+**Save states** are listed, loaded and saved over in whichever of these places (or the profile's folder) has the slot's state, and new ones go to the place
+`save_state_location` names. A game whose file name another game has keeps its new states beside its ROM. States never stop a start.
+
+**When the drive goes during play**, a dialog says so, and what the game saves stays in memory until the drive is back, when it's written by itself. Exiting
+before that offers to keep a copy in the profile's `kept-saves` folder, which the game's next start offers. Two moments aren't covered, as only the shared
+`SaveManager` could: a write in the second before the loss is noticed, and the last write as the game ends, which can both land in the mount point the drive
+left behind.
+
+A running game keeps the files it started with when the settings change. `--sav` wins over all of this, `--state-dir` over the states' part, and a test run
+copies the save found by these rules. A GBA game in slot 2 always saves beside its ROM.
 
 ### Save backups
 
@@ -179,7 +190,7 @@ has none, as in the app.
 A game's settings list its backups with their dates and sizes, read off the UI thread. A chosen one is restored once asked: the current
 save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). Each is put on
 the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
-while its save is being restored: a toast says so. The list is of the save the [save folder's rules](#save-folder) find, or without one of the place that has
+while its save is being restored: a dialog says so. The list is of the save the game [used last](#save-folder), or of an empty or missing one that has
 backups; when that's another save by the time a backup is chosen, nothing is restored.
 
 ## Command-line flags
@@ -673,6 +684,7 @@ A file that can't be read again keeps its row until a scan can. An older build o
 column.
 
 Schema version 5 adds `play_history.play_time`, in milliseconds.
+The `game_saves` table has no schema version: it's made when a game first starts with a [save folder](#save-folder) set, and older builds ignore it.
 
 ### Playing
 
