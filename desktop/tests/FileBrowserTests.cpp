@@ -5,10 +5,14 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 #include "FileBrowser.h"
+#include "FileUtil.h"
 #include "Test.h"
+#include "TestLinks.h"
 
 using namespace Frontend;
 namespace fs = std::filesystem;
@@ -25,13 +29,13 @@ struct TempFolder
     explicit TempFolder(const std::string& name) : Path(fs::temp_directory_path() / ("melonade-tests-browser-" + name))
     {
         std::error_code error;
-        fs::remove_all(Path, error);
+        RemoveTree(Path, error);
         fs::create_directories(Path);
     }
     ~TempFolder()
     {
         std::error_code error;
-        fs::remove_all(Path, error);
+        RemoveTree(Path, error);
     }
     void File(const std::string& name) const { std::ofstream(Path / name) << "x"; }
 
@@ -71,7 +75,10 @@ TEST(FileBrowser, otherFilesHiddenOnesAndBrokenLinksAreLeftOut)
     root.File("save.sav");
     root.File("nds");
     root.File("game.nds");
+#ifndef _WIN32
+    // (libstdc++ can't tell a broken link from a file on Windows)
     fs::create_symlink(root.Path / "gone", root.Path / "broken.nds");
+#endif
     std::vector<BrowserEntry> entries;
     CHECK(ListBrowserFolder(root.Path, {"nds"}, entries));
     CHECK(std::string("game.nds") == Names(entries));
@@ -81,7 +88,8 @@ TEST(FileBrowser, aFolderPickListsLinkedFoldersAndNoFiles)
 {
     TempFolder root("folders");
     fs::create_directories(root.Path / "roms");
-    fs::create_directory_symlink(root.Path / "roms", root.Path / "linked");
+    if (!MakeLink(root.Path / "roms", root.Path / "linked", true))
+        return;
     root.File("game.nds");
     std::vector<BrowserEntry> entries;
     CHECK(ListBrowserFolder(root.Path, {}, entries));
@@ -95,6 +103,7 @@ TEST(FileBrowser, anUnreadableOrMissingFolderIsEmptyAndSaysSo)
     std::vector<BrowserEntry> entries {{"/old", "old", true}};
     CHECK(!ListBrowserFolder(root.Path / "gone", {}, entries));
     CHECK(entries.empty());
+#ifndef _WIN32
     // root reads every folder
     if (geteuid() == 0)
         return;
@@ -103,6 +112,7 @@ TEST(FileBrowser, anUnreadableOrMissingFolderIsEmptyAndSaysSo)
     fs::permissions(root.Path / "closed", fs::perms::owner_all);
     CHECK(!isReadable);
     CHECK(entries.empty());
+#endif
 }
 
 TEST(FileBrowser, aShownNameHasNoControlCharacters)
@@ -182,7 +192,12 @@ TEST(FileBrowser, goingUpFromTheStartFolderReachesItsParent)
     TempFolder root("up");
     CHECK(BrowserStart(root.Path.string() + "/", "/home/x").parent_path() == root.Path.parent_path());
     CHECK(BrowserStart(root.Path.string() + "/.", "/home/x").parent_path() == root.Path.parent_path());
+#ifdef _WIN32
+    CHECK(BrowserStart("C:/", "C:\\home") == fs::path("C:\\"));
+    CHECK(BrowserStart("//nas/roms/ds/", "C:\\home") == fs::path("\\\\nas\\roms\\ds"));
+#else
     CHECK(BrowserStart("/", "/home/x") == fs::path("/"));
+#endif
 }
 
 TEST(FileBrowser, aFolderIsInItselfAndItsParentsOnly)
@@ -193,6 +208,7 @@ TEST(FileBrowser, aFolderIsInItselfAndItsParentsOnly)
     CHECK(!IsInFolder("/", "/home/deck"));
 }
 
+#ifndef _WIN32
 TEST(FileBrowser, theDrivesAreTheMountsUnderRunMedia)
 {
     TempFolder root("mounts");
@@ -207,5 +223,6 @@ TEST(FileBrowser, theDrivesAreTheMountsUnderRunMedia)
     CHECK(drives[1] == fs::path("/run/media/usb"));
     CHECK(RemovableDrives((root.Path / "gone").c_str()).empty());
 }
+#endif
 
 }

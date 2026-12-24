@@ -92,6 +92,20 @@ TEST(RomConfig, unknownMicAndWideOffTextsCountAsTheDefault)
     CHECK(RomConfig::FromFields({{"runtimeMicSource", "blow"}, {"gbaSlotConfig.type", "MotionPak"}, {"mods.wideOff", "false"}}).IsDefault());
 }
 
+// --rom-config wideViewWidth: off holds against the widescreen default, default follows it
+TEST(RomConfig, theCommandLineSwitchesWidescreenOffOrToTheDefault)
+{
+    RomConfig config;
+    std::string error;
+    CHECK(config.Apply("wideViewWidth", "426", error) && config.WideViewWidth == 426 && !config.WideOff);
+    CHECK(config.Apply("wideViewWidth", "off", error) && !config.WideViewWidth && config.WideOff);
+    CHECK(config.Apply("wideViewWidth", "342", error) && config.WideViewWidth == 342 && !config.WideOff);
+    CHECK(config.Apply("wideViewWidth", "default", error) && config.IsDefault());
+    CHECK(!config.Apply("wideViewWidth", "wide", error) && config.IsDefault());
+    CHECK(config.Apply("wideCameraMaxWidth", "512", error) && config.Apply("wideCameraMaxWidth", "default", error) && config.IsDefault());
+    CHECK(!config.Apply("wideCameraMaxWidth", "off", error));
+}
+
 TEST(RomConfig, noScriptsStoresNoRows)
 {
     CHECK(RomConfig().ToFields().empty());

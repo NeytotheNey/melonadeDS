@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "InputInternal.h"
+#include "KeyTaken.h"
 
 namespace Frontend
 {
@@ -206,6 +207,7 @@ void Input::OpenController(int deviceIndex)
     pad.Name = name ? name : "Controller";
     pad.Type = SDL_GameControllerGetType(controller);
     pad.Virtual = isVirtual;
+    pad.HasMotion = SDL_GameControllerHasSensor(controller, SDL_SENSOR_ACCEL);
     OpenPads.push_back(pad);
     EnsureProfile(pad.Guid, pad.Name, pad.Type);
     printf("input: controller %s connected (%s, type %d)\n", pad.Name.c_str(), pad.Guid.c_str(), (int)pad.Type);
@@ -287,6 +289,37 @@ void Input::StopRumble()
 {
     for (const Pad& pad : OpenPads)
         SDL_GameControllerRumble(pad.Controller, 0, 0, 0);
+}
+
+std::optional<MotionSample> Input::ReadMotion(bool isWanted)
+{
+    if (isWanted && ScriptMotion)
+        return ScriptMotion;
+    Pad* source = nullptr;
+    for (Pad& pad : OpenPads)
+    {
+        if (isWanted && pad.HasMotion && (!source || pad.Id == LastPad))
+            source = &pad;
+    }
+    for (Pad& pad : OpenPads)
+    {
+        bool isOn = &pad == source;
+        if (!pad.HasMotion || pad.IsMotionOn == isOn)
+            continue;
+        pad.IsMotionOn = isOn;
+        // a pad may have no gyroscope, and a refused one reads as still
+        (void)SDL_GameControllerSetSensorEnabled(pad.Controller, SDL_SENSOR_ACCEL, isOn ? SDL_TRUE : SDL_FALSE);
+        (void)SDL_GameControllerSetSensorEnabled(pad.Controller, SDL_SENSOR_GYRO, isOn ? SDL_TRUE : SDL_FALSE);
+    }
+    MotionSample sample;
+    if (!source || SDL_GameControllerGetSensorData(source->Controller, SDL_SENSOR_ACCEL, sample.Acceleration.data(), 3) != 0)
+        return std::nullopt;
+    if (SDL_GameControllerGetSensorData(source->Controller, SDL_SENSOR_GYRO, sample.Rotation.data(), 3) != 0)
+        sample.Rotation = {};
+    // nothing came yet: gravity is always there
+    if (sample.Acceleration == std::array<float, 3> {})
+        return std::nullopt;
+    return sample;
 }
 
 MenuAction Input::MenuButton(SDL_JoystickID which, int button) const
@@ -549,6 +582,30 @@ void Input::CameraSticks(float& rightX, float& rightY, bool& isLeftStickPushed, 
     }
 }
 
+std::array<float, 4> Input::RawSticks() const
+{
+    constexpr SDL_GameControllerAxis AXES[] = {SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, SDL_CONTROLLER_AXIS_RIGHTX,
+        SDL_CONTROLLER_AXIS_RIGHTY};
+    std::array<float, 4> best {};
+    float furthest = 0.f;
+    for (const Pad& pad : OpenPads)
+    {
+        std::array<float, 4> sticks {};
+        float push = 0.f;
+        for (size_t i = 0; i < sticks.size(); i++)
+        {
+            sticks[i] = std::max(SDL_GameControllerGetAxis(pad.Controller, AXES[i]) / 32767.f, -1.f);
+            push = std::max(push, std::fabs(sticks[i]));
+        }
+        if (push > furthest)
+        {
+            furthest = push;
+            best = sticks;
+        }
+    }
+    return best;
+}
+
 Input::Cursor Input::GetCursor() const
 {
     Cursor cursor;
@@ -559,13 +616,31 @@ Input::Cursor Input::GetCursor() const
     return cursor;
 }
 
-void Input::TypeKeyHotkeys(SDL_Keycode key, Uint16 mod)
+namespace
+{
+
+std::set<InputPart> HeldKeys(SDL_Keycode key, Uint16 mod)
 {
     std::set<InputPart> held {Key(NormalizeKey(key))};
     if (mod & KMOD_CTRL) held.insert(Key(SDLK_LCTRL));
     if (mod & KMOD_ALT) held.insert(Key(SDLK_LALT));
     if (mod & KMOD_LSHIFT) held.insert(Key(SDLK_LSHIFT));
     if (mod & KMOD_RSHIFT) held.insert(Key(SDLK_RSHIFT));
+    return held;
+}
+
+}
+
+bool Input::TakesKey(SDL_Keycode key, Uint16 mod)
+{
+    std::set<InputPart> held = HeldKeys(key, mod);
+    held.insert(KeyboardState.Held.begin(), KeyboardState.Held.end());
+    return IsKeyTaken(*Profile("keyboard"), held, Key(NormalizeKey(key)));
+}
+
+void Input::TypeKeyHotkeys(SDL_Keycode key, Uint16 mod)
+{
+    std::set<InputPart> held = HeldKeys(key, mod);
     const DeviceProfile& keyboard = *Profile("keyboard");
     for (int a = kDsButtonCount; a < kActionCount; a++)
     {

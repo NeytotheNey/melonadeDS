@@ -12,6 +12,7 @@
 #include "Settings.h"
 #include "achievements/AchievementsLogic.h"
 
+namespace MelonDSAndroid { class MelonInstance; }
 namespace melonDS { class NDS; }
 
 Frontend::NdsMemoryView AchievementsMemory(melonDS::NDS& nds);
@@ -31,3 +32,5 @@ RendererType DesktopRenderer(MelonDSAndroid::Renderer renderer);
 std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const Options& opts, RendererType renderer, int scale);
 DebugProperties::Overrides ApplySwitches(const Options& opts, melonDS::NDS& nds);
 void SetDateTime(const Options& opts, melonDS::NDS& nds);
+// Emulator thread, as the game goes on after a pause: the DS clock moves forward to the computer's, if that's on.
+void SyncClock(MelonDSAndroid::MelonInstance& instance);

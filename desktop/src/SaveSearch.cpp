@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "FileUtil.h"
 #include "FolderProbe.h"
 #include "SaveBackups.h"
 #include "SaveSlots.h"
@@ -53,7 +54,7 @@ FoundSave LookAt(const fs::path& file)
 {
     FoundSave save;
     save.Id.File = PathToUtf8(file);
-    if (SaveFiles::IsNothing(file))
+    if (IsMissing(file))
         return save;
     save.State = SaveState::Unreachable;
     save.Problem = "The game's save is there but can't be read, so the game isn't started without it.";
@@ -88,9 +89,9 @@ std::string FolderProblem(const SaveFolder& folder, const std::string& place)
 {
     std::error_code error;
     // (a link to nothing too)
-    if (fs::status(folder.Path, error).type() == fs::file_type::not_found)
+    if (IsMissing(folder.Path) || (IsLink(folder.Path) && !fs::exists(folder.Path, error)))
         return "The save folder isn't there. Connect its drive, or pick the folder again in Settings > Saves and rewind.";
-    if (!error && !SaveFiles::IsFolder(folder.Path))
+    if (SaveFiles::IsFile(folder.Path))
         return "The save folder isn't a folder. Pick another one in Settings > Saves and rewind.";
     fs::directory_iterator listing(folder.Path, error);
     if (error)
@@ -111,7 +112,7 @@ FolderFindings LookInFolder(const Spot& spot, const fs::path& rom)
         found.Problem = BESIDE_PROBLEM;
     if (!found.Problem.empty())
         return found;
-    found.Real = SaveFiles::RealPath(spot.Folder.Path);
+    found.Real = PathToUtf8(ResolvedPath(spot.Folder.Path, error));
     const std::string name = PathToUtf8(rom.stem()) + ".sav";
     std::vector<fs::path> files = {spot.Folder.Path / PathFromUtf8(name)};
     for (const std::string& known : spot.Names)
@@ -142,9 +143,10 @@ FolderFindings LookInFolder(const Spot& spot, const fs::path& rom)
         const bool isKnown = std::count(spot.Names.begin(), spot.Names.end(), PathToUtf8(file.filename())) > 0;
         // beside its ROMs, a save with the capitals of another one is that one's
         bool isAnothers = save.IsOtherSpelling && std::count(otherRoms.begin(), otherRoms.end(), PathToUtf8(file.stem()));
-        std::string realText = SaveFiles::RealPath(file);
-        if (realText.empty())
-            realText = found.Real + "/" + PathToUtf8(file.filename());
+        // (of a file that isn't there, the folder's)
+        fs::path real = ResolvedPath(file, error);
+        std::string realText = PathToUtf8(error ? PathFromUtf8(found.Real) / file.filename() : real);
+        error.clear();
         // a drive that ignores case lists the one file under its own name
         bool isListed = std::count(found.RealFiles.begin(), found.RealFiles.end(), realText)
             || (save.IsOtherSpelling && SaveFiles::IsSameFile(file, files[0]));
@@ -213,7 +215,7 @@ FolderProbe::Job LookForNamesake(const SaveQuery::Namesake& other, const fs::pat
     fs::path file = PathFromUtf8(other.Rom);
     return {PathToUtf8(file.parent_path()), [file, rom, other]() -> std::any
     {
-        if (!SaveFiles::IsNothing(file))
+        if (!IsMissing(file))
             return std::any(SaveFiles::IsSameFile(file, rom) ? OtherGame::Status::Moved : OtherGame::Status::There);
         if (IsOnMissingDrive(file))
             return std::any(OtherGame::Status::There);

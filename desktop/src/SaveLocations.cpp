@@ -49,39 +49,15 @@ namespace SaveFiles
 
 fs::path WholePath(const fs::path& path)
 {
-#ifdef _WIN32
-    std::string text = PathToUtf8(path);
-    if (text.starts_with("\\\\") || text.starts_with("//"))
-        return path;
-#endif
     std::error_code error;
-    fs::path whole = fs::absolute(path, error);
-    return error ? path : whole.lexically_normal();
-}
-
-std::string RealPath(const fs::path& path)
-{
-    std::error_code error;
-    fs::path real = fs::canonical(path, error);
-    return error ? "" : PathToUtf8(real);
-}
-
-bool IsFolder(const fs::path& path)
-{
-    std::error_code error;
-    return fs::is_directory(path, error);
+    fs::path whole = AbsolutePath(path, error);
+    return NormalPath(error ? path : whole);
 }
 
 bool IsFile(const fs::path& path)
 {
     std::error_code error;
     return fs::is_regular_file(path, error);
-}
-
-bool IsNothing(const fs::path& path)
-{
-    std::error_code error;
-    return fs::symlink_status(path, error).type() == fs::file_type::not_found;
 }
 
 bool IsSameFile(const fs::path& a, const fs::path& b)
@@ -93,8 +69,8 @@ bool IsSameFile(const fs::path& a, const fs::path& b)
 std::optional<uint64_t> SizeOf(const fs::path& file)
 {
     std::error_code error;
-    uintmax_t size = fs::file_size(file, error);
-    return error ? std::nullopt : std::optional<uint64_t>(size);
+    uint64_t size = FileSize(file, error);
+    return error ? std::nullopt : std::optional(size);
 }
 
 int64_t TimeOf(const fs::path& file)
@@ -104,13 +80,6 @@ int64_t TimeOf(const fs::path& file)
     if (error)
         return 0;
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::file_clock::to_sys(time).time_since_epoch()).count();
-}
-
-bool MakeFolder(const fs::path& folder)
-{
-    std::error_code error;
-    fs::create_directories(folder, error);
-    return IsFolder(folder);
 }
 
 std::optional<std::string> Read(const fs::path& file)
@@ -188,14 +157,6 @@ void Remove(const fs::path& file)
         fprintf(stderr, "saves: can't delete %s\n", PathToUtf8(file).c_str());
 }
 
-void RemoveFolder(const fs::path& folder)
-{
-    std::error_code error;
-    fs::remove_all(folder, error);
-    if (error)
-        fprintf(stderr, "saves: can't delete %s\n", PathToUtf8(folder).c_str());
-}
-
 std::string DriveOf(const std::string& windowsPath)
 {
     auto isSlash = [](char c) { return c == '\\' || c == '/'; };
@@ -247,9 +208,10 @@ std::string PlaceInFileSystem(const fs::path&)
 #else
 std::string PlaceInFileSystem(const fs::path& folder)
 {
-    fs::path whole = PathFromUtf8(SaveFiles::RealPath(folder)), top = whole;
+    std::error_code error;
+    fs::path whole = ResolvedPath(folder, error), top = whole;
     struct stat own {}, above {};
-    if (whole.empty() || stat(whole.c_str(), &own) != 0)
+    if (error || stat(whole.c_str(), &own) != 0)
         return "";
     while (top.has_relative_path() && stat(top.parent_path().c_str(), &above) == 0 && above.st_dev == own.st_dev)
         top = top.parent_path();
@@ -272,7 +234,7 @@ bool IsSameFolder(const SaveFolder& a, const SaveFolder& b)
 
 bool IsThere(const SaveFolder& folder)
 {
-    return SaveFiles::IsFolder(folder.Path) && (folder.Place.empty() || PlaceInFileSystem(folder.Path) == folder.Place);
+    return IsFolder(folder.Path) && (folder.Place.empty() || PlaceInFileSystem(folder.Path) == folder.Place);
 }
 
 void RememberSaveFolder(Settings& settings, const std::string& folder)
@@ -331,11 +293,11 @@ bool IsOnMissingDrive(const fs::path& file, const char* mountTable)
 {
 #ifdef _WIN32
     (void)mountTable;
-    return !SaveFiles::IsFolder(PathFromUtf8(SaveFiles::DriveOf(PathToUtf8(file))));
+    return !IsFolder(PathFromUtf8(SaveFiles::DriveOf(PathToUtf8(file))));
 #else
     std::error_code error;
     fs::path there = file.parent_path();
-    while (there.has_relative_path() && !SaveFiles::IsFolder(there))
+    while (there.has_relative_path() && !IsFolder(there))
         there = there.parent_path();
     struct stat own {}, above {};
     const bool isMounted = there != there.parent_path() && stat(there.c_str(), &own) == 0 && stat(there.parent_path().c_str(), &above) == 0

@@ -1,4 +1,4 @@
-// The app's keys, values and defaults (SharedPreferencesSettingsRepository.kt, arrays.xml) as ReadCoreSettings reads them
+// The app's keys and values (SharedPreferencesSettingsRepository.kt, arrays.xml) as ReadCoreSettings reads them, with the desktop's defaults
 #include <string>
 
 #include "CoreSettings.h"
@@ -21,14 +21,15 @@ CoreSettings With(const char* key, const std::string& text)
 
 }
 
-TEST(CoreSettings, anEmptyProfileHasTheAppsDefaults)
+TEST(CoreSettings, anEmptyProfileHasTheDefaults)
 {
     CoreSettings core = ReadCoreSettings(Settings());
     CHECK(core.Interpolation == AudioInterpolation::None);
-    CHECK(core.BitDepth == AudioBitDepth::Auto);
+    CHECK(core.BitDepth == AudioBitDepth::_16Bit);
     CHECK_EQ(0, core.Adaptive3D);
     CHECK(core.SyncsRtcToDevice);
-    CHECK_EQ(1, core.MicSource);
+    // the app's is blow, which would change how games start that listen right away
+    CHECK_EQ(0, core.MicSource);
     CHECK(core.WidescreenDefault == "off");
 }
 
@@ -55,8 +56,8 @@ TEST(CoreSettings, everyValueOfTheAppIsRead)
 TEST(CoreSettings, unknownValuesCountAsTheDefault)
 {
     CHECK(With("audio_interpolation", "gaussian").Interpolation == AudioInterpolation::None);
-    CHECK(With("audio_bitrate", "10").BitDepth == AudioBitDepth::Auto);
-    CHECK_EQ(1, With("mic_source", "").MicSource);
+    CHECK(With("audio_bitrate", "10").BitDepth == AudioBitDepth::_16Bit);
+    CHECK_EQ(0, With("mic_source", "").MicSource);
     CHECK_EQ(0, With("adaptive_3d", "4").Adaptive3D);
     CHECK_EQ(0, With("adaptive_3d", "-1").Adaptive3D);
     CHECK_EQ(0, With("adaptive_3d", "auto").Adaptive3D);

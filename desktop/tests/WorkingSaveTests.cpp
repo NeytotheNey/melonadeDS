@@ -8,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include "FileUtil.h"
 #include "SaveBackups.h"
 #include "SaveKeeper.h"
 #include "SaveStart.h"
@@ -178,7 +179,7 @@ TEST(WorkingSave, withoutARightToReplaceItIsWrittenInPlace)
     save.reset();
     save = WorkingSave::Open(tree.Folders()[0]);
     CHECK(save && BringBack(*save, false, 10) == Result::Done && Text(tree.InFolder) == NEW && !save->HasAnything());
-    CHECK(SaveFiles::IsNothing(save->Folder() / "replaced.data"));
+    CHECK(IsMissing(save->Folder() / "replaced.data"));
 }
 
 TEST(WorkingSave, aSaveThatSomethingElseChangedIsNeverReplacedUnasked)

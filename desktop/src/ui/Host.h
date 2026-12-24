@@ -43,6 +43,8 @@ struct Host
     Frontend::Settings* Settings = nullptr;
     // the input mapping: the menus' controller buttons by each pad's face layout, and the bindings the setup screen changes
     Frontend::Input* Input = nullptr;
+    // the running game's own microphone source, "" without one
+    std::function<std::string()> GameMicSource;
     // the game library: its list, its scan and its folders (rom_search_dirs, changed through ChangeSetting)
     Frontend::Library* Library = nullptr;
     // the metadata and art sync (its status, the key test, Refresh metadata, Clear downloaded art)
@@ -101,6 +103,10 @@ struct Host
     std::function<void()> Quit;
     std::function<void()> OpenRom;
     std::function<bool(const std::string& path)> BootRom;
+    // The player's own DS or DSi firmware without a game, queued too; a toast says why it can't start.
+    std::function<void(bool isDsi)> BootFirmware;
+    // the firmware runs, which has no save states, rewind or cheats
+    std::function<bool()> IsFirmware;
     // a game BootRom started isn't there yet; false again once it is, failed or was cancelled
     std::function<bool()> IsBooting;
 

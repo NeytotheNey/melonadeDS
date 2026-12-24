@@ -8,16 +8,17 @@ struct SDL_Window;
 namespace Frontend
 {
 
-// Whether Steam started the app in a Linux desktop session, from SteamGameId; in Game Mode gamescope draws the overlay itself.
+// Whether Steam started the app in a desktop session, from SteamGameId; in Game Mode gamescope draws the overlay itself.
 inline bool IsSteamDesktopStart(const char* steamGameId, bool underGamescope)
 {
     return steamGameId && *steamGameId && !underGamescope;
 }
 
-// Whether to ask for a desktop context: Steam's overlay draws in GLX swaps, so only on X11, or [forced] by --desktop-gl.
+// Whether to ask for a desktop context: Steam's overlay draws in WGL and GLX swaps, so on Windows and X11 only, or [forced] by --desktop-gl.
 inline bool WantsDesktopGL(bool steamDesktopStart, const char* videoDriver, bool forced)
 {
-    return forced || (steamDesktopStart && videoDriver && std::string_view(videoDriver) == "x11");
+    const std::string_view driver = videoDriver ? videoDriver : "";
+    return forced || (steamDesktopStart && (driver == "windows" || driver == "x11"));
 }
 
 // What goes before a shader without a version: it's GLSL ES 1.00, which a desktop context would take as desktop GLSL 1.10.

@@ -12,8 +12,12 @@
 #include "camera/WideCamera.h"
 #include "render/PresentFrame.h"
 
+namespace melonDS { class Firmware; }
+
 namespace Frontend
 {
+
+class MicInput;
 
 class DesktopEventMessenger : public MelonDSAndroid::MelonEventMessenger
 {
@@ -42,6 +46,11 @@ public:
     std::function<void()> OnLuaStateLoadedNow;
     // Any thread: LuaStorage snapshots are waiting for the IO-thread save.
     std::function<void()> OnLuaStorageSaved;
+
+    // Emulator thread, at once: the game wrote into the firmware.
+    std::function<void(const melonDS::Firmware& firmware)> OnFirmwareWrite;
+    // what the core's microphone calls go to, set before the first game
+    MicInput* Mic = nullptr;
 
     // Runs [task] on the UI thread at its next Drain(); any thread
     void Post(std::function<void()> task);

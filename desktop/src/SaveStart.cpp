@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "FileUtil.h"
 #include "SaveBackups.h"
 #include "SaveLocations.h"
 #include "Settings.h"
@@ -32,7 +33,7 @@ Open OpenWaiting(const SaveQuery& query, std::vector<std::string>& notices)
         std::optional<WorkingState> state = WorkingSave::StateIn(folder);
         const bool isMoved = state && state->Rom != rom && SharesSaveName(state->Rom, rom) && state->RomSize > 0
             && SaveFiles::SizeOf(query.Rom) == state->RomSize && SaveFiles::TimeOf(query.Rom) == state->RomTime
-            && SaveFiles::IsNothing(PathFromUtf8(state->Rom));
+            && IsMissing(PathFromUtf8(state->Rom));
         if (state && state->Rom != rom && !isMoved)
             continue;
         bool wasCutOff = false;
@@ -129,7 +130,7 @@ RealSave TakeRealSave(const SaveId& id, bool isNew, const StartOptions& options)
     const fs::path file = PathFromUtf8(id.File);
     if (!IsThere({file.parent_path(), id.Place}))
         return {"The save folder can't be reached anymore. Start the game again.\n\n" + FolderText(id), ""};
-    if (isNew && SaveFiles::IsNothing(file) && !MakeNewSave(file))
+    if (isNew && IsMissing(file) && !MakeNewSave(file))
         return {"The game's save can't be made.\n\n" + id.File, ""};
     if (!SaveFiles::IsWritable(file))
         return {"The game's save can't be written to, so the game isn't started.\n\n" + id.File, ""};

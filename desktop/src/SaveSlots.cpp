@@ -15,6 +15,7 @@
 
 #include "PosixCompat.h"
 
+#include "FileUtil.h"
 #include "ImageFile.h"
 #include "Settings.h"
 
@@ -97,10 +98,10 @@ std::string FormatTime(time_t when)
 fs::path ScreenshotFolder(const fs::path& states, const fs::path& profileDir)
 {
     std::error_code ec;
-    fs::path where = fs::absolute(states, ec);
-    fs::path resolved = fs::weakly_canonical(where, ec);
+    fs::path where = AbsolutePath(states, ec);
+    fs::path resolved = IsNetworkPath(where) ? where : fs::weakly_canonical(where, ec);
 #ifdef _WIN32
-    std::wstring key = (ec ? where : resolved).lexically_normal().make_preferred().wstring();
+    std::wstring key = NormalPath(ec ? where : resolved).make_preferred().wstring();
     if (!key.empty())
         CharLowerBuffW(key.data(), (DWORD)key.size());
     return profileDir / "ss_screenshots" / FolderName(fs::path(key));
@@ -149,7 +150,7 @@ const SaveSlots::Place& SaveSlots::PlaceOf(int slot) const
                 continue;
             std::error_code error;
             fs::path file = place.Dir / FileName(Rom, slot);
-            if (fs::is_regular_file(file, error) && fs::file_size(file, error) > 0 && !error)
+            if (fs::is_regular_file(file, error) && FileSize(file, error) > 0 && !error)
                 return place;
         }
     }
@@ -202,7 +203,7 @@ std::vector<SaveSlots::Slot> SaveSlots::List() const
 #endif
         {
             slot.Exists = true;
-            // the write time to the 100 ns, so a slot saved twice in a second still gets its new picture
+            // the write time, so a slot saved again gets its new picture (on Windows not within the same second, as it's in whole ones)
             std::error_code timeError;
             slot.Stamp = (long long)fs::last_write_time(slot.File, timeError).time_since_epoch().count();
             slot.When = FormatTime(st.st_mtime);
@@ -259,7 +260,7 @@ bool SaveSlots::WriteScreenshot(int slot, const std::vector<u8>& frame, int widt
     }
     std::error_code ec;
     fs::path picture = ScreenshotPath(slot);
-    fs::create_directories(picture.parent_path(), ec);
+    MakeFolders(picture.parent_path(), ec);
     return WritePng(picture, shot, kShotW, kShotH);
 }
 
@@ -294,7 +295,7 @@ bool SaveSlots::Delete(int slot) const
     printf("slot %d deleted: %s (for good, no trash)\n", slot, PathToUtf8(file).c_str());
     return true;
 #else
-    std::wstring from = fs::absolute(file, ec).lexically_normal().wstring();
+    std::wstring from = NormalPath(AbsolutePath(file, ec)).wstring();
     if (ec || from.empty())
         return false;
     from.push_back(L'\0');

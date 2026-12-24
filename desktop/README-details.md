@@ -22,7 +22,7 @@ window gets a real **OpenGL ES 3.2 context** through the GPU driver's WGL ES pro
 and Intel all have one) instead of a desktop GL one. The core is compiled against the same Khronos
 GLES 3.2 headers as on Android (`gl/khronos`), with the functions loaded at run time by
 `gl/pc_gl_loader.cpp`, since Windows has no GLES library to link. Nothing in the renderers changes.
-The one exception is a start [from Steam](#the-context-under-steam) in a Linux desktop session.
+The one exception is a start [from Steam](#the-context-under-steam) in a desktop session.
 
 ## Building
 
@@ -144,12 +144,13 @@ Compute program cache and log (`melonade.log`) next to the exe.
 
 **Which save a game uses** follows the app's settings: beside the ROM, or with `use_rom_dir` off in the save folder (`sram_dir`). `src/SaveSearch.cpp`
 looks for saves, `src/SaveDecision.cpp` has the rules, and every part of the app asks them. While no save folder was ever set, the save is the one beside
-the ROM, unseen, and nothing below happens. A save is never moved, copied, overwritten or deleted:
+the ROM, unseen, and nothing below happens. A save is never moved or deleted, and only ever written over by its own game:
 
-- **Where it looks:** the place the settings name, the other of the two (also a save folder that's switched off but still set), the earlier save folders,
-  newest first, and the saves the app kept. A save whose name only has other capitals counts, an empty file doesn't, and equal copies count as one.
-- **The save used last:** the app remembers it for each game, with the saves there were then (`game_saves` in [library.db](#librarydb)). The game goes on
-  with it wherever it is, and with several saves the app asks only when one turns up that wasn't there at the last decision. The choice is kept.
+- **Where it looks:** the place the settings name, the other of the two (also a save folder that's switched off but still set) and the earlier save folders,
+  newest first. A save whose name only has other capitals counts, an empty file doesn't, and equal copies count as one.
+- **The save used last:** the app remembers it for each game with its content, and the saves there were then (`game_saves` in [library.db](#librarydb)). The
+  game goes on with it wherever it is, also when it was moved by hand. With several saves the app asks only when one turns up that wasn't there at the
+  last decision, or when something else changed one of the others. The choice is kept.
 - **It also asks** when the save used last can't be reached, isn't there anymore or is empty now, when an empty or missing save has backups, when no save
   is found but one of the folders can't be reached, and when a save may be another game's. "Don't start" has the focus then.
 - **A new save** only starts in the place the settings name, and a toast says so. "Start with a new save" while a folder is away is asked about again
@@ -162,19 +163,76 @@ the ROM, unseen, and nothing below happens. A save is never moved, copied, overw
 The question lists each save's date and folder. A refused start says why in a dialog that stays until it's closed, over the library also when the game was
 started from outside. A hidden run ends instead, with the reason in the log.
 
-Each folder is looked at on a thread of its own (`src/FolderProbe.cpp`), so one that doesn't answer in 2 seconds counts as away; its thread is left behind
-and gets no second one.
+Each folder is looked at on a thread of its own (`src/FolderProbe.cpp`). One that doesn't answer in 2 seconds counts as away, but the folder a save has to be
+in gets up to 20, behind a dialog with Cancel, as a sleeping drive takes that long. The thread in a folder that never answers is left behind, and gets no
+second one.
 
 **Save states** are listed, loaded and saved over in whichever of these places (or the profile's folder) has the slot's state, and new ones go to the place
-`save_state_location` names. A game whose file name another game has keeps its new states beside its ROM. States never stop a start.
+`save_state_location` names. A game whose file name another game has, or whose folder is away, keeps its new states beside its ROM. States never stop a start.
 
-**When the drive goes during play**, a dialog says so, and what the game saves stays in memory until the drive is back, when it's written by itself. Exiting
-before that offers to keep a copy in the profile's `kept-saves` folder, which the game's next start offers. Two moments aren't covered, as only the shared
-`SaveManager` could: a write in the second before the loss is noticed, and the last write as the game ends, which can both land in the mount point the drive
-left behind.
+`--sav` wins over all of this, `--state-dir` over the states' part, and a test run copies the save found by these rules. A GBA game in slot 2 always saves
+beside its ROM.
 
-A running game keeps the files it started with when the settings change. `--sav` wins over all of this, `--state-dir` over the states' part, and a test run
-copies the save found by these rules. A GBA game in slot 2 always saves beside its ROM.
+### The working copy
+
+With a save folder set, the game plays on a copy of its save in the profile's `working-saves` (`src/WorkingSave.cpp`), and `src/SaveKeeper.cpp` brings each
+change to the real save within about a second, off the UI thread:
+
+1. What the core wrote is put on the disk as `waiting.data`, and `state.json` notes that this content is on its way.
+2. The real save is only replaced while it has the content the app left there itself. Something else changed it: the player is asked, during play or at the
+   next start, and the save that isn't picked goes to the save backups.
+3. It's replaced in one step, through a file beside it, and keeps its permissions; a linked save stays a link. Where that can't be done (no right to make files
+   in the folder, some network shares), its content is first put on the disk in the profile as `replaced.data`, and then it's written over in place.
+4. `state.json` notes that the real save has it, and `waiting.data` goes.
+
+A crash or a power cut between any two steps leaves files that the next start of the game understands, and it finishes the way before it looks for saves:
+
+| Left behind | The next start |
+|---|---|
+| the core's file differs, no `waiting.data` | takes it, if it's whole; one that was cut off is told, and the save before it counts |
+| `waiting.data`, the real save as the app left it | backs the real save up and replaces it |
+| `waiting.data`, and the real save has that content | only clears up |
+| `replaced.data`, the real save part old and part new | writes it over in place again |
+| `waiting.data`, the real save has something else | asks |
+
+What can't get to its folder, as the drive is gone or full, waits in the profile across exits, and the game plays on; a dialog says so when it happens, and a
+toast when the game ends. Only the same game (its ROM's path, or its file after a move) gets it back. The Saves page lists the games with a waiting save, and
+nothing but the player's pick between two saves ends the waiting. A working copy with nothing waiting is deleted when the game ends, or at the game's next
+start after a crash, and the real save counts again.
+
+The start's backup is made of the real save. A state load's is made of the working copy, so nothing holds it up, and is put beside the real save with the next
+change. Two runs of the app don't share a working copy.
+
+### Firmware
+
+Without a dump of your own the DS starts with a generated firmware (`src/FirmwareProfile.cpp`): Settings > BIOS and firmware > Internal
+firmware settings has the player it tells games about, the app's settings. Nothing changed, it's the core's own firmware, with the
+nickname melonDS. A profile made from now on gets a random MAC address at its first start and keeps it (never in a run with `--hidden`, `--frames` or
+`--fixed-time`, which has to repeat); an older one stays with the
+core's fixed one, as a changed address makes games think they're on another DS, which can upset their timed events.
+
+What a game writes into the firmware is kept in the profile folder (`src/FirmwareStore.cpp`), a second after the last change and at the
+game's end: the generated firmware's Wi-Fi settings in `wfcsettings.bin`, the app's file, and for a dump its Wi-Fi settings and user data
+in `firmware-ds-XXXXXXXX.bin` or `firmware-dsi-XXXXXXXX.bin`, named by the dump's CRC-32. They're laid over the dump at each start, and
+`firmware.bin` itself is only read. A damaged file is left out (`wfcsettings.bin` keeps its intact access points, and the damaged one stays as `.bad`), and one that can't be written is
+given up on, so neither holds up a start or the computer's sleep. The DSi's `nand.bin` is the console's storage, which a DSi game writes to.
+
+**Boot DS firmware** and **Boot DSi firmware** in the library's More menu start your own firmware without a game. They need the BIOS folders
+of the settings, whether Use custom BIOS and firmware is on or not. No save, backup, state, rewind, cheat, script or play time goes with it.
+
+### Wi-Fi
+
+The DS's Wi-Fi goes through melonDS's user-mode network (Slirp), as in the app: the DS sees the access point melonAP and reaches the
+internet through the computer, with no rights or setup. A game online can also reach this computer's own services (as 10.64.0.1) and the
+home network, as on Android. It runs on a thread of its own (`src/NetSetup.cpp`), which starts with the DS's first
+packet, as a name lookup without an answer can take many seconds; a stopping game waits 0.3 s for it at most. `--no-sync` and hidden runs
+have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one. Local multiplayer isn't there yet.
+
+### Adaptive 3D
+
+The app's setting, on the shared code (`MelonInstance::updateAdaptive3D`): half and third rate always draw every second or third 3D scene,
+and Auto only once the emulator thread can't hold full speed, never while fast forwarding or in the first frame after a pause. OpenGL and
+Compute only. `--set Adaptive3D=N` sets the core's switch, which the setting's modes write over.
 
 ### Save backups
 
@@ -192,6 +250,9 @@ save is backed up first, or nothing is changed, and the backup then replaces it 
 the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
 while its save is being restored: a dialog says so. The list is of the save the game [used last](#save-folder), or of an empty or missing one that has
 backups; when that's another save by the time a backup is chosen, nothing is restored.
+A save that is a link stays one, as the file it leads to is replaced; nothing is restored
+through a link that leads nowhere or to something that can't be read. A save state's file is written through a link the same way. A game
+doesn't start with such a save link either, since it would make a new, empty save where the real one belongs (a drive that is away).
 
 ## Command-line flags
 
@@ -333,7 +394,7 @@ Load a savestate after the reset (DS-mode states only; point `--sav` at a copy, 
 
 Syntax: `--rom-config KEY=VALUE`
 
-Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `gba-slot=default|none|gba-rom|rumble-pak|memory-expansion`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), and the widescreen fields by the app's names: `wideViewWidth=W|off`, `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`; repeat it for more. The `--wide` flags beat it.
+Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `mic=default|none|blow|device`, `gba-slot=none|gba-rom|rumble-pak|memory-expansion|motion-pak-homebrew|motion-pak-retail`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), and the widescreen fields by the app's names: `wideViewWidth=W|off|default` (`off` holds against `widescreen_default`), `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`; repeat it for more. The `--wide` flags beat it.
 
 ### `--fixed-time`
 
@@ -424,17 +485,17 @@ the mouse on a game for half a second, the app's long press): the app's ROM sett
 boots. The game's art or crest, its name and PLAY (which has the focus; Start presses it from anywhere) are over two tabs, switched with
 L / R. Configuration has Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows
 Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
-ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
+ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion, or a [Motion Pak](#motion-pak), Homebrew or Retail; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
-in Settings), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
+in Settings), Microphone source (Default, which follows Settings > Audio, or the game's own), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at `widescreen_default`'s ratio, else 16:9, and shows as on while
+that default applies; switched off, the game stays off whatever the default is; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
 and 768, with the app's note when the stored one isn't wider, Return to center when moving and Auto zoom in on text; with the
 software renderer in the settings, the app's note that it shows the normal width, the width kept for OpenGL and Compute; the app's
 wide layout pick is left out, as the desktop picks its layouts its own way), Lua scripts (see Mods below).
 They're kept by the ROM's
 RetroAchievements hash, so they survive the file being moved or renamed and every copy of the game shares them (by path for a ROM
-rc_hash refuses). The app's microphone source and Motion Paks are
-left out until the desktop has them. Changes are stored at once and apply the next time the game starts, from the
+rc_hash refuses). Changes are stored at once and apply the next time the game starts, from the
 library or the command line. The command line beats them: `--rom-config` for the run, then `--console`, `--gba` and the `--wide` flags.
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
@@ -468,7 +529,8 @@ first and then resumes, and Start resumes.
   on the layout in use; "New layout from this one" for a built-in one).
 - **System**: Settings, Reset, Exit (to the library), Quit melonadeDS.
 
-A screen opened from the menu goes back to the tab it was opened from.
+A screen opened from the menu goes back to the tab it was opened from. Over the [firmware](#firmware) there is no States tab, nor the Game tab's
+states and rewind.
 
 ### Mods
 
@@ -551,12 +613,18 @@ it on and off. Menus and P hide it, and it starts over after them.
 - FPS is the emulator thread's count over its last 30 frames (left out until it has them after a start or a pause), the 1% low the mean of the slowest 1% of the last 10 seconds' frames, and the
   graph the last 240 frames around a line at the DS's 16.7 ms. A frame's time runs from its start to the next one's, as in the app.
 - CPU is the process's share of all cores and RAM its resident memory. GPU load, GPU memory, clock and temperature are the graphics card's, for
-  every program on it (the app counts its own GPU memory): Linux only, from `/sys` where the driver has them (amdgpu has all), for the card
-  this process has used the most by `/proc/self/fdinfo`. The CPU's temperature comes from its hwmon chip, else a thermal zone, else the
-  battery's sensor stands in. A value that can't be read is left out, and its switch says so.
-- A thread of its own reads them once a second (0.3 to 1.3 ms here), and the letters are laid out once per reading, so a frame only draws
-  the finished list. Menus and a pause park the thread, and switching the overlay off ends it; then nothing is read or kept. Quitting
-  waits a quarter of a second for a reading and leaves a stuck one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
+  every program on it (the app counts its own GPU memory), for the card this process has used the most. The CPU's temperature comes from
+  its hwmon chip, else a thermal zone, else the battery's sensor stands in, else the graphics card's. A value that can't be read is left
+  out, and its switch says so.
+- On Linux the card's values come from `/sys` where the driver has them (amdgpu has all), and `/proc/self/fdinfo` tells which card it is.
+- On Windows (`src/overlay/WindowsGpu.cpp`) the `GPU Engine` counters tell which card it is and its load, that of its busiest engine as in
+  the Task Manager, and `GPU Adapter Memory` its dedicated memory in use. The temperature and the clock, that of the engine the app uses
+  the most, come from the graphics kernel (`D3DKMTQueryAdapterInfo`), where the driver gives them. The CPU's clock and temperature need a
+  driver or admin rights there, so they're left out.
+- A thread of its own reads them once a second (0.3 to 1.3 ms on Linux, 1.1 to 1.9 ms on Windows, whose first start takes half a second
+  more), and the letters are laid out once per reading, so a frame only draws the finished list. Menus and a pause park the thread, and
+  switching the overlay off ends it; then nothing is read or kept. Quitting waits a quarter of a second for a reading and leaves a stuck
+  one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
 
 ### The file browser
 
@@ -577,16 +645,16 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 
 | NAME | Page | |
 |---|---|---|
-| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
+| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
-| `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
-| `performance` | Performance | JIT, fast-forward speed, and the [performance overlay](#performance-overlay)'s own page |
+| `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency, interpolation, bitrate, the microphone source |
+| `performance` | Performance | JIT, fast-forward speed, [Adaptive 3D](#adaptive-3d), and the [performance overlay](#performance-overlay)'s own page |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
-| `saves` | Saves and rewind | the [save folder](#save-folder) (X clears it), the earlier ones and the save states' location; the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept; and [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
+| `saves` | Saves and rewind | the [save folder](#save-folder) (X clears it), the earlier ones, the games whose save [waits for its folder](#the-working-copy) and the save states' location; the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept; and [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
 | `cheats` | Cheats | on or off, the games with cheats, importing a database and deleting it, see [Cheats](#cheats) |
-| `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |
+| `emulation` | BIOS and firmware | console, the internal [firmware](#firmware)'s own page (`--open settings/emulation/firmware`), custom BIOS and its folders through the folder picker (X clears one), boot screen, a random MAC address for your own firmware, and the clock |
 | `appearance` | Appearance | theme, accent, effects and crests, with a preview beside or over them where there's room; a change shows at once |
 
 A change is saved at once and applied to a running game where the core allows it; the rows that wait for the next game say so, and a toast
@@ -631,7 +699,7 @@ Open ROM), nothing found in them (Add a ROM folder, Rescan, Open ROM), or nothin
 | Y | Y | Sort and filter: alphabetically or recently played (chosen again, the order turns around); all, played or not played (not saved, as in the app) |
 | L / R | Q / W | the other view |
 | Select | I | the game's details |
-| Start | M | More, a small menu under the last button: Settings, ROM folders, Rescan the library, Open ROM, Quit |
+| Start | M | More, a small menu under the last button: Settings, ROM folders, Rescan the library, Open ROM, [Boot DS firmware and Boot DSi firmware](#firmware), Quit |
 
 The D-pad moves between games; up from the strip or the first row goes to the four buttons for the search, sort, view and More, and down
 comes back. With the mouse or touch a press on another game shows it and one on the shown game, its picture or PLAY starts it; a held
@@ -667,11 +735,11 @@ file's size and time, what was read, the icon as 32x32 RGBA, the whole ROM's `cr
 `play_history` table (last played, by path, so it outlives rescans and covers games started from the command line) and, since schema
 version 2, a `rom_config` table: each game's own settings by its `game` key, the ROM's RetroAchievements hash (or its path when rc_hash
 refuses it), one row per field that differs from the default under the app's `RomConfigDto` names and values (`runtimeConsoleType` =
-`DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
+`DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
 `mods` widescreen fields: `mods.wideViewWidth`, `mods.wideOff`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
 `mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
-rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, the slot types `MotionPakHomebrew` and
-`MotionPakRetail` and `mods.wideOff` are kept but have no effect yet: a Motion Pak's slot stays empty. The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
+rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, and
+`mods.wideOff` = `true` for a game switched off whatever `widescreen_default` says. The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
 `LibraryDb.cpp`'s migrations, run once when the file opens, so an older `library.db` gets the new tables the first time this build opens it.
 
@@ -957,7 +1025,7 @@ profile, each controller model (its SDL GUID) one of its own, made from the defa
 a controller button, a stick or trigger pushed one way, or a combo of up to three of them. Controller combos fire once all their parts
 were held for half a second, so a game's own combos (Select + Start, Pokemon's L + R + Start + Select reset) still reach it; keyboard
 combos fire at once. While a combo is on, its parts don't reach the game. They live in `input.json` in the profile folder, with the app's
-`Input` names (`A`, `START`, `PAUSE`, `FAST_FORWARD_HOLD`, `QUICK_SAVE`, ...) and the desktop's own (`TOUCH_TAP`, `DETACH_SCREENS`,
+`Input` names (`A`, `START`, `PAUSE`, `FAST_FORWARD_HOLD`, `QUICK_SAVE`, `HINGE`, `MICROPHONE`, `RESET`, ...) and the desktop's own (`TOUCH_TAP`, `DETACH_SCREENS`,
 `SCREENSHOT`, `FULLSCREEN`); `InputProfiles.cpp` has the default tables.
 
 ### Controllers
@@ -985,6 +1053,22 @@ is; it stays a few seconds after it stops. A pad whose profile binds the right s
 and the touch cursor with a toast ("Right stick: camera", "Right stick: touch cursor"); each game starts on the camera. The click goes
 to nothing else then, so the Touch binding's alternate (R3) doesn't tap meanwhile; the right trigger still does. Rumble (a game
 with the Rumble Pak in the GBA slot) goes to the pad that played last, through `SDL_GameControllerRumble`; `desktop_rumble` turns it off.
+
+Lua's `melon.input.stick()` has the raw axes of the pad pushed furthest: -1 to 1, right and down positive, no dead zone.
+
+### Motion Pak
+
+While a running game has a Motion Pak (Homebrew or Retail) in its GBA slot, `src/MotionInput` hands the core an acceleration and a rotation each
+pass of the frame loop. They come from the first of these that's there:
+
+1. The motion sensors of the pad that played last, else of the first pad with some, through SDL. Only then are they on. Steam's virtual pad has
+   none. The axes are the app's: DS X = pad X, DS Y = -pad Z, DS Z = pad Y.
+2. The computer's own sensor on Linux (`src/BuiltInMotion`), as handhelds have: under `/sys/bus/iio/devices`, a device with an accelerometer and a
+   gyroscope, else the first of each, whatever their numbers and names. The kernel's mount matrix turns it to the screen's axes (right, up,
+   out of the screen), which are the DS's; a turned screen isn't followed. A thread of its own reads it (about 4 ms a reading on a ROG Ally), none in a menu or a pause.
+3. A DS lying flat.
+
+The log's `motion:` line says which. A hidden run has only `--ui-script`'s `motion` step.
 
 ## WideMelon camera
 
@@ -1083,6 +1167,19 @@ still gets that much written, as without a sleep.
 On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
 the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a
 system bus or logind nothing changes, and when logind refuses the lock the game still pauses, but the sleep doesn't wait for it.
+
+### Microphone
+
+Settings > Audio > Microphone source, or a game's own in its settings: None, Blow (the core's recording of blowing, over and over) or Device
+microphone (the system's default recording device). The setting applies to a running game at once, unless the game has its own. The app
+starts at Blow; here it's None, as some games (Phantom Hourglass, Nintendogs) listen from their start. Toggle microphone (unbound) switches it for the game that runs.
+
+`src/MicInput` opens the device only while a game listens to it, and closes it in a menu, a pause, the computer's sleep and at the end. A game listens
+while the core reads its samples, about every 32 ms; 1.5 s without a read close the device, also when the DS sleeps with its lid closed, and
+the next read opens it again. A thread of its own opens and closes it, SDL's callback resamples to the core's rate into a ring without
+locks, and the emulator thread takes what's there, or silence. So the game runs on with a device that's missing, unplugged or slow to open; only the
+sound output, if it's opened at that very moment, can wait for it inside SDL. A toast says once a game that the device can't be opened, and it's
+tried again when one is plugged in or the game goes on. The log's `microphone:` lines say when it opened and closed.
 
 ## Frame pacing
 
@@ -1389,11 +1486,12 @@ as the compositor sends back the size it had before.
 ### The context under Steam
 
 Steam's in-game overlay draws into the app's GLX swaps, but not over an ES context: nothing shows, while Steam still gives the overlay the
-pad, so the app seems to ignore every input. Started from Steam in a Linux desktop session, on X11, the app therefore asks for a desktop
-OpenGL 4.5 core context (`src/GLProfile.cpp`). `GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a
-hidden window and two small shaders first. When that fails, or the app's own contexts do, the app uses ES and says so in a `GL:` line.
-The Compute program cache holds both contexts' programs, as its keys have the GL version. Game Mode, starts outside Steam and Windows keep
-the ES context. `--desktop-gl` asks for the desktop one without Steam.
+pad, so the app seems to ignore every input. That was seen on Linux, and Windows' WGL swaps are treated the same. Started from Steam on
+Windows, or on X11 in a Linux desktop session, the app therefore asks for a desktop OpenGL 4.5 core context (`src/GLProfile.cpp`).
+`GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a hidden window and two small shaders
+first. When that fails, or the app's own contexts do, the app uses ES and says so in a `GL:` line. The Compute program cache holds both
+contexts' programs, as its keys have the GL version. Game Mode and starts outside Steam keep the ES context. `--desktop-gl` asks for
+the desktop one without Steam.
 
 ### Detached
 
@@ -1448,6 +1546,6 @@ so a translucent pixel of a background comes out darker on the phone; the deskto
 
 ### Game settings and camera
 
-The game settings have no microphone source yet, and widescreen has no wide layout pick; the app's long press is holding confirm or the
+The pause menu has no Game settings, so a game's own microphone source waits for its next start, where the app's applies at once. Widescreen has no wide layout pick; the app's long press is holding confirm or the
 mouse for half a second here. They're kept by RetroAchievements hash, where the app keeps them with each ROM file. The WideMelon camera's
 zoom has no default controller button (the app's is R3, which switches the right stick here), and the mouse stands in for drag and pinch.

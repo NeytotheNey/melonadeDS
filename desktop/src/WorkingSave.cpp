@@ -87,12 +87,6 @@ bool IsPartOf(const std::string& now, const std::string& old, const std::string&
         || cut == now.size();
 }
 
-// the file a link leads to, as a linked save stays a link; empty for a link to nothing
-fs::path FileBehind(const fs::path& file)
-{
-    return SaveFiles::IsNothing(file) ? file : PathFromUtf8(SaveFiles::RealPath(file));
-}
-
 }
 
 SaveContent ContentOf(const std::string& data)
@@ -157,10 +151,10 @@ std::shared_ptr<WorkingSave> WorkingSave::Create(const fs::path& profileDir, con
 {
     std::string name = PathToUtf8(PathFromUtf8(state.Target.File).stem()) + "." + std::to_string(time(nullptr));
     fs::path folder = WorkingSavesFolder(profileDir) / PathFromUtf8(name);
-    for (int i = 2; !SaveFiles::IsNothing(folder); i++)
+    for (int i = 2; !IsMissing(folder); i++)
         folder = WorkingSavesFolder(profileDir) / PathFromUtf8(name + "-" + std::to_string(i));
-    if (!SaveFiles::MakeFolder(folder))
-        return nullptr;
+    std::error_code error;
+    MakeFolders(folder, error);
     std::unique_ptr<Lock> lock = Lock::Take(folder / LOCK);
     if (!lock)
         return nullptr;
@@ -177,7 +171,7 @@ std::shared_ptr<WorkingSave> WorkingSave::Create(const fs::path& profileDir, con
 
 std::shared_ptr<WorkingSave> WorkingSave::Open(const fs::path& folder, bool* wasCutOff)
 {
-    std::unique_ptr<Lock> lock = SaveFiles::IsFolder(folder) ? Lock::Take(folder / LOCK) : nullptr;
+    std::unique_ptr<Lock> lock = IsFolder(folder) ? Lock::Take(folder / LOCK) : nullptr;
     if (!lock)
         return nullptr;
     std::optional<WorkingState> state = ReadState(folder);
@@ -185,7 +179,7 @@ std::shared_ptr<WorkingSave> WorkingSave::Open(const fs::path& folder, bool* was
     if (!state)
     {
         // a start that was cut off before it had a save; anything else is left for a person
-        if (SaveFiles::IsNothing(folder / WAITING) && SaveFiles::IsNothing(folder / STATE))
+        if (IsMissing(folder / WAITING) && IsMissing(folder / STATE))
             save->Remove();
         return nullptr;
     }
@@ -371,7 +365,8 @@ void WorkingSave::Remove()
     if (!Now.Target.File.empty())
         SaveFiles::Remove(Dir / PathFromUtf8(Now.Target.File).filename());
     Held.reset();
-    SaveFiles::RemoveFolder(Dir);
+    std::error_code error;
+    (void)RemoveTree(Dir, error); // (what's left has no save in it, and goes with the next start)
 }
 
 Delivery Deliver(const DeliveryJob& job)
@@ -379,8 +374,10 @@ Delivery Deliver(const DeliveryJob& job)
     const fs::path link = PathFromUtf8(job.Target.File);
     if (!IsThere({link.parent_path(), job.Target.Place}))
         return {Delivery::Result::Away};
-    const fs::path file = FileBehind(link);
-    std::optional<std::string> there = file.empty() ? std::nullopt : SaveFiles::IsNothing(file) ? std::string() : SaveFiles::Read(file);
+    // a linked save stays a link
+    std::error_code error;
+    const fs::path file = WriteTarget(link, error);
+    std::optional<std::string> there = error ? std::nullopt : IsMissing(file) ? std::string() : SaveFiles::Read(file);
     if (!there)
         return {Delivery::Result::Failed};
     SaveBackups backups;

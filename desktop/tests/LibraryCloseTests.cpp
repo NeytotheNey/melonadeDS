@@ -1,7 +1,9 @@
 // The library and the metadata sync while a worker is stuck in the file system (a FIFO nobody writes to, as an offline share)
+#ifndef _WIN32
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -16,10 +18,12 @@
 #include <string>
 #include <thread>
 
+#include "FileUtil.h"
 #include "Library.h"
 #include "MetadataSync.h"
 #include "RomFile.h"
 #include "Test.h"
+#include "TestLinks.h"
 
 using namespace Frontend;
 namespace fs = std::filesystem;
@@ -32,6 +36,7 @@ namespace
 
 constexpr std::chrono::milliseconds LIMIT(50);
 
+#ifndef _WIN32
 // the share answering again: whoever opens the FIFO from now on, or waits for it already, goes on
 class FifoWriter
 {
@@ -55,6 +60,7 @@ bool CloseReturns(Closing& closing, bool& ended, const std::function<void()>& wa
     ended = close.get();
     return returned;
 }
+#endif
 
 // a ROM of zeros on a share that stops answering at the second read, rc_hash's first, until Answer
 class StuckRom : public RomData
@@ -101,6 +107,7 @@ fs::path MakeRoot(const char* name)
 
 }
 
+#ifndef _WIN32
 TEST(LibraryClose, aStuckWorkerIsLeftBehindAndMayWakeAfterwards)
 {
     std::error_code error;
@@ -196,6 +203,7 @@ TEST(LibraryClose, aStuckHashingIsLeftBehindAndMayWakeAfterwards)
     CHECK(!syncEnded);
     CHECK(scanEnded);
 }
+#endif
 
 TEST(LibraryClose, anArtClearIsFinishedWhateverTheLimit)
 {
@@ -224,6 +232,30 @@ TEST(LibraryClose, anArtClearIsFinishedWhateverTheLimit)
     fs::remove_all(root, error);
     CHECK(ended);
     CHECK(!imageLeft);
+}
+
+// art kept elsewhere: the clear takes the link, as Linux always did
+TEST(LibraryClose, anArtClearLeavesTheFilesBehindALink)
+{
+    std::error_code error;
+    fs::path root = MakeRoot("melonade-tests-close-clear-link");
+    std::ofstream(root / "roms" / "icon.png", std::ios::binary) << "image";
+    if (!MakeLink(root / "roms", root / "profile" / "media", true))
+        return;
+    {
+        Library library;
+        MetadataSync metadata;
+        library.Open(root / "profile", 1);
+        MetadataSync::Config config;
+        config.NoSync = true;
+        metadata.Open(library, config, "", false);
+        metadata.ClearArt();
+        (void)metadata.Close();
+    }
+    bool isLinkGone = IsMissing(root / "profile" / "media"), isImageLeft = fs::exists(root / "roms" / "icon.png", error);
+    RemoveTree(root, error);
+    CHECK(isLinkGone);
+    CHECK(isImageLeft);
 }
 
 // a game booted while the scan is stuck in a ROM's read is hashed without waiting for it

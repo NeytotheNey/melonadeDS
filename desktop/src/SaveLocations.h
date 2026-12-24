@@ -13,23 +13,17 @@ namespace Frontend
 
 class Settings;
 
-// The path and file calls of the code about saves, all here, as some of the standard library's fail for Windows' network shares.
+// What the code about saves needs of files beyond FileUtil.
 namespace SaveFiles
 {
 
-// from the root and without "." and ".."; a network share's path stays as it is
+// from the root and without "." and ".."
 std::filesystem::path WholePath(const std::filesystem::path& path);
-// without links, UTF-8; empty when it isn't there or can't be read
-std::string RealPath(const std::filesystem::path& path);
-bool IsFolder(const std::filesystem::path& path);
 bool IsFile(const std::filesystem::path& path);
-// nothing has that name, not even a link to nothing; false when that can't be told
-bool IsNothing(const std::filesystem::path& path);
 bool IsSameFile(const std::filesystem::path& a, const std::filesystem::path& b);
 std::optional<uint64_t> SizeOf(const std::filesystem::path& file);
 // the write time in seconds since 1970, 0 without one
 int64_t TimeOf(const std::filesystem::path& file);
-bool MakeFolder(const std::filesystem::path& folder);
 // the whole file; nothing when it can't be read whole or is larger than any save
 std::optional<std::string> Read(const std::filesystem::path& file);
 // [data] on the disk under another name first, then in [file]'s place in one step, with its permissions; false leaves [file] as it was
@@ -38,7 +32,6 @@ bool Replace(const std::filesystem::path& file, const std::string& data);
 bool WriteInPlace(const std::filesystem::path& file, const std::string& data);
 bool IsWritable(const std::filesystem::path& file);
 void Remove(const std::filesystem::path& file);
-void RemoveFolder(const std::filesystem::path& folder);
 // the drive's root of a Windows path, or its network share ("\\server\share\")
 std::string DriveOf(const std::string& windowsPath);
 
