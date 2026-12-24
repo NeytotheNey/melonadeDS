@@ -242,8 +242,13 @@ void Presenter::DrawCursor(float x, float y, float radius, bool pressed, int win
     glDisable(GL_BLEND);
 }
 
-bool Presenter::Init()
+bool Presenter::Init(bool desktopGL)
 {
+    if (desktopGL)
+    {
+        ClipControl = (PFNGLCLIPCONTROLEXTPROC)PcGl_GetProcAddress("glClipControl");
+        PolygonMode = (PFNGLPOLYGONMODENVPROC)PcGl_GetProcAddress("glPolygonMode");
+    }
     // the app's shaders and filter table, embedded from desktop/shaders: without them nothing could be drawn
     if (!ShaderLibrary::Get())
         return false;
@@ -375,9 +380,17 @@ ScreenRects Presenter::Draw(const FrameView& frame, int windowW, int windowH, co
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glDisable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_CULL_FACE);
+    // the desktop context's own state, which Steam's overlay changes in the swap
+    if (ClipControl && PolygonMode)
+    {
+        ClipControl(GL_LOWER_LEFT_EXT, GL_NEGATIVE_ONE_TO_ONE_EXT);
+        PolygonMode(GL_FRONT_AND_BACK, GL_FILL_NV);
+        glDisable(GL_FRAMEBUFFER_SRGB_EXT);
+    }
     // Draw buffer 0 only, as the app does: the core's passes must set their own masks.
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     // Screen shaders set their own texture filtering, so no sampler object may be bound.

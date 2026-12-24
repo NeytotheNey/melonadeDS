@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "GLProfile.h"
 #include "render/PresentFrame.h"
 
 namespace Frontend
@@ -21,9 +22,8 @@ GLuint CompileShader(GLenum type, const std::string& code, const std::string& na
     GLuint shader = glCreateShader(type);
     if (!shader)
         return 0;
-    const char* text = code.c_str();
-    GLint length = (GLint)code.size();
-    glShaderSource(shader, 1, &text, &length);
+    const char* parts[] = {MissingVersionLine(code), code.c_str()};
+    glShaderSource(shader, 2, parts, nullptr);
     glCompileShader(shader);
     GLint compiled = GL_FALSE;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
