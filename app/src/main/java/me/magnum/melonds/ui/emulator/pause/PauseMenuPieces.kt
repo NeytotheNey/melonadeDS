@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import me.magnum.melonds.ui.common.terminal.ControlLook
 import me.magnum.melonds.ui.common.terminal.FOCUS_WIDTH
 import me.magnum.melonds.ui.common.terminal.TERMINAL_ARROW
 import me.magnum.melonds.ui.common.terminal.TerminalText
@@ -57,26 +58,33 @@ internal fun fitActionLabel(label: String, width: Dp, fontScale: Float): ActionL
     return ActionLabel(spacing, maxOf(44.dp, textHeight + 13.dp))
 }
 
-/** The kit's box button with an arrow, but as low as [minHeight] and with a long label on two lines. */
+/** The kit's box button with an arrow, but as low as [minHeight] and with a long label on two lines; a [danger] one is outlined in red and fills with it. */
 @Composable
-internal fun PauseActionButton(text: String, spacing: Float, onClick: () -> Unit, focused: Boolean, minHeight: Dp, modifier: Modifier = Modifier) {
+internal fun PauseActionButton(text: String, spacing: Float, onClick: () -> Unit, focused: Boolean, minHeight: Dp, modifier: Modifier = Modifier, danger: Boolean = false) {
     val colors = TerminalTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val active = focused || pressed
-    val fill = if (pressed && colors.dark) colors.pressed else if (active) colors.rowFill else Color.Transparent
+    val onDanger = if (colors.dark) Color.Black else Color.White
+    val look = when {
+        danger && active -> ControlLook(colors.danger, colors.danger, onDanger)
+        danger -> ControlLook(Color.Transparent, colors.danger, colors.danger)
+        active -> ControlLook(if (pressed && colors.dark) colors.pressed else colors.rowFill, colors.rowBar, colors.rowTitle)
+        else -> ControlLook(Color.Transparent, colors.line, colors.ink)
+    }
+    val arrowColor = if (danger) look.ink else if (active) colors.rowDetail else colors.dim
     val style = TerminalTheme.typography.mono14.spaced(spacing)
     Row(
         modifier
-            .terminalBox(fill, if (active) colors.rowBar else colors.line, borderWidth = if (active) FOCUS_WIDTH else 1.dp)
+            .terminalBox(look.fill, look.border, borderWidth = if (active || danger) FOCUS_WIDTH else 1.dp)
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .heightIn(min = minHeight)
             .padding(horizontal = ACTION_SIDE, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(ACTION_ARROW_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TerminalText(text.terminalCaps(), Modifier.weight(1f), style, if (active) colors.rowTitle else colors.ink, maxLines = 2)
-        TerminalText(TERMINAL_ARROW, Modifier.clearAndSetSemantics {}, style, if (active) colors.rowDetail else colors.dim, maxLines = 1)
+        TerminalText(text.terminalCaps(), Modifier.weight(1f), style, look.ink, maxLines = 2)
+        TerminalText(TERMINAL_ARROW, Modifier.clearAndSetSemantics {}, style, arrowColor, maxLines = 1)
     }
 }
 

@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.romlist
 
 import android.app.Activity
+import android.graphics.Insets
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
@@ -27,6 +28,13 @@ internal class DisplayMoves(firstDisplay: Int?) {
 internal class OwnDisplayInsets(private val activity: Activity, private val content: View) {
     private val moves = DisplayMoves(activity.display?.displayId)
     private var ownInsets: WindowInsets? = null
+
+    /** Whether the activity hides its status bar. */
+    var hidesStatusBar = false
+        set(value) {
+            field = value
+            content.requestApplyInsets()
+        }
 
     init {
         content.setOnApplyWindowInsetsListener { _, insets ->
@@ -57,9 +65,13 @@ internal class OwnDisplayInsets(private val activity: Activity, private val cont
     private fun withOwnBars(insets: WindowInsets): WindowInsets {
         val own = ownInsets ?: return insets
         val builder = WindowInsets.Builder(insets)
-        for (bar in intArrayOf(WindowInsets.Type.statusBars(), WindowInsets.Type.navigationBars(), WindowInsets.Type.displayCutout())) {
+        for (bar in intArrayOf(WindowInsets.Type.navigationBars(), WindowInsets.Type.displayCutout())) {
             builder.setInsets(bar, own.getInsets(bar))
         }
+        val statusBar = WindowInsets.Type.statusBars()
+        // Either can be late to tell of a change, and in a split window a bar can stay although it was to be hidden
+        val isShown = !hidesStatusBar || (insets.isVisible(statusBar) && own.isVisible(statusBar))
+        builder.setInsets(statusBar, if (isShown) own.getInsetsIgnoringVisibility(statusBar) else Insets.NONE)
         return builder.build()
     }
 }

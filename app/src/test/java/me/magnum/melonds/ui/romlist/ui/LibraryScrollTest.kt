@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryScrollTest {
@@ -60,18 +61,52 @@ class LibraryScrollTest {
     }
 
     @Test
-    fun aWordInAnotherFontEndsAfterAWholeCharacter() {
-        val widthOf = { characters: Int -> characters * 50f }
-        assertEquals(2, wholeCharacters(count = 3, room = 149f, widthOf))
-        assertEquals(3, wholeCharacters(count = 3, room = 150f, widthOf))
-        assertEquals(1, wholeCharacters(count = 3, room = 20f, widthOf))
+    fun tailsAndBracketsReachPastThePixelFontsCapitals() {
+        val fontPixel = 75f / 1400f
+        val fit = fitWord(room = 158f, inkTop = 10 * fontPixel, inkBottom = 0f)
+
+        // A comma, two font pixels down, and a bracket, one up
+        assertEquals(180f, fit.depth(2 * fontPixel), 0.01f)
+        assertEquals(15f, fit.rise(11 * fontPixel), 0.01f)
+        // A name without either
+        assertEquals(150f, fit.depth(0f), 0.01f)
+        assertEquals(0f, fit.rise(10 * fontPixel), 0.01f)
+        assertEquals(150f, fit.depth(-fontPixel), 0.01f)
     }
 
     @Test
-    fun aRightToLeftWordKeepsItsFirstCharactersToo() {
-        // Where each character ends, counted from the left, in a word 180 px wide that starts at its right edge
-        val ends = listOf(140f, 90f, 60f, 0f)
-        assertEquals(2, wholeCharacters(ends.size, room = 100f) { 180f - ends[it - 1] })
+    fun onlyAnotherFontsBracketsKeepTheLettersOffTheLeftEdge() {
+        val fontPixel = 75f / 1400f
+        assertEquals(0f, fitWord(room = 158f, inkTop = 10 * fontPixel, inkBottom = 0f).leftShift(11 * fontPixel), 0.01f)
+
+        val other = fitWord(room = 100f, inkTop = 0.8f, inkBottom = 0.2f)
+        assertEquals(10f, other.leftShift(0.9f), 0.01f)
+        assertEquals(0f, other.leftShift(0.8f), 0.01f)
+    }
+
+    @Test
+    fun theNamesCopiesLeaveNoHoleWhileTheyMove() {
+        for (height in listOf(1f, 321f, 900f, 2000f)) for (period in listOf(70f, 150f, 321f, 5000f)) {
+            val copies = copiesFor(height, period)
+            // The one that would come next, moved as far as they get, is still over the top edge
+            assertTrue("$height, $period", height + period - copies * period <= 0f)
+            assertTrue("$height, $period", height + period - (copies - 1) * period > 0f)
+        }
+    }
+
+    @Test
+    fun theNameMovesAtItsSpeedAndStartsOverAfterEachPeriod() {
+        assertEquals(20f, movedOn(offset = 0f, nanos = 500_000_000, speed = 40f, period = 300f), 0.001f)
+        assertEquals(10f, movedOn(offset = 290f, nanos = 500_000_000, speed = 40f, period = 300f), 0.001f)
+        // After a long stop between two frames
+        assertEquals(100f, movedOn(offset = 0f, nanos = 10_000_000_000, speed = 40f, period = 150f), 0.001f)
+    }
+
+    @Test
+    fun aSecondOfFramesMovesTheNameAsFarAsOneStep() {
+        var offset = 0f
+        repeat(120) { offset = movedOn(offset, nanos = 1_000_000_000L / 120, speed = 40f, period = 300f) }
+        assertEquals(40f, offset, 0.01f)
     }
 
     @Test

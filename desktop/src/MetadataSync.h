@@ -42,12 +42,13 @@ public:
         int BackoffMs = 15 * 60 * 1000; // the first wait after a run that stopped early, doubling (--sync-backoff for tests)
     };
 
-    ~MetadataSync() { Close(); }
+    // waits for a stuck worker as long as it takes, since it uses this object
+    ~MetadataSync();
 
     // loads what library.db and the media folder hold, publishes it to [library], and starts the worker (which waits to be asked)
     void Open(Library& library, const Config& config, const std::string& apiKey, bool libretro);
-    // the worker stopped (requests in flight cancelled) and joined
-    void Close();
+    // Stops the worker, requests cancelled; false when it's still stuck after [limit] (as Library::Close). A running art clear isn't limited.
+    bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 
     // The Web API key in use ("" for none); a new one starts the sync over (the app's REPLACE) and none stops it
     void SetApiKey(const std::string& key);
@@ -144,7 +145,7 @@ private:
     mutable std::mutex Lock;
     std::condition_variable Wake;
     std::thread Worker, Tester;
-    bool Stopping = false, Requested = false, Running = false, ClearQueued = false, ForceHashLibrary = false;
+    bool Stopping = false, WorkerDone = false, Requested = false, Running = false, ClearQueued = false, Clearing = false, ForceHashLibrary = false;
     int RunningGames = 0;
     int RetryAttempts = 0;
     std::chrono::steady_clock::time_point RetryAt {};

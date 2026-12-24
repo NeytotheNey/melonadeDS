@@ -28,6 +28,9 @@ data class TerminalMotion(val effects: TerminalEffects) {
     /** The picture of a new save that appears row by row. */
     val prints get() = effects == TerminalEffects.FULL
 
+    /** The name that moves down beside a game's picture, without an end. */
+    val scrolls get() = effects == TerminalEffects.FULL
+
     /** The art of another game that wipes across. */
     val wipes get() = effects != TerminalEffects.OFF
 
