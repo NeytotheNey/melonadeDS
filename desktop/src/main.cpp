@@ -62,6 +62,7 @@
 #include "EmulatorThread.h"
 #include "FileDialog.h"
 #include "FileUtil.h"
+#include "FirmwareProfile.h"
 #include "Frontend.h"
 #include "GameSession.h"
 #include "Gamescope.h"
@@ -350,7 +351,11 @@ int main(int argc, char** argv)
 #endif
     Frontend::LogFile = fopen(logPath.c_str(), "w");
     Frontend::Settings settings;
+    // a scripted run has to repeat, and leaves none for the next one either
+    bool isScripted = opts.Hidden || opts.Frames != 0 || opts.FixedTime;
+    bool isNewProfile = !temporaryProfile && !isScripted && Frontend::IsNewProfile(profileDir);
     settings.Load(profileDir);
+    Frontend::GiveNewProfileMacAddress(settings, isNewProfile);
 #ifndef _WIN32
     // Linux keeps a profile's saved secrets in the keyring, outside its folder: a temporary profile's go with it, as on Windows
     struct TemporarySecrets
@@ -1169,8 +1174,8 @@ int main(int argc, char** argv)
     Frontend::BindHost(host, ui, session, opts, settings, library, metadata, luaSession, achievements, badges, layouts, backgrounds, windows,
         presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
         applyFramePacing, audioConfig, applyRendererConfig);
-    // the BIOS, the console and the JIT
-    Frontend::BindSystem(host);
+    // the BIOS, the console and what the core takes from the settings
+    Frontend::BindSystem(host, ui, session, emuThread, *messenger, opts, settings);
     // the controllers
     Frontend::BindInput(host, input, settings);
     // the save backups
@@ -1309,6 +1314,13 @@ int main(int argc, char** argv)
         session.RefreshTouchRect();
     };
 
+    // the game goes on after a pause of any length
+    auto resumeGame = [&]
+    {
+        emuThread.Post(SyncClock);
+        emuThread.Resume();
+    };
+
     u64 lastSequence = 0;
     hotkey = [&](SDL_Keycode key, Uint16 mod, Uint32 windowId)
     {
@@ -1318,7 +1330,7 @@ int main(int argc, char** argv)
             if (!session.Emu || ui.IsOpen())
                 break;
             session.Paused = !session.Paused;
-            session.Paused ? emuThread.Pause() : emuThread.Resume();
+            session.Paused ? emuThread.Pause() : resumeGame();
             audio.SetRunning(!session.Paused);
             // the camera's sticks, keys and drag, whose releases may come while it's paused
             session.Camera.ReleaseHeldInput();
@@ -1407,6 +1419,11 @@ int main(int argc, char** argv)
         // the window with the focus, for fullscreen (0, the main one, when none has it, as in a hidden run)
         SDL_Window* focus = SDL_GetKeyboardFocus();
         Uint32 focusId = focus ? SDL_GetWindowID(focus) : 0;
+        if (session.IsFirmware && !ui.IsOpen() && (action == Action::QuickSave || action == Action::QuickLoad || action == Action::Rewind))
+        {
+            ui.Toast("Save states are not supported while running the firmware");
+            return;
+        }
         switch (action)
         {
         case Action::Pause:
@@ -1951,7 +1968,7 @@ int main(int argc, char** argv)
             emuThread.Post([](MelonDSAndroid::MelonInstance& instance) { instance.setSavesHeld(false); });
             if (step == Step::Resume)
             {
-                emuThread.Resume();
+                resumeGame();
                 audio.SetRunning(true);
             }
         }
@@ -2055,13 +2072,13 @@ int main(int argc, char** argv)
             else
             {
                 session.Paused = false;
-                emuThread.Resume();
+                resumeGame();
                 audio.SetRunning(true);
             }
             session.UpdateFastForward();
         }
         session.StartRewindAfterHardcore();
-        takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
+        takeSleepStep(sleepHold.OnPass(session.AreSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
         session.UpdatePlayTime();
         // no game or a paused one, and the sound faded out: the audio device pauses
@@ -2136,6 +2153,7 @@ int main(int argc, char** argv)
     input.StopRumble();
     emuThread.Stop();
     session.Emu = nullptr;
+    session.CloseFirmware();
     achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox
     messenger->EndLuaSession();
@@ -2182,8 +2200,7 @@ int main(int argc, char** argv)
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
     if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded)
         exitLeavingWorker(exitCode);
-    if (Frontend::LogFile)
-        fclose(Frontend::LogFile);
+    Frontend::CloseLogFile();
     fflush(stdout);
     return exitCode;
 }

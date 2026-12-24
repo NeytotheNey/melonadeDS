@@ -21,7 +21,6 @@ namespace Ui
 namespace
 {
 
-constexpr int TAB_COUNT = 4;
 enum class PauseTab { Game, States, Tools, System };
 constexpr int QUICK_SLOTS = 4;
 // how much of a second row of quick slots shows, so its edge reads as more to come
@@ -45,6 +44,31 @@ void ShearedTitleAt(App& app, const char* text, ImVec2 pos, float width, float s
     };
     half(pos.y - reach, hinge, room - shift, room - shift + fringe, c.ShearLeft);
     half(hinge, pos.y + reach, room + shift, room + shift - fringe, c.ShearRight);
+}
+
+bool IsFirmware(App& app)
+{
+    Host& host = app.GetHost();
+    return host.IsFirmware && host.IsFirmware();
+}
+
+// the firmware has no save states
+std::vector<PauseTab> TabsOf(App& app)
+{
+    if (IsFirmware(app))
+        return {PauseTab::Game, PauseTab::Tools, PauseTab::System};
+    return {PauseTab::Game, PauseTab::States, PauseTab::Tools, PauseTab::System};
+}
+
+const char* TabName(PauseTab tab)
+{
+    switch (tab)
+    {
+    case PauseTab::States: return "States";
+    case PauseTab::Tools: return "Tools";
+    case PauseTab::System: return "System";
+    default: return "Game";
+    }
 }
 
 // a box with an arrow, whose danger one is outlined in red and fills with it; true when chosen
@@ -106,8 +130,11 @@ public:
 
     void Tab(App& app, int direction) override
     {
-        if (!app.Busy)
-            OpenTab((PauseTab)(((int)Current + direction + TAB_COUNT) % TAB_COUNT));
+        if (app.Busy)
+            return;
+        std::vector<PauseTab> tabs = TabsOf(app);
+        int count = (int)tabs.size(), index = (int)(std::find(tabs.begin(), tabs.end(), Current) - tabs.begin());
+        OpenTab(tabs[(index + direction + count) % count]);
     }
 
     // X and Y on a used slot: delete it, once asked
@@ -127,7 +154,8 @@ public:
         if (IsHardcore(app))
             IsSaving = true;
         // the Game tab doesn't wait for the save folder to show itself
-        Slots.Update(app, isFirstFrame && Current == PauseTab::Game);
+        if (!IsFirmware(app))
+            Slots.Update(app, isFirstFrame && Current == PauseTab::Game);
 
         const TerminalColors& c = app.Terminal();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
@@ -142,7 +170,11 @@ public:
         float y = win.y + app.Px(layout.BodyTop);
         DrawHeader(app, left, right, y);
         y += FontPx(app, app.Mono, MONO_13) + gap;
-        int clicked = TabRow(app, ImVec2(left, y), right - left, {{"Game", ""}, {"States", ""}, {"Tools", ""}, {"System", ""}}, (int)Current);
+        std::vector<PauseTab> tabs = TabsOf(app);
+        std::vector<TabSpec> names;
+        for (PauseTab tab : tabs)
+            names.push_back({TabName(tab), ""});
+        int clicked = TabRow(app, ImVec2(left, y), right - left, names, (int)(std::find(tabs.begin(), tabs.end(), Current) - tabs.begin()));
         y = Snap(app, y + app.Px(44) + gap);
 
         // Resume reaches over the frame, or to the window's edge under it, so the Game tab is wider than the rest
@@ -164,7 +196,7 @@ public:
         FooterHints(app, {{"Y|Del", "Delete", canDelete}, {"A|Enter", "Select"}, {"B|Esc", "Back"}, {"L R|Q W", "Tabs"}, {"START|M", "Resume"}},
             c.Ground, layout.SideBySide ? app.Px(layout.BodyStart - SCREEN_MARGIN) : 0);
         if (clicked >= 0 && !app.Busy)
-            OpenTab((PauseTab)clicked);
+            OpenTab(tabs[clicked]);
     }
 
 private:
@@ -257,10 +289,12 @@ private:
     static std::vector<Button> GameButtons(App& app)
     {
         std::vector<Button> buttons;
-        buttons.push_back({"##save", "Save state", [](PauseScreen& menu, App&) { menu.OpenStates(true, 0); }});
-        if (!IsHardcore(app))
+        bool hasStates = !IsFirmware(app);
+        if (hasStates)
+            buttons.push_back({"##save", "Save state", [](PauseScreen& menu, App&) { menu.OpenStates(true, 0); }});
+        if (hasStates && !IsHardcore(app))
             buttons.push_back({"##load", "Load state", [](PauseScreen& menu, App&) { menu.OpenStates(false, menu.Slots.Newest()); }});
-        if (!IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
+        if (hasStates && !IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
             buttons.push_back({"##rewind", "Rewind", [](PauseScreen&, App& app)
             {
                 // in the menu's place, as leaving it goes back to the game
@@ -273,7 +307,7 @@ private:
                 app.GetHost().ToggleSwap();
             app.CloseAll();
         }});
-        buttons.push_back({"##exit", "Exit game", ExitGame, true});
+        buttons.push_back({"##exit", hasStates ? "Exit game" : "Exit", ExitGame, true});
         return buttons;
     }
 
@@ -321,7 +355,8 @@ private:
             }
             y += app.Px(heights.Buttons[row] + (row + 1 < rows.size() ? heights.ButtonGap : heights.Gap));
         }
-        DrawQuickSlots(app, layout, heights, ImVec2(left, y), columns, cardWidth);
+        if (!IsFirmware(app))
+            DrawQuickSlots(app, layout, heights, ImVec2(left, y), columns, cardWidth);
     }
 
     void DrawQuickSlots(App& app, const PauseLayout& layout, const GameTabHeights& heights, ImVec2 pos, int columns, float cardWidth)

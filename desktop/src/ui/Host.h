@@ -97,6 +97,10 @@ struct Host
     std::function<void()> Quit;
     std::function<void()> OpenRom;
     std::function<bool(const std::string& path)> BootRom;
+    // The player's own DS or DSi firmware without a game, queued too; a toast says why it can't start.
+    std::function<void(bool isDsi)> BootFirmware;
+    // the firmware runs, which has no save states, rewind or cheats
+    std::function<bool()> IsFirmware;
     // a game BootRom started isn't there yet; false again once it is, failed or was cancelled
     std::function<bool()> IsBooting;
 

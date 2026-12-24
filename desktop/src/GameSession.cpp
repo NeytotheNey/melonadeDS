@@ -10,7 +10,6 @@
 #include "OpenGLSupport.h"
 #include "Args.h"
 #include "SPI_Firmware.h"
-#include "net/Net.h"
 
 #include "FrontendContext.h"
 #include "EmulatorArgsBuilder.h"
@@ -23,9 +22,11 @@
 #include "Audio.h"
 #include "DesktopEventMessenger.h"
 #include "FileUtil.h"
+#include "FirmwareProfile.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "NetSetup.h"
 #include "PosixCompat.h"
 #include "Presenter.h"
 #include "RomConfig.h"
@@ -67,12 +68,18 @@ void AddRecentRom(Frontend::Settings& settings, const std::string& path)
     settings.Set("desktop_recent_roms", picojson::value(list));
 }
 
-// MakeConfiguration for a game, which keeps no rewind states in hardcore
+// scripted and --no-sync runs stay off the network, unless a test asks for it
+bool HasNetwork(const Options& opts)
+{
+    return (!opts.Hidden && !opts.NoSync) || SDL_getenv("MELONADE_TEST_WIFI");
+}
+
+// MakeConfiguration for a game, which keeps no rewind states in hardcore, nor does the firmware
 std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeSessionConfiguration(const Options& opts, RendererType renderer, int scale,
-    bool isHardcore)
+    bool isWithoutRewind)
 {
     auto config = MakeConfiguration(opts, renderer, scale);
-    if (isHardcore)
+    if (isWithoutRewind)
         config->rewindEnabled = 0;
     return config;
 }
@@ -163,6 +170,7 @@ GameSession::GameSession(Options& opts, Settings& settings, Layouts& layouts, Li
       emuThread(emuThread), achievements(achievements), luaSession(luaSession), metadata(metadata), messenger(messenger), profileDir(profileDir),
       temporaryProfile(temporaryProfile), emuWindow(emuWindow), emuContext(emuContext), callbacks(callbacks)
 {
+    messenger.OnFirmwareWrite = [this](const Firmware& firmware) { FirmwareChanges.OnWrite(firmware); };
 }
 
 WideCameraCallbacks GameSession::CameraCallbacks()
@@ -170,7 +178,7 @@ WideCameraCallbacks GameSession::CameraCallbacks()
     Frontend::WideCameraCallbacks cameraCallbacks;
     cameraCallbacks.OnZoomPicked = [this](int session, float zoom)
     {
-        if (session != WideSession)
+        if (session != WideSession || IsFirmware)
             return;
         WideStartZoom = zoom;
         Frontend::RomConfig config = library.GetConfig(GameConfigKey);
@@ -252,7 +260,7 @@ void GameSession::StartWidescreen(const RomConfig& game)
 
 void GameSession::UpdateConfiguration(MelonDSAndroid::MelonInstance& instance)
 {
-    instance.updateConfiguration(MakeSessionConfiguration(opts, Renderer, Scale, HardcoreNow()));
+    instance.updateConfiguration(MakeSessionConfiguration(opts, Renderer, Scale, HardcoreNow() || IsFirmware));
     PrintRenderer = true;
 }
 
@@ -455,6 +463,7 @@ void GameSession::Stop()
     }
     emuThread.Stop();
     Emu = nullptr;
+    FirmwareChanges.Close();
     Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
@@ -464,6 +473,7 @@ void GameSession::Stop()
     messenger.EndLuaSession();
     luaSession.End();
     RomPath.clear();
+    IsFirmware = false;
     Slots.Clear();
     CommandLineGame = false;
     Touching = false;
@@ -486,6 +496,89 @@ void GameSession::Stop()
 #endif
 }
 
+void GameSession::TakeSettings()
+{
+    ApplySettings(opts, settings);
+    Renderer = opts.Renderer;
+    Scale = opts.Scale;
+    presenter.SetRendererConfig(opts.Render);
+    // what the library waited to write (its last focused game)
+    settings.SaveIfChanged();
+}
+
+bool GameSession::FailBoot()
+{
+    BootHardcore = IsRewindHeld = IsFirmware = false;
+    if (GameNet)
+        DisconnectNet(*GameNet);
+    FirmwareChanges.Close();
+    ResetGameView();
+    return false;
+}
+
+std::unique_ptr<MelonDSAndroid::MelonInstance> GameSession::MakeInstance(std::unique_ptr<NDSArgs> args)
+{
+    // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
+    MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
+    GameNet = MakeNet(HasNetwork(opts));
+    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore || IsFirmware),
+        std::move(args), GameNet, std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
+    // the SPU starts at 16 bits whatever its arguments say
+    instance->getNds()->SPU.SetDegrade10Bit(opts.Core.BitDepth);
+    instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
+    return instance;
+}
+
+bool GameSession::BootFirmware(bool isDsi)
+{
+    BootError.clear();
+    std::string dsDir = settings.GetString("bios_dir", ""), dsiDir = settings.GetString("dsi_bios_dir", "");
+    if (dsDir.empty() || (isDsi && dsiDir.empty()))
+    {
+        BootError = isDsi ? "The DSi firmware needs your own DS and DSi BIOS and firmware (Settings > BIOS and firmware)"
+                          : "The DS firmware needs your own BIOS and firmware (Settings > BIOS and firmware)";
+        return false;
+    }
+    Stop();
+    TakeSettings();
+    IsFirmware = true;
+    opts.ConsoleType = isDsi ? 1 : 0;
+    // with these whatever use_custom_bios and show_bios say, as there's no game to go to directly
+    opts.BiosDir = dsDir;
+    opts.BootScreen = true;
+    opts.HasMemoryExpansion = false;
+    GameConfigKey.clear();
+    ApplyLayout();
+    RomConfig none;
+    none.WideOff = true;
+    StartWidescreen(none);
+
+    std::unique_ptr<NDSArgs> args = BuildArgs();
+    if (!args)
+    {
+        if (BootError.empty())
+            BootError = "The DS BIOS didn't load (bios9.bin and bios7.bin in the DS BIOS folder)";
+        return FailBoot();
+    }
+    auto instance = MakeInstance(std::move(args));
+    if (!instance->bootFirmware())
+    {
+        BootError = "This BIOS and firmware can't start without a game (it takes bios9.bin, bios7.bin and firmware.bin of a DS)";
+        return FailBoot();
+    }
+    // no scripts either, which belong to games
+    luaSession.Start(*instance, LuaLaunch(), windows.IsSwapped());
+    Emu = instance.get();
+    metadata.GameStarted();
+    ResetRun();
+    printf("firmware: %s\n", isDsi ? "DSi" : "DS");
+    RunInstance(std::move(instance));
+    RaLoadSettled = true;
+    audio.SetInstance(Emu);
+    audio.SetRunning(true);
+    return true;
+}
+
 bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile)
 {
     // before the game that runs now is stopped for nothing
@@ -506,13 +599,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
             return false;
         }
     }
-    // the settings as they are now (the menus may have changed them), with the command line's on top
-    ApplySettings(opts, settings);
-    Renderer = opts.Renderer;
-    Scale = opts.Scale;
-    presenter.SetRendererConfig(opts.Render);
-    // what the library waited to write (its last focused game)
-    settings.SaveIfChanged();
+    TakeSettings();
 
     Frontend::Library::Identity identity = library.IdentityFor(path, romFile);
     Frontend::RomConfig stored = library.GetConfig(Frontend::Library::ConfigKey(identity.RaHash, path));
@@ -530,30 +617,18 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         printf("game settings: its layout %s isn't in layouts.json, so the global one shows\n", Picks.GameLayoutId.c_str());
     ApplyLayout();
     StartWidescreen(game);
-    // from here a failed boot undoes the game's layout and camera, as a stop does
-    auto bootFailed = [&]
-    {
-        BootHardcore = IsRewindHeld = false;
-        ResetGameView();
-        return false;
-    };
 
     std::unique_ptr<NDSArgs> args = BuildArgs();
     if (!args)
-        return bootFailed();
+        return FailBoot();
 
     // hardcore is decided here, as BeginSession will decide it once the thread runs: no rewind, scripts or state loads then, as the app
     BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
     IsRewindHeld = BootHardcore;
     opts.HasMemoryExpansion = GbaSlotOf(game, commandLine) == RomConfig::GbaSlot::MemoryExpansion;
-    // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
-    MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
-    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore), std::move(args),
-        std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
-    instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
-
+    auto instance = MakeInstance(std::move(args));
     if (!LoadCartAndSave(*instance, path, romFile, commandLine))
-        return bootFailed();
+        return FailBoot();
     LoadGbaSlot(*instance, game, commandLine);
     StartSession(std::move(instance), path, romFile, commandLine, identity.RaHash);
     return true;
@@ -600,17 +675,23 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
     if (opts.ConsoleType == 1)
     {
         // a DSi, as the app boots one (EmulatorArgsBuilder): BIOS, firmware and NAND from the DSi folder, the DS BIOS from the DS one
-        if (opts.DsiBiosDir.empty() || !settings.GetBool("use_custom_bios", false) || settings.GetString("bios_dir", "").empty())
+        if (opts.DsiBiosDir.empty() || opts.BiosDir.empty())
         {
             fprintf(stderr, "DSi mode needs the custom BIOS on, with the DS BIOS folder and the DSi BIOS folder (bios9.bin, bios7.bin, "
                 "firmware.bin, nand.bin) set\n");
             BootError = "DSi mode needs the custom BIOS and the DSi BIOS folder (Settings > BIOS and firmware)";
             return nullptr;
         }
-        std::string ds = settings.GetString("bios_dir", ""), dsi = opts.DsiBiosDir;
+        const std::string& ds = opts.BiosDir;
+        const std::string& dsi = opts.DsiBiosDir;
         opts.Dsi = {dsi + "/bios9.bin", dsi + "/bios7.bin", dsi + "/firmware.bin", dsi + "/nand.bin", ds + "/bios9.bin", ds + "/bios7.bin"};
         auto config = MakeConfiguration(opts, Renderer, Scale);
         config->userInternalFirmwareAndBios = false;
+        if (!IsFirmwareFileUsable(opts.Dsi.Firmware))
+        {
+            BootError = "The DSi firmware.bin is missing or damaged";
+            return nullptr;
+        }
         std::optional<std::unique_ptr<NDSArgs>> built = MelonDSAndroid::BuildArgsFromConfiguration(*config, 0);
         if (!built || !*built)
         {
@@ -635,17 +716,47 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
     args->JIT = std::nullopt;
 #endif
     args->OutputSampleRate = 48000.0;
+    args->Interpolation = opts.Core.Interpolation;
     bool haveFirmware = opts.ConsoleType == 1;
     if (opts.ConsoleType == 0 && !Frontend::LoadBiosDir(opts.BiosDir, *args, haveFirmware))
         return nullptr;
-    if (!haveFirmware)
-        args->Firmware = Firmware(0);
+    SetUpFirmware(*args, haveFirmware);
     if (!haveFirmware && opts.BootScreen)
     {
         fprintf(stderr, "--boot-screen needs the official BIOS and firmware (--bios)\n");
         opts.BootScreen = false;
     }
     return args;
+}
+
+void GameSession::SetUpFirmware(NDSArgs& args, bool isDump)
+{
+    FirmwareProfile profile = ReadFirmwareProfile(settings);
+    fs::path file;
+    if (isDump)
+    {
+        // named by the dump as it is, so before the changes go over it
+        file = DumpFirmwareFile(profileDir, args.Firmware);
+        if (ApplyFirmwareFile(file, args.Firmware))
+            printf("firmware: your dump with the changes in %s\n", PathToUtf8(file).c_str());
+        if (profile.RandomizesDumpMac)
+            RandomizeMac(args.Firmware);
+    }
+    else
+    {
+        file = PrepareGeneratedFirmwareFile(profileDir);
+        auto config = MakeConfiguration(opts, Renderer, Scale);
+        config->userInternalFirmwareAndBios = true;
+        config->firmwareConfiguration = MakeFirmwareConfiguration(profile);
+        auto built = MelonDSAndroid::BuildArgsFromConfiguration(*config, 0);
+        args.Firmware = built && *built ? std::move((*built)->Firmware) : Firmware(0);
+    }
+    FirmwareChanges.Open(file, args.Firmware);
+}
+
+bool GameSession::AreSavesPending()
+{
+    return Emu && (Emu->areSavesPending() || FirmwareChanges.IsPending());
 }
 
 RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLine) const
@@ -745,6 +856,26 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
         fs::create_directories(stateDir, dirError);
     }
     Slots.SetGame(Frontend::PathFromUtf8(path), stateDir, profileDir);
+    ResetRun();
+    AddRecentRom(settings, path);
+    library.MarkPlayed(path);
+    if (romFile != path)
+        printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
+    else
+        printf("game: %s\n", path.c_str());
+    OnGameReady(romFile);
+    RunInstance(std::move(instance));
+    // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
+    achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
+    RaLoadSettled = false;
+    achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
+    audio.SetInstance(Emu);
+    audio.SetRunning(true);
+    PlayTime.Start(path);
+}
+
+void GameSession::ResetRun()
+{
     CurrentFrame = 0;
     PresentedThisGame = 0;
     Stats = {};
@@ -765,23 +896,20 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
         windows.SetFrameShape(planned);
         RefreshTouchRect();
     }
-    AddRecentRom(settings, path);
-    library.MarkPlayed(path);
-    if (romFile != path)
-        printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
-    else
-        printf("game: %s\n", path.c_str());
-    OnGameReady(romFile);
-    MelonDSAndroid::MelonInstance* started = instance.get();
+}
+
+void GameSession::RunInstance(std::unique_ptr<MelonDSAndroid::MelonInstance> instance)
+{
     emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
-    emuThread.Start(emuWindow, emuContext, std::move(instance), callbacks);
-    // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
-    achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
-    RaLoadSettled = false;
-    achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
-    audio.SetInstance(started);
-    audio.SetRunning(true);
-    PlayTime.Start(path);
+    EmulatorThread::Callbacks hooks = callbacks;
+    // whatever ended the thread: a packet that arrives while the instance goes finds no queue
+    hooks.OnStop = [net = GameNet, stop = callbacks.OnStop](MelonDSAndroid::MelonInstance& ended)
+    {
+        DisconnectNet(*net);
+        if (stop)
+            stop(ended);
+    };
+    emuThread.Start(emuWindow, emuContext, std::move(instance), std::move(hooks));
 }
 
 }

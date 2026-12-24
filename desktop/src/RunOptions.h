@@ -107,7 +107,7 @@ inline const IntSwitch kIntSwitches[] = {
     // 0 draws every render (2, the default, leaves renders out while the GPU is behind), for frame-by-frame compares
     {"ComputePace", &melonDS::GPU::ComputePace},
     {"GLPace", &melonDS::GPU::GLPace},
-    // the 3D scene divisor (1 draws every scene); forced, as the desktop has no auto mode
+    // the 3D scene divisor (1 draws every scene), until the adaptive_3d setting sets its own
     {"Adaptive3D", &melonDS::GPU::Adaptive3D},
     {"HiresCaptureDebug", &melonDS::GPU::HiresCaptureDebug},
     {"GLTransSkip", &melonDS::GPU::GLTransSkip},
@@ -190,6 +190,25 @@ inline bool ReadFile(const std::string& path, std::vector<melonDS::u8>& out)
     return ok;
 }
 
+// whether the header's place for the user data, which the core trusts, is in the file, with room for the Wi-Fi settings before it
+inline bool IsFirmwareUsable(const melonDS::Firmware& firmware)
+{
+    if (!firmware.Buffer())
+        return false;
+    melonDS::u32 userData = firmware.GetUserDataOffset();
+    return userData >= 0xA00 && userData + 0x200 <= firmware.Length();
+}
+
+inline bool IsFirmwareFileUsable(const std::string& path)
+{
+    melonDS::Platform::FileHandle* f = melonDS::Platform::OpenFile(path, melonDS::Platform::FileMode::Read);
+    if (!f)
+        return false;
+    bool isUsable = IsFirmwareUsable(melonDS::Firmware(f));
+    melonDS::Platform::CloseFile(f);
+    return isUsable;
+}
+
 // --bios DIR loads bios9.bin, bios7.bin and firmware.bin if present; false if unreadable.
 inline bool LoadBiosDir(const std::string& dir, melonDS::NDSArgs& args, bool& haveFirmware)
 {
@@ -211,7 +230,9 @@ inline bool LoadBiosDir(const std::string& dir, melonDS::NDSArgs& args, bool& ha
     {
         args.Firmware = melonDS::Firmware(f);
         melonDS::Platform::CloseFile(f);
-        haveFirmware = args.Firmware.Buffer() != nullptr;
+        haveFirmware = IsFirmwareUsable(args.Firmware);
+        if (!haveFirmware)
+            fprintf(stderr, "%s is damaged, so a generated firmware is used\n", fwPath.c_str());
         if (haveFirmware)
             args.Firmware.UpdateChecksums();
     }
