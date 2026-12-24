@@ -143,7 +143,7 @@ public:
         float padding = app.Px(DIALOG_PADDING);
         float width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(WIDTH)) - 2 * padding;
         float height = TextSize(app, app.Mono, MONO_14, Body.c_str(), width).y;
-        Dialog dialog = DialogBox(app, Title, WIDTH, height + app.Px(8), true);
+        Dialog dialog = DrawDialogBox(app, Title, WIDTH, height + app.Px(8), true);
         TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), app.Terminal().Text, Body.c_str(), width);
         int button = DrawButtons(app, dialog);
         if (button < 0)

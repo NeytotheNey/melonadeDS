@@ -34,7 +34,7 @@ public:
         float bodyH = Body.empty() ? 0 : TextSize(app, app.Mono, MONO_14, Body.c_str(), textW).y + app.Px(12);
         // the rows' height from the last frame (a guess on the first), the card no taller than the window
         float rowsH = RowsHeight > 0 ? RowsHeight : app.Px(240);
-        Dialog dialog = DialogBox(app, Title, 560, bodyH + rowsH, false);
+        Dialog dialog = DrawDialogBox(app, Title, 560, bodyH + rowsH, false);
         if (!Body.empty())
             TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), c.Text, Body.c_str(), textW);
 
@@ -79,7 +79,7 @@ public:
         float padding = app.Px(DIALOG_PADDING), line = FontPx(app, app.Mono, MONO_14);
         float width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(480)) - 2 * padding;
         std::vector<std::string> name = WrapLines(app, app.Mono, MONO_14, Name, width, 3);
-        Dialog dialog = DialogBox(app, "Unpacking", 480, name.size() * line + app.Px(12) + FontPx(app, app.Mono, MONO_12), true);
+        Dialog dialog = DrawDialogBox(app, "Unpacking", 480, name.size() * line + app.Px(12) + FontPx(app, app.Mono, MONO_12), true);
         ImVec2 pos(dialog.Min.x + padding, dialog.Content.y);
         for (const std::string& text : name)
         {
@@ -116,7 +116,7 @@ public:
     {
         float padding = app.Px(DIALOG_PADDING), width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(560)) - 2 * padding;
         float height = TextSize(app, app.Mono, MONO_14, Spec.Body.c_str(), width).y + app.Px(8);
-        Dialog dialog = DialogBox(app, Spec.Title, 560, height, true);
+        Dialog dialog = DrawDialogBox(app, Spec.Title, 560, height, true);
         TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), app.Terminal().Text, Spec.Body.c_str(), width);
         int pressed = DialogButtons(app, dialog, {{Spec.Yes, Spec.IsYesDefault, Spec.IsYesDanger}, {Spec.No, !Spec.IsYesDefault}});
         if (pressed < 0)

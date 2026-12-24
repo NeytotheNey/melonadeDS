@@ -36,7 +36,7 @@ public:
         Frontend::Cheats::ImportStatus status = cheats.GetImport();
         const TerminalColors& c = app.Terminal();
         float line = FontPx(app, app.Mono, MONO_14);
-        Dialog dialog = DialogBox(app, "Importing cheats", 480, line + app.Px(8 + 12 + 8), true);
+        Dialog dialog = DrawDialogBox(app, "Importing cheats", 480, line + app.Px(8 + 12 + 8), true);
         ImVec2 pos(dialog.Min.x + app.Px(DIALOG_PADDING), dialog.Content.y);
         float width = dialog.Max.x - dialog.Min.x - 2 * app.Px(DIALOG_PADDING);
         std::string game = status.Game.empty() ? "Starting" : OneLine(status.Game, GAME_BYTES);
