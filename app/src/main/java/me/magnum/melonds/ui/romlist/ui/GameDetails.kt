@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -113,7 +112,7 @@ fun GameDetails(
     ) { modifier ->
         val actionList = @Composable { listModifier: Modifier ->
             Column(listModifier, verticalArrangement = Arrangement.spacedBy(SectionGap)) {
-                DetailsPlayButton(rom, art, onPlay, Modifier.focusRequester(playFocusRequester).onFocusChanged { if (it.isFocused) keys.focusedAction = 0 })
+                DetailsPlayButton(onPlay, Modifier.focusRequester(playFocusRequester).onFocusChanged { if (it.isFocused) keys.focusedAction = 0 })
                 Column {
                     DetailsRows(onSettings, matchActions) { index ->
                         Modifier.focusRequester(rowFocusRequesters[index]).onFocusChanged { if (it.isFocused) keys.focusedAction = index + 1 }
@@ -214,12 +213,10 @@ private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent
 }
 
 @Composable
-private fun DetailsPlayButton(rom: Rom, art: GameArtSource, onPlay: () -> Unit, modifier: Modifier) {
+private fun DetailsPlayButton(onPlay: () -> Unit, modifier: Modifier) {
     val focus = rememberPixelFocus()
-    val tint by rememberTint(rom, art, TerminalTheme.colors.dim)
     PlayButton(
         text = stringResource(R.string.play),
-        tint = tint,
         onClick = onPlay,
         modifier = modifier.testTag("library_play").then(focus.modifier).fillMaxWidth().height(PlayHeight),
         focused = focus.showsRing,

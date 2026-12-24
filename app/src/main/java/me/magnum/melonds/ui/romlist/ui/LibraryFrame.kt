@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -35,15 +37,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
@@ -62,17 +68,12 @@ import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
 
 private val WIDE_TOP = 16.dp
+private val ONE_ROW_TOP = 12.dp
 private val TALL_TOP = 12.dp
 private val TITLE_HEIGHT = 42.dp
 private val TITLE_GAP = 12.dp
 private val BAR_HEIGHT = 34.dp
 private val LIST_GAP = 14.dp
-
-// The sideways word's column in the 1280x720 and 412x915 designs, as shares of the picture's width and height
-private const val WIDE_WORD_WIDTH = 0.217f
-private const val WIDE_WORD_HEIGHT = 0.334f
-private const val TALL_WORD_WIDTH = 0.34f
-private const val TALL_WORD_HEIGHT = 0.3f
 
 /** The filter if there is one, and the order. */
 @Composable
@@ -83,8 +84,8 @@ internal fun libraryStatus(sortingMode: SortingMode, sortingOrder: SortingOrder,
     ).joinToString(" · ")
 }
 
-/** The room that the games have: [padding] keeps them clear of the controls and the system's bars, and [word] is the width of the sideways word's column, 0 for none. */
-internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val word: Dp)
+/** The room that the games have: [padding] keeps them clear of the controls and the system's bars; a picture has the moving name in a column [name] wide after [barStart], what a bar at the start takes, 0 for none, and its cover from [coverStart] on, and in a wide window its backdrop fills all of that [window], in px, so that it goes on under the details. */
+internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val name: Dp = 0.dp, val barStart: Dp = 0.dp, val coverStart: Dp = 0.dp, val window: Size? = null)
 
 /** The place of the shown game in its tab, null while there is no game, and the library's order; only what draws the [position] recomposes with the selection. */
 internal class LibraryStatus(val order: String?, val position: @Composable () -> String?) {
@@ -92,7 +93,7 @@ internal class LibraryStatus(val order: String?, val position: @Composable () ->
     fun text(): String = listOfNotNull(position(), order?.terminalCaps()).joinToString(" · ")
 }
 
-/** The controls, the details of the shown game and the hints around [content]; [hasShownGame] says whether the [details] have a game, without which a tall window leaves them out. */
+/** The controls, the details of the shown game and the hints around [content]; [hasShownGame] says whether the [details] have a game, without which a tall window leaves them out; [onLowWindowChange] tells of [isLowWindow], and [backdrop] gives the shown game's blurred cover if there is one. */
 @Composable
 internal fun LibraryFrame(
     state: LibraryScreenState,
@@ -100,6 +101,8 @@ internal fun LibraryFrame(
     hasShownGame: Boolean,
     controls: LibraryControls,
     status: LibraryStatus,
+    onLowWindowChange: (Boolean) -> Unit,
+    backdrop: @Composable () -> Painter?,
     details: @Composable (sizes: LibrarySizes, bottomInset: Dp, modifier: Modifier) -> Unit,
     content: @Composable (Modifier, ContentRoom) -> Unit,
 ) {
@@ -117,43 +120,52 @@ internal fun LibraryFrame(
                 .focusProperties { onEnter = { if (state.isCovered) cancelFocusChange() } }
                 .focusGroup(),
         ) {
+            val isLow = isLowWindow(maxWidth, maxHeight)
+            LaunchedEffect(isLow) { onLowWindowChange(isLow) }
             val insets = libraryInsets()
             val sizes = librarySizes(maxWidth, maxHeight - insets.top - insets.bottom)
             val isArt = hasLibrary && controls.viewMode != RomListViewMode.LIST
-            val width = maxWidth - insets.start - (if (sizes.isWide) sizes.side else 0.dp) - insets.endFor(sizes)
+            val gamesEnd = maxWidth - (if (sizes.isWide) sizes.side else 0.dp) - insets.end
             val pictureHeight = maxHeight - sizes.strip - insets.bottom - if (sizes.isWide) BAR_HEIGHT else sizes.info + sizes.play
-            val word = if (!isArt) 0.dp else if (sizes.isWide) minOf(width * WIDE_WORD_WIDTH, pictureHeight * WIDE_WORD_HEIGHT) else minOf(width * TALL_WORD_WIDTH, pictureHeight * TALL_WORD_HEIGHT)
-            val plan = planControls(
-                width = width - sizes.margin,
-                wantedWord = word,
-                margin = sizes.margin,
-                labels = rememberControlLabels(controls.tabCounts, controls.viewMode),
-                mayUseOneRow = sizes.isWide,
-                wantsSteps = terminalKeysInUse(),
-            )
-            val top = insets.top + if (sizes.isWide) WIDE_TOP else TALL_TOP + TITLE_HEIGHT + TITLE_GAP
+            val name = if (isArt) nameWidth(sizes.isWide, gamesEnd - insets.start, pictureHeight) else 0.dp
+            val labels = rememberControlLabels(controls.tabCounts)
+            val wantsSteps = terminalKeysInUse()
+            val controlsEnd = gamesEnd - sizes.margin
+            val rowStart = oneRowStart(insets.barStart, insets.start, sizes.margin, controlsEnd, insets.top + ONE_ROW_TOP, cutouts(maxWidth, maxHeight))
+            val oneRow = if (isLow) planOneRow(controlsEnd - rowStart, name, labels, state.isSearchActive, wantsSteps) else null
+            // The name takes no notice of a cutout, so it can reach less far than what keeps clear of that
+            val plan = oneRow ?: planControls(controlsEnd - insets.barStart, name, margin = insets.start - insets.barStart + sizes.margin, labels, fillsRoom = !sizes.isWide, wantsSteps)
+            val besideName = maxOf(insets.barStart + plan.name, insets.start + sizes.margin)
+            val top = insets.top + headerTop(sizes, plan) + if (sizes.isWide) 0.dp else TITLE_HEIGHT + TITLE_GAP
             // The keyboard would hide the parts under a list, which needs their room
             val hasFoot = if (sizes.isWide) isArt || insets.keyboard == 0.dp else hasLibrary && hasShownGame && (isArt || insets.keyboard == 0.dp)
+            val window = if (sizes.isWide && isArt) Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()) else null
             val room = ContentRoom(
                 sizes = sizes,
-                padding = PaddingValues(start = insets.start, top = top + if (hasLibrary) plan.height else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = if (hasFoot) 0.dp else maxOf(insets.keyboard, insets.bottom)),
-                word = plan.word,
+                padding = PaddingValues(start = insets.start, top = top + if (hasLibrary && !plan.isOneRow) CONTROLS_HEIGHT else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = if (hasFoot) 0.dp else maxOf(insets.keyboard, insets.bottom)),
+                name = plan.name,
+                barStart = insets.barStart,
+                coverStart = besideName,
+                window = window,
             )
             val header = @Composable {
-                LibraryHeader(sizes, insets, plan) { LibraryControlRows(state, plan, hasLibrary, controls, closeSearch, Modifier.fillMaxWidth()) }
+                LibraryHeader(sizes, insets, plan, start = if (plan.isOneRow) rowStart else besideName) { LibraryControlRows(state, plan, hasLibrary, controls, closeSearch, Modifier.fillMaxWidth()) }
             }
             if (sizes.isWide) {
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f)) {
-                        GamesArea(Modifier.weight(1f), isArt, room, header, content)
+                        GamesArea(Modifier.weight(1f), isArt, room, insets.statusBar, header, content)
                         if (hasFoot) LibraryBar(hasLibrary, status, sizes, insets)
                     }
                     val line = TerminalTheme.colors.line
-                    details(sizes, insets.bottom, Modifier.fillMaxHeight().width(sizes.side + insets.end).startLine(line).padding(top = insets.top, end = insets.end))
+                    Box(Modifier.fillMaxHeight().width(sizes.side + insets.end)) {
+                        if (window != null) SideBackdrop(backdrop, window, Modifier.fillMaxSize())
+                        details(sizes, insets.bottom, Modifier.fillMaxSize().startLine(line).padding(top = insets.top, end = insets.end))
+                    }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    GamesArea(Modifier.weight(1f), isArt, room, header, content)
+                    GamesArea(Modifier.weight(1f), isArt, room, insets.statusBar, header, content)
                     if (hasFoot) {
                         details(sizes, insets.bottom, Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end))
                     }
@@ -163,8 +175,18 @@ internal fun LibraryFrame(
     }
 }
 
-/** What the system's bars and cutouts take from each side; [keyboard] is the height of the on-screen keyboard, 0 without one. */
-private class LibraryInsets(val start: Dp, val top: Dp, val end: Dp, val bottom: Dp, val keyboard: Dp) {
+private const val SIDE_GROUND_ALPHA = 0.7f
+
+/** The part of the [backdrop] under the details of a wide window, whose ground lets a little of it through; only this recomposes with the selection. */
+@Composable
+private fun SideBackdrop(backdrop: @Composable () -> Painter?, window: Size, modifier: Modifier) {
+    val picture = backdrop() ?: return
+    val ground = TerminalTheme.colors.ground
+    Spacer(modifier.backdrop(picture, ground, window, isAtEnd = true).drawBehind { drawRect(ground, alpha = SIDE_GROUND_ALPHA) })
+}
+
+/** What the system's bars and cutouts take from each side, and [barStart] and [statusBar] the bars alone; [keyboard] is the height of the on-screen keyboard, 0 without one. */
+private class LibraryInsets(val barStart: Dp, val statusBar: Dp, val start: Dp, val top: Dp, val end: Dp, val bottom: Dp, val keyboard: Dp) {
     // In a wide window the details are at the end
     fun endFor(sizes: LibrarySizes) = if (sizes.isWide) 0.dp else end
 }
@@ -176,6 +198,8 @@ private fun libraryInsets(): LibraryInsets {
     val layoutDirection = LocalLayoutDirection.current
     val keyboard = WindowInsets.ime.getBottom(density).takeIf { it > WindowInsets.navigationBars.getBottom(density) } ?: 0
     return LibraryInsets(
+        barStart = WindowInsets.systemBars.asPaddingValues().calculateStartPadding(layoutDirection),
+        statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
         start = bars.calculateStartPadding(layoutDirection),
         top = bars.calculateTopPadding(),
         end = bars.calculateEndPadding(layoutDirection),
@@ -184,19 +208,34 @@ private fun libraryInsets(): LibraryInsets {
     )
 }
 
+/** The bounds of the display's cutouts, measured from the start of a window of [width] and [height]; to be read where the insets are, as only a change of those tells of new ones. */
+@Composable
+private fun cutouts(width: Dp, height: Dp): List<DpRect> {
+    val cutout = LocalView.current.rootWindowInsets?.displayCutout
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    return with(LocalDensity.current) {
+        val bounds = cutout?.boundingRects.orEmpty().map { DpRect(if (isRtl) width - it.right.toDp() else it.left.toDp(), it.top.toDp(), if (isRtl) width - it.left.toDp() else it.right.toDp(), it.bottom.toDp()) }
+        val boundsInset = (if (isRtl) cutout?.safeInsetRight else cutout?.safeInsetLeft) ?: 0
+        val inset = if (isRtl) WindowInsets.displayCutout.getRight(this, layoutDirection) else WindowInsets.displayCutout.getLeft(this, layoutDirection)
+        trustedCutouts(bounds, boundsInset.toDp(), inset.toDp(), height)
+    }
+}
+
 /** The games with the [header] over them: a picture goes on behind it, and a list starts below it. */
 @Composable
-private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, header: @Composable () -> Unit, content: @Composable (Modifier, ContentRoom) -> Unit) {
+private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, statusBar: Dp, header: @Composable () -> Unit, content: @Composable (Modifier, ContentRoom) -> Unit) {
     Box(modifier.fillMaxWidth()) {
         if (isArt) {
             content(Modifier.fillMaxSize(), room)
+            if (statusBar > 0.dp && !TerminalTheme.colors.dark) StatusBarScrim(statusBar)
         } else {
             Column(Modifier.fillMaxSize()) {
                 val start = room.padding.calculateStartPadding(LocalLayoutDirection.current) + room.sizes.margin
                 val end = room.padding.calculateEndPadding(LocalLayoutDirection.current) + room.sizes.margin
                 Spacer(Modifier.height(room.padding.calculateTopPadding() + LIST_GAP))
                 Spacer(Modifier.padding(start = start, end = end).fillMaxWidth().height(1.dp).topLine(TerminalTheme.colors.line))
-                val listRoom = ContentRoom(room.sizes, PaddingValues(start = start, end = end, bottom = room.padding.calculateBottomPadding()), room.word)
+                val listRoom = ContentRoom(room.sizes, PaddingValues(start = start, end = end, bottom = room.padding.calculateBottomPadding()))
                 content(Modifier.weight(1f).fillMaxWidth(), listRoom)
             }
         }
@@ -204,10 +243,23 @@ private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, hea
     }
 }
 
+private val SCRIM_FADE = 16.dp
+
+/** Keeps the light theme's black clock and icons in the [statusBar] apart from the name's black letters, and fades out just under it. */
+@Composable
+private fun StatusBarScrim(statusBar: Dp) {
+    val ground = TerminalTheme.colors.ground
+    val height = statusBar + SCRIM_FADE
+    // Nearly as strong down to the end of the bar's text as at the top
+    val scrim = Brush.verticalGradient(0f to ground.copy(alpha = 0.85f), statusBar * 0.7f / height to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0f))
+    Spacer(Modifier.fillMaxWidth().height(height).background(scrim))
+}
+
+private fun headerTop(sizes: LibrarySizes, plan: ControlPlan): Dp = if (!sizes.isWide) TALL_TOP else if (plan.isOneRow) ONE_ROW_TOP else WIDE_TOP
+
 /** The app's name, in a tall window, over the [controls]. */
 @Composable
-private fun LibraryHeader(sizes: LibrarySizes, insets: LibraryInsets, plan: ControlPlan, controls: @Composable () -> Unit) {
-    val start = insets.start + maxOf(plan.word, sizes.margin)
+private fun LibraryHeader(sizes: LibrarySizes, insets: LibraryInsets, plan: ControlPlan, start: Dp, controls: @Composable () -> Unit) {
     Column(
         Modifier
             // Read before the picture it lies on
@@ -216,7 +268,7 @@ private fun LibraryHeader(sizes: LibrarySizes, insets: LibraryInsets, plan: Cont
                 traversalIndex = -1f
             }
             .fillMaxWidth()
-            .padding(start = start, top = insets.top + if (sizes.isWide) WIDE_TOP else TALL_TOP, end = insets.endFor(sizes) + sizes.margin),
+            .padding(start = start, top = insets.top + headerTop(sizes, plan), end = insets.endFor(sizes) + sizes.margin),
     ) {
         if (!sizes.isWide) {
             Box(Modifier.height(TITLE_HEIGHT), contentAlignment = Alignment.CenterStart) { AppTitle(TerminalTheme.typography.heading) }
@@ -267,13 +319,14 @@ private fun libraryHints(hasGames: Boolean, playsGame: Boolean): List<TerminalHi
 
 /** Keeps left and right inside a row of controls: D-pad goes by bounds, so at the row's ends they would find something above or below it. */
 @Composable
-internal fun FocusRow(modifier: Modifier = Modifier, downFocusRequester: FocusRequester? = null, content: @Composable () -> Unit) {
+internal fun FocusRow(upFocusRequester: FocusRequester? = null, downFocusRequester: FocusRequester? = null, content: @Composable () -> Unit) {
     Box(
-        modifier
+        Modifier
             .focusProperties {
                 onExit = {
                     when (requestedFocusDirection) {
                         FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                        FocusDirection.Up -> upFocusRequester?.requestFocus()
                         FocusDirection.Down -> downFocusRequester?.requestFocus()
                         else -> {}
                     }

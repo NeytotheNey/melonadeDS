@@ -18,7 +18,7 @@ enum class TerminalAccent {
 
 /** How much the menus move. */
 enum class TerminalEffects {
-    /** Splits, shears, prints and wipes. */
+    /** Splits, shears, prints, wipes and names that move. */
     FULL,
 
     /** Only short wipes. */

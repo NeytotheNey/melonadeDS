@@ -1,6 +1,8 @@
 package me.magnum.melonds.ui.romlist.ui
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -8,12 +10,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,10 +28,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -42,6 +49,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,6 +77,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalTabRow
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.controlBox
+import me.magnum.melonds.ui.common.terminal.linePx
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalBox
 import me.magnum.melonds.ui.common.terminal.terminalCaps
@@ -78,6 +87,7 @@ import me.magnum.melonds.ui.romlist.splitAppName
 
 /** The gap between the two parts of a label, such as a tab and its count. */
 private val LABEL_GAP = 8.dp
+private val CLOSE_PADDING = 10.dp
 
 /** What the controls show and do. */
 internal class LibraryControls(
@@ -138,68 +148,62 @@ internal fun titleParts(room: Int, name: Int, suffix: Int, version: Int, gap: In
 
 /** The labels' widths for [planControls], measured, since a language or font scale can widen them. */
 @Composable
-internal fun rememberControlLabels(tabCounts: Map<LibraryTab, Int>, viewMode: RomListViewMode): ControlLabels {
+internal fun rememberControlLabels(tabCounts: Map<LibraryTab, Int>): ControlLabels {
     val tabs = LibraryTab.entries.map { stringResource(it.label()).terminalCaps() to tabCounts[it]?.toString() }
-    val buttons = listOf(R.string.terminal_library_find, R.string.rom_library_sort, R.string.terminal_library_view, R.string.rom_library_more).map { stringResource(it).terminalCaps() }
-    val view = stringResource(R.string.terminal_library_view).terminalCaps()
-    val viewName = stringResource(viewMode.label()).terminalCaps()
     val style = TerminalTheme.typography.mono13.spaced()
+    val close = stringResource(R.string.close).terminalCaps()
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(tabs, buttons, view, viewName, style, density) {
+    return remember(tabs, close, style, density) {
         fun width(text: String): Dp = with(density) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toDp() } + 1.dp
         ControlLabels(
             tab = tabs.maxOf { width(it.first) },
             countedTab = tabs.maxOf { (name, count) -> width(name) + if (count != null) LABEL_GAP + width(count) else 0.dp },
-            button = buttons.maxOf(::width),
-            namedView = width(view) + LABEL_GAP + width(viewName),
+            close = (width(close) + CLOSE_PADDING * 2).coerceAtLeast(CONTROL_HEIGHT),
         )
     }
 }
 
-/** The tabs with their counts and the find, sort, view and more buttons, in one row or two; without [hasLibrary] there is only the last button. */
+/** The find, sort, view and more buttons, or the search field, over the tabs with their counts, or beside them where the [plan] has one row; without [hasLibrary] there is only the last button. */
 @Composable
 internal fun LibraryControlRows(state: LibraryScreenState, plan: ControlPlan, hasLibrary: Boolean, controls: LibraryControls, onCloseSearch: () -> Unit, modifier: Modifier) {
     if (!hasLibrary) {
-        Row(modifier, horizontalArrangement = Arrangement.End) { MoreButton(state, plan.padding, Modifier) }
+        Row(modifier, horizontalArrangement = Arrangement.End) { MoreButton(state, Modifier) }
         return
     }
-    val searchBar = @Composable { barModifier: Modifier ->
-        LibrarySearchBar(
-            query = state.searchQuery,
-            onQueryChange = { query ->
-                state.changeQuery(query)
-                controls.onSearchQueryChange(query)
-            },
-            focus = state.focus,
-            onGoToResults = state::goToResults,
-            onClose = onCloseSearch,
-            modifier = barModifier,
-        )
+    val tabs = @Composable { LibraryTabs(state.tab, plan, controls.tabCounts, state::chooseTab, Modifier.width(plan.tabs)) }
+    val buttons = @Composable { buttonsModifier: Modifier, searchModifier: Modifier ->
+        if (state.isSearchActive) {
+            LibrarySearchBar(
+                query = state.searchQuery,
+                onQueryChange = { query ->
+                    state.changeQuery(query)
+                    controls.onSearchQueryChange(query)
+                },
+                focus = state.focus,
+                isOverGames = plan.isOneRow,
+                onGoToResults = state::goToResults,
+                onClose = onCloseSearch,
+                modifier = searchModifier,
+            )
+        } else {
+            LibraryButtons(state, controls, buttonsModifier)
+        }
     }
-    if (plan.rows == 1) {
-        FocusRow(modifier) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                LibraryTabs(state.tab, plan, controls.tabCounts, state::chooseTab, Modifier)
-                if (state.isSearchActive) {
-                    Spacer(Modifier.width(CONTROL_GAP * 2))
-                    searchBar(Modifier.weight(1f))
-                } else {
-                    Spacer(Modifier.weight(1f))
-                    LibraryButtons(state, plan, controls, Modifier)
-                }
+    if (plan.isOneRow) {
+        FocusRow {
+            Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
+                tabs()
+                buttons(Modifier.width(BUTTONS_WIDTH), Modifier.weight(1f).padding(start = ONE_ROW_GAP))
             }
         }
-    } else {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(CONTROL_GAP)) {
-            // From the last tab, the close button is nearer than the search field
-            FocusRow(downFocusRequester = state.focus.searchFocusRequester.takeIf { state.isSearchActive }) {
-                LibraryTabs(state.tab, plan, controls.tabCounts, state::chooseTab, Modifier)
-            }
-            FocusRow {
-                if (state.isSearchActive) searchBar(Modifier.fillMaxWidth()) else LibraryButtons(state, plan, controls, Modifier.fillMaxWidth())
-            }
-        }
+        return
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(CONTROL_GAP), horizontalAlignment = Alignment.End) {
+        // Back to the tab that up from the games goes to
+        FocusRow(downFocusRequester = state.focus.openTabFocusRequester) { buttons(Modifier.width(plan.row), Modifier.fillMaxWidth()) }
+        // From the last tab, the close button is nearer than the search field
+        FocusRow(upFocusRequester = state.focus.searchFocusRequester.takeIf { state.isSearchActive }) { tabs() }
     }
 }
 
@@ -208,8 +212,7 @@ internal fun LibraryControlRows(state: LibraryScreenState, plan: ControlPlan, ha
 private fun LibraryTabs(openTab: LibraryTab, plan: ControlPlan, counts: Map<LibraryTab, Int>, onTabChange: (LibraryTab) -> Unit, modifier: Modifier) {
     val openTabFocusRequester = LocalLibraryFocus.current?.openTabFocusRequester
     val colors = TerminalTheme.colors
-    val rowModifier = if (plan.tabs != null) modifier.width(plan.tabs) else modifier.fillMaxWidth()
-    TerminalTabRow("library_tab_prev", "library_tab_next", onStep = { onTabChange(openTab.step(it)) }, modifier = rowModifier, showSteps = plan.steps) {
+    TerminalTabRow("library_tab_prev", "library_tab_next", onStep = { onTabChange(openTab.step(it)) }, modifier = modifier, showSteps = plan.steps) {
         LibraryTab.entries.forEach { tab ->
             val isOpen = tab == openTab
             val ownFocusRequester = remember { FocusRequester() }
@@ -223,8 +226,15 @@ private fun LibraryTabs(openTab: LibraryTab, plan: ControlPlan, counts: Map<Libr
                     .testTag("library_tab_${tab.name.lowercase()}")
                     .libraryControlFocus(if (isOpen && openTabFocusRequester != null) openTabFocusRequester else ownFocusRequester)
                     .then(focus.modifier)
-                    // Between two black lines on a game's tint, a thicker one is hard to see
-                    .then(if (focused && !isOpen) Modifier.terminalBox(colors.rowFill) else Modifier)
+                    .then(
+                        when {
+                            // A segment that isn't picked is clear, and here a picture can be behind it
+                            !isOpen -> Modifier.terminalBox(if (focused) colors.rowFill else colors.ground)
+                            // Black like the letters of the name that moves under it
+                            plan.isOneRow && !colors.dark -> Modifier.frameAround(colors.ground)
+                            else -> Modifier
+                        },
+                    )
                     .weight(1f),
                 detail = counts[tab]?.toString().takeIf { plan.counts },
                 focused = focused,
@@ -233,77 +243,74 @@ private fun LibraryTabs(openTab: LibraryTab, plan: ControlPlan, counts: Map<Libr
     }
 }
 
+/** A frame just outside the bounds, which keep their size. */
+private fun Modifier.frameAround(color: Color): Modifier = drawBehind {
+    val width = linePx(2.dp)
+    drawRect(color, Offset(-width, -width), Size(size.width + width * 2, size.height + width * 2))
+}
+
 @Composable
-private fun LibraryButtons(state: LibraryScreenState, plan: ControlPlan, controls: LibraryControls, modifier: Modifier) {
+private fun LibraryButtons(state: LibraryScreenState, controls: LibraryControls, modifier: Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP)) {
-        // Two rows share their width evenly
-        val share = if (plan.rows == 1) Modifier else Modifier.weight(1f)
-        ControlButton(
-            text = stringResource(R.string.terminal_library_find),
+        val share = Modifier.weight(1f)
+        IconButton(
+            icon = R.drawable.ic_library_find,
             description = stringResource(R.string.action_search_roms),
             tag = "library_search",
-            padding = plan.padding,
             modifier = share,
             onClick = state::openSearch,
         )
-        val filterDescription = stringResource(R.string.rom_library_sort_and_filter)
-        ControlButton(
-            text = stringResource(R.string.rom_library_sort),
-            description = filterDescription,
+        IconButton(
+            icon = R.drawable.ic_library_sort,
+            description = stringResource(R.string.rom_library_sort_and_filter),
             tag = "library_sort",
-            padding = plan.padding,
             modifier = share,
             isMarked = controls.isFiltered,
             onClick = { state.openPanel(LibraryPanel.SORT_FILTER) },
         )
         val viewName = stringResource(controls.viewMode.label())
-        ControlButton(
-            text = stringResource(R.string.terminal_library_view),
+        // The icon and the tag are of the view it opens
+        val otherView = controls.viewMode.other()
+        IconButton(
+            icon = if (otherView == RomListViewMode.LIST) R.drawable.ic_library_list else R.drawable.ic_library_art,
             description = stringResource(R.string.terminal_library_view),
-            // Named for the view it opens
-            tag = "library_view_${controls.viewMode.other().name.lowercase()}",
-            padding = plan.padding,
+            tag = "library_view_${otherView.name.lowercase()}",
             modifier = share.semantics { stateDescription = viewName },
-            detail = viewName.takeIf { plan.namesView },
-            onClick = { controls.onViewModeChange(controls.viewMode.other()) },
+            onClick = { controls.onViewModeChange(otherView) },
         )
-        MoreButton(state, plan.padding, share)
+        MoreButton(state, share)
     }
 }
 
 @Composable
-private fun MoreButton(state: LibraryScreenState, padding: Dp, modifier: Modifier) {
-    ControlButton(
-        text = stringResource(R.string.rom_library_more),
+private fun MoreButton(state: LibraryScreenState, modifier: Modifier) {
+    IconButton(
+        icon = R.drawable.ic_library_more,
         description = stringResource(R.string.action_more_options),
         tag = "library_more",
-        padding = padding,
         modifier = modifier,
         onClick = { state.openPanel(LibraryPanel.MORE) },
     )
 }
 
-/** A button as tall as the tabs, whose [padding] can be less than the kit's; [isMarked] puts a small filled square after the text. */
 @Composable
-private fun ControlButton(
-    text: String,
-    description: String,
-    tag: String,
-    padding: Dp,
-    modifier: Modifier,
-    detail: String? = null,
-    isMarked: Boolean = false,
-    onClick: () -> Unit,
-) {
+private fun IconButton(@DrawableRes icon: Int, description: String, tag: String, modifier: Modifier, isMarked: Boolean = false, onClick: () -> Unit) {
+    ControlButton(description, tag, modifier, isMarked, onClick) { ink ->
+        Image(painterResource(icon), contentDescription = null, colorFilter = ColorFilter.tint(ink))
+    }
+}
+
+/** A button as tall as the tabs, on the theme's ground also over a picture; [isMarked] puts a small filled square in its corner. */
+@Composable
+private fun ControlButton(description: String, tag: String, modifier: Modifier, isMarked: Boolean = false, onClick: () -> Unit, content: @Composable (ink: Color) -> Unit) {
     val colors = TerminalTheme.colors
     val focus = rememberPixelFocus()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused = focus.showsRing
-    val fill = if (focused) colors.rowFill else if (pressed) colors.pressed else Color.Transparent
+    val fill = if (focused) colors.rowFill else if (pressed) colors.pressed.compositeOver(colors.ground) else colors.ground
     val ink = if (focused || pressed) colors.ink else colors.segmentText
-    val style = TerminalTheme.typography.mono13.spaced()
-    Row(
+    Box(
         modifier
             .testTag(tag)
             .libraryControlFocus(remember { FocusRequester() })
@@ -312,26 +319,27 @@ private fun ControlButton(
             .then(if (focused) Modifier.terminalBox(border = colors.rowBar, borderWidth = 2.dp) else Modifier)
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
-            .heightIn(min = CONTROL_HEIGHT)
-            .padding(horizontal = padding),
-        horizontalArrangement = Arrangement.spacedBy(LABEL_GAP, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+            .widthIn(min = CONTROL_HEIGHT)
+            .heightIn(min = CONTROL_HEIGHT),
+        contentAlignment = Alignment.Center,
     ) {
-        val silent = Modifier.clearAndSetSemantics {}
-        TerminalText(text.terminalCaps(), silent, style, ink, maxLines = 1)
-        if (detail != null) TerminalText(detail.terminalCaps(), silent, style, colors.ink, maxLines = 1)
-        if (isMarked) SelectedMark(Modifier)
+        content(ink)
+        if (isMarked) SelectedMark(Modifier.align(Alignment.TopEnd).padding(5.dp))
     }
 }
 
-/** The search field with a button that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use. */
+/** The search field with a button that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use, which leaves the focus in the field when there are none; down does the same from the button when the bar [isOverGames] and not over the tabs. */
 @Composable
-private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, focus: LibraryFocus, onGoToResults: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, focus: LibraryFocus, isOverGames: Boolean, onGoToResults: (staysInField: Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     LaunchedEffect(Unit) {
         focus.onSearchFieldShown()
     }
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputModeManager = LocalInputModeManager.current
+    val downToResults = Modifier.onPreviewKeyEvent {
+        if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults(false)
+        it.key == Key.DirectionDown
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP)) {
         TerminalSearchField(
             query = query,
@@ -339,26 +347,19 @@ private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, foc
             onQueryChange = onQueryChange,
             onSearch = {
                 keyboardController?.hide()
-                if (inputModeManager.inputMode == InputMode.Keyboard) onGoToResults()
+                if (inputModeManager.inputMode == InputMode.Keyboard) onGoToResults(true)
             },
             modifier = Modifier
                 .weight(1f)
                 .testTag("library_search_field")
                 .libraryControlFocus(focus.searchFocusRequester)
                 // The field would take it to move its cursor
-                .onPreviewKeyEvent {
-                    if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults()
-                    it.key == Key.DirectionDown
-                },
+                .then(downToResults),
         )
-        ControlButton(
-            text = stringResource(R.string.close),
-            description = stringResource(R.string.close),
-            tag = "library_search_close",
-            padding = 10.dp,
-            modifier = Modifier,
-            onClick = onClose,
-        )
+        val close = stringResource(R.string.close)
+        ControlButton(close, tag = "library_search_close", if (isOverGames) downToResults else Modifier, onClick = onClose) { ink ->
+            TerminalText(close.terminalCaps(), Modifier.clearAndSetSemantics {}.padding(horizontal = CLOSE_PADDING), TerminalTheme.typography.mono13.spaced(), ink, maxLines = 1)
+        }
     }
 }
 

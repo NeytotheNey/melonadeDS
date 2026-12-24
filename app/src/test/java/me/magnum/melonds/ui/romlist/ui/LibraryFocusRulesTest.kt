@@ -634,10 +634,34 @@ class LibraryFocusRulesTest {
     }
 
     @Test
-    fun downWithoutResultsStaysInTheField() {
+    fun downWithoutResultsGoesToTheOpenTabAtOnce() {
         val library = library()
         library.openSearch()
         library.state.goToResults()
+        library.frame()
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+
+        library.time()
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+    }
+
+    @Test
+    fun aResultThatComesRightAfterDownStillTakesTheFocus() {
+        val library = library()
+        library.openSearch()
+        library.state.goToResults()
+        library.frame()
+        library.show("a", "b")
+        library.time()
+
+        library.assertFocusOn("a")
+    }
+
+    @Test
+    fun theSearchKeyWithoutResultsStaysInTheField() {
+        val library = library()
+        library.openSearch()
+        library.state.goToResults(staysInField = true)
         library.frame()
         library.time()
 

@@ -451,7 +451,7 @@
     <string name="settings_restore_error">Failed to restore settings</string>
     <string name="threaded_rendering">Threaded 3D rendering</string>
     <string name="show_status_bar">Show status bar</string>
-    <string name="show_status_bar_summary">Shows the clock and battery while playing</string>
+    <string name="show_status_bar_summary">Shows the clock and battery while playing, and in the library on a sideways phone</string>
     <string name="threaded_rendering_summary">Faster, but can cause glitches</string>
     <string name="threaded_2d_rendering">Threaded 2D rendering</string>
     <string name="threaded_2d_rendering_summary">Draws 2D on a separate CPU core</string>
@@ -1100,7 +1100,7 @@
     <string name="terminal_effects">Effects</string>
     <string name="terminal_effects_full">Full</string>
     <string name="terminal_effects_low">Low</string>
-    <string name="terminal_effects_full_summary">Splits, shears, prints and wipes</string>
+    <string name="terminal_effects_full_summary">Splits, shears, prints, wipes and moving names</string>
     <string name="terminal_effects_low_summary">Only short wipes</string>
     <string name="terminal_effects_off_summary">Screens change at once</string>
     <string name="terminal_crests">Crests</string>
@@ -1115,7 +1115,6 @@
     <string name="terminal_error">Error</string>
 
     <!-- Terminal look: library -->
-    <string name="terminal_library_find">Find</string>
     <string name="terminal_library_view">View</string>
     <string name="terminal_library_view_art">Art</string>
     <string name="terminal_library_details">Details</string>
