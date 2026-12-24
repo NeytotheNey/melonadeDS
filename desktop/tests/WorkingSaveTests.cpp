@@ -262,6 +262,8 @@ TEST(SaveStart, theSaveThatIsntPickedGoesToTheBackups)
         std::shared_ptr<WorkingSave> save = tree.Make(OLD);
         SaveTree::Write(save->PlayFile(), NEW);
         (void)save->Take();
+        // from a state load during play
+        SaveTree::Write(save->Folder() / "save-backups" / "Game.sav.20261119-114707.bak", "before the load");
         save.reset();
         // an older build, or another device, wrote the real save meanwhile
         SaveTree::Write(tree.InFolder, OTHER);
@@ -275,7 +277,8 @@ TEST(SaveStart, theSaveThatIsntPickedGoesToTheBackups)
             answer.Picked = start.Search.Saves[0].Id;
         start = tree.Start(answer);
         CHECK(start.Working && Text(start.Working->PlayFile()) == (takesWaiting ? NEW : OTHER) && Text(tree.InFolder) == (takesWaiting ? NEW : OTHER));
-        CHECK(tree.BackedUp() == std::vector {takesWaiting ? OTHER : NEW});
+        std::vector<std::string> kept = tree.BackedUp();
+        CHECK(kept.size() == 2 && std::count(kept.begin(), kept.end(), "before the load") == 1 && std::count(kept.begin(), kept.end(), takesWaiting ? OTHER : NEW) == 1);
         CHECK(tree.Folders().size() == 1);
     }
 }

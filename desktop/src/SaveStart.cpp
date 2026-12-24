@@ -1,5 +1,6 @@
 #include "SaveStart.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <utility>
 
@@ -170,14 +171,17 @@ void MakeWorkingCopy(StartFiles& start, const SaveQuery& query, Open& waiting, c
             Refuse(start, "The save in the folder can't be backed up or written to, so nothing was changed. The app keeps the other one.\n\n" + picked.Id.File);
             return;
         }
-        save->Remove();
+        if (!save->HasAnything())
+            save->Remove();
     }
     for (size_t outdone : decision.Outdone)
     {
         std::shared_ptr<WorkingSave> save = waiting[outdone];
-        std::vector<std::any> answer = probe.Run({{FolderText(picked.Id), [data = save->Waiting(), id = picked.Id, keep = options.Keep]() -> std::any
+        std::vector<std::any> answer = probe.Run({{FolderText(picked.Id), [data = save->Waiting(), older = save->Backups(), id = picked.Id, keep = options.Keep]() -> std::any
         {
-            return !data || SaveBackups().Add(PathFromUtf8(id.File), *data, keep);
+            const fs::path real = PathFromUtf8(id.File);
+            return std::all_of(older.begin(), older.end(), [&](const fs::path& backup) { return SaveBackups().Adopt(backup, real, keep); })
+                && (!data || SaveBackups().Add(real, *data, keep));
         }}}, PatienceFor(wait));
         const bool* isAdded = std::any_cast<bool>(&answer[0]);
         if (!isAdded || !*isAdded)

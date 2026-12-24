@@ -29,8 +29,7 @@ public:
         std::string When;                  // "Nov 20, 2026, 2:03 PM"
     };
 
-    // The game: its ROM, the folder for its slots (the ROM's when empty), the profile for the screenshots, and [others] with states of it.
-    // With [probe] no call waits for a folder longer than a second.
+    // The game's ROM, its slots' folder (the ROM's when empty), the profile, and [others] with states of it; with [probe] no call waits over a second.
     void SetGame(const std::filesystem::path& rom, const std::filesystem::path& stateDir, const std::filesystem::path& profileDir,
         const std::vector<std::filesystem::path>& others = {}, const std::optional<FolderProbe>& probe = std::nullopt);
     void Clear() { Rom.clear(); }
