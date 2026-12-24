@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <iterator>
 
+#include "Gamescope.h"
 #include "Icons.h"
 #include "Settings.h"
 #include "Ui.h"
@@ -474,16 +475,15 @@ void LayoutEditor::OpenBackground(App& app)
             self->Report("background mode");
         }
         if (!host.Hidden && host.PickBackgroundFile && host.Backgrounds
-            && MenuRow(app, "##file", Icon::FolderOpen, "Add an image file", "The Windows file dialog: needs a mouse or keyboard"))
+            && MenuRow(app, "##file", Icon::FolderOpen, "Add an image file", Frontend::IsUnderGamescope() ? nullptr : "The system's file dialog: needs a mouse or keyboard"))
         {
             // after the frame (the dialog is modal), as Open ROM; the editor may be gone by then
             std::weak_ptr<bool> alive = self->Alive;
             App* ui = &app;
-            host.PickBackgroundFile([self, alive, ui](const std::optional<std::string>& file)
+            host.PickBackgroundFile([self, alive, ui](const std::string& file)
             {
-                if (alive.expired() || !file)
-                    return;
-                self->AddBackgroundFile(*ui, *file);
+                if (!alive.expired())
+                    self->AddBackgroundFile(*ui, file);
             });
         }
         if (MenuRow(app, "##done", Icon::Check, "Done", nullptr))

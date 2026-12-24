@@ -75,20 +75,23 @@ struct Host
     std::function<void(const std::optional<Frontend::LayoutPreview>&)> SetLayoutPreview;
     std::function<std::optional<Frontend::UILayout>(int surface)> ShownAsLayout;
     std::function<void()> LayoutsChanged;
-    // Picks a background image or SVG through the file dialog, queued after the frame; [done] gets the file or nothing.
-    std::function<void(std::function<void(const std::optional<std::string>& file)> done)> PickBackgroundFile;
+    // Picks a background image or SVG as PickFolder does, queued after the frame.
+    std::function<void(std::function<void(const std::string& file)> picked)> PickBackgroundFile;
 
     std::function<bool()> IsDetached;
     std::function<void(bool)> SetDetached;
+    // the main window's
+    std::function<bool()> IsFullscreen;
+    std::function<void()> ToggleFullscreen;
     std::function<bool()> IsSwapped;
     std::function<void()> ToggleSwap;
 
     // Stores a setting and applies it at once where the game allows; false if it waits for the next game.
     std::function<bool(const std::string& key, const picojson::value& value)> ChangeSetting;
-    // the Windows folder picker (UTF-8), starting in [start]; nothing when it was cancelled, or in a hidden run
-    std::function<std::optional<std::string>(const std::string& start)> PickFolder;
-    // the file dialog for a GBA ROM (a game's GBA slot), the same way
-    std::function<std::optional<std::string>(const std::string& start)> PickGbaRom;
+    // A folder (UTF-8) from the system's dialog, before this returns, or from the file browser screen, later; [picked] isn't called without one.
+    std::function<void(const std::string& start, std::function<void(const std::string& path)> picked)> PickFolder;
+    // a GBA ROM (a game's GBA slot), the same way, starting next to the [current] one
+    std::function<void(const std::string& current, std::function<void(const std::string& path)> picked)> PickGbaRom;
 };
 
 }

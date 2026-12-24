@@ -687,23 +687,23 @@ void LibraryScreen::AddFolder(App& app)
         return;
     }
     std::vector<std::string> folders = host.Settings ? host.Settings->GetStringList("rom_search_dirs") : std::vector<std::string>();
-    std::optional<std::string> picked = host.PickFolder(folders.empty() ? "" : folders.back());
-    if (!picked)
-        return;
-    for (const std::string& f : folders)
+    host.PickFolder(folders.empty() ? "" : folders.back(), [ui = &app, folders](const std::string& picked)
     {
-        if (Frontend::Library::SameFolder(f, *picked))
+        for (const std::string& f : folders)
         {
-            app.Toast("That folder is in the library already");
-            return;
+            if (Frontend::Library::SameFolder(f, picked))
+            {
+                ui->Toast("That folder is in the library already");
+                return;
+            }
         }
-    }
-    folders.push_back(*picked);
-    picojson::array list;
-    for (const std::string& f : folders)
-        list.emplace_back(f);
-    if (host.ChangeSetting)
-        host.ChangeSetting("rom_search_dirs", picojson::value(list));
+        picojson::array list;
+        for (const std::string& f : folders)
+            list.emplace_back(f);
+        list.emplace_back(picked);
+        if (ui->GetHost().ChangeSetting)
+            ui->GetHost().ChangeSetting("rom_search_dirs", picojson::value(list));
+    });
 }
 
 void LibraryScreen::OpenMenu()

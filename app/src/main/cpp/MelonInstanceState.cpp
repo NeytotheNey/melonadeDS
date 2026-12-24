@@ -58,6 +58,25 @@ void MelonInstance::requestFirmwareSaveWrite(const u8* saveData, u32 saveLength,
         firmwareSave->RequestFlush(saveData, saveLength, writeOffset, writeLength);
 }
 
+bool MelonInstance::areSavesPending() const
+{
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (save && save->IsPending())
+            return true;
+    }
+    return false;
+}
+
+void MelonInstance::setSavesHeld(bool held)
+{
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (save)
+            save->SetHeld(held);
+    }
+}
+
 bool MelonInstance::saveState(Savestate* state)
 {
     if (!retroAchievementsManager->DoSavestate(state))

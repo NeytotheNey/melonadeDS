@@ -274,7 +274,7 @@ for var in CC CXX; do
 done
 command -v "$CC_BIN" >/dev/null || need+=(cc)
 command -v "$CXX_BIN" >/dev/null || need+=(c++)
-# libsystemd: sd-bus for the desktop portal; x11: the headers SDL_syswm.h includes (the file dialog's parent window); libdrm: the
+# libsystemd: sd-bus for the desktop portal and the sleep signal; x11: the headers SDL_syswm.h includes (the file dialog's parent window); libdrm: the
 # display's vblanks for frame pacing
 LIBS=(sdl2 libcrypto egl glesv2 libcurl libsecret-1 fontconfig libwebp libwebpdemux libsystemd x11 libdrm)
 if command -v pkg-config >/dev/null; then

@@ -142,10 +142,13 @@ add_executable(melonade-desktop
     src/DesktopPlatform.cpp
     src/EmulatorThread.cpp
     src/EmulatorThread.h
+    src/FileBrowser.cpp
+    src/FileBrowser.h
     src/FileDialog.cpp
     src/FileDialog.h
     src/FileUtil.cpp
     src/FileUtil.h
+    src/Gamescope.h
     src/GameSession.cpp
     src/GameSession.h
     src/HostBindings.cpp
@@ -241,6 +244,9 @@ add_executable(melonade-desktop
     src/Secret.h
     src/Settings.cpp
     src/Settings.h
+    src/SleepHold.h
+    src/SleepWatch.cpp
+    src/SleepWatch.h
     src/StateFiles.cpp
     src/StateFiles.h
     src/UiScript.cpp
@@ -252,6 +258,7 @@ add_executable(melonade-desktop
     src/WindowPlaces.cpp
     src/WindowPlaces.h
     src/ui/AchievementsScreen.cpp
+    src/ui/FileBrowserScreen.cpp
     src/ui/Fonts.cpp
     src/ui/Fonts.h
     src/ui/GameDetailsScreen.cpp
@@ -386,7 +393,7 @@ else()
     pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
     pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
     pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
-    # sd-bus (libsystemd) for the desktop portal: the file dialog, the dark mode and the trash
+    # sd-bus (libsystemd) for the desktop portal (the file dialog, the dark mode and the trash) and logind's sleep signal
     pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
     pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
     target_sources(melonade-desktop PRIVATE src/Portal.cpp src/Portal.h)
@@ -569,10 +576,13 @@ target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
 if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE
+        tests/FileBrowserTests.cpp
         tests/LibraryCloseTests.cpp
         tests/LinuxPathTests.cpp
         tests/LibraryReadTests.cpp
+        tests/SleepWatchTests.cpp
         src/ArtImage.cpp
+        src/FileBrowser.cpp
         src/Http.cpp
         src/ImageFile.cpp
         src/Library.cpp
@@ -586,6 +596,7 @@ if (NOT WIN32)
         src/RomHashes.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
+        src/SleepWatch.cpp
         "${APP_CPP}/RomIconBuilder.cpp")
     target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()

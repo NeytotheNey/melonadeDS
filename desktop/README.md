@@ -269,7 +269,7 @@ F10 = fit of the focused detached window.
 | `desktop_screens` | `together`, `detached` | F9 |
 | `desktop_swap_screens` | `true`, `false` | F1 |
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
-| `desktop_fullscreen_mode` | `borderless`, `exclusive` | what F11 does to the main window |
+| `desktop_fullscreen_mode` | `borderless`, `exclusive` | how the main window goes fullscreen (F11, or Settings > Display > Fullscreen); changed while it is, it switches at once |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
 | `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
 | (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
@@ -295,6 +295,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot. Saving over a used slot asks first. [more](README-details.md#save-state-and-load-state) |
 | Settings | Seven tabs (L / R): Video, Display, Emulation, Audio, Controls, Library and Achievements. A change is saved at once. `--open settings/audio` opens a tab. [more](README-details.md#settings-screen) |
 | Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
+| File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |
 | On-screen keyboard | A grid for text fields with a controller alone (the physical keyboard types too); `--open keyboard` shows a test field. |
 
 ### UI scripts
@@ -450,6 +451,8 @@ The game's sound plays through an SDL audio callback, ported from the app's Oboe
 Fast forward is the app's: silent while muted (the default), sped up and pitched up at its speed when it isn't, and silent
 when it's unlimited. `--audio-log` prints the fill, the ratio, underruns and overflows once a second.
 
+On Linux the game pauses while the computer goes to sleep and goes on when it wakes, unless you had paused it. [more](README-details.md#going-to-sleep-on-linux)
+
 ### Frame pacing
 
 The app's frame pacing (`docs/code-notes.md`), with the same code (`app/src/main/cpp/renderer/FramePacing.cpp`): each game frame starts on
@@ -544,11 +547,12 @@ screen's corner that's nearest a corner of the window in place; a dragged handle
 
 - The process is per-monitor DPI aware. A first run opens the windows at `--window-scale` (2) times the monitor's scale. [more](README-details.md#window-size-and-fullscreen)
 - The main window remembers its size, position and monitor.
-- F11 toggles fullscreen on the focused window: the main window goes borderless or exclusive (`desktop_fullscreen_mode`), the second one always borderless.
+- F11 toggles fullscreen on the focused window: the main window goes borderless or exclusive (`desktop_fullscreen_mode`), the second one always borderless. Settings > Display > Fullscreen does the same for the main window, without a keyboard.
 - Detached (F9, `--detach`), the top and bottom screens each get a window, each with its own place and layout or fit. Closing the second window goes back to together. [more](README-details.md#detached)
 - Only the main window waits for vsync, so detaching doesn't halve the frame rate. [more](README-details.md#one-context-two-windows)
+- In SteamOS Game Mode (gamescope) the app always starts fullscreen, detached screens stay together and files are picked in the app's own browser. [more](README-details.md#steamos-game-mode)
 - `--hidden` runs never go fullscreen and save no window places unless `--save-window-places` asks.
-- With sdl2-compat (SDL3) the app uses Wayland when the session has it; SDL2 2.32 itself picks X11 (XWayland) unless `SDL_VIDEODRIVER=wayland`. On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. [more](README-details.md#wayland-and-x11)
+- With sdl2-compat (SDL3) the app uses Wayland when the session has it; SDL2 2.32 itself picks X11 (XWayland) unless `SDL_VIDEODRIVER=wayland`. On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. Started from Steam, the app uses X11 there too, for Steam Input; `SDL_VIDEODRIVER=wayland` turns that off. [more](README-details.md#wayland-and-x11)
 
 A scripted check, e.g. comparing renderers on the same frame:
 

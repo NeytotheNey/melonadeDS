@@ -39,7 +39,7 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
 through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
 built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts), `libwebp` with `libwebpdemux` (WebP
-art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux)), `x11` (the
+art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux) and [the computer's sleep](#going-to-sleep-on-linux)), `x11` (the
 headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
 [The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
@@ -97,9 +97,10 @@ The Linux build talks to the XDG desktop portal (`org.freedesktop.portal.Desktop
 sd-bus (`src/Portal.cpp`) for three things. The file and folder dialogs are its `FileChooser.OpenFile`, with the Windows dialogs'
 titles, filters and start folder; the dialog's parent is the X11 window, and on Wayland it has none (SDL2 gives no xdg-foreign
 handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding; presses, text and
-motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait as cancelled. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
-slot's state goes through `Trash.TrashFile`. Without a portal the dialogs act as cancelled, the theme is light and a slot is deleted
-for good; the log says which.
+motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait; a quit is a cancel. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
+slot's state goes through `Trash.TrashFile`. Without a portal, or when its dialog fails, the app's own
+[file browser](#the-file-browser) opens instead. Response 2 counts as failed only within a second of the call: the portal sends it when
+its backend can't start, but GTK's dialog also sends it when its window is closed. The theme is light and a slot is deleted for good. The log says which.
 
 ## Tests
 
@@ -411,12 +412,22 @@ them in its own files; they don't travel with the states. The screenshot is read
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
 first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
+### The file browser
+
+`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM or a background image in
+[SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
+when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
+Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
+mounted under `/run/media`. By touch, a drag scrolls the list and the arrow leaves. Only files of the kind asked for are listed, and
+names that start with a dot are left out. Each folder is read on a thread of its own that nothing waits for, so a network drive whose
+server is gone shows "Reading…" while Back, Up one folder and the tabs keep working; what it still gives after that is dropped.
+
 ### Settings screen
 
 **Settings**: seven tabs (L / R): Video (renderer, internal resolution, the renderer settings, the screen filter in the app's list and
 order, smooth gradients, DS screen colors, screen shadow, the app's Frame pacing section: VSync, Force 60 Hz, Triple buffering, greyed
 out while VSync is off, and Frame interpolation, greyed out on Software; then JIT), Display (screens together or detached, the global layout's list, swap, each detached
-screen's fit, the bottom window's title bar and on-top, fullscreen mode, theme), Emulation (console, custom BIOS and its folders through the Windows folder picker, boot screen, fast-forward
+screen's fit, the bottom window's title bar and on-top, fullscreen on or off and its mode, theme), Emulation (console, custom BIOS and its folders through the folder picker, boot screen, fast-forward
 speed), Audio (on/off, volume, latency, mute while fast forwarding), Controls (the input setup, rumble) and Library (the ROM folders:
 A changes one through the folder picker, X removes it, then Add a ROM folder and Rescan the library) and Achievements (the
 [RetroAchievements](README.md#retroachievements) account, hardcore, rich presence and the indicators). A change is saved at
@@ -875,6 +886,23 @@ on the timer, see [Frame pacing](README.md#frame-pacing)), so the ratio's base i
 the speed for fast forward, and the drift control takes up the rest, such as a 59.94 Hz monitor's. `--audio-log` prints the fill, the
 filtered fill, the ratio, underruns and overflows once a second.
 
+### Going to sleep on Linux
+
+systemd freezes the user's processes some seconds before the machine is really off, and the sound card meanwhile plays its ring buffer
+(0.7 s with PipeWire's defaults) over and over. So the app (`src/SleepWatch.cpp`) holds a `delay` inhibitor lock from logind on the
+system bus and listens for its `PrepareForSleep`. When a sleep is announced it silences the game, pauses it, and lets go of the lock once
+it has played silence for the longest buffer of the cards that are open (`/proc/asound/card*/pcm*p/sub*/hw_params`) plus 0.1 s for the
+sound server. That's about 0.8 s with a game running, next to nothing with a paused one or none, and never more than 2 s. The log says
+`sleep: the computer may sleep after 785 ms`.
+
+A game that's saving runs on, muted, until its save is in the file, which the writer thread writes once the game has been done with it
+for up to 2 s. A save that takes longer than 1.9 s stays out of the file until after the wake, so a game that runs never leaves a half one there. A game paused in the middle of a save
+still gets that much written, as without a sleep.
+
+On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
+the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a
+system bus or logind nothing changes, and when logind refuses the lock the game still pauses, but the sleep doesn't wait for it.
+
 ## Frame pacing
 
 ### The vsyncs
@@ -895,7 +923,8 @@ running CRTC, the output is the only one whose kernel name (`DP-4`) is a word of
 `... DP-4-DP1080P60`, its X11 name `DP-4 22"`), else the only one at the display's mode. SDL2 on Xorg names a display by its monitor
 (`DELL U2720Q 27"`), so there the mode decides, and two monitors at the same mode find none. When the main window goes to another
 monitor (`SDL_WINDOWEVENT_DISPLAY_CHANGED`) the thread finds the output again within 16 vsyncs, and after a failed wait (the output off
-or gone) it opens the card again after a pause.
+or gone) it opens the card again after a pause of 16 ms. While no output matches it reads the cards again once a second, or at once
+when the window goes to another monitor.
 
 While no output can be used (no card this user can open, as in a sandbox; the display on a GPU without DRM, as NVIDIA without
 `nvidia-drm.modeset=1`, unless another card's output has its mode; no single match), or after 3 failed waits in a row (simpledrm has no
@@ -926,6 +955,10 @@ on an event the emulator thread sets after each frame and a high-resolution time
 NVIDIA driver a swap with interval 1 waits for the vblank, which makes the mean present a refresh, so nothing is waited for and each
 pass presents right after its vsync. The menus with no game running (or over a paused one) still draw about 60 times a second: the
 vsyncs closer than that to the last one drawn are left out.
+
+A step of the UI thread's loop that takes half a second or more, during which the picture stands still, is one line in the log:
+`ui: showing the picture (the window's swap) took 1.0 s`. On XWayland that's what a compositor that shows nothing looks like: each
+swap, or the drawing after it, waits a second or more. After a sleep of the computer the time the process was frozen counts too.
 
 ### Force 60 Hz
 
@@ -1115,8 +1148,8 @@ and vertically, swap places with the other screen, remove this screen (the menu 
 
 **The menu** (the app's): Properties (the name on the on-screen keyboard, and the orientation and buttons' opacity the phone uses),
 Background (the app's built-ins and the user's from `backgrounds.json`, None, the six modes, and Add an image file, which goes into
-`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard and isn't offered in a
-hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
+`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard except in
+[Game Mode](#steamos-game-mode), and isn't offered in a hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
 window (detached), Revert changes (to the layout as saved last), Reset to default (no variants of its own; detached, no detached pair),
 Save, Save and exit, Exit without saving (asked when there are unsaved changes). A layout without a name asks for one before it's saved,
 with the app's "My Layout". Back with nothing selected leaves, asking first (Save and exit, Exit without saving, Keep editing) when
@@ -1149,13 +1182,18 @@ keep the plain window scale. The main window remembers its size, position and mo
 (found again by name). A place is fitted to its monitor's usable area with its title bar and borders, and centered when its monitor is gone or its title bar would be off every monitor. F11 toggles
 fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
-[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor.
+[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor. Settings > Display has the main window's
+as a switch, which shows the window's real state (also after the desktop's own window menu changed it), and its mode, which a
+fullscreen window takes at once. A change by the window manager is remembered like F11's. Both rows are left out in SteamOS Game Mode,
+where the app is always fullscreen.
 
 ### Wayland and X11
 
 On Linux SDL picks Wayland or X11. sdl2-compat (SDL3), which new distros ship as their SDL2, uses Wayland when the session has
 it, and X11 (XWayland) with `SDL_VIDEODRIVER=x11`; SDL2 2.32 itself tries X11 first, so it runs on XWayland unless
-`SDL_VIDEODRIVER=wayland`. Wayland doesn't let an app set or
+`SDL_VIDEODRIVER=wayland`. Started from Steam in a desktop session (`SteamGameId` is set), the app asks for X11 first, because Steam
+Input seems to find the focused game through X11: with a Wayland window it keeps its desktop layout on, and the pad's buttons arrive as keys.
+A driver set in `SDL_VIDEODRIVER` wins. Wayland doesn't let an app set or
 read its windows' positions or switch a monitor's mode, and this is the protocol's rule, not a bug. So on Wayland each window remembers
 only its size: the compositor places it, and a position saved by an X11 or Windows session stays in `settings.json` for the next
 one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
@@ -1179,6 +1217,17 @@ where they are and swaps what they show; the fit goes with the screen. Touch com
 whichever window shows the bottom screen. Closing the second window goes back to together; closing
 the main one quits. The second window can have no title bar (`desktop_bottom_no_title`; drag it by
 the black bars or with Alt held, resize it at its edges) and stay on top (`desktop_bottom_on_top`).
+
+### SteamOS Game Mode
+
+Game Mode runs the app inside gamescope, which the app tells by `GAMESCOPE_WAYLAND_DISPLAY` (gamescope sets it for what it starts).
+gamescope shows one window and none of the desktop's dialogs, so there:
+
+- Files and folders are picked in the app's own [file browser](#the-file-browser).
+- The app always starts borderless fullscreen, unless `--window` is given. The stored window places are Desktop Mode's: they're
+  neither used nor written.
+- Detached screens are together for the run (`desktop_screens`, F9, `--detach`), and the settings and the pause menu leave their rows
+  out. The stored setting stays as it was.
 
 ### One context, two windows
 

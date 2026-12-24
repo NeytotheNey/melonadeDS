@@ -17,6 +17,17 @@ namespace fs = std::filesystem;
 namespace Tests
 {
 
+// GTK's dialog also answers 2 when its window is closed, which takes a person longer than a backend that can't start
+TEST(Portal, onlyAQuickResponse2SaysThatNoDialogOpened)
+{
+    using namespace std::chrono_literals;
+    CHECK(Portal::IsFailedResponse(2, 0ms));
+    CHECK(Portal::IsFailedResponse(2, 999ms));
+    CHECK(!Portal::IsFailedResponse(2, 1000ms));
+    CHECK(!Portal::IsFailedResponse(1, 0ms));
+    CHECK(!Portal::IsFailedResponse(0, 0ms));
+}
+
 TEST(LinuxPaths, normalizedFoldersLoseTheirLastSlashButTheRootKeepsIt)
 {
     CHECK(std::string("/roms/ds") == Library::NormalizePath("/roms/ds/"));

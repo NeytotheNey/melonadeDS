@@ -19,12 +19,10 @@
 namespace Frontend
 {
 
+#ifndef _WIN32
 namespace
 {
 
-enum class Kind { Rom, Folder, GbaRom, Image };
-
-#ifndef _WIN32
 // the portal names an X11 parent as x11:<hex id>; a Wayland one needs xdg-foreign, which SDL2 doesn't give, so there the dialog has none
 std::string ParentWindow(SDL_Window* window)
 {
@@ -65,13 +63,13 @@ bool PumpWithoutInput()
 }
 
 // each letter as [xX], so any mix of cases matches, as on Windows
-std::vector<std::string> Globs(std::initializer_list<const char*> extensions)
+std::vector<std::string> Globs(const std::vector<std::string>& extensions)
 {
     std::vector<std::string> globs;
-    for (const char* extension : extensions)
+    for (const std::string& extension : extensions)
     {
         std::string glob = "*.";
-        for (const char* c = extension; *c; c++)
+        for (const char* c = extension.c_str(); *c; c++)
         {
             if (isalpha((unsigned char)*c))
                 glob += std::string("[") + (char)tolower((unsigned char)*c) + (char)toupper((unsigned char)*c) + "]";
@@ -83,39 +81,24 @@ std::vector<std::string> Globs(std::initializer_list<const char*> extensions)
     return globs;
 }
 
-// the portal's FileChooser (KDE's or GNOME's dialog); without a portal it acts as cancelled
-std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string& startDir, Kind kind)
+}
+
+bool ShowPickDialog(SDL_Window* parent, const std::string& startDir, PickKind kind, std::optional<std::string>& path)
 {
+    const PickText& text = PickTextFor(kind);
     Portal::OpenFileOptions options;
     options.ParentWindow = ParentWindow(parent);
     options.CurrentFolder = startDir;
-    const Portal::FileFilter allFiles {"All files", {"*"}};
-    if (kind == Kind::Folder)
-    {
-        options.Title = "Choose a folder";
-        options.Directory = true;
-    }
-    else if (kind == Kind::Image)
-    {
-        options.Title = "Background image";
-        options.Filters = {{"Images (*.png, *.jpg, *.jpeg, *.gif, *.bmp, *.svg)", Globs({"png", "jpg", "jpeg", "gif", "bmp", "svg"})}, allFiles};
-    }
-    else if (kind == Kind::GbaRom)
-    {
-        options.Title = "GBA ROM for the GBA slot";
-        options.Filters = {{"GBA games (*.gba)", Globs({"gba"})}, allFiles};
-    }
-    else
-    {
-        options.Title = "Open ROM";
-        options.Filters = {{"DS games (*.nds, *.dsi, *.zip, *.7z)", Globs({"nds", "dsi", "zip", "7z"})}, allFiles};
-    }
-    std::optional<std::string> path = Portal::OpenFile(options, PumpWithoutInput);
-    printf("file dialog: %s\n", path ? path->c_str() : "cancelled");
-    return path;
+    options.Title = text.Title;
+    options.Directory = text.Extensions.empty();
+    if (!options.Directory)
+        options.Filters = {{text.Filter, Globs(text.Extensions)}, {"All files", {"*"}}};
+    bool hasOpened = Portal::OpenFile(options, PumpWithoutInput, path);
+    printf("file dialog: %s\n", path ? path->c_str() : hasOpened ? "cancelled" : "none could open");
+    return hasOpened;
 }
 #else
-std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string& startDir, Kind kind)
+bool ShowPickDialog(SDL_Window* parent, const std::string& startDir, PickKind kind, std::optional<std::string>& path)
 {
     HWND owner = nullptr;
     SDL_SysWMinfo info;
@@ -125,16 +108,16 @@ std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string&
 
     IFileOpenDialog* dialog = nullptr;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileOpenDialog, (void**)&dialog)) || !dialog)
-        return std::nullopt;
+        return true;
 
     DWORD options = 0;
     dialog->GetOptions(&options);
-    if (kind == Kind::Folder)
+    if (kind == PickKind::Folder)
     {
         dialog->SetTitle(L"Choose a folder");
         dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
     }
-    else if (kind == Kind::Image)
+    else if (kind == PickKind::Image)
     {
         const COMDLG_FILTERSPEC filters[] = {
             {L"Images (*.png, *.jpg, *.jpeg, *.gif, *.bmp, *.svg)", L"*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.svg"},
@@ -145,7 +128,7 @@ std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string&
         dialog->SetTitle(L"Background image");
         dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
     }
-    else if (kind == Kind::GbaRom)
+    else if (kind == PickKind::GbaRom)
     {
         const COMDLG_FILTERSPEC filters[] = {
             {L"GBA games (*.gba)", L"*.gba"},
@@ -178,48 +161,34 @@ std::optional<std::string> ShowOpenDialog(SDL_Window* parent, const std::string&
         }
     }
 
-    std::optional<std::string> result;
     if (SUCCEEDED(dialog->Show(owner)))
     {
         IShellItem* item = nullptr;
         if (SUCCEEDED(dialog->GetResult(&item)) && item)
         {
-            PWSTR path = nullptr;
-            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path)
+            PWSTR name = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &name)) && name)
             {
-                result = PathToUtf8(std::filesystem::path(path));
-                CoTaskMemFree(path);
+                path = PathToUtf8(std::filesystem::path(name));
+                CoTaskMemFree(name);
             }
             item->Release();
         }
     }
     dialog->Release();
-    return result;
+    return true;
 }
 #endif
 
-}
-
-std::optional<std::string> OpenRomDialog(SDL_Window* parent, const std::string& startDir)
+const PickText& PickTextFor(PickKind kind)
 {
-    return ShowOpenDialog(parent, startDir, Kind::Rom);
-}
-
-std::optional<std::string> OpenFolderDialog(SDL_Window* parent, const std::string& startDir)
-{
-    return ShowOpenDialog(parent, startDir, Kind::Folder);
-}
-
-std::optional<std::string> OpenGbaRomDialog(SDL_Window* parent, const std::string& startDir)
-{
-    // (it opens in the ROM's folder)
-    std::string dir = startDir.empty() ? "" : PathToUtf8(PathFromUtf8(startDir).parent_path());
-    return ShowOpenDialog(parent, dir, Kind::GbaRom);
-}
-
-std::optional<std::string> OpenImageDialog(SDL_Window* parent)
-{
-    return ShowOpenDialog(parent, "", Kind::Image);
+    static const PickText texts[] = {
+        {"Open ROM", "DS games (*.nds, *.dsi, *.zip, *.7z)", {"nds", "dsi", "zip", "7z"}},
+        {"Choose a folder", "", {}},
+        {"GBA ROM for the GBA slot", "GBA games (*.gba)", {"gba"}},
+        {"Background image", "Images (*.png, *.jpg, *.jpeg, *.gif, *.bmp, *.svg)", {"png", "jpg", "jpeg", "gif", "bmp", "svg"}},
+    };
+    return texts[(int)kind];
 }
 
 }
