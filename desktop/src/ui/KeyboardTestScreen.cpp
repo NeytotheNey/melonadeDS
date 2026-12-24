@@ -1,6 +1,9 @@
 // Text field and on-screen keyboard test screen (--open keyboard).
-#include "Icons.h"
+#include <algorithm>
+#include <cstdio>
+
 #include "Screens.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 
@@ -17,27 +20,26 @@ public:
 
     void Draw(App& app) override
     {
-        const Palette& p = app.Colors();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
         if (ScreenHeader(app, "Keyboard test", true))
             app.Pop();
-        float colW = std::min(size.x - 2 * app.Px(40), app.Px(720));
-        float ring = app.Px(12);
-        ImGui::SetCursorScreenPos(ImVec2(win.x + (size.x - colW) / 2 - ring, win.y + app.Px(88) - ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::BeginChild("##field", ImVec2(colW + 2 * ring, app.Px(120)), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
-        std::string shown = Text.empty() ? "(empty)" : Text;
-        if (MenuRow(app, "##name", Icon::Keyboard, "Name", shown.c_str(), true))
+        float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(720));
+        ImGui::SetCursorScreenPos(ImVec2(win.x + (size.x - width) / 2, win.y + app.Px(HEADER_HEIGHT)));
+        ImGui::BeginChild("##field", ImVec2(width, app.Px(80)), ImGuiChildFlags_NavFlattened);
+        TextFieldSpec spec;
+        spec.Label = "Name";
+        spec.Value = Text;
+        spec.Placeholder = "(empty)";
+        if (TextField(app, "##name", spec, true))
             app.OpenKeyboard(&Text, "Name");
         ImGui::EndChild();
-        ImGui::PopStyleVar();
         if (!app.KeyboardOpen() && Shown != Text)
         {
             // for scripted checks
             printf("ui: text \"%s\"\n", Text.c_str());
             Shown = Text;
         }
-        FooterHints(app, {{"A|Enter", "Edit"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
+        FooterHints(app, {{"A|Enter", "Edit"}, {"B|Esc", "Back"}}, app.Terminal().Ground);
     }
 
 private:
