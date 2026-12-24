@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 
+#include "FileUtil.h"
 #include "PosixCompat.h"
 #include "RomFile.h"
 #include "Settings.h"
@@ -229,10 +230,10 @@ std::string Library::NormalizePath(const std::string& path)
 {
     std::error_code ec;
     fs::path p = PathFromUtf8(path);
-    fs::path absolute = fs::absolute(p, ec);
+    fs::path absolute = AbsolutePath(p, ec);
     if (!ec)
         p = absolute;
-    p = p.lexically_normal().make_preferred();
+    p = NormalPath(p).make_preferred();
     std::string text = PathToUtf8(p);
     // no separator at the end, but for a root ("E:\", which without it would mean the drive's current folder, or "/")
 #ifdef _WIN32
@@ -743,9 +744,8 @@ void Library::Scan()
     std::vector<std::string> scanned, unavailable;
     for (const std::string& folder : folders)
     {
-        std::error_code ec;
         fs::path dir = PathFromUtf8(folder);
-        if (!fs::is_directory(dir, ec))
+        if (!IsFolder(dir))
         {
             // a drive that isn't there now: its games stay, as the app keeps a folder's it can't open
             fprintf(stderr, "library: %s isn't there; its games stay listed\n", folder.c_str());

@@ -1,8 +1,9 @@
-// A file write that never leaves a cut file in place of the old one.
+// A file write that never leaves a cut file in place of the old one, and paths and links where libstdc++ gets Windows' wrong.
 #pragma once
 
 #include <cstddef>
 #include <filesystem>
+#include <system_error>
 
 namespace Frontend
 {
@@ -15,5 +16,17 @@ bool WriteFileAtomically(const std::filesystem::path& file, const void* data, si
 // What was written to [path] so far put on the disk itself; for a folder its list of files (nothing to do on Windows).
 enum class FlushResult { Done, NotOpened, Failed };
 FlushResult FlushToDisk(const std::filesystem::path& path);
+
+// Whether [path] starts with \\server on Windows, where libstdc++ sees a path on the current drive; never on Linux.
+bool IsNetworkPath(const std::filesystem::path& path);
+// fs::absolute, which leaves a network path as it is
+std::filesystem::path AbsolutePath(const std::filesystem::path& path, std::error_code& error);
+// lexically_normal, which keeps a network path's server
+std::filesystem::path NormalPath(const std::filesystem::path& path);
+// weakly_canonical, which follows links on Windows too
+std::filesystem::path ResolvedPath(const std::filesystem::path& path, std::error_code& error);
+
+// fs::is_directory, which sees a network share's root too
+bool IsFolder(const std::filesystem::path& path);
 
 }

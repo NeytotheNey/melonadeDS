@@ -207,7 +207,7 @@ fs::path ResolveProfileDir(const std::string& profileArg, bool scripted, const f
 #endif
     }
     fs::create_directories(dir, ec);
-    if (!fs::is_directory(dir, ec))
+    if (!IsFolder(dir))
         return {};
     return dir;
 }

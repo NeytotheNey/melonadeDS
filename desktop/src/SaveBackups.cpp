@@ -87,8 +87,8 @@ void Prune(const fs::path& folder, const std::vector<SaveBackup>& newestFirst, i
 std::string PathText(const fs::path& save)
 {
     std::error_code error;
-    fs::path whole = fs::absolute(save, error);
-    std::string text = PathToUtf8((error ? save : whole).lexically_normal());
+    fs::path whole = AbsolutePath(save, error);
+    std::string text = PathToUtf8(NormalPath(error ? save : whole));
 #ifdef _WIN32
     for (char& c : text)
         c = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
@@ -100,7 +100,7 @@ std::string PathText(const fs::path& save)
 std::string SaveKey(const fs::path& save)
 {
     std::error_code error;
-    fs::path whole = fs::weakly_canonical(save, error);
+    fs::path whole = ResolvedPath(save, error);
     return PathText(error ? save : whole);
 }
 

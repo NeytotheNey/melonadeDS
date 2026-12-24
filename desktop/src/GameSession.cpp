@@ -55,8 +55,8 @@ constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
     std::error_code ec;
-    fs::path absolute = fs::absolute(Frontend::PathFromUtf8(path), ec);
-    std::string full = Frontend::PathToUtf8(ec ? Frontend::PathFromUtf8(path) : absolute.lexically_normal());
+    fs::path absolute = Frontend::AbsolutePath(Frontend::PathFromUtf8(path), ec);
+    std::string full = Frontend::PathToUtf8(ec ? Frontend::PathFromUtf8(path) : Frontend::NormalPath(absolute));
     picojson::array list;
     list.emplace_back(full);
     for (const std::string& item : RecentRoms(settings))
@@ -364,7 +364,7 @@ LuaLaunch GameSession::MakeLuaLaunch(bool commandLine, MelonDSAndroid::MelonInst
             printf("Lua script: %s\n", file.c_str());
         }
         std::error_code pathError;
-        fs::path first = fs::absolute(Frontend::PathFromUtf8(opts.LuaScriptPaths[0]), pathError);
+        fs::path first = Frontend::AbsolutePath(Frontend::PathFromUtf8(opts.LuaScriptPaths[0]), pathError);
         if (!pathError)
             launch.ContentFolder = first.parent_path();
         launch.SavesOptions = false;

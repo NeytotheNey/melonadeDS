@@ -9,17 +9,124 @@
 #endif
 
 #include <fstream>
+#ifdef _WIN32
+#include <string>
+#endif
 
 namespace fs = std::filesystem;
 
 namespace Frontend
 {
 
+#ifdef _WIN32
+namespace
+{
+
+std::error_code LastError()
+{
+    return {(int)GetLastError(), std::system_category()};
+}
+
+// Where [path] leads through every link, which has to be there.
+fs::path FinalPath(const fs::path& path, std::error_code& error)
+{
+    error.clear();
+    HANDLE file = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        error = LastError();
+        return {};
+    }
+    std::wstring text(32768, L'\0');
+    DWORD length = GetFinalPathNameByHandleW(file, text.data(), (DWORD)text.size(), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!length || length >= text.size())
+        error = length ? std::make_error_code(std::errc::filename_too_long) : LastError();
+    CloseHandle(file);
+    if (error)
+        return {};
+    text.resize(length);
+    // "\\?\UNC\server\share" or "\\?\C:\", in the usual form
+    if (text.starts_with(L"\\\\?\\UNC\\"))
+        return L"\\" + text.substr(7);
+    return text.starts_with(L"\\\\?\\") ? text.substr(4) : text;
+}
+
+}
+#endif
+
+bool IsNetworkPath(const fs::path& path)
+{
+#ifdef _WIN32
+    const std::wstring& text = path.native();
+    return text.size() > 2 && (text[0] == L'\\' || text[0] == L'/') && (text[1] == L'\\' || text[1] == L'/');
+#else
+    return false;
+#endif
+}
+
+fs::path AbsolutePath(const fs::path& path, std::error_code& error)
+{
+    if (!IsNetworkPath(path))
+        return fs::absolute(path, error);
+    error.clear();
+    return path;
+}
+
+fs::path NormalPath(const fs::path& path)
+{
+#ifdef _WIN32
+    if (IsNetworkPath(path))
+    {
+        std::wstring text(32768, L'\0');
+        DWORD length = GetFullPathNameW(path.c_str(), (DWORD)text.size(), text.data(), nullptr);
+        if (!length || length >= text.size())
+            return path;
+        text.resize(length);
+        return text;
+    }
+#endif
+    return path.lexically_normal();
+}
+
+fs::path ResolvedPath(const fs::path& path, std::error_code& error)
+{
+#ifdef _WIN32
+    fs::path whole = AbsolutePath(path, error);
+    if (error)
+        return {};
+    whole = NormalPath(whole);
+    fs::path resolved = FinalPath(whole, error);
+    if (!error)
+        return resolved;
+    // a file that isn't there yet, by its folder
+    resolved = FinalPath(whole.parent_path(), error);
+    if (!error)
+        return resolved / whole.filename();
+    error.clear();
+    return whole;
+#else
+    return fs::weakly_canonical(path, error);
+#endif
+}
+
+bool IsFolder(const fs::path& path)
+{
+#ifdef _WIN32
+    if (IsNetworkPath(path))
+    {
+        DWORD attributes = GetFileAttributesW(path.c_str());
+        return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+    }
+#endif
+    std::error_code error;
+    return fs::is_directory(path, error);
+}
+
 FlushResult FlushToDisk(const fs::path& path)
 {
 #ifdef _WIN32
-    std::error_code ec;
-    if (fs::is_directory(path, ec))
+    if (IsFolder(path))
         return FlushResult::Done;
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE)
@@ -43,6 +150,9 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
     std::error_code ec;
     if (!file.parent_path().empty())
         fs::create_directories(file.parent_path(), ec);
+    // libstdc++ doesn't see a network share's root, so a folder right in it is made on its own
+    if (ec)
+        fs::create_directory(file.parent_path(), ec);
     fs::path temp = file;
     temp += tempSuffix;
     bool ok;

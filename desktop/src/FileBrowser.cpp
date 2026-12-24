@@ -12,6 +12,7 @@
 #include <optional>
 #include <thread>
 
+#include "FileUtil.h"
 #include "PosixCompat.h"
 #include "Settings.h"
 
@@ -118,7 +119,7 @@ bool FolderReader::Take(BrowserListing& listing, std::chrono::milliseconds timeo
 fs::path BrowserStart(const std::string& start, const fs::path& home)
 {
     std::error_code error;
-    fs::path folder = fs::absolute(PathFromUtf8(start), error).lexically_normal();
+    fs::path folder = NormalPath(AbsolutePath(PathFromUtf8(start), error));
     if (start.empty() || error)
         return home;
     // without its last slash, which would be a step of its own on the way up

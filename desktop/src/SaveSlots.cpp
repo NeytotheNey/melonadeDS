@@ -15,6 +15,7 @@
 
 #include "PosixCompat.h"
 
+#include "FileUtil.h"
 #include "ImageFile.h"
 #include "Settings.h"
 
@@ -108,10 +109,10 @@ void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs:
         Dir = ".";
     // Per-ROM folder keyed by the resolved lowercase path, as Windows compares paths.
     std::error_code ec;
-    fs::path where = fs::absolute(Dir / rom.stem(), ec);
-    fs::path resolved = fs::weakly_canonical(where, ec);
+    fs::path where = AbsolutePath(Dir / rom.stem(), ec);
+    fs::path resolved = IsNetworkPath(where) ? where : fs::weakly_canonical(where, ec);
 #ifdef _WIN32
-    std::wstring key = (ec ? where : resolved).lexically_normal().make_preferred().wstring();
+    std::wstring key = NormalPath(ec ? where : resolved).make_preferred().wstring();
     if (!key.empty())
         CharLowerBuffW(key.data(), (DWORD)key.size());
     ShotDir = profileDir / "ss_screenshots" / FolderName(fs::path(key));
@@ -249,7 +250,7 @@ bool SaveSlots::Delete(int slot) const
     printf("slot %d deleted: %s (for good, no trash)\n", slot, PathToUtf8(file).c_str());
     return true;
 #else
-    std::wstring from = fs::absolute(file, ec).lexically_normal().wstring();
+    std::wstring from = NormalPath(AbsolutePath(file, ec)).wstring();
     if (ec || from.empty())
         return false;
     from.push_back(L'\0');

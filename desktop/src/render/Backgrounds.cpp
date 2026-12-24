@@ -15,6 +15,7 @@
 #include <sstream>
 #include <thread>
 
+#include "FileUtil.h"
 #include "Settings.h"
 #include "layout/Layouts.h"
 #include "render/SvgBackground.h"
@@ -307,7 +308,7 @@ std::optional<std::string> Backgrounds::AddUserFile(const fs::path& file, std::s
     picojson::object entry;
     entry["id"] = picojson::value(id);
     entry["name"] = picojson::value(PathToUtf8(file.stem()));
-    entry["uri"] = picojson::value(PathToUtf8(fs::absolute(file, ec)));
+    entry["uri"] = picojson::value(PathToUtf8(AbsolutePath(file, ec)));
     items.push_back(picojson::value(entry));
     fs::path temp = list;
     temp += ".tmp";
@@ -442,7 +443,7 @@ bool Backgrounds::ResolveArgument(const std::string& text, std::string& key, std
     fs::path path = PathFromUtf8(text);
     if (fs::is_regular_file(path, ec))
     {
-        key = "file:" + PathToUtf8(fs::absolute(path, ec));
+        key = "file:" + PathToUtf8(AbsolutePath(path, ec));
         return true;
     }
     error = "no background or image file called " + text + " (the built-in ones:";
