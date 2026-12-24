@@ -212,7 +212,7 @@ private:
     // Before updateRenderer(): finishes the thread's jobs and takes the context back; emulator thread only.
     void stopGlThread();
     // Whether this thread waits for each OpenGL job of the frame, as Lua and depth effects share more with them than the core does.
-    bool needsGlThreadSync();
+    bool needsGlThreadSync(bool isDepthWanted);
     // Runs [job] on the OpenGL thread and waits for it, or runs it here without the thread
     template <typename F>
     void runGl(melonDS::GLThread::Reason reason, F job)

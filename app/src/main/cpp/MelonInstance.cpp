@@ -415,8 +415,10 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
             dynResMaxSwitchNs = std::max(dynResMaxSwitchNs, switchNs);
         }
     }
+    // Read once, as it can change on another thread and a frame with depth has to be a synced one
+    bool isDepthWanted = isFrameDepthWanted();
     if (glThread) [[unlikely]]
-        glThread->SetSync(needsGlThreadSync());
+        glThread->SetSync(needsGlThreadSync(isDepthWanted));
     // Runs after updateRenderer() and before SetOutputNeed, because the output cap follows the shadow.
     applyShadow2DMode();
 
@@ -428,7 +430,6 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     updateOutputNeed();
 
     FrameSize frameSize = getFrameSize();
-    bool isDepthWanted = isFrameDepthWanted();
     postGl([this, frameSize, isDepthWanted]() { renderFrame = beginFrame(frameSize, isDepthWanted); });
 
     [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
@@ -767,10 +768,10 @@ void MelonInstance::stopGlThread()
     glThread = nullptr;
 }
 
-bool MelonInstance::needsGlThreadSync()
+bool MelonInstance::needsGlThreadSync(bool isDepthWanted)
 {
     // CapReads: the core's capture read log, which both threads count in
-    return luaEngine.isActive() || isLuaInputActive || luaEngine.getOverlay().hasDrawings() || isFrameDepthWanted()
+    return luaEngine.isActive() || isLuaInputActive || luaEngine.getOverlay().hasDrawings() || isDepthWanted
         || luaEngine.sunShadows().On || frontendSun.On
         || !luaEngine.hiddenTextures().empty() || !frontendHiddenTextures.empty() || !luaEngine.lightTextures().empty() || !frontendLightTextures.empty()
         || !luaEngine.uiTextures().empty() || !frontendUiTextures.empty() || !luaEngine.focusTextures().empty() || !frontendFocusTextures.empty()
