@@ -32,7 +32,7 @@ struct CrestPattern
     std::vector<CrestCell> Strong, Faint;
 };
 
-// The same [seed] (UTF-8) always gives the same pattern.
+// The same [seed] (UTF-8) always gives the same pattern; keep it per game instead of making it every frame, as it allocates.
 CrestPattern MakeCrest(std::string_view seed);
 
 // What a game's crest and its fallback tint are made from: the hash of its content, else its file name, else its name.

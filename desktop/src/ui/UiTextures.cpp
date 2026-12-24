@@ -115,6 +115,9 @@ GLuint App::ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, 
         height = texture.H;
         return texture.Id;
     }
+    // for BackdropTexture, also while it's tried again; the art's callers don't look at a size without a texture
+    if (texture.Failed)
+        width = height = -1;
     // (one that failed is tried again after a while: the sync may have saved it since)
     if ((texture.Failed && FrameNumber - texture.FailedAt < 600) || texture.Queued)
         return 0;
@@ -163,9 +166,15 @@ GLuint App::ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, 
     return 0;
 }
 
-GLuint BackdropTexture(App& app, const std::string& file, uint64_t stamp, int& width, int& height)
+Backdrop BackdropTexture(App& app, const std::string& file, uint64_t stamp)
 {
-    return app.ArtTexture(file.empty() ? file : file + std::string(BACKDROP_KEY), stamp, false, width, height);
+    if (file.empty())
+        return {BackdropState::Failed};
+    int width = 0, height = 0;
+    GLuint texture = app.ArtTexture(file + std::string(BACKDROP_KEY), stamp, false, width, height);
+    if (!texture)
+        return {width < 0 ? BackdropState::Failed : BackdropState::Loading};
+    return {BackdropState::Ready, texture, width, height};
 }
 
 bool App::ArtPending()

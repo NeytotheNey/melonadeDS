@@ -86,6 +86,14 @@ TEST(GameTint, everyTintIsReadable)
         CHECK(Readable(tint));
 }
 
+// Exact values worked out from the Kotlin code, since everyTintIsReadable measures with the tested Luminance itself
+TEST(GameTint, aDarkColorGetsTheAppsLighterOne)
+{
+    CHECK(ReadableTint(TintOf(0xCC0000)) == TintOf(0xFF6B6B));
+    CHECK(ReadableTint(TintOf(0x0000FF)) == TintOf(0x8F8FFF));
+    CHECK(ReadableTint(TintOf(0x333399)) == TintOf(0x9494DB));
+}
+
 TEST(GameTint, aReadableColorStaysAsItIs)
 {
     CHECK(ReadableTint(TintOf(0xFFD23D)) == TintOf(0xFFD23D));
