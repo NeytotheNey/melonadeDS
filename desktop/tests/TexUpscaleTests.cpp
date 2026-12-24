@@ -139,4 +139,56 @@ TEST(TexUpscale, clearTexelsGiveNoColor)
     }
 }
 
+TEST(TexUpscale, guardStopsAPictureThatIsNewEveryFrame)
+{
+    constexpr u32 kLimit = TexUpscaleGuard::MaxNewPictures;
+    TexUpscaleGuard guard;
+    for (u32 frame = 0; frame < 100; frame++)
+        CHECK_EQ(frame < kLimit, guard.NoteDecode(1, frame, false));
+    // another texture has a count of its own
+    CHECK(guard.NoteDecode(2, 100, false));
+    // the last frame that counts as soon, then one past it
+    const u32 late = 99 + TexUpscaleGuard::SoonFrames;
+    CHECK(!guard.NoteDecode(1, late, false));
+    CHECK(guard.NoteDecode(1, late + TexUpscaleGuard::SoonFrames + 1, false));
+    // a loaded state can take the frame count back
+    for (u32 i = 0; i < kLimit; i++)
+        guard.NoteDecode(3, 1000 + i, false);
+    CHECK(!guard.NoteDecode(3, 1000 + kLimit, false));
+    CHECK(guard.NoteDecode(3, 10, false));
+}
+
+TEST(TexUpscale, guardLetsALongAnimationFinish)
+{
+    // more pictures than the limit, a new one every frame, all upscaled after a few rounds
+    constexpr u32 kPictures = TexUpscaleGuard::MaxNewPictures * 3;
+    TexUpscaleGuard guard;
+    std::vector<bool> upscaled(kPictures);
+    u32 frame = 0;
+    for (u32 round = 0; round < 3; round++)
+    {
+        for (u32 picture = 0; picture < kPictures; picture++)
+        {
+            const bool known = upscaled[picture];
+            upscaled[picture] = guard.NoteDecode(1, frame++, known);
+            CHECK(!known || upscaled[picture]);
+        }
+    }
+    for (bool done : upscaled)
+        CHECK(done);
+}
+
+TEST(TexUpscale, guardForgetsTexturesPastItsLimit)
+{
+    TexUpscaleGuard guard;
+    for (u32 i = 0; i < TexUpscaleGuard::MaxNewPictures; i++)
+        guard.NoteDecode(0, 0, false);
+    // fills the bookkeeping, which the first texture's count is still in
+    for (u32 key = 1; key < TexUpscaleGuard::MaxTextures; key++)
+        CHECK(guard.NoteDecode(key, 0, false));
+    CHECK(!guard.NoteDecode(0, 0, false));
+    CHECK(guard.NoteDecode(TexUpscaleGuard::MaxTextures, 0, false));
+    CHECK(guard.NoteDecode(0, 0, false));
+}
+
 }

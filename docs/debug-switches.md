@@ -251,7 +251,7 @@ The desktop build takes most core switches as `--set Name=N`.
 | `computefuse` | `--set ComputeFuse=N` |
 | `hash3dfull` | `--set Hash3DFullLogging=1` (needs `-DMELONADE_DEBUG_TOOLS`) |
 | `ldmdirect` | `--ldmdirect` [more](debug-switches-details.md#jit) |
-| none | `--set TexUpscale=N`, or `--at F:TexUpscale=N` mid-run. Compute above internal resolution 1x: 3D textures at 4 times their size, `0` off (default), `1` xBRZ, `2` xBRZ with the original cut-out edges. A new picture costs about 80 ns per source texel when it is first drawn (on a desktop PC), and xBRZ keeps a 64 MB table once used. |
+| none | `--set TexUpscale=N`, or `--at F:TexUpscale=N` mid-run. Compute above internal resolution 1x: 3D textures at 4 times their size, `0` off (default), `1` xBRZ, `2` xBRZ with the original cut-out edges. Turning it on builds a 64 MB table (about 50 ms, once per run), and each new picture costs about 80 ns per source texel (on a desktop PC). A texture stays at its own size while its picture is new again and again (past 4 in a row, each within 8 frames), or when upscaled textures would take more than 512 MB on the GPU. |
 
 ## Adding or changing a switch
 
