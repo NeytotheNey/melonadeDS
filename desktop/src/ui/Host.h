@@ -56,7 +56,7 @@ struct Host
     // whether this PC can run the Vulkan renderer, nothing until the check the first call starts is done
     std::function<std::optional<bool>()> IsVulkanSupported;
 
-    // The game's last frame, 256 x 384 times up to 4; [done] comes on the UI thread in a later pass, when the asking screen may be gone
+    // The game's last frame, 256 x 384 times up to 4, or an empty picture on failure; [done] comes in a later pass, when the asker may be gone
     std::function<void(std::function<void(GamePicture picture)> done)> CaptureGame;
 
     std::function<void()> Reset;
