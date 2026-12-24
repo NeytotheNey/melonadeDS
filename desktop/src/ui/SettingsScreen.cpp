@@ -593,6 +593,9 @@ private:
         Folder(app, "bios_dir", "DS BIOS folder", "bios9.bin, bios7.bin, firmware.bin");
         Folder(app, "dsi_bios_dir", "DSi BIOS folder", "bios9.bin, bios7.bin, firmware.bin, nand.bin");
         Toggle(app, "show_bios", "Show boot screen", custom ? kNextGame : "Needs the custom BIOS and firmware", false);
+        SectionLabel(app, "Clock");
+        Toggle(app, "sync_rtc_to_device", "Sync clock to device time",
+            "Moves the DS clock forward to the computer's time when the game resumes. Never moves it backward", true);
     }
 
     void DrawCheats(App& app)

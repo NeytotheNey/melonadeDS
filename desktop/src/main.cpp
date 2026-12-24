@@ -1309,6 +1309,13 @@ int main(int argc, char** argv)
         session.RefreshTouchRect();
     };
 
+    // the game goes on after a pause of any length
+    auto resumeGame = [&]
+    {
+        emuThread.Post(SyncClock);
+        emuThread.Resume();
+    };
+
     u64 lastSequence = 0;
     hotkey = [&](SDL_Keycode key, Uint16 mod, Uint32 windowId)
     {
@@ -1318,7 +1325,7 @@ int main(int argc, char** argv)
             if (!session.Emu || ui.IsOpen())
                 break;
             session.Paused = !session.Paused;
-            session.Paused ? emuThread.Pause() : emuThread.Resume();
+            session.Paused ? emuThread.Pause() : resumeGame();
             audio.SetRunning(!session.Paused);
             // the camera's sticks, keys and drag, whose releases may come while it's paused
             session.Camera.ReleaseHeldInput();
@@ -1951,7 +1958,7 @@ int main(int argc, char** argv)
             emuThread.Post([](MelonDSAndroid::MelonInstance& instance) { instance.setSavesHeld(false); });
             if (step == Step::Resume)
             {
-                emuThread.Resume();
+                resumeGame();
                 audio.SetRunning(true);
             }
         }
@@ -2055,7 +2062,7 @@ int main(int argc, char** argv)
             else
             {
                 session.Paused = false;
-                emuThread.Resume();
+                resumeGame();
                 audio.SetRunning(true);
             }
             session.UpdateFastForward();

@@ -11,6 +11,7 @@
 #include "MemConstants.h"
 #include "NDS.h"
 
+#include "MelonInstance.h"
 #include "RewindStates.h"
 #include "RunOptions.h"
 
@@ -320,4 +321,16 @@ void SetDateTime(const Options& opts, NDS& nds)
         const std::array<int, 6>& t = opts.FixedDateTime;
         nds.RTC.SetDateTime(t[0], t[1], t[2], t[3], t[4], t[5]);
     }
+}
+
+void SyncClock(MelonDSAndroid::MelonInstance& instance)
+{
+    std::array<int, 6> before {}, now {};
+    auto read = [&](std::array<int, 6>& t) { instance.getNds()->RTC.GetDateTime(t[0], t[1], t[2], t[3], t[4], t[5]); };
+    read(before);
+    instance.syncDateTimeToDevice();
+    read(now);
+    if (now != before)
+        printf("clock: forward from %04d-%02d-%02d %02d:%02d:%02d to %04d-%02d-%02d %02d:%02d:%02d\n", before[0], before[1], before[2], before[3],
+            before[4], before[5], now[0], now[1], now[2], now[3], now[4], now[5]);
 }
