@@ -4,7 +4,7 @@ Long notes for [README.md](README.md): how the code does it, exact rules, limits
 
 ## How it works
 
-The Windows app, growing out of the desktop test frontend (`notes/plans/plan-desktop-app.md`): it runs the
+The Windows and Linux app, growing out of the desktop test frontend (`notes/plans/plan-desktop-app.md`): it runs the
 same core and the same OpenGL, Compute and Vulkan renderers as the Android app (`melonDS-android-lib`), in an
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
@@ -114,7 +114,9 @@ titles), which need only `rc_client.h`'s types. It's built from those sources al
 `tests/Test.h`, no test library).
 
 The core's Vulkan renderer is tested there up to its draw list, which has no Vulkan in it. What needs a GPU is in `tests/gpu/`, a program
-of its own that only builds by name: `cmake --build build-desktop --target vktest`. `MELONADE_VK_GPU` picks the GPU by its number. The
+of its own that only builds by name: `cmake --build build-desktop --target vktest` (`build-desktop-linux` on Linux). `MELONADE_VK_GPU` picks the GPU by its number; on
+Linux `DRI_PRIME` has to move OpenGL to the same one. The tests also check for messages of the Vulkan validation layer when it's
+installed; with `VK_ADD_LAYER_PATH` set to its folder they know it's there. The
 target `vkreplay` (`tools/vkreplay/`) draws a dumped 3D frame with Vulkan and compares it with OpenGL's images.
 
 ## Running

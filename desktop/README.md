@@ -1,6 +1,6 @@
 # melonadeDS for PC
 
-The Windows app. It runs the same core and the same OpenGL, Compute and Vulkan renderers as the Android app, and the app's own native code (`melonade-shared`), in an SDL2 window.
+The Windows and Linux app. It runs the same core and the same OpenGL, Compute and Vulkan renderers as the Android app, and the app's own native code (`melonade-shared`), in an SDL2 window.
 Its menus ([below](#menus)) are Dear ImGui screens made for a TV and a controller first, starting on the [game library](#game-library).
 
 This file is the quick reference. Long notes (how the code does it, exact rules, limits, edge cases) are in [README-details.md](README-details.md), linked as "more". [How it works](README-details.md#how-it-works) covers the two threads, the OpenGL ES 3.2 context and the shared code.
@@ -43,7 +43,7 @@ On SteamOS the same command builds in a podman container, as the system is read-
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
 | `--help` | Prints the options. |
 
-On Linux two parts of the Windows app are still missing: the window frame's size (the window manager draws the frame) and the Vulkan renderer.
+On Linux one part of the Windows app is still missing: the window frame's size (the window manager draws the frame).
 
 ### Tests
 
@@ -77,7 +77,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 
 | Flag | What it does |
 |---|---|
-| `--renderer soft\|gl\|compute\|vulkan` | 3D renderer, Compute by default. `vulkan` is experimental, Windows only, and goes on with `gl` when it fails |
+| `--renderer soft\|gl\|compute\|vulkan` | 3D renderer, Compute by default. `vulkan` is experimental and goes on with `gl` when it fails |
 | `--scale N` | internal resolution (default 4) |
 | `--dither`, `--hires-capture`, `--filter2d`, `--smooth30`, `--better-polygons`, `--precise-depth` | the app's renderer settings (the ones the settings screens have are overrides of their settings; `--smooth30` is Frame interpolation, `frame_pacing_smooth_30fps`) |
 | `--sharper-rotated-2d`, `--gl-seams`, `--no-edge-marking` | the app's renderer settings, like `--filter2d` |
@@ -242,7 +242,7 @@ F10 = fit of the focused detached window.
 
 | Key | Values | |
 |---|---|---|
-| `video_renderer` | `software`, `opengl`, `compute`, `vulkan` | F5-F7, but not for `vulkan`, which is Windows only (desktop default `compute`) |
+| `video_renderer` | `software`, `opengl`, `compute`, `vulkan` | F5-F7, but not for `vulkan` (desktop default `compute`) |
 | `video_internal_resolution` | `"1"`-`"16"` | F3/F4 (default `"4"`) |
 | `video_filtering` | `none`, `linear`, `xbr2`, `hq2x`, `hq4x`, `quilez`, `lcd`, `scanlines`, `scale2x`, `fxaa`, `sharp`, `mmpx` | the [screen filter](#screen-filters); F8 turns linear on and off |
 | `video_deband` | `true`, `false` | smooth gradients (default off, as in the app); on Compute it also turns on the color dithering, as in the app |

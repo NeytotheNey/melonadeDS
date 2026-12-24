@@ -1,8 +1,13 @@
 // The core's images shared between Vulkan and OpenGL, in a hidden window's context
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <pdh.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -10,12 +15,17 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
+#include <sstream>
 
 #include "GpuTest.h"
 #include "GPU3D_Vulkan_Readback.h"
 #include "VulkanShared.h"
+#ifdef _WIN32
 #include <vulkan/vulkan_win32.h>
+#endif
 
 using namespace melonDS;
 
@@ -25,230 +35,52 @@ namespace Tests
 namespace
 {
 
-// ---- failures on demand: the function Name says fails, the others go through and are counted
+#ifdef _WIN32
+using Handle = HANDLE;
+using MemoryGetInfo = VkMemoryGetWin32HandleInfoKHR;
+using SemaphoreGetInfo = VkSemaphoreGetWin32HandleInfoKHR;
+#define MEMORY_EXPORT vkGetMemoryWin32HandleKHR
+#define SEMAPHORE_EXPORT vkGetSemaphoreWin32HandleKHR
+#define MEMORY_IMPORT glImportMemoryWin32HandleEXT
+#define SEMAPHORE_IMPORT glImportSemaphoreWin32HandleEXT
+using MemoryImport = PFNGLIMPORTMEMORYWIN32HANDLEEXTPROC;
+using SemaphoreImport = PFNGLIMPORTSEMAPHOREWIN32HANDLEEXTPROC;
+constexpr const char* kSemaphoreExtension = "GL_EXT_semaphore_win32";
 
-struct FaultState
+bool IsOpen(Handle handle)
 {
-    std::string Name;
-    // made and not destroyed yet, by kind
-    std::map<std::string, int> Live;
-    // every handle Vulkan exported
-    std::vector<HANDLE> Handles;
-    VulkanApi Real;
-    std::map<std::string, void*> RealGL;
-};
-
-FaultState& Faults()
-{
-    static FaultState state;
-    return state;
-}
-
-bool Fails(const std::string& name)
-{
-    return Faults().Name == name;
-}
-
-// a failed create may leave anything in its handle
-template <class Handle>
-VkResult FailWithGarbage(Handle* handle)
-{
-    std::memset(handle, 0x5A, sizeof(*handle));
-    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-}
-
-VkResult CountMade(VkResult result, const char* kind)
-{
-    Faults().Live[kind] += result == VK_SUCCESS;
-    return result;
-}
-
-#define FAKE_CREATE(name, Info, Handle, kind) \
-    VkResult VKAPI_CALL Fake_##name(VkDevice device, const Info* info, const VkAllocationCallbacks* allocator, Handle* handle) \
-    { \
-        return Fails(#name) ? FailWithGarbage(handle) : CountMade(Faults().Real.name(device, info, allocator, handle), kind); \
-    }
-#define FAKE_DESTROY(name, Handle, kind) \
-    void VKAPI_CALL Fake_##name(VkDevice device, Handle handle, const VkAllocationCallbacks* allocator) \
-    { \
-        Faults().Live[kind] -= handle != VK_NULL_HANDLE; \
-        Faults().Real.name(device, handle, allocator); \
-    }
-FAKE_CREATE(vkCreateImage, VkImageCreateInfo, VkImage, "image")
-FAKE_CREATE(vkAllocateMemory, VkMemoryAllocateInfo, VkDeviceMemory, "memory")
-FAKE_CREATE(vkCreateImageView, VkImageViewCreateInfo, VkImageView, "view")
-FAKE_CREATE(vkCreateSemaphore, VkSemaphoreCreateInfo, VkSemaphore, "semaphore")
-FAKE_DESTROY(vkDestroyImage, VkImage, "image")
-FAKE_DESTROY(vkFreeMemory, VkDeviceMemory, "memory")
-FAKE_DESTROY(vkDestroyImageView, VkImageView, "view")
-FAKE_DESTROY(vkDestroySemaphore, VkSemaphore, "semaphore")
-#undef FAKE_CREATE
-#undef FAKE_DESTROY
-
-VkResult VKAPI_CALL Fake_vkBindImageMemory(VkDevice device, VkImage image, VkDeviceMemory memory, VkDeviceSize offset)
-{
-    return Fails("vkBindImageMemory") ? VK_ERROR_OUT_OF_DEVICE_MEMORY : Faults().Real.vkBindImageMemory(device, image, memory, offset);
-}
-
-void VKAPI_CALL Fake_vkGetImageMemoryRequirements(VkDevice device, VkImage image, VkMemoryRequirements* needs)
-{
-    Faults().Real.vkGetImageMemoryRequirements(device, image, needs);
-    if (Fails("vkGetImageMemoryRequirements"))
-        needs->memoryTypeBits = 0;
-}
-
-template <class Get, class Info>
-VkResult ExportHandle(const char* name, VkDevice device, const Info* info, HANDLE* handle)
-{
-    if (Fails(name))
-        return FailWithGarbage(handle);
-    const VkResult result = ((Get)Faults().Real.vkGetDeviceProcAddr(device, name))(device, info, handle);
-    if (result == VK_SUCCESS)
-        Faults().Handles.push_back(*handle);
-    return result;
-}
-
-VkResult VKAPI_CALL Fake_vkGetMemoryWin32HandleKHR(VkDevice device, const VkMemoryGetWin32HandleInfoKHR* info, HANDLE* handle)
-{
-    return ExportHandle<PFN_vkGetMemoryWin32HandleKHR>("vkGetMemoryWin32HandleKHR", device, info, handle);
-}
-
-VkResult VKAPI_CALL Fake_vkGetSemaphoreWin32HandleKHR(VkDevice device, const VkSemaphoreGetWin32HandleInfoKHR* info, HANDLE* handle)
-{
-    return ExportHandle<PFN_vkGetSemaphoreWin32HandleKHR>("vkGetSemaphoreWin32HandleKHR", device, info, handle);
-}
-
-PFN_vkVoidFunction VKAPI_CALL Fake_vkGetDeviceProcAddr(VkDevice device, const char* name)
-{
-    if (Fails(std::string("no ") + name))
-        return nullptr;
-    if (!std::strcmp(name, "vkGetMemoryWin32HandleKHR"))
-        return (PFN_vkVoidFunction)Fake_vkGetMemoryWin32HandleKHR;
-    if (!std::strcmp(name, "vkGetSemaphoreWin32HandleKHR"))
-        return (PFN_vkVoidFunction)Fake_vkGetSemaphoreWin32HandleKHR;
-    return Faults().Real.vkGetDeviceProcAddr(device, name);
-}
-
-// a failing GL call isn't made and leaves an error behind
-template <class Function, class... Args>
-void CallGL(const char* name, Args... args)
-{
-    if (Fails(name))
-        glEnable(0xFFFF);
-    else
-        ((Function)Faults().RealGL[name])(args...);
-}
-
-void GL_APIENTRY Fake_glImportMemoryWin32HandleEXT(GLuint memory, GLuint64 size, GLenum type, void* handle)
-{
-    CallGL<PFNGLIMPORTMEMORYWIN32HANDLEEXTPROC>("glImportMemoryWin32HandleEXT", memory, size, type, handle);
-}
-
-void GL_APIENTRY Fake_glTexStorageMem2DEXT(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height, GLuint memory,
-    GLuint64 offset)
-{
-    CallGL<PFNGLTEXSTORAGEMEM2DEXTPROC>("glTexStorageMem2DEXT", target, levels, format, width, height, memory, offset);
-}
-
-void GL_APIENTRY Fake_glImportSemaphoreWin32HandleEXT(GLuint semaphore, GLenum type, void* handle)
-{
-    CallGL<PFNGLIMPORTSEMAPHOREWIN32HANDLEEXTPROC>("glImportSemaphoreWin32HandleEXT", semaphore, type, handle);
-}
-
-void GL_APIENTRY Fake_glCreateMemoryObjectsEXT(GLsizei count, GLuint* names)
-{
-    Faults().Live["GL memory"] += count;
-    CallGL<PFNGLCREATEMEMORYOBJECTSEXTPROC>("glCreateMemoryObjectsEXT", count, names);
-}
-
-void GL_APIENTRY Fake_glDeleteMemoryObjectsEXT(GLsizei count, const GLuint* names)
-{
-    Faults().Live["GL memory"] -= count;
-    CallGL<PFNGLDELETEMEMORYOBJECTSEXTPROC>("glDeleteMemoryObjectsEXT", count, names);
-}
-
-void GL_APIENTRY Fake_glGenSemaphoresEXT(GLsizei count, GLuint* names)
-{
-    Faults().Live["GL semaphore"] += count;
-    CallGL<PFNGLGENSEMAPHORESEXTPROC>("glGenSemaphoresEXT", count, names);
-}
-
-void GL_APIENTRY Fake_glDeleteSemaphoresEXT(GLsizei count, const GLuint* names)
-{
-    Faults().Live["GL semaphore"] -= count;
-    CallGL<PFNGLDELETESEMAPHORESEXTPROC>("glDeleteSemaphoresEXT", count, names);
-}
-
-// the same for OpenGL's own functions, and the real ones back at the end
-struct SwapGL
-{
-    SwapGL()
-    {
-        GenTextures = pcgl_glGenTextures;
-        DeleteTextures = pcgl_glDeleteTextures;
-        FenceSync = pcgl_glFenceSync;
-        ClientWaitSync = pcgl_glClientWaitSync;
-        GetStringi = pcgl_glGetStringi;
-        pcgl_glGenTextures = [](GLsizei count, GLuint* names) {
-            Faults().Live["texture"] += count;
-            GenTextures(count, names);
-        };
-        pcgl_glDeleteTextures = [](GLsizei count, const GLuint* names) {
-            for (GLsizei i = 0; i < count; i++)
-                Faults().Live["texture"] -= names[i] != 0;
-            DeleteTextures(count, names);
-        };
-        pcgl_glFenceSync = [](GLenum condition, GLbitfield flags) { return Fails("glFenceSync") ? (GLsync)nullptr : FenceSync(condition, flags); };
-        pcgl_glClientWaitSync = [](GLsync sync, GLbitfield flags, GLuint64 ns) {
-            const bool once = Fails("glClientWaitSync once");
-            if (once)
-                Faults().Name.clear();
-            return once || Fails("glClientWaitSync") ? (GLenum)GL_TIMEOUT_EXPIRED : ClientWaitSync(sync, flags, ns);
-        };
-        pcgl_glGetStringi = [](GLenum name, GLuint index) {
-            const GLubyte* text = GetStringi(name, index);
-            const bool hidden = Fails("no extension") && text && !std::strcmp((const char*)text, "GL_EXT_semaphore_win32");
-            return hidden ? (const GLubyte*)"" : text;
-        };
-    }
-    ~SwapGL()
-    {
-        pcgl_glGenTextures = GenTextures;
-        pcgl_glDeleteTextures = DeleteTextures;
-        pcgl_glFenceSync = FenceSync;
-        pcgl_glClientWaitSync = ClientWaitSync;
-        pcgl_glGetStringi = GetStringi;
-    }
-
-    static inline PFNGLGENTEXTURESPROC GenTextures;
-    static inline PFNGLDELETETEXTURESPROC DeleteTextures;
-    static inline PFNGLFENCESYNCPROC FenceSync;
-    static inline PFNGLCLIENTWAITSYNCPROC ClientWaitSync;
-    static inline PFNGLGETSTRINGIPROC GetStringi;
-};
-
-void SwapVulkan(VulkanApi& vk)
-{
-    Faults().Real = vk;
-#define X(name) vk.name = Fake_##name;
-    X(vkCreateImage) X(vkDestroyImage) X(vkAllocateMemory) X(vkFreeMemory) X(vkCreateImageView) X(vkDestroyImageView)
-    X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkBindImageMemory) X(vkGetImageMemoryRequirements) X(vkGetDeviceProcAddr)
-#undef X
-}
-
-bool NothingLeft()
-{
-    bool nothing = true;
-    for (const auto& [kind, count] : Faults().Live)
-    {
-        if (count)
-            std::printf("    %d of %s left\n", count, kind.c_str());
-        nothing &= !count;
-    }
     DWORD flags;
-    for (HANDLE handle : Faults().Handles)
-        nothing &= !GetHandleInformation(handle, &flags);
-    return nothing;
+    return GetHandleInformation(handle, &flags);
+}
+
+int OpenHandles()
+{
+    DWORD count = 0;
+    GetProcessHandleCount(GetCurrentProcess(), &count);
+    return (int)count;
+}
+
+// MB of GPU memory this process holds, or -1; not the "Dedicated Usage" counter, which never goes down for an image imported into OpenGL
+int GpuMemory()
+{
+    const std::string path = "\\GPU Process Memory(pid_" + std::to_string(GetCurrentProcessId()) + "_*)\\Total Committed";
+    PDH_HQUERY query = nullptr;
+    PDH_HCOUNTER counter = nullptr;
+    if (PdhOpenQueryA(nullptr, 0, &query) != ERROR_SUCCESS)
+        return -1;
+    // one entry for each GPU
+    PDH_FMT_COUNTERVALUE_ITEM_A items[64];
+    DWORD bytes = sizeof(items), count = 0;
+    LONGLONG sum = -1;
+    if (PdhAddEnglishCounterA(query, path.c_str(), 0, &counter) == ERROR_SUCCESS && PdhCollectQueryData(query) == ERROR_SUCCESS
+        && PdhGetFormattedCounterArrayA(counter, PDH_FMT_LARGE, &bytes, &count, items) == ERROR_SUCCESS)
+    {
+        sum = 0;
+        for (DWORD i = 0; i < count; i++)
+            sum += items[i].FmtValue.largeValue;
+    }
+    PdhCloseQuery(query);
+    return sum < 0 ? -1 : (int)(sum >> 20);
 }
 
 // ---- OpenGL on the GPU MELONADE_VK_GPU names
@@ -314,6 +146,322 @@ LUID GetLuid(const VulkanDevice& device)
     return luid;
 }
 
+bool MoveOpenGLTo(const VulkanDevice& device)
+{
+    WantedLuid = GetLuid(device);
+    return RedirectOpenGL();
+}
+
+bool IsWantedGpu(const VulkanDevice& device)
+{
+    const LUID luid = GetLuid(device);
+    return !std::memcmp(&luid, &WantedLuid, sizeof(luid));
+}
+#else
+using Handle = int;
+using MemoryGetInfo = VkMemoryGetFdInfoKHR;
+using SemaphoreGetInfo = VkSemaphoreGetFdInfoKHR;
+#define MEMORY_EXPORT vkGetMemoryFdKHR
+#define SEMAPHORE_EXPORT vkGetSemaphoreFdKHR
+#define MEMORY_IMPORT glImportMemoryFdEXT
+#define SEMAPHORE_IMPORT glImportSemaphoreFdEXT
+using MemoryImport = PFNGLIMPORTMEMORYFDEXTPROC;
+using SemaphoreImport = PFNGLIMPORTSEMAPHOREFDEXTPROC;
+constexpr const char* kSemaphoreExtension = "GL_EXT_semaphore_fd";
+
+bool IsOpen(Handle handle)
+{
+    return fcntl(handle, F_GETFD) != -1;
+}
+
+int OpenHandles()
+{
+    const std::filesystem::directory_iterator files("/proc/self/fd");
+    return (int)std::distance(begin(files), end(files));
+}
+
+// MB of VRAM and system memory this process's GPU clients hold, or -1 when the driver doesn't say
+int GpuMemory()
+{
+    // a client can have several descriptors
+    std::map<std::string, long long> clients;
+    for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fdinfo"))
+    {
+        std::ifstream file(entry.path());
+        std::string line, client;
+        long long total = 0;
+        while (std::getline(file, line))
+        {
+            std::istringstream words(line);
+            std::string key, unit;
+            words >> key;
+            long long size = 0;
+            if (key == "drm-client-id:")
+                words >> client;
+            else if ((key == "drm-total-vram:" || key == "drm-total-gtt:") && words >> size >> unit)
+                total += unit == "MiB" ? size << 10 : size;
+        }
+        if (!client.empty())
+            clients[client] = total;
+    }
+    long long sum = 0;
+    for (const auto& [client, total] : clients)
+        sum += total;
+    return sum ? (int)(sum >> 10) : -1;
+}
+
+// Mesa's DRI_PRIME does it before the process starts, and PicksOpenGLsGpu sees whether they match.
+bool MoveOpenGLTo(const VulkanDevice&)
+{
+    return true;
+}
+
+bool IsWantedGpu(const VulkanDevice&)
+{
+    return true;
+}
+#endif
+#define NAME_OF_(function) #function
+#define NAME_OF(function) NAME_OF_(function)
+
+// ---- failures on demand: the function Name says fails, the others go through and are counted
+
+struct FaultState
+{
+    std::string Name;
+    // made and not destroyed yet, by kind
+    std::map<std::string, int> Live;
+    // every handle Vulkan exported
+    std::vector<Handle> Handles;
+    // glWaitSemaphoreEXT's calls, and the texture of the last
+    int Waits = 0;
+    GLuint WaitedTexture = 0;
+    VulkanApi Real;
+    std::map<std::string, void*> RealGL;
+};
+
+FaultState& Faults()
+{
+    static FaultState state;
+    return state;
+}
+
+bool Fails(const std::string& name)
+{
+    return Faults().Name == name;
+}
+
+// a failed create may leave anything in its handle
+template <class Handle>
+VkResult FailWithGarbage(Handle* handle)
+{
+    std::memset(handle, 0x5A, sizeof(*handle));
+    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+VkResult CountMade(VkResult result, const char* kind)
+{
+    Faults().Live[kind] += result == VK_SUCCESS;
+    return result;
+}
+
+#define FAKE_CREATE(name, Info, Handle, kind) \
+    VkResult VKAPI_CALL Fake_##name(VkDevice device, const Info* info, const VkAllocationCallbacks* allocator, Handle* handle) \
+    { \
+        return Fails(#name) ? FailWithGarbage(handle) : CountMade(Faults().Real.name(device, info, allocator, handle), kind); \
+    }
+#define FAKE_DESTROY(name, Handle, kind) \
+    void VKAPI_CALL Fake_##name(VkDevice device, Handle handle, const VkAllocationCallbacks* allocator) \
+    { \
+        Faults().Live[kind] -= handle != VK_NULL_HANDLE; \
+        Faults().Real.name(device, handle, allocator); \
+    }
+FAKE_CREATE(vkCreateImage, VkImageCreateInfo, VkImage, "image")
+FAKE_CREATE(vkAllocateMemory, VkMemoryAllocateInfo, VkDeviceMemory, "memory")
+FAKE_CREATE(vkCreateImageView, VkImageViewCreateInfo, VkImageView, "view")
+FAKE_CREATE(vkCreateSemaphore, VkSemaphoreCreateInfo, VkSemaphore, "semaphore")
+FAKE_DESTROY(vkDestroyImage, VkImage, "image")
+FAKE_DESTROY(vkFreeMemory, VkDeviceMemory, "memory")
+FAKE_DESTROY(vkDestroyImageView, VkImageView, "view")
+FAKE_DESTROY(vkDestroySemaphore, VkSemaphore, "semaphore")
+#undef FAKE_CREATE
+#undef FAKE_DESTROY
+
+VkResult VKAPI_CALL Fake_vkBindImageMemory(VkDevice device, VkImage image, VkDeviceMemory memory, VkDeviceSize offset)
+{
+    return Fails("vkBindImageMemory") ? VK_ERROR_OUT_OF_DEVICE_MEMORY : Faults().Real.vkBindImageMemory(device, image, memory, offset);
+}
+
+void VKAPI_CALL Fake_vkGetImageMemoryRequirements(VkDevice device, VkImage image, VkMemoryRequirements* needs)
+{
+    Faults().Real.vkGetImageMemoryRequirements(device, image, needs);
+    if (Fails("vkGetImageMemoryRequirements"))
+        needs->memoryTypeBits = 0;
+}
+
+template <class Get, class Info>
+VkResult ExportHandle(const char* name, VkDevice device, const Info* info, Handle* handle)
+{
+    if (Fails(name))
+        return FailWithGarbage(handle);
+    const VkResult result = ((Get)Faults().Real.vkGetDeviceProcAddr(device, name))(device, info, handle);
+    if (result == VK_SUCCESS)
+        Faults().Handles.push_back(*handle);
+    return result;
+}
+
+VkResult VKAPI_CALL Fake_GetMemoryHandle(VkDevice device, const MemoryGetInfo* info, Handle* handle)
+{
+    return ExportHandle<decltype(&Fake_GetMemoryHandle)>(NAME_OF(MEMORY_EXPORT), device, info, handle);
+}
+
+VkResult VKAPI_CALL Fake_GetSemaphoreHandle(VkDevice device, const SemaphoreGetInfo* info, Handle* handle)
+{
+    return ExportHandle<decltype(&Fake_GetSemaphoreHandle)>(NAME_OF(SEMAPHORE_EXPORT), device, info, handle);
+}
+
+PFN_vkVoidFunction VKAPI_CALL Fake_vkGetDeviceProcAddr(VkDevice device, const char* name)
+{
+    if (Fails(std::string("no ") + name))
+        return nullptr;
+    if (!std::strcmp(name, NAME_OF(MEMORY_EXPORT)))
+        return (PFN_vkVoidFunction)Fake_GetMemoryHandle;
+    if (!std::strcmp(name, NAME_OF(SEMAPHORE_EXPORT)))
+        return (PFN_vkVoidFunction)Fake_GetSemaphoreHandle;
+    return Faults().Real.vkGetDeviceProcAddr(device, name);
+}
+
+// a failing GL call isn't made and leaves an error behind
+template <class Function, class... Args>
+void CallGL(const char* name, Args... args)
+{
+    if (Fails(name))
+        glEnable(0xFFFF);
+    else
+        ((Function)Faults().RealGL[name])(args...);
+}
+
+void GL_APIENTRY Fake_ImportMemory(GLuint memory, GLuint64 size, GLenum type, Handle handle)
+{
+    CallGL<MemoryImport>(NAME_OF(MEMORY_IMPORT), memory, size, type, handle);
+}
+
+void GL_APIENTRY Fake_glTexStorageMem2DEXT(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height, GLuint memory,
+    GLuint64 offset)
+{
+    CallGL<PFNGLTEXSTORAGEMEM2DEXTPROC>("glTexStorageMem2DEXT", target, levels, format, width, height, memory, offset);
+}
+
+void GL_APIENTRY Fake_ImportSemaphore(GLuint semaphore, GLenum type, Handle handle)
+{
+    CallGL<SemaphoreImport>(NAME_OF(SEMAPHORE_IMPORT), semaphore, type, handle);
+}
+
+void GL_APIENTRY Fake_glCreateMemoryObjectsEXT(GLsizei count, GLuint* names)
+{
+    Faults().Live["GL memory"] += count;
+    CallGL<PFNGLCREATEMEMORYOBJECTSEXTPROC>("glCreateMemoryObjectsEXT", count, names);
+}
+
+void GL_APIENTRY Fake_glDeleteMemoryObjectsEXT(GLsizei count, const GLuint* names)
+{
+    Faults().Live["GL memory"] -= count;
+    CallGL<PFNGLDELETEMEMORYOBJECTSEXTPROC>("glDeleteMemoryObjectsEXT", count, names);
+}
+
+void GL_APIENTRY Fake_glGenSemaphoresEXT(GLsizei count, GLuint* names)
+{
+    Faults().Live["GL semaphore"] += count;
+    CallGL<PFNGLGENSEMAPHORESEXTPROC>("glGenSemaphoresEXT", count, names);
+}
+
+void GL_APIENTRY Fake_glDeleteSemaphoresEXT(GLsizei count, const GLuint* names)
+{
+    Faults().Live["GL semaphore"] -= count;
+    CallGL<PFNGLDELETESEMAPHORESEXTPROC>("glDeleteSemaphoresEXT", count, names);
+}
+
+void GL_APIENTRY Fake_glWaitSemaphoreEXT(GLuint semaphore, GLuint buffers, const GLuint* bufferNames, GLuint textures, const GLuint* textureNames,
+    const GLenum* layouts)
+{
+    Faults().Waits++;
+    Faults().WaitedTexture = textures == 1 ? textureNames[0] : 0;
+    CallGL<PFNGLWAITSEMAPHOREEXTPROC>("glWaitSemaphoreEXT", semaphore, buffers, bufferNames, textures, textureNames, layouts);
+}
+
+// the same for OpenGL's own functions, and the real ones back at the end
+struct SwapGL
+{
+    SwapGL()
+    {
+        GenTextures = pcgl_glGenTextures;
+        DeleteTextures = pcgl_glDeleteTextures;
+        FenceSync = pcgl_glFenceSync;
+        ClientWaitSync = pcgl_glClientWaitSync;
+        GetStringi = pcgl_glGetStringi;
+        pcgl_glGenTextures = [](GLsizei count, GLuint* names) {
+            Faults().Live["texture"] += count;
+            GenTextures(count, names);
+        };
+        pcgl_glDeleteTextures = [](GLsizei count, const GLuint* names) {
+            for (GLsizei i = 0; i < count; i++)
+                Faults().Live["texture"] -= names[i] != 0;
+            DeleteTextures(count, names);
+        };
+        pcgl_glFenceSync = [](GLenum condition, GLbitfield flags) { return Fails("glFenceSync") ? (GLsync)nullptr : FenceSync(condition, flags); };
+        pcgl_glClientWaitSync = [](GLsync sync, GLbitfield flags, GLuint64 ns) {
+            const bool once = Fails("glClientWaitSync once");
+            if (once)
+                Faults().Name.clear();
+            return once || Fails("glClientWaitSync") ? (GLenum)GL_TIMEOUT_EXPIRED : ClientWaitSync(sync, flags, ns);
+        };
+        pcgl_glGetStringi = [](GLenum name, GLuint index) {
+            const GLubyte* text = GetStringi(name, index);
+            const bool hidden = Fails("no extension") && text && !std::strcmp((const char*)text, kSemaphoreExtension);
+            return hidden ? (const GLubyte*)"" : text;
+        };
+    }
+    ~SwapGL()
+    {
+        pcgl_glGenTextures = GenTextures;
+        pcgl_glDeleteTextures = DeleteTextures;
+        pcgl_glFenceSync = FenceSync;
+        pcgl_glClientWaitSync = ClientWaitSync;
+        pcgl_glGetStringi = GetStringi;
+    }
+
+    static inline PFNGLGENTEXTURESPROC GenTextures;
+    static inline PFNGLDELETETEXTURESPROC DeleteTextures;
+    static inline PFNGLFENCESYNCPROC FenceSync;
+    static inline PFNGLCLIENTWAITSYNCPROC ClientWaitSync;
+    static inline PFNGLGETSTRINGIPROC GetStringi;
+};
+
+void SwapVulkan(VulkanApi& vk)
+{
+    Faults().Real = vk;
+#define X(name) vk.name = Fake_##name;
+    X(vkCreateImage) X(vkDestroyImage) X(vkAllocateMemory) X(vkFreeMemory) X(vkCreateImageView) X(vkDestroyImageView)
+    X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkBindImageMemory) X(vkGetImageMemoryRequirements) X(vkGetDeviceProcAddr)
+#undef X
+}
+
+bool NothingLeft()
+{
+    bool nothing = true;
+    for (const auto& [kind, count] : Faults().Live)
+    {
+        if (count)
+            std::printf("    %d of %s left\n", count, kind.c_str());
+        nothing &= !count;
+    }
+    for (Handle handle : Faults().Handles)
+        nothing &= !IsOpen(handle);
+    return nothing;
+}
+
+// ---- OpenGL
+
 bool MakeContext()
 {
     if (std::getenv("MELONADE_VK_GPU"))
@@ -321,8 +469,7 @@ bool MakeContext()
         auto device = MakeTestDevice();
         if (!device)
             return false;
-        WantedLuid = GetLuid(*device);
-        if (!RedirectOpenGL())
+        if (!MoveOpenGLTo(*device))
         {
             std::printf("shared images: can't move OpenGL to that GPU\n");
             return false;
@@ -500,7 +647,7 @@ public:
             return false;
         Images[i]->RecordAcquire(cmd);
         RecordPattern(cmd, i, frame);
-        Readback.Record(Frames[i], Images[i]->Image, Images[i]->View, 0, 0, Height / 192);
+        Readback.Record(Frames[i], Images[i]->Image, Images[i]->View, 0, 0, Height / 192, {Height / 192 / 2, Height / 192 / 2});
         Images[i]->RecordRelease(cmd);
 
         const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -727,36 +874,6 @@ private:
     std::vector<u8> Pixels;
 };
 
-int OpenHandles()
-{
-    DWORD count = 0;
-    GetProcessHandleCount(GetCurrentProcess(), &count);
-    return (int)count;
-}
-
-// MB of GPU memory this process holds, or -1; not the "Dedicated Usage" counter, which never goes down for an image imported into OpenGL
-int GpuMemory()
-{
-    const std::string path = "\\GPU Process Memory(pid_" + std::to_string(GetCurrentProcessId()) + "_*)\\Total Committed";
-    PDH_HQUERY query = nullptr;
-    PDH_HCOUNTER counter = nullptr;
-    if (PdhOpenQueryA(nullptr, 0, &query) != ERROR_SUCCESS)
-        return -1;
-    // one entry for each GPU
-    PDH_FMT_COUNTERVALUE_ITEM_A items[64];
-    DWORD bytes = sizeof(items), count = 0;
-    LONGLONG sum = -1;
-    if (PdhAddEnglishCounterA(query, path.c_str(), 0, &counter) == ERROR_SUCCESS && PdhCollectQueryData(query) == ERROR_SUCCESS
-        && PdhGetFormattedCounterArrayA(counter, PDH_FMT_LARGE, &bytes, &count, items) == ERROR_SUCCESS)
-    {
-        sum = 0;
-        for (DWORD i = 0; i < count; i++)
-            sum += items[i].FmtValue.largeValue;
-    }
-    PdhCloseQuery(query);
-    return sum < 0 ? -1 : (int)(sum >> 20);
-}
-
 }
 
 TEST(VulkanShared, PicksOpenGLsGpu)
@@ -773,8 +890,7 @@ TEST(VulkanShared, PicksOpenGLsGpu)
     CHECK(VulkanSharing::MatchesGL(device->Vk, device->Physical));
     CHECK(VulkanSharing::CheckDevice(device->Vk, device->Physical));
     CHECK(VulkanDevice::IsSupported());
-    const LUID luid = GetLuid(*device);
-    CHECK(!std::getenv("MELONADE_VK_GPU") || !std::memcmp(&luid, &WantedLuid, sizeof(luid)));
+    CHECK(!std::getenv("MELONADE_VK_GPU") || IsWantedGpu(*device));
 }
 
 TEST(VulkanShared, ColorsAtEveryScale)
@@ -822,6 +938,14 @@ TEST(VulkanShared, RightWhenOpenGLIsLate)
     CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
 }
 
+VkDriverId DriverOf(const VulkanDevice& device)
+{
+    VkPhysicalDeviceDriverProperties driver {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &driver};
+    device.Vk.vkGetPhysicalDeviceProperties2(device.Physical, &properties);
+    return driver.driverID;
+}
+
 // The two tests above see a missing wait: without the piece's calls their pictures are wrong.
 TEST(VulkanShared, MissingWaitsAreCaught)
 {
@@ -843,8 +967,264 @@ TEST(VulkanShared, MissingWaitsAreCaught)
         noFence += !handoff.Shows(frame);
     }
     std::printf("shared images: %d of 20 wrong without the semaphore, %d of 20 without the fence\n", noSemaphore, noFence);
-    CHECK(noSemaphore >= 10);
+    // RADV and radeonsi share a GPU queue that runs Vulkan's work first; SemaphoreHoldsOpenGLBack has another
+    CHECK(noSemaphore >= 10 || DriverOf(*handoff.Device) == VK_DRIVER_ID_MESA_RADV);
     CHECK(noFence >= 10);
+}
+
+#ifndef _WIN32
+// A device with only a compute queue, which the GPU runs next to OpenGL's work, and one submit on it that takes a while.
+struct ComputeLoad
+{
+    explicit ComputeLoad(const VulkanDevice& device) : Vk(device.Vk)
+    {
+        VkQueueFamilyProperties families[16];
+        u32 count = 16;
+        Vk.vkGetPhysicalDeviceQueueFamilyProperties(device.Physical, &count, families);
+        while (Family < count && (families[Family].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) != VK_QUEUE_COMPUTE_BIT)
+            Family++;
+        Exists = Family < count;
+        if (Exists)
+            Ok = CreateDevice(device.Physical) && CreateBuffer() && CreateSemaphore() && RecordFills();
+    }
+    ~ComputeLoad()
+    {
+        if (!Device)
+            return;
+        Vk.vkDestroyFence(Device, Done, nullptr);
+        Vk.vkDestroySemaphore(Device, Signal, nullptr);
+        Vk.vkDestroyCommandPool(Device, Pool, nullptr);
+        Vk.vkDestroyBuffer(Device, Buffer, nullptr);
+        Vk.vkFreeMemory(Device, Memory, nullptr);
+        Vk.vkDestroyDevice(Device, nullptr);
+    }
+
+    bool CreateDevice(VkPhysicalDevice physical)
+    {
+        const float priority = 1;
+        const VkDeviceQueueCreateInfo queue {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, Family, 1, &priority};
+        const char* extension = VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME;
+        const VkDeviceCreateInfo info {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, nullptr, 0, 1, &queue, 0, nullptr, 1, &extension, nullptr};
+        if (Vk.vkCreateDevice(physical, &info, nullptr, &Device) != VK_SUCCESS || Vk.LoadDevice(Device))
+            return false;
+        Vk.vkGetDeviceQueue(Device, Family, 0, &Queue);
+        return true;
+    }
+
+    bool CreateBuffer()
+    {
+        VkBufferCreateInfo info {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        info.size = 64 << 20;
+        info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        if (Vk.vkCreateBuffer(Device, &info, nullptr, &Buffer) != VK_SUCCESS)
+            return false;
+        VkMemoryRequirements needs;
+        Vk.vkGetBufferMemoryRequirements(Device, Buffer, &needs);
+        u32 type = 0;
+        while (!(needs.memoryTypeBits >> type & 1))
+            type++;
+        const VkMemoryAllocateInfo memory {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, needs.size, type};
+        return Vk.vkAllocateMemory(Device, &memory, nullptr, &Memory) == VK_SUCCESS
+            && Vk.vkBindBufferMemory(Device, Buffer, Memory, 0) == VK_SUCCESS;
+    }
+
+    // with Descriptor for OpenGL
+    bool CreateSemaphore()
+    {
+        const VkExternalSemaphoreHandleTypeFlagBits type = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT;
+        const VkExportSemaphoreCreateInfo exported {VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO, nullptr, type};
+        const VkSemaphoreCreateInfo info {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &exported};
+        const VkFenceCreateInfo fence {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        if (Vk.vkCreateFence(Device, &fence, nullptr, &Done) != VK_SUCCESS || Vk.vkCreateSemaphore(Device, &info, nullptr, &Signal) != VK_SUCCESS)
+            return false;
+        const VkSemaphoreGetFdInfoKHR get {VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR, nullptr, Signal, type};
+        const auto getFd = (PFN_vkGetSemaphoreFdKHR)Vk.vkGetDeviceProcAddr(Device, "vkGetSemaphoreFdKHR");
+        return getFd && getFd(Device, &get, &Descriptor) == VK_SUCCESS;
+    }
+
+    bool RecordFills()
+    {
+        const auto fill = (PFN_vkCmdFillBuffer)Vk.vkGetDeviceProcAddr(Device, "vkCmdFillBuffer");
+        const VkCommandPoolCreateInfo pool {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, 0, Family};
+        if (!fill || Vk.vkCreateCommandPool(Device, &pool, nullptr, &Pool) != VK_SUCCESS)
+            return false;
+        const VkCommandBufferAllocateInfo info {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, Pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+        const VkCommandBufferBeginInfo begin {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        if (Vk.vkAllocateCommandBuffers(Device, &info, &Cmd) != VK_SUCCESS || Vk.vkBeginCommandBuffer(Cmd, &begin) != VK_SUCCESS)
+            return false;
+        const VkMemoryBarrier barrier {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
+        for (u32 i = 0; i < 60; i++)
+        {
+            fill(Cmd, Buffer, 0, VK_WHOLE_SIZE, i);
+            Vk.vkCmdPipelineBarrier(Cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+        }
+        return Vk.vkEndCommandBuffer(Cmd) == VK_SUCCESS;
+    }
+
+    bool Submit(bool signals)
+    {
+        const VkSubmitInfo submit {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &Cmd, signals, &Signal};
+        return Vk.vkResetFences(Device, 1, &Done) == VK_SUCCESS && Vk.vkQueueSubmit(Queue, 1, &submit, Done) == VK_SUCCESS;
+    }
+    bool Wait()
+    {
+        return Vk.vkWaitForFences(Device, 1, &Done, VK_TRUE, 5000000000) == VK_SUCCESS;
+    }
+
+    VulkanApi Vk;
+    // whether the GPU has such a queue, and whether everything was made
+    bool Exists = false, Ok = false;
+    u32 Family = 0;
+    VkDevice Device = VK_NULL_HANDLE;
+    VkQueue Queue = VK_NULL_HANDLE;
+    VkBuffer Buffer = VK_NULL_HANDLE;
+    VkDeviceMemory Memory = VK_NULL_HANDLE;
+    VkCommandPool Pool = VK_NULL_HANDLE;
+    VkCommandBuffer Cmd = VK_NULL_HANDLE;
+    VkFence Done = VK_NULL_HANDLE;
+    VkSemaphore Signal = VK_NULL_HANDLE;
+    int Descriptor = -1;
+};
+
+// Linux only, as MissingWaitsAreCaught shows it on Windows: OpenGL's work ends after Vulkan's with the semaphore, and can end long before without.
+TEST(VulkanShared, SemaphoreHoldsOpenGLBack)
+{
+    auto device = MakeSharingDevice();
+    CHECK(device != nullptr);
+    ComputeLoad load(*device);
+    if (!load.Exists)
+    {
+        std::printf("shared images: no compute queue to try the semaphore on\n");
+        return;
+    }
+    CHECK(load.Ok);
+    const auto genSemaphores = (PFNGLGENSEMAPHORESEXTPROC)SDL_GL_GetProcAddress("glGenSemaphoresEXT");
+    const auto deleteSemaphores = (PFNGLDELETESEMAPHORESEXTPROC)SDL_GL_GetProcAddress("glDeleteSemaphoresEXT");
+    const auto import = (SemaphoreImport)SDL_GL_GetProcAddress(NAME_OF(SEMAPHORE_IMPORT));
+    const auto wait = (PFNGLWAITSEMAPHOREEXTPROC)SDL_GL_GetProcAddress("glWaitSemaphoreEXT");
+    GLuint semaphore, texture, framebuffer;
+    genSemaphores(1, &semaphore);
+    import(semaphore, GL_HANDLE_TYPE_OPAQUE_FD_EXT, load.Descriptor);
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 64, 64);
+    glGenFramebuffers(1, &framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    CHECK_EQ(0, (int)glGetError());
+    // the part of Vulkan's time after which OpenGL is done, or -1
+    const auto measure = [&](bool waits) {
+        glFinish();
+        const Uint64 start = SDL_GetPerformanceCounter();
+        if (!load.Submit(waits))
+            return -1.0;
+        if (waits)
+            wait(semaphore, 0, nullptr, 0, nullptr, nullptr);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glFinish();
+        const double gl = (double)(SDL_GetPerformanceCounter() - start);
+        return load.Wait() ? gl / (double)(SDL_GetPerformanceCounter() - start) : -1.0;
+    };
+    // until one is early, as a game's frame on the same GPU can come between
+    double without = 1;
+    int rounds = 0;
+    while (rounds < 40 && without > 0.5)
+    {
+        // what other programs queued during the last round has to run first
+        SDL_Delay(50);
+        without = measure(false);
+        rounds++;
+    }
+    std::printf("shared images: without the semaphore OpenGL took %.2f of Vulkan's time in round %d\n", without, rounds);
+    CHECK(without >= 0 && without <= 0.5);
+    for (int round = 0; round < 5; round++)
+        CHECK(measure(true) >= 0.9);
+    glDeleteFramebuffers(1, &framebuffer);
+    glDeleteTextures(1, &texture);
+    deleteSemaphores(1, &semaphore);
+    CHECK_EQ(0, (int)glGetError());
+}
+#endif
+
+// Whether a capture's blit takes this texel for every pixel, from RGBA8 as the renderer's.
+bool BlitTakes(VkOffset2D texel, int scale)
+{
+    const int width = 256 * scale, height = 192 * scale;
+    std::vector<u8> texels((size_t)width * height * 4), native(256 * 192 * 4);
+    for (int i = 0; i < width * height; i++)
+    {
+        texels[i * 4] = u8(i % width % scale);
+        texels[i * 4 + 1] = u8(i / width % scale);
+    }
+    GLuint textures[2], framebuffers[2];
+    glGenTextures(2, textures);
+    glGenFramebuffers(2, framebuffers);
+    for (int i = 0; i < 2; i++)
+    {
+        const GLenum target = i ? GL_DRAW_FRAMEBUFFER : GL_READ_FRAMEBUFFER;
+        glBindTexture(GL_TEXTURE_2D, textures[i]);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, i ? 256 : width, i ? 192 : height);
+        if (!i)
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
+        glBindFramebuffer(target, framebuffers[i]);
+        glFramebufferTexture2D(target, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures[i], 0);
+    }
+    glBlitFramebuffer(0, 0, width, height, 0, 0, 256, 192, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffers[1]);
+    glReadPixels(0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, native.data());
+    glDeleteFramebuffers(2, framebuffers);
+    glDeleteTextures(2, textures);
+    int wrong = 0;
+    for (int i = 0; i < 256 * 192; i++)
+        wrong += native[i * 4] != texel.x || native[i * 4 + 1] != texel.y;
+    if (wrong)
+        std::printf("shared images: %d of a capture's pixels aren't texel %d,%d at scale %d\n", wrong, texel.x, texel.y, scale);
+    return !wrong;
+}
+
+TEST(VulkanShared, BlitTexelIsOpenGLs)
+{
+    CHECK(HasContext());
+    for (int scale = 1; scale <= 16; scale++)
+    {
+        const VkOffset2D texel = VulkanSharing::BlitTexel(scale);
+        CHECK(BlitTakes(texel, scale));
+    }
+    CHECK_EQ(0, (int)glGetError());
+}
+
+TEST(VulkanShared, BlitTexelLeavesTheState)
+{
+    CHECK(HasContext());
+    const GLenum names[] = {GL_READ_FRAMEBUFFER_BINDING, GL_DRAW_FRAMEBUFFER_BINDING, GL_TEXTURE_BINDING_2D, GL_PIXEL_UNPACK_BUFFER_BINDING,
+        GL_PIXEL_PACK_BUFFER_BINDING, GL_ACTIVE_TEXTURE, GL_SCISSOR_TEST};
+    GLuint framebuffers[2], buffers[2], texture;
+    glGenFramebuffers(2, framebuffers);
+    glGenBuffers(2, buffers);
+    glGenTextures(1, &texture);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffers[0]);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffers[1]);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, buffers[0]);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[1]);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 1, 1);
+    GLint before[std::size(names)], after[std::size(names)];
+    for (size_t i = 0; i < std::size(names); i++)
+        glGetIntegerv(names[i], &before[i]);
+    const VkOffset2D texel = VulkanSharing::BlitTexel(4);
+    for (size_t i = 0; i < std::size(names); i++)
+        glGetIntegerv(names[i], &after[i]);
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glDeleteFramebuffers(2, framebuffers);
+    glDeleteBuffers(2, buffers);
+    glDeleteTextures(1, &texture);
+    CHECK(!std::memcmp(before, after, sizeof(before)));
+    CHECK(BlitTakes(texel, 4));
+    CHECK_EQ(0, (int)glGetError());
 }
 
 // The renderer draws again before a Blit: A, B, the Blit of B, then A once more with its first signal unused.
@@ -922,10 +1302,10 @@ TEST(VulkanShared, CreateAndDestroyLeavesNothing)
 
 TEST(VulkanShared, FailureAtEachStepLeavesNothing)
 {
-    const char* const steps[] = {"no vkGetMemoryWin32HandleKHR", "no vkGetSemaphoreWin32HandleKHR", "no glWaitSemaphoreEXT", "no extension",
-        "vkCreateImage", "vkGetImageMemoryRequirements", "vkAllocateMemory", "vkBindImageMemory", "vkCreateImageView", "vkGetMemoryWin32HandleKHR",
-        "glImportMemoryWin32HandleEXT", "glTexStorageMem2DEXT", "vkCreateSemaphore", "vkGetSemaphoreWin32HandleKHR",
-        "glImportSemaphoreWin32HandleEXT"};
+    const char* const steps[] = {"no " NAME_OF(MEMORY_EXPORT), "no " NAME_OF(SEMAPHORE_EXPORT), "no glWaitSemaphoreEXT", "no extension",
+        "vkCreateImage", "vkGetImageMemoryRequirements", "vkAllocateMemory", "vkBindImageMemory", "vkCreateImageView", NAME_OF(MEMORY_EXPORT),
+        NAME_OF(MEMORY_IMPORT), "glTexStorageMem2DEXT", "vkCreateSemaphore", NAME_OF(SEMAPHORE_EXPORT),
+        NAME_OF(SEMAPHORE_IMPORT)};
     for (const char* step : steps)
     {
         auto device = MakeSharingDevice();
@@ -947,6 +1327,63 @@ TEST(VulkanShared, FailureAtEachStepLeavesNothing)
         Faults().Name.clear();
     }
 }
+
+// through the core's own calls, as a missing one doesn't show in the pictures on a GPU that runs Vulkan's work first
+TEST(VulkanShared, OpenGLWaitsOnceForEachRender)
+{
+    Handoff handoff;
+    CHECK(handoff.Create() && handoff.Resize(256, 192));
+    const int before = Faults().Waits;
+    int renders = 0;
+    for (int frame = 0; frame < 6; frame++)
+    {
+        const int i = frame & 1;
+        CHECK(handoff.Render(i, frame));
+        CHECK_EQ(before + renders, Faults().Waits);
+        // the second Blit shows the same render
+        CHECK(handoff.Blit(i) && handoff.Blit(i));
+        CHECK_EQ(before + ++renders, Faults().Waits);
+        CHECK_EQ((int)handoff.Images[i]->Texture, (int)Faults().WaitedTexture);
+    }
+    // the next render uses up the signal of one that no Blit bound
+    CHECK(handoff.Render(0, 6) && handoff.Render(0, 7) && handoff.Blit(0) && handoff.Shows(7));
+    CHECK_EQ(before + ++renders, Faults().Waits);
+    CHECK(handoff.Render(1, 8) && handoff.WaitVulkan());
+    handoff.Device->Fail(VulkanError::DeviceLost, "a test's failure");
+    CHECK(!handoff.Images[1]->BindForGL());
+    CHECK_EQ(before + renders, Faults().Waits);
+}
+
+#ifndef _WIN32
+// The import closes the descriptors, so an image that did it too would close files that got their numbers since.
+TEST(VulkanShared, ImagesLeaveOthersDescriptorsOpen)
+{
+    auto device = MakeSharingDevice();
+    CHECK(device != nullptr);
+    Faults() = {};
+    SwapVulkan(device->Vk);
+    auto sharing = VulkanSharing::New(*device);
+    CHECK(sharing != nullptr);
+    // before the image, or it would take the number itself
+    const int file = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    auto image = sharing->CreateImage(256, 192);
+    CHECK(image != nullptr);
+    std::vector<int> taken;
+    for (const int handle : Faults().Handles)
+    {
+        // open again means the driver has it
+        if (!IsOpen(handle) && dup2(file, handle) == handle)
+            taken.push_back(handle);
+    }
+    CHECK(!taken.empty());
+    image.reset();
+    int closed = 0;
+    for (const int handle : taken)
+        closed += close(handle) != 0;
+    close(file);
+    CHECK_EQ(0, closed);
+}
+#endif
 
 TEST(VulkanShared, NothingWaitsAfterAFailure)
 {
@@ -1023,11 +1460,16 @@ void* PcGl_GetProcAddress(const char* name)
     Faults().RealGL[name] = real;
     if (Fails(std::string("no ") + name))
         return nullptr;
+    if (real && !std::strcmp(name, NAME_OF(MEMORY_IMPORT)))
+        return (void*)Fake_ImportMemory;
+    if (real && !std::strcmp(name, NAME_OF(SEMAPHORE_IMPORT)))
+        return (void*)Fake_ImportSemaphore;
 #define X(function) \
     if (real && !std::strcmp(name, #function)) \
         return (void*)Fake_##function;
-    X(glImportMemoryWin32HandleEXT) X(glTexStorageMem2DEXT) X(glImportSemaphoreWin32HandleEXT)
+    X(glTexStorageMem2DEXT)
     X(glCreateMemoryObjectsEXT) X(glDeleteMemoryObjectsEXT) X(glGenSemaphoresEXT) X(glDeleteSemaphoresEXT)
+    X(glWaitSemaphoreEXT)
 #undef X
     return real;
 }

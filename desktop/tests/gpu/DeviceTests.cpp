@@ -1,6 +1,12 @@
 // The core's VulkanDevice and VulkanApi on a real GPU
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#include <unistd.h>
+#endif
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -19,6 +25,58 @@ namespace
 {
 
 using namespace melonDS;
+
+#ifdef _WIN32
+#define EXPORTED __declspec(dllexport)
+
+void* OpenLibrary(const char* name)
+{
+    return (void*)LoadLibraryA(name);
+}
+
+void* ThisProgram()
+{
+    return (void*)GetModuleHandleA(nullptr);
+}
+
+void* FindSymbol(void* library, const char* name)
+{
+    return (void*)GetProcAddress((HMODULE)library, name);
+}
+
+int ProcessId()
+{
+    return (int)GetCurrentProcessId();
+}
+
+constexpr const char* kVulkanLibrary = "vulkan-1.dll";
+constexpr const char* kOtherLibrary = "kernel32.dll";
+#else
+#define EXPORTED __attribute__((visibility("default")))
+
+void* OpenLibrary(const char* name)
+{
+    return dlopen(name, RTLD_NOW | RTLD_LOCAL);
+}
+
+void* ThisProgram()
+{
+    return dlopen(nullptr, RTLD_NOW);
+}
+
+void* FindSymbol(void* library, const char* name)
+{
+    return dlsym(library, name);
+}
+
+int ProcessId()
+{
+    return getpid();
+}
+
+constexpr const char* kVulkanLibrary = "libvulkan.so.1";
+constexpr const char* kOtherLibrary = "libc.so.6";
+#endif
 
 // What the Vulkan library this program exports does wrong; it passes everything else on to the real one.
 struct Faults
@@ -124,7 +182,7 @@ PFN_vkGetDeviceProcAddr RealDeviceProcAddr = nullptr;
 template <class Function>
 Function Exported(const char* name)
 {
-    return (Function)(void*)GetProcAddress(LoadLibraryA("vulkan-1.dll"), name);
+    return (Function)FindSymbol(OpenLibrary(kVulkanLibrary), name);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL FakeInstanceVersion(u32* version)
@@ -218,7 +276,7 @@ VulkanDeviceOptions FaultyOptions()
 {
     const char* gpu = std::getenv("MELONADE_VK_GPU");
     VulkanDeviceOptions options;
-    options.Library = GetModuleHandleA(nullptr);
+    options.Library = ThisProgram();
     options.ShareWithGL = false;
     options.Gpu = gpu ? (u32)std::strtoul(gpu, nullptr, 10) : 0;
     options.Validation = true;
@@ -237,7 +295,7 @@ std::unique_ptr<VulkanDevice> MakeFaultyDevice(const Faults& faults)
 template <class Run>
 std::string LogOf(Run&& run)
 {
-    const std::string path = (std::filesystem::temp_directory_path() / ("vktest-" + std::to_string(GetCurrentProcessId()) + ".log")).string();
+    const std::string path = (std::filesystem::temp_directory_path() / ("vktest-" + std::to_string(ProcessId()) + ".log")).string();
     Frontend::LogFile = fopen(path.c_str(), "w");
     run();
     if (!Frontend::LogFile)
@@ -360,7 +418,7 @@ TEST(VulkanDevice, RunsOnTheExportedLibrary)
 TEST(VulkanDevice, NoVulkanLibrary)
 {
     VulkanDeviceOptions options = FaultyOptions();
-    options.Library = GetModuleHandleA("kernel32.dll");
+    options.Library = OpenLibrary(kOtherLibrary);
     const std::string log = LogOf([&] { CHECK(!VulkanDevice::New(options)); });
     CHECK(log.find("vkGetInstanceProcAddr") != std::string::npos);
 }
@@ -432,7 +490,10 @@ TEST(VulkanDevice, HighPriority)
         asks = AsksForPriority(*device);
     });
     CHECK_EQ(asks ? 1 : 0, Fault.PriorityCalls);
-    CHECK(log.find(asks ? "VKPRIORITY asked for high, got high (0)" : "VKPRIORITY asked for high, got the default (-7)") != std::string::npos);
+    const bool granted = log.find("VKPRIORITY asked for high, got high (0)") != std::string::npos;
+    // Linux drivers want a privilege for it
+    const std::string refused = "VKPRIORITY asked for high, got the default (" + std::to_string(asks ? VK_ERROR_NOT_PERMITTED_EXT : -7) + ")";
+    CHECK(granted ? asks : log.find(refused) != std::string::npos);
     CHECK_EQ(0, Fault.Live);
 }
 
@@ -561,9 +622,9 @@ TEST(VulkanDevice, AFenceThatNeverComes)
     CHECK(device->Vk.vkCreateFence(device->Device, &info, nullptr, &fence) == VK_SUCCESS);
     VulkanImage image;
     CHECK(device->CreateImage(image, 64, 64, kVkColorFormat, VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT));
-    const u64 start = GetTickCount64();
+    const auto start = std::chrono::steady_clock::now();
     CHECK(!device->WaitFence(fence, "a fence nobody signals"));
-    const u64 ms = GetTickCount64() - start;
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
     // AMD's driver answers at once for a fence that no submit has
     CHECK(ms < 1000 * VulkanDevice::kWaitTries + 500);
     CHECK(device->GetError() == VulkanError::Timeout && !device->CanDestroy());
@@ -669,7 +730,7 @@ TEST(VulkanDevice, ValidationSeesMistakes)
 }
 
 // this program as a Vulkan library, for VulkanDeviceOptions::Library
-extern "C" __declspec(dllexport) PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char* name)
+extern "C" EXPORTED PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char* name)
 {
     using namespace Tests;
     if (!RealInstanceProcAddr)
