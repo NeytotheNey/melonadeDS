@@ -14,6 +14,8 @@ namespace Frontend
 namespace
 {
 
+constexpr int BUSY_TIMEOUT_MS = 2000;
+
 // Schema migrations in order; each runs in a transaction and bumps user_version.
 struct Migration { int Version; const char* Sql; };
 const Migration kMigrations[] = {
@@ -115,7 +117,7 @@ bool LibraryDb::Open(const std::filesystem::path& file)
         Db = nullptr;
         return false;
     }
-    sqlite3_busy_timeout(Db, 2000);
+    sqlite3_busy_timeout(Db, BUSY_TIMEOUT_MS);
     Exec("PRAGMA journal_mode = WAL");
     Exec("PRAGMA synchronous = NORMAL");
     if (!Migrate())
@@ -548,7 +550,11 @@ bool LibraryDb::AddPlayTime(const std::string& path, int64_t ms)
         " ON CONFLICT (path) DO UPDATE SET play_time = play_time + excluded.play_time");
     up.Text(1, path);
     up.Int(2, ms);
-    return up && sqlite3_step(up.S) == SQLITE_DONE;
+    // no wait with Lock held, which the UI thread takes too
+    sqlite3_busy_timeout(Db, 0);
+    bool ok = up && sqlite3_step(up.S) == SQLITE_DONE;
+    sqlite3_busy_timeout(Db, BUSY_TIMEOUT_MS);
+    return ok;
 }
 
 bool LibraryDb::LoadConfigs(std::map<std::string, std::map<std::string, std::string>>& out)

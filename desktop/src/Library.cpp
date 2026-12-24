@@ -293,14 +293,21 @@ Library::~Library()
 
 bool Library::Close(std::chrono::milliseconds limit)
 {
-    bool ended = true;
+    bool ended = true, isFirst;
+    auto until = std::chrono::steady_clock::now() + limit;
+    {
+        std::lock_guard guard(Lock);
+        isFirst = !Stopping.exchange(true);
+        StopPrepare = true;
+        Wake.notify_all();
+    }
+    // half the time at most, for the last play time while another process has the database locked
+    if (!PlayTimes.Close(limit / 2) && isFirst)
+        fprintf(stderr, "library: the last play time couldn't be stored in time\n");
     if (Worker.joinable())
     {
         std::unique_lock lock(Lock);
-        Stopping = true;
-        StopPrepare = true;
-        Wake.notify_all();
-        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
+        ended = Wake.wait_until(lock, until, [&] { return WorkerDone; });
     }
     if (!ended)
         fprintf(stderr, "library: the worker didn't stop in time (a ROM folder that doesn't answer?); it's left behind\n");
@@ -408,10 +415,10 @@ void Library::AddPlayTime(const std::string& path, int64_t ms)
 {
     std::string norm = NormalizePath(path);
     ChangePlays(norm, [&](PlayRow& row) { row.PlayTime += ms; });
-    if (Db.AddPlayTime(norm, ms))
-        printf("library: %.1f s more play time for %s\n", (double)ms / 1000, norm.c_str());
-    else
-        fprintf(stderr, "library: can't store %.1f s of play time for %s\n", (double)ms / 1000, norm.c_str());
+    // (in memory only for a run without the database)
+    if (Db.IsOpen())
+        PlayTimes.Add(norm, ms);
+    printf("library: %.1f s more play time for %s\n", (double)ms / 1000, norm.c_str());
     fflush(stdout);
 }
 

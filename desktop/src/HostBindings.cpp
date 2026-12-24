@@ -257,9 +257,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.RestoreSaveBackup = [&](const std::string& romPath, const std::string& name, auto done)
     {
         fs::path save = Frontend::PathFromUtf8(session.SavePathOf(romPath));
-        session.Backups.Run([&, save, name, done]
+        session.Backups.Run([&, save, name, keep = session.SaveBackupsToKeep(), done]
         {
-            messenger->Post([done, result = session.Backups.Restore(save, name)] { done(result); });
+            messenger->Post([done, result = session.Backups.Restore(save, name, keep)] { done(result); });
         });
     };
     host.QuitToStart = [&, confirmStop]

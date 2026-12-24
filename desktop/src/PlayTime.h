@@ -1,9 +1,14 @@
 // Measures how long the running game is unpaused, as the app's PlayTimeTracker.kt; UI thread only.
 #pragma once
 
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 
 namespace Frontend
 {
@@ -40,6 +45,34 @@ private:
     int64_t RunningSince = 0, LastSave = 0;
     // measured before RunningSince, but not handed over yet
     int64_t Unsaved = 0;
+};
+
+// Stores play time on a thread of its own; what can't be stored now is kept for its game and tried again.
+class PlayTimeStore
+{
+public:
+    // [write] stores a part, all or nothing, and says whether it did
+    explicit PlayTimeStore(std::function<bool(const std::string& path, int64_t ms)> write,
+        std::chrono::milliseconds retry = std::chrono::seconds(2)) : Write(std::move(write)), Retry(retry) {}
+    ~PlayTimeStore() { (void)Close(std::chrono::milliseconds(0)); }
+
+    // doesn't wait for the write
+    void Add(const std::string& path, int64_t ms);
+    // Tries what is left until [limit] at most and ends the thread; false when some of it is lost.
+    bool Close(std::chrono::milliseconds limit);
+
+private:
+    void Run();
+
+    std::function<bool(const std::string&, int64_t)> Write;
+    std::chrono::milliseconds Retry;
+    std::mutex Lock;
+    std::condition_variable Wake;
+    // the rest under Lock, but for Worker, which is the UI thread's
+    std::map<std::string, int64_t> Waiting;
+    bool IsClosing = false;
+    std::chrono::steady_clock::time_point Deadline;
+    std::thread Worker;
 };
 
 }

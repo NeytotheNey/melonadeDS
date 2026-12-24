@@ -1,6 +1,8 @@
 // The play history in library.db: the play time's migration, and that it adds up and stays
-#include <cstdlib>
+#include <chrono>
 #include <filesystem>
+#include <future>
+#include <thread>
 
 #include "Library.h"
 #include "LibraryDb.h"
@@ -88,6 +90,41 @@ TEST(PlayHistory, playTimeAddsUpInTheDatabase)
     fs::remove_all(profile);
     CHECK(a.LastPlayed == 8 && a.PlayTime == 1230);
     CHECK(b.LastPlayed == 0 && b.PlayTime == 5);
+}
+
+TEST(PlayHistory, aLockedDatabaseIsAnsweredAtOnceAndTheTimeStoredAfterwards)
+{
+    fs::path profile = MakeProfile("melonade-tests-play-locked");
+    std::chrono::steady_clock::duration added {}, closed {};
+    {
+        Library library;
+        library.PostToUi = [](std::function<void()> task) { task(); };
+        library.Open(profile, 1);
+        sqlite3* other = nullptr;
+        CHECK(sqlite3_open((profile / "library.db").c_str(), &other) == SQLITE_OK);
+        CHECK(sqlite3_exec(other, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK);
+        auto start = std::chrono::steady_clock::now();
+        library.AddPlayTime("/roms/a.nds", 1000);
+        library.AddPlayTime("/roms/b.nds", 30);
+        library.AddPlayTime("/roms/a.nds", 200);
+        bool failed = !library.Database().AddPlayTime("/roms/c.nds", 1);
+        added = std::chrono::steady_clock::now() - start;
+        // let go while the library closes
+        std::future<void> unlock = std::async(std::launch::async, [&]
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            sqlite3_close(other);
+        });
+        start = std::chrono::steady_clock::now();
+        (void)library.Close();
+        closed = std::chrono::steady_clock::now() - start;
+        CHECK(failed);
+    }
+    PlayRow a = RowOf(profile, "/roms/a.nds"), b = RowOf(profile, "/roms/b.nds"), c = RowOf(profile, "/roms/c.nds");
+    fs::remove_all(profile);
+    CHECK(added < std::chrono::milliseconds(500));
+    CHECK(closed < std::chrono::milliseconds(1500));
+    CHECK(a.PlayTime == 1200 && b.PlayTime == 30 && c.PlayTime == 0);
 }
 
 TEST(PlayHistory, theLibrarysGameHasItAtOnceAndAfterARestart)

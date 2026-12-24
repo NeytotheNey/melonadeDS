@@ -151,8 +151,9 @@ the game starts all the same. The save is the one in use: `--sav`'s, or a test r
 has none, as in the app.
 
 A game's settings list its backups with their dates and sizes, read off the UI thread. A chosen one is restored once asked: the current
-save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). It's refused
-while a game uses that save, and a game that starts meanwhile waits for it.
+save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). Each is put on
+the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
+while its save is being restored: a toast says so.
 
 ## Command-line flags
 
@@ -593,7 +594,8 @@ next to the archive, as for a plain ROM.
 
 The play time (`src/PlayTime.cpp`, the app's `PlayTimeTracker.kt`) is the real time a game runs unpaused, so fast forward doesn't count
 more, and neither a menu, P nor the computer's sleep counts. It's added to `library.db` when the game stops, every 5 minutes, and at a pause
-once 30 seconds are unsaved, on a thread of its own. The library and the details show it from the first moment on ("Under 1 min").
+once 30 seconds are unsaved, on a thread of its own. While another process has the file locked it's kept and tried again; only quitting
+waits for that, for a second at most. The library and the details show it from the first moment on ("Under 1 min").
 
 ## Metadata and art
 

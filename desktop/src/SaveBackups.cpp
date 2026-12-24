@@ -82,27 +82,47 @@ void Prune(const fs::path& folder, const std::vector<SaveBackup>& newestFirst, i
     }
 }
 
+// [save] as text to compare, without file work
+std::string PathText(const fs::path& save)
+{
+    std::error_code error;
+    fs::path whole = fs::absolute(save, error);
+    std::string text = PathToUtf8((error ? save : whole).lexically_normal());
+#ifdef _WIN32
+    for (char& c : text)
+        c = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+#endif
+    return text;
+}
+
 // What two paths of one file have in common, for a game started by another path than the library's
 std::string SaveKey(const fs::path& save)
 {
     std::error_code error;
     fs::path whole = fs::weakly_canonical(save, error);
-    std::string key = PathToUtf8((error ? save : whole).lexically_normal());
-#ifdef _WIN32
-    for (char& c : key)
-        c = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
-#endif
-    return key;
+    return PathText(error ? save : whole);
 }
 
 }
 
-void SaveBackups::MarkRunning(const fs::path& save)
+bool SaveBackups::IsRestoring(const fs::path& save)
 {
+    std::string text = PathText(save);
+    std::lock_guard guard(Lock);
+    return RestoringText == text;
+}
+
+bool SaveBackups::MarkRunning(const fs::path& save)
+{
+    // first, as a restore stuck in a folder that doesn't answer would hold up SaveKey too
+    if (IsRestoring(save))
+        return false;
     std::string key = SaveKey(save);
-    std::unique_lock lock(Lock);
-    Restored.wait(lock, [&] { return Restoring != key; });
+    std::lock_guard guard(Lock);
+    if (Restoring == key)
+        return false;
     Running = key;
+    return true;
 }
 
 void SaveBackups::MarkStopped()
@@ -122,7 +142,13 @@ std::optional<std::vector<SaveBackup>> SaveBackups::List(const fs::path& save) c
     return backups;
 }
 
-BackupResult SaveBackups::BackUp(const fs::path& save, const std::string& kept)
+BackupResult SaveBackups::BackUp(const fs::path& save, int keep)
+{
+    std::string holder;
+    return BackUp(save, keep, "", holder);
+}
+
+BackupResult SaveBackups::BackUp(const fs::path& save, int keep, const std::string& kept, std::string& holder)
 {
     auto fail = [&](const char* why)
     {
@@ -144,7 +170,8 @@ BackupResult SaveBackups::BackUp(const fs::path& save, const std::string& kept)
     if (!backups.empty() && backups[0].Size == data.size()
         && ReadWhole(folder / PathFromUtf8(backups[0].Name), newest) == ReadResult::Usable && newest == data)
     {
-        Prune(folder, backups, Keep, {kept});
+        Prune(folder, backups, keep, {kept});
+        holder = backups[0].Name;
         return BackupResult::Unchanged;
     }
 
@@ -159,32 +186,36 @@ BackupResult SaveBackups::BackUp(const fs::path& save, const std::string& kept)
     auto older = std::find_if(backups.begin(), backups.end(), [&](const SaveBackup& backup) { return backup.Time < now; });
     backups.insert(older, {name, now, data.size()});
     // the new one is kept even if the clock went back
-    Prune(folder, backups, Keep, {kept, name});
+    Prune(folder, backups, keep, {kept, name});
+    holder = name;
     printf("save backup: %s (%zu bytes)\n", name.c_str(), data.size());
     return BackupResult::Created;
 }
 
-RestoreResult SaveBackups::Restore(const fs::path& save, const std::string& name)
+RestoreResult SaveBackups::Restore(const fs::path& save, const std::string& name, int keep)
 {
-    std::string key = SaveKey(save);
     {
         std::lock_guard guard(Lock);
-        if (Running == key)
-            return RestoreResult::GameRunning;
-        if (!Restoring.empty())
+        if (!RestoringText.empty())
             return RestoreResult::Failed;
-        Restoring = key;
+        RestoringText = PathText(save);
     }
-    RestoreResult result = RestoreNow(save, name);
+    std::string key = SaveKey(save);
+    bool isRunning;
     {
         std::lock_guard guard(Lock);
-        Restoring.clear();
+        isRunning = Running == key;
+        if (!isRunning)
+            Restoring = key;
     }
-    Restored.notify_all();
+    RestoreResult result = isRunning ? RestoreResult::GameRunning : RestoreNow(save, name, keep);
+    std::lock_guard guard(Lock);
+    Restoring.clear();
+    RestoringText.clear();
     return result;
 }
 
-RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& name)
+RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& name, int keep)
 {
     // read before the new backup is made, so a prune can't take it first
     std::vector<char> data;
@@ -193,20 +224,28 @@ RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& n
         fprintf(stderr, "save backup: %s isn't restored: it can't be read whole\n", name.c_str());
         return RestoreResult::Failed;
     }
-    BackupResult backup = BackUp(save, name);
+    std::string holder;
+    BackupResult backup = BackUp(save, keep, name, holder);
     if (backup == BackupResult::Skipped)
     {
         // a backup made this second may not hold the current save, so it's tried again in the next one
         std::this_thread::sleep_for(std::chrono::seconds(1));
-        backup = BackUp(save, name);
+        backup = BackUp(save, keep, name, holder);
     }
     if (backup == BackupResult::Failed || backup == BackupResult::Skipped)
         return RestoreResult::BackupFailed;
+    // the backup, its place in the folder and the folder itself on the disk first, or a power cut could take both saves
+    fs::path folder = FolderOf(save), parent = save.has_parent_path() ? save.parent_path() : fs::path(".");
+    if (!holder.empty() && !(FlushToDisk(folder / PathFromUtf8(holder)) && FlushToDisk(folder) && FlushToDisk(parent)))
+    {
+        fprintf(stderr, "save backup: %s can't be put on the disk, so nothing is restored\n", holder.c_str());
+        return RestoreResult::BackupFailed;
+    }
 
     // a link to a save elsewhere stays one
     std::error_code linkError, error;
     fs::path target = fs::is_symlink(save, linkError) ? fs::canonical(save, error) : save;
-    if (error || !WriteFileAtomically(target, data.data(), data.size()))
+    if (error || !WriteFileAtomically(target, data.data(), data.size(), ".tmp", true))
     {
         fprintf(stderr, "save backup: %s can't be written, so it's as it was\n", PathToUtf8(save).c_str());
         return RestoreResult::Failed;

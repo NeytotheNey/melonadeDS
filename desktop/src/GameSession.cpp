@@ -50,6 +50,7 @@ namespace
 
 // the recent games the settings keep
 constexpr size_t kMaxRecent = 10;
+constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
@@ -147,13 +148,7 @@ GameSession::GameSession(Options& opts, Settings& settings, Layouts& layouts, Li
     DesktopEventMessenger& messenger, const fs::path& profileDir, bool temporaryProfile, SDL_Window* emuWindow, SDL_GLContext emuContext,
     const EmulatorThread::Callbacks& callbacks, LayoutPicks picks)
     : StatsLabel(RendererName(opts.Renderer)), Renderer(opts.Renderer), Scale(opts.Scale), Camera(CameraCallbacks()), Picks(std::move(picks)),
-      PlayTime(AwakeNowMs, [this](const std::string& path, int64_t ms)
-      {
-          // (the one before it, minutes ago, is long done)
-          if (PlayTimeWrite.valid())
-              PlayTimeWrite.get();
-          PlayTimeWrite = std::async(std::launch::async, [this, path, ms] { this->library.AddPlayTime(path, ms); });
-      }),
+      PlayTime(AwakeNowMs, [this](const std::string& path, int64_t ms) { this->library.AddPlayTime(path, ms); }),
       opts(opts), settings(settings), layouts(layouts), library(library), windows(windows), presenter(presenter), audio(audio), input(input),
       emuThread(emuThread), achievements(achievements), luaSession(luaSession), metadata(metadata), messenger(messenger), profileDir(profileDir),
       temporaryProfile(temporaryProfile), emuWindow(emuWindow), emuContext(emuContext), callbacks(callbacks)
@@ -264,29 +259,27 @@ void GameSession::BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance)
     if (!BacksUpOnStateLoad)
         return;
     // the load wrote what the game had saved; still pending, that write failed and is tried again while a backup would read it
-    if (instance.areSavesPending())
+    if (instance.isNdsSavePending())
         fprintf(stderr, "save backup: none after this state load, as the save is still to be written\n");
     else
-        (void)Backups.BackUp(PathFromUtf8(RunningSave));
+        (void)Backups.BackUp(PathFromUtf8(RunningSave), KeptOnStateLoad);
 }
 
 void GameSession::ApplySaveBackupSettings()
 {
-    Backups.Keep = settings.GetInt("save_backups_to_keep", SAVE_BACKUPS_KEPT);
+    KeptOnStateLoad = SaveBackupsToKeep();
     BacksUpOnStateLoad = settings.GetBool("save_backup_on_state_load", true);
+}
+
+int GameSession::SaveBackupsToKeep() const
+{
+    return settings.GetInt("save_backups_to_keep", SAVE_BACKUPS_KEPT);
 }
 
 std::string GameSession::SavePathOf(const std::string& path) const
 {
     fs::path save = PathFromUtf8(path).replace_extension(".sav");
     return PathToUtf8(temporaryProfile ? profileDir / "saves" / save.filename() : save);
-}
-
-void GameSession::EndPlayTime()
-{
-    PlayTime.Stop();
-    if (PlayTimeWrite.valid())
-        PlayTimeWrite.get();
 }
 
 bool GameSession::HardcoreNow()
@@ -477,6 +470,12 @@ void GameSession::Stop()
 
 bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile)
 {
+    // before the game that runs now is stopped for nothing
+    if (Backups.IsRestoring(PathFromUtf8(SavePathOf(path))))
+    {
+        BootError = RESTORING_TEXT;
+        return false;
+    }
     Stop();
     BootError.clear();
     if (romFile.empty())
@@ -640,13 +639,17 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
         if (!fs::exists(copy, saveError) && fs::exists(real, saveError))
             fs::copy_file(real, copy, saveError);
     }
-    // from here a restore of this save waits or is refused
-    Backups.MarkRunning(PathFromUtf8(savePath));
+    // from here a restore of this save is refused
+    if (!Backups.MarkRunning(PathFromUtf8(savePath)))
+    {
+        BootError = RESTORING_TEXT;
+        return false;
+    }
     RunningSave = savePath;
     ApplySaveBackupSettings();
     // before the core has the .sav, so nothing writes it: the last game's writer ended with it
     if (settings.GetBool("save_backup_on_game_start", true))
-        (void)Backups.BackUp(PathFromUtf8(savePath));
+        (void)Backups.BackUp(PathFromUtf8(savePath), SaveBackupsToKeep());
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());

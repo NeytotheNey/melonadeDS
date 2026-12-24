@@ -17,6 +17,7 @@
 
 #include "LibraryDb.h"
 #include "Metadata.h"
+#include "PlayTime.h"
 #include "RomConfig.h"
 
 namespace Frontend
@@ -102,7 +103,7 @@ public:
 
     // a game booted from [path] (the archive's path for one in an archive): its last-played time now, in play_history
     void MarkPlayed(const std::string& path);
-    // [ms] more play time for the game at [path]; any thread
+    // [ms] more play time for the game at [path], shown at once and stored without waiting; UI thread
     void AddPlayTime(const std::string& path, int64_t ms);
     // Stores a game's own settings by ConfigKey; false if the database could not store them.
     static std::string ConfigKey(const std::string& raHash, const std::string& path);
@@ -157,6 +158,7 @@ private:
     std::string CurrentKey(const std::string& key) const;
 
     LibraryDb Db;
+    PlayTimeStore PlayTimes {[this](const std::string& path, int64_t ms) { return Db.AddPlayTime(path, ms); }};
     std::filesystem::path Profile, CacheDir;
     // (under Lock)
     std::shared_ptr<const MetadataIndex> Meta;

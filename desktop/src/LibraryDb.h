@@ -43,7 +43,7 @@ public:
     // all of them or none
     bool DeleteRoms(const std::vector<int64_t>& ids);
     bool SetPlayed(const std::string& path, int64_t when);
-    // [ms] on top of the play time in the row
+    // [ms] on top of the play time in the row; false at once, with nothing added, while another process has the file locked
     bool AddPlayTime(const std::string& path, int64_t ms);
     // rom_config: each game's fields (key, value), by its lowercased game key (Library::ConfigKey)
     bool LoadConfigs(std::map<std::string, std::map<std::string, std::string>>& out);

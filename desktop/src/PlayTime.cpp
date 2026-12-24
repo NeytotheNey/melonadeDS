@@ -2,9 +2,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#else
-#include <chrono>
 #endif
+
+#include <cstdio>
 
 namespace Frontend
 {
@@ -70,6 +70,68 @@ void PlayTimeTracker::Save()
     int64_t ms = Unsaved;
     Unsaved = 0;
     Add(Path, ms);
+}
+
+void PlayTimeStore::Add(const std::string& path, int64_t ms)
+{
+    {
+        std::lock_guard guard(Lock);
+        if (IsClosing)
+            return;
+        Waiting[path] += ms;
+    }
+    Wake.notify_all();
+    if (!Worker.joinable())
+        Worker = std::thread([this] { Run(); });
+}
+
+bool PlayTimeStore::Close(std::chrono::milliseconds limit)
+{
+    {
+        std::lock_guard guard(Lock);
+        if (!IsClosing)
+            Deadline = std::chrono::steady_clock::now() + limit;
+        IsClosing = true;
+    }
+    Wake.notify_all();
+    if (Worker.joinable())
+        Worker.join();
+    std::lock_guard guard(Lock);
+    return Waiting.empty();
+}
+
+void PlayTimeStore::Run()
+{
+    constexpr std::chrono::milliseconds CLOSING_RETRY(20);
+    bool hasFailed = false;
+    std::unique_lock lock(Lock);
+    for (;;)
+    {
+        Wake.wait(lock, [this] { return IsClosing || !Waiting.empty(); });
+        if (Waiting.empty())
+            return;
+        // out of the list while it's written, so a part added meanwhile isn't mixed up with it
+        auto [path, ms] = *Waiting.begin();
+        Waiting.erase(Waiting.begin());
+        lock.unlock();
+        bool ok = Write(path, ms);
+        lock.lock();
+        if (ok)
+        {
+            hasFailed = false;
+            continue;
+        }
+        Waiting[path] += ms;
+        if (!hasFailed)
+            fprintf(stderr, "library: can't store play time now, it's tried again\n");
+        hasFailed = true;
+        if (IsClosing && std::chrono::steady_clock::now() >= Deadline)
+            return;
+        if (IsClosing)
+            Wake.wait_for(lock, CLOSING_RETRY);
+        else
+            Wake.wait_for(lock, Retry, [this] { return IsClosing; });
+    }
 }
 
 }

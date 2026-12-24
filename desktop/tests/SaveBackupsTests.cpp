@@ -8,7 +8,6 @@
 #include <fstream>
 #include <future>
 #include <iterator>
-#include <thread>
 
 #include "SaveBackups.h"
 #include "Test.h"
@@ -61,10 +60,12 @@ public:
         std::sort(names.begin(), names.end());
         return names;
     }
+    BackupResult BackUp() { return Backups.BackUp(Save, Keep); }
+    RestoreResult Restore(const std::string& name) { return Backups.Restore(Save, name, Keep); }
     std::string BackupText(const std::string& name) const { return Read(Root / "save-backups" / name); }
 
     fs::path Root, Save;
-    int Second = 0;
+    int Second = 0, Keep = SAVE_BACKUPS_KEPT;
     SaveBackups Backups;
 };
 
@@ -76,10 +77,10 @@ TEST(SaveBackups, aChangedSaveIsCopiedOnce)
 {
     Folder f("melonade-tests-backup-copied");
     Folder::Write(f.Save, "one");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Unchanged);
+    CHECK(f.BackUp() == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Unchanged);
     Folder::Write(f.Save, "two");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     CHECK((f.Files() == Names {"Game.sav.20261119-114700.bak", "Game.sav.20261119-114701.bak"}));
     CHECK(f.BackupText("Game.sav.20261119-114700.bak") == "one");
     CHECK(f.BackupText("Game.sav.20261119-114701.bak") == "two");
@@ -89,9 +90,9 @@ TEST(SaveBackups, aChangedSaveIsCopiedOnce)
 TEST(SaveBackups, aMissingOrEmptySaveMakesNoBackup)
 {
     Folder f("melonade-tests-backup-empty");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::NothingToBackUp);
+    CHECK(f.BackUp() == BackupResult::NothingToBackUp);
     Folder::Write(f.Save, "");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::NothingToBackUp);
+    CHECK(f.BackUp() == BackupResult::NothingToBackUp);
     CHECK(!fs::exists(f.Root / "save-backups"));
     auto list = f.Backups.List(f.Save);
     CHECK(list && list->empty());
@@ -102,7 +103,7 @@ TEST(SaveBackups, aSaveThatCantBeReadIsAFailureNotAnEmptyOne)
     Folder f("melonade-tests-backup-unreadable");
     // a folder in its place can't be read, whoever runs the tests
     fs::create_directories(f.Save);
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Failed);
+    CHECK(f.BackUp() == BackupResult::Failed);
     CHECK(f.Files().empty());
 }
 
@@ -111,7 +112,7 @@ TEST(SaveBackups, aBackupFolderThatCantBeMadeIsAFailure)
     Folder f("melonade-tests-backup-blocked");
     Folder::Write(f.Save, "one");
     Folder::Write(f.Root / "save-backups", "a file");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Failed);
+    CHECK(f.BackUp() == BackupResult::Failed);
     CHECK(!f.Backups.List(f.Save));
     CHECK(Folder::Read(f.Save) == "one");
 }
@@ -121,11 +122,11 @@ TEST(SaveBackups, onlyTheNewestAreKeptAndOtherFilesStay)
     Folder f("melonade-tests-backup-pruned");
     fs::create_directories(f.Root / "save-backups");
     Folder::Write(f.Root / "save-backups" / "Other.sav.20200101-000000.bak", "other");
-    f.Backups.Keep = 3;
+    f.Keep = 3;
     for (int i = 0; i < 6; i++)
     {
         Folder::Write(f.Save, "save " + std::to_string(i));
-        CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+        CHECK(f.BackUp() == BackupResult::Created);
     }
     CHECK((f.Files() == Names {"Game.sav.20261119-114703.bak", "Game.sav.20261119-114704.bak", "Game.sav.20261119-114705.bak",
         "Other.sav.20200101-000000.bak"}));
@@ -137,16 +138,16 @@ TEST(SaveBackups, onlyTheNewestAreKeptAndOtherFilesStay)
 TEST(SaveBackups, aBackupMadeWithTheClockBackIsKept)
 {
     Folder f("melonade-tests-backup-clock");
-    f.Backups.Keep = 3;
+    f.Keep = 3;
     f.Second = 30;
     for (int i = 0; i < 3; i++)
     {
         Folder::Write(f.Save, "save " + std::to_string(i));
-        CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+        CHECK(f.BackUp() == BackupResult::Created);
     }
     f.Second = 5;
     Folder::Write(f.Save, "after");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     CHECK(f.Files().size() == 4);
     CHECK(f.BackupText("Game.sav.20261119-114705.bak") == "after");
 }
@@ -154,15 +155,15 @@ TEST(SaveBackups, aBackupMadeWithTheClockBackIsKept)
 TEST(SaveBackups, aRestoreBacksUpTheCurrentSaveFirst)
 {
     Folder f("melonade-tests-backup-restored");
-    f.Backups.Keep = 3;
+    f.Keep = 3;
     for (const char* text : {"one", "two", "three", "four"})
     {
         Folder::Write(f.Save, text);
-        (void)f.Backups.BackUp(f.Save);
+        (void)f.BackUp();
     }
     // the oldest one left, which the backup of the current save would push out
     Folder::Write(f.Save, "now");
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114701.bak") == RestoreResult::Restored);
+    CHECK(f.Restore("Game.sav.20261119-114701.bak") == RestoreResult::Restored);
     CHECK(Folder::Read(f.Save) == "two");
     CHECK((f.Files() == Names {"Game.sav.20261119-114701.bak", "Game.sav.20261119-114702.bak", "Game.sav.20261119-114703.bak",
         "Game.sav.20261119-114704.bak"}));
@@ -174,9 +175,9 @@ TEST(SaveBackups, aRestoreWorksWithoutASave)
 {
     Folder f("melonade-tests-backup-no-save");
     Folder::Write(f.Save, "one");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     fs::remove(f.Save);
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak") == RestoreResult::Restored);
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Restored);
     CHECK(Folder::Read(f.Save) == "one");
 }
 
@@ -184,12 +185,12 @@ TEST(SaveBackups, aRestoreWaitsForTheNextSecondWhenThisOnesNameIsTaken)
 {
     Folder f("melonade-tests-backup-same-second");
     Folder::Write(f.Save, "one");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     f.Second = 0;
     Folder::Write(f.Save, "two");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Skipped);
+    CHECK(f.BackUp() == BackupResult::Skipped);
     f.Second = 0;
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak") == RestoreResult::Restored);
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Restored);
     CHECK(Folder::Read(f.Save) == "one");
     CHECK(f.BackupText("Game.sav.20261119-114701.bak") == "two");
 }
@@ -198,10 +199,10 @@ TEST(SaveBackups, nothingIsRestoredOverASaveThatCantBeBackedUp)
 {
     Folder f("melonade-tests-backup-refused");
     Folder::Write(f.Save, "one");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     fs::remove(f.Save);
     fs::create_directories(f.Save);
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak") == RestoreResult::BackupFailed);
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::BackupFailed);
     CHECK(fs::is_directory(f.Save));
 }
 
@@ -213,7 +214,7 @@ TEST(SaveBackups, aDamagedOrForeignBackupIsNotRestored)
     Folder::Write(f.Root / "save-backups" / "Game.sav.20261119-000000.bak", "");
     Folder::Write(f.Root / "other", "other");
     for (const char* name : {"Game.sav.20261119-000000.bak", "Game.sav.20261118-000000.bak", "../other", "Other.sav.20261119-000000.bak"})
-        CHECK(f.Backups.Restore(f.Save, name) == RestoreResult::Failed);
+        CHECK(f.Restore(name) == RestoreResult::Failed);
     CHECK(Folder::Read(f.Save) == "now");
 }
 
@@ -223,9 +224,9 @@ TEST(SaveBackups, aLinkedSaveStaysALink)
     fs::create_directories(f.Root / "sync");
     Folder::Write(f.Root / "sync" / "real.sav", "one");
     fs::create_symlink("sync/real.sav", f.Save);
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     Folder::Write(f.Save, "two");
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak") == RestoreResult::Restored);
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Restored);
     CHECK(fs::is_symlink(f.Save));
     CHECK(Folder::Read(f.Root / "sync" / "real.sav") == "one");
 }
@@ -234,40 +235,60 @@ TEST(SaveBackups, theRunningGamesSaveIsNotRestored)
 {
     Folder f("melonade-tests-backup-running");
     Folder::Write(f.Save, "one");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     Folder::Write(f.Save, "two");
     // started by another path than the library's
     fs::create_directory_symlink(f.Root, f.Root / "link");
-    f.Backups.MarkRunning(f.Root / "link" / "." / "Game.sav");
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak") == RestoreResult::GameRunning);
+    CHECK(f.Backups.MarkRunning(f.Root / "link" / "." / "Game.sav"));
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::GameRunning);
     CHECK(Folder::Read(f.Save) == "two");
-    f.Backups.MarkRunning(f.Root / "Another.sav");
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak") == RestoreResult::Restored);
-    f.Backups.MarkRunning(f.Save);
+    CHECK(f.Backups.MarkRunning(f.Root / "Another.sav"));
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Restored);
+    CHECK(f.Backups.MarkRunning(f.Save));
     f.Backups.MarkStopped();
-    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak") == RestoreResult::Restored);
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Restored);
 }
 
-TEST(SaveBackups, aGameWaitsForTheRestoreOfItsSaveAndNoOther)
+TEST(SaveBackups, aRestoreKeepsAsManyAsItIsToldTo)
 {
-    Folder f("melonade-tests-backup-waits");
+    Folder f("melonade-tests-backup-restore-keeps");
+    Folder::Write(f.Save, "now");
+    fs::create_directories(f.Root / "save-backups");
+    for (int i = 10; i < 50; i++)
+        Folder::Write(f.Root / "save-backups" / ("Game.sav.20261101-0000" + std::to_string(i) + ".bak"), "backup " + std::to_string(i));
+    // the first thing done with the backups in this run
+    CHECK(f.Backups.Restore(f.Save, "Game.sav.20261101-000010.bak", 50) == RestoreResult::Restored);
+    CHECK(f.Files().size() == 41);
+    CHECK(Folder::Read(f.Save) == "backup 10");
+}
+
+TEST(SaveBackups, aGameDoesntStartWhileItsSaveIsRestored)
+{
+    Folder f("melonade-tests-backup-start");
     Folder::Write(f.Save, "one");
-    CHECK(f.Backups.BackUp(f.Save) == BackupResult::Created);
+    CHECK(f.BackUp() == BackupResult::Created);
     Folder::Write(f.Save, "two");
+    fs::create_directory_symlink(f.Root, f.Root / "link");
+    CHECK(!f.Backups.IsRestoring(f.Save));
     // the restore is held where it backs up the current save
     std::promise<void> reached, goOn;
     f.Backups.Now = [&] { reached.set_value(); goOn.get_future().wait(); return BackupTime {2026, 11, 20, 0, 0, 0}; };
-    f.Backups.Run([&] { (void)f.Backups.Restore(f.Save, "Game.sav.20261119-114700.bak"); });
+    f.Backups.Run([&] { (void)f.Restore("Game.sav.20261119-114700.bak"); });
     reached.get_future().wait();
     bool closed = f.Backups.Close(std::chrono::milliseconds(20));
-    f.Backups.MarkRunning(f.Root / "Another.sav");
-    std::future<std::string> start = std::async(std::launch::async, [&] { f.Backups.MarkRunning(f.Save); return Folder::Read(f.Save); });
-    bool waits = start.wait_for(std::chrono::milliseconds(50)) == std::future_status::timeout;
+    bool isRestoring = f.Backups.IsRestoring(f.Root / "." / "Game.sav"), isOther = f.Backups.IsRestoring(f.Root / "Another.sav");
+    bool started = f.Backups.MarkRunning(f.Save), startedByLink = f.Backups.MarkRunning(f.Root / "link" / "Game.sav");
+    bool otherStarted = f.Backups.MarkRunning(f.Root / "Another.sav");
+    std::string during = Folder::Read(f.Save);
     goOn.set_value();
-    CHECK(start.get() == "one");
-    CHECK(waits);
-    CHECK(!closed);
     CHECK(f.Backups.Close());
+    CHECK(!closed);
+    CHECK(isRestoring && !isOther);
+    CHECK(!started && !startedByLink && otherStarted);
+    CHECK(during == "two");
+    CHECK(Folder::Read(f.Save) == "one");
+    CHECK(!f.Backups.IsRestoring(f.Save));
+    CHECK(f.Backups.MarkRunning(f.Save));
 }
 
 }

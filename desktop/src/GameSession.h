@@ -109,14 +109,16 @@ public:
     bool LoadState(MelonDSAndroid::MelonInstance& instance, const std::string& file);
     // Emulator thread, right after a state load and before the game runs on, so the save's writer is idle; a failed backup is only logged
     void BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance);
-    // the save backup settings as they are now, for the emulator thread
+    // the save backup settings as they are now, for the emulator thread's state loads: at each boot and change
     void ApplySaveBackupSettings();
+    // UI thread: the "Backups to keep per game" setting
+    int SaveBackupsToKeep() const;
     // the .sav of the game at [path] (UTF-8), without the command line's --sav
     std::string SavePathOf(const std::string& path) const;
     // each pass of the main loop: the play time, on while the game runs unpaused
     void UpdatePlayTime() { PlayTime.Update(Emu && !emuThread.IsParked()); }
-    // the running game's last play time, stored before this returns
-    void EndPlayTime();
+    // the running game's last play time, stored without waiting
+    void EndPlayTime() { PlayTime.Stop(); }
     // Hardcore state on any thread: the session's once begun, else what the game booted with.
     bool HardcoreNow();
 
@@ -197,11 +199,10 @@ private:
         bool commandLine, const std::string& raHash);
 
     PlayTimeTracker PlayTime;
-    // the last play time on its way to library.db, off the UI thread as a write can take a moment
-    std::future<void> PlayTimeWrite;
     // the running game's .sav, set before the emulator thread starts
     std::string RunningSave;
     std::atomic_bool BacksUpOnStateLoad = true;
+    std::atomic<int> KeptOnStateLoad = SAVE_BACKUPS_KEPT;
 
     Options& opts;
     Settings& settings;
