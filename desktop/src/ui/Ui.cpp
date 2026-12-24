@@ -156,13 +156,14 @@ void App::ApplyTheme()
         Style_.Effects = EffectsFromSetting(settings->GetString("terminal_effects", "full"));
         Style_.Crests = settings->GetBool("terminal_crests", true);
     }
+    Style_.Manila = theme == "manila";
     IsThemeDark = IsDarkTheme(theme);
     ApplyColors();
 }
 
 void App::ApplyColors()
 {
-    Terminal_ = MakeTerminalColors(IsScreenDark || IsThemeDark, Style_.Accent);
+    Terminal_ = MakeTerminalColors(IsScreenDark || IsThemeDark, Style_.Accent, Style_.Manila);
     Colors_ = PaletteFrom(Terminal_);
     StyleDirty = true;
 }
