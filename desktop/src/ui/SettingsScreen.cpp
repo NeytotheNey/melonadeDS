@@ -12,6 +12,7 @@
 #include "PosixCompat.h"
 #include "RewindSettings.h"
 #include "RewindStates.h"
+#include "SaveLocations.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
@@ -49,6 +50,7 @@ const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
 const Option kRewindPositions[] = {{"top", "Top"}, {"bottom", "Bottom"}};
 const Option kSpeeds[] = {{"-1", "Unlimited"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"8", "8x"}};
+const Option kStateLocations[] = {{"save_dir", "Save file directory"}, {"rom_dir", "ROM directory"}, {"internal_dir", "Internal directory"}};
 const Option kKeptBackups[] = {{"3", "3"}, {"5", "5"}, {"10", "10"}, {"20", "20"}, {"50", "50"}};
 
 constexpr int MAX_RESOLUTION = 16;
@@ -123,6 +125,12 @@ public:
         // X on a folder row: back to none; on a ROM folder, out of the library
         if (FocusedKey == "bios_dir" || FocusedKey == "dsi_bios_dir")
             Change(app, FocusedKey, picojson::value(std::string()));
+        else if (FocusedKey == "sram_dir")
+        {
+            Change(app, FocusedKey, picojson::value(std::string()));
+            // the row may be off now, so the focus goes to the page's first one
+            FocusSide(true);
+        }
         else if (FocusedKey.rfind("rom_folder:", 0) == 0)
         {
             std::vector<std::string> folders = Store(app).GetStringList("rom_search_dirs");
@@ -325,7 +333,7 @@ private:
 
     void DrawHints(App& app)
     {
-        bool canClear = FocusedKey == "bios_dir" || FocusedKey == "dsi_bios_dir" || FocusedKey == "ra_key" || FocusedKey.rfind("rom_folder:", 0) == 0;
+        bool canClear = FocusedKey == "bios_dir" || FocusedKey == "dsi_bios_dir" || FocusedKey == "sram_dir" || FocusedKey == "ra_key" || FocusedKey.rfind("rom_folder:", 0) == 0;
         ImU32 ground = app.Terminal().Ground;
         const char* sideways = "\xe2\x80\xb9 \xe2\x80\xba";
         // a narrow window has no room for the ones that aren't needed
@@ -759,14 +767,45 @@ private:
             NoteText(app, "--rom-folder set these folders for this run: changes here last until it ends.");
     }
 
+    // where the saves are, with what happens to the ones that exist
+    void DrawSaveFiles(App& app)
+    {
+        SectionLabel(app, "Save files");
+        Frontend::SaveSettings saves = Frontend::SaveSettings::Read(Store(app));
+        bool isBeside = saves.IsBesideRom, hasFolder = !saves.Folder.empty();
+        Toggle(app, "use_rom_dir", "Save next to ROM file", isBeside ? "New games save beside their ROMs"
+            : hasFolder ? "New games save in the folder below" : "Pick a folder below. Until then, new games still save beside their ROMs", true);
+        std::string folder = Frontend::PathToUtf8(saves.Folder);
+        bool isUsed = !isBeside || hasFolder;
+        bool isPressed = DetailRow(app, "sram_dir", 0, "Save file directory", hasFolder ? folder.c_str() : "Not set", isUsed && TakeFirst(), isUsed);
+        Track("sram_dir");
+        NoteText(app, "Applies when a game starts. Saves you have are never moved, copied or deleted: a game with a save in only one of the two places "
+            "goes on using it there. With one in both, the place picked here wins. A folder that can't be opened stops the game from starting.");
+        if (isPressed)
+            PickSaveFolder(app, folder);
+    }
+
+    void PickSaveFolder(App& app, const std::string& start)
+    {
+        Host& host = app.GetHost();
+        if (host.Hidden || !host.PickFolder)
+            app.Toast("The folder picker doesn't open in a hidden run");
+        else
+            host.PickFolder(start, [this, ui = &app](const std::string& picked) { Change(*ui, "sram_dir", picojson::value(picked)); });
+    }
+
     void DrawSaves(App& app)
     {
+        DrawSaveFiles(app);
         SectionLabel(app, "Save backups");
         Toggle(app, "save_backup_on_game_start", "Back up when a game starts", "Copy your save before the game loads it", true);
         Toggle(app, "save_backup_on_state_load", "Back up when loading a save state", "Copy your save each time you load a save state", true);
         std::string detail = "Keeps the newest " + std::string(kKeptBackups[Current(app, "save_backups_to_keep", kKeptBackups, "10")].Name)
             + ". Lowering this deletes older ones the next time a backup is made.";
         Selector(app, "save_backups_to_keep", "Backups to keep per game", kKeptBackups, "10", detail.c_str());
+        SectionLabel(app, "Save states");
+        Selector(app, "save_state_location", "Save state location", kStateLocations, "save_dir",
+            "Applies when a game starts. The states you have stay where they are and are still listed");
         DrawRewind(app);
     }
 

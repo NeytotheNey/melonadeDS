@@ -90,7 +90,7 @@ struct Host
 
     // The save backups of the game at [romPath] and a restore, off the UI thread; [done] comes in a later pass, when the asker may be gone.
     std::function<void(const std::string& romPath, std::function<void(std::optional<std::vector<Frontend::SaveBackup>> backups)> done)> ListSaveBackups;
-    std::function<void(const std::string& romPath, const std::string& name, std::function<void(Frontend::RestoreResult result)> done)> RestoreSaveBackup;
+    std::function<void(const std::string& romPath, const Frontend::SaveBackup& backup, std::function<void(Frontend::RestoreResult result)> done)> RestoreSaveBackup;
 
     // Queued game actions (stop, quit, open dialog, boot); BootRom is false with a toast while another game starts.
     std::function<void()> QuitToStart;

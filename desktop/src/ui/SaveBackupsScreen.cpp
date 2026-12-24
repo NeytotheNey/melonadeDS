@@ -28,6 +28,7 @@ const char* RestoredText(RestoreResult result)
     case RestoreResult::Restored: return "Backup restored";
     case RestoreResult::GameRunning: return "Close the game first to restore a backup";
     case RestoreResult::BackupFailed: return "Couldn't back up your current save, so nothing was restored";
+    case RestoreResult::SaveMoved: return "The game's save is in another folder now. Open its backups again";
     case RestoreResult::Failed: break;
     }
     return "Couldn't restore the backup";
@@ -115,11 +116,11 @@ private:
             + " replaces your current one. Your current save will be backed up first.";
         question.Yes = "Restore";
         question.No = "Cancel";
-        question.Accept = [romPath = RomPath, name = backup.Name](App& app)
+        question.Accept = [romPath = RomPath, backup](App& app)
         {
             // the list too
             app.Pop();
-            app.GetHost().RestoreSaveBackup(romPath, name, [ui = &app](RestoreResult result) { ui->Toast(RestoredText(result)); });
+            app.GetHost().RestoreSaveBackup(romPath, backup, [ui = &app](RestoreResult result) { ui->Toast(RestoredText(result)); });
         };
         app.Push(MakeQuestionScreen(std::move(question)));
     }

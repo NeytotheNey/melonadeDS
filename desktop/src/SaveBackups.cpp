@@ -140,6 +140,8 @@ std::optional<std::vector<SaveBackup>> SaveBackups::List(const fs::path& save) c
         fprintf(stderr, "save backup: can't list %s\n", PathToUtf8(FolderOf(save)).c_str());
         return std::nullopt;
     }
+    for (SaveBackup& backup : backups)
+        backup.Save = save;
     return backups;
 }
 

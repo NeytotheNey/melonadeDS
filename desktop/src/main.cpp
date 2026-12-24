@@ -1173,8 +1173,8 @@ int main(int argc, char** argv)
     Frontend::BindSystem(host);
     // the controllers
     Frontend::BindInput(host, input, settings);
-    // the save backups
-    Frontend::BindSaves(host, session, *messenger);
+    // the saves' folders and backups
+    Frontend::BindSaves(host, ui, session, *messenger);
     // the cheats
     Frontend::SessionCheats sessionCheats(cheats, settings, session);
     Frontend::BindCheats(host, ui, cheats, sessionCheats, session);
@@ -1221,11 +1221,21 @@ int main(int argc, char** argv)
         || opts.OpenScreen == "library/settings" || opts.OpenScreen == "library/settings/mods";
     if (!opts.RomPath.empty() && !openLibrary)
     {
-        if (!session.Boot(opts.RomPath, true))
+        bool hasBooted = session.Boot(opts.RomPath, true);
+        if (!hasBooted && (opts.Hidden || opts.Frames != 0 || session.BootError.empty()))
             return failStart();
-        // the card for a game another program starts too, as the app has
-        ui.StartLaunch(opts.RomPath);
-        ui.LaunchBooted(true);
+        if (hasBooted)
+        {
+            // the card for a game another program starts too, as the app has
+            ui.StartLaunch(opts.RomPath);
+            ui.LaunchBooted(true);
+        }
+        else
+        {
+            // started from Steam, there's nowhere else to say why
+            ui.ShowStart();
+            ui.Toast(session.BootError);
+        }
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details

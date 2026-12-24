@@ -21,6 +21,8 @@ struct SaveBackup
     std::string Name;
     BackupTime Time;
     uint64_t Size = 0;
+    // the save it's a backup of
+    std::filesystem::path Save;
 };
 
 enum class BackupResult
@@ -41,6 +43,8 @@ enum class RestoreResult
     GameRunning,
     // the current save couldn't be backed up, so nothing was changed
     BackupFailed,
+    // the game uses another save by now than the one the backup is of
+    SaveMoved,
     Failed,
 };
 

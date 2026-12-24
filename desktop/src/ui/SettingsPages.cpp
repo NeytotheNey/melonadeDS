@@ -21,7 +21,7 @@ const SettingsPage SETTINGS_PAGES[SETTINGS_PAGE_COUNT] = {
     {SettingsPageId::Audio, "audio", "Play", "Audio", "Volume, latency"},
     {SettingsPageId::Performance, "performance", "Play", "Performance", "JIT, fast-forward speed, overlay"},
     {SettingsPageId::Library, "library", "Games and saves", "Game library", "Game folders"},
-    {SettingsPageId::Saves, "saves", "Games and saves", "Saves and rewind", "Save backups, rewind"},
+    {SettingsPageId::Saves, "saves", "Games and saves", "Saves and rewind", "Save folder, backups, rewind"},
     {SettingsPageId::RetroAchievements, "achievements", "Extras", "RetroAchievements", "Account, hardcore mode, indicators, game art"},
     {SettingsPageId::Cheats, "cheats", "Extras", "Cheats", "Turn cheats on, import a database"},
     {SettingsPageId::Bios, "emulation", "System", "BIOS and firmware", "Console, custom BIOS"},

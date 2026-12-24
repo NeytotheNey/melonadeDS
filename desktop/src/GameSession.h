@@ -23,6 +23,7 @@
 #include "PlayTime.h"
 #include "RomConfig.h"
 #include "SaveBackups.h"
+#include "SaveLocations.h"
 #include "SaveSlots.h"
 #include "camera/WideCameraController.h"
 #include "camera/WidescreenLaunch.h"
@@ -115,8 +116,8 @@ public:
     void ApplySaveBackupSettings();
     // UI thread: the "Backups to keep per game" setting
     int SaveBackupsToKeep() const;
-    // the .sav of the game at [path] (UTF-8), without the command line's --sav
-    std::string SavePathOf(const std::string& path) const;
+    // Finds the save of the game at [path] (UTF-8) by the settings now, or the running game's, without --sav; made on the UI thread, runs on any
+    std::function<SaveLocation()> SaveFinder(const std::string& path) const;
     // each pass of the main loop: the play time, on while the game runs unpaused
     void UpdatePlayTime() { PlayTime.Update(Emu && !emuThread.IsParked()); }
     // the running game's last play time, stored without waiting
@@ -182,8 +183,27 @@ public:
     // Why the last boot failed, in words for a toast.
     std::string BootError;
     SaveBackups Backups;
+    // a game starts with a save or a new one that the player should know about; in words for a toast
+    std::function<void(const std::string& text)> OnSaveNotice = [](const std::string&) {};
+    // the running game's new states go to the player's save folder
+    bool HasStatesInSaveFolder = false;
 
 private:
+    // where a boot of the game at [path] finds its save and its states
+    struct BootFiles
+    {
+        SaveLocation Save;
+        StateFolders States;
+        const std::string& Error() const { return Save.Error.empty() ? States.Error : Save.Error; }
+    };
+    BootFiles FindBootFiles(const std::string& path, bool commandLine) const;
+    SaveQuery SaveQueryOf(const std::string& path) const;
+    // a test run's copy of the game's save in its temporary profile
+    std::filesystem::path TestSaveOf(const std::string& path) const;
+    // a save this game could use is being restored; asked by the paths' text alone, without file work
+    bool IsSaveRestoring(const std::string& path);
+    // false, with BootError set and logged, when [files] can't be used
+    bool AcceptBootFiles(const BootFiles& files);
     WideCameraCallbacks CameraCallbacks();
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
     void StartWidescreen(const RomConfig& game);
@@ -208,8 +228,9 @@ private:
     // the game booted in hardcore, which keeps rewind off
     bool IsRewindHeld = false;
     PlayTimeTracker PlayTime;
-    // the running game's .sav, set before the emulator thread starts
+    // the running game's .sav, set before the emulator thread starts, and the folders of its states
     std::string RunningSave;
+    std::vector<std::filesystem::path> StateDirs;
     std::atomic_bool BacksUpOnStateLoad = true;
     std::atomic<int> KeptOnStateLoad = SAVE_BACKUPS_KEPT;
 
