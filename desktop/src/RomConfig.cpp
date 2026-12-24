@@ -315,7 +315,9 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
         else if (value == "gba-rom") Gba = GbaSlot::GbaRom;
         else if (value == "rumble-pak") Gba = GbaSlot::RumblePak;
         else if (value == "memory-expansion") Gba = GbaSlot::MemoryExpansion;
-        else { error = "gba-slot is none, gba-rom, rumble-pak or memory-expansion"; return false; }
+        else if (value == "motion-pak-homebrew") Gba = GbaSlot::MotionPakHomebrew;
+        else if (value == "motion-pak-retail") Gba = GbaSlot::MotionPakRetail;
+        else { error = "gba-slot is none, gba-rom, rumble-pak, memory-expansion, motion-pak-homebrew or motion-pak-retail"; return false; }
     }
     else if (key == "gba-rom")
     {

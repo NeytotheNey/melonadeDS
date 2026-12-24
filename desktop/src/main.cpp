@@ -74,6 +74,7 @@
 #include "MetadataSync.h"
 #include "MicDevices.h"
 #include "MicInput.h"
+#include "MotionInput.h"
 #include "Secret.h"
 #include "Presenter.h"
 #include "layout/Layouts.h"
@@ -605,6 +606,9 @@ int main(int argc, char** argv)
         input.DescribeJoystick(i, name);
         input.OpenController(i);
     }
+
+    // the Motion Pak's sensors; a hidden run has only --ui-script's
+    Frontend::MotionInput motion(input, opts.Hidden ? nullptr : std::make_unique<Frontend::BuiltInMotion>());
 
     // UI frames while no game frame runs (the start screen, a menu over the paused game), which --frames counts too
     std::atomic<u32> uiFrames = 0;
@@ -1791,6 +1795,12 @@ int main(int argc, char** argv)
             // for the Lua scripts
             std::array<float, 4> sticks = input.RawSticks();
             session.Emu->updateLuaSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
+        }
+        if (auto sample = motion.Update(session.Emu && session.HasMotionPak && !ui.IsOpen() && !emuThread.IsPaused()))
+        {
+            const auto& [ax, ay, az] = sample->Acceleration;
+            const auto& [rx, ry, rz] = sample->Rotation;
+            session.Emu->updateMotionData(ax, ay, az, rx, ry, rz);
         }
         // Camera sticks and D-pad input, not while a menu is up.
         if (session.Emu && !ui.IsOpen() && session.Camera.IsEnabled())

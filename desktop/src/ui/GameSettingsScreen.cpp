@@ -39,7 +39,7 @@ const RomConfig::Console kConsoles[] = {RomConfig::Console::Default, RomConfig::
 const RomConfig::MicSource kMicSources[] = {RomConfig::MicSource::Default, RomConfig::MicSource::None, RomConfig::MicSource::Blow,
     RomConfig::MicSource::Device};
 const RomConfig::GbaSlot kSlots[] = {RomConfig::GbaSlot::None, RomConfig::GbaSlot::GbaRom, RomConfig::GbaSlot::RumblePak,
-    RomConfig::GbaSlot::MemoryExpansion};
+    RomConfig::GbaSlot::MemoryExpansion, RomConfig::GbaSlot::MotionPakHomebrew, RomConfig::GbaSlot::MotionPakRetail};
 // RomModsConfig.WIDE_CAMERA_MAX_WIDTHS: the camera's widest views to pick from
 const int kCameraMaxWidths[] = {426, 448, 512, 640, Frontend::MAX_WIDE_VIEW_WIDTH};
 // WidescreenAspect.DEFAULT
@@ -361,8 +361,11 @@ private:
         std::vector<std::string> names;
         for (RomConfig::GbaSlot slot : kSlots)
             names.push_back(RomConfig::GbaSlotName(slot));
+        bool isMotionPak = config.Gba == RomConfig::GbaSlot::MotionPakHomebrew || config.Gba == RomConfig::GbaSlot::MotionPakRetail;
         int picked = SelectorRow(app, "##gbaslot", "GBA slot", config.Gba == RomConfig::GbaSlot::RumblePak
-            ? "For games that rumble. Applies when the game starts" : "Applies when the game starts", names, IndexOf(kSlots, config.Gba));
+            ? "For games that rumble. Applies when the game starts" : isMotionPak
+            ? "Moves with a controller's motion sensors, or a handheld's own. Applies when the game starts" : "Applies when the game starts", names,
+            IndexOf(kSlots, config.Gba));
         Track("gbaslot", true);
         if (picked >= 0)
         {

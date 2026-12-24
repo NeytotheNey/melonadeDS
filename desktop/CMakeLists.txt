@@ -116,6 +116,8 @@ target_link_libraries(rcheevos INTERFACE rcheevos-rapi)
 
 add_executable(melonade-desktop
     src/main.cpp
+    src/BuiltInMotion.cpp
+    src/BuiltInMotion.h
     src/achievements/Achievements.cpp
     src/achievements/Achievements.h
     src/achievements/AchievementsLogic.cpp
@@ -236,6 +238,9 @@ add_executable(melonade-desktop
     src/MicInput.h
     src/MicRing.cpp
     src/MicRing.h
+    src/MotionInput.cpp
+    src/MotionInput.h
+    src/MotionSample.h
     src/PlatformBase.cpp
     src/Frontend.h
     src/PlayTime.cpp
@@ -681,6 +686,12 @@ target_sources(melonade-desktop-tests PRIVATE
     src/MicInput.h
     src/MicRing.cpp
     src/MicRing.h)
+# the Motion Pak's axes and the computer's own sensor (src/BuiltInMotion), with files in place of /sys
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MotionTests.cpp
+    src/BuiltInMotion.cpp
+    src/BuiltInMotion.h
+    src/MotionSample.h)
 # the performance overlay's texts, places and readings (src/overlay), without its thread
 target_sources(melonade-desktop-tests PRIVATE
     tests/PerformanceOverlayTests.cpp

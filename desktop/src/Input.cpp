@@ -206,6 +206,7 @@ void Input::OpenController(int deviceIndex)
     pad.Name = name ? name : "Controller";
     pad.Type = SDL_GameControllerGetType(controller);
     pad.Virtual = isVirtual;
+    pad.HasMotion = SDL_GameControllerHasSensor(controller, SDL_SENSOR_ACCEL);
     OpenPads.push_back(pad);
     EnsureProfile(pad.Guid, pad.Name, pad.Type);
     printf("input: controller %s connected (%s, type %d)\n", pad.Name.c_str(), pad.Guid.c_str(), (int)pad.Type);
@@ -287,6 +288,37 @@ void Input::StopRumble()
 {
     for (const Pad& pad : OpenPads)
         SDL_GameControllerRumble(pad.Controller, 0, 0, 0);
+}
+
+std::optional<MotionSample> Input::ReadMotion(bool isWanted)
+{
+    if (isWanted && ScriptMotion)
+        return ScriptMotion;
+    Pad* source = nullptr;
+    for (Pad& pad : OpenPads)
+    {
+        if (isWanted && pad.HasMotion && (!source || pad.Id == LastPad))
+            source = &pad;
+    }
+    for (Pad& pad : OpenPads)
+    {
+        bool isOn = &pad == source;
+        if (!pad.HasMotion || pad.IsMotionOn == isOn)
+            continue;
+        pad.IsMotionOn = isOn;
+        // a pad may have no gyroscope, and a refused one reads as still
+        (void)SDL_GameControllerSetSensorEnabled(pad.Controller, SDL_SENSOR_ACCEL, isOn ? SDL_TRUE : SDL_FALSE);
+        (void)SDL_GameControllerSetSensorEnabled(pad.Controller, SDL_SENSOR_GYRO, isOn ? SDL_TRUE : SDL_FALSE);
+    }
+    MotionSample sample;
+    if (!source || SDL_GameControllerGetSensorData(source->Controller, SDL_SENSOR_ACCEL, sample.Acceleration.data(), 3) != 0)
+        return std::nullopt;
+    if (SDL_GameControllerGetSensorData(source->Controller, SDL_SENSOR_GYRO, sample.Rotation.data(), 3) != 0)
+        sample.Rotation = {};
+    // nothing came yet: gravity is always there
+    if (sample.Acceleration == std::array<float, 3> {})
+        return std::nullopt;
+    return sample;
 }
 
 MenuAction Input::MenuButton(SDL_JoystickID which, int button) const

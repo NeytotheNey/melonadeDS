@@ -7,11 +7,13 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "Controls.h"
+#include "MotionSample.h"
 #include "types.h"
 
 namespace Frontend
@@ -123,6 +125,7 @@ public:
         std::string Guid, Name;
         SDL_GameControllerType Type = SDL_CONTROLLER_TYPE_UNKNOWN;
         bool Virtual = false;
+        bool HasMotion = false, IsMotionOn = false;
     };
     const std::vector<Pad>& Pads() const { return OpenPads; }
 
@@ -188,6 +191,10 @@ public:
     // the controller the game was last played with: rumble goes to it
     void Rumble(int durationMs);
     void StopRumble();
+    // The motion of the pad the game was last played with, else of the first one with sensors, on SDL's axes; only that one's sensors are on.
+    std::optional<MotionSample> ReadMotion(bool isWanted);
+    // --ui-script's motion step: a controller held like this, over the real ones
+    void SetScriptMotion(const MotionSample& motion) { ScriptMotion = motion; }
     bool RumbleEnabled = true;
 
 private:
@@ -223,6 +230,7 @@ private:
     std::array<bool, kActionCount> Active {};
     melonDS::u32 Mask = 0;
     SDL_JoystickID LastPad = -1;
+    std::optional<MotionSample> ScriptMotion;
     int VirtualIndex = -1;
     SDL_Joystick* VirtualJoystick = nullptr;
 

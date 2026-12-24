@@ -457,6 +457,7 @@ void GameSession::Stop()
     emuThread.Stop();
     Emu = nullptr;
     messenger.Mic->EndGame();
+    HasMotionPak = false;
     Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
@@ -702,6 +703,7 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
     // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
     using Slot = Frontend::RomConfig::GbaSlot;
     Slot slot = GbaSlotOf(game, commandLine);
+    HasMotionPak = slot == Slot::MotionPakHomebrew || slot == Slot::MotionPakRetail;
     std::string gbaRom = commandLine && !opts.GbaRomPath.empty() ? opts.GbaRomPath : game.GbaRomPath;
     if (slot == Slot::RumblePak)
     {
@@ -724,8 +726,11 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
         else
             printf("GBA slot: %s\n", gbaRom.c_str());
     }
-    else if (slot == Slot::MotionPakHomebrew || slot == Slot::MotionPakRetail)
-        fprintf(stderr, "GBA slot: the Motion Pak isn't supported yet, so it's empty\n");
+    else if (HasMotionPak)
+    {
+        slot == Slot::MotionPakRetail ? instance.loadMotionPakRetail() : instance.loadMotionPakHomebrew();
+        printf("GBA slot: %s\n", RomConfig::GbaSlotName(slot));
+    }
 }
 
 void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
