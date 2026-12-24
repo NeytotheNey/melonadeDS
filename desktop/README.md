@@ -270,7 +270,7 @@ F10 = fit of the focused detached window.
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
 | `desktop_fullscreen_mode` | `borderless`, `exclusive` | how the main window goes fullscreen (F11, or Settings > Screens > Fullscreen); changed while it is, it switches at once |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
-| `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
+| `desktop_theme` | `system`, `light`, `dark`, `manila` | the menus' theme, `manila` a light one on cream yellow; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
 | `terminal_accent` | `melon`, `orange`, `cyan`, `pink` | the color of the menus' controls (the app's key, default `melon`) |
 | `terminal_effects` | `full`, `low`, `off` | how much the menus move: everything, only short wipes, or nothing (the app's key, default `full`) |
 | `terminal_crests` | `true`, `false` | crests for games without art (the app's key, default `true`) |
@@ -287,7 +287,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 
 | Screen | What it has |
 |---|---|
-| Look | The app's Terminal look, light and dark (`desktop_theme`), in one of four accents: Jersey 10 and JetBrains Mono, square boxes. Laid out for 1280x720 and scaled with the window. [more](README-details.md#look) |
+| Look | The app's Terminal look, light, dark and manila (`desktop_theme`), in one of four accents: Jersey 10 and JetBrains Mono, square boxes. Laid out for 1280x720 and scaled with the window. [more](README-details.md#look) |
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
 | Game details | Select or a click on DETAILS in the library: the game's art and title, Play and Game settings, and its facts (codes, size, file, when it was last played, its game settings that aren't the default). [more](README-details.md#game-details) |

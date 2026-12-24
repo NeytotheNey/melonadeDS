@@ -126,7 +126,7 @@ const Palette& DarkPalette()
 
 bool IsDarkTheme(const std::string& setting)
 {
-    if (setting == "light")
+    if (setting == "light" || setting == "manila")
         return false;
     if (setting == "dark")
         return true;

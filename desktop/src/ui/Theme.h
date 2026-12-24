@@ -27,7 +27,7 @@ struct Palette
 const Palette& LightPalette();
 const Palette& DarkPalette();
 
-// desktop_theme: "light", "dark", or "system" (anything else), which follows Windows' app mode
+// desktop_theme: "light", "dark", "manila" (a light one), or "system" (anything else), which follows Windows' app mode
 bool IsDarkTheme(const std::string& setting);
 
 // [color] with its alpha times [alpha]
