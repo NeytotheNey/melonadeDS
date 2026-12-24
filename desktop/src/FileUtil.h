@@ -31,6 +31,8 @@ std::filesystem::path ResolvedPath(const std::filesystem::path& path, std::error
 bool IsLink(const std::filesystem::path& path);
 // fs::remove_all, which on Windows goes through folder links and deletes what is behind them
 uintmax_t RemoveTree(const std::filesystem::path& path, std::error_code& error);
+// create_directories, which finds no way past a network share's root
+void MakeFolders(const std::filesystem::path& folder, std::error_code& error);
 // Whether nothing is at [path]; false when that can't be told.
 bool IsMissing(const std::filesystem::path& path);
 // fs::is_directory, which sees a network share's root too

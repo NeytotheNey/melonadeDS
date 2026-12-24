@@ -196,6 +196,18 @@ bool IsFolder(const fs::path& path)
     return fs::is_directory(path, error);
 }
 
+void MakeFolders(const fs::path& folder, std::error_code& error)
+{
+    error.clear();
+    if (folder.empty() || IsFolder(folder))
+        return;
+    fs::path parent = folder.parent_path();
+    if (parent != folder)
+        MakeFolders(parent, error);
+    if (!error)
+        fs::create_directory(folder, error);
+}
+
 uint64_t FileSize(const fs::path& path, std::error_code& error)
 {
 #ifdef _WIN32
@@ -255,11 +267,7 @@ FlushResult FlushToDisk(const fs::path& path)
 bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, const char* tempSuffix, bool isDurable)
 {
     std::error_code ec;
-    if (!file.parent_path().empty())
-        fs::create_directories(file.parent_path(), ec);
-    // libstdc++ doesn't see a network share's root, so a folder right in it is made on its own
-    if (ec)
-        fs::create_directory(file.parent_path(), ec);
+    MakeFolders(file.parent_path(), ec);
     fs::path temp = file;
     temp += tempSuffix;
     bool ok;

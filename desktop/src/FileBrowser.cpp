@@ -76,9 +76,8 @@ bool ListBrowserFolder(const fs::path& folder, const std::vector<std::string>& e
 
 BrowserListing ReadBrowserFolder(const fs::path& folder, const std::vector<std::string>& extensions, const fs::path& fallback)
 {
-    std::error_code error;
     BrowserListing listing;
-    listing.Folder = fallback.empty() || fs::is_directory(folder, error) ? folder : fallback;
+    listing.Folder = fallback.empty() || IsFolder(folder) ? folder : fallback;
     listing.IsReadable = ListBrowserFolder(listing.Folder, extensions, listing.Entries);
     return listing;
 }

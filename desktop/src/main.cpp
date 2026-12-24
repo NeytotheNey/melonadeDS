@@ -497,7 +497,7 @@ int main(int argc, char** argv)
 
     std::error_code ec;
     if (!cacheDir.empty())
-        fs::create_directories(Frontend::PathFromUtf8(cacheDir), ec);
+        Frontend::MakeFolders(Frontend::PathFromUtf8(cacheDir), ec);
     if (ec)
     {
         fprintf(stderr, "compute cache: can't make %s (%s)\n", cacheDir.c_str(), ec.message().c_str());
@@ -1467,7 +1467,7 @@ int main(int argc, char** argv)
                 fprintf(stderr, "screenshot: no folder for it (no HOME)\n");
                 break;
             }
-            fs::create_directories(Frontend::PathFromUtf8(screenshotDir), ec);
+            Frontend::MakeFolders(Frontend::PathFromUtf8(screenshotDir), ec);
             char name[64];
             snprintf(name, sizeof(name), "/frame%06u.bmp", session.CurrentFrame.load());
             screenshot(screenshotDir + name);

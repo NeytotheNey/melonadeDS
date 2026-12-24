@@ -206,7 +206,7 @@ fs::path ResolveProfileDir(const std::string& profileArg, bool scripted, const f
         dir = config / "melonadeDS";
 #endif
     }
-    fs::create_directories(dir, ec);
+    MakeFolders(dir, ec);
     if (!IsFolder(dir))
         return {};
     return dir;

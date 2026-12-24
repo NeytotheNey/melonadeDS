@@ -665,7 +665,7 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         fs::path copy = Frontend::PathFromUtf8(savePath), real = Frontend::PathFromUtf8(path).replace_extension(".sav");
         std::error_code saveError;
-        fs::create_directories(copy.parent_path(), saveError);
+        MakeFolders(copy.parent_path(), saveError);
         if (!fs::exists(copy, saveError) && fs::exists(real, saveError))
             fs::copy_file(real, copy, saveError);
     }
@@ -744,7 +744,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
     if (!stateDir.empty())
     {
         std::error_code dirError;
-        fs::create_directories(stateDir, dirError);
+        MakeFolders(stateDir, dirError);
     }
     Slots.SetGame(Frontend::PathFromUtf8(path), stateDir, profileDir);
     CurrentFrame = 0;

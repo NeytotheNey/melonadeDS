@@ -694,7 +694,7 @@ std::string Library::PrepareFile(const std::string& path, std::string& error)
         if (c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|')
             c = '_';
     }
-    fs::create_directories(CacheDir, ec);
+    MakeFolders(CacheDir, ec);
     fs::path dest = CacheDir / PathFromUtf8(std::string(key) + "-" + base);
     if (fs::exists(dest, ec) && fs::file_size(dest, ec) == entry.Size)
     {

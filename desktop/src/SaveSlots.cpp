@@ -216,7 +216,7 @@ bool SaveSlots::WriteScreenshot(int slot, const std::vector<u8>& frame, int widt
         }
     }
     std::error_code ec;
-    fs::create_directories(ShotDir, ec);
+    MakeFolders(ShotDir, ec);
     return WritePng(ScreenshotPath(slot), shot, kShotW, kShotH);
 }
 
