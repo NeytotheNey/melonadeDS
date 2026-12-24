@@ -4,6 +4,8 @@
 #include <cstring>
 #include <fstream>
 
+#include <unistd.h>
+
 #include "CRC32.h"
 #include "SPI_Firmware.h"
 
@@ -65,6 +67,12 @@ bool ReadExactly(const fs::path& file, size_t size, std::vector<u8>& bytes)
     return true;
 }
 
+// another melonadeDS on the same profile may write the same file
+bool WriteFirmwareFile(const fs::path& file, const std::vector<u8>& bytes)
+{
+    return WriteFileAtomically(file, bytes.data(), bytes.size(), ("." + std::to_string(getpid()) + ".tmp").c_str(), true);
+}
+
 }
 
 fs::path PrepareGeneratedFirmwareFile(const fs::path& profileDir)
@@ -73,22 +81,30 @@ fs::path PrepareGeneratedFirmwareFile(const fs::path& profileDir)
     std::vector<u8> bytes;
     if (!ReadExactly(file, ACCESS_POINTS_SIZE, bytes))
         return file;
-    bool isIntact = !bytes.empty();
-    for (size_t i = 0; isIntact && i < 3; i++)
+    constexpr size_t POINTS = 3;
+    size_t damaged = bytes.empty() ? POINTS : 0;
+    for (size_t i = 0; !bytes.empty() && i < POINTS; i++)
     {
         Firmware::WifiAccessPoint point;
-        memcpy(point.Bytes, bytes.data() + 3 * sizeof(Firmware::ExtendedWifiAccessPoint) + i * sizeof(point), sizeof(point));
+        u8* place = bytes.data() + POINTS * sizeof(Firmware::ExtendedWifiAccessPoint) + i * sizeof(point);
+        memcpy(point.Bytes, place, sizeof(point));
         u16 stored = point.Checksum;
         point.UpdateChecksum();
-        isIntact = point.Checksum == stored;
+        if (point.Checksum == stored)
+            continue;
+        damaged++;
+        // the first one is the network every generated firmware has
+        point = i == 0 ? Firmware::WifiAccessPoint(0) : Firmware::WifiAccessPoint();
+        memcpy(place, point.Bytes, sizeof(point));
     }
-    if (isIntact)
+    if (damaged == 0)
         return file;
     fs::path aside = file;
     aside += ".bad";
     std::error_code ec;
     fs::rename(file, aside, ec);
-    fprintf(stderr, "firmware: %s is damaged, so the Wi-Fi settings start over%s\n", PathToUtf8(file).c_str(),
+    bool isKept = !ec && damaged < POINTS && WriteFirmwareFile(file, bytes);
+    fprintf(stderr, "firmware: %s is damaged, so %s Wi-Fi settings start over%s\n", PathToUtf8(file).c_str(), isKept ? "some" : "the",
         ec ? "" : " (it's kept as wfcsettings.bin.bad)");
     return file;
 }
@@ -187,7 +203,7 @@ void FirmwareStore::Write(std::unique_lock<std::mutex>& lock)
     std::vector<u8> bytes = Latest;
     fs::path file = File;
     lock.unlock();
-    bool isWritten = WriteFileAtomically(file, bytes.data(), bytes.size(), ".tmp", true);
+    bool isWritten = WriteFirmwareFile(file, bytes);
     if (isWritten)
         printf("firmware: settings saved to %s\n", PathToUtf8(file).c_str());
     else

@@ -209,9 +209,20 @@ TEST(FirmwareStore, theGeneratedFirmwareKeepsItsWifiSettingsOnly)
     // an intact one stays, a damaged one is set aside
     PrepareGeneratedFirmwareFile(folder.Path);
     CHECK(fs::exists(file));
-    bytes[0x620] ^= 1;
-    WriteAll(file, bytes);
+    std::vector<u8> damaged = bytes;
+    damaged[0x620] ^= 1;
+    WriteAll(file, damaged);
     PrepareGeneratedFirmwareFile(folder.Path);
-    CHECK(!fs::exists(file));
-    CHECK(ReadAll(folder.Path / "wfcsettings.bin.bad") == bytes);
+    CHECK(ReadAll(folder.Path / "wfcsettings.bin.bad") == damaged);
+    // the damaged access point is the firmware's own again, which it was, and the others stay
+    CHECK(ReadAll(file) == bytes);
+    for (size_t point = 0; point < 3; point++)
+        damaged[0x620 + point * 0x100] = 0x55;
+    for (const std::vector<u8>& useless : {damaged, std::vector<u8>(100)})
+    {
+        WriteAll(file, useless);
+        PrepareGeneratedFirmwareFile(folder.Path);
+        CHECK(!fs::exists(file));
+        CHECK(ReadAll(folder.Path / "wfcsettings.bin.bad") == useless);
+    }
 }

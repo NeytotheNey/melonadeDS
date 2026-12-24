@@ -6,6 +6,12 @@
 #include <memory>
 #include <thread>
 #include <vector>
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 #include "NetSetup.h"
 #include "Test.h"
@@ -73,6 +79,105 @@ Bytes DhcpDiscover()
     Append(packet, bootp);
     return packet;
 }
+
+// a game online: each packet the DS sends brings back a flood of 5 ms
+struct FloodDriver : NetDriver
+{
+    explicit FloodDriver(Platform::SendPacketCallback receive) : Receive(std::move(receive)) {}
+    int SendPacket(u8* data, int len) noexcept override
+    {
+        for (auto end = Clock::now() + std::chrono::milliseconds(5); Clock::now() < end;)
+            Receive(data, len);
+        return len;
+    }
+    void RecvCheck() noexcept override {}
+    Platform::SendPacketCallback Receive;
+};
+
+// what Slirp's driver may read past a short packet's end
+struct CheckingDriver : NetDriver
+{
+    explicit CheckingDriver(std::shared_ptr<std::atomic<int>> result) : Result(std::move(result)) {}
+    int SendPacket(u8* data, int len) noexcept override
+    {
+        *Result = std::all_of(data + len, data + 2048, [](u8 b) { return b == 0; }) ? 1 : 2;
+        return len;
+    }
+    void RecvCheck() noexcept override {}
+    std::shared_ptr<std::atomic<int>> Result;
+};
+
+#ifndef _WIN32
+// the DS's side of a TCP connection to this computer, which Slirp has at 10.64.0.1
+class TcpClient
+{
+public:
+    TcpClient(Net& net, u16 port) : Network(net), Port(port) {}
+
+    bool Connect()
+    {
+        Send(SYN, {});
+        Bytes answer = ReceiveTcp(SYN | ACK);
+        if (answer.empty())
+            return false;
+        Seq++;
+        Ack = Read32(answer, 38) + 1;
+        Send(ACK, {});
+        return true;
+    }
+    void SendData(const Bytes& data)
+    {
+        Send(ACK | PSH, data);
+        Seq += (u32)data.size();
+    }
+    // the next TCP packet with these flags; empty after two seconds
+    Bytes ReceiveTcp(u8 flags)
+    {
+        for (;;)
+        {
+            Bytes packet = Receive(Network);
+            if (packet.empty() || (packet.size() >= 54 && packet[23] == 6 && (packet[47] & flags) == flags))
+                return packet;
+        }
+    }
+
+    static constexpr u8 FIN = 1, SYN = 2, PSH = 8, ACK = 16;
+
+private:
+    static u32 Read32(const Bytes& from, size_t at) { return from[at] << 24 | from[at + 1] << 16 | from[at + 2] << 8 | from[at + 3]; }
+    static void Add32(Bytes& to, u32 value) { Append(to, {(u8)(value >> 24), (u8)(value >> 16), (u8)(value >> 8), (u8)value}); }
+    static void SetSum(Bytes& in, size_t from, size_t at, u32 sum)
+    {
+        for (size_t i = from; i < in.size(); i++)
+            sum += (i - from) % 2 ? in[i] : in[i] << 8;
+        while (sum >> 16)
+            sum = (sum & 0xFFFF) + (sum >> 16);
+        in[at] = (u8)(~sum >> 8);
+        in[at + 1] = (u8)~sum;
+    }
+
+    void Send(u8 flags, const Bytes& data)
+    {
+        int tcpLength = 20 + (int)data.size(), ipLength = 20 + tcpLength;
+        Bytes packet = {0x52, 0x55, 10, 64, 0, 1};
+        Append(packet, DS_MAC);
+        Append(packet, {0x08, 0x00, 0x45, 0, (u8)(ipLength >> 8), (u8)ipLength, 0, 1, 0, 0, 64, 6, 0, 0, 10, 64, 0, 16, 10, 64, 0, 1});
+        SetSum(packet, 14, 24, 0);
+        Append(packet, {0x40, 0, (u8)(Port >> 8), (u8)Port});
+        Add32(packet, Seq);
+        Add32(packet, Ack);
+        Append(packet, {0x50, flags, 0x20, 0, 0, 0, 0, 0});
+        Append(packet, data);
+        // with the addresses, the protocol and the length
+        SetSum(packet, 34, 50, 2 * (10 << 8 | 64) + 16 + 1 + 6 + tcpLength);
+        Network.SendPacket(packet.data(), (int)packet.size(), 0);
+    }
+
+    Net& Network;
+    u16 Port;
+    u32 Seq = 1000, Ack = 0;
+};
+#endif
 
 struct HangingDriver : NetDriver
 {
@@ -149,3 +254,75 @@ TEST(NetSetup, aHangingLookupHoldsUpNeitherTheGameNorItsStop)
     CHECK(Clock::now() - start < std::chrono::seconds(1));
     *letGo = true;
 }
+
+TEST(NetSetup, shortPacketsComeWithZerosAfterThem)
+{
+    auto result = std::make_shared<std::atomic<int>>(0);
+    auto net = MakeNetWith([result](const Platform::SendPacketCallback&) { return std::make_unique<CheckingDriver>(result); });
+    Bytes request = ArpRequest();
+    request.resize(14);
+    net->SendPacket(request.data(), (int)request.size(), 0);
+    auto end = Clock::now() + std::chrono::seconds(2);
+    while (*result == 0 && Clock::now() < end)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK_EQ(1, result->load());
+}
+
+// the order GameSession ends a game in; run under ThreadSanitizer too when this code changes
+TEST(NetSetup, aFloodOfPacketsMeetsGamesThatStartAndStop)
+{
+    Bytes request = ArpRequest();
+    u8 data[2048];
+    for (int game = 0; game < 40; game++)
+    {
+        auto net = MakeNetWith([](const Platform::SendPacketCallback& receive) { return std::make_unique<FloodDriver>(receive); });
+        net->RegisterInstance(0);
+        net->SendPacket(request.data(), (int)request.size(), 0);
+        // stopped in the middle of the flood
+        CHECK(!Receive(*net).empty());
+        for (int i = 0; i < game; i++)
+            net->RecvPacket(data, 0);
+        DisconnectNet(*net);
+        net->UnregisterInstance(0);
+        CHECK_EQ(0, net->SendPacket(request.data(), (int)request.size(), 0));
+    }
+}
+
+#ifndef _WIN32
+// without the thread's blocked SIGPIPE this ends the whole test program
+TEST(NetSetup, aServerThatHangsUpEndsOnlyItsConnection)
+{
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address {};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof(address);
+    CHECK(bind(listener, (sockaddr*)&address, size) == 0 && listen(listener, 1) == 0 && getsockname(listener, (sockaddr*)&address, &size) == 0);
+
+    auto net = MakeNet(true);
+    net->RegisterInstance(0);
+    // Slirp learns the DS's address from it
+    Bytes arp = ArpRequest();
+    net->SendPacket(arp.data(), (int)arp.size(), 0);
+    Receive(*net);
+    TcpClient client(*net, ntohs(address.sin_port));
+    CHECK(client.Connect());
+    int server = accept(listener, nullptr, nullptr);
+    CHECK(server >= 0);
+    client.SendData({'h', 'i'});
+    char text[2] = {};
+    CHECK(recv(server, text, 2, MSG_WAITALL) == 2 && text[0] == 'h' && text[1] == 'i');
+    close(server);
+    CHECK(!client.ReceiveTcp(TcpClient::FIN).empty());
+    for (int i = 0; i < 5; i++)
+    {
+        client.SendData({'m', 'o', 'r', 'e'});
+        Receive(*net);
+    }
+    // and the network goes on
+    while (!Receive(*net).empty()) {}
+    net->SendPacket(arp.data(), (int)arp.size(), 0);
+    CHECK(!Receive(*net).empty());
+    close(listener);
+}
+#endif

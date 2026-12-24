@@ -144,13 +144,14 @@ Compute program cache and log (`melonade.log`) next to the exe.
 
 Without a dump of your own the DS starts with a generated firmware (`src/FirmwareProfile.cpp`): Settings > BIOS and firmware > Internal
 firmware settings has the player it tells games about, the app's settings. Nothing changed, it's the core's own firmware, with the
-nickname melonDS. A profile made from now on gets a random MAC address at its first start and keeps it; an older one stays with the
+nickname melonDS. A profile made from now on gets a random MAC address at its first start and keeps it (never in a run with `--hidden`, `--frames` or
+`--fixed-time`, which has to repeat); an older one stays with the
 core's fixed one, as a changed address makes games think they're on another DS, which can upset their timed events.
 
 What a game writes into the firmware is kept in the profile folder (`src/FirmwareStore.cpp`), a second after the last change and at the
 game's end: the generated firmware's Wi-Fi settings in `wfcsettings.bin`, the app's file, and for a dump its Wi-Fi settings and user data
 in `firmware-ds-XXXXXXXX.bin` or `firmware-dsi-XXXXXXXX.bin`, named by the dump's CRC-32. They're laid over the dump at each start, and
-`firmware.bin` itself is only read. A damaged file is left out (`wfcsettings.bin` is renamed to `.bad`), and one that can't be written is
+`firmware.bin` itself is only read. A damaged file is left out (`wfcsettings.bin` keeps its intact access points, and the damaged one stays as `.bad`), and one that can't be written is
 given up on, so neither holds up a start or the computer's sleep. The DSi's `nand.bin` is the console's storage, which a DSi game writes to.
 
 **Boot DS firmware** and **Boot DSi firmware** in the library's More menu start your own firmware without a game. They need the BIOS folders
@@ -159,7 +160,8 @@ of the settings, whether Use custom BIOS and firmware is on or not. No save, bac
 ### Wi-Fi
 
 The DS's Wi-Fi goes through melonDS's user-mode network (Slirp), as in the app: the DS sees the access point melonAP and reaches the
-internet through the computer, with no rights or setup. It runs on a thread of its own (`src/NetSetup.cpp`), which starts with the DS's first
+internet through the computer, with no rights or setup. A game online can also reach this computer's own services (as 10.64.0.1) and the
+home network, as on Android. It runs on a thread of its own (`src/NetSetup.cpp`), which starts with the DS's first
 packet, as a name lookup without an answer can take many seconds; a stopping game waits 0.3 s for it at most. `--no-sync` and hidden runs
 have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one. Local multiplayer isn't there yet.
 

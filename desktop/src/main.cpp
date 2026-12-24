@@ -351,7 +351,9 @@ int main(int argc, char** argv)
 #endif
     Frontend::LogFile = fopen(logPath.c_str(), "w");
     Frontend::Settings settings;
-    bool isNewProfile = !temporaryProfile && Frontend::IsNewProfile(profileDir);
+    // a scripted run has to repeat, and leaves none for the next one either
+    bool isScripted = opts.Hidden || opts.Frames != 0 || opts.FixedTime;
+    bool isNewProfile = !temporaryProfile && !isScripted && Frontend::IsNewProfile(profileDir);
     settings.Load(profileDir);
     Frontend::GiveNewProfileMacAddress(settings, isNewProfile);
 #ifndef _WIN32
@@ -2151,6 +2153,7 @@ int main(int argc, char** argv)
     input.StopRumble();
     emuThread.Stop();
     session.Emu = nullptr;
+    session.CloseFirmware();
     achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox
     messenger->EndLuaSession();
@@ -2197,8 +2200,7 @@ int main(int argc, char** argv)
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
     if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded)
         exitLeavingWorker(exitCode);
-    if (Frontend::LogFile)
-        fclose(Frontend::LogFile);
+    Frontend::CloseLogFile();
     fflush(stdout);
     return exitCode;
 }

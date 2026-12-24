@@ -14,7 +14,9 @@ using NetDriverFactory = std::function<std::unique_ptr<melonDS::NetDriver>(const
 
 // The network of one game; without [isConnected] nothing the DS sends goes anywhere.
 std::shared_ptr<melonDS::Net> MakeNet(bool isConnected);
-// The same with [makeDriver]'s driver; both that and the driver's calls run on the thread, which starts with the first packet.
+// The driver gone, so no packet arrives anymore: before the instance that has [net] is destroyed, on the thread that runs it.
+void DisconnectNet(melonDS::Net& net);
+// MakeNet with [makeDriver]'s driver; both that and the driver's calls run on the thread, which starts with the first packet.
 std::shared_ptr<melonDS::Net> MakeNetWith(NetDriverFactory makeDriver);
 
 }

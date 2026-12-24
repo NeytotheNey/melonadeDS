@@ -30,7 +30,7 @@
 
 struct Frame;
 namespace MelonDSAndroid { class MelonInstance; }
-namespace melonDS { struct NDSArgs; }
+namespace melonDS { class Net; struct NDSArgs; }
 
 namespace Frontend
 {
@@ -129,6 +129,8 @@ public:
 
     // Any thread: something the game saved, in its save or the firmware, is about to be written
     bool AreSavesPending();
+    // UI thread, once the emulator thread ended without Stop: what the game changed in the firmware is written
+    void CloseFirmware() { FirmwareChanges.Close(); }
 
     // The game running now (none on the start screen); only the command line's ROM gets --state, --at and the like.
     MelonDSAndroid::MelonInstance* Emu = nullptr;
@@ -228,6 +230,8 @@ private:
     bool IsRewindHeld = false;
     PlayTimeTracker PlayTime;
     FirmwareStore FirmwareChanges;
+    // the last made instance's
+    std::shared_ptr<melonDS::Net> GameNet;
     // the running game's .sav, set before the emulator thread starts
     std::string RunningSave;
     std::atomic_bool BacksUpOnStateLoad = true;

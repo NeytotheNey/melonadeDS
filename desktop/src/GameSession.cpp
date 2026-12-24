@@ -509,6 +509,8 @@ void GameSession::TakeSettings()
 bool GameSession::FailBoot()
 {
     BootHardcore = IsRewindHeld = IsFirmware = false;
+    if (GameNet)
+        DisconnectNet(*GameNet);
     FirmwareChanges.Close();
     ResetGameView();
     return false;
@@ -518,8 +520,9 @@ std::unique_ptr<MelonDSAndroid::MelonInstance> GameSession::MakeInstance(std::un
 {
     // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
     MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
+    GameNet = MakeNet(HasNetwork(opts));
     auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore || IsFirmware),
-        std::move(args), MakeNet(HasNetwork(opts)), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
+        std::move(args), GameNet, std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
     // the SPU starts at 16 bits whatever its arguments say
     instance->getNds()->SPU.SetDegrade10Bit(opts.Core.BitDepth);
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
@@ -684,6 +687,11 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
         opts.Dsi = {dsi + "/bios9.bin", dsi + "/bios7.bin", dsi + "/firmware.bin", dsi + "/nand.bin", ds + "/bios9.bin", ds + "/bios7.bin"};
         auto config = MakeConfiguration(opts, Renderer, Scale);
         config->userInternalFirmwareAndBios = false;
+        if (!IsFirmwareFileUsable(opts.Dsi.Firmware))
+        {
+            BootError = "The DSi firmware.bin is missing or damaged";
+            return nullptr;
+        }
         std::optional<std::unique_ptr<NDSArgs>> built = MelonDSAndroid::BuildArgsFromConfiguration(*config, 0);
         if (!built || !*built)
         {
@@ -893,7 +901,15 @@ void GameSession::ResetRun()
 void GameSession::RunInstance(std::unique_ptr<MelonDSAndroid::MelonInstance> instance)
 {
     emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
-    emuThread.Start(emuWindow, emuContext, std::move(instance), callbacks);
+    EmulatorThread::Callbacks hooks = callbacks;
+    // whatever ended the thread: a packet that arrives while the instance goes finds no queue
+    hooks.OnStop = [net = GameNet, stop = callbacks.OnStop](MelonDSAndroid::MelonInstance& ended)
+    {
+        DisconnectNet(*net);
+        if (stop)
+            stop(ended);
+    };
+    emuThread.Start(emuWindow, emuContext, std::move(instance), std::move(hooks));
 }
 
 }

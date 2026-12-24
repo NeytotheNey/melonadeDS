@@ -83,7 +83,8 @@ void SessionCheats::Refresh()
     cheats.Ask<Codes>([rom = *rom](CheatDb& db) { return db.EnabledCodes(rom); },
         [this, turn = Turn](const Codes& codes)
         {
-            if (turn != Turn || !session.Emu)
+            // (the firmware, started meanwhile, has no cheats)
+            if (turn != Turn || !Rom())
                 return;
             if (codes || !AreAllowed())
                 Give(AreAllowed() ? *codes : std::vector<std::string>());
