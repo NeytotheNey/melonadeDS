@@ -83,6 +83,9 @@ struct AchievementEvent
 std::string BadgeFileName(const std::string& url);
 // an achievement's title as the popups show it: without a trailing "[m]" (the missable tag some sets put there) and the spaces before it
 std::string TitleWithoutTag(const std::string& title);
+// how far a measured achievement is, from rc_client's text ("12/50"), or [percent] of 100 when it's a percentage or can't be read
+struct MeasuredProgress { int Value = 0, Target = 0; };
+MeasuredProgress ReadMeasuredProgress(const std::string& text, float percent);
 
 // [event] copied, with [frame]; false for a type it doesn't know (rc_client's newer ones)
 bool CopyClientEvent(const rc_client_event_t& event, uint32_t frame, AchievementEvent& out);

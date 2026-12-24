@@ -892,7 +892,11 @@ bool ExtractArchiveRom(const fs::path& archive, const ArchiveEntry& entry, const
             else
                 error = Cancelled(cancel) ? "stopped" : "the 7z entry didn't unpack (damaged, or not enough memory)";
         }
-        ok = ok && out.flush().good();
+        if (ok && !out.flush())
+        {
+            error = "can't write " + PathToUtf8(temp) + " (is the disk full?)";
+            ok = false;
+        }
     }
     catch (const std::bad_alloc&)
     {

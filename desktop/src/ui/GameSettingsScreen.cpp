@@ -1,4 +1,4 @@
-// A game's own settings screen (RomConfigUi); changes go to library.db at once, apply at next boot.
+// A game's own settings, PLAY over the tabs Config and Mods (the app's romdetails); changes go to library.db at once and apply at the next boot.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -7,12 +7,14 @@
 #include <string>
 #include <vector>
 
-#include "Icons.h"
+#include "imgui_internal.h"
 #include "Library.h"
 #include "LibraryCards.h"
 #include "LuaOptionControls.h"
 #include "Screens.h"
 #include "Settings.h"
+#include "SettingsRows.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "camera/WidescreenLaunch.h"
@@ -41,6 +43,15 @@ const int kCameraMaxWidths[] = {426, 448, 512, 640, Frontend::MAX_WIDE_VIEW_WIDT
 // WidescreenAspect.DEFAULT
 constexpr const char* kDefaultAspect = "16:9";
 
+enum { CONFIG_TAB, MODS_TAB, TAB_COUNT };
+// longer rows would leave a value far from its title
+constexpr float PAGE_WIDTH = 860;
+constexpr float WIDE_MIN_WIDTH = 520;
+constexpr float LOW_MAX_HEIGHT = 560;
+constexpr float ART_WIDTH = 60;
+constexpr float HEADER_ROW_HEIGHT = 67;
+constexpr float PLAY_WIDTH = 160;
+
 // WidescreenAspect.viewWidth: the even 3D view width of a ratio's key, 0 for one it doesn't know
 int AspectViewWidth(const std::string& key)
 {
@@ -64,9 +75,19 @@ int AspectIndexOf(int viewWidth)
 class GameSettingsScreen : public Screen
 {
 public:
-    GameSettingsScreen(const LibraryEntry& entry, bool atMods) : Entry(entry), AtMods(atMods) {}
+    GameSettingsScreen(const LibraryEntry& entry, bool atMods)
+        : Entry(entry), TabIndex(atMods ? MODS_TAB : CONFIG_TAB),
+          Start(atMods ? FocusStart::ScriptFolder : FocusStart::Play)
+    {
+    }
 
     const char* Id() const override { return "library/game-settings"; }
+    bool ShowsCovered() const override { return true; }
+    // while the game is unpacked and started
+    bool IsWaiting() const override { return IsStarting; }
+    bool Back(App&) override { return IsStarting; }
+    void MenuButton(App& app) override { Play(app); }
+    void Tab(App&, int direction) override { SelectTab(TabIndex + direction); }
 
     void Clear(App& app) override
     {
@@ -87,177 +108,276 @@ public:
 
     void Draw(App& app) override
     {
-        const Palette& p = app.Colors();
-        Host& host = app.GetHost();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        float footer = FooterHeight(app);
         RomConfig config = Current(app);
+        StoreTypedName(app, config);
+        // cancelled in the box over it
+        IsStarting = IsStarting && app.GetHost().IsBooting();
+        // opened, back on top or on another tab: the focus is about to move
+        if (WantFocus)
+            IgnoreHeldSideways();
+        // the press that opened this from the library may still be held, and doesn't start the game
+        IsArmed = IsArmed || !IsConfirmHeld();
 
-        // the display name typed on the keyboard, stored once it closes (blank: the banner's again, as in the app)
-        if (EditingName && !app.KeyboardOpen())
-        {
-            EditingName = false;
-            std::string name = NameBuffer;
-            while (!name.empty() && name.back() == ' ')
-                name.pop_back();
-            while (!name.empty() && name.front() == ' ')
-                name.erase(name.begin());
-            if (name == BannerName())
-                name.clear();
-            if (name != config.CustomName)
-            {
-                config.CustomName = name;
-                Store(app, config);
-            }
-        }
-
-        if (ScreenHeader(app, "Game settings", true))
-            app.Pop();
-
-        float pad = app.Px(40);
-        float colW = std::min(size.x - 2 * pad, app.Px(760));
-        float x = win.x + (size.x - colW) / 2;
-        // the game, above the rows
-        float top = win.y + app.Px(88);
-        float art = app.Px(48);
+        float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(PAGE_WIDTH)), x = Snap(app, win.x + (size.x - width) / 2);
+        float gap = app.Px(size.y < app.Px(LOW_MAX_HEIGHT) ? 8 : 12);
         LibraryEntry shown = Entry;
         shown.Config = config;
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        GameArt(app, draw, shown, ImVec2(x, top), ImVec2(x + art, top + art), app.Px(10), 0.85f);
-        ImVec2 ns = TextSize(app, app.Medium, 20, "Ag");
-        TextAt(app, app.Medium, 20, ImVec2(x + art + app.Px(16), top + art / 2 - ns.y), p.OnSurface,
-            Ellipsize(app, app.Medium, 20, shown.Name(), colW - art - app.Px(16)).c_str());
-        TextAt(app, app.Regular, 15, ImVec2(x + art + app.Px(16), top + art / 2), p.OnSurfaceVariant,
-            Ellipsize(app, app.Regular, 15, Entry.FileName, colW - art - app.Px(16)).c_str());
-        top += art + app.Px(16);
+        float y = DrawHeader(app, shown, ImVec2(x, win.y + app.Px(16)), width, gap) + gap;
+        bool isWide = size.x >= app.Px(WIDE_MIN_WIDTH);
+        int clicked = TabRow(app, ImVec2(x, y), width, {{isWide ? "Configuration" : "Config", ""}, {"Mods", ""}}, TabIndex);
+        if (clicked >= 0)
+            SelectTab(clicked);
+        y += app.Px(44) + gap;
 
-        float ring = app.Px(12);
-        ImGui::SetCursorScreenPos(ImVec2(x - ring, top - ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(4)));
-        ImGui::BeginChild("##gamesettings", ImVec2(colW + 2 * ring, win.y + size.y - footer - top + ring),
-            ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        // a scroll position for each tab
+        ImGui::BeginChild(TabIndex == CONFIG_TAB ? "##config" : "##mods", ImVec2(width, win.y + size.y - FooterHeight(app) - app.Px(10) - y),
+            ImGuiChildFlags_NavFlattened);
         FocusedRow.clear();
-
-        SectionLabel(app, "Game");
-        {
-            std::string detail = config.CustomName.empty() ? BannerName() + "  (from the banner)" : config.CustomName;
-            if (DetailRow(app, "##name", Icon::Edit, "Display name", detail.c_str(), !AtMods))
-            {
-                NameBuffer = config.CustomName.empty() ? BannerName() : config.CustomName;
-                EditingName = true;
-                app.OpenKeyboard(&NameBuffer, "Display name", 60);
-            }
-            Track("name");
-        }
-        {
-            // Default: the Console setting's, which it says
-            std::string global = host.Settings && host.Settings->GetString("console_type", "ds") == "dsi" ? "DSi" : "DS";
-            std::string value = config.ConsoleType == RomConfig::Console::Default ? "Default (" + global + ")" : RomConfig::ConsoleName(config.ConsoleType);
-            const char* detail = config.ConsoleType == RomConfig::Console::Dsi || (config.ConsoleType == RomConfig::Console::Default && global == "DSi")
-                ? "DSi needs its BIOS, firmware and NAND (Settings > Emulation)" : "Applies when the game starts";
-            if (Entry.DsiWare)
-            {
-                // a DSiWare title only boots as a DSi
-                MenuRow(app, "##console", Icon::DeveloperBoard, "Boot system", "DSi (DSiWare)", false, false);
-            }
-            else if (int change = ChoiceRow(app, "##console", Icon::DeveloperBoard, "Boot system", value.c_str(), false, detail))
-            {
-                int i = IndexOf(kConsoles, config.ConsoleType);
-                config.ConsoleType = kConsoles[(i + change + 3) % 3];
-                Store(app, config);
-            }
-            Track("console");
-        }
-
-        SectionLabel(app, "GBA slot");
-        {
-            if (int change = ChoiceRow(app, "##gbaslot", Icon::SimCard, "GBA slot", RomConfig::GbaSlotName(config.Gba), false,
-                    config.Gba == RomConfig::GbaSlot::RumblePak ? "For games that rumble. Applies when the game starts" : "Applies when the game starts"))
-            {
-                int i = IndexOf(kSlots, config.Gba);
-                config.Gba = kSlots[(i + change + 4) % 4];
-                Store(app, config);
-            }
-            Track("gbaslot");
-            if (config.Gba == RomConfig::GbaSlot::GbaRom)
-            {
-                std::string detail = config.GbaRomPath.empty() ? std::string("Not set: a .gba file (its save is next to it)") : config.GbaRomPath;
-                if (DetailRow(app, "##gbarom", Icon::FolderOpen, "GBA ROM", detail.c_str(), false))
-                {
-                    if (host.Hidden || !host.PickGbaRom)
-                        app.Toast("The file dialog doesn't open in a hidden run");
-                    else
-                        host.PickGbaRom(config.GbaRomPath, [this, ui = &app](const std::string& picked)
-                        {
-                            RomConfig changed = Current(*ui);
-                            changed.GbaRomPath = picked;
-                            Store(*ui, changed);
-                        });
-                }
-                Track("gbarom");
-            }
-        }
-
-        SectionLabel(app, "Layout");
-        {
-            // the app's per-game layout (RomConfig.layoutId), "Use global layout" by default
-            std::string detail = "Use global layout";
-            if (!config.LayoutId.empty())
-            {
-                const Frontend::LayoutChoice* c = host.Layouts ? host.Layouts->Find(config.LayoutId) : nullptr;
-                detail = c ? c->DisplayName : "A layout that's gone (the global one shows)";
-            }
-            if (DetailRow(app, "##layout", Icon::Dashboard, "Layout", detail.c_str(), false))
-                app.Push(MakeLayoutsScreen(LayoutsFor::Game, &Entry));
-            Track("layout");
-        }
-
-        DrawWidescreen(app, config);
-        DrawLuaScripts(app);
-
-        SectionLabel(app, "Coming later");
-        // the app's other per-game settings, for the phases that build what they need
-        MenuRow(app, "##mic", Icon::Mic, "Microphone source", "Coming later", false, false);
-
-        ImGui::Dummy(ImVec2(1, app.Px(8)));
-        if (MenuRow(app, "##reset", Icon::RestartAlt, "Reset to defaults", config.IsDefault() ? "Nothing changed" : nullptr, false, !config.IsDefault()))
-        {
-            Store(app, RomConfig());
-            app.Toast("Back to the defaults");
-            WantFocus = true;
-            FocusId = 0;
-        }
-        Track("reset");
-        ImGui::Dummy(ImVec2(1, app.Px(24)));
-        ImGui::EndChild();
-        ImGui::PopStyleVar(2);
-
-        if (FocusedRow == "name" && !config.CustomName.empty())
-            FooterHints(app, {{"A|Enter", "Rename"}, {"X|Del", "Banner title"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else if (FocusedRow == "name")
-            FooterHints(app, {{"A|Enter", "Rename"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else if (FocusedRow == "gbarom")
-            FooterHints(app, {{"A|Enter", "Choose file"}, {"X|Del", "Clear"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else if (FocusedRow == "console" || FocusedRow == "gbaslot" || FocusedRow == "wideaspect" || FocusedRow == "widemax")
-            FooterHints(app, {{"A|Enter", "Change"}, {"\xe2\x80\xb9 \xe2\x80\xba", "Previous / next"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else if (FocusedRow == "luachange")
-            FooterHints(app, {{"A|Enter", "Choose"}, {"\xe2\x80\xb9 \xe2\x80\xba", "Change"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
+        IsAdjustFocused = false;
+        if (TabIndex == CONFIG_TAB)
+            DrawConfig(app, config);
         else
-            FooterHints(app, {{"A|Enter", "Choose"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
+        {
+            DrawWidescreen(app, config);
+            DrawLuaScripts(app);
+        }
+        ImGui::Dummy(ImVec2(1, app.Px(12)));
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        DrawHints(app, isWide, (FocusedRow == "name" && !config.CustomName.empty()) || (FocusedRow == "gbarom" && !config.GbaRomPath.empty()));
     }
 
 private:
+    enum class FocusStart { Play, FirstRow, ScriptFolder };
+
+    void SelectTab(int tab)
+    {
+        if (tab < 0 || tab >= TAB_COUNT || tab == TabIndex || IsStarting)
+            return;
+        TabIndex = tab;
+        FocusFrom(FocusStart::FirstRow);
+        printf("ui: library/game-settings tab %s\n", tab == MODS_TAB ? "mods" : "config");
+        fflush(stdout);
+    }
+
+    void FocusFrom(FocusStart start)
+    {
+        Start = start;
+        WantFocus = true;
+        FocusId = 0;
+    }
+
+    static bool IsConfirmHeld()
+    {
+        for (ImGuiKey key : {ImGuiKey_GamepadFaceDown, ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space})
+        {
+            if (ImGui::IsKeyDown(key))
+                return true;
+        }
+        return ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    }
+
+    void Play(App& app)
+    {
+        Host& host = app.GetHost();
+        if (IsStarting || !host.BootRom)
+            return;
+        printf("ui: play %s\n", Entry.Path.c_str());
+        fflush(stdout);
+        // (refused while another game is starting)
+        IsStarting = host.BootRom(Entry.Path);
+    }
+
+    // the display name typed on the keyboard, stored once it closes (blank: the banner's again, as in the app)
+    void StoreTypedName(App& app, RomConfig& config)
+    {
+        if (!EditingName || app.KeyboardOpen())
+            return;
+        EditingName = false;
+        std::string name = NameBuffer;
+        while (!name.empty() && name.back() == ' ')
+            name.pop_back();
+        while (!name.empty() && name.front() == ' ')
+            name.erase(name.begin());
+        if (name == BannerName())
+            name.clear();
+        if (name != config.CustomName)
+        {
+            config.CustomName = name;
+            Store(app, config);
+        }
+    }
+
+    // the back box, the game and PLAY, which is under them in a narrow window; returns the bottom
+    float DrawHeader(App& app, const LibraryEntry& shown, ImVec2 pos, float width, float gap)
+    {
+        const TerminalColors& c = app.Terminal();
+        bool isWide = ImGui::GetWindowSize().x >= app.Px(WIDE_MIN_WIDTH);
+        float space = app.Px(14), box = app.Px(44), x = pos.x + box + space, right = pos.x + width;
+        float textX = x + app.Px(ART_WIDTH) + space, textWidth = right - textX - (isWide ? app.Px(PLAY_WIDTH) + space : 0);
+        std::vector<BigLine> titles = WrapBig(app, shown.Name(), BIG_TITLE, textWidth, 2);
+        float line = BigLineHeight(titles[0]), small = FontPx(app, app.Mono, MONO_12), texts = titles.size() * line + small;
+        float height = std::max(app.Px(HEADER_ROW_HEIGHT), texts), middle = pos.y + height / 2;
+
+        ImGui::SetCursorScreenPos(ImVec2(pos.x, middle - box / 2));
+        BoxButtonSpec back;
+        back.Text = ARROW_BACK;
+        back.Compact = true;
+        // for the mouse only, since a controller has B
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+        bool isBack = BoxButton(app, "##back", back);
+        ImGui::PopItemFlag();
+        if (isBack && !IsStarting)
+            app.Pop();
+
+        ImVec2 art(x, middle - app.Px(HEADER_ROW_HEIGHT) / 2);
+        GameThumbnail(app, Crests, shown, art, ImVec2(art.x + app.Px(ART_WIDTH), art.y + app.Px(HEADER_ROW_HEIGHT)), 4);
+        float y = middle - texts / 2;
+        for (const BigLine& title : titles)
+        {
+            BigAt(app, title, ImVec2(textX, y + BigLineTop(title)), c.Ink);
+            y += line;
+        }
+        TextAt(app, app.Mono, MONO_12, ImVec2(textX, y), c.Dim, Ellipsize(app, app.Mono, MONO_12, Entry.FileName, textWidth).c_str());
+
+        float bottom = pos.y + height;
+        ImVec2 play(isWide ? right - app.Px(PLAY_WIDTH) : pos.x, isWide ? middle - app.Px(HEADER_ROW_HEIGHT) / 2 : bottom + gap);
+        DrawPlay(app, play, isWide ? app.Px(PLAY_WIDTH) : width);
+        return isWide ? bottom : play.y + app.Px(HEADER_ROW_HEIGHT);
+    }
+
+    void DrawPlay(App& app, ImVec2 pos, float width)
+    {
+        Frontend::Library* library = app.GetHost().Library;
+        bool isUnpacking = IsStarting && library && library->GetProgress().Preparing;
+        const char* label = isUnpacking ? "Unpacking\xe2\x80\xa6" : IsStarting ? "Starting\xe2\x80\xa6" : "Play";
+        ImGui::SetCursorScreenPos(pos);
+        if (!PlayButton(app, "##play", label, width, HEADER_ROW_HEIGHT, HEADER_ROW_HEIGHT, Start == FocusStart::Play))
+            return;
+        if (IsArmed)
+            Play(app);
+        else
+            printf("ui: play ignored (the press began on the library)\n");
+    }
+
+    void DrawHints(App& app, bool isWide, bool canClear)
+    {
+        ImU32 ground = app.Terminal().Ground;
+        if (isWide)
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {"\xe2\x80\xb9 \xe2\x80\xba", "Adjust", IsAdjustFocused}, {"L/R|Q/W", "Tab"},
+                {"START|M", "Play"}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
+        else
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {"L/R|Q/W", "Tab"}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
+    }
+
+    void DrawConfig(App& app, RomConfig config)
+    {
+        std::string name = config.CustomName.empty() ? BannerName() + "  (from the banner)" : config.CustomName;
+        if (DetailRow(app, "##name", 0, "Display name", name.c_str(), Start == FocusStart::FirstRow))
+        {
+            NameBuffer = config.CustomName.empty() ? BannerName() : config.CustomName;
+            EditingName = true;
+            app.OpenKeyboard(&NameBuffer, "Display name", 60);
+        }
+        Track("name");
+        DrawConsole(app, config);
+        DrawLayout(app, config);
+        DrawGbaSlot(app, config);
+        if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : "This game's configuration and mods", "Reset",
+                false, !config.IsDefault()))
+        {
+            Store(app, RomConfig());
+            app.Toast("Back to the defaults");
+            FocusFrom(FocusStart::FirstRow);
+        }
+        Track("reset");
+    }
+
+    void DrawConsole(App& app, RomConfig& config)
+    {
+        // a DSiWare title only boots as a DSi
+        if (Entry.DsiWare)
+        {
+            SelectorRow(app, "##console", "Boot system", nullptr, {"DSi (DSiWare)"}, 0, false, false, false);
+            return;
+        }
+        Host& host = app.GetHost();
+        // Default: the Console setting's, which it says
+        bool isDsiDefault = host.Settings && host.Settings->GetString("console_type", "ds") == "dsi";
+        bool isDsi = config.ConsoleType == RomConfig::Console::Dsi || (config.ConsoleType == RomConfig::Console::Default && isDsiDefault);
+        std::vector<std::string> names;
+        for (RomConfig::Console console : kConsoles)
+            names.push_back(console == RomConfig::Console::Default ? isDsiDefault ? "Default (DSi)" : "Default (DS)" : RomConfig::ConsoleName(console));
+        int picked = SelectorRow(app, "##console", "Boot system", isDsi ? "DSi needs its BIOS, firmware and NAND (Settings > BIOS and firmware)"
+            : "Applies when the game starts", names, IndexOf(kConsoles, config.ConsoleType));
+        Track("console", true);
+        if (picked >= 0)
+        {
+            config.ConsoleType = kConsoles[picked];
+            Store(app, config);
+        }
+    }
+
+    void DrawLayout(App& app, const RomConfig& config)
+    {
+        // the app's per-game layout (RomConfig.layoutId), "Use global layout" by default
+        Host& host = app.GetHost();
+        std::string detail = "Use global layout";
+        if (!config.LayoutId.empty())
+        {
+            const Frontend::LayoutChoice* c = host.Layouts ? host.Layouts->Find(config.LayoutId) : nullptr;
+            detail = c ? c->DisplayName : "A layout that's gone (the global one shows)";
+        }
+        if (DetailRow(app, "##layout", 0, "Layout", detail.c_str()))
+            app.Push(MakeLayoutsScreen(LayoutsFor::Game, &Entry));
+        Track("layout");
+    }
+
+    void DrawGbaSlot(App& app, RomConfig& config)
+    {
+        std::vector<std::string> names;
+        for (RomConfig::GbaSlot slot : kSlots)
+            names.push_back(RomConfig::GbaSlotName(slot));
+        int picked = SelectorRow(app, "##gbaslot", "GBA slot", config.Gba == RomConfig::GbaSlot::RumblePak
+            ? "For games that rumble. Applies when the game starts" : "Applies when the game starts", names, IndexOf(kSlots, config.Gba));
+        Track("gbaslot", true);
+        if (picked >= 0)
+        {
+            config.Gba = kSlots[picked];
+            Store(app, config);
+        }
+        if (config.Gba != RomConfig::GbaSlot::GbaRom)
+            return;
+        std::string detail = config.GbaRomPath.empty() ? std::string("Not set: a .gba file (its save is next to it)") : config.GbaRomPath;
+        bool isPressed = DetailRow(app, "##gbarom", 0, "GBA ROM", detail.c_str());
+        Track("gbarom");
+        if (!isPressed)
+            return;
+        Host& host = app.GetHost();
+        if (host.Hidden || !host.PickGbaRom)
+            app.Toast("The file dialog doesn't open in a hidden run");
+        else
+            host.PickGbaRom(config.GbaRomPath, [this, ui = &app](const std::string& picked)
+            {
+                RomConfig changed = Current(*ui);
+                changed.GbaRomPath = picked;
+                Store(*ui, changed);
+            });
+    }
+
     // Widescreen rows in RomModsUi order; the width is kept with the software renderer.
     void DrawWidescreen(App& app, RomConfig config)
     {
         Host& host = app.GetHost();
         SectionLabel(app, "Widescreen");
         if (host.Settings && host.Settings->GetString("video_renderer", "compute") == "software")
-            Note(app, "Needs the OpenGL, Compute or Vulkan renderer. With the software renderer the game shows at its normal width.");
+            NoteText(app, "Needs the OpenGL, Compute or Vulkan renderer. With the software renderer the game shows at its normal width.");
         std::optional<int> wideViewWidth = Frontend::ValidWideViewWidth(config.WideViewWidth);
-        if (ToggleRow(app, "##wide", Icon::AspectRatio, "Use widescreen", "Widens the 3D view; 2D, menus and touch stay the same. Applies "
-                "when the game starts", wideViewWidth.has_value()))
+        if (ToggleRow(app, "##wide", 0, "Use widescreen", "Widens the 3D view; 2D, menus and touch stay the same. Applies "
+                "when the game starts", wideViewWidth.has_value(), Start == FocusStart::FirstRow))
         {
             config.WideViewWidth = wideViewWidth ? std::nullopt : std::optional<int>(AspectViewWidth(kDefaultAspect));
             Store(app, config);
@@ -267,16 +387,15 @@ private:
             return;
 
         const std::vector<std::string>& aspects = Frontend::WidescreenAspectKeys();
-        int aspect = AspectIndexOf(*wideViewWidth);
-        if (int change = ChoiceRow(app, "##wideaspect", Icon::Straighten, "Aspect ratio", aspects[aspect].c_str()))
+        int picked = SelectorRow(app, "##wideaspect", "Aspect ratio", nullptr, aspects, AspectIndexOf(*wideViewWidth));
+        Track("wideaspect", true);
+        if (picked >= 0)
         {
-            int count = (int)aspects.size();
-            config.WideViewWidth = AspectViewWidth(aspects[(aspect + change + count) % count]);
+            config.WideViewWidth = AspectViewWidth(aspects[picked]);
             Store(app, config);
         }
-        Track("wideaspect");
 
-        if (ToggleRow(app, "##widecamera", Icon::Joystick, "Camera", "Look around with the right stick, zoom out with the zoom hotkey, or "
+        if (ToggleRow(app, "##widecamera", 0, "Camera", "Look around with the right stick, zoom out with the zoom hotkey, or "
                 "drag and scroll the top screen. Applies when the game starts", config.WideCamera))
         {
             config.WideCamera = !config.WideCamera;
@@ -290,34 +409,37 @@ private:
 
     void DrawCameraRows(App& app, RomConfig config, int shownWidth)
     {
-        // only widths past the shown one zoom out at all; a stored width that isn't one of them shows as it is, with none picked
+        // only widths past the shown one zoom out at all; a stored width that isn't one of them comes last, as it is
+        int maxWidth = Frontend::ValidWideCameraMaxWidth(config.WideCameraMaxWidth);
         std::vector<int> widths;
         for (int w : kCameraMaxWidths)
         {
             if (w > shownWidth)
                 widths.push_back(w);
         }
-        int maxWidth = Frontend::ValidWideCameraMaxWidth(config.WideCameraMaxWidth);
         int index = (int)(std::find(widths.begin(), widths.end(), maxWidth) - widths.begin());
-        std::string value = std::to_string(maxWidth) + " pixels wide";
-        if (int change = ChoiceRow(app, "##widemax", Icon::FitScreen, "Zoom out up to", value.c_str()); change && !widths.empty())
+        if (index == (int)widths.size())
+            widths.push_back(maxWidth);
+        std::vector<std::string> names;
+        for (int w : widths)
+            names.push_back(std::to_string(w) + " pixels wide");
+        int picked = SelectorRow(app, "##widemax", "Zoom out up to", nullptr, names, index);
+        Track("widemax", true);
+        if (picked >= 0)
         {
-            int count = (int)widths.size();
-            index = index >= count ? (change > 0 ? 0 : count - 1) : (index + change + count) % count;
-            config.WideCameraMaxWidth = widths[index];
+            config.WideCameraMaxWidth = widths[picked];
             Store(app, config);
         }
-        Track("widemax");
         if (maxWidth <= shownWidth)
-            Note(app, "That isn't wider than the screen is shown, so the camera stays off. Pick a wider one.");
-        if (ToggleRow(app, "##widecenter", Icon::Gamepad, "Return to center when moving", "Eases the view back to the middle while you walk "
+            NoteText(app, "That isn't wider than the screen is shown, so the camera stays off. Pick a wider one.");
+        if (ToggleRow(app, "##widecenter", 0, "Return to center when moving", "Eases the view back to the middle while you walk "
                 "with the D-pad or left stick", config.WideCameraReturnToCenter))
         {
             config.WideCameraReturnToCenter = !config.WideCameraReturnToCenter;
             Store(app, config);
         }
         Track("widecenter");
-        if (ToggleRow(app, "##widetext", Icon::Title, "Auto zoom in on text", "Pok\xc3\xa9mon Platinum, HG/SS and Gen 5 zoom back in for text "
+        if (ToggleRow(app, "##widetext", 0, "Auto zoom in on text", "Pok\xc3\xa9mon Platinum, HG/SS and Gen 5 zoom back in for text "
                 "boxes; battles and menus always do", config.WideCameraZoomOnText))
         {
             config.WideCameraZoomOnText = !config.WideCameraZoomOnText;
@@ -338,23 +460,23 @@ private:
         bool on = !LuaLocked;
         SectionLabel(app, "Lua scripts");
         if (LuaLocked)
-            Note(app, "Lua scripts are off while hardcore mode is on.");
+            NoteText(app, "Lua scripts are off while hardcore mode is on.");
         std::string folder = config.LuaScriptFolder.empty() ? "None" : config.LuaScriptFolder;
-        if (DetailRow(app, "##luafolder", Icon::Folder, "Script folder", folder.c_str(), AtMods && on, on))
+        if (DetailRow(app, "##luafolder", 0, "Script folder", folder.c_str(), Start == FocusStart::ScriptFolder && on, on))
             PickLuaFolder(app);
         Track("luafolder");
-        if (!config.LuaScriptFolder.empty() && MenuRow(app, "##luaremove", Icon::Close, "Remove folder", nullptr, false, on))
+        if (!config.LuaScriptFolder.empty() && DangerRow(app, "##luaremove", "Remove folder", "The files stay", "Remove", false, on))
         {
             SetLuaFolder(app, "");
             return;
         }
         if (LuaFolderRead == config.LuaScriptFolder && !LuaFolderReadable)
         {
-            if (DetailRow(app, "##luamissing", Icon::FolderOpen, "Can't find the folder", "Pick it again to use its scripts", false, on))
+            if (DetailRow(app, "##luamissing", 0, "Can't find the folder", "Pick it again to use its scripts", false, on))
                 PickLuaFolder(app);
         }
         else if (!config.LuaScriptFolder.empty() && config.LuaScripts.empty())
-            Note(app, "No .lua files in this folder");
+            NoteText(app, "No .lua files in this folder");
         for (const Frontend::RomLuaScript& script : config.LuaScripts)
         {
             ImGui::PushID(script.FileName.c_str());
@@ -373,7 +495,7 @@ private:
             int count = header->UnreadableOptionCount;
             detail += (detail.empty() ? "" : " \xc2\xb7 ") + std::to_string(count) + (count == 1 ? " option line skipped" : " option lines skipped");
         }
-        if (ToggleRow(app, "##luascript", Icon::Code, script.FileName.c_str(), detail.c_str(), script.Enabled, false, !LuaLocked))
+        if (ToggleRow(app, "##luascript", 0, script.FileName.c_str(), detail.c_str(), script.Enabled, false, !LuaLocked))
         {
             RomConfig config = Current(app);
             for (Frontend::RomLuaScript& s : config.LuaScripts)
@@ -389,23 +511,23 @@ private:
         auto size = LuaDataSizes.find(script.FileName);
         if (!showOptions && size == LuaDataSizes.end())
             return;
-        ImGui::Indent(app.Px(32));
+        ImGui::Indent(app.Px(16));
         if (showOptions)
         {
             GameSettingsScreen* self = this;
             std::string fileName = script.FileName;
             if (LuaOptionRows(app, header->Options, Frontend::ResolveValues(header->Options, script.Options),
                     [self, fileName](App& app, const std::string& key, const std::string& value) { self->StoreLuaOption(app, fileName, key, value); }))
-                FocusedRow = "luachange";
+                IsAdjustFocused = true;
         }
         if (size != LuaDataSizes.end())
         {
             // rounded up, so a few bytes don't show as 0 KB
             std::string label = "Saved data: " + std::to_string((size->second + 1023) / 1024) + " KB";
-            if (MenuRow(app, "##luadata", Icon::DeleteSweep, label.c_str(), "Clear", false, !LuaLocked))
+            if (DangerRow(app, "##luadata", label.c_str(), "", "Clear", false, !LuaLocked))
                 AskClearLuaData(app, script.FileName);
         }
-        ImGui::Unindent(app.Px(32));
+        ImGui::Unindent(app.Px(16));
     }
 
     // the app's syncLuaScripts: the list brought in step with the folder and stored if that changed, the headers read, the sizes again
@@ -524,11 +646,12 @@ private:
         app.Push(MakePanelScreen("library/game-settings/clear-lua-data", "Clear saved data?",
             "What " + fileName + " saved for this game is deleted. This can't be undone.", [self, fileName](App& app)
             {
-                if (MenuRow(app, "##cancel", Icon::Close, "Cancel", nullptr, true))
-                    app.Pop();
-                else if (MenuRow(app, "##clear", Icon::DeleteSweep, "Clear", nullptr))
+                int pressed = PanelButtons(app, {{"Cancel", true}, {"Clear", false, true}});
+                if (pressed < 0)
+                    return;
+                app.Pop();
+                if (pressed == 1)
                 {
-                    app.Pop();
                     // not while the game runs scripts, which would write it back (LuaScriptDataStore::SetSessionGameKey)
                     Frontend::LuaSession* lua = app.GetHost().Lua;
                     std::optional<std::string> key = self->LuaDataGameKey();
@@ -537,16 +660,6 @@ private:
                     self->RefreshLuaDataSizes(app);
                 }
             }));
-    }
-
-    // a line of text under the rows, as the settings' notes
-    static void Note(App& app, const char* text)
-    {
-        float w = ImGui::GetContentRegionAvail().x - app.Px(40);
-        ImVec2 pos = ImGui::GetCursorScreenPos();
-        ImGui::Dummy(ImVec2(1, app.Px(6)));
-        ImVec2 s = TextAt(app, app.Regular, 14, ImVec2(pos.x + app.Px(20), pos.y + app.Px(6)), app.Colors().OnSurfaceVariant, text, w);
-        ImGui::Dummy(ImVec2(1, s.y));
     }
 
     template <typename T, size_t N> static int IndexOf(const T (&values)[N], T value)
@@ -580,15 +693,24 @@ private:
         return e.Name();
     }
 
-    void Track(const char* row)
+    void Track(const char* row, bool isAdjustable = false)
     {
-        if (ImGui::IsItemFocused())
-            FocusedRow = row;
+        if (!ImGui::IsItemFocused())
+            return;
+        FocusedRow = row;
+        IsAdjustFocused = isAdjustable;
     }
 
     LibraryEntry Entry;
-    // --open library/settings/mods: the focus starts on the script folder, scrolled to it
-    bool AtMods = false;
+    CrestCache Crests;
+    int TabIndex;
+    // what takes the focus next; the script folder with --open library/settings/mods
+    FocusStart Start;
+    // nothing was held at some point since the screen opened, so a press on PLAY counts
+    bool IsArmed = false;
+    bool IsStarting = false;
+    // the row with the focus takes Left and Right
+    bool IsAdjustFocused = false;
     // a game started now would be hardcore: the Lua scripts' rows are disabled (set as the section draws)
     bool LuaLocked = false;
     std::string FocusedRow;

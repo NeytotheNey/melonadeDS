@@ -1,12 +1,13 @@
-// Pause menu Achievements: the game's achievements by set and bucket, copied out of rc_client's list.
+// Pause menu Achievements: the game's achievements by set and bucket, copied out of rc_client's list, as the app's AchievementList.
 #include <algorithm>
 #include <cstring>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "imgui_internal.h"
-#include "Icons.h"
 #include "RaOverlay.h"
 #include "Screens.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "achievements/Achievements.h"
@@ -37,20 +38,37 @@ std::string Text(const char* text)
     return text ? text : "";
 }
 
-// a small tag (the mode, "Missable") at [pos], as the library's tiles have them; returns its width
-float Chip(App& app, ImDrawList* draw, ImVec2 pos, const char* text, ImU32 bg, ImU32 fg)
+// the row's sizes, in reference pixels
+constexpr float BADGE = 52;
+constexpr float BADGE_GAP = 14;
+constexpr float ROW_PADDING = 16;
+constexpr float ROW_PADDING_Y = 10;
+constexpr float ROW_HEIGHT = 76;
+constexpr float LINE_GAP = 3;
+constexpr float WARNING = 14;
+constexpr float SET_TAB_WIDTH = 320;
+constexpr float TITLE_SPACING = 0.04f;
+constexpr int MAX_LINES = 40; // of an expanded row's text
+constexpr const char* VIEW = "View achievement";
+constexpr const char* MISSABLE = "This achievement can be missed during a playthrough";
+
+// the app's ic_status_warn: a triangle with a hole like a "!", in a square [size] reference pixels wide
+void WarningAt(App& app, ImVec2 pos, float size, ImU32 color, ImU32 hole)
 {
-    ImVec2 s = TextSize(app, app.Regular, 13, text);
-    float w = s.x + app.Px(12), h = app.Px(22);
-    draw->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), bg, app.Px(5));
-    draw->AddText(app.Regular, app.Px(13), ImVec2(IM_ROUND(pos.x + app.Px(6)), IM_ROUND(pos.y + (h - s.y) / 2)), fg, text);
-    return w;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float unit = app.Px(size) / 24;
+    auto at = [&](float x, float y) { return ImVec2(pos.x + x * unit, pos.y + y * unit); };
+    draw->AddTriangleFilled(at(1, 21), at(12, 2), at(23, 21), color);
+    draw->AddRectFilled(at(11, 10), at(13, 14), hole);
+    draw->AddRectFilled(at(11, 16), at(13, 18), hole);
 }
 
 class AchievementsScreen : public Screen
 {
 public:
     const char* Id() const override { return "pause/achievements"; }
+    // as the app's, which is over the game
+    bool IsAlwaysDark() const override { return true; }
 
     void Tab(App& app, int direction) override
     {
@@ -68,49 +86,38 @@ public:
         }
         if (!Built || Seen != app.AchievementChanges())
             Rebuild(app);
-        const Palette& p = app.Colors();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        float footer = FooterHeight(app);
-        if (DrawHeader(app, win, size))
+        if (ScreenHeader(app, "Achievements", true))
         {
             app.Pop();
             return;
         }
-        float top = win.y + app.Px(88) + app.Px(8);
+        float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(640));
+        float x = Snap(app, win.x + (size.x - width) / 2);
+        float top = DrawSummary(app, ImVec2(x, win.y + app.Px(HEADER_HEIGHT)), width) + app.Px(12);
         if (Sets.size() > 1)
         {
-            int clicked = TabStrip(app, ImVec2(win.x + app.Px(40), win.y + app.Px(88) + app.Px(4)), size.x - app.Px(40), TabLabels.data(),
-                (int)TabLabels.size(), TabIndex);
+            FitTabs(app);
+            // (the strip keeps 16 of its width free at the end)
+            int clicked = TabStrip(app, ImVec2(x, top), width + app.Px(16), TabLabels.data(), (int)TabLabels.size(), TabIndex);
             if (clicked >= 0 && clicked != TabIndex)
                 SetTab(clicked);
-            top = win.y + app.Px(88) + app.Px(56);
+            top += app.Px(40 + 8);
         }
 
-        // one column, at most 900 wide, centered; it scrolls with the focus
-        float pad = app.Px(40);
-        float colW = std::min(size.x - 2 * pad, app.Px(900));
-        float x = win.x + (size.x - colW) / 2;
-        float ring = app.Px(12);
-        ImGui::SetCursorScreenPos(ImVec2(x - ring, top - ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(4)));
+        ImGui::SetCursorScreenPos(ImVec2(x, top));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         if (ResetScroll)
         {
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
             ResetScroll = false;
         }
-        ImGui::BeginChild("##achievements", ImVec2(colW + 2 * ring, win.y + size.y - footer - top + ring),
-            ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##achievements", ImVec2(width, win.y + size.y - FooterHeight(app) - top), ImGuiChildFlags_NavFlattened);
         if (TabIndex < (int)Sets.size())
             DrawSections(app, Sets[TabIndex]);
-        ImGui::Dummy(ImVec2(1, app.Px(24)));
         ImGui::EndChild();
-        ImGui::PopStyleVar(2);
-
-        if (Sets.size() > 1)
-            FooterHints(app, {{"A|Enter", "View achievement"}, {"L/R|Q/W", "Sets"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else
-            FooterHints(app, {{"A|Enter", "View achievement"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
+        ImGui::PopStyleVar();
+        FooterHints(app, {{"A|Enter", "Details"}, {"L/R|Q/W", "Sets", Sets.size() > 1}, {"B|Esc", "Back"}}, app.Terminal().Ground);
     }
 
 private:
@@ -118,12 +125,13 @@ private:
     {
         uint32_t Id = 0, Points = 0;
         std::string Title, Description, BadgeUrl, Progress;
-        float Percent = 0;
+        Frontend::MeasuredProgress Measured;
         bool Missable = false, Locked = true;
-        // the text fitted to the row, made again when its width changes
+        const char* State = ""; // empty for one that's being tried or isn't sent yet
+        // the text fitted to the row, made again when its width or the row's state changes
         float FittedWidth = -1;
-        std::string TitleFit;
-        std::vector<std::string> DescriptionFit;
+        bool FittedExpanded = false;
+        std::vector<std::string> TitleFit, DescriptionFit;
     };
     struct Section
     {
@@ -148,6 +156,8 @@ private:
         TabIndex = tab;
         WantFocus = true;
         FocusId = 0;
+        FocusRow = 0;
+        FocusIndex = 0;
         ResetScroll = true;
     }
 
@@ -195,7 +205,7 @@ private:
         Seen = app.AchievementChanges();
         Rows.clear();
         Sets.clear();
-        TabLabels.clear();
+        TabScale = 0;
         Unlocked = Total = Points = TotalPoints = 0;
         Frontend::Achievements* ra = app.GetHost().Achievements;
         rc_client_t* client = ra ? ra->Client() : nullptr;
@@ -232,9 +242,12 @@ private:
                 row.Locked = bucket.bucket_type != RC_CLIENT_ACHIEVEMENT_BUCKET_UNLOCKED
                     && bucket.bucket_type != RC_CLIENT_ACHIEVEMENT_BUCKET_RECENTLY_UNLOCKED
                     && bucket.bucket_type != RC_CLIENT_ACHIEVEMENT_BUCKET_UNSYNCED;
-                row.BadgeUrl = Text(row.Locked && a->badge_locked_url ? a->badge_locked_url : a->badge_url);
+                // the app shows the ones being tried in color too
+                bool isTried = bucket.bucket_type == RC_CLIENT_ACHIEVEMENT_BUCKET_ACTIVE_CHALLENGE;
+                row.State = isTried || bucket.bucket_type == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSYNCED ? "" : row.Locked ? "Locked" : "Unlocked";
+                row.BadgeUrl = Text(row.Locked && !isTried && a->badge_locked_url ? a->badge_locked_url : a->badge_url);
                 row.Progress = std::string(a->measured_progress, strnlen(a->measured_progress, sizeof(a->measured_progress)));
-                row.Percent = std::clamp(a->measured_percent, 0.f, 100.f);
+                row.Measured = Frontend::ReadMeasuredProgress(row.Progress, a->measured_percent);
                 row.Missable = a->type == RC_CLIENT_ACHIEVEMENT_TYPE_MISSABLE;
                 Total++;
                 TotalPoints += row.Points;
@@ -277,8 +290,6 @@ private:
             }
             Sets.push_back(std::move(set));
         }
-        for (const Set& set : Sets)
-            TabLabels.push_back(set.Title.c_str());
         TabIndex = std::clamp(TabIndex, 0, std::max(0, (int)Sets.size() - 1));
         Counts = std::to_string(Unlocked) + " of " + std::to_string(Total) + " unlocked \xc2\xb7 " + std::to_string(Points) + " of "
             + std::to_string(TotalPoints) + " points";
@@ -286,136 +297,237 @@ private:
         fflush(stdout);
     }
 
-    // the back arrow (true when it's clicked), the game's icon and title, the counts and the mode, in ScreenHeader's 88
-    bool DrawHeader(App& app, ImVec2 win, ImVec2 size)
+    // the sets' names for their tabs, cut like the app's
+    void FitTabs(App& app)
     {
-        const Palette& p = app.Colors();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        float height = app.Px(88);
-        float x = win.x + app.Px(36);
-        // clickable, but not a stop for the controller's focus, which B covers
-        float d = app.Px(48);
-        ImGui::SetCursorScreenPos(ImVec2(x, win.y + (height - d) / 2));
-        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        bool back = ImGui::InvisibleButton("##back", ImVec2(d, d));
-        ImGui::PopItemFlag();
-        ImVec2 c(x + d / 2, win.y + height / 2);
-        if (ImGui::IsItemHovered())
-            draw->AddCircleFilled(c, d / 2, WithAlpha(p.OnSurface, 0.08f));
-        IconAt(app, Icon::ArrowBack, 28, c, p.OnSurface);
-        x += d + app.Px(12);
+        if (TabScale == app.GetScale())
+            return;
+        TabScale = app.GetScale();
+        TabTexts.clear();
+        TabLabels.clear();
+        for (const Set& set : Sets)
+            TabTexts.push_back(FitLabel(app, MONO_13, set.Title, app.Px(SET_TAB_WIDTH - 36)));
+        for (const std::string& text : TabTexts)
+            TabLabels.push_back(text.c_str());
+    }
 
-        float icon = app.Px(48);
-        DrawBadge(app, draw, ImVec2(x, win.y + (height - icon) / 2), icon, app.Px(12), Session.IconUrl, Session.GameId);
-        x += icon + app.Px(16);
-        float textW = win.x + size.x - app.Px(40) - x;
-        std::string title = Ellipsize(app, app.Medium, 22, Session.Title, textW);
-        ImVec2 ts = TextSize(app, app.Medium, 22, title.c_str());
-        ImVec2 cs = TextSize(app, app.Regular, 15, Counts.c_str());
-        float chipH = app.Px(22);
-        float lineH = std::max(cs.y, chipH);
-        float y = win.y + (height - ts.y - app.Px(4) - lineH) / 2;
-        TextAt(app, app.Medium, 22, ImVec2(x, y), p.OnSurface, title.c_str());
-        y += ts.y + app.Px(4);
-        TextAt(app, app.Regular, 15, ImVec2(x, y + (lineH - cs.y) / 2), p.OnSurfaceVariant, Counts.c_str());
-        Chip(app, draw, ImVec2(x + cs.x + app.Px(12), y + (lineH - chipH) / 2), Hardcore ? "Hardcore" : "Softcore",
-            Hardcore ? p.PrimaryContainer : p.SurfaceContainerHigh, Hardcore ? p.OnPrimaryContainer : p.OnSurfaceVariant);
-        return back;
+    // the game with its icon, the counts, the mode and a bar; returns where it ends
+    float DrawSummary(App& app, ImVec2 pos, float width)
+    {
+        const TerminalColors& c = app.Terminal();
+        pos.x += app.Px(ROW_PADDING);
+        float badge = app.Px(BADGE), x = pos.x + badge + app.Px(BADGE_GAP), right = pos.x + width - app.Px(2 * ROW_PADDING);
+        DrawBadge(app, ImGui::GetWindowDrawList(), Snap(app, pos), Snap(app, badge), 0, Session.IconUrl, Session.GameId);
+        const char* mode = Hardcore ? "Hardcore" : "Softcore";
+        float modeWidth = LabelSize(app, MONO_12, mode).x, titleHeight = FontPx(app, app.Mono, MONO_14);
+        LabelAt(app, MONO_14, ImVec2(x, pos.y), c.Ink,
+            FitLabel(app, MONO_14, Session.Title, right - x - modeWidth - app.Px(12), TITLE_SPACING), TITLE_SPACING);
+        LabelAt(app, MONO_12, ImVec2(right - modeWidth, pos.y + app.Px(1)), Hardcore ? c.Selected : c.Dim, mode);
+        TextAt(app, app.Mono, MONO_12, ImVec2(x, pos.y + titleHeight + app.Px(LINE_GAP)), c.Dim,
+            Ellipsize(app, app.Mono, MONO_12, Counts, right - x).c_str());
+        CellBarAt(app, ImVec2(x, pos.y + badge - app.Px(8)), right - x, (int)Unlocked, (int)Total, c.Selected, c.CellOff, 8);
+        return pos.y + badge;
     }
 
     void DrawSections(App& app, Set& set)
     {
-        float rowH = app.Px(96), spacing = app.Px(4);
-        bool firstRow = true;
+        // rows far out of sight aren't drawn, except beside the one with the focus, which the keys go to from it
+        float view = ImGui::GetWindowHeight(), viewTop = ImGui::GetWindowPos().y;
+        int index = 0;
         for (Section& section : set.Sections)
         {
             SectionLabel(app, section.Label);
-            ImGuiListClipper clipper;
-            clipper.Begin((int)section.Rows.size(), rowH + spacing);
-            if (firstRow && WantFocus)
-                clipper.IncludeItemByIndex(0);
-            while (clipper.Step())
+            for (size_t i : section.Rows)
             {
-                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
-                    DrawRow(app, Rows[section.Rows[i]], rowH, firstRow && i == 0);
+                Row& row = Rows[i];
+                ImVec2 at = ImGui::GetCursorScreenPos();
+                float height = RowHeight(app, row);
+                bool isNear = at.y + height > viewTop - view && at.y < viewTop + 2 * view;
+                if (isNear || std::abs(index - FocusIndex) <= 1 || row.Id == FocusRow)
+                    DrawRow(app, row, height, index);
+                ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + height));
+                index++;
             }
-            firstRow = false;
         }
+        ImGui::Dummy(ImVec2(1, app.Px(24)));
     }
 
-    void DrawRow(App& app, Row& row, float rowH, bool isDefault)
+    bool IsExpanded(const Row& row) const { return Expanded.count(row.Id) > 0; }
+
+    // the room at a row's end for the points and the state, the same for all of them
+    static float EndWidth(App& app)
     {
-        const Palette& p = app.Colors();
+        return std::max(LabelSize(app, MONO_12, "Unlocked").x, TextSize(app, app.Mono, MONO_14, "100 PTS").x);
+    }
+
+    void Fit(App& app, Row& row, float width)
+    {
+        bool isExpanded = IsExpanded(row);
+        if (row.FittedWidth == width && row.FittedExpanded == isExpanded)
+            return;
+        row.FittedWidth = width;
+        row.FittedExpanded = isExpanded;
+        float titleWidth = std::max(width - (row.Missable ? app.Px(WARNING + 8) : 0), 1.f);
+        if (isExpanded)
+            // wrapped without the letters' spacing, which takes this share of the width
+            row.TitleFit = WrapLines(app, app.Mono, MONO_14, UpperCase(row.Title), titleWidth * 0.6f / (0.6f + TITLE_SPACING) - app.Px(2), MAX_LINES);
+        else
+            row.TitleFit.assign(1, FitLabel(app, MONO_14, row.Title, titleWidth, TITLE_SPACING));
+        row.DescriptionFit = WrapLines(app, app.Mono, MONO_12, row.Description, std::max(width, 1.f), isExpanded ? MAX_LINES : 2);
+    }
+
+    float TextWidth(App& app) const
+    {
+        return ImGui::GetContentRegionAvail().x - app.Px(2 * ROW_PADDING + BADGE + 2 * BADGE_GAP) - EndWidth(app);
+    }
+
+    static bool HasProgress(const Row& row) { return row.Locked && !row.Progress.empty(); }
+
+    float TextHeight(App& app, const Row& row) const
+    {
+        float line = FontPx(app, app.Mono, MONO_12);
+        return row.TitleFit.size() * FontPx(app, app.Mono, MONO_14) + app.Px(LINE_GAP) + row.DescriptionFit.size() * line
+            + (HasProgress(row) ? app.Px(2 * LINE_GAP) + line : 0);
+    }
+
+    // the part under an expanded row's texts: that it can be missed, and the way to its page
+    float MoreHeight(App& app, const Row& row) const
+    {
+        return app.Px(ROW_PADDING_Y + 44 + ROW_PADDING_Y) + (row.Missable ? FontPx(app, app.Mono, MONO_12) + app.Px(ROW_PADDING_Y) : 0);
+    }
+
+    // the part with the badge and the texts, which is what's pressed
+    float BodyHeight(App& app, const Row& row) const
+    {
+        float content = std::max(app.Px(BADGE), TextHeight(app, row));
+        return IsExpanded(row) ? app.Px(ROW_PADDING_Y) + content : std::max(content + app.Px(2 * ROW_PADDING_Y), app.Px(ROW_HEIGHT));
+    }
+
+    float RowHeight(App& app, Row& row)
+    {
+        // two lines of text fit the least height, so most rows needn't be fitted before they're in sight
+        if (!IsExpanded(row) && !HasProgress(row))
+            return Snap(app, app.Px(ROW_HEIGHT));
+        Fit(app, row, TextWidth(app));
+        return Snap(app, BodyHeight(app, row) + (IsExpanded(row) ? MoreHeight(app, row) : 0));
+    }
+
+    void DrawRow(App& app, Row& row, float height, int index)
+    {
+        const TerminalColors& c = app.Terminal();
+        Fit(app, row, TextWidth(app));
+        bool isExpanded = IsExpanded(row);
+        ImVec2 at = ImGui::GetCursorScreenPos(), max(at.x + ImGui::GetContentRegionAvail().x, at.y + height);
+        float body = isExpanded ? BodyHeight(app, row) : height;
         ImGui::PushID((int)row.Id);
-        ImVec2 at = ImGui::GetCursorScreenPos();
-        ImVec2 size(ImGui::GetContentRegionAvail().x, rowH);
-        bool chosen = ImGui::InvisibleButton("##achievement", size, ImGuiButtonFlags_EnableNav);
-        app.TrackFocus(isDefault);
-        bool focused = ImGui::IsItemFocused(), hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
+        bool isPressed = ImGui::InvisibleButton("##achievement", ImVec2(max.x - at.x, body), ImGuiButtonFlags_EnableNav);
+        app.TrackFocus(index == 0);
+        KeepFocus(row, index);
+        bool isActive = ImGui::IsItemFocused() || ImGui::IsItemActive();
+        if (isActive)
+            ActiveRowAt(app, at, max);
+        else if (ImGui::IsItemHovered())
+            FillAt(ImGui::GetWindowDrawList(), at, max, WithAlpha(c.RowFill, 0.5f));
+        float left = at.x + app.Px(ROW_PADDING), top = at.y + app.Px(ROW_PADDING_Y), textLeft = left + app.Px(BADGE + BADGE_GAP);
+        DashedLineAt(app, textLeft, max.x, max.y - LineWidth(app), c.Line);
+        DrawBadge(app, ImGui::GetWindowDrawList(), Snap(app, ImVec2(left, top)), Snap(app, app.Px(BADGE)), 0, row.BadgeUrl);
+        DrawEnd(app, row, ImVec2(max.x - app.Px(ROW_PADDING), top), isActive);
+        DrawTexts(app, row, ImVec2(textLeft, top), isActive);
+        if (isExpanded)
+            DrawMore(app, row, ImVec2(left, at.y + body + app.Px(ROW_PADDING_Y)), max.x - app.Px(ROW_PADDING), isActive, index);
         ImGui::PopID();
-        if (chosen)
-            app.OpenUrl("https://retroachievements.org/achievement/" + std::to_string(row.Id));
 
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        ImVec2 max(at.x + size.x, at.y + size.y);
-        float radius = app.Px(16);
-        ImU32 bg = focused ? p.SecondaryContainer : held ? WithAlpha(p.OnSurface, 0.12f) : hovered ? WithAlpha(p.OnSurface, 0.08f) : 0;
-        if (bg)
-            draw->AddRectFilled(at, max, bg, radius);
-        if (focused)
-            FocusRing(app, draw, at, max, radius);
-        ImU32 on = focused ? p.OnSecondaryContainer : p.OnSurface;
-        ImU32 sub = focused ? p.OnSecondaryContainer : p.OnSurfaceVariant;
-
-        float badge = app.Px(48);
-        DrawBadge(app, draw, ImVec2(at.x + app.Px(16), at.y + (rowH - badge) / 2), badge, app.Px(8), row.BadgeUrl);
-
-        // the points, on the right: the number over "PTS", as the app's
-        float pointsW = app.Px(64);
-        std::string points = std::to_string(row.Points);
-        ImVec2 ps = TextSize(app, app.Medium, 19, points.c_str()), ls = TextSize(app, app.Regular, 13, "PTS");
-        float py = at.y + (rowH - ps.y - ls.y) / 2;
-        float pc = max.x - app.Px(16) - pointsW / 2;
-        TextAt(app, app.Medium, 19, ImVec2(pc - ps.x / 2, py), on, points.c_str());
-        TextAt(app, app.Regular, 13, ImVec2(pc - ls.x / 2, py + ps.y), sub, "PTS");
-
-        float x = at.x + app.Px(16) + badge + app.Px(16);
-        float textW = max.x - app.Px(16) - pointsW - app.Px(12) - x;
-        float chipW = row.Missable ? TextSize(app, app.Regular, 13, "Missable").x + app.Px(12) + app.Px(8) : 0;
-        if (row.FittedWidth != textW)
+        if (Reveal == row.Id && isExpanded)
         {
-            row.FittedWidth = textW;
-            row.TitleFit = Ellipsize(app, app.Medium, 19, row.Title, std::max(0.f, textW - chipW));
-            row.DescriptionFit = WrapLines(app, app.Regular, 15, row.Description, std::max(1.f, textW), 2);
+            Reveal = 0;
+            ImGui::ScrollToRect(ImGui::GetCurrentWindow(), ImRect(at, max), ImGuiScrollFlags_KeepVisibleEdgeY);
+            app.KeepMoving();
         }
-        bool progress = row.Locked && !row.Progress.empty();
-        float titleH = TextSize(app, app.Medium, 19, "Ag").y, lineH = TextSize(app, app.Regular, 15, "Ag").y;
-        float barLineH = TextSize(app, app.Regular, 13, "Ag").y;
-        float blockH = titleH + app.Px(2) + lineH * row.DescriptionFit.size() + (progress ? app.Px(6) + barLineH : 0);
-        float y = at.y + (rowH - blockH) / 2;
-        ImVec2 tsz = TextAt(app, app.Medium, 19, ImVec2(x, y), on, row.TitleFit.c_str());
+        if (isPressed)
+            Toggle(app, row);
+    }
+
+    void Toggle(App& app, const Row& row)
+    {
+        if (Expanded.erase(row.Id) == 0)
+        {
+            Expanded.insert(row.Id);
+            Reveal = row.Id;
+        }
+        // its new height shows in the next pass
+        app.KeepMoving();
+    }
+
+    // which row has the focus, on itself or on its button
+    void KeepFocus(const Row& row, int index)
+    {
+        if (!ImGui::IsItemFocused())
+            return;
+        // not under a press, whose row would move away from it
+        if (FocusRow != row.Id && index == 0 && !ImGui::IsItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            ImGui::SetScrollY(0);
+        FocusRow = row.Id;
+        FocusIndex = index;
+    }
+
+    static void DrawEnd(App& app, const Row& row, ImVec2 topRight, bool isActive)
+    {
+        const TerminalColors& c = app.Terminal();
+        std::string points = std::to_string(row.Points) + " PTS";
+        ImVec2 size = TextSize(app, app.Mono, MONO_14, points.c_str());
+        TextAt(app, app.Mono, MONO_14, ImVec2(topRight.x - size.x, topRight.y), c.Ink, points.c_str());
+        if (*row.State)
+            LabelAt(app, MONO_12, ImVec2(topRight.x - LabelSize(app, MONO_12, row.State).x, topRight.y + size.y + app.Px(LINE_GAP)),
+                !row.Locked ? c.Ink : isActive ? c.RowDetail : c.Dim, row.State);
+    }
+
+    void DrawTexts(App& app, const Row& row, ImVec2 pos, bool isActive) const
+    {
+        const TerminalColors& c = app.Terminal();
+        ImU32 title = isActive ? c.RowTitle : c.Ink, detail = isActive ? c.RowDetail : c.Dim;
+        float titleLine = FontPx(app, app.Mono, MONO_14), line = FontPx(app, app.Mono, MONO_12), y = pos.y;
+        for (const std::string& text : row.TitleFit)
+        {
+            ImVec2 size = LabelAt(app, MONO_14, ImVec2(pos.x, y), title, text, TITLE_SPACING);
+            if (row.Missable && &text == &row.TitleFit.back())
+                WarningAt(app, ImVec2(pos.x + size.x + app.Px(8), y + (titleLine - app.Px(WARNING)) / 2), WARNING, title,
+                    isActive ? c.RowFill : c.Ground);
+            y += titleLine;
+        }
+        y += app.Px(LINE_GAP);
+        for (const std::string& text : row.DescriptionFit)
+        {
+            TextAt(app, app.Mono, MONO_12, ImVec2(pos.x, y), detail, text.c_str());
+            y += line;
+        }
+        if (!HasProgress(row))
+            return;
+        y += app.Px(2 * LINE_GAP);
+        float textWidth = TextSize(app, app.Mono, MONO_12, row.Progress.c_str()).x;
+        float barWidth = std::max(row.FittedWidth - textWidth - app.Px(10), 0.f);
+        CellBarAt(app, ImVec2(pos.x, y + (line - app.Px(8)) / 2), barWidth, row.Measured.Value, row.Measured.Target, c.Selected, c.CellOff, 8);
+        TextAt(app, app.Mono, MONO_12, ImVec2(pos.x + barWidth + app.Px(10), y), detail, row.Progress.c_str());
+    }
+
+    void DrawMore(App& app, const Row& row, ImVec2 pos, float right, bool isActive, int index)
+    {
+        const TerminalColors& c = app.Terminal();
         if (row.Missable)
-            Chip(app, draw, ImVec2(x + tsz.x + app.Px(8), y + (titleH - app.Px(22)) / 2), "Missable",
-                focused ? Blend(p.SecondaryContainer, p.OnSecondaryContainer, 0.12f) : p.SurfaceContainerHigh, sub);
-        y += titleH + app.Px(2);
-        for (const std::string& line : row.DescriptionFit)
         {
-            TextAt(app, app.Regular, 15, ImVec2(x, y), sub, line.c_str());
-            y += lineH;
+            ImU32 color = isActive ? c.RowDetail : c.Dim;
+            float line = FontPx(app, app.Mono, MONO_12), x = pos.x + app.Px(WARNING + 8);
+            WarningAt(app, ImVec2(pos.x, pos.y + (line - app.Px(WARNING)) / 2), WARNING, color, isActive ? c.RowFill : c.Ground);
+            TextAt(app, app.Mono, MONO_12, ImVec2(x, pos.y), color, Ellipsize(app, app.Mono, MONO_12, MISSABLE, right - x).c_str());
+            pos.y += line + app.Px(ROW_PADDING_Y);
         }
-        if (progress)
-        {
-            // the measured progress: a bar and its text ("12/50"), as the app's
-            y += app.Px(6);
-            ImVec2 ms = TextSize(app, app.Regular, 13, row.Progress.c_str());
-            float barW = std::max(0.f, std::min(app.Px(200), textW - ms.x - app.Px(10)));
-            float h = app.Px(2), cy = y + barLineH / 2;
-            ImU32 track = focused ? WithAlpha(p.OnSecondaryContainer, 0.25f) : p.SecondaryContainer;
-            ImU32 fill = focused ? p.OnSecondaryContainer : p.Primary;
-            draw->AddRectFilled(ImVec2(x, cy - h), ImVec2(x + barW, cy + h), track, h);
-            draw->AddRectFilled(ImVec2(x, cy - h), ImVec2(x + barW * row.Percent / 100.f, cy + h), fill, h);
-            TextAt(app, app.Regular, 13, ImVec2(x + barW + app.Px(10), y), sub, row.Progress.c_str());
-        }
+        BoxButtonSpec spec;
+        spec.Text = VIEW;
+        spec.Compact = true;
+        spec.Width = LabelSize(app, MONO_13, VIEW).x + app.Px(28);
+        ImGui::SetCursorScreenPos(ImVec2(right - spec.Width, pos.y));
+        if (BoxButton(app, "##view", spec))
+            app.OpenUrl("https://retroachievements.org/achievement/" + std::to_string(row.Id));
+        KeepFocus(row, index);
     }
 
     bool Built = false;
@@ -424,9 +536,15 @@ private:
     bool Hardcore = false;
     std::vector<Row> Rows;
     std::vector<Set> Sets;
+    std::vector<std::string> TabTexts;
     std::vector<const char*> TabLabels;
+    float TabScale = 0; // the scale they're cut for, 0 for new sets
     int TabIndex = 0;
     bool ResetScroll = false;
+    std::unordered_set<uint32_t> Expanded;
+    uint32_t FocusRow = 0; // the achievement with the focus, and its place in the set's list
+    int FocusIndex = 0;
+    uint32_t Reveal = 0; // the one just expanded, to scroll into sight
     uint32_t Unlocked = 0, Total = 0, Points = 0, TotalPoints = 0;
     std::string Counts;
 };

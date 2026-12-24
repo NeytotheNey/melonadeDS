@@ -78,6 +78,9 @@ public:
     // Reads a frame back as top-first RGBA at the internal size; [withDrawings] blends Lua drawings.
     bool ReadFrame(const FrameView& frame, std::vector<melonDS::u8>& pixels, int& width, int& height, bool withDrawings = false);
 
+    // Both screens' native 256 x 192, the top one first, as top-first RGBA 256 x 384 times at most [maxScale], scaled down on the GPU.
+    bool ReadScreens(const FrameView& frame, int maxScale, std::vector<melonDS::u8>& pixels, int& width, int& height, bool withDrawings = false);
+
     // the touch cursor at x,y (the current window's drawable pixels, y down), [radius] pixels, filled while [pressed]
     void DrawCursor(float x, float y, float radius, bool pressed, int windowW, int windowH);
 

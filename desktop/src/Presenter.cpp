@@ -75,16 +75,14 @@ bool ReadDrawings(GLuint readFramebuffer, GLuint texture, std::vector<u8>& drawi
     return true;
 }
 
-// Blends [drawings] over a native [screen] of [frame] into [pixels], as ScreenshotRenderer::renderOverlay.
-void BlendDrawings(const std::vector<u8>& drawings, int screen, const FrameView& frame, int scale, std::vector<u8>& pixels, int width)
+// Blends [drawings] over a native [screen], whose first pixel is [out] in rows [width] pixels long, as ScreenshotRenderer::renderOverlay.
+void BlendDrawings(const std::vector<u8>& drawings, int screen, int scale, u8* out, int width)
 {
     using MelonDSAndroid::LuaOverlay;
-    int left = frame.NativeLeft() * scale;
-    int top = (screen == 0 ? frame.NativeTop() : frame.TopScreenHeight() + 2) * scale;
     int drawingsTop = screen == 0 ? 0 : LuaOverlay::kBottomScreenRow;
     for (int y = 0; y < 192 * scale; y++)
     {
-        u8* row = &pixels[((size_t)(top + y) * width + left) * 4];
+        u8* row = out + (size_t)y * width * 4;
         for (int x = 0; x < 256 * scale; x++)
         {
             int source[4] = {};
@@ -113,6 +111,98 @@ void BlendDrawings(const std::vector<u8>& drawings, int screen, const FrameView&
                 pixel[c] = (u8)std::min(255, source[c] + (pixel[c] * (255 - source[3]) + 127) / 255);
         }
     }
+}
+
+// a rectangle of the framebuffer it's in
+struct PixelRect
+{
+    int X = 0, Y = 0, W = 0, H = 0;
+};
+
+// Textures to draw into, gone with this; the framebuffer bindings and the scissor test are put back too.
+class BlitTargets
+{
+public:
+    BlitTargets() : HadScissor(glIsEnabled(GL_SCISSOR_TEST))
+    {
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &SavedDraw);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &SavedRead);
+        // a blit is cut to the scissor rectangle
+        glDisable(GL_SCISSOR_TEST);
+    }
+    BlitTargets(const BlitTargets&) = delete;
+    BlitTargets& operator=(const BlitTargets&) = delete;
+    ~BlitTargets()
+    {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)SavedDraw);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)SavedRead);
+        glDeleteFramebuffers((GLsizei)Framebuffers.size(), Framebuffers.data());
+        glDeleteTextures((GLsizei)Textures.size(), Textures.data());
+        if (HadScissor)
+            glEnable(GL_SCISSOR_TEST);
+    }
+
+    // a framebuffer with a texture of [width] x [height], or 0
+    GLuint Make(int width, int height)
+    {
+        GLuint texture = 0, framebuffer = 0;
+        glGenTextures(1, &texture);
+        glGenFramebuffers(1, &framebuffer);
+        Textures.push_back(texture);
+        Framebuffers.push_back(framebuffer);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        return glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE ? framebuffer : 0;
+    }
+
+    // [from] of [source] scaled into [to] of [target]; a halving with [filter] linear averages four pixels
+    static void Blit(GLuint source, const PixelRect& from, GLuint target, const PixelRect& to, GLenum filter)
+    {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, source);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+        glBlitFramebuffer(from.X, from.Y, from.X + from.W, from.Y + from.H, to.X, to.Y, to.X + to.W, to.Y + to.H, GL_COLOR_BUFFER_BIT, filter);
+    }
+
+private:
+    GLboolean HadScissor;
+    GLint SavedDraw = 0, SavedRead = 0;
+    std::vector<GLuint> Textures, Framebuffers;
+};
+
+// Where native [screen] is in the frame's texture at [scale], or at the scale a 1x half was drawn at (GPU::Comp1x).
+PixelRect NativeScreen(const FrameView& frame, int screen, int scale)
+{
+    int halfScale = std::max(frame.HalfScale, 1), nativeTop = screen == 0 ? frame.NativeTop() : 0;
+    if ((frame.HalvesAt1x & (1 << screen)) && scale % halfScale == 0)
+        return {frame.NativeLeft() * halfScale, screen * 194 * scale + nativeTop * halfScale, 256 * halfScale, 192 * halfScale};
+    int top = screen == 0 ? nativeTop : frame.TopScreenHeight() + 2;
+    return {frame.NativeLeft() * scale, top * scale, 256 * scale, 192 * scale};
+}
+
+// Both native screens of [frame] at [scale], attached to [frameSource], into [out] of [width] x [height]; false without a target on the way.
+bool BlitScreens(const FrameView& frame, int scale, GLuint frameSource, BlitTargets& targets, GLuint out, int width, int height)
+{
+    for (int screen = 0; screen < 2; screen++)
+    {
+        PixelRect from = NativeScreen(frame, screen, scale);
+        GLuint source = frameSource;
+        // by at most half at a time, so that every pixel of the frame counts
+        while (from.W > 2 * width)
+        {
+            int next = (from.W / 256 + 1) / 2;
+            PixelRect to = {0, 0, 256 * next, 192 * next};
+            GLuint half = targets.Make(to.W, to.H);
+            if (!half)
+                return false;
+            BlitTargets::Blit(source, from, half, to, GL_LINEAR);
+            source = half;
+            from = to;
+        }
+        BlitTargets::Blit(source, from, out, {0, screen * height / 2, width, height / 2}, from.W > width ? GL_LINEAR : GL_NEAREST);
+    }
+    return true;
 }
 
 }
@@ -391,13 +481,78 @@ bool Presenter::ReadFrame(const FrameView& frame, std::vector<u8>& pixels, int& 
             for (int screen = 0; screen < 2; screen++)
             {
                 if (frame.OverlayScreens & (1 << screen))
-                    BlendDrawings(drawings, screen, frame, drawingsScale, pixels, width);
+                {
+                    int top = (screen == 0 ? frame.NativeTop() : frame.TopScreenHeight() + 2) * drawingsScale;
+                    BlendDrawings(drawings, screen, drawingsScale, &pixels[((size_t)top * width + frame.NativeLeft() * drawingsScale) * 4], width);
+                }
             }
         }
     }
     GLenum error = glGetError();
     if (error != GL_NO_ERROR)
         fprintf(stderr, "frame readback: GL error 0x%x\n", error);
+    return error == GL_NO_ERROR;
+}
+
+bool Presenter::ReadScreens(const FrameView& frame, int maxScale, std::vector<u8>& pixels, int& width, int& height, bool withDrawings)
+{
+    if (!frame.Texture)
+        return false;
+    // errors the core left behind aren't the readback's
+    while (glGetError() != GL_NO_ERROR) {}
+    int frameWidth = 0, frameHeight = 0;
+    glBindTexture(GL_TEXTURE_2D, frame.Texture);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &frameWidth);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &frameHeight);
+    int scale = frame.TopWidth >= 256 ? frameWidth / frame.TopWidth : 0;
+    if (scale < 1 || frameWidth % frame.TopWidth != 0 || frameHeight < frame.FrameHeight() * scale || frame.NativeLeft() < 0
+        || frame.NativeLeft() + 256 > frame.TopWidth)
+    {
+        fprintf(stderr, "screens readback: a %dx%d frame doesn't fit its screens\n", frameWidth, frameHeight);
+        return false;
+    }
+    int outScale = std::clamp(maxScale, 1, scale);
+    width = 256 * outScale;
+    height = 384 * outScale;
+    {
+        BlitTargets targets;
+        GLuint out = targets.Make(width, height);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadFB);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, frame.Texture, 0);
+        bool isMade = out != 0 && BlitScreens(frame, scale, ReadFB, targets, out, width, height);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadFB);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        if (!isMade)
+        {
+            fprintf(stderr, "screens readback: no target of %dx%d\n", width, height);
+            return false;
+        }
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, out);
+        pixels.resize((size_t)width * height * 4);
+        // the core's capture readback leaves its pixel buffer bound
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    }
+    // the texture holds BGRA, and its alpha isn't opacity
+    for (size_t i = 0; i < pixels.size(); i += 4)
+    {
+        std::swap(pixels[i], pixels[i + 2]);
+        pixels[i + 3] = 255;
+    }
+    std::vector<u8> drawings;
+    if (withDrawings && frame.OverlayTexture && frame.OverlayScreens && ReadDrawings(ReadFB, frame.OverlayTexture, drawings))
+    {
+        for (int screen = 0; screen < 2; screen++)
+        {
+            if (frame.OverlayScreens & (1 << screen))
+                BlendDrawings(drawings, screen, outScale, &pixels[(size_t)screen * height / 2 * width * 4], width);
+        }
+    }
+    GLenum error = glGetError();
+    if (error != GL_NO_ERROR)
+        fprintf(stderr, "screens readback: GL error 0x%x\n", error);
     return error == GL_NO_ERROR;
 }
 

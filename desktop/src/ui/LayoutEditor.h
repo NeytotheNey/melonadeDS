@@ -2,17 +2,24 @@
 #pragma once
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "Host.h"
 #include "Screens.h"
+#include "Terminal.h"
 #include "layout/LayoutEditSession.h"
 #include "layout/LayoutEditing.h"
 
 namespace Ui
 {
+
+// A question of the layouts: a dialog with [body] and [buttons]; it closes, then [picked] gets the button's index. [keep] runs with each frame.
+std::unique_ptr<Screen> MakeLayoutQuestion(const std::string& id, const std::string& title, const std::string& body,
+    std::vector<DialogButton> buttons, std::function<void(App&, int button)> picked, std::function<void(App&)> keep = nullptr);
 
 class LayoutEditor : public Screen
 {

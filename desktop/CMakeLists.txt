@@ -57,16 +57,20 @@ find_package(SDL2 REQUIRED)
 # Dear ImGui (third_party/imgui, a tagged release) with its SDL2 and OpenGL3 backends, the latter on its GLES 3 path: the context is GLES 3.2,
 # whose functions it calls through pc_gl.h (gl/shim/GLES3/gl3.h), the same pointers as the core
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
-add_library(imgui STATIC
+# (without them in imgui-core, which the tests run without a window)
+add_library(imgui-core STATIC
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
-    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp)
+target_include_directories(imgui-core PUBLIC "${IMGUI_DIR}")
+target_compile_definitions(imgui-core PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+add_library(imgui STATIC
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
-target_include_directories(imgui PUBLIC "${IMGUI_DIR}" PRIVATE "${GL_DIR}/shim")
-target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS PRIVATE IMGUI_IMPL_OPENGL_ES3)
-target_link_libraries(imgui PRIVATE SDL2::SDL2)
+target_include_directories(imgui PRIVATE "${GL_DIR}/shim")
+target_compile_definitions(imgui PRIVATE IMGUI_IMPL_OPENGL_ES3)
+target_link_libraries(imgui PUBLIC imgui-core PRIVATE SDL2::SDL2)
 
 # the game library's vendored C libraries (third_party/README.md): SQLite for library.db, miniz for zip files, the LZMA SDK's 7z decoder
 # (stb_image, for the downloaded art, is a header that src/ArtImage.cpp builds)
@@ -258,39 +262,86 @@ add_executable(melonade-desktop
     src/WindowPlaces.cpp
     src/WindowPlaces.h
     src/ui/AchievementsScreen.cpp
+    src/ui/ControlsInternal.h
+    src/ui/CoverBackdrop.cpp
+    src/ui/CoverBackdrop.h
+    src/ui/Crest.cpp
+    src/ui/Crest.h
+    src/ui/CrestPattern.cpp
+    src/ui/CrestPattern.h
+    src/ui/DragGesture.cpp
+    src/ui/DragGesture.h
+    src/ui/DragScroll.cpp
+    src/ui/DragScroll.h
     src/ui/FileBrowserScreen.cpp
+    src/ui/FocusReturn.cpp
+    src/ui/FocusReturn.h
     src/ui/Fonts.cpp
     src/ui/Fonts.h
+    src/ui/FrozenFrame.cpp
+    src/ui/FrozenFrame.h
     src/ui/GameDetailsScreen.cpp
     src/ui/GameSettingsScreen.cpp
+    src/ui/GameTint.cpp
+    src/ui/GameTint.h
     src/ui/Host.h
     src/ui/Icons.h
     src/ui/InputScreen.cpp
     src/ui/Keyboard.cpp
     src/ui/KeyboardTestScreen.cpp
+    src/ui/LaunchCard.cpp
+    src/ui/LaunchCard.h
+    src/ui/LaunchCardLayout.cpp
+    src/ui/LaunchCardLayout.h
     src/ui/LayoutEditor.h
     src/ui/LayoutEditorMenus.cpp
     src/ui/LayoutEditorScreen.cpp
     src/ui/LayoutsScreen.cpp
+    src/ui/LibraryArt.cpp
     src/ui/LibraryCards.cpp
     src/ui/LibraryCards.h
-    src/ui/LibraryListGrid.cpp
-    src/ui/LibraryMosaic.cpp
+    src/ui/LibraryLayout.cpp
+    src/ui/LibraryLayout.h
+    src/ui/LibraryList.cpp
+    src/ui/LibraryPanels.cpp
     src/ui/LibraryScreen.cpp
     src/ui/LibraryScreen.h
+    src/ui/LibrarySide.cpp
+    src/ui/LibraryText.cpp
+    src/ui/LibraryText.h
     src/ui/LuaOptionControls.cpp
     src/ui/LuaOptionControls.h
     src/ui/ModsScreen.cpp
-    src/ui/MosaicLayout.cpp
-    src/ui/MosaicLayout.h
     src/ui/PanelScreen.cpp
+    src/ui/PauseLayout.cpp
+    src/ui/PauseLayout.h
+    src/ui/PauseMenu.h
     src/ui/PauseScreen.cpp
+    src/ui/PointerDrag.cpp
+    src/ui/PointerDrag.h
     src/ui/RaOverlay.cpp
     src/ui/RaOverlay.h
     src/ui/Screen.h
     src/ui/Screens.h
+    src/ui/ScreenStack.cpp
+    src/ui/ScreenStack.h
+    src/ui/SettingsPages.cpp
+    src/ui/SettingsPages.h
+    src/ui/SettingsPreview.cpp
+    src/ui/SettingsPreview.h
+    src/ui/SettingsRows.cpp
+    src/ui/SettingsRows.h
     src/ui/SettingsScreen.cpp
+    src/ui/SideName.cpp
+    src/ui/SideName.h
     src/ui/StatesScreen.cpp
+    src/ui/Terminal.cpp
+    src/ui/Terminal.h
+    src/ui/TerminalColors.cpp
+    src/ui/TerminalColors.h
+    src/ui/TerminalControls.cpp
+    src/ui/TerminalMath.cpp
+    src/ui/TerminalMath.h
     src/ui/Theme.cpp
     src/ui/Theme.h
     src/ui/Ui.cpp
@@ -343,7 +394,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/generated/background_files.inc"
 
 # the resource script embeds these, so it's compiled again when one changes
 set_source_files_properties(src/resources.rc PROPERTIES OBJECT_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest;${CMAKE_BINARY_DIR}/generated/version.h;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Medium.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest;${CMAKE_BINARY_DIR}/generated/version.h;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Medium.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jersey10/Jersey10-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
 
 if (WIN32)
     target_sources(melonade-desktop PRIVATE src/resources.rc)
@@ -359,6 +410,10 @@ else()
         DESTINATION share/melonadeDS/fonts/roboto COMPONENT melonade)
     install(FILES third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf third_party/fonts/material-symbols/LICENSE
         DESTINATION share/melonadeDS/fonts/material-symbols COMPONENT melonade)
+    install(FILES third_party/fonts/jersey10/Jersey10-Regular.ttf third_party/fonts/jersey10/OFL.txt
+        DESTINATION share/melonadeDS/fonts/jersey10 COMPONENT melonade)
+    install(FILES third_party/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf third_party/fonts/jetbrains-mono/OFL.txt
+        DESTINATION share/melonadeDS/fonts/jetbrains-mono COMPONENT melonade)
     install(FILES third_party/gamecontrollerdb/LICENSE DESTINATION share/melonadeDS RENAME gamecontrollerdb-LICENSE COMPONENT melonade)
     # src/app.png is app.ico's 256 x 256 image
     install(FILES src/app.png DESTINATION share/icons/hicolor/256x256/apps RENAME melonade-desktop.png COMPONENT melonade)
@@ -476,11 +531,70 @@ target_sources(melonade-desktop-tests PRIVATE ${LUA_SCRIPT_SOURCES}
     tests/RomConfigTests.cpp
     src/RomConfig.cpp
     src/RomConfig.h)
+# a game's crest, tint and blurred cover (src/ui), without what draws them
+target_sources(melonade-desktop-tests PRIVATE
+    tests/CoverBackdropTests.cpp
+    tests/CrestPatternTests.cpp
+    tests/GameTintTests.cpp
+    src/ui/CoverBackdrop.cpp
+    src/ui/CoverBackdrop.h
+    src/ui/CrestPattern.cpp
+    src/ui/CrestPattern.h
+    src/ui/GameTint.cpp
+    src/ui/GameTint.h)
+# the library's layout and texts (src/ui/LibraryLayout, LibraryText), which need no ImGui
+target_sources(melonade-desktop-tests PRIVATE
+    tests/LibraryLayoutTests.cpp
+    tests/LibraryTextTests.cpp
+    src/ui/LibraryLayout.cpp
+    src/ui/LibraryLayout.h
+    src/ui/LibraryText.cpp
+    src/ui/LibraryText.h)
 # the RetroAchievements client's pure parts (src/achievements/AchievementsLogic), which only need rc_client.h's types
 target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp
     src/achievements/AchievementsLogic.cpp
     src/achievements/AchievementsLogic.h)
+# the Terminal look's colors, sizes, presses and motion, and the menus' keys, which need only ImGui's and SDL's headers
+target_sources(melonade-desktop-tests PRIVATE
+    tests/DragGestureTests.cpp
+    tests/TerminalLookTests.cpp
+    src/ui/DragGesture.cpp
+    src/ui/DragGesture.h
+    src/ui/TerminalColors.cpp
+    src/ui/TerminalColors.h
+    src/ui/TerminalMath.cpp
+    src/ui/TerminalMath.h
+    src/ui/Theme.h
+    src/Controls.cpp
+    src/Controls.h)
+target_include_directories(melonade-desktop-tests PRIVATE "${IMGUI_DIR}" $<TARGET_PROPERTY:SDL2::SDL2,INTERFACE_INCLUDE_DIRECTORIES>)
+# the menus' dragging and focus on a real ImGui context, fed with events and without a window
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MenuInputTests.cpp
+    src/ui/DragScroll.cpp
+    src/ui/DragScroll.h
+    src/ui/FocusReturn.cpp
+    src/ui/FocusReturn.h
+    src/ui/PointerDrag.cpp
+    src/ui/PointerDrag.h)
+target_link_libraries(melonade-desktop-tests PRIVATE imgui-core)
+# the settings' pages and their places (src/ui/SettingsPages)
+target_sources(melonade-desktop-tests PRIVATE
+    tests/SettingsPagesTests.cpp
+    src/ui/SettingsPages.cpp
+    src/ui/SettingsPages.h)
+# the menus' plain parts (src/ui): the launch card's way, the pause menu's places and which screens are in sight, the same way
+target_sources(melonade-desktop-tests PRIVATE
+    tests/LaunchCardLayoutTests.cpp
+    tests/PauseLayoutTests.cpp
+    src/ui/LaunchCardLayout.cpp
+    src/ui/LaunchCardLayout.h
+    tests/ScreenStackTests.cpp
+    src/ui/ScreenStack.cpp
+    src/ui/ScreenStack.h
+    src/ui/PauseLayout.cpp
+    src/ui/PauseLayout.h)
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp

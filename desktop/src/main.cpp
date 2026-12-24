@@ -530,8 +530,6 @@ int main(int argc, char** argv)
     Frontend::Library library;
     library.PostToUi = [&](std::function<void()> task) { messenger->Post(std::move(task)); };
     library.SetFolders(settings.GetStringList("rom_search_dirs"), settings.IsOverridden("rom_search_dirs"));
-    library.PretendTitleArt = opts.PretendTitleArt;
-    library.PretendWideOneIn = opts.PretendWideOneIn;
     // Badge and game icon cache in the media folder; opened once RetroAchievements is.
     Frontend::BadgeCache badges;
     // the metadata and art sync, asked for after each scan (on the library's worker)
@@ -1019,6 +1017,25 @@ int main(int argc, char** argv)
     Ui::Host host;
     bool uiBuilt = false;
     windows.MainOverlay = [&] { if (uiBuilt) ui.Render(); };
+    windows.SecondOverlay = [&](int w, int h) { ui.RenderSecondLaunch(w, h); };
+    // where the game shows its screens, the top one's first: what the launch card opens toward; none before there's a game
+    auto launchAreas = [&]
+    {
+        std::vector<Ui::LaunchArea> areas;
+        auto add = [&](const Frontend::Rect& rect, SDL_Window* shownIn)
+        {
+            if (rect.W <= 0 || rect.H <= 0)
+                return;
+            Ui::LaunchRect pixels {(int)std::lround(rect.X), (int)std::lround(rect.Y), (int)std::lround(rect.X + rect.W), (int)std::lround(rect.Y + rect.H)};
+            areas.push_back({shownIn == window ? Ui::LaunchDisplay::Main : Ui::LaunchDisplay::Second, pixels});
+        };
+        if (session.Emu)
+        {
+            add(windows.TopRect(), windows.TopWindow());
+            add(windows.BottomRect(), windows.BottomWindow());
+        }
+        return areas;
+    };
     // the touch cursor over the bottom screen, in whichever window shows it (not under a menu)
     windows.BottomOverlay = [&](Frontend::Presenter& p, const Frontend::Rect& r, int w, int h)
     {
@@ -1161,6 +1178,7 @@ int main(int argc, char** argv)
             exitLeavingWorker(1);
         return 1;
     };
+    host.HasLaunchCard = (!testRun && !opts.Unthrottled) || SDL_getenv("MELONADE_TEST_LAUNCH_CARD");
     if (!ui.Init(window, uiContext, host, opts.Hidden))
     {
         fprintf(stderr, "can't set up the menus (ImGui)\n");
@@ -1174,6 +1192,9 @@ int main(int argc, char** argv)
     {
         if (!session.Boot(opts.RomPath, true))
             return failStart();
+        // the card for a game another program starts too, as the app has
+        ui.StartLaunch(opts.RomPath);
+        ui.LaunchBooted(true);
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
@@ -1432,9 +1453,8 @@ int main(int argc, char** argv)
             screenshot(screenshotDir + name);
             break;
         }
+        // a binding stored for when there is rewind
         case Action::Rewind:
-            if (session.Emu && !ui.IsOpen())
-                ui.Toast("Rewind comes in a later version");
             break;
         case Action::WideCameraZoom:
             // the next zoom step, applied by the camera's next frame (none while it's off)
@@ -1729,6 +1749,9 @@ int main(int argc, char** argv)
     // [events] and [drained]: this pass took SDL events and messenger tasks, which wake idle menus
     auto presentPass = [&](int events, bool drained)
     {
+        // a starting game's card, whose last picture is drawn over once it's gone
+        if (ui.HasLaunch() && !ui.UpdateLaunch(launchAreas(), false))
+            redraw = true;
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !session.Emu || emuThread.IsParked();
@@ -1784,10 +1807,13 @@ int main(int argc, char** argv)
                     std::this_thread::sleep_until(due);
             }
             // RetroAchievements' indicators go with each present, without drawing every pass as the screens and popups do
-            uiBuilt = uiActive || ui.HasIndicators();
+            uiBuilt = uiActive || ui.HasIndicators() || ui.HasLaunch();
             if (uiBuilt)
                 ui.BuildFrame();
             present(frame);
+            // after it, as only the drawn frame says where the screens and the camera's window are
+            if (frame && session.PresentedThisGame == 1 && ui.HasLaunch())
+                ui.UpdateLaunch(launchAreas(), true);
             lastPresent = std::chrono::steady_clock::now();
             sleepHold.OnPresent(std::chrono::duration_cast<std::chrono::milliseconds>(lastPresent - renderStart).count());
             if (vsync.On)

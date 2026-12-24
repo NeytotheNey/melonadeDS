@@ -249,6 +249,24 @@ TEST(LibraryRead, aCancelledReadOfAZipGivesNoRomInfo)
     }
 }
 
+TEST(LibraryRead, aFullDiskIsTheReasonAnUnpackingGives)
+{
+    Folders folders("full-disk");
+    fs::path file = folders.Root / "roms" / "a.zip", dest = folders.Root / "a.nds";
+    Rewrite(file, MakeZip(MakeRom('a')));
+    ArchiveEntry entry;
+    std::string error;
+    CHECK(FindRomInArchive(file, entry, error));
+    // the file it writes first, on the device that is always full
+    fs::create_symlink("/dev/full", folders.Root / "a.nds.tmp");
+    CHECK(!ExtractArchiveRom(file, entry, dest, error));
+    CHECK(error.rfind("can't write ", 0) == 0);
+    CHECK(!fs::exists(dest));
+    error.clear();
+    CHECK(ExtractArchiveRom(file, entry, dest, error) && error.empty());
+    CHECK(fs::file_size(dest) == entry.Size);
+}
+
 // a read error partway: listed without a hash, then read again though the file didn't change, with what was set for it meanwhile
 TEST(LibraryRead, aDamagedZipIsReadAgainWithItsSettings)
 {

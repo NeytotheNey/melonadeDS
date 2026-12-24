@@ -23,8 +23,11 @@ enum class LibraryOpen { None, Details, Settings, SettingsMods };
 std::unique_ptr<Screen> MakeLibraryScreen(LibraryOpen open = LibraryOpen::None);
 // a game's details, with Play and its settings
 std::unique_ptr<Screen> MakeGameDetailsScreen(const Frontend::LibraryEntry& entry);
-// A game's own settings, stored by RA hash; [atMods] scrolls to the Lua scripts.
+// A game's own settings, stored by RA hash; [atMods] opens the Mods tab.
 std::unique_ptr<Screen> MakeGameSettingsScreen(const Frontend::LibraryEntry& entry, bool atMods = false);
+// the box over the menus while [name], a zip or 7z, is unpacked to be played; [cancel] has to close it, as does whoever opened it once it's done
+constexpr const char* UNPACKING_ID = "unpacking";
+std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name, std::function<void()> cancel);
 std::unique_ptr<Screen> MakePauseScreen();
 // The question before stopping or quitting with an unsent unlock: Keep playing or Stop anyway.
 std::unique_ptr<Screen> MakePendingUnlocksQuestion(std::function<void()> stop);
@@ -36,11 +39,11 @@ std::unique_ptr<Screen> MakeAchievementsScreen();
 bool HasAchievementList(Host& host);
 // a script's options over the pause menu: saved to the game's settings and the script restarted with them, or cancelled
 std::unique_ptr<Screen> MakeLuaOptionsScreen(const Frontend::LuaScriptStatus& script);
-// the savestate slots, on the Save tab or the Load tab
+// the pause menu on its States tab, to save or to load
 std::unique_ptr<Screen> MakeStatesScreen(bool save);
-// the settings, on one of its tabs: video, display, emulation, audio, controls, library, achievements
-std::unique_ptr<Screen> MakeSettingsScreen(const std::string& tab = "");
-// Settings > Achievements' login (--open settings/achievements/login): the user name and password, and Log in
+// the settings, on the page [openName] opens (SettingsPages.cpp), or on their menu
+std::unique_ptr<Screen> MakeSettingsScreen(const std::string& openName = "");
+// Settings > RetroAchievements' login (--open settings/achievements/login): the user name and password, and Log in
 std::unique_ptr<Screen> MakeRaLoginScreen();
 // the bindings of each device (input setup)
 std::unique_ptr<Screen> MakeInputScreen();

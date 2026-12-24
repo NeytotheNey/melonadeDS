@@ -6,8 +6,7 @@
 #include <utility>
 
 #include "Host.h"
-#include "Icons.h"
-#include "Screens.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "layout/Layouts.h"
@@ -32,24 +31,6 @@ std::string Lower(std::string text)
     return text;
 }
 
-// A list over the screen to pick one of [labels]; [picked] gets the index once closed.
-void OpenPickList(App& app, const std::string& title, std::vector<std::string> labels, int current, std::function<void(App&, int)> picked)
-{
-    app.Push(MakePanelScreen("lua-option/pick", title, "", [labels = std::move(labels), current, picked = std::move(picked)](App& app)
-    {
-        for (int i = 0; i < (int)labels.size(); i++)
-        {
-            std::string id = "##pick" + std::to_string(i);
-            if (MenuRow(app, id.c_str(), i == current ? Icon::Check : 0, labels[i].c_str(), nullptr, i == current))
-            {
-                app.Pop();
-                picked(app, i);
-                return;
-            }
-        }
-    }));
-}
-
 void ToggleControl(App& app, const LuaScriptOption& option, const std::string& value, const LuaOptionChanged& changed)
 {
     bool on = value == "true";
@@ -72,61 +53,39 @@ bool NumberControl(App& app, const LuaScriptOption& option, const std::string& v
 // Left / Right go through the values, confirm opens the list of them
 bool ChoiceControl(App& app, const LuaScriptOption& option, const std::string& value, const LuaOptionChanged& changed)
 {
-    int count = (int)option.Values.size();
     int index = (int)(std::find(option.Values.begin(), option.Values.end(), value) - option.Values.begin());
-    bool confirmed = false;
-    int change = ChoiceRow(app, "##choice", 0, option.Label.c_str(), value.c_str(), false, nullptr, &confirmed);
+    int picked = SelectorRow(app, "##choice", option.Label.c_str(), nullptr, option.Values, index);
     bool focused = ImGui::IsItemFocused();
-    if (count == 0)
-        return focused;
-    if (change != 0)
-    {
-        int next = index >= count ? (change > 0 ? 0 : count - 1) : (index + change + count) % count;
-        if (option.Values[next] != value)
-            changed(app, option.Key, option.Values[next]);
-    }
-    else if (confirmed)
-    {
-        OpenPickList(app, option.Label, option.Values, index < count ? index : -1,
-            [key = option.Key, values = option.Values, changed](App& app, int i) { changed(app, key, values[i]); });
-    }
+    if (picked >= 0)
+        changed(app, option.Key, option.Values[picked]);
     return focused;
 }
 
 // "Don't change" and the player's layouts, a deleted one shown as not found
-void LayoutControl(App& app, const LuaScriptOption& option, const std::string& value, const LuaOptionChanged& changed)
+bool LayoutControl(App& app, const LuaScriptOption& option, const std::string& value, const LuaOptionChanged& changed)
 {
     std::optional<std::string> layoutId = LuaScriptOption::GetLayoutId(value);
-    std::vector<LuaLayoutChoice> layouts = LuaLayoutChoices(app.GetHost());
-    std::string shown = kDontChange;
-    int current = 0;
-    if (layoutId)
-    {
-        shown = kLayoutMissing;
-        current = -1;
-        for (int i = 0; i < (int)layouts.size(); i++)
-        {
-            if (Lower(layouts[i].Id) == *layoutId)
-            {
-                shown = LuaLayoutName(layouts[i]);
-                current = i + 1;
-            }
-        }
-    }
-    if (!DetailRow(app, "##layout", 0, option.Label.c_str(), shown.c_str()))
-        return;
-    std::vector<std::string> labels {kDontChange};
+    std::vector<std::string> names {kDontChange};
     std::vector<std::string> ids {LuaScriptOption::DONT_CHANGE};
-    for (const LuaLayoutChoice& layout : layouts)
+    int current = layoutId ? -1 : 0;
+    for (const LuaLayoutChoice& layout : LuaLayoutChoices(app.GetHost()))
     {
-        labels.push_back(LuaLayoutName(layout));
+        if (layoutId && Lower(layout.Id) == *layoutId)
+            current = (int)names.size();
+        names.push_back(LuaLayoutName(layout));
         ids.push_back(LuaScriptOption::GetLayoutId(layout.Id).value_or(layout.Id));
     }
-    OpenPickList(app, option.Label, std::move(labels), current, [key = option.Key, ids = std::move(ids), value, changed](App& app, int i)
+    if (current < 0)
     {
-        if (ids[i] != value)
-            changed(app, key, ids[i]);
-    });
+        current = (int)names.size();
+        names.push_back(kLayoutMissing);
+        ids.push_back(value);
+    }
+    int picked = SelectorRow(app, "##layout", option.Label.c_str(), nullptr, names, current);
+    bool focused = ImGui::IsItemFocused();
+    if (picked >= 0)
+        changed(app, option.Key, ids[picked]);
+    return focused;
 }
 
 }
@@ -172,7 +131,7 @@ bool LuaOptionRows(App& app, const std::vector<LuaScriptOption>& options, const 
             changeFocused |= ChoiceControl(app, option, value, changed);
             break;
         case LuaScriptOption::Kind::Layout:
-            LayoutControl(app, option, value, changed);
+            changeFocused |= LayoutControl(app, option, value, changed);
             break;
         }
         ImGui::PopID();

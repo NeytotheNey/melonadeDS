@@ -30,7 +30,9 @@ bool LoadResource(int id, std::vector<unsigned char>& out)
 {
     const char* file = id == IDR_FONT_REGULAR ? "fonts/roboto/Roboto-Regular.ttf"
         : id == IDR_FONT_MEDIUM ? "fonts/roboto/Roboto-Medium.ttf"
-        : id == IDR_FONT_ICONS ? "fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf" : nullptr;
+        : id == IDR_FONT_ICONS ? "fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf"
+        : id == IDR_FONT_JERSEY ? "fonts/jersey10/Jersey10-Regular.ttf"
+        : id == IDR_FONT_MONO ? "fonts/jetbrains-mono/JetBrainsMono-Regular.ttf" : nullptr;
     if (!file)
         return false;
     std::filesystem::path path = Frontend::FindDataFile(file, file);
@@ -58,17 +60,29 @@ bool LoadResource(int id, std::vector<unsigned char>& out)
 }
 #endif
 
-ImFont* AddFont(std::vector<unsigned char>& data, const char* name)
+ImFont* AddFont(std::vector<unsigned char>& data, const char* name, bool wholeAdvance)
 {
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false;
+    config.PixelSnapH = wholeAdvance;
     snprintf(config.Name, sizeof(config.Name), "%s", name);
     return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), (int)data.size(), 18.0f, &config);
 }
 
+void MergeFont(std::vector<unsigned char>& data, const char* name, float scale)
+{
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;
+    config.MergeMode = true;
+    config.PixelSnapH = true;
+    config.ExtraSizeScale = scale;
+    snprintf(config.Name, sizeof(config.Name), "%s", name);
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), (int)data.size(), 18.0f, &config);
+}
+
 // Windows CJK fonts are merged and mapped, not shipped; without them those titles show as boxes.
 #ifdef _WIN32
-void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pair<HANDLE, const void*>>& mapped)
+void AddFallbacks(const std::vector<const wchar_t*>& files, float scale, std::vector<std::pair<HANDLE, const void*>>& mapped)
 {
     wchar_t windows[MAX_PATH];
     if (!GetWindowsDirectoryW(windows, MAX_PATH))
@@ -94,6 +108,7 @@ void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pai
         ImFontConfig config;
         config.FontDataOwnedByAtlas = false;
         config.MergeMode = true;
+        config.ExtraSizeScale = scale;
         snprintf(config.Name, sizeof(config.Name), "%ls", file);
         ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<void*>(view), (int)size.QuadPart, 18.0f, &config);
     }
@@ -103,7 +118,7 @@ void AddFallbacks(const std::vector<const wchar_t*>& files, std::vector<std::pai
 // (FC_WEIGHT_REGULAR, FC_WEIGHT_MEDIUM), Noto Sans CJK first, merged and mapped as on Windows. fontconfig's best first, and the first
 // one with the language that ImGui's stb_truetype reads: a static outline face (no bitmap font, no variable font, whose CFF2 it can't
 // read, and no named instance of one, whose FC_INDEX holds the instance above bit 16)
-void AddFallbacks(int weight, const char* label, std::vector<std::pair<void*, size_t>>& mapped)
+void AddFallbacks(int weight, const char* label, float scale, std::vector<std::pair<void*, size_t>>& mapped)
 {
     if (!FcInit())
         return;
@@ -162,6 +177,7 @@ void AddFallbacks(int weight, const char* label, std::vector<std::pair<void*, si
             ImFontConfig config;
             config.FontDataOwnedByAtlas = false;
             config.MergeMode = true;
+            config.ExtraSizeScale = scale;
             config.FontNo = index;
             snprintf(config.Name, sizeof(config.Name), "%s %s", lang, path.substr(path.rfind('/') + 1).c_str());
             // one stb_truetype still can't read (a variable font's default instance in CFF2 passes the checks above) is left out and the

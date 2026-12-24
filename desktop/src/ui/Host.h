@@ -15,6 +15,13 @@ namespace Frontend { class Settings; class Input; class Library; class MetadataS
 namespace Ui
 {
 
+// the game's top screen over its bottom one, as rows of RGBA
+struct GamePicture
+{
+    std::vector<unsigned char> Rgba;
+    int Width = 0, Height = 0;
+};
+
 struct Host
 {
     Frontend::Settings* Settings = nullptr;
@@ -31,14 +38,16 @@ struct Host
     std::function<std::string()> RaKeySource;
     // a hidden (scripted) run: no file dialog
     bool Hidden = false;
+    // a started game has its launch card (not in test runs, whose pictures would vary with it)
+    bool HasLaunchCard = true;
     // the game session's Lua scripts (the pause menu's Mods), and the scripts' saved data (a game's settings show its size and clear it)
     Frontend::LuaSession* Lua = nullptr;
 
-    // RetroAchievements (Settings > Achievements: the login and its settings); IsEnabled() is false with --no-ra
+    // RetroAchievements (Settings > RetroAchievements: the login and its settings); IsEnabled() is false with --no-ra
     Frontend::Achievements* Achievements = nullptr;
     // its badges and game icons on disk (the popups, the indicators and the achievement list); null with --no-ra
     Frontend::BadgeCache* Badges = nullptr;
-    // the running game's session is hardcore (no state loads, no Lua), and a game started now would be (the game settings' Lua section)
+    // the running game's session is hardcore (no state loads, no Lua), and a game started now would be (the game settings' Mods tab)
     std::function<bool()> HardcoreSession;
     std::function<bool()> HardcoreAtNextStart;
 
@@ -48,6 +57,9 @@ struct Host
     std::function<std::string()> RendererStatus;
     // whether this PC can run the Vulkan renderer, nothing until the check the first call starts is done
     std::function<std::optional<bool>()> IsVulkanSupported;
+
+    // The game's last frame, 256 x 384 times up to 4, or an empty picture on failure; [done] comes in a later pass, when the asker may be gone
+    std::function<void(std::function<void(GamePicture picture)> done)> CaptureGame;
 
     std::function<void()> Reset;
     // the savestate slots of the game; a save or load runs on the emulator thread and [done] comes back on the UI thread
@@ -63,6 +75,8 @@ struct Host
     std::function<void()> Quit;
     std::function<void()> OpenRom;
     std::function<bool(const std::string& path)> BootRom;
+    // a game BootRom started isn't there yet; false again once it is, failed or was cancelled
+    std::function<bool()> IsBooting;
 
     // The layouts to pick from, the one in use, its source (run, game, global), and a pick while a game runs.
     Frontend::Layouts* Layouts = nullptr;

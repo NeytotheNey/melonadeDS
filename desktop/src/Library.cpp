@@ -11,6 +11,7 @@
 #include "PosixCompat.h"
 #include "RomFile.h"
 #include "Settings.h"
+#include "ui/GameTint.h"
 
 namespace fs = std::filesystem;
 
@@ -188,6 +189,7 @@ void Derive(LibraryEntry& e)
 {
     e.FileName = PathToUtf8(PathFromUtf8(e.Path).filename());
     e.Tint = e.Icon ? IconTint(*e.Icon) : 0;
+    e.GameTint = Ui::ComputeGameTint(e);
 }
 
 // FNV-1a, for the unpacked files' names
@@ -296,6 +298,7 @@ bool Library::Close(std::chrono::milliseconds limit)
     {
         std::unique_lock lock(Lock);
         Stopping = true;
+        StopPrepare = true;
         Wake.notify_all();
         ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
     }
@@ -526,7 +529,6 @@ void Library::Publish()
         list->back().Config = config != Configs.end() ? config->second : RomConfig();
         if (Meta)
             ApplyMetadata(*Meta, MetaLibretro, list->back());
-        list->back().HasTitleArt = PretendTitleArt || !list->back().TitleArtFile.empty();
     }
     Snapshot = list;
     Gen++;
@@ -576,6 +578,7 @@ void Library::RunPrepares()
                 return;
             job = std::move(Prepares.front());
             Prepares.pop_front();
+            StopPrepare = false;
             State.Preparing = true;
             State.PreparingName = PathToUtf8(PathFromUtf8(job.Path).filename());
         }
@@ -612,6 +615,13 @@ void Library::Prepare(const std::string& path, std::function<void(const std::str
         Prepares.push_back({path, std::move(done)});
     }
     Wake.notify_all();
+}
+
+void Library::CancelPrepares()
+{
+    std::lock_guard guard(Lock);
+    Prepares.clear();
+    StopPrepare = true;
 }
 
 std::string Library::PrepareNow(const std::string& path, std::string& error)
@@ -659,7 +669,7 @@ std::string Library::PrepareFile(const std::string& path, std::string& error)
         return PathToUtf8(dest);
     }
     auto start = std::chrono::steady_clock::now();
-    if (!ExtractArchiveRom(archive, entry, dest, error, &Stopping))
+    if (!ExtractArchiveRom(archive, entry, dest, error, &StopPrepare))
         return "";
     printf("library: unpacked %s from %s (%llu bytes, %.0f ms)\n", entry.Name.c_str(), PathToUtf8(archive.filename()).c_str(),
         (unsigned long long)entry.Size, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());

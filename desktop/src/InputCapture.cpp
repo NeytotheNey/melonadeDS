@@ -137,15 +137,13 @@ bool Input::CaptureEvent(const SDL_Event& event)
         device = pad ? pad->Guid : "script";
         int value = event.caxis.value;
         InputPart pos = Axis((SDL_GameControllerAxis)event.caxis.axis, 1), neg = Axis((SDL_GameControllerAxis)event.caxis.axis, -1);
-        if (device != CaptureDevice && std::abs(value) <= kCaptureAxisDown)
-            return true;
         if (value > kCaptureAxisDown) { part = pos; down = true; }
         else if (value < -kCaptureAxisDown) { part = neg; down = true; }
         else if (std::abs(value) < kCaptureAxisUp)
         {
             // back in the middle: whichever way it was pushed is let go
             part = CaptureHeld.count(pos) ? pos : neg;
-            up = CaptureHeld.count(part) != 0;
+            up = true;
         }
         if (!down && !up)
             return true;
@@ -155,10 +153,11 @@ bool Input::CaptureEvent(const SDL_Event& event)
         return false;
     }
 
+    // let go, but not pressed for the capture: the menus' own, such as the A that started it, which they'd see as held otherwise
+    if (up && (device != CaptureDevice || !CaptureHeld.count(part)))
+        return false;
     if (device != CaptureDevice)
     {
-        if (!down)
-            return true;
         // the other device can cancel: Esc on the keyboard, B (back) on a pad
         bool cancel = (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
             || (event.type == SDL_CONTROLLERBUTTONDOWN && MenuButton(event.cbutton.which, event.cbutton.button) == MenuAction::Back);
@@ -202,7 +201,7 @@ bool Input::CaptureEvent(const SDL_Event& event)
                 CaptureParts.push_back(part);
         }
     }
-    else if (up && CaptureHeld.count(part))
+    else
     {
         // The first release ends capture; releases of earlier-held inputs are ignored.
         FinishCapture(CaptureResult::Bound);

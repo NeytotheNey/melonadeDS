@@ -159,6 +159,26 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                 messenger->Post([&] { ui.AchievementsChanged(); });
             });
     };
+    host.CaptureGame = [&](std::function<void(Ui::GamePicture)> done)
+    {
+        // not at once: a pass that's drawing holds a frame, which taking another could give back to the emulator
+        messenger->Post([&, done = std::move(done)]
+        {
+            constexpr int MAX_SCALE = 4;
+            Ui::GamePicture picture;
+            Frame* frame = session.Emu ? AcquireFrame(*session.Emu, std::nullopt) : nullptr;
+            if (frame)
+            {
+                PrepareFrame(frame);
+                if (!presenter.ReadScreens(Frontend::FrameView::Of(*frame), MAX_SCALE, picture.Rgba, picture.Width, picture.Height, true))
+                    picture = {};
+                ReleaseFrame(frame);
+            }
+            if (picture.Rgba.empty())
+                fprintf(stderr, "ui: no picture of the game\n");
+            done(std::move(picture));
+        });
+    };
     host.ListSlots = [&] { return session.Slots.List(); };
     host.SlotFileNames = [&] { return session.Slots.FileNames(); };
     host.SaveSlot = [&](int slot, std::function<void(bool)> done)
@@ -195,6 +215,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                             fprintf(stderr, "slot %d: no screenshot\n", slot);
                     }
                 }
+                ui.SlotsChanged();
                 done(ok);
             });
         });
@@ -242,10 +263,14 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error)
     {
         menuBooting = false;
-        if (!file.empty() && session.Boot(path, false, file))
+        bool hasStarted = !file.empty() && session.Boot(path, false, file);
+        ui.LaunchBooted(hasStarted);
+        if (hasStarted)
             ui.CloseAll();
         else
         {
+            if (ui.TopId() == Ui::UNPACKING_ID)
+                ui.Pop();
             if (!error.empty())
                 fprintf(stderr, "can't open %s: %s\n", path.c_str(), error.c_str());
             // back to the library (the game that ran before is stopped)
@@ -255,7 +280,18 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                                                 : "Couldn't open " + Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()));
         }
     };
-    host.BootRom = [&, bootFromMenus](const std::string& path) -> bool
+    // the start that counts: a cancelled one's file may still come
+    auto bootTurn = std::make_shared<unsigned>(0);
+    auto cancelBoot = [&, bootTurn]
+    {
+        ++*bootTurn;
+        menuBooting = false;
+        library.CancelPrepares();
+        if (ui.TopId() == Ui::UNPACKING_ID)
+            ui.Pop();
+    };
+    host.IsBooting = [&] { return menuBooting; };
+    host.BootRom = [&, bootFromMenus, bootTurn, cancelBoot](const std::string& path) -> bool
     {
         if (menuBooting)
         {
@@ -265,12 +301,25 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         menuBooting = true;
         // a zip or 7z unpacked on the library's worker first, so the menus keep drawing
         if (Frontend::IsArchiveName(Frontend::PathFromUtf8(path)))
-            library.Prepare(path, [&, path, bootFromMenus](const std::string& file, const std::string& error)
+        {
+            // over the menus until then, as the boot closes whatever is open
+            if (ui.IsOpen())
+                ui.Push(Ui::MakeUnpackingScreen(Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()), cancelBoot));
+            library.Prepare(path, [&ui, path, bootFromMenus, bootTurn, turn = ++*bootTurn](const std::string& file, const std::string& error)
             {
+                if (turn != *bootTurn)
+                    return;
+                // the box's place is the card's now
+                if (!file.empty())
+                    ui.StartLaunch(path);
                 bootFromMenus(path, file, error);
             });
+        }
         else
+        {
+            ui.StartLaunch(path);
             messenger->Post([&, path, bootFromMenus] { bootFromMenus(path, path, ""); });
+        }
         return true;
     };
     // the system's file dialog, or the app's browser where that can't be seen or opened; [picked] isn't called when it's cancelled
@@ -484,7 +533,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             windows.ApplyExclusiveMode();
             return true;
         }
-        if (key == "desktop_theme")
+        if (key == "desktop_theme" || key == "terminal_accent" || key == "terminal_effects" || key == "terminal_crests")
         {
             ui.ApplyTheme();
             return true;

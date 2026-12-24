@@ -6,130 +6,133 @@
 #include <ctime>
 
 #include "imgui_internal.h"
-#include "Icons.h"
+#include "Crest.h"
+#include "LibraryText.h"
 #include "PosixCompat.h"
-#include "RomFile.h"
 #include "Ui.h"
 #include "Widgets.h"
 
 namespace Ui
 {
 
-bool GameArt(App& app, ImDrawList* draw, const Frontend::LibraryEntry& entry, ImVec2 min, ImVec2 max, float rounding, float fraction)
+namespace
 {
-    return GameArtIn(app, draw, entry, min, max, rounding, min, max, fraction);
+
+constexpr const char* ICON_FILE = "/icon.png"; // MetadataSync's ArtKindName
+// how much of its box a title's letters fill
+constexpr float LETTERS_SHARE = 0.9f;
+
+// an icon in its own sharp pixels, each a whole number of the device's, in the middle of [min, max]
+void PixelPictureAt(App& app, GLuint texture, ImVec2 min, ImVec2 max)
+{
+    constexpr float ICON = 32;
+    float room = std::min(max.x - min.x, max.y - min.y) * app.PixelsPerPoint();
+    float side = (room >= ICON ? std::floor(room / ICON) * ICON : room) / app.PixelsPerPoint();
+    ImVec2 at = Snap(app, ImVec2((min.x + max.x - side) / 2, (min.y + max.y - side) / 2));
+    // ImGui's sampler smooths every texture unless told otherwise
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
+    draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)texture), at, ImVec2(at.x + side, at.y + side));
+    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
 }
 
-bool IsTitleArt(const Frontend::ArtRef& file)
+// [file]'s picture over [min, max], cut to fill it; false if it's not loaded yet
+bool ArtImage(App& app, const Frontend::ArtRef& file, ImVec2 min, ImVec2 max)
 {
-    const std::string& p = file.Path;
-    return p.size() >= 9 && p.compare(p.size() - 9, 9, "title.png") == 0;
-}
-
-void Scrim(App& app, ImDrawList* draw, ImVec2 min, ImVec2 max, float top, float rounding)
-{
-    // a soft edge, then the text's band
-    float soft = app.Px(28);
-    ImU32 clear = IM_COL32(0, 0, 0, 0), dark = IM_COL32(0, 0, 0, 170);
-    draw->AddRectFilledMultiColor(ImVec2(min.x, top - soft), ImVec2(max.x, top), clear, clear, dark, dark);
-    draw->AddRectFilled(ImVec2(min.x, top), max, dark, rounding, ImDrawFlags_RoundBottom);
-}
-
-bool GameArtIn(App& app, ImDrawList* draw, const Frontend::LibraryEntry& entry, ImVec2 min, ImVec2 max, float rounding, ImVec2 iconMin,
-    ImVec2 iconMax, float fraction)
-{
-    const Palette& p = app.Colors();
-    // the card takes some of the icon's color, more in the dark theme, where the surface is darker
-    ImU32 card = entry.Tint ? Blend(p.SurfaceContainerHigh, entry.Tint | 0xFF000000u, p.Dark ? 0.30f : 0.38f) : p.SurfaceContainerHighest;
-    draw->AddRectFilled(min, max, card, rounding);
-    if (!entry.ArtFile.empty() && ArtImage(app, draw, entry.ArtFile, false, min, max, rounding, false))
-        return true;
-    float w = iconMax.x - iconMin.x, h = iconMax.y - iconMin.y;
-    ImVec2 c(iconMin.x + w / 2, iconMin.y + h / 2);
-    if (entry.Icon)
-    {
-        GLuint texture = app.IconTexture(entry.Id, entry.Icon);
-        float scale = std::max(1.f, std::floor(std::min(w, h) * fraction / 32.f));
-        // a window too small for one whole multiple still shows it, smaller
-        float side = std::min(32.f * scale, std::min(w, h) - 4);
-        ImVec2 i0(IM_ROUND(c.x - side / 2), IM_ROUND(c.y - side / 2));
-        if (texture)
-            draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)texture), i0, ImVec2(i0.x + side, i0.y + side));
-    }
-    else
-    {
-        ImWchar icon = entry.State == Frontend::LibraryEntry::kNotRead ? Icon::Cloud : entry.State == Frontend::LibraryEntry::kFailed
-            ? Icon::Info : Icon::SportsEsports;
-        float size = std::clamp(std::min(w, h) * 0.32f / app.GetScale(), 18.f, 72.f);
-        IconAt(app, icon, size, c, p.OnSurfaceVariant);
-    }
-    return false;
-}
-
-bool ArtImage(App& app, ImDrawList* draw, const Frontend::ArtRef& file, bool topScreen, ImVec2 min, ImVec2 max, float rounding, bool cover)
-{
-    int tw = 0, th = 0;
-    GLuint texture = app.ArtTexture(file.Path, file.Stamp, topScreen, tw, th);
-    if (!texture || tw <= 0 || th <= 0)
+    int width = 0, height = 0;
+    GLuint texture = app.ArtTexture(file.Path, file.Stamp, false, width, height);
+    if (!texture || width <= 0 || height <= 0)
         return false;
-    float bw = max.x - min.x, bh = max.y - min.y;
-    if (bw <= 0 || bh <= 0)
+    if (max.x <= min.x || max.y <= min.y)
         return true;
-    float ta = (float)tw / th, ba = bw / bh;
-    ImVec2 p0 = min, p1 = max, uv0(0, 0), uv1(1, 1);
-    if (cover)
-    {
-        // the middle of the image, as much as has the box's shape
-        if (ta > ba)
-        {
-            float f = ba / ta;
-            uv0.x = (1 - f) / 2;
-            uv1.x = 1 - uv0.x;
-        }
-        else
-        {
-            float f = ta / ba;
-            uv0.y = (1 - f) / 2;
-            uv1.y = 1 - uv0.y;
-        }
-    }
-    else
-    {
-        // all of it, centered, on whole pixels
-        float w = ta > ba ? bw : bh * ta, h = ta > ba ? bw / ta : bh;
-        p0 = ImVec2(IM_ROUND(min.x + (bw - w) / 2), IM_ROUND(min.y + (bh - h) / 2));
-        p1 = ImVec2(IM_ROUND(p0.x + w), IM_ROUND(p0.y + h));
-    }
-    draw->AddImageRounded(ImTextureRef((ImTextureID)(intptr_t)texture), p0, p1, uv0, uv1, IM_COL32_WHITE, rounding);
+    // the middle of the image, as much as has the box's shape
+    float shape = (float)width / height, box = (max.x - min.x) / (max.y - min.y);
+    ImVec2 cut(std::max(1 - box / shape, 0.f) / 2, std::max(1 - shape / box, 0.f) / 2);
+    // with the texture's own filter, which has smaller copies for a cover drawn small; ImGui's sampler would skip them
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerFromTex, nullptr);
+    draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)texture), min, max, cut, ImVec2(1 - cut.x, 1 - cut.y));
+    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
     return true;
 }
 
-std::string PlayedText(int64_t lastPlayedMs, int64_t now)
+}
+
+const CrestPattern& CrestCache::Of(const Frontend::LibraryEntry& entry)
 {
-    if (lastPlayedMs <= 0)
-        return "";
-    if (now <= 0)
-        now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    int64_t minutes = std::max<int64_t>(0, (now - lastPlayedMs) / 60000);
-    char text[64];
-    if (minutes < 1)
-        return "Played just now";
-    if (minutes < 60)
-        snprintf(text, sizeof(text), "Played %lld minute%s ago", (long long)minutes, minutes == 1 ? "" : "s");
-    else if (minutes < 24 * 60)
-        snprintf(text, sizeof(text), "Played %lld hour%s ago", (long long)(minutes / 60), minutes / 60 == 1 ? "" : "s");
-    else if (minutes < 48 * 60)
-        return "Played yesterday";
-    else if (minutes < 60 * 24 * 60)
-        snprintf(text, sizeof(text), "Played %lld days ago", (long long)(minutes / (24 * 60)));
-    else
+    const std::string& seed = CrestSeed(entry);
+    auto found = Patterns.find(seed);
+    return found != Patterns.end() ? found->second : Patterns.emplace(seed, MakeCrest(seed)).first->second;
+}
+
+const Frontend::ArtRef* CoverOf(const Frontend::LibraryEntry& entry)
+{
+    return entry.ArtFile.empty() || entry.ArtFile.Path.ends_with(ICON_FILE) ? nullptr : &entry.ArtFile;
+}
+
+ImU32 GameTintOf(App& app, const Frontend::LibraryEntry& entry)
+{
+    return entry.GameTint ? entry.GameTint : app.Terminal().Dim;
+}
+
+ImU32 GameInk(App& app, const Frontend::LibraryEntry& entry)
+{
+    return app.Terminal().Dark ? GameTintOf(app, entry) : app.Terminal().Ink;
+}
+
+bool FramedCover(App& app, const Frontend::ArtRef& cover, ImVec2 min, ImVec2 max, ImU32 ink, float border)
+{
+    min = Snap(app, min);
+    max = Snap(app, max);
+    if (!ArtImage(app, cover, min, max))
+        return false;
+    BoxAt(app, min, max, {0, ink, border});
+    return true;
+}
+
+void GameEmblem(App& app, CrestCache& crests, const Frontend::LibraryEntry& entry, ImVec2 min, ImVec2 max, ImU32 ink)
+{
+    if (app.Style().Crests)
     {
-        time_t t = (time_t)(lastPlayedMs / 1000);
-        tm local {};
-        localtime_s(&local, &t);
-        strftime(text, sizeof(text), "Played %b %d, %Y", &local);
+        DrawCrest(ImGui::GetWindowDrawList(), crests.Of(entry), min, max, ink);
+        return;
     }
-    return text;
+    if (GLuint icon = app.IconTexture(entry.Id, entry.Icon))
+    {
+        PixelPictureAt(app, icon, min, max);
+        return;
+    }
+    float room = std::min(max.x - min.x, max.y - min.y);
+    BigLine letters = FitBig(app, UpperCase(TitleInitials(entry.Name())), room * LETTERS_SHARE / app.GetScale(), room, room);
+    BigAt(app, letters, ImVec2((min.x + max.x - letters.Size.x) / 2, (min.y + max.y - letters.Size.y) / 2), ink);
+}
+
+void GameThumbnail(App& app, CrestCache& crests, const Frontend::LibraryEntry& entry, ImVec2 min, ImVec2 max, float inset)
+{
+    ImU32 ink = GameInk(app, entry);
+    const Frontend::ArtRef* cover = CoverOf(entry);
+    if (cover && FramedCover(app, *cover, min, max, ink, 1))
+        return;
+    if (!app.Terminal().Dark && entry.GameTint)
+        FillAt(ImGui::GetWindowDrawList(), Snap(app, min), Snap(app, max), entry.GameTint);
+    float d = app.Px(inset);
+    GameEmblem(app, crests, entry, ImVec2(min.x + d, min.y + d), ImVec2(max.x - d, max.y - d), ink);
+}
+
+std::vector<BigLine> FitTitle(App& app, const std::string& title, const std::vector<TitleSize>& sizes, float width)
+{
+    std::vector<BigLine> lines;
+    for (size_t i = 0; i < sizes.size(); i++)
+    {
+        float size = sizes[i].Size;
+        WrappedTitle wrapped = WrapTitle(title, sizes[i].Lines, [&](const std::string& line) { return FitBig(app, line, size).Size.x <= width; });
+        if (!wrapped.IsWhole && i + 1 < sizes.size())
+            continue;
+        for (const std::string& line : wrapped.Lines)
+            lines.push_back(FitBig(app, line, size));
+        break;
+    }
+    return lines;
 }
 
 std::string PlayedDate(int64_t lastPlayedMs)
@@ -142,29 +145,6 @@ std::string PlayedDate(int64_t lastPlayedMs)
     char text[64];
     strftime(text, sizeof(text), "%b %d, %Y, %I:%M %p", &local);
     return text;
-}
-
-std::string RegionShort(const std::string& gameCode)
-{
-    if (gameCode.size() < 4)
-        return "";
-    switch (gameCode[3])
-    {
-    case 'E': case 'L': return "USA";
-    case 'P': case 'W': case 'X': case 'Y': case 'Z': return "EUR";
-    case 'J': return "JPN";
-    case 'K': return "KOR";
-    case 'C': return "CHN";
-    case 'U': return "AUS";
-    case 'D': return "GER";
-    case 'F': return "FRA";
-    case 'I': return "ITA";
-    case 'S': return "SPA";
-    case 'H': return "NED";
-    case 'O': return "USA/EUR";
-    case 'A': return "World";
-    default: return Frontend::RegionName(gameCode);
-    }
 }
 
 std::string DaysAgo(int64_t ms)

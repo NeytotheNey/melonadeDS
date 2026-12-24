@@ -99,11 +99,19 @@ void UiScriptRunner::Tick()
         const std::string& a = step.Arg;
         MenuAction action = a == "up" ? MenuAction::Up : a == "down" ? MenuAction::Down : a == "left" ? MenuAction::Left
             : a == "right" ? MenuAction::Right : a == "confirm" ? MenuAction::Confirm : a == "back" ? MenuAction::Back
-            : a == "tab-next" ? MenuAction::TabNext : a == "tab-prev" ? MenuAction::TabPrev : a == "clear" ? MenuAction::Clear : MenuAction::Menu;
+            : a == "tab-next" ? MenuAction::TabNext : a == "tab-prev" ? MenuAction::TabPrev : a == "clear" ? MenuAction::Clear
+            : a == "extra" ? MenuAction::Extra : a == "details" ? MenuAction::Details : MenuAction::Menu;
         ui.Inject(action);
         scriptDelay = 1;
         break;
     }
+    case Kind::HoldConfirm:
+        // longer than HoldPress's half second, by the clock and by a hidden run's 60 passes a second
+        ui.InjectConfirm(true);
+        scriptRelease = [&ui = ui] { ui.InjectConfirm(false); };
+        scriptDelay = 40;
+        scriptSleepUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(700);
+        break;
     case Kind::Text:
         ui.InjectText(step.Arg);
         scriptDelay = 1;

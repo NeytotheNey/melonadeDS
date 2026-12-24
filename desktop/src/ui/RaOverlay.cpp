@@ -47,7 +47,8 @@ bool GameRunning(App& app)
 
 }
 
-void DrawBadge(App& app, ImDrawList* draw, ImVec2 min, float side, float rounding, const std::string& url, uint32_t gameId, float alpha)
+void DrawBadge(App& app, ImDrawList* draw, ImVec2 min, float side, float rounding, const std::string& url, uint32_t gameId, float alpha,
+    const Palette* colors)
 {
     ImVec2 max(min.x + side, min.y + side);
     GLuint texture = 0;
@@ -65,7 +66,7 @@ void DrawBadge(App& app, ImDrawList* draw, ImVec2 min, float side, float roundin
             IM_COL32(255, 255, 255, (int)(alpha * 255)), rounding);
         return;
     }
-    const Palette& p = app.Colors();
+    const Palette& p = colors ? *colors : app.Colors();
     draw->AddRectFilled(min, max, WithAlpha(p.SurfaceVariant, alpha), rounding);
     float size = side * 0.55f;
     const char* glyph = IconText(Icon::Trophy);
@@ -90,6 +91,7 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
     {
     case T::AchievementTriggered:
         popup.Label = "Achievement unlocked";
+        popup.IsEarned = true;
         popup.Title = Frontend::TitleWithoutTag(e.Title);
         popup.Body = e.Description;
         popup.ImageUrl = e.ImageUrl;
@@ -125,6 +127,7 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
         Frontend::Achievements::Session session = ra ? ra->GetSession() : Frontend::Achievements::Session();
         Frontend::Achievements::User user = ra ? ra->GetUser() : Frontend::Achievements::User();
         popup.Label = ra && ra->IsHardcoreSession() ? "Mastered" : "Completed";
+        popup.IsEarned = true;
         popup.Title = e.Kind == T::SubsetCompleted && !e.Title.empty() ? e.Title : session.Title;
         popup.Body = user.DisplayName.empty() ? user.UserName : user.DisplayName;
         popup.ImageUrl = session.IconUrl;
@@ -138,6 +141,7 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
         popup.Label = "Leaderboard";
         popup.Title = e.Title;
         popup.Score = e.Display;
+        popup.IsEarned = true;
         popup.LeaderboardId = e.Id;
         popup.WaitUntil = Clock::now() + SCOREBOARD_WAIT;
         popup.ImageUrl = session.IconUrl;
@@ -219,7 +223,6 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
         started.Id = e.Id;
         started.Text = "Leaderboard attempt started";
         started.Detail = e.Title;
-        started.Until = Clock::now() + STARTED_SHOWN;
         Started.push_back(std::move(started));
         break;
     }
@@ -228,8 +231,33 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
     }
 }
 
-void RaOverlay::EndSession()
+void RaOverlay::Hold()
 {
+    HeadShown = false;
+    for (Indicator& started : Started)
+        started.Until = {};
+}
+
+void RaOverlay::ToastEarned(App& app) const
+{
+    std::vector<const Popup*> missed;
+    for (size_t i = 0; i < Popups.size(); i++)
+    {
+        // not the one showing now; one a menu cut off comes again, as its time wasn't up
+        if (Popups[i].IsEarned && !(i == 0 && HeadShown))
+            missed.push_back(&Popups[i]);
+    }
+    // no more toasts than fit at once
+    size_t shown = missed.size() > App::MAX_TOASTS ? App::MAX_TOASTS - 1 : missed.size();
+    for (size_t i = 0; i < shown; i++)
+        app.Toast(missed[i]->Label + ": " + missed[i]->Title);
+    if (shown < missed.size())
+        app.Toast("And " + std::to_string(missed.size() - shown) + " more from RetroAchievements");
+}
+
+void RaOverlay::EndSession(App& app)
+{
+    ToastEarned(app);
     Popups.clear();
     HeadShown = false;
     Challenges.clear();
@@ -259,7 +287,7 @@ bool RaOverlay::DropWaitingDisconnect()
 {
     for (size_t i = 0; i < Popups.size(); i++)
     {
-        if (!Popups[i].Disconnect || (i == 0 && HeadShown))
+        if (!Popups[i].Disconnect || Popups[i].WasShown)
             continue;
         printf("ui: ra popup \"%s\" dropped: reconnected before it showed\n", Popups[i].Title.c_str());
         fflush(stdout);
@@ -301,7 +329,7 @@ RaOverlay::Popup* RaOverlay::ShownPopup(Clock::time_point now)
                 head.LeaderboardId = 0;
                 head.FittedScale = 0;
             }
-            HeadShown = true;
+            HeadShown = head.WasShown = true;
             HeadStart = now;
         }
         if (std::chrono::duration<float>(now - HeadStart).count() < POPUP_SECONDS)
@@ -315,14 +343,14 @@ RaOverlay::Popup* RaOverlay::ShownPopup(Clock::time_point now)
 void RaOverlay::Fit(App& app, Popup& popup, float textWidth)
 {
     popup.FittedScale = app.GetScale();
-    popup.LabelFit = Ellipsize(app, app.Medium, 14, popup.Label, textWidth);
-    popup.TitleFit = Ellipsize(app, app.Medium, 19, popup.Title, textWidth);
-    popup.BodyFit = WrapLines(app, app.Regular, 15, popup.Body, textWidth, 2);
+    popup.LabelFit = Ellipsize(app, app.PopupMedium, 14, popup.Label, textWidth);
+    popup.TitleFit = Ellipsize(app, app.PopupMedium, 19, popup.Title, textWidth);
+    popup.BodyFit = WrapLines(app, app.PopupRegular, 15, popup.Body, textWidth, 2);
 }
 
 ImVec4 RaOverlay::DrawPopup(App& app, ImDrawList* draw, Popup& popup, float alpha)
 {
-    const Palette& p = app.Colors();
+    const Palette& p = app.PopupColors();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     float w = std::min(app.Px(420), viewport->Size.x - app.Px(32));
     float pad = app.Px(12), image = app.Px(56), gap = app.Px(12);
@@ -331,8 +359,8 @@ ImVec4 RaOverlay::DrawPopup(App& app, ImDrawList* draw, Popup& popup, float alph
         return ImVec4(0, 0, 0, 0);
     if (popup.FittedScale != app.GetScale())
         Fit(app, popup, textW);
-    float labelH = TextSize(app, app.Medium, 14, "Ag").y, titleH = TextSize(app, app.Medium, 19, "Ag").y;
-    float bodyH = TextSize(app, app.Regular, 15, "Ag").y;
+    float labelH = TextSize(app, app.PopupMedium, 14, "Ag").y, titleH = TextSize(app, app.PopupMedium, 19, "Ag").y;
+    float bodyH = TextSize(app, app.PopupRegular, 15, "Ag").y;
     float textH = labelH + app.Px(2) + titleH + (popup.BodyFit.empty() ? 0 : app.Px(2) + bodyH * popup.BodyFit.size());
     float h = 2 * pad + std::max(image, textH);
     ImVec2 min(IM_ROUND(viewport->Pos.x + (viewport->Size.x - w) / 2), IM_ROUND(viewport->Pos.y + app.Px(16)));
@@ -340,16 +368,17 @@ ImVec4 RaOverlay::DrawPopup(App& app, ImDrawList* draw, Popup& popup, float alph
     float radius = app.Px(16);
     draw->AddRectFilled(min, max, WithAlpha(p.SurfaceContainerLow, alpha), radius);
     draw->AddRect(min, max, WithAlpha(p.OutlineVariant, alpha), radius, std::max(1.f, app.Px(1)));
-    DrawBadge(app, draw, ImVec2(min.x + pad, min.y + (h - image) / 2), image, app.Px(8), popup.ImageUrl, popup.GameId, alpha);
+    DrawBadge(app, draw, ImVec2(min.x + pad, min.y + (h - image) / 2), image, app.Px(8), popup.ImageUrl, popup.GameId, alpha,
+        &app.PopupColors());
     float x = min.x + pad + image + gap;
     float y = min.y + (h - textH) / 2;
-    TextOn(app, draw, app.Medium, 14, ImVec2(x, y), WithAlpha(p.Primary, alpha), popup.LabelFit);
+    TextOn(app, draw, app.PopupMedium, 14, ImVec2(x, y), WithAlpha(p.Primary, alpha), popup.LabelFit);
     y += labelH + app.Px(2);
-    TextOn(app, draw, app.Medium, 19, ImVec2(x, y), WithAlpha(p.OnSurface, alpha), popup.TitleFit);
+    TextOn(app, draw, app.PopupMedium, 19, ImVec2(x, y), WithAlpha(p.OnSurface, alpha), popup.TitleFit);
     y += titleH + app.Px(2);
     for (const std::string& line : popup.BodyFit)
     {
-        TextOn(app, draw, app.Regular, 15, ImVec2(x, y), WithAlpha(p.OnSurfaceVariant, alpha), line);
+        TextOn(app, draw, app.PopupRegular, 15, ImVec2(x, y), WithAlpha(p.OnSurfaceVariant, alpha), line);
         y += bodyH;
     }
     return ImVec4(min.x, min.y, max.x, max.y);
@@ -357,7 +386,7 @@ ImVec4 RaOverlay::DrawPopup(App& app, ImDrawList* draw, Popup& popup, float alph
 
 float RaOverlay::DrawIndicator(App& app, ImDrawList* draw, Indicator& indicator, float y, ImWchar icon)
 {
-    const Palette& p = app.Colors();
+    const Palette& p = app.PopupColors();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     float pad = app.Px(8), image = app.Px(32), gap = app.Px(8);
     float maxW = std::min(app.Px(260), viewport->Size.x - app.Px(16));
@@ -367,17 +396,17 @@ float RaOverlay::DrawIndicator(App& app, ImDrawList* draw, Indicator& indicator,
     // one line in the label's size, or two smaller ones with a detail
     bool twoLines = !indicator.Detail.empty();
     float textSize = twoLines ? 13 : icon ? 19 : 15;
-    ImFont* font = app.Medium;
+    ImFont* font = app.PopupMedium;
     if (indicator.FittedScale != app.GetScale())
     {
         indicator.FittedScale = app.GetScale();
         FitInto(app, indicator.TextFit, font, textSize, indicator.Text, textMax);
         if (twoLines)
-            FitInto(app, indicator.DetailFit, app.Regular, 14, indicator.Detail, textMax);
+            FitInto(app, indicator.DetailFit, app.PopupRegular, 14, indicator.Detail, textMax);
     }
     float textW = TextSize(app, font, textSize, indicator.TextFit.c_str()).x;
     if (twoLines)
-        textW = std::max(textW, TextSize(app, app.Regular, 14, indicator.DetailFit.c_str()).x);
+        textW = std::max(textW, TextSize(app, app.PopupRegular, 14, indicator.DetailFit.c_str()).x);
     float w = 2 * pad + image + gap + textW;
     float h = 2 * pad + image;
     ImVec2 min(viewport->Pos.x + app.Px(8), y), max(min.x + w, min.y + h);
@@ -394,14 +423,14 @@ float RaOverlay::DrawIndicator(App& app, ImDrawList* draw, Indicator& indicator,
             glyph);
     }
     else
-        DrawBadge(app, draw, i0, image, app.Px(8), indicator.ImageUrl);
+        DrawBadge(app, draw, i0, image, app.Px(8), indicator.ImageUrl, 0, 1, &app.PopupColors());
     float x = i0.x + image + gap;
     if (twoLines)
     {
-        float lineH = TextSize(app, font, textSize, "Ag").y, detailH = TextSize(app, app.Regular, 14, "Ag").y;
+        float lineH = TextSize(app, font, textSize, "Ag").y, detailH = TextSize(app, app.PopupRegular, 14, "Ag").y;
         float ty = min.y + (h - lineH - detailH) / 2;
         TextOn(app, draw, font, textSize, ImVec2(x, ty), p.Primary, indicator.TextFit);
-        TextOn(app, draw, app.Regular, 14, ImVec2(x, ty + lineH), p.OnSurface, indicator.DetailFit);
+        TextOn(app, draw, app.PopupRegular, 14, ImVec2(x, ty + lineH), p.OnSurface, indicator.DetailFit);
     }
     else
     {
@@ -414,6 +443,11 @@ float RaOverlay::DrawIndicator(App& app, ImDrawList* draw, Indicator& indicator,
 void RaOverlay::Draw(App& app, ImDrawList* draw)
 {
     Clock::time_point now = Clock::now();
+    for (Indicator& started : Started)
+    {
+        if (started.Until == Clock::time_point())
+            started.Until = now + STARTED_SHOWN;
+    }
     Started.erase(std::remove_if(Started.begin(), Started.end(), [&](const Indicator& i) { return i.Until <= now; }), Started.end());
     ImVec4 popupRect(0, 0, 0, 0);
     float popupAlpha = 0;

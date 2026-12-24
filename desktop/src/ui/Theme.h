@@ -1,4 +1,4 @@
-// The menus' look: the Android app's Material 3 colors, light and dark, as an ImGui style.
+// The Material 3 colors, light and dark, and the ImGui style; TerminalColors.h fills the same roles for the menus.
 #pragma once
 
 #include <string>
@@ -23,6 +23,7 @@ struct Palette
     ImU32 Scrim;
 };
 
+// the app's old colors, which the RetroAchievements popups keep
 const Palette& LightPalette();
 const Palette& DarkPalette();
 

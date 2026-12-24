@@ -1,6 +1,13 @@
-// The pause menu panel; hardcore sessions have no Load state or Mods.
+// The pause menu: the frozen game beside or over its tabs Game, States, Tools and System; hardcore sessions have no Load state or Mods.
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+#include "imgui_internal.h"
+#include "FrozenFrame.h"
 #include "Gamescope.h"
-#include "Icons.h"
+#include "PauseLayout.h"
+#include "PauseMenu.h"
 #include "Screens.h"
 #include "Ui.h"
 #include "Widgets.h"
@@ -13,119 +20,394 @@ namespace Ui
 namespace
 {
 
-void Divider(App& app)
+constexpr int TAB_COUNT = 4;
+enum class PauseTab { Game, States, Tools, System };
+constexpr int QUICK_SLOTS = 4;
+// how much of a second row of quick slots shows, so its edge reads as more to come
+constexpr float SCROLL_PEEK = 24;
+
+// A big title cut in two, its halves [offset] left and right of the middle with a colored fringe, once [slipped] is 1.
+void ShearedTitleAt(App& app, const char* text, ImVec2 pos, float width, float size, float offset, float slipped)
 {
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-    float w = ImGui::GetContentRegionAvail().x;
-    float y = pos.y + app.Px(8);
-    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x + app.Px(16), y), ImVec2(pos.x + w - app.Px(16), y + std::max(1.f, app.Px(1))),
-        app.Colors().OutlineVariant);
-    ImGui::Dummy(ImVec2(1, app.Px(9)));
+    const TerminalColors& c = app.Terminal();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float room = Snap(app, offset), shift = Snap(app, room * slipped), fringe = Snap(app, offset * 0.42f);
+    BigLine line = FitBig(app, text, size, width - 2 * room, FLT_MAX, 6);
+    pos = Snap(app, pos);
+    float hinge = pos.y + (1 + BIG_CAPITAL_PIXELS / 2) * line.Pixel, reach = ImGui::GetWindowSize().y;
+    auto half = [&](float top, float bottom, float x, float fringeX, ImU32 fringeColor)
+    {
+        draw->PushClipRect(ImVec2(pos.x, top), ImVec2(pos.x + width, bottom), true);
+        BigAt(app, line, ImVec2(pos.x + fringeX, pos.y), fringeColor);
+        BigAt(app, line, ImVec2(pos.x + x, pos.y), c.ShearInk);
+        draw->PopClipRect();
+    };
+    half(pos.y - reach, hinge, room - shift, room - shift + fringe, c.ShearLeft);
+    half(hinge, pos.y + reach, room + shift, room + shift - fringe, c.ShearRight);
+}
+
+// a box with an arrow, whose danger one is outlined in red and fills with it; true when chosen
+bool ActionButton(App& app, const char* id, const char* text, ImVec2 size, bool isDanger)
+{
+    const TerminalColors& c = app.Terminal();
+    ImVec2 pos = ImGui::GetCursorScreenPos(), max(pos.x + size.x, pos.y + size.y);
+    bool pressed = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
+    app.TrackFocus(false);
+    bool held = ImGui::IsItemActive(), active = held || ImGui::IsItemFocused(), isHovered = ImGui::IsItemHovered();
+    ImU32 fill = isHovered ? WithAlpha(isDanger ? c.Danger : c.RowFill, isDanger ? 0.2f : 0.5f) : 0;
+    ImU32 border = c.Line, ink = c.Ink, arrow = c.Dim;
+    if (isDanger)
+    {
+        fill = active ? c.Danger : fill;
+        border = c.Danger;
+        ink = arrow = !active ? c.Danger : c.Dark ? IM_COL32_BLACK : IM_COL32_WHITE;
+    }
+    else if (active)
+    {
+        fill = held && c.Dark ? c.Pressed : c.RowFill;
+        border = c.RowBar;
+        ink = c.RowTitle;
+        arrow = c.RowDetail;
+    }
+    BoxAt(app, pos, max, {fill, border, active || isDanger ? 2.f : 1.f});
+    float side = app.Px(18), arrowWidth = LabelSize(app, MONO_14, ARROW_NEXT).x, room = size.x - 2 * side - app.Px(10) - arrowWidth;
+    float spacing = LabelSize(app, MONO_14, text, WIDE_SPACING).x <= room ? WIDE_SPACING : 0;
+    float y = (pos.y + max.y - FontPx(app, app.Mono, MONO_14)) / 2;
+    LabelAt(app, MONO_14, ImVec2(pos.x + side, y), ink, FitLabel(app, MONO_14, text, room, spacing), spacing);
+    LabelAt(app, MONO_14, ImVec2(max.x - side - arrowWidth, y), arrow, ARROW_NEXT);
+    return pressed;
 }
 
 class PauseScreen : public Screen
 {
 public:
-    const char* Id() const override { return "pause"; }
-    bool Overlay() const override { return true; }
+    explicit PauseScreen(PauseTab tab = PauseTab::Game, bool isSaving = true) : Current(tab), IsSaving(isSaving) {}
+
+    const char* Id() const override
+    {
+        switch (Current)
+        {
+        case PauseTab::States: return IsSaving ? "pause/save" : "pause/load";
+        case PauseTab::Tools: return "pause/tools";
+        case PauseTab::System: return "pause/system";
+        default: return "pause";
+        }
+    }
+    bool ShowsCovered() const override { return true; }
+
+    bool Back(App&) override
+    {
+        if (Current == PauseTab::Game)
+            return false;
+        OpenTab(PauseTab::Game);
+        return true;
+    }
+
+    void Tab(App& app, int direction) override
+    {
+        if (!app.Busy)
+            OpenTab((PauseTab)(((int)Current + direction + TAB_COUNT) % TAB_COUNT));
+    }
+
+    // X and Y on a used slot: delete it, once asked
+    void Clear(App& app) override { Extra(app); }
+    void Extra(App& app) override
+    {
+        if (!app.Busy && Current == PauseTab::States && States.UsedSlot() >= 0)
+            Slots.AskDelete(app, States.UsedSlot());
+    }
 
     void Draw(App& app) override
     {
-        const Palette& p = app.Colors();
-        Host& host = app.GetHost();
+        bool isFirstFrame = !HasDrawn;
+        if (isFirstFrame)
+            Shear.Start(app);
+        HasDrawn = true;
+        if (IsHardcore(app))
+            IsSaving = true;
+        // the Game tab doesn't wait for the save folder to show itself
+        Slots.Update(app, isFirstFrame && Current == PauseTab::Game);
+
+        const TerminalColors& c = app.Terminal();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        float footer = FooterHeight(app);
+        PauseLayout layout = MakePauseLayout(size.x / app.GetScale(), size.y / app.GetScale());
+        float slipped = Shear.Progress(app), extent = app.Px(layout.FrameExtent);
+        Frame.Draw(app, win, layout.SideBySide ? ImVec2(win.x + extent, win.y + size.y) : ImVec2(win.x + size.x, win.y + extent),
+            layout.SideBySide, slipped);
+        ShearedTitleAt(app, "PAUSED", ImVec2(win.x + app.Px(layout.TitleStart), win.y + app.Px(layout.TitleTop)),
+            size.x - app.Px(layout.TitleStart), layout.TitleSize, app.Px(layout.TitleOffset), slipped);
 
-        // the panel, the mockup's 400 wide (the whole window on a narrow one)
-        float panelW = std::min(app.Px(420), size.x);
-        bool full = panelW >= size.x - app.Px(8);
-        draw->AddRectFilled(win, ImVec2(win.x + panelW, win.y + size.y), p.SurfaceContainerLow, full ? 0 : app.Px(28),
-            ImDrawFlags_RoundRight);
+        float left = Snap(app, win.x + app.Px(layout.BodyStart)), right = Snap(app, win.x + size.x - app.Px(layout.BodyEnd)), gap = app.Px(layout.Gap);
+        float y = win.y + app.Px(layout.BodyTop);
+        DrawHeader(app, left, right, y);
+        y += FontPx(app, app.Mono, MONO_13) + gap;
+        int clicked = TabRow(app, ImVec2(left, y), right - left, {{"Game", ""}, {"States", ""}, {"Tools", ""}, {"System", ""}}, (int)Current);
+        y = Snap(app, y + app.Px(44) + gap);
 
-        // the game: its mark, name, and that it's paused, with the renderer
-        float pad = app.Px(24);
-        float mark = app.Px(48);
-        ImVec2 m0(win.x + pad + app.Px(8), win.y + app.Px(24));
-        draw->AddRectFilled(m0, ImVec2(m0.x + mark, m0.y + mark), p.PrimaryContainer, app.Px(12));
-        IconAt(app, Icon::VideogameAsset, 30, ImVec2(m0.x + mark / 2, m0.y + mark / 2), p.OnPrimaryContainer);
-        float tx = m0.x + mark + app.Px(16), tw = win.x + panelW - pad - tx;
-        std::string title = Ellipsize(app, app.Medium, 20, host.GameTitle ? host.GameTitle() : "", tw);
-        std::string status = "Paused";
-        if (host.RendererStatus)
-            status += " \xc2\xb7 " + host.RendererStatus();
-        ImVec2 ts = TextSize(app, app.Medium, 20, title.c_str());
-        TextAt(app, app.Medium, 20, ImVec2(tx, m0.y + app.Px(4)), p.OnSurface, title.c_str());
-        TextAt(app, app.Regular, 15, ImVec2(tx, m0.y + app.Px(4) + ts.y + app.Px(2)), p.OnSurfaceVariant,
-            Ellipsize(app, app.Regular, 15, status, tw).c_str());
-
-        // the items, scrolling on a short window; the child's padding leaves room for the focus ring
-        float listY = m0.y + mark + app.Px(14);
-        // the hints beside the panel when there's room (as the mockup has them), otherwise along the whole bottom under it
-        bool footerBeside = size.x - panelW >= app.Px(380);
-        float listBottom = win.y + size.y - (footerBeside ? app.Px(8) : footer + app.Px(4));
-        float ring = app.Px(12);
-        ImGui::SetCursorScreenPos(ImVec2(win.x + pad - ring, listY));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::BeginChild("##items", ImVec2(panelW - 2 * pad + 2 * ring, listBottom - listY),
-            ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(2)));
-
-        const char* resumeHint = app.UsingPad() ? "B" : "Esc";
-        if (MenuRow(app, "##resume", Icon::PlayArrow, "Resume", resumeHint, true))
-            app.CloseAll();
-        if (MenuRow(app, "##save", Icon::Save, "Save state", nullptr))
-            app.Push(MakeStatesScreen(true));
-        bool hardcore = host.HardcoreSession && host.HardcoreSession();
-        if (!hardcore && MenuRow(app, "##load", Icon::History, "Load state", nullptr))
-            app.Push(MakeStatesScreen(false));
-        Divider(app);
-
-        bool detached = host.IsDetached && host.IsDetached();
-        // gamescope shows one window
-        if (!Frontend::IsUnderGamescope() && ToggleRow(app, "##detach", Icon::OpenInNew, "Detached screens", "Each screen in its own window", detached) && host.SetDetached)
-            host.SetDetached(!detached);
-        bool swapped = host.IsSwapped && host.IsSwapped();
-        if (ToggleRow(app, "##swap", Icon::SwapVert, "Swap screens", nullptr, swapped) && host.ToggleSwap)
-            host.ToggleSwap();
-        {
-            const Frontend::LayoutChoice* inUse = host.Layouts && host.LayoutInUse ? host.Layouts->Find(host.LayoutInUse()) : nullptr;
-            if (MenuRow(app, "##layout", Icon::Dashboard, "Layout", inUse ? inUse->DisplayName.c_str() : nullptr))
-                app.Push(MakeLayoutsScreen(LayoutsFor::InGame));
-            // the layout in use in the layout editor; a built-in one can't change, so a new layout starts from what it shows
-            bool builtIn = inUse && inUse->BuiltIn != Frontend::BuiltInLayout::None;
-            if (MenuRow(app, "##editlayout", Icon::Edit, builtIn ? "New layout from this one" : "Edit layout", nullptr))
-                app.Push(MakeLayoutEditorScreen({LayoutEditorOpen::What::InUse, ""}));
-        }
-        Divider(app);
-
-        // while the RetroAchievements session has a game with achievements
-        if (HasAchievementList(host) && MenuRow(app, "##achievements", Icon::Trophy, "Achievements", nullptr))
-            app.Push(MakeAchievementsScreen());
-        // while this session loaded a script, even once they're all switched off (the app's filterRomPauseMenuOption)
-        if (!hardcore && host.Lua && host.Lua->HasScripts() && MenuRow(app, "##mods", Icon::Extension, "Mods", nullptr))
-            app.Push(MakeModsScreen());
-        if (MenuRow(app, "##settings", Icon::Settings, "Settings", nullptr))
-            app.Push(MakeSettingsScreen());
-        if (MenuRow(app, "##reset", Icon::RestartAlt, "Reset", nullptr))
-        {
-            if (host.Reset)
-                host.Reset();
-            app.CloseAll();
-            app.Toast("Reset");
-        }
-        Divider(app);
-        if (MenuRow(app, "##tostart", Icon::Logout, "Quit to library", nullptr) && host.QuitToStart)
-            host.QuitToStart();
-        if (MenuRow(app, "##quit", Icon::Power, "Quit melonadeDS", nullptr) && host.Quit)
-            host.Quit();
-        ImGui::PopStyleVar();
+        // Resume reaches over the frame, or to the window's edge under it, so the Game tab is wider than the rest
+        bool isGame = Current == PauseTab::Game;
+        float bodyLeft = isGame ? Snap(app, left - app.Px(layout.ResumeOverlap)) : left, bodyRight = isGame && !layout.SideBySide ? win.x + size.x : right;
+        ImVec2 body(bodyRight - bodyLeft, std::max(win.y + size.y - FooterHeight(app) - gap - y, 1.f));
+        ImGui::SetCursorScreenPos(ImVec2(bodyLeft, y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        ImGui::BeginChild("##tab", body, ImGuiChildFlags_NavFlattened);
+        // the window's name goes with the tab and the mode, and the items' ids stay
+        ImGui::PushOverrideID(ImHashStr("pause menu"));
+        // less two pixels, which the parts' rounding to whole ones may take
+        DrawTab(app, layout, (body.y - LineWidth(app, 2)) / app.GetScale());
+        ImGui::PopID();
         ImGui::EndChild();
         ImGui::PopStyleVar();
 
-        FooterHints(app, {{"A|Enter", "Select"}, {"B|Esc", "Resume"}}, WithAlpha(p.SurfaceContainerLowest, 0.92f), footerBeside ? panelW : 0);
+        bool canDelete = Current == PauseTab::States && States.UsedSlot() >= 0;
+        FooterHints(app, {{"Y|Del", "Delete", canDelete}, {"A|Enter", "Select"}, {"B|Esc", "Back"}, {"L R|Q W", "Tabs"}, {"START|M", "Resume"}},
+            c.Ground, layout.SideBySide ? app.Px(layout.BodyStart - SCREEN_MARGIN) : 0);
+        if (clicked >= 0 && !app.Busy)
+            OpenTab((PauseTab)clicked);
     }
 
+private:
+    // an item of the Game tab's boxes, or a row of Tools and System, which shows a switch when [On] is given
+    using Press = void (*)(PauseScreen& menu, App& app);
+    struct Button
+    {
+        const char* Id;
+        const char* Text;
+        Press OnPress;
+        bool IsDanger = false;
+    };
+    struct Row
+    {
+        const char* Id;
+        const char* Title;
+        const char* Summary;
+        Press OnPress;
+        std::optional<bool> On = {};
+    };
+
+    void OpenTab(PauseTab tab, int slot = -1)
+    {
+        if (tab == Current && slot < 0)
+            return;
+        Current = tab;
+        States.WantedSlot = slot;
+        if (tab == PauseTab::States)
+            Slots.Refresh();
+        FocusId = 0;
+        WantFocus = true;
+        LogId();
+    }
+
+    void OpenStates(bool isSaving, int slot)
+    {
+        IsSaving = isSaving;
+        OpenTab(PauseTab::States, slot);
+    }
+
+    void LogId() const
+    {
+        printf("ui: %s\n", Id());
+        fflush(stdout);
+    }
+
+    static void DrawHeader(App& app, float left, float right, float y)
+    {
+        const TerminalColors& c = app.Terminal();
+        Host& host = app.GetHost();
+        right -= LabelSize(app, MONO_13, "DS").x;
+        LabelAt(app, MONO_13, ImVec2(right, y), c.DsTag, "DS");
+        right -= app.Px(12);
+        std::string renderer = host.RendererStatus ? host.RendererStatus() : "";
+        float width = LabelSize(app, MONO_13, renderer).x;
+        if (width > 0 && width < (right - left) / 2)
+        {
+            LabelAt(app, MONO_13, ImVec2(right - width, y), c.Dim, renderer);
+            right -= width + app.Px(12);
+        }
+        LabelAt(app, MONO_13, ImVec2(left, y), c.Ink, FitLabel(app, MONO_13, host.GameTitle ? host.GameTitle() : "", right - left));
+    }
+
+    void DrawTab(App& app, const PauseLayout& layout, float height)
+    {
+        switch (Current)
+        {
+        case PauseTab::Game:
+            DrawGame(app, layout, height);
+            break;
+        case PauseTab::States:
+            if (States.Draw(app, Slots, height, IsSaving))
+            {
+                States.WantedSlot = -1;
+                WantFocus = true;
+                LogId();
+            }
+            break;
+        case PauseTab::Tools:
+            DrawRows(app, ToolRows(app), layout, height);
+            break;
+        case PauseTab::System:
+            DrawRows(app, SystemRows(), layout, height);
+            break;
+        }
+    }
+
+    // ---- Game
+
+    static std::vector<Button> GameButtons(App& app)
+    {
+        std::vector<Button> buttons;
+        buttons.push_back({"##save", "Save state", [](PauseScreen& menu, App&) { menu.OpenStates(true, 0); }});
+        if (!IsHardcore(app))
+            buttons.push_back({"##load", "Load state", [](PauseScreen& menu, App&) { menu.OpenStates(false, menu.Slots.Newest()); }});
+        buttons.push_back({"##swap", "Swap screens", [](PauseScreen&, App& app)
+        {
+            if (app.GetHost().ToggleSwap)
+                app.GetHost().ToggleSwap();
+            app.CloseAll();
+        }});
+        buttons.push_back({"##exit", "Exit game", ExitGame, true});
+        return buttons;
+    }
+
+    static void ExitGame(PauseScreen&, App& app)
+    {
+        if (app.GetHost().QuitToStart)
+            app.GetHost().QuitToStart();
+    }
+
+    void DrawGame(App& app, const PauseLayout& layout, float height)
+    {
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        float full = ImGui::GetContentRegionAvail().x / app.GetScale();
+        float width = full - (layout.SideBySide ? layout.ResumeOverlap : layout.BodyEnd), left = pos.x + app.Px(layout.ResumeOverlap);
+        std::vector<Button> buttons = GameButtons(app);
+        std::vector<int> rows = ActionRows((int)buttons.size(), width >= 400);
+        int columns = QuickSlotColumns(width, layout.SideBySide), cardRows = QUICK_SLOTS / columns;
+        float cardWidth = (width - SLOT_GAP * (columns - 1)) / columns;
+        GameTabHeights heights;
+        if (layout.SideBySide)
+        {
+            bool isOneLine = PauseSlots::DateFits(app, app.Px(cardWidth), SlotDates::Brief);
+            heights = FitGameTab(cardRows > 1 ? height - SCROLL_PEEK : height, layout.ResumeHeight, (int)rows.size(), cardWidth,
+                PauseSlots::LabelHeight(isOneLine ? 1 : 2), PauseSlots::LabelHeight(1));
+        }
+        else
+            heights = StackedGameTab(height, layout.ResumeHeight, (int)rows.size(), cardWidth, cardRows);
+
+        float shrunk = heights.Resume / layout.ResumeHeight;
+        if (ResumeButton(app, "##resume", "Resume", app.Px(full), heights.Resume, layout.ResumeSize * shrunk,
+                layout.SideBySide ? (app.UsingPad() ? "START" : "ESC") : nullptr, true) && !app.Busy)
+            app.CloseAll();
+
+        float y = pos.y + app.Px(heights.Resume + heights.Gap);
+        size_t next = 0;
+        for (size_t row = 0; row < rows.size(); row++)
+        {
+            float buttonWidth = app.Px((width - PAUSE_BUTTON_GAP * (rows[row] - 1)) / rows[row]);
+            for (int i = 0; i < rows[row]; i++)
+            {
+                const Button& button = buttons[next++];
+                ImGui::SetCursorScreenPos(ImVec2(left + i * (buttonWidth + app.Px(PAUSE_BUTTON_GAP)), y));
+                if (ActionButton(app, button.Id, button.Text, ImVec2(buttonWidth, app.Px(heights.Buttons[row])), button.IsDanger) && !app.Busy)
+                    button.OnPress(*this, app);
+            }
+            y += app.Px(heights.Buttons[row] + (row + 1 < rows.size() ? heights.ButtonGap : heights.Gap));
+        }
+        DrawQuickSlots(app, layout, heights, ImVec2(left, y), columns, cardWidth);
+    }
+
+    void DrawQuickSlots(App& app, const PauseLayout& layout, const GameTabHeights& heights, ImVec2 pos, int columns, float cardWidth)
+    {
+        SlotCardSpec card;
+        card.Size = ImVec2(app.Px(cardWidth), std::floor(app.Px(heights.Card)));
+        if (!heights.ShowsDates)
+            card.Dates = SlotDates::None;
+        else if (layout.SideBySide && !PauseSlots::DateFits(app, card.Size.x, SlotDates::Full))
+            card.Dates = SlotDates::Brief;
+        for (int i = 0; i < QUICK_SLOTS; i++)
+        {
+            card.Number = i;
+            ImGui::SetCursorScreenPos(ImVec2(pos.x + (i % columns) * (card.Size.x + app.Px(SLOT_GAP)),
+                pos.y + (i / columns) * (card.Size.y + app.Px(SLOT_GAP))));
+            if (!Slots.Card(app, card).Pressed || app.Busy || !Slots.IsListed())
+                continue;
+            if (Slots.Exists(i) && !IsHardcore(app))
+                Slots.Load(app, i);
+            else
+                OpenStates(true, i);
+        }
+    }
+
+    // ---- Tools and System
+
+    static std::vector<Row> ToolRows(App& app)
+    {
+        Host& host = app.GetHost();
+        std::vector<Row> rows;
+        // while this session loaded a script, even once they're all switched off (the app's filterRomPauseMenuOption)
+        if (!IsHardcore(app) && host.Lua && host.Lua->HasScripts())
+            rows.push_back({"##mods", "Mods", "Scripts running with this game", [](PauseScreen&, App& app) { app.Push(MakeModsScreen()); }});
+        // while the RetroAchievements session has a game with achievements
+        if (HasAchievementList(host))
+            rows.push_back({"##achievements", "Achievements", "RetroAchievements progress",
+                [](PauseScreen&, App& app) { app.Push(MakeAchievementsScreen()); }});
+        // gamescope shows one window
+        if (!Frontend::IsUnderGamescope() && host.IsDetached && host.SetDetached)
+            rows.push_back({"##detach", "Detached screens", "Each screen in its own window",
+                [](PauseScreen&, App& app) { app.GetHost().SetDetached(!app.GetHost().IsDetached()); }, host.IsDetached()});
+        const Frontend::LayoutChoice* inUse = host.Layouts && host.LayoutInUse ? host.Layouts->Find(host.LayoutInUse()) : nullptr;
+        rows.push_back({"##layout", "Layout", inUse ? inUse->DisplayName.c_str() : "",
+            [](PauseScreen&, App& app) { app.Push(MakeLayoutsScreen(LayoutsFor::InGame)); }});
+        // the layout in use in the layout editor; a built-in one can't change, so a new layout starts from what it shows
+        bool isBuiltIn = inUse && inUse->BuiltIn != Frontend::BuiltInLayout::None;
+        rows.push_back({"##editlayout", isBuiltIn ? "New layout from this one" : "Edit layout", "Place and size of the screens",
+            [](PauseScreen&, App& app) { app.Push(MakeLayoutEditorScreen({LayoutEditorOpen::What::InUse, ""})); }});
+        return rows;
+    }
+
+    static std::vector<Row> SystemRows()
+    {
+        return {
+            {"##settings", "Settings", "Video, audio and controls", [](PauseScreen&, App& app) { app.Push(MakeSettingsScreen()); }},
+            {"##reset", "Reset", "Restart the game from the top", [](PauseScreen&, App& app)
+            {
+                if (app.GetHost().Reset)
+                    app.GetHost().Reset();
+                app.CloseAll();
+                app.Toast("Reset");
+            }},
+            {"##tostart", "Exit", "Back to the game list", ExitGame},
+            {"##quit", "Quit melonadeDS", "Close the program", [](PauseScreen&, App& app)
+            {
+                if (app.GetHost().Quit)
+                    app.GetHost().Quit();
+            }},
+        };
+    }
+
+    void DrawRows(App& app, const std::vector<Row>& rows, const PauseLayout& layout, float height)
+    {
+        for (size_t i = 0; i < rows.size(); i++)
+        {
+            const Row& row = rows[i];
+            FlatRowSpec spec;
+            spec.Title = row.Title;
+            spec.Summary = row.Summary;
+            spec.End = row.On ? RowEnd::Toggle : RowEnd::Arrow;
+            spec.On = row.On.value_or(false);
+            spec.Height = layout.SideBySide ? FitMenuRow(layout.RowHeight, height) : layout.RowHeight;
+            if (FlatRow(app, row.Id, spec, i == 0).Pressed && !app.Busy)
+                row.OnPress(*this, app);
+        }
+    }
+
+    PauseTab Current;
+    bool IsSaving;
+    bool HasDrawn = false;
+    Motion Shear {MotionKind::Shear};
+    FrozenFrame Frame;
+    PauseSlots Slots;
+    StatesTab States;
 };
 
 }
@@ -135,21 +417,24 @@ std::unique_ptr<Screen> MakePauseScreen()
     return std::make_unique<PauseScreen>();
 }
 
+std::unique_ptr<Screen> MakeStatesScreen(bool save)
+{
+    return std::make_unique<PauseScreen>(PauseTab::States, save);
+}
+
 std::unique_ptr<Screen> MakePendingUnlocksQuestion(std::function<void()> stop)
 {
     printf("ui: ask stop with unlocks pending\n");
     fflush(stdout);
-    return MakePanelScreen("ra/pending", "Some unlocks haven't reached RetroAchievements yet.", "Stop now and they're lost.",
-        [stop](App& app)
-        {
-            if (MenuRow(app, "##keep", Icon::PlayArrow, "Keep playing", nullptr, true))
-                app.Pop();
-            else if (MenuRow(app, "##stop", Icon::Power, "Stop anyway", nullptr))
-            {
-                app.Pop();
-                stop();
-            }
-        });
+    QuestionSpec question;
+    question.Id = "ra/pending";
+    question.Title = "Some unlocks haven't reached RetroAchievements yet.";
+    question.Body = "Stop now and they're lost.";
+    question.Yes = "Stop anyway";
+    question.No = "Keep playing";
+    question.IsYesDanger = true;
+    question.Accept = [stop = std::move(stop)](App&) { stop(); };
+    return MakeQuestionScreen(std::move(question));
 }
 
 }

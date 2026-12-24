@@ -378,6 +378,7 @@ void GameSession::ResetGameView()
     input.RightStickMovesCursor = true;
     Picks.GameLayoutId.clear();
     Picks.GameRunLayoutId.reset();
+    windows.SetFrameShape({});
     ApplyLayout();
 }
 
@@ -533,7 +534,7 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
         {
             fprintf(stderr, "DSi mode needs the custom BIOS on, with the DS BIOS folder and the DSi BIOS folder (bios9.bin, bios7.bin, "
                 "firmware.bin, nand.bin) set\n");
-            BootError = "DSi mode needs the custom BIOS and the DSi BIOS folder (Settings > Emulation)";
+            BootError = "DSi mode needs the custom BIOS and the DSi BIOS folder (Settings > BIOS and firmware)";
             return nullptr;
         }
         std::string ds = settings.GetString("bios_dir", ""), dsi = opts.DsiBiosDir;

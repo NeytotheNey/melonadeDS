@@ -120,7 +120,7 @@ public:
     Rect TopRect() const;
     // whether the DS bottom screen is in the wide rect (the app's layouts swapped, together), which keeps the WideMelon camera at 1x
     bool IsBottomScreenWide() const;
-    // the frame shape (top screen width and margin) BottomRect assumes before the first frame is drawn
+    // the frame shape (top screen width and margin) BottomRect assumes before the first frame is drawn; the default without a game
     void SetFrameShape(const FrameView& frame) { Shape = frame; }
 
     // the titles: [stats] after the main window's name
@@ -132,6 +132,8 @@ public:
     void ApplyExclusiveMode();
     // drawn into the main window after the game, in each present and window shot (the menus); none while it's empty
     std::function<void()> MainOverlay;
+    // drawn into the second window after the game, with its drawable's size (the launch card's half)
+    std::function<void(int w, int h)> SecondOverlay;
     // drawn over the bottom screen in whichever window shows it, before the menus (the touch cursor): its rect, and the drawable's size
     std::function<void(Presenter& presenter, const Rect& bottom, int w, int h)> BottomOverlay;
 
@@ -157,6 +159,8 @@ private:
     };
 
     void DrawAll(Presenter& presenter, const FrameView& frame);
+    // a picture without a game's frame leaves the shape planned for the game that starts
+    void TakeShape(const FrameView& frame) { if (frame.IsValid()) Shape = frame; }
     void SwapAll();
     bool MainShowsTop() const { return !Swap; }
     // the plan for the main window (0) or the second one (1) at a drawable w x h

@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -126,6 +127,34 @@ TEST(LibraryClose, aStuckWorkerIsLeftBehindAndMayWakeAfterwards)
     CHECK(returned);
     CHECK(!ended);
     CHECK(answered);
+}
+
+TEST(LibraryClose, aCancelledUnpackIsDroppedBehindAStuckOne)
+{
+    std::error_code error;
+    fs::path root = MakeRoot("melonade-tests-cancel-unpack");
+    fs::path file = root / "roms" / "a.zip";
+    bool made = mkfifo(file.c_str(), 0600) == 0;
+    bool stuck = false, isIdle = false;
+    std::atomic<int> answered = 0, dropped = 0;
+    if (made)
+    {
+        Library library;
+        library.PostToUi = [&](std::function<void()> task) { task(); };
+        library.Open(root / "profile", 1);
+        library.Prepare(file.native(), [&](const std::string& unpacked, const std::string&) { answered += unpacked.empty(); });
+        stuck = WaitFor([&] { return !library.GetProgress().PreparingName.empty(); });
+        library.Prepare((root / "roms" / "b.zip").native(), [&](const std::string&, const std::string&) { dropped++; });
+        library.CancelPrepares();
+        FifoWriter writer(file);
+        isIdle = WaitFor([&] { return !library.Busy(); });
+    }
+    fs::remove_all(root, error);
+    CHECK(made);
+    CHECK(stuck);
+    CHECK(isIdle);
+    CHECK_EQ(1, answered.load());
+    CHECK_EQ(0, dropped.load());
 }
 
 TEST(LibraryClose, aStuckHashingIsLeftBehindAndMayWakeAfterwards)

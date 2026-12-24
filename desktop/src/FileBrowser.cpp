@@ -40,6 +40,20 @@ bool ComesBefore(const BrowserEntry& a, const BrowserEntry& b)
 
 }
 
+std::string ShownName(const std::string& name)
+{
+    std::string shown;
+    for (size_t i = 0; i < name.size(); i++)
+    {
+        unsigned char c = name[i], next = i + 1 < name.size() ? name[i + 1] : 0;
+        // U+0080 to U+009F are control characters too
+        bool isTwoBytes = c == 0xC2 && next >= 0x80 && next < 0xA0;
+        shown += c < 0x20 || c == 0x7F || isTwoBytes ? '?' : name[i];
+        i += isTwoBytes;
+    }
+    return shown;
+}
+
 bool ListBrowserFolder(const fs::path& folder, const std::vector<std::string>& extensions, std::vector<BrowserEntry>& entries)
 {
     entries.clear();

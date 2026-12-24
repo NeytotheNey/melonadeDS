@@ -105,6 +105,14 @@ TEST(FileBrowser, anUnreadableOrMissingFolderIsEmptyAndSaysSo)
     CHECK(entries.empty());
 }
 
+TEST(FileBrowser, aShownNameHasNoControlCharacters)
+{
+    CHECK(std::string("a?b?c?.nds") == ShownName("a\nb\tc\x7f.nds"));
+    CHECK(std::string("line?two") == ShownName("line\xc2\x85two"));
+    CHECK(std::string("Pok\xc3\xa9mon \xe6\x97\xa5\xe6\x9c\xac \xc2\xa0.nds") == ShownName("Pok\xc3\xa9mon \xe6\x97\xa5\xe6\x9c\xac \xc2\xa0.nds"));
+    CHECK(std::string("\xc2") == ShownName("\xc2"));
+}
+
 TEST(FileBrowser, itStartsInTheFolderGivenOrAtHome)
 {
     TempFolder root("start");

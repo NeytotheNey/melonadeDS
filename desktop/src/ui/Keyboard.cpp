@@ -6,7 +6,7 @@
 #include <cstring>
 
 #include "imgui_internal.h"
-#include "Icons.h"
+#include "Terminal.h"
 #include "Widgets.h"
 
 namespace Ui
@@ -26,6 +26,38 @@ size_t Utf8Length(const std::string& text)
 // the on-screen keyboard's keys, a row of ten each, and the shifted ones
 const char* const kKeyRows[4] = {"1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm,.'"};
 const char* const kShiftRows[4] = {"!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM;:\""};
+
+// the end of [text], where it's typed, that fits [width]
+std::string FitEnd(App& app, const std::string& text, float width)
+{
+    std::string cut = text;
+    while (!cut.empty() && TextSize(app, app.Mono, MONO_16, cut.c_str()).x > width)
+    {
+        cut.erase(0, 1);
+        while (!cut.empty() && ((unsigned char)cut[0] & 0xC0) == 0x80)
+            cut.erase(0, 1);
+    }
+    return cut;
+}
+
+// a key's box; [isOn] is a filled one (Shift held, Done)
+void KeyAt(App& app, ImVec2 min, ImVec2 max, const char* label, bool isLetter, bool isOn)
+{
+    const TerminalColors& c = app.Terminal();
+    bool isHeld = ImGui::IsItemActive(), isFocused = ImGui::IsItemFocused();
+    ImU32 fill = isOn ? c.Selected : isFocused ? c.RowFill : isHeld || ImGui::IsItemHovered() ? c.Pressed : 0;
+    ImU32 ink = isOn ? c.OnSelected : isFocused ? c.RowTitle : c.Ink;
+    BoxAt(app, min, max, {isHeld && !isOn && c.Dark ? c.Pressed : fill, isOn ? c.Selected : c.SegmentLine});
+    if (isFocused)
+        BoxAt(app, min, max, {0, isOn ? c.OnSelected : c.RowBar, 2, isOn ? 4.f : 0.f});
+    ImVec2 middle((min.x + max.x) / 2, (min.y + max.y) / 2);
+    ImVec2 size = isLetter ? TextSize(app, app.Mono, MONO_16, label) : LabelSize(app, MONO_13, label);
+    ImVec2 pos(middle.x - size.x / 2, middle.y - size.y / 2);
+    if (isLetter)
+        TextAt(app, app.Mono, MONO_16, pos, ink, label);
+    else
+        LabelAt(app, MONO_13, pos, ink, label);
+}
 
 }
 
@@ -73,11 +105,9 @@ void App::KeyboardBackspace()
 
 void App::DrawKeyboard()
 {
-    const Palette& p = *Colors_;
+    const TerminalColors& c = Terminal_;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImVec2 vmin = viewport->Pos, vsize = viewport->Size;
-    // dims what's behind, then a sheet along the bottom
-    ImGui::GetBackgroundDrawList(); // (the screen behind is already drawn)
     ImGui::SetNextWindowPos(vmin);
     ImGui::SetNextWindowSize(vsize);
     if (KeyboardFocus)
@@ -85,24 +115,26 @@ void App::DrawKeyboard()
     ImGui::Begin("##keyboard", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
         | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(vmin, ImVec2(vmin.x + vsize.x, vmin.y + vsize.y), WithAlpha(p.Scrim, 0.45f));
+    draw->AddRectFilled(vmin, ImVec2(vmin.x + vsize.x, vmin.y + vsize.y), WithAlpha(c.Ground, 0.6f));
 
-    float gap = Px(8);
+    // a box along the bottom; in a narrow window the gaps shrink before the keys do
     float sheetW = std::min(vsize.x, Px(880));
-    float keyW = std::floor((sheetW - Px(48) - gap * 9) / 10), keyH = std::min(keyW, Px(60));
-    float sheetH = Px(24) + Px(28) + Px(16) + Px(56) + Px(20) + 5 * keyH + 4 * gap + Px(24) + FooterHeight(*this);
-    ImVec2 s0(vmin.x + (vsize.x - sheetW) / 2, vmin.y + vsize.y - sheetH), s1(s0.x + sheetW, vmin.y + vsize.y);
-    draw->AddRectFilled(s0, s1, p.SurfaceContainer, Px(28), ImDrawFlags_RoundTop);
+    bool isNarrow = sheetW < Px(600);
+    float pad = Px(isNarrow ? 10 : 20), gap = Snap(*this, Px(isNarrow ? 4 : 6));
+    float keyW = std::floor((sheetW - 2 * pad - gap * 9) / 10), keyH = Snap(*this, std::clamp(keyW, Px(48), Px(60)));
+    BigLine title = FitBig(*this, KeyboardTitle, BIG_TITLE, sheetW - 2 * pad);
+    float titleH = BigLineHeight(title), fieldH = Px(52);
+    float sheetH = Px(12) + titleH + Px(8) + fieldH + Px(16) + 5 * keyH + 4 * gap + Px(16) + FooterHeight(*this);
+    ImVec2 s0 = Snap(*this, ImVec2(vmin.x + (vsize.x - sheetW) / 2, vmin.y + vsize.y - sheetH)), s1(s0.x + sheetW, vmin.y + vsize.y);
+    BoxAt(*this, s0, s1, {c.Ground, c.SegmentLine});
 
-    float x0 = s0.x + Px(24);
-    float y = s0.y + Px(24);
-    TextAt(*this, Medium, 20, ImVec2(x0, y), p.OnSurface, KeyboardTitle.c_str());
-    y += Px(28) + Px(16);
+    float x0 = s0.x + Snap(*this, (sheetW - 10 * keyW - 9 * gap) / 2), y = s0.y + Px(12);
+    BigAt(*this, title, ImVec2(x0, y + BigLineTop(title)), c.Ink);
+    y += titleH + Px(8);
     // the text so far, with a caret
-    float fieldW = sheetW - Px(48);
-    ImVec2 f0(x0, y), f1(x0 + fieldW, y + Px(56));
-    draw->AddRectFilled(f0, f1, p.SurfaceContainerHighest, Px(12));
-    draw->AddRect(f0, f1, p.Primary, Px(12), std::max(1.f, Px(2)));
+    float fieldW = 10 * keyW + 9 * gap;
+    ImVec2 f0(x0, y), f1(x0 + fieldW, y + fieldH);
+    BoxAt(*this, f0, f1, {0, c.RowBar, 2});
     std::string shown = KeyboardTarget ? *KeyboardTarget : "";
     if (KeyboardMasked)
     {
@@ -112,15 +144,15 @@ void App::DrawKeyboard()
             dots += "\xe2\x80\xa2";
         shown = dots;
     }
-    ImVec2 ts = TextSize(*this, Regular, 22, shown.empty() ? "Ag" : shown.c_str());
-    float tx = f0.x + Px(16), ty = f0.y + (Px(56) - ts.y) / 2;
-    ImVec2 drawn = TextAt(*this, Regular, 22, ImVec2(tx, ty), p.OnSurface, shown.c_str());
+    shown = FitEnd(*this, shown, fieldW - Px(32));
+    float line = FontPx(*this, Mono, MONO_16), tx = f0.x + Px(14), ty = f0.y + (fieldH - line) / 2;
+    float end = tx + (shown.empty() ? 0 : TextAt(*this, Mono, MONO_16, ImVec2(tx, ty), c.Ink, shown.c_str()).x);
     if (std::fmod(ImGui::GetTime(), 1.0) < 0.6 || Hidden)
-        draw->AddRectFilled(ImVec2(tx + (shown.empty() ? 0 : drawn.x) + Px(1), ty), ImVec2(tx + (shown.empty() ? 0 : drawn.x) + Px(3), ty + ts.y), p.Primary);
-    y += Px(56) + Px(20);
+        FillAt(draw, Snap(*this, ImVec2(end + Px(1), ty)), Snap(*this, ImVec2(end + Px(3), ty + line)), c.Selected);
+    y = Snap(*this, y + fieldH + Px(16));
 
     bool focusSet = !KeyboardFocus;
-    auto key = [&](const char* id, const char* label, ImWchar icon, float width, bool accent, bool isDefault) -> bool
+    auto key = [&](const char* id, const char* label, float width, bool isLetter, bool isOn, bool isDefault) -> bool
     {
         ImVec2 pos = ImGui::GetCursorScreenPos();
         bool pressed = ImGui::InvisibleButton(id, ImVec2(width, keyH), ImGuiButtonFlags_EnableNav);
@@ -131,28 +163,7 @@ void App::DrawKeyboard()
             GImGui->NavCursorVisible = true;
             focusSet = true;
         }
-        bool focused = ImGui::IsItemFocused(), hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
-        ImU32 base = accent ? p.PrimaryContainer : p.SurfaceContainerHighest;
-        ImU32 on = accent ? p.OnPrimaryContainer : p.OnSurface;
-        if (focused)
-        {
-            base = p.SecondaryContainer;
-            on = p.OnSecondaryContainer;
-        }
-        ImU32 bg = held ? Blend(base, on, 0.12f) : hovered ? Blend(base, on, 0.08f) : base;
-        ImVec2 max(pos.x + width, pos.y + keyH);
-        draw->AddRectFilled(pos, max, bg, Px(12));
-        if (focused)
-            FocusRing(*this, draw, pos, max, Px(12));
-        ImVec2 c(pos.x + width / 2, pos.y + keyH / 2);
-        if (icon)
-            IconAt(*this, icon, 26, label ? ImVec2(pos.x + Px(28), c.y) : c, on);
-        if (label)
-        {
-            ImVec2 ls = TextSize(*this, Medium, 22, label);
-            float lx = icon ? pos.x + Px(48) : c.x - ls.x / 2;
-            TextAt(*this, Medium, 22, ImVec2(lx, c.y - ls.y / 2), on, label);
-        }
+        KeyAt(*this, pos, ImVec2(pos.x + width, pos.y + keyH), label, isLetter, isOn);
         return pressed;
     };
 
@@ -167,7 +178,7 @@ void App::DrawKeyboard()
             char label[2] = {keys[i], 0};
             char id[16];
             snprintf(id, sizeof(id), "##k%d_%d", row, i);
-            if (key(id, label, 0, keyW, false, row == 1 && i == 0))
+            if (key(id, label, keyW, true, false, row == 1 && i == 0))
             {
                 KeyboardType(label);
                 // one shifted key, as on a phone
@@ -178,19 +189,19 @@ void App::DrawKeyboard()
     }
     ImGui::SetCursorScreenPos(ImVec2(x0, y + 4 * (keyH + gap)));
     float unit = keyW + gap;
-    if (key("##shift", "Shift", Icon::Capslock, 2 * unit - gap, KeyboardShift, false))
+    if (key("##shift", "Shift", 2 * unit - gap, false, KeyboardShift, false))
         KeyboardShift = !KeyboardShift;
     ImGui::SameLine(0, gap);
-    if (key("##space", "Space", Icon::SpaceBar, 4 * unit - gap, false, false))
+    if (key("##space", "Space", 4 * unit - gap, false, false, false))
         KeyboardType(" ");
     ImGui::SameLine(0, gap);
-    if (key("##backspace", nullptr, Icon::Backspace, 2 * unit - gap, false, false))
+    if (key("##backspace", "Delete", 2 * unit - gap, false, false, false))
         KeyboardBackspace();
     ImGui::SameLine(0, gap);
-    bool done = key("##done", "Done", Icon::Check, 2 * unit - gap, true, false);
+    bool done = key("##done", "Done", 2 * unit - gap, false, true, false);
     KeyboardFocus = false;
 
-    FooterHints(*this, {{"A|Enter", "Type"}, {"B|Esc", "Done"}}, p.SurfaceContainerLow);
+    FooterHints(*this, {{"A|Enter", "Type"}, {"B|Esc", "Done"}}, c.Ground);
     ImGui::End();
     if (done)
         KeyboardTarget = nullptr;

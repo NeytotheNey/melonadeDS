@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "FileBrowser.h"
-#include "Icons.h"
 #include "Screens.h"
 #include "Settings.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 
@@ -28,15 +28,15 @@ constexpr auto QUICK_READ = std::chrono::milliseconds(50);
 // [path] cut from its start to fit [width], since its end says where it is
 std::string FitPathEnd(App& app, const fs::path& path, float width)
 {
-    std::string text = Frontend::PathToUtf8(path);
-    for (fs::path rest = path.relative_path(); TextSize(app, app.Regular, 15, text.c_str()).x > width; text = "\xe2\x80\xa6/" + Frontend::PathToUtf8(rest))
+    std::string text = Frontend::ShownName(Frontend::PathToUtf8(path));
+    for (fs::path rest = path.relative_path(); TextSize(app, app.Mono, MONO_13, text.c_str()).x > width; text = "\xe2\x80\xa6/" + Frontend::ShownName(Frontend::PathToUtf8(rest)))
     {
         fs::path shorter = rest.lexically_relative(*rest.begin());
         if (shorter.empty() || shorter == ".")
             break;
         rest = shorter;
     }
-    return Ellipsize(app, app.Regular, 15, text, width);
+    return Ellipsize(app, app.Mono, MONO_13, text, width);
 }
 
 class FileBrowserScreen : public Screen
@@ -71,41 +71,34 @@ public:
     void Draw(App& app) override
     {
         TakeListing(std::chrono::milliseconds(0));
-        const Palette& p = app.Colors();
+        const TerminalColors& c = app.Terminal();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        float footer = FooterHeight(app), pad = app.Px(40);
         if (ScreenHeader(app, Title.c_str(), true))
             app.Pop();
 
         std::vector<std::string> names {"Home"};
         for (size_t i = 1; i < Places.size(); i++)
-            names.push_back(Frontend::PathToUtf8(Places[i].filename()));
+            names.push_back(Frontend::ShownName(Frontend::PathToUtf8(Places[i].filename())));
         std::vector<const char*> labels;
         for (const std::string& name : names)
             labels.push_back(name.c_str());
-        int place = TabStrip(app, ImVec2(win.x + pad, win.y + app.Px(92)), size.x - pad, labels.data(), (int)labels.size(), SelectedPlace());
-
-        float colW = std::min(size.x - 2 * pad, app.Px(760));
-        float x = win.x + (size.x - colW) / 2;
-        TextAt(app, app.Regular, 15, ImVec2(x + app.Px(20), win.y + app.Px(146)), p.OnSurfaceVariant,
-            FitPathEnd(app, Folder, colW - app.Px(40)).c_str());
-        float top = win.y + app.Px(180), ring = app.Px(12);
-        ImGui::SetCursorScreenPos(ImVec2(x - ring, top - ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(4)));
+        float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(760));
+        float x = Snap(app, win.x + (size.x - width) / 2), top = win.y + app.Px(HEADER_HEIGHT);
+        // (the strip keeps 16 of its width free at the end)
+        int place = TabStrip(app, ImVec2(x, top), width + app.Px(16), labels.data(), (int)labels.size(), SelectedPlace());
+        top += app.Px(40 + 12);
+        TextAt(app, app.Mono, MONO_13, ImVec2(x + app.Px(TEXT_INSET), top), c.Dim, FitPathEnd(app, Folder, width - 2 * app.Px(TEXT_INSET)).c_str());
+        top += app.Px(28);
+        ImGui::SetCursorScreenPos(ImVec2(x, top));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         if (ResetScroll)
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
         ResetScroll = false;
-        ImGui::BeginChild("##files", ImVec2(colW + 2 * ring, win.y + size.y - footer - top + ring),
-            ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
-        ScrollByDrag(app);
+        ImGui::BeginChild("##files", ImVec2(width, win.y + size.y - FooterHeight(app) - top), ImGuiChildFlags_NavFlattened);
         Choice choice = DrawRows(app);
-        // the end of a drag isn't a press on the row under it
-        if (IsDragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-            choice = {};
         ImGui::EndChild();
-        ImGui::PopStyleVar(2);
-        FooterHints(app, {{"A|Enter", "Choose"}, {"L/R|Q/W", "Home and drives"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
+        ImGui::PopStyleVar();
+        FooterHints(app, {{"A|Enter", "Choose"}, {"L/R|Q/W", "Home and drives"}, {"B|Esc", "Back"}}, c.Ground);
 
         // after the rows, which a new folder replaces
         if (place >= 0)
@@ -122,6 +115,9 @@ public:
     }
 
 private:
+    // the space the rows' texts keep at their start
+    static constexpr float TEXT_INSET = 19;
+
     struct Visit
     {
         fs::path Folder, Focused;
@@ -195,50 +191,73 @@ private:
         return -1;
     }
 
-    // a touch screen has no wheel: dragging the list scrolls it
-    void ScrollByDrag(App& app)
-    {
-        const ImGuiIO& io = ImGui::GetIO();
-        ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize(), press = io.MouseClickedPos[ImGuiMouseButton_Left];
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-            IsDragging = false;
-        // (right of the rows is the scroll bar, which has its own drag)
-        bool onRows = press.x >= pos.x && press.x < ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x && press.y >= pos.y
-            && press.y < pos.y + size.y;
-        if (!onRows || !ImGui::IsMouseDragging(ImGuiMouseButton_Left, app.Px(12)))
-            return;
-        IsDragging = true;
-        ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
-    }
-
     Choice DrawRows(App& app)
     {
         Choice choice;
-        if (PicksFolder() && MenuRow(app, "##use", Icon::Check, "Use this folder", nullptr, Entries.empty() && IsReadable, IsReadable))
+        FlatRowSpec spec;
+        spec.Height = 52;
+        spec.End = RowEnd::None;
+        spec.Title = "Use this folder";
+        spec.Enabled = IsReadable;
+        if (PicksFolder() && FlatRow(app, "##use", spec, Entries.empty() && IsReadable).Pressed)
             choice = {Choice::What::Pick, Folder};
-        bool isRoot = Folder == Folder.root_path();
-        if (MenuRow(app, "##up", Icon::FolderOpen, "Up one folder", nullptr, Entries.empty() && !(PicksFolder() && IsReadable), !isRoot))
+        spec.Title = "Up one folder";
+        spec.Enabled = Folder != Folder.root_path();
+        if (FlatRow(app, "##up", spec, Entries.empty() && !(PicksFolder() && IsReadable)).Pressed)
             choice = {Choice::What::Up, {}};
-        if (!IsReadable || Entries.empty())
-            SectionLabel(app, IsReading ? "Reading\xe2\x80\xa6" : !IsReadable ? "Can't read this folder" : PicksFolder() ? "No folders in here" : "No folders or matching files in here");
+        if (Entries.empty())
+        {
+            DrawMessage(app);
+            return choice;
+        }
+        if (!IsReadable)
+            DrawPartNote(app);
+        spec.Enabled = true;
+        spec.Capitals = false;
         ImGuiListClipper clipper;
         clipper.Begin((int)Entries.size());
-        if (WantFocus && !Entries.empty())
+        if (WantFocus)
             clipper.IncludeItemByIndex(DefaultEntry);
         while (clipper.Step())
         {
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
                 const Frontend::BrowserEntry& entry = Entries[i];
+                spec.Title = Frontend::ShownName(entry.Name);
+                spec.End = entry.IsFolder ? RowEnd::Arrow : RowEnd::None;
                 ImGui::PushID(i);
-                if (MenuRow(app, "##entry", entry.IsFolder ? Icon::Folder : Icon::Description, entry.Name.c_str(), nullptr, i == DefaultEntry))
-                    choice = {entry.IsFolder ? Choice::What::Folder : Choice::What::Pick, entry.Path};
-                if (ImGui::IsItemFocused() && !WantFocus)
-                    FocusedPath = entry.Path;
+                RowResult row = FlatRow(app, "##entry", spec, i == DefaultEntry);
                 ImGui::PopID();
+                if (row.Pressed)
+                    choice = {entry.IsFolder ? Choice::What::Folder : Choice::What::Pick, entry.Path};
+                if (row.Focused && !WantFocus)
+                    FocusedPath = entry.Path;
             }
         }
         return choice;
+    }
+
+    // over the rows when reading the folder stopped before its end
+    void DrawPartNote(App& app) const
+    {
+        ImVec2 at = ImGui::GetCursorScreenPos();
+        float line = FontPx(app, app.Mono, MONO_13), width = ImGui::GetContentRegionAvail().x - 2 * app.Px(TEXT_INSET);
+        TextAt(app, app.Mono, MONO_13, ImVec2(at.x + app.Px(TEXT_INSET), at.y + app.Px(12)), app.Terminal().Danger,
+            Ellipsize(app, app.Mono, MONO_13, "Only a part of this folder could be read", width).c_str());
+        ImGui::Dummy(ImVec2(1, line + app.Px(24)));
+    }
+
+    // why there are no rows, in the rest of the list's room
+    void DrawMessage(App& app) const
+    {
+        ImVec2 min = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
+        ImVec2 max(min.x + room.x, min.y + std::max(room.y, app.Px(120)));
+        if (IsReading)
+            Message(app, min, max, "Reading", "What's in the folder shows once it's read");
+        else if (!IsReadable)
+            Message(app, min, max, "No access", "This folder can't be read");
+        else
+            Message(app, min, max, "Empty", PicksFolder() ? "No folders in here" : "No folders or matching files in here");
     }
 
     std::string Title;
@@ -253,7 +272,6 @@ private:
     bool IsReading = false; // the folder's contents aren't here yet
     bool IsReadable = false;
     bool ResetScroll = false;
-    bool IsDragging = false;
 };
 
 }

@@ -46,15 +46,14 @@ struct LibraryEntry
     std::string FileName;      // the file's name (the archive's for a ROM in one)
     int64_t LastPlayed = 0;    // ms since 1970, 0 when never played
     uint32_t Tint = 0;         // the icon's average color (RGBA), 0 without an icon
+    uint32_t GameTint = 0;     // the game's color in the menus (RGBA), as the app picks it (ui/GameTint.h)
     RomConfig Config;          // the game's own settings (rom_config)
-    // True when the game has title art on disk, which gives its mosaic tile a wide size.
-    bool HasTitleArt = false;
 
     // Fields filled in from the metadata sync (RA game, hash, art files, No-Intro name, CRC32).
     int64_t RaGameId = 0;
     int RaHashState = kRaHashUnknown;
     std::shared_ptr<const RaGameRow> RaGame;
-    ArtRef ArtFile, TitleArtFile;
+    ArtRef ArtFile;
     int ArtSource = kArtNone;
     std::string LibretroName, Crc32;
 
@@ -124,17 +123,15 @@ public:
 
     // Returns the ROM file to boot for [path]; archives are unpacked to rom-cache and [done] runs on the UI thread.
     void Prepare(const std::string& path, std::function<void(const std::string& file, const std::string& error)> done);
-    // the same, on the calling thread (the command line's game)
+    // Drops the archives still waiting to be unpacked and stops the one being unpacked, whose [done] still runs.
+    void CancelPrepares();
+    // the same as Prepare, on the calling thread (the command line's game)
     std::string PrepareNow(const std::string& path, std::string& error);
 
     // runs a task on the UI thread (main.cpp sets it: the event messenger's Post)
     std::function<void(std::function<void()>)> PostToUi;
     // the game the library's focus was on last, by id, so the library can go back to it after a game
     int64_t LastFocused = 0;
-    // --pretend-title-art: every game counts as having title art, to test wide tiles.
-    bool PretendTitleArt = false;
-    // --pretend-wide-tiles N: makes one in N games with title art wide, to test packing.
-    int PretendWideOneIn = 0;
 
     // Puts the metadata sync's results into entries from the next publish; any thread.
     void SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libretro);
@@ -168,6 +165,8 @@ private:
     std::thread Worker;
     // set by Close(): the scan and an unpack stop at the next file, directory or block of data they read
     std::atomic<bool> Stopping = false;
+    // stops the unpack that runs, set with Stopping or by CancelPrepares (cleared under Lock)
+    std::atomic<bool> StopPrepare = false;
     // the worker is past its last use of this object but for Lock and Wake (under Lock)
     bool WorkerDone = false;
     bool ScanQueued = false, ScanRunning = false, FirstScanAsked = false;
