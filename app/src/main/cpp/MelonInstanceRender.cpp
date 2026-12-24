@@ -139,8 +139,11 @@ void MelonInstance::updateRenderView()
         auto& glRenderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
         if (isViewChanged)
         {
-            glRenderer.SetViewWidth(renderViewWidth);
-            glRenderer.SetViewMargin(renderViewMargin);
+            runGl(GLThread::Reason_Target, [&]()
+            {
+                glRenderer.SetViewWidth(renderViewWidth);
+                glRenderer.SetViewMargin(renderViewMargin);
+            });
         }
         // Every frame, as it only clamps
         glRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);

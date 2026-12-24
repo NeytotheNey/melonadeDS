@@ -4,12 +4,14 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include "Args.h"
 #include "Configuration.h"
 #include "EmulatorCore.h"
+#include "GLThread.h"
 #include "NDS.h"
 #include "WideMelon.h"
 #include "MelonTypes.h"
@@ -111,6 +113,10 @@ public:
     void logDebugFrameState(bool isFastForward, float fps, int64_t lastFrameWorkNs);
     // The kernel thread ID of the core's 2D render thread, or 0 while threaded 2D is off or the thread hasn't started; emulator thread only
     pid_t getGpu2DThreadId();
+    // The same for the thread that runs the OpenGL work, or 0 while the emulator thread does
+    pid_t getGlThreadId();
+    // [workNs], or if longer the last finished frame's time from its start to the end of its OpenGL jobs; emulator thread only
+    int64_t getFrameWorkNs(int64_t workNs) const { return glThread ? std::max(workNs, glFrameWorkNs.load(std::memory_order_relaxed)) : workNs; }
 #ifdef MELONADE_DEBUG_TOOLS
     // Takes and zeroes the capture readback stats the 3D renderer summed since the last call; emulator thread only.
     void takeCaptureStats(CaptureStats& stats);
@@ -201,6 +207,30 @@ private:
     // From updateRenderer(), once it is known what draws in Vulkan's place: logs why it failed and tells the player.
     void reportVulkanFailure();
     void updateRenderer();
+    // After updateRenderer(): gives the OpenGL context to its own thread if the glthread switch asks for it; emulator thread only.
+    void startGlThread();
+    // Before updateRenderer(): finishes the thread's jobs and takes the context back; emulator thread only.
+    void stopGlThread();
+    // Whether this thread waits for each OpenGL job of the frame, as Lua and depth effects share more with them than the core does.
+    bool needsGlThreadSync();
+    // Runs [job] on the OpenGL thread and waits for it, or runs it here without the thread
+    template <typename F>
+    void runGl(melonDS::GLThread::Reason reason, F job)
+    {
+        if (glThread) [[unlikely]]
+            glThread->Run(reason, job);
+        else
+            job();
+    }
+    // Queues [job], which keeps what it needs by value, on the OpenGL thread, or runs it here without the thread
+    template <typename F>
+    void postGl(F job)
+    {
+        if (glThread) [[unlikely]]
+            glThread->Post(melonDS::GLThread::Kind_Frame, job);
+        else
+            job();
+    }
     // Before each frame: applies the GPU 2D shadow mode, wide battle modes, field edge carry and weather wings; emulator thread.
     void applyShadow2DMode();
     void setBatteryLevels();
@@ -232,16 +262,20 @@ private:
     };
     // runFrame() step, after updateOutputNeed(): gives the GPU renderer the output need, then the frame's size at its scale.
     FrameSize getFrameSize();
+    // Whether the frame needs depth (Frame::depthTexture); emulator thread, before the frame
+    bool isFrameDepthWanted();
     // runFrame() step, after getFrameSize(): the frame to render to at [frameSize], with depth when an effect wants it.
-    Frame* beginFrame(const FrameSize& frameSize);
+    Frame* beginFrame(const FrameSize& frameSize, bool isDepthWanted);
     // runFrame() step on GL and Compute, after the shader compile: the frame's textures for compositor [outputBuffer], the sun and the texture lists.
     void setRendererInputs(Frame* renderFrame, int outputBuffer);
     // runFrame() step, after the frame ran: the software screens into the frame, or the layout compositor [outputBuffer] drew it with.
     void setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer);
-    // runFrame() step, after setFrameOutputLayout(): Lua's endFrame(), the drawings, then the frame queued or, in DS sleep, dropped; true while the DS sleeps.
-    bool pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t presentDueTimeNs);
+    // runFrame() step, after the frame and Lua's endFrame(): queues the two steps around it as the frame's last OpenGL job; true while the DS sleeps.
+    bool endFrame(bool isRendererAccelerated, int outputBuffer, int64_t presentDueTimeNs, std::chrono::steady_clock::time_point frameStart);
+    // endFrame()'s job, after setFrameOutputLayout(): the drawings, then the frame queued or, in DS sleep, dropped.
+    void pushFrame(Frame* renderFrame, bool isSleeping, int64_t presentDueTimeNs);
     // runFrame() step, last, after frame++: the player's screenshot and the rewind capture of the frame just pushed, when due.
-    void captureFrame(Frame* renderFrame, bool isSleeping, bool isRendererAccelerated);
+    void captureFrame(bool isSleeping, bool isRendererAccelerated);
     // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
     // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
@@ -363,6 +397,13 @@ private:
     std::unique_ptr<ScreenshotRenderer> screenshotRenderer;
     RewindManager rewindManager;
     Renderer currentRenderer;
+    // The frame in the making, owned by the OpenGL jobs from beginFrame() to the frame's last one
+    Frame* renderFrame = nullptr;
+    // Has the OpenGL context and runs its jobs while set; emulator thread only
+    std::unique_ptr<melonDS::GLThread> glThread;
+    u64 glFrameEndTicket = 0;
+    // Set by the frame's last OpenGL job, read by the emulator thread (getFrameWorkNs)
+    std::atomic<int64_t> glFrameWorkNs = 0;
     // The requested renderer whose New() failed and fell back to software; retried only when a different renderer is asked for.
     std::optional<Renderer> failedRenderer;
     // Vulkan failed in this game, so OpenGL draws it; retried only after another renderer was asked for. Emulator thread only.

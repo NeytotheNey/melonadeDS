@@ -25,6 +25,7 @@ CODE_PATTERNS = [
     (ROOT / "app/src/main/cpp", "*.cpp", r'\bread(?:Bool)?\("([a-z0-9]+)"'),
     (ROOT / "app/src/main/cpp", "*.cpp", r'\{ "([a-z0-9]+)", &GPU::'),
     (ROOT / "app/src/main/cpp", "*.cpp", r'debugPinThreadToCpus\("([a-z0-9]+)"'),
+    (ROOT / "app/src/main/cpp", "*.cpp", r'placeHelperThread\([^"]*"([a-z0-9]+)"'),
     (ROOT / "app/src/main/java", "*.kt", r'DebugSwitches\.read\w*\("([a-z0-9]+)"'),
 ]
 

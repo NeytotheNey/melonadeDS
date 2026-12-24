@@ -144,7 +144,8 @@ Frame* FrameQueue::getPresentFrame(std::optional<std::chrono::time_point<std::ch
     int frameIndex = findDueFrameIndex(vsyncTimeNs, dueToleranceNs);
     if (frameIndex < 0) {
         // Only wait if the next pushed frame can still be due on this vsync, or the render thread would miss the next one
-        bool canNextFrameBeDue = presentQueue.empty() && isDue(upcomingFrameDueNs, vsyncTimeNs, dueToleranceNs);
+        bool isAnnouncedFrameDue = announcedFrameDueNs && isDue(*announcedFrameDueNs, vsyncTimeNs, dueToleranceNs);
+        bool canNextFrameBeDue = presentQueue.empty() && (isAnnouncedFrameDue || isDue(upcomingFrameDueNs, vsyncTimeNs, dueToleranceNs));
 
         bool hasNewFrame = false;
         if (deadline.has_value() && canNextFrameBeDue && !isPresentWaitAborted)
@@ -426,6 +427,7 @@ void FrameQueue::pushRenderedFrame(Frame* frame, int64_t presentDueTimeNs)
     std::unique_lock lock(frameLock);
     frame->sequence = ++lastFrameSequence;
     frame->presentDueTimeNs = presentDueTimeNs;
+    announcedFrameDueNs.reset();
     presentQueue.push_front(frame);
     presentFrameReadyCondition.notify_one();
 }
@@ -433,7 +435,14 @@ void FrameQueue::pushRenderedFrame(Frame* frame, int64_t presentDueTimeNs)
 void FrameQueue::discardRenderedFrame(Frame* frame)
 {
     std::unique_lock lock(frameLock);
+    announcedFrameDueNs.reset();
     addFreeFrame(frame);
+}
+
+void FrameQueue::announceFrame(int64_t presentDueTimeNs)
+{
+    std::unique_lock lock(frameLock);
+    announcedFrameDueNs = presentDueTimeNs;
 }
 
 u64 FrameQueue::getNewestFrameSequence()
