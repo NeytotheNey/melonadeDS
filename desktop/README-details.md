@@ -70,6 +70,18 @@ and the run goes on without one. With a `portable.txt` next to the binary all th
 build that isn't installed keeps them next to the binary in `build-desktop-linux/`, so a scripted run's log is still there after
 the run, and each build folder keeps its own Compute cache.
 
+### Building on SteamOS
+
+SteamOS's root is read-only, has no compiler or library headers, and an update drops what was installed there. So when something is
+missing on SteamOS, the script runs CMake in a rootless podman container (SteamOS comes with podman); it changes nothing in the
+system. The submodules are fetched, and `--test`'s tests and the finished binary run, outside it. The container sees only the repo and
+`--install`'s PREFIX, at their own paths, and what it writes there belongs to you. PREFIX must be writable, so not `/usr`.
+
+The image, `localhost/melonade-desktop-build`, is Arch's base image moved to SteamOS's own package repos with the host's pacman
+settings and keys, so the binary is built against the glibc and libraries the host has. It takes 1.5 GB of disk. Its tag is SteamOS's
+`BUILD_ID` and a checksum of the recipe, so the first build after a SteamOS update makes a new image and removes the old one.
+To free the space, run `podman rmi -f $(podman images -q localhost/melonade-desktop-build)`; the next build makes it again.
+
 ### The desktop portal on Linux
 
 The Linux build talks to the XDG desktop portal (`org.freedesktop.portal.Desktop` on the session bus, KDE's or GNOME's) through

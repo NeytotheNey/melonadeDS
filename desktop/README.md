@@ -33,11 +33,13 @@ One script, from any folder:
 
 It checks the tools and libraries first. When one is missing, it prints the install command for Arch, Debian/Ubuntu, Fedora or openSUSE and stops; it never runs sudo. [more](README-details.md#building-on-linux)
 
+On SteamOS the same command builds in a podman container, as the system is read-only. The first run makes the container's image, which needs the network and about 2 GB of disk. [more](README-details.md#building-on-steamos)
+
 | Option | What it does |
 |---|---|
 | (none) | Builds `build-desktop-linux/melonade-desktop` (Release). |
 | `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
-| `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. |
+| `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. Not on SteamOS. |
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
 | `--help` | Prints the options. |
 
