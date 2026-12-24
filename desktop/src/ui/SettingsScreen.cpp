@@ -45,6 +45,7 @@ const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
 const Option kSpeeds[] = {{"-1", "Unlimited"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"8", "8x"}};
+const Option kKeptBackups[] = {{"3", "3"}, {"5", "5"}, {"10", "10"}, {"20", "20"}, {"50", "50"}};
 
 constexpr int MAX_RESOLUTION = 16;
 constexpr int VOLUME_STEPS = 10;
@@ -310,6 +311,7 @@ private:
         case SettingsPageId::Audio: DrawAudio(app); break;
         case SettingsPageId::Performance: DrawPerformance(app); break;
         case SettingsPageId::Library: DrawLibrary(app); break;
+        case SettingsPageId::Saves: DrawSaves(app); break;
         case SettingsPageId::RetroAchievements: DrawAchievements(app); break;
         case SettingsPageId::Bios: DrawBios(app); break;
         case SettingsPageId::Appearance: DrawAppearance(app); break;
@@ -698,6 +700,16 @@ private:
                   "being downloaded.");
         if (s.IsOverridden("rom_search_dirs"))
             NoteText(app, "--rom-folder set these folders for this run: changes here last until it ends.");
+    }
+
+    void DrawSaves(App& app)
+    {
+        SectionLabel(app, "Save backups");
+        Toggle(app, "save_backup_on_game_start", "Back up when a game starts", "Copy your save before the game loads it", true);
+        Toggle(app, "save_backup_on_state_load", "Back up when loading a save state", "Copy your save each time you load a save state", true);
+        std::string detail = "Keeps the newest " + std::string(kKeptBackups[Current(app, "save_backups_to_keep", kKeptBackups, "10")].Name)
+            + ". Lowering this deletes older ones the next time a backup is made.";
+        Selector(app, "save_backups_to_keep", "Backups to keep per game", kKeptBackups, "10", detail.c_str());
     }
 
     // The metadata sync rows: Web API key, test, libretro thumbnails, Refresh, Clear art, status.

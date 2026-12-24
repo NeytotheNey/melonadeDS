@@ -184,6 +184,8 @@ void DesktopEventMessenger::onLuaWideCamera(int scriptId, float zoom, bool hasPa
 
 void DesktopEventMessenger::onLuaStateLoaded()
 {
+    if (OnLuaStateLoadedNow)
+        OnLuaStateLoadedNow();
     PostLua([this]
     {
         Platform::Log(Platform::LogLevel::Debug, "Lua script loaded a state\n");

@@ -25,6 +25,8 @@ std::unique_ptr<Screen> MakeLibraryScreen(LibraryOpen open = LibraryOpen::None);
 std::unique_ptr<Screen> MakeGameDetailsScreen(const Frontend::LibraryEntry& entry);
 // A game's own settings, stored by RA hash; [atMods] opens the Mods tab.
 std::unique_ptr<Screen> MakeGameSettingsScreen(const Frontend::LibraryEntry& entry, bool atMods = false);
+// the save backups of the game at [romPath], to restore one
+std::unique_ptr<Screen> MakeSaveBackupsScreen(const std::string& romPath);
 // the box over the menus while [name], a zip or 7z, is unpacked to be played; [cancel] has to close it, as does whoever opened it once it's done
 constexpr const char* UNPACKING_ID = "unpacking";
 std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name, std::function<void()> cancel);

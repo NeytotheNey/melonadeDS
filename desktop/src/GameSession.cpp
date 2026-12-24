@@ -147,6 +147,13 @@ GameSession::GameSession(Options& opts, Settings& settings, Layouts& layouts, Li
     DesktopEventMessenger& messenger, const fs::path& profileDir, bool temporaryProfile, SDL_Window* emuWindow, SDL_GLContext emuContext,
     const EmulatorThread::Callbacks& callbacks, LayoutPicks picks)
     : StatsLabel(RendererName(opts.Renderer)), Renderer(opts.Renderer), Scale(opts.Scale), Camera(CameraCallbacks()), Picks(std::move(picks)),
+      PlayTime(AwakeNowMs, [this](const std::string& path, int64_t ms)
+      {
+          // (the one before it, minutes ago, is long done)
+          if (PlayTimeWrite.valid())
+              PlayTimeWrite.get();
+          PlayTimeWrite = std::async(std::launch::async, [this, path, ms] { this->library.AddPlayTime(path, ms); });
+      }),
       opts(opts), settings(settings), layouts(layouts), library(library), windows(windows), presenter(presenter), audio(audio), input(input),
       emuThread(emuThread), achievements(achievements), luaSession(luaSession), metadata(metadata), messenger(messenger), profileDir(profileDir),
       temporaryProfile(temporaryProfile), emuWindow(emuWindow), emuContext(emuContext), callbacks(callbacks)
@@ -242,6 +249,44 @@ void GameSession::UpdateConfiguration(MelonDSAndroid::MelonInstance& instance)
 {
     instance.updateConfiguration(MakeConfiguration(opts, Renderer, Scale));
     PrintRenderer = true;
+}
+
+bool GameSession::LoadState(MelonDSAndroid::MelonInstance& instance, const std::string& file)
+{
+    if (!LoadStateFile(opts, instance, file))
+        return false;
+    BackUpAfterStateLoad(instance);
+    return true;
+}
+
+void GameSession::BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance)
+{
+    if (!BacksUpOnStateLoad)
+        return;
+    // the load wrote what the game had saved; still pending, that write failed and is tried again while a backup would read it
+    if (instance.areSavesPending())
+        fprintf(stderr, "save backup: none after this state load, as the save is still to be written\n");
+    else
+        (void)Backups.BackUp(PathFromUtf8(RunningSave));
+}
+
+void GameSession::ApplySaveBackupSettings()
+{
+    Backups.Keep = settings.GetInt("save_backups_to_keep", SAVE_BACKUPS_KEPT);
+    BacksUpOnStateLoad = settings.GetBool("save_backup_on_state_load", true);
+}
+
+std::string GameSession::SavePathOf(const std::string& path) const
+{
+    fs::path save = PathFromUtf8(path).replace_extension(".sav");
+    return PathToUtf8(temporaryProfile ? profileDir / "saves" / save.filename() : save);
+}
+
+void GameSession::EndPlayTime()
+{
+    PlayTime.Stop();
+    if (PlayTimeWrite.valid())
+        PlayTimeWrite.get();
 }
 
 bool GameSession::HardcoreNow()
@@ -386,6 +431,7 @@ void GameSession::Stop()
 {
     if (!Emu)
         return;
+    EndPlayTime();
     // the audio callback lets go of the instance first
     audio.SetInstance(nullptr);
     input.StopRumble();
@@ -398,6 +444,7 @@ void GameSession::Stop()
     }
     emuThread.Stop();
     Emu = nullptr;
+    Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
     OnAchievementSessionEnd();
@@ -582,18 +629,24 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     const RomConfig& game)
 {
     // Test runs copy the save into the temp profile so they never write a real save.
-    std::string savePath = Frontend::PathToUtf8(Frontend::PathFromUtf8(path).replace_extension(".sav"));
+    std::string savePath = SavePathOf(path);
     if (commandLine && !opts.SavePath.empty())
         savePath = opts.SavePath;
     else if (temporaryProfile)
     {
-        fs::path copy = profileDir / "saves" / Frontend::PathFromUtf8(path).filename().replace_extension(".sav");
+        fs::path copy = Frontend::PathFromUtf8(savePath), real = Frontend::PathFromUtf8(path).replace_extension(".sav");
         std::error_code saveError;
         fs::create_directories(copy.parent_path(), saveError);
-        if (!fs::exists(copy, saveError) && fs::exists(Frontend::PathFromUtf8(savePath), saveError))
-            fs::copy_file(Frontend::PathFromUtf8(savePath), copy, saveError);
-        savePath = Frontend::PathToUtf8(copy);
+        if (!fs::exists(copy, saveError) && fs::exists(real, saveError))
+            fs::copy_file(real, copy, saveError);
     }
+    // from here a restore of this save waits or is refused
+    Backups.MarkRunning(PathFromUtf8(savePath));
+    RunningSave = savePath;
+    ApplySaveBackupSettings();
+    // before the core has the .sav, so nothing writes it: the last game's writer ended with it
+    if (settings.GetBool("save_backup_on_game_start", true))
+        (void)Backups.BackUp(PathFromUtf8(savePath));
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
@@ -601,6 +654,7 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
             romFile.c_str(), savePath.c_str());
+        Backups.MarkStopped();
         return false;
     }
     // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
@@ -694,6 +748,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
     achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
     audio.SetInstance(started);
     audio.SetRunning(true);
+    PlayTime.Start(path);
 }
 
 }
