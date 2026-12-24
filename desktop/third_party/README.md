@@ -4,7 +4,9 @@
 |---|---|---|---|---|
 | picojson | 1.3.0 (tag `v1.3.0`) | https://github.com/kazuho/picojson, `picojson.h` and `LICENSE` from https://raw.githubusercontent.com/kazuho/picojson/v1.3.0/ | BSD 2-clause (`picojson/LICENSE`) | `settings.json` (`src/Settings.cpp`) |
 | Dear ImGui | 1.93.0 (tag `v1.93.0`, the master branch's release, not docking) | https://github.com/ocornut/imgui, https://github.com/ocornut/imgui/archive/refs/tags/v1.93.0.tar.gz | MIT (`imgui/LICENSE.txt`) | the menus (`src/ui/`) |
-| Roboto | 3.016 (release `v3.016`) | https://github.com/googlefonts/roboto-3-classic, `unhinted/static/Roboto-Regular.ttf` and `Roboto-Medium.ttf` from https://github.com/googlefonts/roboto-3-classic/releases/download/v3.016/Roboto_v3.016.zip, `OFL.txt` from the tag | SIL Open Font License 1.1 (`fonts/roboto/OFL.txt`) | the menus' text: the app has no font of its own, so it's Android's |
+| Roboto | 3.016 (release `v3.016`) | https://github.com/googlefonts/roboto-3-classic, `unhinted/static/Roboto-Regular.ttf` and `Roboto-Medium.ttf` from https://github.com/googlefonts/roboto-3-classic/releases/download/v3.016/Roboto_v3.016.zip, `OFL.txt` from the tag | SIL Open Font License 1.1 (`fonts/roboto/OFL.txt`) | the RetroAchievements popups' text, which keep the app's older look |
+| Jersey 10 | the app's copy (`app/src/main/res/font/jersey10_regular.ttf`) | https://github.com/scfried/soft-type-jersey | SIL Open Font License 1.1 (`fonts/jersey10/OFL.txt`) | the menus' titles |
+| JetBrains Mono | the app's copy (`app/src/main/res/font/jetbrains_mono_regular.ttf`) | https://github.com/JetBrains/JetBrainsMono | SIL Open Font License 1.1 (`fonts/jetbrains-mono/OFL.txt`) | the menus' text |
 | Material Symbols Outlined | the variable font at commit `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7` (2026-10-23); the repo has no tagged release with Material Symbols (its last tag, 4.0.0, is from 2020) | https://github.com/google/material-design-icons, `variablefont/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf` and `LICENSE` at that commit | Apache 2.0 (`fonts/material-symbols/LICENSE`) | the menus' icons |
 | SQLite | 3.54.1 (2026-10-16, the amalgamation) | https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip, `sqlite3.c` and `sqlite3.h` | public domain (`sqlite/PUBLIC-DOMAIN.txt`, https://www.sqlite.org/copyright.html) | the game library's `library.db` (`src/LibraryDb.cpp`) |
 | miniz | 3.1.2 (release `3.1.2`, 2026-07-01) | https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip, `miniz.c`, `miniz.h` and `LICENSE` | MIT (`miniz/LICENSE`) | zip files in the library and on the command line (`src/RomFile.cpp`) |
@@ -19,7 +21,7 @@ ImGui: the core files (`imgui*.cpp`, `imgui*.h`, `imconfig.h`, `imstb_*.h`, `LIC
 left out. The OpenGL3 backend is built with `IMGUI_IMPL_OPENGL_ES3` (`CMakeLists.txt`), so it uses the GLES 3 shaders on the GLES 3.2
 context through `pc_gl.h`.
 
-Roboto: the two files as released, unchanged.
+Roboto: the two files as released, unchanged. Jersey 10 and JetBrains Mono: the same files as in the app.
 
 SQLite, miniz and the LZMA SDK: the files as released, unchanged, each built as a static library by `CMakeLists.txt` (SQLite without
 extension loading, the LZMA SDK with `Z7_PPMD_SUPPORT` and `Z7_EXTRACT_ONLY` as its own 7z decoder sample). Not vendored here: rcheevos'
@@ -57,6 +59,8 @@ SHA-256:
 | `Roboto_v3.016.zip` (the download) | `1653dbe12f248da8fb0b9920db7b9496cd677ed3981154f6f15285c8bd4e334f` |
 | `Roboto-Regular.ttf` | `39548fd9d6250717a5fcfe00b1b0ade234c1f5be8a40818c37e995c13c844df1` |
 | `Roboto-Medium.ttf` | `663bedb17df44144ea2ccf4c3a3c1853547bcfed2395ad29904502ea92c74bcb` |
+| `Jersey10-Regular.ttf` | `db9cbd091617048a145d249daa2b815fe7083be6ab66ac26626e21a4e01c3e82` |
+| `JetBrainsMono-Regular.ttf` | `a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f` |
 | `stb_image.h` | `dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020` |
 | `nanosvg.h` | `e34fd5d084be106cea972d19ce5d27fd96d17ba89f8d06bdceee058420c8b2b0` |
 | `nanosvgrast.h` | `79a9c5f4db19debf9f3a648a1589e96d92854f245a5cb4f3d823f263785234d8` |
