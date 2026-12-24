@@ -4,6 +4,7 @@
 
 #include "imgui_internal.h"
 #include "LibraryScreen.h"
+#include "PointerDrag.h"
 #include "Ui.h"
 #include "Widgets.h"
 
@@ -177,15 +178,21 @@ void LibraryScreen::PressArt(App& app, const Place& place)
     ImGui::PushID((int)(Visible[shown]->Id ^ (Visible[shown]->Id >> 32)));
     ImGui::InvisibleButton("##picture", ImVec2(max.x - min.x, max.y - min.y), ImGuiButtonFlags_NoNavFocus);
     ImGui::PopID();
-    bool isLetGo = ImGui::IsItemDeactivated();
+    PointerDrag drag = ItemPointerDrag();
+    if (drag == PointerDrag::Lost)
+    {
+        IsSwiping = false;
+        app.Press.Drop();
+        return;
+    }
     ImVec2 swiped(ImGui::GetIO().MousePos.x - ImGui::GetIO().MouseClickedPos[0].x, ImGui::GetIO().MousePos.y - ImGui::GetIO().MouseClickedPos[0].y);
-    if ((ImGui::IsItemActive() || isLetGo) && std::max(std::fabs(swiped.x), std::fabs(swiped.y)) >= app.Px(PRESS_ROOM))
+    if (drag != PointerDrag::None && std::max(std::fabs(swiped.x), std::fabs(swiped.y)) >= app.Px(PRESS_ROOM))
     {
         IsSwiping = true;
         app.Press.Drop();
     }
     PressGame(app, *Visible[shown], HoldPress(app));
-    if (!isLetGo)
+    if (drag != PointerDrag::LetGo)
         return;
     int next = shown + (swiped.x < 0 ? 1 : -1);
     if (IsSwiping && std::fabs(swiped.x) >= app.Px(SWIPE_DISTANCE) && next >= 0 && next < (int)Visible.size())

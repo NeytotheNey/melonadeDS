@@ -243,7 +243,7 @@ void RaOverlay::ToastEarned(App& app) const
     std::vector<const Popup*> missed;
     for (size_t i = 0; i < Popups.size(); i++)
     {
-        // the one showing now has been seen
+        // not the one showing now; one a menu cut off comes again, as its time wasn't up
         if (Popups[i].IsEarned && !(i == 0 && HeadShown))
             missed.push_back(&Popups[i]);
     }

@@ -313,6 +313,8 @@ add_executable(melonade-desktop
     src/ui/PauseLayout.h
     src/ui/PauseMenu.h
     src/ui/PauseScreen.cpp
+    src/ui/PointerDrag.cpp
+    src/ui/PointerDrag.h
     src/ui/RaOverlay.cpp
     src/ui/RaOverlay.h
     src/ui/Screen.h
@@ -569,7 +571,9 @@ target_sources(melonade-desktop-tests PRIVATE
     src/ui/DragScroll.cpp
     src/ui/DragScroll.h
     src/ui/FocusReturn.cpp
-    src/ui/FocusReturn.h)
+    src/ui/FocusReturn.h
+    src/ui/PointerDrag.cpp
+    src/ui/PointerDrag.h)
 target_link_libraries(melonade-desktop-tests PRIVATE imgui-core)
 # the settings' pages and their places (src/ui/SettingsPages)
 target_sources(melonade-desktop-tests PRIVATE

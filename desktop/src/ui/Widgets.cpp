@@ -6,6 +6,7 @@
 #include "imgui_internal.h"
 #include "ControlsInternal.h"
 #include "Icons.h"
+#include "PointerDrag.h"
 #include "Terminal.h"
 #include "Ui.h"
 
@@ -183,12 +184,13 @@ int SliderRow(App& app, const char* id, ImWchar icon, const char* label, const s
     int result = -1;
     if (storage->GetBool(itemId, false))
     {
-        shown = SliderStepAt(mouse.x - barX, row.ControlWidth, reach, stepCount);
-        if (!ImGui::IsItemActive())
-        {
-            storage->SetBool(itemId, false);
+        PointerDrag drag = ItemPointerDrag();
+        if (drag == PointerDrag::Held || drag == PointerDrag::LetGo)
+            shown = SliderStepAt(mouse.x - barX, row.ControlWidth, reach, stepCount);
+        if (drag == PointerDrag::LetGo)
             result = shown;
-        }
+        if (drag != PointerDrag::Held)
+            storage->SetBool(itemId, false);
     }
     else if (row.Focused && !app.Busy)
     {

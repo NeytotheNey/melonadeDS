@@ -1,5 +1,6 @@
 // The dialogs over the dimmed screen: one with a title, text and caller-drawn rows, one that waits for an archive, and one that asks a question.
 #include <algorithm>
+#include <optional>
 
 #include "PauseMenu.h"
 #include "Screens.h"
@@ -86,13 +87,20 @@ public:
             pos.y += line;
         }
         TextAt(app, app.Mono, MONO_12, ImVec2(pos.x, pos.y + app.Px(6)), c.Dim, "The game starts when it's done");
-        if (DialogButtons(app, dialog, {{"Cancel", true}}) == 0)
+        if (!OpenedAt)
+            OpenedAt = app.Now();
+        // the second A of a quick double press on Play is no cancel
+        bool isByKey = !ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+        if (DialogButtons(app, dialog, {{"Cancel", true}}) == 0 && !(isByKey && app.Now() - *OpenedAt < KEY_SECONDS))
             Cancel();
     }
 
 private:
+    static constexpr double KEY_SECONDS = 1; // until Cancel takes A or Enter
+
     std::string Name;
     std::function<void()> Cancel;
+    std::optional<double> OpenedAt;
 };
 
 class QuestionScreen : public Screen

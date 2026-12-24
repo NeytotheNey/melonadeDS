@@ -8,6 +8,7 @@
 #include "Test.h"
 #include "ui/DragScroll.h"
 #include "ui/FocusReturn.h"
+#include "ui/PointerDrag.h"
 
 using namespace Ui;
 
@@ -29,6 +30,7 @@ struct Menu
     double Now = 0;
     float Scroll = 0, ScrollMost = 0;
     int Pressed = -1; // the row, or ROWS for the button
+    PointerDrag ButtonDrag = PointerDrag::None;
 
     Menu()
     {
@@ -83,6 +85,8 @@ struct Menu
     {
         if (ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav))
             Pressed = index;
+        if (index == ROWS)
+            ButtonDrag = ItemPointerDrag();
         if (index == ROWS && WantsFocus)
         {
             ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
@@ -191,6 +195,35 @@ TEST(MenuInput, aTapElsewhereEndsTheFlickAndCounts)
     menu.Tap(Menu::BUTTON);
     CHECK_EQ(Menu::ROWS, menu.Pressed);
     CHECK(!menu.State.IsFlicking);
+}
+
+TEST(MenuInput, anItemsOwnDragIsLetGoWhereThePointerIs)
+{
+    Menu menu;
+    CHECK(menu.ButtonDrag == PointerDrag::None);
+    menu.Down(Menu::BUTTON);
+    menu.Mouse(ImVec2(250, 25));
+    CHECK(menu.ButtonDrag == PointerDrag::Held);
+    // also away from it
+    menu.Mouse(ImVec2(300, 300));
+    CHECK(menu.ButtonDrag == PointerDrag::Held);
+    menu.Up();
+    CHECK(menu.ButtonDrag == PointerDrag::LetGo);
+    menu.Frame();
+    CHECK(menu.ButtonDrag == PointerDrag::None);
+}
+
+TEST(MenuInput, anItemsOwnDragIsLostWithTheWindowsFocus)
+{
+    Menu menu;
+    menu.Down(Menu::BUTTON);
+    menu.Mouse(ImVec2(250, 25));
+    ImGui::GetIO().AddFocusEvent(false);
+    menu.Frame();
+    CHECK(menu.ButtonDrag == PointerDrag::Lost);
+    menu.Frame();
+    CHECK(menu.ButtonDrag == PointerDrag::None);
+    CHECK_EQ(-1, menu.Pressed);
 }
 
 TEST(MenuInput, aWindowThatLosesItsFocusUnderAFingerKeepsItsScroll)
