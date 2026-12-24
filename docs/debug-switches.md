@@ -43,6 +43,7 @@ Rules:
 | `hash3dfull` | 0 | Compute and SporkGL. `1`: a `HASH3DF` line each frame, a hash of the full-res 3D image. [more](debug-switches-details.md#hash3dfull) |
 | `gltimers` | 0 | OpenGL. `1`: a `GLTIME` line each second, GPU µs per pass. `2`: CPU time between `glFinish` calls (slow). Any value also turns on the frontend's `FRONTTIME` line. [more](debug-switches-details.md#gltimers) |
 | `scenestats` | 0 | `1`: a `SCENESTATS` line each second (any renderer), plus `GLTRANS`, `GLOPAQUE` and `GLTEXCACHE` on OpenGL. `2` adds `SCENEFRAGS` (slow). |
+| `capread` | 0 | OpenGL and Compute. `1`: a `CAPREAD` line each second that splits the time to read the 3D image back for display capture (fence poll, map, copy, unmap). Not `capreads`. [more](debug-switches-details.md#capread) |
 | `capreads` | 0 | `1`: how often games read display capture, and why held capture lines are drawn early (`CAPREADS`, `CAPFLUSH`, `CAPTRACE`, `CAPDIRTY`). Fields in `GPU_CaptureReads.h`. |
 | `gpu2dstats` | 0 | `1`: a `GPU2DSTATS eng=A\|B` line each second: BG types, sprite features, mid-frame VRAM, palette and OAM changes. Fields in `GPU_2DStats.h`. |
 | `vertexid` | 0 | `1`: a `VERTEXID sec` line each second on vertex identity between scenes. `2` adds `VERTEXID scene`. Fields in `GPU3D_VertexId.h`. |
@@ -91,6 +92,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | `vkpriority` | 0 | Vulkan. `1`: the renderer asks for a queue of high priority, and `VKPRIORITY` in the log says what the driver gave. Read each time the renderer is made. [more](debug-switches-details.md#vkpriority) |
 | `computepace` | 2 | Compute. `0` off. `1` waits before a render until at most one is unfinished. `2` skips the render instead and keeps the last 3D image. Setting it logs a `COMPPACE` line. [more](debug-switches-details.md#computepace) |
 | `capspin` | -1 | Compute. `-1` picks by GPU (`0` on Tegra, `6000` elsewhere). `0` sleeps in the capture readback's map. `1`-`20000` polls a fence for up to that many µs first. |
+| `capbuf` | -1 | OpenGL and Compute on Android, read when the renderer is made. The buffers display capture reads the 3D image back through: `0` the driver's, `1` hardware buffers, `-1` hardware buffers only if a short test finds them faster and right. The image must stay the same. [more](debug-switches-details.md#capbuf) |
 | `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `notes/plans/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
 | `dynres` | off | Prototype, OpenGL. The setting is hidden and always off; only this switch turns it on. Lowers and raises the 3D scale between frames, down to half the setting's scale. `0` off, `1` auto, `2` flips every 300 paced frames. `1` and `2` log a `DYNRES` line. [more](debug-switches-details.md#dynres) |
 
