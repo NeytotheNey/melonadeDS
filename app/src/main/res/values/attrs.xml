@@ -3,4 +3,12 @@
     <!-- The accent the user chose, and the overlay that sets it, to put it on another theme -->
     <attr name="terminalAccent" format="color" />
     <attr name="terminalAccentOverlay" format="reference" />
+
+    <!-- What the menus stand on, what lies over them and the colors that go with the ground, and the overlay that sets them all -->
+    <attr name="terminalGround" format="color" />
+    <attr name="terminalRaised" format="color" />
+    <attr name="terminalLine" format="color" />
+    <attr name="terminalCellOff" format="color" />
+    <attr name="terminalDanger" format="color" />
+    <attr name="terminalGroundOverlay" format="reference" />
 </resources>

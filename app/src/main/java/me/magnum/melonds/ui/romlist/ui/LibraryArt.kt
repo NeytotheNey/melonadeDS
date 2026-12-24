@@ -199,7 +199,6 @@ private fun ArtPicture(layer: ArtLayer, room: ContentRoom, art: GameArtSource, i
                 letters = room.name - NAME_GAP,
                 scroll = layer.scroll,
                 isPaused = isCovered,
-                isOutline = colors.dark,
                 color = { if (colors.dark) tint.value else colors.ink },
                 modifier = Modifier.padding(start = room.barStart).fillMaxHeight(),
             )

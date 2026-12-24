@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 #include "imgui_internal.h"
 #include "ControlsInternal.h"
@@ -414,9 +415,21 @@ int ChoicesRow(App& app, const char* id, const char* title, const char* summary,
     float height = hasSwatches ? 80 : CONTROL_HEIGHT;
     SettingRowResult row = SettingRow(app, id, title, summary ? summary : "", 0, height, ControlPlace::Below, isDefault);
     float gap = app.Px(hasSwatches ? 8 : 5), room = row.ControlWidth - gap * (count - 1);
+    float spacing = LABEL_SPACING;
     std::vector<float> widths;
-    for (const std::string& value : values)
-        widths.push_back(hasSwatches ? 0 : LabelSize(app, MONO_13, value).x + app.Px(26));
+    auto measure = [&](float padding)
+    {
+        widths.clear();
+        for (const std::string& value : values)
+            widths.push_back(hasSwatches ? 0 : LabelSize(app, MONO_13, value, spacing).x + padding);
+        return std::accumulate(widths.begin(), widths.end(), 0.f);
+    };
+    if (measure(app.Px(26)) > room)
+    {
+        // as much of every label as there's room for
+        spacing = 0;
+        measure(0);
+    }
     widths = ShareWidths(widths, room);
 
     int result = -1;
@@ -439,9 +452,9 @@ int ChoicesRow(App& app, const char* id, const char* title, const char* summary,
         else
         {
             BoxAt(app, min, max, {isPicked ? c.Selected : 0, isPicked ? c.Selected : row.Ink.Box});
-            std::string fitted = FitLabel(app, MONO_13, value, max.x - min.x - app.Px(8));
-            ImVec2 size = LabelSize(app, MONO_13, fitted);
-            LabelAt(app, MONO_13, ImVec2((min.x + max.x - size.x) / 2, (min.y + max.y - size.y) / 2), isPicked ? c.OnSelected : row.Ink.BoxText, fitted);
+            std::string fitted = FitLabel(app, MONO_13, value, max.x - min.x - app.Px(8), spacing);
+            ImVec2 size = LabelSize(app, MONO_13, fitted, spacing);
+            LabelAt(app, MONO_13, ImVec2((min.x + max.x - size.x) / 2, (min.y + max.y - size.y) / 2), isPicked ? c.OnSelected : row.Ink.BoxText, fitted, spacing);
         }
         x += widths[i] + gap;
     }

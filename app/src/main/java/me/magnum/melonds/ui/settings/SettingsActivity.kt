@@ -225,7 +225,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
         lifecycleScope.launch {
             settingsRepository.observeTerminalStyle().collect {
-                val hasNewColors = it.accent != style.accent
+                val hasNewColors = it.accent != style.accent || it.manila != style.manila
                 applyStyle(it)
                 if (hasNewColors) refreshRows()
             }
@@ -288,8 +288,6 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         binding.settingsContainer.setPadding(padding, verticalPadding, padding, verticalPadding)
         binding.settingsValuePanel.setPadding(padding, verticalPadding, padding, verticalPadding)
 
-        binding.settingsValuePanel.useThinScrollBar(colors)
-
         val gap = binding.root.dpPx(sizes.gap.toFloat())
         binding.settingsPreviewColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = gap }
         if (!isTwoSides) return
@@ -326,11 +324,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     /** Takes [newStyle]; the rows of the pages keep their colors until they are bound again. */
     private fun applyStyle(newStyle: TerminalStyle) {
         style = newStyle
-        colors = terminalColors(isDark, newStyle.accent)
+        colors = terminalColors(isDark, newStyle.accent, newStyle.manila)
         window.setBackgroundDrawable(colors.ground.toArgb().toDrawable())
         listOf(binding.settingsContainer, binding.settingsValuePanel).forEach {
             it.background = TerminalPanelDrawable(colors.line.toArgb(), it.dpPx(sizes.panelCut.toFloat()).toFloat(), it.linePx)
         }
+        binding.settingsValuePanel.useThinScrollBar(colors)
     }
 
     private fun refreshRows() {

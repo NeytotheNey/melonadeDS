@@ -118,10 +118,14 @@ class SharedPreferencesSettingsRepositoryTest {
         repository.onSharedPreferenceChanged(preferences, PreferenceKeys.TERMINAL_EFFECTS)
         preferences.edit().putBoolean(PreferenceKeys.TERMINAL_CRESTS, false).apply()
         repository.onSharedPreferenceChanged(preferences, PreferenceKeys.TERMINAL_CRESTS)
+        preferences.edit().putString("theme", "manila").apply()
+        repository.onSharedPreferenceChanged(preferences, "theme")
         collection.cancel()
 
         val pink = TerminalStyle(accent = TerminalAccent.PINK)
-        assertEquals(listOf(TerminalStyle(), pink, pink.copy(effects = TerminalEffects.OFF), pink.copy(effects = TerminalEffects.OFF, crests = false)), seen)
+        val still = pink.copy(effects = TerminalEffects.OFF)
+        val plain = still.copy(crests = false)
+        assertEquals(listOf(TerminalStyle(), pink, still, plain, plain.copy(manila = true)), seen)
     }
 
     // "Smooth gradients" (compute's dithering) was merged into deband: an old "on" with Compute turns deband on, once, and the old key goes

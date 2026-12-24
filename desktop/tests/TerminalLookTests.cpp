@@ -5,6 +5,8 @@
 #include "ui/TerminalColors.h"
 #include "ui/TerminalMath.h"
 
+#include <cmath>
+
 using namespace Ui;
 
 namespace
@@ -31,6 +33,21 @@ ItemPress Pressed(PressBy by)
     input.Frame = 1;
     press.Update(input);
     return press;
+}
+
+float Contrast(ImU32 a, ImU32 b)
+{
+    auto luminance = [](ImU32 color)
+    {
+        auto part = [color](int shift)
+        {
+            float v = ((color >> shift) & 0xFF) / 255.f;
+            return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+        };
+        return 0.2126f * part(IM_COL32_R_SHIFT) + 0.7152f * part(IM_COL32_G_SHIFT) + 0.0722f * part(IM_COL32_B_SHIFT);
+    };
+    float x = luminance(a) + 0.05f, y = luminance(b) + 0.05f;
+    return x > y ? x / y : y / x;
 }
 
 PressInput Later(int frame, double seconds, bool isDown, bool isHovered = true)
@@ -66,6 +83,25 @@ TEST(TerminalLook, theAccentIsTheDarkThemesSelectionAndTheLightThemesRowFill)
     CHECK(dark.Selected == Rgb(0x2EE6F0) && dark.RowTitle == Rgb(0x2EE6F0) && dark.RowFill == Rgb(0x121212));
     CHECK(light.Selected == Rgb(0x0A0A0A) && light.RowTitle == Rgb(0x0A0A0A) && light.RowFill == Rgb(0x2EE6F0));
     CHECK(light.Pressed == IM_COL32(0x0A, 0x0A, 0x0A, 0x1F));
+}
+
+TEST(TerminalLook, manilaIsTheLightThemeOnAnotherGround)
+{
+    TerminalColors light = MakeTerminalColors(false, TerminalAccent::Pink), manila = MakeTerminalColors(false, TerminalAccent::Pink, true);
+    CHECK(light.Ground == Rgb(0xF6F6F1) && manila.Ground == Rgb(0xF1DFAE) && manila.OnSelected == manila.Ground);
+    CHECK(!manila.Dark && manila.Ink == light.Ink && manila.RowFill == light.RowFill);
+    // the screens that are always dark
+    CHECK(MakeTerminalColors(true, TerminalAccent::Pink, true).Ground == Rgb(0x000000));
+}
+
+TEST(TerminalLook, textOnTheGroundIsReadable)
+{
+    for (const TerminalColors& c : {MakeTerminalColors(true, TerminalAccent::Melon), MakeTerminalColors(false, TerminalAccent::Melon),
+            MakeTerminalColors(false, TerminalAccent::Melon, true)})
+    {
+        for (ImU32 text : {c.Ink, c.Text, c.Dim, c.SegmentText, c.Danger, c.DsTag, c.GbaTag})
+            CHECK(Contrast(text, c.Ground) >= 4.5f);
+    }
 }
 
 TEST(TerminalLook, theMaterialRolesComeFromTheTerminalColors)

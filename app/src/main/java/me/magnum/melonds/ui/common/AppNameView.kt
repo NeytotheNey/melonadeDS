@@ -62,11 +62,12 @@ class AppNameView(context: Context, private val settingsRepository: SettingsRepo
     private fun currentColors(): TerminalColors {
         // The app's own theme is read from the setting, as AppCompat doesn't put it on a presentation's resources
         val dark = when (settingsRepository.getTheme()) {
-            Theme.LIGHT -> false
+            Theme.LIGHT, Theme.MANILA -> false
             Theme.DARK -> true
             Theme.SYSTEM -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
-        return terminalColors(dark, settingsRepository.getTerminalStyle().accent)
+        val style = settingsRepository.getTerminalStyle()
+        return terminalColors(dark, style.accent, style.manila)
     }
 
     private fun updateColors() {

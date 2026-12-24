@@ -54,7 +54,7 @@ TerminalColors LightColors(ImU32 accent)
 {
     TerminalColors c {};
     c.Dark = false;
-    c.Ground = Hex(0xF4F0E6);
+    c.Ground = Hex(0xF6F6F1);
     c.Ink = Hex(0x0A0A0A);
     c.Text = c.Ink;
     c.Dim = Hex(0x55554F);
@@ -84,6 +84,20 @@ TerminalColors LightColors(ImU32 accent)
     return c;
 }
 
+// The light colors on manila paper: warm lines and empty cells, and darker red and teal, as the paper is darker than the light ground
+TerminalColors ManilaColors(ImU32 accent)
+{
+    TerminalColors c = LightColors(accent);
+    c.Ground = Hex(0xF1DFAE);
+    c.Line = Hex(0xB8A878);
+    c.CellOff = Hex(0xD0BF8E);
+    c.OnSelected = c.Ground;
+    c.PictureEmpty = Hex(0xE2D09C);
+    c.Danger = Hex(0xB81926);
+    c.DsTag = Hex(0x00666F);
+    return c;
+}
+
 }
 
 TerminalAccent AccentFromSetting(const std::string& value)
@@ -108,9 +122,10 @@ ImU32 AccentColor(TerminalAccent accent)
     }
 }
 
-TerminalColors MakeTerminalColors(bool dark, TerminalAccent accent)
+TerminalColors MakeTerminalColors(bool dark, TerminalAccent accent, bool manila)
 {
-    return dark ? DarkColors(AccentColor(accent)) : LightColors(AccentColor(accent));
+    ImU32 fill = AccentColor(accent);
+    return dark ? DarkColors(fill) : manila ? ManilaColors(fill) : LightColors(fill);
 }
 
 // As the app's terminalColorScheme, but the focus fill is SecondaryContainer here, and the light theme's cards aren't the ground

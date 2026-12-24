@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.pause
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -12,11 +13,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -250,24 +253,30 @@ private fun slotDateOrStandIn(state: PauseMenuState, slot: SaveStateSlot, brief:
     return if (state.slotsLoaded) date else " "
 }
 
-// Its buttons aren't registered for D-pad navigation: the state drives them while the delete is pending
 @Composable
 private fun DeleteConfirm(state: PauseMenuState, slot: SaveStateSlot, modifier: Modifier) {
-    TerminalText(stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot)), modifier, TerminalTheme.typography.mono16, TerminalTheme.colors.ink, maxLines = 2)
+    val question = stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot))
+    ConfirmButtons(state, question, stringResource(R.string.delete), onConfirm = { state.confirmDelete(slot) }, onCancel = state::cancelDelete, modifier)
+}
+
+// Its buttons aren't registered for D-pad navigation: the state drives them while it waits for an answer
+@Composable
+private fun ConfirmButtons(state: PauseMenuState, question: String, confirm: String, onConfirm: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+    TerminalText(question, modifier, TerminalTheme.typography.mono16, TerminalTheme.colors.ink, maxLines = 2)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
         val focused = state.focus.focused
         TerminalBoxButton(
-            stringResource(R.string.delete),
-            onClick = { state.confirmDelete(slot) },
-            modifier = Modifier.confirmButton(PauseMenuState.TAG_DELETE_CONFIRM).weight(1f),
-            focused = focused == PauseMenuState.TAG_DELETE_CONFIRM,
+            confirm,
+            onClick = onConfirm,
+            modifier = Modifier.confirmButton(PauseMenuState.TAG_CONFIRM).weight(1f),
+            focused = focused == PauseMenuState.TAG_CONFIRM,
             danger = true,
         )
         TerminalBoxButton(
             stringResource(R.string.cancel),
-            onClick = state::cancelDelete,
-            modifier = Modifier.confirmButton(PauseMenuState.TAG_DELETE_CANCEL).weight(1f),
-            focused = focused != PauseMenuState.TAG_DELETE_CONFIRM,
+            onClick = onCancel,
+            modifier = Modifier.confirmButton(PauseMenuState.TAG_CONFIRM_CANCEL).weight(1f),
+            focused = focused != PauseMenuState.TAG_CONFIRM,
         )
     }
 }
@@ -295,16 +304,28 @@ internal fun ToolsTab(state: PauseMenuState, actions: PauseMenuActions, rowHeigh
 }
 
 @Composable
-internal fun SystemTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) = Column(modifier) {
-    val content = state.content
+internal fun SystemTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) {
+    if (state.isResetPending) {
+        // The button can come up right under the tap on the row, so the second one of a double tap doesn't count
+        val doubleTapMillis = LocalViewConfiguration.current.doubleTapTimeoutMillis
+        val shownAt = remember { SystemClock.uptimeMillis() }
+        val onConfirm = { if (SystemClock.uptimeMillis() - shownAt > doubleTapMillis) state.confirmReset(actions) }
+        ConfirmButtons(state, stringResource(R.string.pause_menu_reset_confirm), stringResource(R.string.reset), onConfirm, onCancel = state::cancelReset, modifier)
+    } else {
+        SystemRows(state.content, actions, state::requestReset, rowHeight, modifier)
+    }
+}
+
+@Composable
+private fun SystemRows(content: PauseMenuContent, actions: PauseMenuActions, onReset: () -> Unit, rowHeight: Dp, modifier: Modifier) = Column(modifier) {
     content.options[PauseEntry.SETTINGS]?.let {
         MenuRow("pause_settings", R.string.settings, R.string.pause_menu_settings_summary, rowHeight) { actions.onOptionSelected(it) }
     }
     content.options[PauseEntry.GAME_SETTINGS]?.let {
         MenuRow("pause_game_settings", R.string.pause_menu_game_settings, R.string.pause_menu_game_settings_summary, rowHeight) { actions.onOptionSelected(it) }
     }
-    content.options[PauseEntry.RESET]?.let {
-        MenuRow("pause_reset", R.string.reset, R.string.pause_menu_reset_summary, rowHeight) { actions.onOptionSelected(it) }
+    if (PauseEntry.RESET in content.options) {
+        MenuRow(PauseMenuState.TAG_RESET, R.string.reset, R.string.pause_menu_reset_summary, rowHeight, onClick = onReset)
     }
     content.options[PauseEntry.EXIT]?.let {
         MenuRow("pause_exit", R.string.exit, R.string.pause_menu_exit_summary, rowHeight) { actions.onOptionSelected(it) }

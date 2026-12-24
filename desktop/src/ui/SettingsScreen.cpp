@@ -33,7 +33,7 @@ namespace
 struct Option { const char* Value; const char* Name; };
 
 const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}, {"vulkan", "Vulkan (Experimental)"}};
-const Option kThemes[] = {{"light", "Light"}, {"dark", "Dark"}, {"system", "System"}};
+const Option kThemes[] = {{"light", "Light"}, {"dark", "Dark"}, {"manila", "Manila"}, {"system", "System"}};
 const Option kAccents[] = {{"melon", "Melon"}, {"orange", "Orange"}, {"cyan", "Cyan"}, {"pink", "Pink"}};
 const Option kEffects[] = {{"full", "Full"}, {"low", "Low"}, {"off", "Off"}};
 const Option kScreens[] = {{"together", "Together"}, {"detached", "Detached (two windows)"}};

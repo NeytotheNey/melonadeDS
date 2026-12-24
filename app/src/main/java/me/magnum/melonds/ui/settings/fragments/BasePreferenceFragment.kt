@@ -83,6 +83,7 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
     @SuppressLint("NotifyDataSetChanged") // Every row changes; the stable ids keep the rows and their focus
     fun refreshRows() {
         if (view != null) {
+            listView.useThinScrollBar(colors)
             listView.adapter?.notifyDataSetChanged()
         }
     }

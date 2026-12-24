@@ -55,6 +55,7 @@ class EmulatorOverlays(
         if (isAchievementListShown.value) {
             AchievementListDialog(
                 viewModel = achievementsViewModel,
+                gameScreens = viewModel.openPauseMenu?.frozenScreens.orEmpty(),
                 onDismiss = {
                     activeOverlays.removeActiveOverlay(EmulatorOverlay.ACHIEVEMENTS_DIALOG)
                     returnToSession()
