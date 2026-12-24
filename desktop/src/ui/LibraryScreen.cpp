@@ -1,13 +1,13 @@
-// The home screen: the controls, sort, filter, search, focus and the menu; the views are in LibraryListGrid.cpp and LibraryMosaic.cpp.
+// The home screen: its keys, the games shown and their order, the focus, the search and the controls; its parts are in the Library*.cpp files.
+#include "LibraryScreen.h"
+
 #include <algorithm>
-#include <optional>
+#include <cmath>
 
 #include "imgui_internal.h"
-#include "Icons.h"
-#include "LibraryScreen.h"
+#include "LibraryText.h"
 #include "MetadataSync.h"
 #include "PosixCompat.h"
-#include "Screens.h"
 #include "Settings.h"
 #include "Ui.h"
 #include "Widgets.h"
@@ -19,372 +19,168 @@ namespace
 {
 
 struct SortOption { const char* Mode; const char* Order; const char* Name; };
-// the app's SortingMode and SortingOrder (alphabetically ascending by default, recently played descending)
-const SortOption kSorts[] = {
-    {"alphabetically", "ascending", "Title A\xe2\x80\x93Z"},
-    {"alphabetically", "descending", "Title Z\xe2\x80\x93" "A"},
+// the app's SortingMode and SortingOrder, for each mode the order it starts with first
+const SortOption SORTS[] = {
+    {"alphabetically", "ascending", "A to Z"},
+    {"alphabetically", "descending", "Z to A"},
     {"recently_played", "descending", "Recently played"},
     {"recently_played", "ascending", "Least recently played"},
 };
-constexpr int kSortCount = 4;
-const char* const kFilters[] = {"All", "Played", "Not played"};
-// rom_list_view_mode's values, the app's (its RomListViewMode, lowercased)
-const char* const kViews[] = {"list", "grid", "mosaic"};
-const char* const kViewNames[] = {"List", "Grid", "Mosaic"};
-constexpr int kViewCount = 3;
-// how long confirm (or the mouse) is held on a tile for the game's settings instead of its details
-constexpr double kHoldSeconds = 0.5;
+constexpr int SORT_COUNT = 4;
+const char* const FILTERS[] = {"All", "Played", "Not played"};
+// rom_list_view_mode: the app calls the big picture its grid, which an old mosaic opens too
+const char* const LIST_VIEW = "list";
+const char* const ART_VIEW = "grid";
 
-// a pill in the controls row: outlined, or filled when [selected] (M3's filter chip)
-bool Chip(App& app, const char* id, ImWchar icon, const std::string& label, bool selected, float maxWidth = 0)
-{
-    const Palette& p = app.Colors();
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-    float h = app.Px(44);
-    float chrome = app.Px(14 + 24 + 8 + 18);
-    std::string text = maxWidth > 0 && !label.empty() ? Ellipsize(app, app.Medium, 16, label, maxWidth - chrome) : label;
-    ImVec2 ts = TextSize(app, app.Medium, 16, text.c_str());
-    // (an icon alone on a narrow window)
-    float w = text.empty() ? app.Px(56) : chrome + ts.x;
-    bool pressed = ImGui::InvisibleButton(id, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
-    app.TrackFocus(false);
-    bool focused = ImGui::IsItemFocused(), hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 max(pos.x + w, pos.y + h);
-    float r = app.Px(12);
-    ImU32 base = selected || focused ? p.SecondaryContainer : p.Surface;
-    ImU32 on = selected || focused ? p.OnSecondaryContainer : p.OnSurfaceVariant;
-    ImU32 bg = held ? Blend(base, on, 0.12f) : hovered ? Blend(base, on, 0.08f) : base;
-    draw->AddRectFilled(pos, max, bg, r);
-    if (!selected && !focused)
-        draw->AddRect(pos, max, p.Outline, r, std::max(1.f, app.Px(1.5f)));
-    if (focused)
-        FocusRing(app, draw, pos, max, r);
-    if (text.empty())
-    {
-        IconAt(app, icon, 22, ImVec2(pos.x + w / 2, pos.y + h / 2), on);
-        return pressed;
-    }
-    IconAt(app, icon, 22, ImVec2(pos.x + app.Px(14 + 12), pos.y + h / 2), on);
-    TextAt(app, app.Medium, 16, ImVec2(pos.x + app.Px(14 + 24 + 8), pos.y + (h - ts.y) / 2), on, text.c_str());
-    return pressed;
-}
+constexpr float WIDE_TOP = 16, LOW_TOP = 12, TALL_TOP = 12;
+constexpr float TITLE_HEIGHT = 42, TITLE_GAP = 12;
+// the buttons of a wide window, as wide as the app's tabs under them are
+constexpr float WIDE_BUTTONS = 330;
+// a tall window's status, title and PLAY under the list
+constexpr float LIST_INFO = 78, LIST_PLAY = 76;
+// what the hints take: all of them, without the held A, and the few of a narrow window
+constexpr float ALL_HINTS = 615, SOME_HINTS = 485;
+// a second press on the way into a game must not start it twice
+constexpr double START_PAUSE = 1;
 
-// List | Grid | Mosaic: a segment each; returns the one chosen, or -1
-int Segmented(App& app, const char* const* labels, const ImWchar* icons, int count, int selected)
+enum class ControlIcon { Find, Sort, List, Art, More };
+
+// the app's ic_library_* drawings: lines in a box of 24 units
+void ControlIconAt(App& app, ControlIcon icon, ImVec2 middle, ImU32 color)
 {
-    const Palette& p = app.Colors();
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 start = ImGui::GetCursorScreenPos();
-    float h = app.Px(44), r = h / 2;
-    float x = start.x;
-    int chosen = -1;
-    std::vector<float> edges {x};
-    for (int i = 0; i < count; i++)
+    float unit = app.Px(22) / 24, width = LineWidth(app, 2 * 22 / 24.f);
+    ImVec2 at = Snap(app, ImVec2(middle.x - 12 * unit, middle.y - 12 * unit));
+    auto line = [&](std::initializer_list<ImVec2> points, bool isClosed = false)
     {
-        bool iconOnly = !labels[i][0];
-        ImVec2 ts = TextSize(app, app.Medium, 16, labels[i]);
-        float w = iconOnly ? app.Px(60) : app.Px(18 + 22 + 8 + 20) + ts.x;
-        ImGui::SetCursorScreenPos(ImVec2(x, start.y));
-        ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##segment", ImVec2(w, h), ImGuiButtonFlags_EnableNav))
-            chosen = i;
-        app.TrackFocus(false);
-        ImGui::PopID();
-        bool focused = ImGui::IsItemFocused(), hovered = ImGui::IsItemHovered();
-        bool on = i == selected;
-        ImDrawFlags corners = i == 0 ? ImDrawFlags_RoundLeft : i == count - 1 ? ImDrawFlags_RoundRight : ImDrawFlags_RoundNone;
-        ImU32 base = on ? p.SecondaryContainer : p.Surface;
-        ImU32 fg = on ? p.OnSecondaryContainer : p.OnSurface;
-        draw->AddRectFilled(ImVec2(x, start.y), ImVec2(x + w, start.y + h), hovered || focused ? Blend(base, fg, 0.08f) : base, r, corners);
-        if (iconOnly)
-            IconAt(app, icons[i], 22, ImVec2(x + w / 2, start.y + h / 2), fg);
-        else
+        ImVec2 path[8];
+        int count = 0;
+        for (const ImVec2& p : points)
+            path[count++] = ImVec2(Snap(app, at.x + p.x * unit) + width / 2, Snap(app, at.y + p.y * unit) + width / 2);
+        draw->AddPolyline(path, count, color, width, isClosed ? ImDrawFlags_Closed : ImDrawFlags_None);
+    };
+    // a straight stroke, on whole pixels
+    auto bar = [&](float x, float y, float w, float h, float stroke = 0)
+    {
+        stroke = std::max(stroke, width);
+        ImVec2 min(Snap(app, at.x + x * unit), Snap(app, at.y + y * unit));
+        FillAt(draw, min, ImVec2(min.x + (w > 0 ? Snap(app, w * unit) : stroke), min.y + (h > 0 ? Snap(app, h * unit) : stroke)), color);
+    };
+    switch (icon)
+    {
+    case ControlIcon::Find:
+        line({{7, 4}, {14, 4}, {17, 7}, {17, 14}, {14, 17}, {7, 17}, {4, 14}, {4, 7}}, true);
+        line({{15.5f, 15.5f}, {21, 21}});
+        break;
+    case ControlIcon::Sort:
+        line({{7, 4}, {7, 19}});
+        line({{3, 15}, {7, 19}, {11, 15}});
+        line({{17, 20}, {17, 5}});
+        line({{13, 9}, {17, 5}, {21, 9}});
+        break;
+    case ControlIcon::List:
+        for (float y : {5.f, 11.f, 17.f})
         {
-            IconAt(app, on ? Icon::Check : icons[i], 20, ImVec2(x + app.Px(18 + 11), start.y + h / 2), fg);
-            TextAt(app, app.Medium, 16, ImVec2(x + app.Px(18 + 22 + 8), start.y + (h - ts.y) / 2), fg, labels[i]);
+            bar(3, y, 3, 0);
+            bar(9, y, 12, 0);
         }
-        if (focused)
-            FocusRing(app, draw, ImVec2(x, start.y), ImVec2(x + w, start.y + h), i == 0 || i == count - 1 ? r : 0);
-        x += w;
-        edges.push_back(x);
+        break;
+    case ControlIcon::Art:
+        for (float x : {4.f, 14.f})
+        {
+            for (float y : {4.f, 14.f})
+                BoxAt(app, ImVec2(at.x + (x - 1) * unit, at.y + (y - 1) * unit), ImVec2(at.x + (x + 7) * unit, at.y + (y + 7) * unit), {0, color, 2 * 22 / 24.f});
+        }
+        break;
+    case ControlIcon::More:
+        for (float y : {4.f, 10.5f, 17.f})
+            bar(10.5f, y, 0, 3, LineWidth(app, 3 * 22 / 24.f));
+        break;
     }
-    // the outline over the segments, with the lines between them
-    ImU32 line = p.Outline;
-    float t = std::max(1.f, app.Px(1.5f));
-    draw->AddRect(start, ImVec2(x, start.y + h), line, r, t);
-    for (size_t i = 1; i + 1 < edges.size(); i++)
-        draw->AddLine(ImVec2(edges[i], start.y), ImVec2(edges[i], start.y + h), line, t);
-    ImGui::SetCursorScreenPos(ImVec2(x, start.y));
-    return chosen;
 }
 
-// a round icon button
-bool IconButton(App& app, const char* id, ImWchar icon, float d)
+}
+
+bool TakeMove(bool isFocused, ImGuiDir dir)
 {
-    const Palette& p = app.Colors();
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-    bool pressed = ImGui::InvisibleButton(id, ImVec2(d, d), ImGuiButtonFlags_EnableNav);
-    app.TrackFocus(false);
-    bool focused = ImGui::IsItemFocused(), hovered = ImGui::IsItemHovered();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 c(pos.x + d / 2, pos.y + d / 2);
-    if (focused)
-        draw->AddCircleFilled(c, d / 2, p.SecondaryContainer);
-    else if (hovered)
-        draw->AddCircleFilled(c, d / 2, WithAlpha(p.OnSurface, 0.08f));
-    if (focused)
-        draw->AddCircle(c, d / 2 + app.Px(4), p.Primary, 0, std::max(2.f, IM_ROUND(app.Px(3))));
-    IconAt(app, icon, 26, c, focused ? p.OnSecondaryContainer : p.OnSurfaceVariant);
-    return pressed;
+    ImGuiContext& g = *GImGui;
+    if (!isFocused || !g.NavMoveSubmitted || g.NavMoveDir != dir)
+        return false;
+    ImGui::NavMoveRequestCancel();
+    return true;
 }
 
-}
-
-std::string LowerAscii(std::string text)
-{
-    for (char& c : text)
-        c = (char)tolower((unsigned char)c);
-    return text;
-}
+// ---- keys
 
 bool LibraryScreen::Back(App&)
 {
-    if (MenuOpen)
-        CloseMenu();
+    if (Opened != Panel::None)
+        ClosePanel();
+    else if (IsSearching)
+        CloseSearch();
     // the root: nothing to go back to
     return true;
 }
 
-void LibraryScreen::Tab(App& app, int direction)
+void LibraryScreen::Tab(App& app, int)
 {
-    if (MenuOpen)
-        return;
-    SetView(app, (View(app) + direction + kViewCount) % kViewCount);
+    if (Opened == Panel::None && HasLibrary(app))
+        SetView(app, !IsList(app));
 }
 
 void LibraryScreen::MenuButton(App&)
 {
-    // Start / Guide: the menu, or closed again
-    if (MenuOpen)
-        CloseMenu();
-    else
-        OpenMenu();
+    if (Opened == Panel::More)
+        ClosePanel();
+    else if (Opened == Panel::None)
+        OpenPanel(Panel::More);
+}
+
+void LibraryScreen::Extra(App& app)
+{
+    if (Opened == Panel::Sort)
+        ClosePanel();
+    else if (Opened == Panel::None && HasLibrary(app))
+        OpenPanel(Panel::Sort);
 }
 
 void LibraryScreen::Clear(App& app)
 {
-    // X: the search cleared
-    if (!MenuOpen && !Query.empty())
-    {
-        Query.clear();
-        app.Toast("Search cleared");
-    }
+    // opened by the next frame, as the keyboard's X would type itself into the field
+    WantsSearch = Opened == Panel::None && HasLibrary(app);
 }
 
-void LibraryScreen::Draw(App& app)
+void LibraryScreen::DeleteKey(App&)
 {
-    const Palette& p = app.Colors();
-    Host& host = app.GetHost();
-    Frontend::Library* lib = host.Library;
-    ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    float pad = app.Px(40), footer = FooterHeight(app);
-    if (lib)
-        lib->EnsureScanned();
-    if (!SavedFocusRead && host.Settings)
-    {
-        // the game focused last time (its path), until another one is
-        SavedFocus = host.Settings->GetString("desktop_library_focus", "");
-        SavedFocusRead = true;
-    }
-    Frontend::Library::Progress progress = lib ? lib->GetProgress() : Frontend::Library::Progress();
-    Rebuild(app);
-    if (!SavedFocusSettled)
-    {
-        // Focus the last-focused game once the list has it; the first scan publishes games bit by bit.
-        bool found = std::any_of(Visible.begin(), Visible.end(), [&](const LibraryEntry* e) { return _stricmp(e->Path.c_str(), SavedFocus.c_str()) == 0; });
-        if (found && FocusedRom && !MenuOpen)
-        {
-            FocusedRom = 0;
-            if (lib)
-                lib->LastFocused = 0;
-            WantFocus = true;
-            FocusId = 0;
-        }
-        if (SavedFocus.empty() || found || (progress.Scanned && lib && !lib->Busy()))
-            SavedFocusSettled = true;
-    }
-    size_t total = Source ? Source->size() : 0;
-    std::vector<std::string> folders = host.Settings ? host.Settings->GetStringList("rom_search_dirs") : std::vector<std::string>();
-
-    // When the content changes, its default item takes the focus, except after a search or filter.
-    int shape = !Visible.empty() ? 0 : progress.Scanning ? 1 : total > 0 ? 2 : folders.empty() ? 3 : 4;
-    if (shape != Shape && Shape != -1 && shape != 1 && shape != 2 && Shape != 2 && !MenuOpen)
-    {
-        WantFocus = true;
-        FocusId = 0;
-    }
-    Shape = shape;
-
-    // --open library/details, library/settings or library/settings/mods: the first game's, once the scan is done
-    if (OpenFirst != LibraryOpen::None && lib && !lib->Busy() && progress.Scanned)
-    {
-        LibraryOpen open = OpenFirst;
-        OpenFirst = LibraryOpen::None;
-        if (!Visible.empty())
-        {
-            FocusedRom = Visible[0]->Id;
-            if (open == LibraryOpen::Details)
-                app.Push(MakeGameDetailsScreen(*Visible[0]));
-            else
-                app.Push(MakeGameSettingsScreen(*Visible[0], open == LibraryOpen::SettingsMods));
-        }
-    }
-
-    bool menu = MenuOpen;
-    if (menu && MenuFocus)
-    {
-        MenuFocus = false;
-        WantFocus = true;
-        FocusId = 0;
-    }
-    if (menu)
-        ImGui::BeginDisabled();
-
-    // the app bar: the name, and what the library is doing on the right
-    float mark = app.Px(44);
-    ImVec2 m0(win.x + pad, win.y + app.Px(22));
-    draw->AddRectFilled(m0, ImVec2(m0.x + mark, m0.y + mark), p.PrimaryContainer, app.Px(12));
-    IconAt(app, Icon::VideogameAsset, 28, ImVec2(m0.x + mark / 2, m0.y + mark / 2), p.OnPrimaryContainer);
-    ImVec2 name = TextSize(app, app.Medium, 28, "melonade");
-    TextAt(app, app.Medium, 28, ImVec2(m0.x + mark + app.Px(14), m0.y + (mark - name.y) / 2), p.OnSurface, "melonade");
-    TextAt(app, app.Medium, 28, ImVec2(m0.x + mark + app.Px(14) + name.x, m0.y + (mark - name.y) / 2), p.Primary, "DS");
-    std::string status;
-    if (progress.Preparing)
-        status = "Unpacking " + progress.PreparingName + "\xe2\x80\xa6";
-    else if (progress.Scanning && progress.Found > 0)
-        status = "Scanning " + std::to_string(progress.Done) + " of " + std::to_string(progress.Found);
-    else if (progress.Scanning)
-        status = "Looking for games\xe2\x80\xa6";
-    else if (total > 0)
-        status = std::to_string(total) + (total == 1 ? " game" : " games");
-    // the metadata sync at work (Settings > Library says what it's doing)
-    bool syncing = !progress.Scanning && !progress.Preparing && total > 0 && host.Metadata && host.Metadata->GetStatus().Running;
-    if (syncing)
-        status += "  \xc2\xb7  Getting details and art\xe2\x80\xa6";
-    if (!status.empty())
-    {
-        float room = win.x + size.x - pad - (m0.x + mark + app.Px(200));
-        std::string fitted = Ellipsize(app, app.Regular, 16, status, std::max(room, app.Px(60)));
-        ImVec2 s = TextSize(app, app.Regular, 16, fitted.c_str());
-        float sx = win.x + size.x - pad - s.x;
-        TextAt(app, app.Regular, 16, ImVec2(sx, m0.y + (mark - s.y) / 2), p.OnSurfaceVariant, fitted.c_str());
-        if (progress.Scanning || progress.Preparing || syncing)
-            IconAt(app, Icon::Sync, 20, ImVec2(sx - app.Px(16), m0.y + mark / 2), p.Primary);
-    }
-
-    // the controls: view, sort, filter, search, and the menu on the right
-    float rowY = win.y + app.Px(88);
-    ImGui::SetCursorScreenPos(ImVec2(win.x + pad, rowY));
-    // a narrow window: the controls as icons
-    bool compact = size.x < app.Px(980);
-    const char* views[] = {compact ? "" : kViewNames[0], compact ? "" : kViewNames[1], compact ? "" : kViewNames[2]};
-    const ImWchar viewIcons[] = {Icon::ViewList, Icon::GridView, Icon::Mosaic};
-    int current = View(app);
-    int view = Segmented(app, views, viewIcons, kViewCount, current);
-    if (view >= 0)
-        SetView(app, view);
-    float gap = app.Px(12);
-    float menuD = app.Px(44);
-    float right = win.x + size.x - pad - menuD - gap;
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + gap, rowY));
-    int sort = SortIndex(app);
-    if (Chip(app, "##sort", Icon::Sort, compact ? std::string() : std::string("Sort: ") + kSorts[sort].Name, false, std::max(app.Px(120), right - ImGui::GetCursorScreenPos().x)))
-        SetSort(app, (sort + 1) % kSortCount);
-    ImGui::SameLine(0, gap);
-    if (Chip(app, "##filter", Icon::FilterList, compact ? std::string() : Filter ? std::string(kFilters[Filter]) : std::string("Filter"), Filter != 0,
-            std::max(app.Px(110), right - ImGui::GetCursorScreenPos().x)))
-        Filter = (Filter + 1) % 3;
-    ImGui::SameLine(0, gap);
-    bool searchFocused = false;
-    if (Chip(app, "##search", Icon::Search, compact ? std::string() : Query.empty() ? std::string("Search") : "\xe2\x80\x9c" + Query + "\xe2\x80\x9d", !Query.empty(),
-            std::max(app.Px(110), right - ImGui::GetCursorScreenPos().x)))
-        app.OpenKeyboard(&Query, "Search the library", 40);
-    searchFocused = ImGui::IsItemFocused();
-    ImGui::SetCursorScreenPos(ImVec2(win.x + size.x - pad - menuD, rowY));
-    if (IconButton(app, "##menu", Icon::MoreVert, menuD))
-        OpenMenu();
-    MenuButtonId = ImGui::GetItemID();
-
-    // the scan's progress under the controls
-    float top = rowY + app.Px(44) + app.Px(22);
-    if (progress.Scanning)
-    {
-        float y = top - app.Px(10), x0 = win.x + pad, x1 = win.x + size.x - pad;
-        float t = std::max(2.f, app.Px(3));
-        draw->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + t), p.SurfaceContainerHighest, t);
-        if (progress.Found > 0)
-            draw->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + (x1 - x0) * std::min(1.f, (float)progress.Done / progress.Found), y + t), p.Primary, t);
-    }
-
-    float contentH = win.y + size.y - footer - top;
-    bool gamesFocused = false;
-    FocusedPart = Part::Tile;
-    if (Visible.empty())
-        DrawEmpty(app, progress, folders, total, ImVec2(win.x + pad, top), ImVec2(size.x - 2 * pad, contentH));
-    else if (current == 2)
-        gamesFocused = DrawMosaic(app, ImVec2(win.x + pad, top), ImVec2(size.x - 2 * pad, contentH));
-    else if (current == 1)
-        gamesFocused = DrawGrid(app, ImVec2(win.x + pad, top), ImVec2(size.x - 2 * pad, contentH));
-    else
-        gamesFocused = DrawList(app, ImVec2(win.x + pad, top), ImVec2(size.x - 2 * pad, contentH));
-    if (menu)
-        ImGui::EndDisabled();
-    if (menu)
-        DrawMenu(app, rowY + app.Px(52));
-
-    if (!gamesFocused)
-        LoggedRom = 0;
-    if (menu)
-        FooterHints(app, {{"A|Enter", "Choose"}, {"B|Esc", "Close"}}, p.SurfaceContainerLowest);
-    else if (searchFocused && !Query.empty())
-        FooterHints(app, {{"A|Enter", "Edit search"}, {"X|Del", "Clear search"}, {"L/R|Q/W", "View"}}, p.SurfaceContainerLowest);
-    else if (gamesFocused && FocusedPart == Part::Continue)
-        FooterHints(app, {{"A|Enter", "Continue"}, {"L/R|Q/W", "View"}}, p.SurfaceContainerLowest);
-    else if (gamesFocused && FocusedPart == Part::Menu)
-        FooterHints(app, {{"A|Enter", "Game settings"}, {"L/R|Q/W", "View"}}, p.SurfaceContainerLowest);
-    else if (gamesFocused)
-        FooterHints(app, {{"A|Enter", "Details"}, {"Hold A|Hold Enter", "Game settings"}, {"L/R|Q/W", "View"}}, p.SurfaceContainerLowest);
-    else
-        FooterHints(app, {{"A|Enter", "Select"}, {"L/R|Q/W", "View"}}, p.SurfaceContainerLowest);
+    if (Opened == Panel::None && IsSearching)
+        CloseSearch();
 }
 
-// 0 list, 1 grid, 2 mosaic (the desktop's default is the grid; the app's, the list)
-int LibraryScreen::View(App& app) const
+void LibraryScreen::Details(App& app)
 {
-    Host& host = app.GetHost();
-    std::string mode = host.Settings ? host.Settings->GetString("rom_list_view_mode", "grid") : "grid";
-    for (int i = 0; i < kViewCount; i++)
-    {
-        if (mode == kViews[i])
-            return i;
-    }
-    return 1;
+    const LibraryEntry* game = Opened == Panel::None ? Shown(app) : nullptr;
+    if (game)
+        app.Push(MakeGameDetailsScreen(*game));
 }
 
-void LibraryScreen::SetView(App& app, int view)
+// ---- the games shown
+
+bool LibraryScreen::IsList(App& app) const
 {
     Host& host = app.GetHost();
-    if (view == View(app))
-        return;
+    return host.Settings && host.Settings->GetString("rom_list_view_mode", ART_VIEW) == LIST_VIEW;
+}
+
+void LibraryScreen::SetView(App& app, bool isList)
+{
+    Host& host = app.GetHost();
     if (host.ChangeSetting)
-        host.ChangeSetting("rom_list_view_mode", picojson::value(std::string(kViews[view])));
-    // The focus stays on the same game across views; FocusId is kept for the controls.
-    WantFocus = true;
-    PendingFocus = 0;
-    InsideTile = 0;
-    printf("ui: library %s\n", kViews[view]);
+        host.ChangeSetting("rom_list_view_mode", picojson::value(std::string(isList ? LIST_VIEW : ART_VIEW)));
+    // no wipe from the game shown when the picture was last up
+    Top.reset();
+    Under.reset();
+    RefocusGame();
+    printf("ui: library %s\n", isList ? LIST_VIEW : ART_VIEW);
     fflush(stdout);
 }
 
@@ -395,9 +191,9 @@ int LibraryScreen::SortIndex(App& app) const
         return 0;
     std::string mode = host.Settings->GetString("rom_sorting_mode", "alphabetically");
     std::string order = host.Settings->GetString("rom_sorting_order", mode == "recently_played" ? "descending" : "ascending");
-    for (int i = 0; i < kSortCount; i++)
+    for (int i = 0; i < SORT_COUNT; i++)
     {
-        if (mode == kSorts[i].Mode && order == kSorts[i].Order)
+        if (mode == SORTS[i].Mode && order == SORTS[i].Order)
             return i;
     }
     return 0;
@@ -408,8 +204,8 @@ void LibraryScreen::SetSort(App& app, int index)
     Host& host = app.GetHost();
     if (!host.ChangeSetting)
         return;
-    host.ChangeSetting("rom_sorting_mode", picojson::value(std::string(kSorts[index].Mode)));
-    host.ChangeSetting("rom_sorting_order", picojson::value(std::string(kSorts[index].Order)));
+    host.ChangeSetting("rom_sorting_mode", picojson::value(std::string(SORTS[index].Mode)));
+    host.ChangeSetting("rom_sorting_order", picojson::value(std::string(SORTS[index].Order)));
 }
 
 // the games shown: filtered, searched and sorted again when one of those or the library changed
@@ -425,6 +221,8 @@ void LibraryScreen::Rebuild(App& app)
     BuiltFilter = Filter;
     BuiltQuery = Query;
     Visible.clear();
+    Places.clear();
+    VisibleGen++;
     if (!Source)
         return;
     // the app searches the title and the file name
@@ -441,7 +239,7 @@ void LibraryScreen::Rebuild(App& app)
             continue;
         keyed.push_back({std::move(name), &e});
     }
-    bool byName = sort <= 1, ascending = std::string(kSorts[sort].Order) == "ascending";
+    bool byName = sort < 2, ascending = std::string(SORTS[sort].Order) == "ascending";
     std::stable_sort(keyed.begin(), keyed.end(), [&](const Keyed& a, const Keyed& b)
     {
         auto byTitle = [&] { return a.Name != b.Name ? a.Name < b.Name : a.E->FileName < b.E->FileName; };
@@ -456,44 +254,145 @@ void LibraryScreen::Rebuild(App& app)
         return ascending ? x < y : x > y;
     });
     for (const Keyed& k : keyed)
+    {
+        Places.emplace(k.E->Id, (int)Visible.size());
         Visible.push_back(k.E);
-    VisibleGen++;
+    }
 }
 
-// the game the focus goes to when there's nothing to give it back to: the last one focused (the one just played), else the first
-int LibraryScreen::DefaultIndex(App& app) const
+// the place of the game shown large: the last one focused, else the one just played or focused when the app last closed, else the first
+int LibraryScreen::ShownIndex(App& app)
+{
+    // results come up from the first while they're typed for
+    if (IsTyping && !Query.empty())
+        return 0;
+    auto place = Places.find(ShownId);
+    if (place != Places.end())
+        return place->second;
+    if (FallbackGen == VisibleGen)
+        return Fallback;
+    FallbackGen = VisibleGen;
+    Fallback = 0;
+    if (ShownId)
+        return Fallback;
+    Frontend::Library* lib = app.GetHost().Library;
+    place = Places.find(lib ? lib->LastFocused : 0);
+    if (place != Places.end())
+        Fallback = place->second;
+    else if (!SavedFocus.empty())
+    {
+        auto saved = std::find_if(Visible.begin(), Visible.end(), [&](const LibraryEntry* e) { return _stricmp(e->Path.c_str(), SavedFocus.c_str()) == 0; });
+        Fallback = saved != Visible.end() ? (int)(saved - Visible.begin()) : 0;
+    }
+    return Fallback;
+}
+
+const LibraryScreen::LibraryEntry* LibraryScreen::Shown(App& app)
+{
+    return Visible.empty() ? nullptr : Visible[ShownIndex(app)];
+}
+
+std::vector<std::string> LibraryScreen::Folders(App& app) const
+{
+    Host& host = app.GetHost();
+    return host.Settings ? host.Settings->GetStringList("rom_search_dirs") : std::vector<std::string>();
+}
+
+bool LibraryScreen::HasLibrary(App& app) const
+{
+    return (Source && !Source->empty()) || !Folders(app).empty();
+}
+
+// ---- the focus
+
+void LibraryScreen::RefocusGame()
+{
+    WantsControl = false;
+    WantFocus = true;
+    FocusId = 0;
+}
+
+void LibraryScreen::FocusControls()
+{
+    WantsControl = true;
+    WantFocus = true;
+    FocusId = 0;
+}
+
+// The game focused when the app last closed comes back once the list has it; the first scan publishes games bit by bit.
+void LibraryScreen::SettleSavedFocus(App& app, const Progress& progress)
+{
+    Host& host = app.GetHost();
+    if (!SavedFocusRead && host.Settings)
+    {
+        SavedFocus = host.Settings->GetString("desktop_library_focus", "");
+        SavedFocusRead = true;
+    }
+    if (SavedFocusSettled)
+        return;
+    bool isThere = std::any_of(Visible.begin(), Visible.end(), [&](const LibraryEntry* e) { return _stricmp(e->Path.c_str(), SavedFocus.c_str()) == 0; });
+    if (isThere && ShownId && Opened == Panel::None)
+    {
+        ShownId = 0;
+        if (host.Library)
+            host.Library->LastFocused = 0;
+        FallbackGen = 0;
+        RefocusGame();
+    }
+    if (SavedFocus.empty() || isThere || (progress.Scanned && host.Library && !host.Library->Busy()))
+        SavedFocusSettled = true;
+}
+
+// When what stands in the games' place changes, or the game with the focus is gone, the new default takes the focus.
+void LibraryScreen::FollowContent(App& app, const Progress& progress)
+{
+    if (WantsFirst)
+    {
+        WantsFirst = false;
+        ShownId = Visible.empty() ? ShownId : Visible[0]->Id;
+        RefocusGame();
+    }
+    size_t total = Source ? Source->size() : 0;
+    int shape = !Visible.empty() ? 0 : progress.Scanning ? 1 : total > 0 ? 2 : Folders(app).empty() ? 3 : 4;
+    bool isOther = shape != Shape && Shape != -1 && shape != 1, isGone = IsGameFocused && !Visible.empty() && !Places.count(ShownId);
+    if ((isOther || isGone) && Opened == Panel::None && !IsTyping)
+        RefocusGame();
+    Shape = shape;
+}
+
+// --open library/details, library/settings or library/settings/mods: the first game's, once the scan is done
+void LibraryScreen::OpenFirstGame(App& app, const Progress& progress)
 {
     Frontend::Library* lib = app.GetHost().Library;
-    int64_t want = FocusedRom ? FocusedRom : lib ? lib->LastFocused : 0;
-    for (size_t i = 0; i < Visible.size(); i++)
-    {
-        if (Visible[i]->Id == want)
-            return (int)i;
-    }
-    // the one focused when the app last closed
-    if (!want && !SavedFocus.empty())
-    {
-        for (size_t i = 0; i < Visible.size(); i++)
-        {
-            if (_stricmp(Visible[i]->Path.c_str(), SavedFocus.c_str()) == 0)
-                return (int)i;
-        }
-    }
-    return 0;
+    if (OpenFirst == LibraryOpen::None || !lib || lib->Busy() || !progress.Scanned)
+        return;
+    LibraryOpen open = OpenFirst;
+    OpenFirst = LibraryOpen::None;
+    if (Visible.empty())
+        return;
+    ShownId = Visible[0]->Id;
+    if (open == LibraryOpen::Details)
+        app.Push(MakeGameDetailsScreen(*Visible[0]));
+    else
+        app.Push(MakeGameSettingsScreen(*Visible[0], open == LibraryOpen::SettingsMods));
 }
 
 void LibraryScreen::Focused(App& app, const LibraryEntry& e, Part part)
 {
+    IsGameFocused = true;
+    // it's about to go elsewhere
+    if (WantFocus)
+        return;
     // said when it moves, for --ui-script checks
     if (LoggedRom != e.Id || LoggedPart != part)
     {
-        printf("ui: library focus %s%s\n", e.Name().c_str(), part == Part::Continue ? " (Continue)" : part == Part::Menu ? " (menu button)" : "");
+        printf("ui: library focus %s%s\n", e.Name().c_str(), part == Part::Settings ? " (menu button)" : "");
         fflush(stdout);
         LoggedRom = e.Id;
         LoggedPart = part;
     }
-    FocusedRom = e.Id;
-    FocusedPart = part;
+    ShownId = e.Id;
+    WantsControl = false;
     Host& host = app.GetHost();
     if (host.Library)
         host.Library->LastFocused = e.Id;
@@ -505,10 +404,38 @@ void LibraryScreen::Focused(App& app, const LibraryEntry& e, Part part)
     }
 }
 
-void LibraryScreen::Open(App& app, const LibraryEntry& e)
+// Whether an item got its focus from ImGui only until the one that wants it is drawn, as when the screen comes back; [before] is RefocusFrames before it.
+bool LibraryScreen::IsFocusSettling(int before) const
 {
-    Focused(app, e);
-    app.Push(MakeGameDetailsScreen(e));
+    return before > 0 && RefocusFrames > 0;
+}
+
+// what a click on a game does that isn't shown large
+void LibraryScreen::ShowGame(const LibraryEntry& e)
+{
+    ShownId = e.Id;
+    RefocusGame();
+}
+
+// a press on the game shown large starts it, and a held one on any opens its settings
+void LibraryScreen::PressGame(App& app, const LibraryEntry& e, PressKind press)
+{
+    if (press == PressKind::Long)
+        OpenSettings(app, e);
+    else if (press == PressKind::Short)
+        Play(app, e);
+}
+
+void LibraryScreen::Play(App& app, const LibraryEntry& e)
+{
+    Host& host = app.GetHost();
+    if (!host.BootRom || app.Now() - StartedAt < START_PAUSE)
+        return;
+    StartedAt = app.Now();
+    printf("ui: play %s\n", e.Path.c_str());
+    fflush(stdout);
+    // (refused with a toast while another game is starting)
+    (void)host.BootRom(e.Path);
 }
 
 void LibraryScreen::OpenSettings(App& app, const LibraryEntry& e)
@@ -518,258 +445,302 @@ void LibraryScreen::OpenSettings(App& app, const LibraryEntry& e)
     app.Push(MakeGameSettingsScreen(e));
 }
 
-// After a tile: release opens details, holding kHoldSeconds opens settings.
-void LibraryScreen::TilePress(App& app, const LibraryEntry& e)
+// Whether the pointer drags what was pressed in [min, max], which then is no longer a press.
+bool LibraryScreen::DragIn(App& app, ImVec2 min, ImVec2 max)
 {
-    ImGuiID id = ImGui::GetItemID();
-    auto enterDown = [] { return ImGui::IsKeyDown(ImGuiKey_Enter) || ImGui::IsKeyDown(ImGuiKey_KeypadEnter); };
-    // (Enter activates an item for one frame, and again as it repeats, so a press of Enter is followed by the key itself)
-    if (ImGui::IsItemActivated() && !(PressId == id && PressEnter))
+    const ImGuiIO& io = ImGui::GetIO();
+    ImVec2 from = io.MouseClickedPos[0];
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || from.x < min.x || from.y < min.y || from.x >= max.x || from.y >= max.y)
+        return false;
+    if (IsDragging)
+        return true;
+    bool isPress = app.Press.Id && app.Press.IsMouse && !app.Press.HasFired;
+    if (!isPress || std::max(std::fabs(io.MousePos.x - from.x), std::fabs(io.MousePos.y - from.y)) < app.Px(12))
+        return false;
+    IsDragging = true;
+    app.Press.HasFired = true;
+    return true;
+}
+
+// ---- the search
+
+void LibraryScreen::StartSearch(App& app)
+{
+    IsSearching = IsTyping = true;
+    app.OpenKeyboard(&Query, "Search the library", 40);
+}
+
+void LibraryScreen::UpdateSearch(App& app)
+{
+    if (WantsSearch)
     {
-        PressId = id;
-        PressStart = ImGui::GetTime();
-        PressFired = false;
-        PressMouse = GImGui->ActiveIdSource == ImGuiInputSource_Mouse;
-        PressEnter = !PressMouse && enterDown();
+        WantsSearch = false;
+        StartSearch(app);
     }
-    if (PressId != id)
+    if (!IsTyping || app.KeyboardOpen())
         return;
-    bool down = PressEnter ? enterDown() : ImGui::IsItemActive();
-    if (down && !PressFired && ImGui::GetTime() - PressStart >= kHoldSeconds)
-    {
-        PressFired = true;
-        OpenSettings(app, e);
-    }
-    else if (!down)
-    {
-        PressId = 0;
-        PressEnter = false;
-        if (!PressFired && (!PressMouse || ImGui::IsItemHovered()))
-            Open(app, e);
-    }
+    // the keyboard closed: to the first result, or without a search back to the game
+    IsTyping = false;
+    if (Query.empty())
+        CloseSearch();
+    else
+        WantsFirst = true;
 }
 
-// after an item: the focus it was to get (PendingFocus), now that it's there
-void LibraryScreen::ClaimFocus()
+void LibraryScreen::CloseSearch()
 {
-    if (!PendingFocus || ImGui::GetItemID() != PendingFocus)
+    IsSearching = IsTyping = false;
+    Query.clear();
+    RefocusGame();
+}
+
+// ---- the frame
+
+void LibraryScreen::Draw(App& app)
+{
+    Host& host = app.GetHost();
+    Frontend::Library* lib = host.Library;
+    if (lib)
+        lib->EnsureScanned();
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        IsDragging = false;
+    Progress progress = lib ? lib->GetProgress() : Progress();
+    UpdateSearch(app);
+    Rebuild(app);
+    SettleSavedFocus(app, progress);
+    FollowContent(app, progress);
+    OpenFirstGame(app, progress);
+    if (Opened != Panel::None)
+    {
+        DrawPanel(app);
         return;
-    ImGui::SetFocusID(PendingFocus, ImGui::GetCurrentWindow());
-    GImGui->NavCursorVisible = true;
-    GImGui->NavHighlightItemUnderNav = true;
-    ImGui::ScrollToItem();
-    PendingFocus = 0;
-}
-
-// a child the games scroll in, with room for the focus ring; [width] the games' width
-void LibraryScreen::BeginGames(App& app, const char* id, ImVec2 pos, float width, float height)
-{
-    float ring = app.Px(12);
-    ImGui::SetCursorScreenPos(ImVec2(pos.x - ring, pos.y - ring));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-    ImGui::BeginChild(id, ImVec2(width + 2 * ring, height + ring), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
-}
-
-void LibraryScreen::EndGames()
-{
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-}
-
-// nothing to show: why, and what to do about it
-void LibraryScreen::DrawEmpty(App& app, const Frontend::Library::Progress& progress, const std::vector<std::string>& folders, size_t total,
-    ImVec2 pos, ImVec2 area)
-{
-    const Palette& p = app.Colors();
-    float width = std::min(area.x, app.Px(620));
-    float x = pos.x + (area.x - width) / 2, y = pos.y + app.Px(24);
-    ImWchar icon = Icon::CreateNewFolder;
-    std::string heading, text;
-    enum class Action { AddFolder, Rescan, ShowAll, None };
-    std::vector<Action> actions;
-    if (total > 0)
-    {
-        icon = Icon::Search;
-        if (!Query.empty())
-        {
-            heading = "No games match \xe2\x80\x9c" + Query + "\xe2\x80\x9d";
-            text = Filter ? "The search looks at the titles and file names of the games the filter shows." : "The search looks at the titles and file names.";
-        }
-        else if (Filter == 1)
-        {
-            heading = "Nothing played yet";
-            text = "Games you play show up here.";
-        }
-        else
-        {
-            heading = "Everything here has been played";
-            text = "There are no games you haven't played.";
-        }
-        actions = {Action::ShowAll};
     }
-    else if (progress.Scanning)
-    {
-        icon = Icon::Sync;
-        heading = "Looking for games\xe2\x80\xa6";
-        text = progress.Found > 0 ? "Reading " + progress.Current : "Going through your ROM folders.";
-    }
-    else if (folders.empty())
-    {
-        heading = "Add a ROM folder";
-        text = "The library shows the games in the folders you add and their subfolders: .nds and .dsi files, and .zip and .7z archives "
-               "with one in them.";
-        actions = {Action::AddFolder};
-    }
+
+    Place place = MakePlace(app);
+    IsGameFocused = false;
+    if (Visible.empty())
+        DrawEmpty(app, place, progress);
+    else if (place.IsList)
+        DrawList(app, place);
     else
     {
-        icon = Icon::Folder;
-        heading = "No games in your ROM folders";
-        text = "No .nds or .dsi files, or .zip or .7z archives with one in them, were found in " + std::to_string(folders.size())
-            + (folders.size() == 1 ? " folder." : " folders.");
-        actions = {Action::AddFolder, Action::Rescan};
+        DrawArt(app, place);
+        DrawStrip(app, place);
     }
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    float d = app.Px(72);
-    draw->AddRectFilled(ImVec2(x, y), ImVec2(x + d, y + d), p.SecondaryContainer, app.Px(20));
-    IconAt(app, icon, 40, ImVec2(x + d / 2, y + d / 2), p.OnSecondaryContainer);
-    y += d + app.Px(20);
-    ImVec2 h = TextAt(app, app.Medium, 26, ImVec2(x, y), p.OnSurface, heading.c_str(), width);
-    y += h.y + app.Px(10);
-    ImVec2 t = TextAt(app, app.Regular, 17, ImVec2(x, y), p.OnSurfaceVariant, text.c_str(), width);
-    y += t.y + app.Px(28);
-    Host& host = app.GetHost();
-    bool first = true;
-    for (Action action : actions)
+    if (!IsGameFocused)
+        LoggedRom = 0;
+    DrawControls(app, place);
+    // after the buttons, which lie over it and get the mouse first
+    if (!place.IsList && !Visible.empty())
+        PressArt(app, place);
+    DrawProgress(app, place, progress);
+    if (place.Sizes.IsWide)
     {
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        bool chosen = false;
-        switch (action)
-        {
-        case Action::AddFolder:
-            chosen = BigButton(app, "##addfolder", Icon::CreateNewFolder, "Add a ROM folder", nullptr, true, app.Px(380), first);
-            if (chosen)
-                AddFolder(app);
-            break;
-        case Action::Rescan:
-            chosen = BigButton(app, "##rescan", Icon::Refresh, "Rescan the library", nullptr, false, app.Px(380), first);
-            if (chosen && host.Library)
-                host.Library->Rescan();
-            break;
-        case Action::ShowAll:
-            chosen = BigButton(app, "##showall", Icon::FilterList, "Show all games", nullptr, true, app.Px(380), first);
-            if (chosen)
-            {
-                Query.clear();
-                Filter = 0;
-            }
-            break;
-        default:
-            break;
-        }
-        first = false;
-        y += ImGui::GetItemRectSize().y + app.Px(14);
+        DrawSide(app, place);
+        DrawBar(app, place);
     }
-    // a game file outside the folders still opens
-    if (total == 0 && !progress.Scanning)
-    {
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        if (BigButton(app, "##openrom", Icon::FolderOpen, "Open ROM", ".nds, .dsi, .zip or .7z file", false, app.Px(380), actions.empty()))
-            host.OpenRom();
-    }
+    else if (!Visible.empty())
+        DrawFoot(app, place);
 }
 
-void LibraryScreen::AddFolder(App& app)
+LibraryScreen::Place LibraryScreen::MakePlace(App& app)
 {
-    Host& host = app.GetHost();
-    if (host.Hidden || !host.PickFolder)
+    Place place;
+    ImVec2 size = ImGui::GetWindowSize();
+    float unit = app.Px(1), width = size.x / unit, height = size.y / unit;
+    place.Sizes = MakeLibrarySizes(width, height);
+    place.IsLow = IsLowWindow(width, height);
+    place.IsList = IsList(app);
+    const LibrarySizes& sizes = place.Sizes;
+    bool isArt = !place.IsList && !Visible.empty(), hasFoot = !Visible.empty();
+    float games = Snap(app, app.Px(width - sizes.Side)) / unit;
+    float play = !sizes.IsWide && place.IsList ? LIST_PLAY : sizes.Play;
+    float foot = sizes.IsWide ? FooterHeight(app) / unit : !hasFoot ? 0 : place.IsList ? LIST_INFO + LIST_PLAY : sizes.Info + sizes.Play;
+    float strip = isArt ? sizes.Strip : 0;
+    float name = isArt ? NameColumnWidth(sizes.IsWide, games, height - strip - foot) : 0;
+    float wanted = !sizes.IsWide ? 0 : place.IsLow ? LIBRARY_BUTTONS_WIDTH : WIDE_BUTTONS;
+    ControlPlan plan = PlanControls(games - sizes.Margin, name, sizes.Margin, wanted, place.IsLow);
+
+    ImVec2 min = ImGui::GetWindowPos();
+    auto x = [&](float v) { return Snap(app, min.x + v * unit); };
+    auto y = [&](float v) { return Snap(app, min.y + v * unit); };
+    place.Min = min;
+    place.Max = ImVec2(min.x + size.x, min.y + size.y);
+    place.GamesRight = x(games);
+    place.Margin = app.Px(sizes.Margin);
+    place.ControlsTop = y(!sizes.IsWide ? TALL_TOP + TITLE_HEIGHT + TITLE_GAP : place.IsLow ? LOW_TOP : WIDE_TOP);
+    place.ControlsLeft = x(games - sizes.Margin - plan.Row);
+    place.NameWidth = plan.Name * unit;
+    place.CoverLeft = x(std::max(plan.Name, sizes.Margin));
+    place.GamesBottom = y(height - foot - strip);
+    place.StripBottom = y(height - foot);
+    place.PlayTop = place.Max.y - app.Px(play);
+    return place;
+}
+
+// a box on the theme's ground, also over a picture; returns whether it's pressed
+bool LibraryScreen::DrawControl(App& app, const Place& place, int index, int count, ImVec2 min, ImVec2 max)
+{
+    const TerminalColors& c = app.Terminal();
+    static const char* const IDS[] = {"##search", "##sort", "##view", "##menu"};
+    // without a library there's only the last one
+    int which = count == 1 ? 3 : index;
+    ImGui::SetCursorScreenPos(min);
+    bool isPressed = ImGui::InvisibleButton(IDS[which], ImVec2(max.x - min.x, max.y - min.y), ImGuiButtonFlags_EnableNav);
+    app.TrackFocus(WantsControl && (which == LastControl || count == 1));
+    bool isFocused = ImGui::IsItemFocused(), isHeld = ImGui::IsItemActive();
+    if (isFocused)
+        LastControl = which;
+    bool isLit = isFocused || isHeld || ImGui::IsItemHovered();
+    BoxAt(app, min, max, {isFocused ? c.RowFill : c.Ground, isFocused ? c.RowBar : c.SegmentLine, isFocused ? 2.f : 1.f});
+    if (isHeld)
+        FillAt(ImGui::GetWindowDrawList(), min, max, c.Pressed);
+    const ControlIcon icons[] = {ControlIcon::Find, ControlIcon::Sort, place.IsList ? ControlIcon::Art : ControlIcon::List, ControlIcon::More};
+    ControlIconAt(app, icons[which], ImVec2((min.x + max.x) / 2, (min.y + max.y) / 2), isLit ? c.Ink : c.SegmentText);
+    if (which == 1 && Filter)
     {
-        app.Toast("The folder picker doesn't open in a hidden run");
+        float side = Snap(app, app.Px(10)), edge = app.Px(5);
+        ImVec2 mark = Snap(app, ImVec2(max.x - edge - side, min.y + edge));
+        FillAt(ImGui::GetWindowDrawList(), mark, ImVec2(mark.x + side, mark.y + side), c.Selected);
+    }
+    if (TakeMove(isFocused, ImGuiDir_Down))
+        RefocusGame();
+    (void)TakeMove(isFocused, ImGuiDir_Up);
+    if (index == 0)
+        (void)TakeMove(isFocused, ImGuiDir_Left);
+    if (index + 1 == count)
+        (void)TakeMove(isFocused, ImGuiDir_Right);
+    return isPressed;
+}
+
+void LibraryScreen::DrawControls(App& app, const Place& place)
+{
+    if (!place.Sizes.IsWide)
+        AppTitleAt(app, ImVec2(place.CoverLeft, place.Min.y + app.Px(TALL_TOP)), place.GamesRight - place.Margin, BIG_HEADING, false);
+    if (IsSearching)
+    {
+        DrawSearch(app, place);
         return;
     }
-    std::vector<std::string> folders = host.Settings ? host.Settings->GetStringList("rom_search_dirs") : std::vector<std::string>();
-    host.PickFolder(folders.empty() ? "" : folders.back(), [ui = &app, folders](const std::string& picked)
+    int count = HasLibrary(app) ? 4 : 1;
+    float gap = app.Px(LIBRARY_CONTROL_GAP), right = place.GamesRight - place.Margin;
+    float width = (right - place.ControlsLeft - 3 * gap) / 4;
+    for (int i = 0; i < count; i++)
     {
-        for (const std::string& f : folders)
-        {
-            if (Frontend::Library::SameFolder(f, picked))
-            {
-                ui->Toast("That folder is in the library already");
-                return;
-            }
-        }
-        picojson::array list;
-        for (const std::string& f : folders)
-            list.emplace_back(f);
-        list.emplace_back(picked);
-        if (ui->GetHost().ChangeSetting)
-            ui->GetHost().ChangeSetting("rom_search_dirs", picojson::value(list));
-    });
-}
-
-void LibraryScreen::OpenMenu()
-{
-    // the focus moves into it next frame, once the games under it are disabled (this frame's would take it)
-    MenuOpen = true;
-    MenuFocus = true;
-    printf("ui: library menu\n");
-    fflush(stdout);
-}
-
-void LibraryScreen::CloseMenu()
-{
-    MenuOpen = false;
-    WantFocus = true;
-    FocusId = MenuButtonId;
-}
-
-void LibraryScreen::DrawMenu(App& app, float y)
-{
-    const Palette& p = app.Colors();
-    Host& host = app.GetHost();
-    ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-    // over the whole screen, dimming it; a click outside the panel closes it
-    ImGui::SetCursorScreenPos(win);
-    ImGui::BeginChild("##menuscrim", size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(win, ImVec2(win.x + size.x, win.y + size.y), WithAlpha(p.Scrim, 0.32f));
-    float panelW = std::min(app.Px(360), size.x - 2 * app.Px(16));
-    float padIn = app.Px(10);
-    float panelH = 5 * (app.Px(52) + app.Px(4)) + 2 * padIn;
-    ImVec2 p0(win.x + size.x - app.Px(40) - panelW, y);
-    ImVec2 p1(p0.x + panelW, p0.y + panelH);
-    draw->AddRectFilled(ImVec2(p0.x, p0.y + app.Px(2)), ImVec2(p1.x, p1.y + app.Px(4)), WithAlpha(p.Scrim, 0.25f), app.Px(20));
-    draw->AddRectFilled(p0, p1, p.SurfaceContainer, app.Px(20));
-    if (ImGui::IsMouseClicked(0) && !ImGui::IsMouseHoveringRect(p0, p1, false))
-        CloseMenu();
-    ImGui::SetCursorScreenPos(p0);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padIn, padIn));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(4)));
-    ImGui::BeginChild("##menupanel", ImVec2(panelW, panelH), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding,
-        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
-    enum class Item { None, OpenRom, Folders, Rescan, Settings, Quit } choice = Item::None;
-    if (MenuRow(app, "##m_open", Icon::FolderOpen, "Open ROM\xe2\x80\xa6", nullptr, true)) choice = Item::OpenRom;
-    if (MenuRow(app, "##m_folders", Icon::Folder, "ROM folders", nullptr)) choice = Item::Folders;
-    if (MenuRow(app, "##m_rescan", Icon::Refresh, "Rescan the library", nullptr)) choice = Item::Rescan;
-    if (MenuRow(app, "##m_settings", Icon::Settings, "Settings", nullptr)) choice = Item::Settings;
-    if (MenuRow(app, "##m_quit", Icon::Power, "Quit", nullptr)) choice = Item::Quit;
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-    ImGui::EndChild();
-    if (choice != Item::None)
-        CloseMenu();
-    switch (choice)
-    {
-    case Item::OpenRom: host.OpenRom(); break;
-    case Item::Folders: app.Push(MakeSettingsScreen("library")); break;
-    case Item::Rescan:
-        if (host.Library)
-            host.Library->Rescan();
-        app.Toast("Scanning the ROM folders again");
-        break;
-    case Item::Settings: app.Push(MakeSettingsScreen()); break;
-    case Item::Quit: host.Quit(); break;
-    default: break;
+        float left = Snap(app, right - (count - i) * width - (count - i - 1) * gap);
+        ImVec2 min(left, place.ControlsTop), max(Snap(app, left + width), Snap(app, place.ControlsTop + app.Px(LIBRARY_CONTROL)));
+        if (!DrawControl(app, place, i, count, min, max))
+            continue;
+        if (count == 1 || i == 3)
+            OpenPanel(Panel::More);
+        else if (i == 2)
+            SetView(app, !place.IsList);
+        else if (i == 1)
+            OpenPanel(Panel::Sort);
+        else
+            WantsSearch = true;
     }
+}
+
+// the search field and the button that closes it, in place of the buttons
+void LibraryScreen::DrawSearch(App& app, const Place& place)
+{
+    const TerminalColors& c = app.Terminal();
+    BoxButtonSpec close;
+    close.Text = "Close";
+    close.Compact = true;
+    close.Width = Snap(app, LabelSize(app, MONO_13, close.Text).x + app.Px(28));
+    float right = place.GamesRight - place.Margin, closeLeft = right - close.Width, height = app.Px(LIBRARY_CONTROL);
+    ImVec2 min(place.CoverLeft, place.ControlsTop), max(closeLeft - app.Px(LIBRARY_CONTROL_GAP), place.ControlsTop + height);
+    ImGui::SetCursorScreenPos(min);
+    ImGui::BeginChild("##searchfield", ImVec2(max.x - min.x, height), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
+    FillAt(ImGui::GetWindowDrawList(), min, max, c.Ground);
+    TextFieldSpec field;
+    field.Value = Query;
+    field.Placeholder = "Search the library";
+    if (TextField(app, "##search", field, WantsControl))
+        WantsSearch = true;
+    bool isField = ImGui::IsItemFocused();
+    ImGui::EndChild();
+    FillAt(ImGui::GetWindowDrawList(), ImVec2(closeLeft, min.y), ImVec2(right, max.y), c.Ground);
+    ImGui::SetCursorScreenPos(ImVec2(closeLeft, min.y));
+    bool isClosed = BoxButton(app, "##closesearch", close);
+    bool isClose = ImGui::IsItemFocused();
+    if (TakeMove(isField || isClose, ImGuiDir_Down))
+        RefocusGame();
+    (void)TakeMove(isField || isClose, ImGuiDir_Up);
+    (void)(TakeMove(isField, ImGuiDir_Left) || TakeMove(isClose, ImGuiDir_Right));
+    if (isClosed)
+        CloseSearch();
+}
+
+std::string LibraryScreen::PositionText(App& app)
+{
+    if (Visible.empty())
+        return "";
+    char text[48];
+    snprintf(text, sizeof(text), "%02d / %02d", ShownIndex(app) + 1, (int)Visible.size());
+    return text;
+}
+
+// what the sync does, else the filter and the order
+std::string LibraryScreen::OrderText(App& app)
+{
+    Host& host = app.GetHost();
+    if (host.Metadata && host.Metadata->GetStatus().Running)
+        return "Getting details and art";
+    return (Filter ? std::string(FILTERS[Filter]) + " \xc2\xb7 " : "") + SORTS[SortIndex(app)].Name;
+}
+
+// the line under the games of a wide window: where the shown game is, and the hints
+void LibraryScreen::DrawBar(App& app, const Place& place)
+{
+    const TerminalColors& c = app.Terminal();
+    ImVec2 min(place.Min.x, place.StripBottom), size(place.GamesRight - place.Min.x, place.Max.y - place.StripBottom);
+    ImGui::SetCursorScreenPos(min);
+    ImGui::BeginChild("##bar", size, 0, ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoScrollbar);
+    float room = size.x / app.GetScale() - 2 * SCREEN_MARGIN - 110;
+    bool hasAll = room >= ALL_HINTS, hasSome = room >= SOME_HINTS;
+    const char* choose = IsGameFocused ? "Play" : "Select";
+    if (Visible.empty())
+        FooterHints(app, {{"A|Enter", choose}, {"START|M", "More"}}, c.Ground);
+    else if (hasAll)
+        FooterHints(app, {{"A|Enter", choose}, {"Hold A|Hold Enter", "Settings", IsGameFocused}, {"X", "Search"}, {"Y", "Sort"}, {"L/R|Q/W", "View"},
+            {"SELECT|I", "Details"}, {"START|M", "More"}}, c.Ground);
+    else if (hasSome)
+        FooterHints(app, {{"A|Enter", choose}, {"X", "Search"}, {"Y", "Sort"}, {"L/R|Q/W", "View"}, {"SELECT|I", "Details"}, {"START|M", "More"}}, c.Ground);
+    else
+        FooterHints(app, {{"A|Enter", choose}, {"SELECT|I", "Details"}, {"START|M", "More"}}, c.Ground);
+    FillAt(ImGui::GetWindowDrawList(), min, ImVec2(min.x + size.x, min.y + LineWidth(app)), c.Line);
+    std::string position = PositionText(app), status = position;
+    if (HasLibrary(app))
+        status += (position.empty() ? "" : " \xc2\xb7 ") + OrderText(app);
+    float spare = app.Px(room + 100 - (hasAll ? ALL_HINTS : hasSome ? SOME_HINTS : 270));
+    if (LabelSize(app, MONO_12, status, 0).x > spare)
+        status = position;
+    LabelAt(app, MONO_12, ImVec2(min.x + app.Px(SCREEN_MARGIN), min.y + app.Px(11)), c.Dim, status, 0);
+    ImGui::EndChild();
+}
+
+// a box over the games while a scan runs or a game is unpacked
+void LibraryScreen::DrawProgress(App& app, const Place& place, const Progress& progress)
+{
+    const TerminalColors& c = app.Terminal();
+    if (!progress.Preparing && (!progress.Scanning || Visible.empty()))
+        return;
+    std::string text = progress.Preparing ? "Unpacking" : "Scanning";
+    if (!progress.Preparing && progress.Found > 0)
+        text += " " + std::to_string(progress.Done) + " / " + std::to_string(progress.Found);
+    float padding = app.Px(12), line = FontPx(app, app.Mono, MONO_13);
+    ImVec2 label = LabelSize(app, MONO_13, text);
+    float width = std::max(label.x + 2 * padding, app.Px(160)), middle = (place.CoverLeft + place.GamesRight - place.Margin) / 2;
+    ImVec2 min = Snap(app, ImVec2(middle - width / 2, place.ControlsTop + app.Px(LIBRARY_CONTROL + 12)));
+    ImVec2 max(min.x + width, min.y + 2 * padding + line + app.Px(8 + 6));
+    BoxAt(app, min, max, {c.Ground, c.SegmentLine});
+    LabelAt(app, MONO_13, ImVec2((min.x + max.x - label.x) / 2, min.y + padding), c.Ink, text);
+    constexpr int CELLS = 8;
+    int lit = progress.Preparing || progress.Found <= 0 ? CELLS : progress.Done * CELLS / progress.Found;
+    CellBarAt(app, ImVec2(min.x + padding, min.y + padding + line + app.Px(8)), width - 2 * padding, lit, CELLS, c.Selected, c.CellOff, 6);
 }
 
 std::unique_ptr<Screen> MakeLibraryScreen(LibraryOpen open)

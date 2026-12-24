@@ -283,17 +283,21 @@ add_executable(melonade-desktop
     src/ui/LayoutEditorMenus.cpp
     src/ui/LayoutEditorScreen.cpp
     src/ui/LayoutsScreen.cpp
+    src/ui/LibraryArt.cpp
     src/ui/LibraryCards.cpp
     src/ui/LibraryCards.h
-    src/ui/LibraryListGrid.cpp
-    src/ui/LibraryMosaic.cpp
+    src/ui/LibraryLayout.cpp
+    src/ui/LibraryLayout.h
+    src/ui/LibraryList.cpp
+    src/ui/LibraryPanels.cpp
     src/ui/LibraryScreen.cpp
     src/ui/LibraryScreen.h
+    src/ui/LibrarySide.cpp
+    src/ui/LibraryText.cpp
+    src/ui/LibraryText.h
     src/ui/LuaOptionControls.cpp
     src/ui/LuaOptionControls.h
     src/ui/ModsScreen.cpp
-    src/ui/MosaicLayout.cpp
-    src/ui/MosaicLayout.h
     src/ui/PanelScreen.cpp
     src/ui/PauseLayout.cpp
     src/ui/PauseLayout.h
@@ -312,6 +316,8 @@ add_executable(melonade-desktop
     src/ui/SettingsRows.cpp
     src/ui/SettingsRows.h
     src/ui/SettingsScreen.cpp
+    src/ui/SideName.cpp
+    src/ui/SideName.h
     src/ui/StatesScreen.cpp
     src/ui/Terminal.cpp
     src/ui/Terminal.h
@@ -520,6 +526,14 @@ target_sources(melonade-desktop-tests PRIVATE
     src/ui/CrestPattern.h
     src/ui/GameTint.cpp
     src/ui/GameTint.h)
+# the library's layout and texts (src/ui/LibraryLayout, LibraryText), which need no ImGui
+target_sources(melonade-desktop-tests PRIVATE
+    tests/LibraryLayoutTests.cpp
+    tests/LibraryTextTests.cpp
+    src/ui/LibraryLayout.cpp
+    src/ui/LibraryLayout.h
+    src/ui/LibraryText.cpp
+    src/ui/LibraryText.h)
 # the RetroAchievements client's pure parts (src/achievements/AchievementsLogic), which only need rc_client.h's types
 target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp

@@ -357,15 +357,17 @@ away from the game until they're released. The F-key hotkeys still work in the m
 
 ### Game details
 
-**Game details** (a game chosen in the library): its icon, title, developer, file, game code, region, size, when it was last played,
-its RetroAchievements hash and its game settings that aren't the default, with Play focused (a zip or 7z says it's unpacking
-meanwhile) and Game settings beside it. Back goes back to the game's tile. Play and Game settings only take a press that began on
-this screen, so the press that opened it can't start the game (the app's `CarriedOverKeyFilter`).
+**Game details** (`src/ui/GameDetailsScreen.cpp`; Select, `I`, or a click on DETAILS in the library): the game's art or crest, title and
+developer, Play (a zip or 7z says it's unpacking meanwhile) over Game settings, and the facts: what RetroAchievements says, when it was
+last played, game code, region, size, file, folder, RetroAchievements hash and its game settings that aren't the default, then where the
+details and the art came from. The facts are beside the buttons in a window wider than tall, else under them; Down from Game settings
+scrolls them. Back goes back to the game. Play and Game settings only take a press that began on this screen, so the press that opened
+it can't start the game (the app's `CarriedOverKeyFilter`).
 
 ### Game settings
 
-**Game settings** (`src/ui/GameSettingsScreen.cpp`; from the details, a featured mosaic tile's menu button, or holding confirm or
-the mouse on a tile for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
+**Game settings** (`src/ui/GameSettingsScreen.cpp`; from the details, a list row's button, or holding confirm or
+the mouse on a game for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
 boots. The game's art or crest, its name and PLAY (which has the focus; Start presses it from anywhere) are over two tabs, switched with
 L / R. Configuration has Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows
 Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
@@ -472,33 +474,39 @@ the mouse on Cancel, cancels), X or Delete clears, and the top rows set a contro
 
 ### Views
 
-The home screen (`src/ui/LibraryScreen.cpp`, with the views in `LibraryListGrid.cpp` and `LibraryMosaic.cpp`; the app's launcher from `notes/plans/plan-launcher.md`): the games in the ROM folders as a
-**List** (banner icon, title, developer and file name, when it was last played), a **Grid** (9:10 cards with the banner icon on a card
-tinted with its colors, the title on two lines, region and developer tags) or a **Mosaic**, cycled with L / R or the List / Grid / Mosaic
-buttons (`rom_list_view_mode`: `list`, `grid` or `mosaic`, the app's values). Above them: Sort (Title A-Z and Z-A, Recently played and
-Least recently played, as the app sorts), Filter (All, Played, Not played; not saved, as in the app), Search (the title and the file
-name, typed on the on-screen keyboard; X clears it) and a menu (Open ROM, ROM folders, Rescan the library, Settings, Quit), which Start
-or Guide opens too. The D-pad moves between games with the focus ring, up from the first row reaches the controls, left and right stop
-at the edges, and the view scrolls with the focus. A press on a game opens its details when it's let go; held for half a second (the
-mouse too) it opens the game's settings instead. The game the focus was on (`desktop_library_focus`, its path) and the view are kept
-for the next run. Every view draws only the rows on screen (`ImGuiListClipper`) and makes each icon's texture the first time it's
-drawn, so a library of hundreds of games scrolls as one of six. A game without a banner title shows its file name and an italic "No
-metadata"; one with a display name of its own (its game settings) shows that. An empty library says why: no folders yet (Add a ROM
-folder, Open ROM), nothing found in them (Add a ROM folder, Rescan), or nothing matching the search or filter (Show all games).
+The home screen (`src/ui/LibraryScreen.cpp`, with its parts in the other `Library*.cpp` files; the app's `ui/romlist/`) shows the games in
+the ROM folders one of two ways (`rom_list_view_mode`: `grid`, which is the big picture and also what an old `mosaic` opens, or `list`):
 
-### Mosaic
+- **Big picture**: the shown game's cover over a blurred copy of it, or its crest when it has none (`terminal_crests` off: its banner icon,
+  or its title's first letters). Its name goes up the left side in big letters and moves down slowly (`SideName.cpp`): outlined in the
+  game's color in the dark theme, black in the light one. Another game wipes over it. Under it a strip has a chip for every game; the
+  shown one is twice as wide in a wide window. The last game's blurred cover stays until the next one is read.
+- **List**: a row a game with its cover or crest, its title, when it was played, its file name, and a button for its settings.
 
-The **Mosaic** (`src/ui/MosaicLayout.cpp`, a port of the app's `MosaicLayout.kt`) packs square-ish cells (at least 150 wide and 150
-tall at 720p, so seven columns there, never fewer than four) like CSS's dense grid, under a label for the order ("A TO Z", "RECENTLY
-PLAYED"). The two most recently played games lead as 2x2 featured tiles whatever the sort, with a Continue or Recent label, when they
-were played and a menu button for the game's settings; the first one also has a Continue pill that starts it at once. Down on a
-featured tile goes into its pill (or menu button), up comes back out, and left and right move between the two. A game with title-screen
-art on disk (`LibraryEntry::HasTitleArt`) gets a 2x1 tile if its RetroAchievements hash, hashed as Kotlin's `String.hashCode`, is a
-multiple of six, so the same games are wide on the phone and the PC and a filter or sort doesn't reshuffle them (`--pretend-title-art`
-and `--pretend-wide-tiles N` widen the choice for tests). A tile with art has it filling the tile, cut to fit, with the title on a scrim
-(a wide tile shows the title screen, its top screen when the image has both); one without shows the banner icon on its tinted card
-with the title under it. The packing is redone when the tiles' sizes or the number of columns change (art arriving that changes no
-tile's size moves nothing), and the clipper draws the bands (rows no tile crosses) that are on screen.
+A window wider than tall has a panel at the right with the game's title, facts and PLAY, and a line under the games with its place, the
+filter and order, and the buttons' hints. A tall window has them below the games, without the hints. A low window (under 560 reference
+pixels) has a smaller strip, and the buttons lie over the name. `terminal_effects` at `low` keeps the wipe and stops the name; `off` stops
+both. The moving name is the one thing that keeps an idle menu drawing, and it stands still while the window doesn't have the focus.
+
+Only the rows and chips in sight are drawn and have their art read, so a library of thousands scrolls as one of six. A game without a
+banner title shows its file name; one with a display name of its own (its game settings) shows that. The game shown last
+(`desktop_library_focus`, its path) and the view are kept for the next run. An empty library says why: no folders yet (Add a ROM folder,
+Open ROM), nothing found in them (Add a ROM folder, Rescan, Open ROM), or nothing matching the search or filter (Show all).
+
+### Library buttons
+
+| Button | Key | In the library |
+|---|---|---|
+| A | Enter | plays the shown game; held for half a second, opens its settings |
+| X | X | the search (the title and the file name), typed on the on-screen keyboard; Done goes to the first result, B or CLOSE ends it, Delete too |
+| Y | Y | Sort and filter: alphabetically or recently played (chosen again, the order turns around); all, played or not played (not saved, as in the app) |
+| L / R | Q / W | the other view |
+| Select | I | the game's details |
+| Start | M | More: Settings, ROM folders, Rescan the library, Open ROM, Quit |
+
+The D-pad moves between games; up from the strip or the first row goes to the four buttons for the search, sort, view and More, and down
+comes back. With the mouse or touch a press on another game shows it and one on the shown game, its picture or PLAY starts it; a held
+press opens its settings. The strip and the list can be dragged, and a swipe over the picture goes to the next game.
 
 ### Scanning
 
@@ -515,7 +523,7 @@ unplugged), and online-only files (OneDrive's cloud files) are listed with no me
 they're on the disk. A file that can't be read (a damaged archive, one too big for memory, a locked file) is listed without details
 and read again at the next scan; an archive whose ROM claims more than 1 GB isn't decompressed at all. While `--rom-folder` sets the
 folders for a run, the saved folders' rows stay in the database, only hidden. A zip's names without the UTF-8 flag are read as code page
-437, and a file whose name UTF-8 can't hold (a lone surrogate) is skipped. The header shows the progress ("Scanning 12 of 40"). Quitting
+437, and a file whose name UTF-8 can't hold (a lone surrogate) is skipped. A box over the games shows the progress ("SCANNING 12 / 40"). Quitting
 stops a scan or an unpack at the next block it reads, a 7z decode included. One stuck on a network share that doesn't answer gets
 2 seconds, as does the metadata sync's hashing; then the app finishes the rest of the quit and ends without it. On a FUSE
 share (sshfs) that took a read and never answered it, Linux still lists the ended process until the share answers or is unmounted.
@@ -578,7 +586,7 @@ It says which game id each ROM's RetroAchievements hash is, and which hashes Ret
 
 **RetroAchievements**, with a Web API key: `API_GetGame` once per distinct game for the life of the install (rows with
 `fetch_status` 0 ok or 1 not found aren't asked again; 2 failed is retried every sync), half a second apart, in batches of 20 with the
-art after each batch: box art, else the title screen, else the icon, plus the title screen for the mosaic's wide tiles, from
+art after each batch: box art, else the title screen, else the icon, plus the title screen beside box art, which no view shows now, from
 `media.retroachievements.org`, two downloads at a time in random order. The app's rules: a 429 stops the run and it tries again 15
 minutes later (then 30, 60, ...; five runs in all, as the app's `MAX_RUN_ATTEMPTS`), counting only while no game runs; a 5xx, a 404, a redirect, no connection or an answer that isn't game data marks that game
 failed and stops the same way; another 4xx or a malformed answer marks the game failed and goes on; 401/403 (the key) stops for good.
