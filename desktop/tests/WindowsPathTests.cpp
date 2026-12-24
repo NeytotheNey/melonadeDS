@@ -175,6 +175,36 @@ TEST(WindowsPaths, aLinkToALongPathIsWrittenAndStaysOne)
     CHECK(isLink);
 }
 
+TEST(WindowsPaths, aFailedWriteThroughALinkLeavesNoTempFile)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-failed-write", real = root / "real" / "a.ml0", link = root / "a.ml0";
+    for (bool isNetwork : {false, true})
+    {
+        RemoveTree(root, error);
+        MakeFolders(root / "real", error);
+        std::ofstream(real, std::ios::binary) << "old";
+        fs::path folder = isNetwork ? ByNetwork(root / "real") : root / "real";
+        if (folder.empty() || !MakeLink(folder / "a.ml0", link))
+        {
+            RemoveTree(root, error);
+            return;
+        }
+        // a read-only file can't be replaced
+        SetFileAttributesW(real.c_str(), FILE_ATTRIBUTE_READONLY);
+        fs::path target = WriteTarget(link, error);
+        bool hasTarget = !error, isWritten = WriteFileAtomically(target, "new", 3);
+        SetFileAttributesW(real.c_str(), FILE_ATTRIBUTE_NORMAL);
+        bool isTempGone = IsMissing(root / "real" / "a.ml0.tmp"), isLink = IsLink(link);
+        std::string text;
+        std::getline(std::ifstream(real, std::ios::binary), text);
+        RemoveTree(root, error);
+        CHECK(hasTarget && !isWritten);
+        CHECK(isLink && text == "old");
+        CHECK(isTempGone);
+    }
+}
+
 // the share's own top folder, where many keep their ROMs: Windows' runtime says it isn't there
 TEST(WindowsPaths, aSharesTopFolderIsAFolder)
 {

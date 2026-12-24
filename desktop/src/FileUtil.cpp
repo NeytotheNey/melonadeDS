@@ -309,6 +309,9 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
 #ifdef _WIN32
     // MoveFileEx replaces the old file in one step
     ok = ok && MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    // (libstdc++'s remove doesn't find a "\\?\UNC\" path, which WriteTarget gives for a link to a share)
+    if (!ok)
+        DeleteFileW(temp.c_str());
 #else
     // rename replaces the old file in one step
     if (ok)
@@ -316,10 +319,10 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
         fs::rename(temp, file, ec);
         ok = !ec;
     }
-#endif
     if (!ok)
         fs::remove(temp, ec);
-    else if (isDurable)
+#endif
+    if (ok && isDurable)
         (void)FlushToDisk(file.has_parent_path() ? file.parent_path() : "."); // (the new file is in place either way)
     return ok;
 }

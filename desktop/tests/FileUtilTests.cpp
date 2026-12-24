@@ -176,13 +176,15 @@ TEST(FileUtil, aRemovedTreeLeavesWhatItsLinksLeadTo)
 #endif
             return MakeLink(root / "kept", at, true);
         };
-        if (!link(root / "tree" / "in" / "link") || !link(root / "top") || !MakeLink(root / "kept" / "file", root / "tree" / "file"))
+        // (a junction only leads to a folder, and needs no right to make links)
+        bool hasFileLink = !isJunction;
+        if (!link(root / "tree" / "in" / "link") || !link(root / "top") || (hasFileLink && !MakeLink(root / "kept" / "file", root / "tree" / "file")))
         {
             RemoveTree(root, error);
             CHECK(!isJunction);
             continue;
         }
-        bool areLinks = IsLink(root / "top") && IsLink(root / "tree" / "file") && !IsLink(root / "tree") && !IsLink(root / "kept" / "file");
+        bool areLinks = IsLink(root / "top") && IsLink(root / "tree" / "file") == hasFileLink && !IsLink(root / "tree") && !IsLink(root / "kept" / "file");
         std::error_code treeError, topError, missingError;
         uintmax_t removed = RemoveTree(root / "tree", treeError), top = RemoveTree(root / "top", topError);
         uintmax_t missing = RemoveTree(root / "tree", missingError);
@@ -190,7 +192,7 @@ TEST(FileUtil, aRemovedTreeLeavesWhatItsLinksLeadTo)
         std::string kept = ReadText(root / "kept" / "file");
         RemoveTree(root, error);
         CHECK(areLinks);
-        CHECK(!treeError && removed == 5);
+        CHECK(!treeError && removed == (hasFileLink ? 5 : 4));
         CHECK(!topError && top == 1);
         CHECK(!missingError && missing == 0);
         CHECK(isGone);
