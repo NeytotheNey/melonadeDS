@@ -140,6 +140,8 @@ inline const IntSwitch kIntSwitches[] = {
     {"ComputeFuse", &melonDS::GPU::ComputeFuse},
     {"ComputeOpt", &melonDS::GPU::ComputeOpt},
     {"HeldTo2DThread", &melonDS::GPU::HeldTo2DThread},
+    // Compute: 3D textures at 4 times their size, 0 off, 1 xBRZ, 2 painted
+    {"TexUpscale", &melonDS::GPU::TexUpscale},
 };
 
 inline bool ApplySet(melonDS::GPU& gpu, const std::string& set)
