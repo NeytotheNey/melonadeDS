@@ -152,7 +152,7 @@ void RewindManager::PrepareNextRewindSaveState()
 
     // Size the buffer to the state plus room to grow, or all of it before the first capture.
     const u32 pageSize = 4096;
-    const u32 growthRoom = 1024 * 1024;
+    const u32 growthRoom = std::min(LargestSavestateSize / 8, 1024u * 1024u);
     u32 preparedSize = SpareState.bufferSize;
     if (LargestSavestateSize > 0)
         preparedSize = std::min(SpareState.bufferSize, (LargestSavestateSize + growthRoom + pageSize - 1) & ~(pageSize - 1));
