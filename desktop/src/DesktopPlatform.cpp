@@ -9,6 +9,8 @@
 #include "FrontendContext.h"
 #include "MelonInstance.h"
 
+#include "DesktopEventMessenger.h"
+
 using namespace melonDS;
 
 namespace melonDS::Platform
@@ -63,8 +65,15 @@ void SyncGBASave(const u8* savedata, u32 savelen, void* userdata)
         instance->syncGbaSaveFromState(savedata, savelen);
 }
 
-// the firmware is generated each run (or a --bios dump that's only read), and the RTC follows the PC clock, as before the shared code
-void WriteFirmware(const Firmware& firmware, u32 writeoffset, u32 writelen, void* userdata) {}
+void WriteFirmware(const Firmware& firmware, u32 writeoffset, u32 writelen, void* userdata)
+{
+    // not to the instance, which would write into the user's own dump of a DSi's
+    auto messenger = static_cast<Frontend::DesktopEventMessenger*>(MelonDSAndroid::frontendContext.eventMessenger.get());
+    if (messenger && messenger->OnFirmwareWrite)
+        messenger->OnFirmwareWrite(firmware);
+}
+
+// the RTC follows the PC clock
 void WriteDateTime(int year, int month, int day, int hour, int minute, int second, void* userdata) {}
 
 void MP_Begin(void* userdata) {}

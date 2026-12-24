@@ -172,6 +172,10 @@ add_executable(melonade-desktop
     src/FileDialog.h
     src/FileUtil.cpp
     src/FileUtil.h
+    src/FirmwareProfile.cpp
+    src/FirmwareProfile.h
+    src/FirmwareStore.cpp
+    src/FirmwareStore.h
     src/Gamescope.h
     src/GameSession.cpp
     src/GameSession.h
@@ -324,6 +328,7 @@ add_executable(melonade-desktop
     src/ui/DragScroll.cpp
     src/ui/DragScroll.h
     src/ui/FileBrowserScreen.cpp
+    src/ui/FirmwareScreen.cpp
     src/ui/FocusReturn.cpp
     src/ui/FocusReturn.h
     src/ui/Fonts.cpp
@@ -783,6 +788,16 @@ target_sources(melonade-desktop-tests PRIVATE
     src/NetSetup.h
     "${APP_CPP}/PlatformCommon.cpp")
 target_link_libraries(melonade-desktop-tests PRIVATE net-utils)
+# the firmware's settings and the file for what games change in it, on the core's own firmware
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FirmwareProfileTests.cpp
+    tests/FirmwareStoreTests.cpp
+    src/FirmwareProfile.cpp
+    src/FirmwareProfile.h
+    src/FirmwareStore.cpp
+    src/FirmwareStore.h
+    "${CORE_LIB}/src/CRC32.cpp"
+    "${CORE_LIB}/src/SPI_Firmware.cpp")
 # the play time clock and the save backups' names and rules, plain logic
 target_sources(melonade-desktop-tests PRIVATE
     tests/PlayTimeTests.cpp

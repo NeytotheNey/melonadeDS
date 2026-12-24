@@ -22,6 +22,7 @@
 #include "Audio.h"
 #include "DesktopEventMessenger.h"
 #include "FileUtil.h"
+#include "FirmwareProfile.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
@@ -169,6 +170,7 @@ GameSession::GameSession(Options& opts, Settings& settings, Layouts& layouts, Li
       emuThread(emuThread), achievements(achievements), luaSession(luaSession), metadata(metadata), messenger(messenger), profileDir(profileDir),
       temporaryProfile(temporaryProfile), emuWindow(emuWindow), emuContext(emuContext), callbacks(callbacks)
 {
+    messenger.OnFirmwareWrite = [this](const Firmware& firmware) { FirmwareChanges.OnWrite(firmware); };
 }
 
 WideCameraCallbacks GameSession::CameraCallbacks()
@@ -461,6 +463,7 @@ void GameSession::Stop()
     }
     emuThread.Stop();
     Emu = nullptr;
+    FirmwareChanges.Close();
     Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
@@ -540,6 +543,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     auto bootFailed = [&]
     {
         BootHardcore = IsRewindHeld = false;
+        FirmwareChanges.Close();
         ResetGameView();
         return false;
     };
@@ -647,14 +651,43 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
     bool haveFirmware = opts.ConsoleType == 1;
     if (opts.ConsoleType == 0 && !Frontend::LoadBiosDir(opts.BiosDir, *args, haveFirmware))
         return nullptr;
-    if (!haveFirmware)
-        args->Firmware = Firmware(0);
+    SetUpFirmware(*args, haveFirmware);
     if (!haveFirmware && opts.BootScreen)
     {
         fprintf(stderr, "--boot-screen needs the official BIOS and firmware (--bios)\n");
         opts.BootScreen = false;
     }
     return args;
+}
+
+void GameSession::SetUpFirmware(NDSArgs& args, bool isDump)
+{
+    FirmwareProfile profile = ReadFirmwareProfile(settings);
+    fs::path file;
+    if (isDump)
+    {
+        // named by the dump as it is, so before the changes go over it
+        file = DumpFirmwareFile(profileDir, args.Firmware);
+        if (ApplyFirmwareFile(file, args.Firmware))
+            printf("firmware: your dump with the changes in %s\n", PathToUtf8(file).c_str());
+        if (profile.RandomizesDumpMac)
+            RandomizeMac(args.Firmware);
+    }
+    else
+    {
+        file = PrepareGeneratedFirmwareFile(profileDir);
+        auto config = MakeConfiguration(opts, Renderer, Scale);
+        config->userInternalFirmwareAndBios = true;
+        config->firmwareConfiguration = MakeFirmwareConfiguration(profile);
+        auto built = MelonDSAndroid::BuildArgsFromConfiguration(*config, 0);
+        args.Firmware = built && *built ? std::move((*built)->Firmware) : Firmware(0);
+    }
+    FirmwareChanges.Open(file, args.Firmware);
+}
+
+bool GameSession::AreSavesPending()
+{
+    return Emu && (Emu->areSavesPending() || FirmwareChanges.IsPending());
 }
 
 RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLine) const

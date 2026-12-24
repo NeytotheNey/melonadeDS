@@ -19,6 +19,7 @@
 #include "CommandLine.h"
 #include "DebugDumps.h"
 #include "EmulatorThread.h"
+#include "FirmwareStore.h"
 #include "Library.h"
 #include "PlayTime.h"
 #include "RomConfig.h"
@@ -124,6 +125,9 @@ public:
     // Hardcore state on any thread: the session's once begun, else what the game booted with.
     bool HardcoreNow();
 
+    // Any thread: something the game saved, in its save or the firmware, is about to be written
+    bool AreSavesPending();
+
     // The game running now (none on the start screen); only the command line's ROM gets --state, --at and the like.
     MelonDSAndroid::MelonInstance* Emu = nullptr;
     std::string RomPath;
@@ -195,6 +199,8 @@ private:
     RomConfig ResolveConsole(const Library::Identity& identity, const RomConfig& stored);
     // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise; null on failure
     std::unique_ptr<melonDS::NDSArgs> BuildArgs();
+    // the firmware [args] has, or a generated one without [isDump], as the player set it up and the last game left it
+    void SetUpFirmware(melonDS::NDSArgs& args, bool isDump);
     // the command line's --gba for its game, else the game's own setting
     RomConfig::GbaSlot GbaSlotOf(const RomConfig& game, bool commandLine) const;
     // the ROM with its save; false when the ROM doesn't load
@@ -208,6 +214,7 @@ private:
     // the game booted in hardcore, which keeps rewind off
     bool IsRewindHeld = false;
     PlayTimeTracker PlayTime;
+    FirmwareStore FirmwareChanges;
     // the running game's .sav, set before the emulator thread starts
     std::string RunningSave;
     std::atomic_bool BacksUpOnStateLoad = true;

@@ -62,6 +62,7 @@
 #include "EmulatorThread.h"
 #include "FileDialog.h"
 #include "FileUtil.h"
+#include "FirmwareProfile.h"
 #include "Frontend.h"
 #include "GameSession.h"
 #include "Gamescope.h"
@@ -350,7 +351,9 @@ int main(int argc, char** argv)
 #endif
     Frontend::LogFile = fopen(logPath.c_str(), "w");
     Frontend::Settings settings;
+    bool isNewProfile = !temporaryProfile && Frontend::IsNewProfile(profileDir);
     settings.Load(profileDir);
+    Frontend::GiveNewProfileMacAddress(settings, isNewProfile);
 #ifndef _WIN32
     // Linux keeps a profile's saved secrets in the keyring, outside its folder: a temporary profile's go with it, as on Windows
     struct TemporarySecrets
@@ -2068,7 +2071,7 @@ int main(int argc, char** argv)
             session.UpdateFastForward();
         }
         session.StartRewindAfterHardcore();
-        takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
+        takeSleepStep(sleepHold.OnPass(session.AreSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
         session.UpdatePlayTime();
         // no game or a paused one, and the sound faded out: the audio device pauses

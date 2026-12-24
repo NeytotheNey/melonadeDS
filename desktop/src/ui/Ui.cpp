@@ -661,10 +661,13 @@ bool App::OpenPath(const std::string& path)
         std::string tab = path.size() > 9 && path != "input" ? path.substr(9) : "";
         bool login = tab == "achievements/login";
         bool overlay = tab == "performance/overlay";
+        bool firmware = tab == "emulation/firmware";
         if (login)
             tab = "achievements";
         else if (overlay)
             tab = "performance";
+        else if (firmware)
+            tab = "emulation";
         if (tab != "" && SettingsPageIndex(tab) < 0)
             return false;
         // the login only while there's a client to log in with
@@ -679,6 +682,8 @@ bool App::OpenPath(const std::string& path)
             Push(MakeRaLoginScreen());
         if (overlay)
             Push(MakePerformanceOverlayScreen());
+        if (firmware)
+            Push(MakeFirmwareScreen());
     }
     else if (path == "keyboard")
         Push(MakeKeyboardTestScreen());

@@ -588,11 +588,16 @@ private:
         SectionLabel(app, "System");
         Selector(app, "console_type", "Console", kConsoles, "ds", "Applies when a game starts. DSi needs its BIOS, firmware and NAND");
         SectionLabel(app, "Firmware");
+        if (DetailRow(app, "##firmware", 0, "Internal firmware settings", "Nickname, birthday, language, MAC address", TakeFirst()))
+            app.Push(MakeFirmwareScreen());
+        Track("firmware");
         Toggle(app, "use_custom_bios", "Use custom BIOS and firmware",
             custom ? kNextGame : "Off: the built-in FreeBIOS. Applies when a game starts", false);
         Folder(app, "bios_dir", "DS BIOS folder", "bios9.bin, bios7.bin, firmware.bin");
         Folder(app, "dsi_bios_dir", "DSi BIOS folder", "bios9.bin, bios7.bin, firmware.bin, nand.bin");
         Toggle(app, "show_bios", "Show boot screen", custom ? kNextGame : "Needs the custom BIOS and firmware", false);
+        Toggle(app, "custom_randomize_mac_address", "Randomize MAC address", custom ? "A random MAC address at every start. Some games may think they "
+            "run on a different system, which can break time based events" : "For your own firmware. The internal one has its own switch", false, custom);
         SectionLabel(app, "Clock");
         Toggle(app, "sync_rtc_to_device", "Sync clock to device time",
             "Moves the DS clock forward to the computer's time when the game resumes. Never moves it backward", true);
