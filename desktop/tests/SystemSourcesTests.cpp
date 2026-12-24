@@ -1,10 +1,11 @@
-// What the performance overlay reads from /proc and /sys, and on Linux from a folder made like them
+// What the performance overlay reads from /proc and /sys, and on Linux from a folder made like them, and from Windows' GPU counters
 #include "Test.h"
 
 #include <filesystem>
 #include <fstream>
 #include <string>
 
+#include "overlay/GpuEngines.h"
 #include "overlay/SysfsText.h"
 #include "overlay/SystemSources.h"
 
@@ -51,6 +52,33 @@ TEST(SysfsText, sensorsAreToldApart)
     CHECK_NONE(SensorCelsius(0));
     CHECK_NONE(SensorCelsius(-20000));
     CHECK_NONE(SensorCelsius(255000));
+}
+
+TEST(GpuEngines, instancesAreRead)
+{
+    GpuEngine engine = ParseGpuEngine("pid_10164_luid_0x00000001_0x00015EA5_phys_2_eng_10_engtype_JPEG_Decode_3").value_or(GpuEngine());
+    CHECK(engine.ProcessId == 10164 && engine.LuidHigh == 1 && engine.LuidLow == 0x15EA5 && engine.Part == 2 && engine.Number == 10);
+    CHECK_NONE(ParseGpuEngine(""));
+    CHECK_NONE(ParseGpuEngine("_Total"));
+    CHECK_NONE(ParseGpuEngine("pid_10164_luid_0x00000001_0x00015EA5_phys_2"));
+}
+
+TEST(GpuEngines, theCardIsTheOneThisProcessUsesTheMost)
+{
+    GpuEngine other {7, 0, 1, 0, 0}, copy {42, 0, 1, 0, 5}, draw {42, 0, 2, 0, 3};
+    CHECK(MostUsedEngine({{other, 900}, {copy, 10}, {draw, 500}}, 42).value_or(GpuEngine()).Number == 3);
+    CHECK_NONE(MostUsedEngine({{other, 900}, {draw, 0}}, 42));
+    CHECK_NONE(MostUsedEngine({}, 42));
+}
+
+TEST(GpuEngines, aCardsLoadIsItsBusiestEngines)
+{
+    GpuEngine card {42, 0, 1, 0, 0};
+    std::vector<GpuEngineUse> uses = {{card, 20.2}, {{7, 0, 1, 0, 0}, 30.5}, {{7, 0, 1, 0, 5}, 45}, {{7, 0, 2, 0, 0}, 90}, {{7, 0, 1, 1, 0}, 80}};
+    CHECK(BusiestEnginePercent(uses, card) == 51);
+    uses.push_back({{8, 0, 1, 0, 5}, 70});
+    CHECK(BusiestEnginePercent(uses, card) == 100);
+    CHECK(BusiestEnginePercent({}, card) == 0);
 }
 
 #ifndef _WIN32
@@ -132,6 +160,18 @@ TEST(SystemSources, theBatteryStandsInForTheCpu)
     CHECK(sources.Celsius() == 32);
     system.Write("sys/class/power_supply/BAT0/temp", "140\n");
     CHECK(sources.Celsius() == 14);
+}
+
+TEST(SystemSources, theCardStandsInForTheCpuWithoutABattery)
+{
+    FakeSystem system;
+    system.Open("8", "0000:03:00.0", "1000");
+    system.Write("sys/bus/pci/devices/0000:03:00.0/hwmon/hwmon4/temp1_input", "39000\n");
+    SystemSources sources(system.Root);
+    sources.Probe();
+    CHECK(sources.TemperatureSource() == SystemSources::TemperatureFrom::Gpu);
+    CHECK_NONE(sources.CpuCelsius());
+    CHECK(sources.Celsius() == 39);
 }
 
 TEST(SystemSources, nothingIsZeroWhereThereIsNothing)

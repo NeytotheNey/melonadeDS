@@ -25,11 +25,10 @@ enum class ReadResult { Usable, Nothing, Unusable };
 // The whole of [file]; a short read, or one of a file that changed meanwhile, is never usable.
 ReadResult ReadWhole(const fs::path& file, std::vector<char>& data)
 {
-    std::error_code error;
-    fs::file_status status = fs::status(file, error);
-    if (status.type() == fs::file_type::not_found)
+    if (IsMissing(file))
         return ReadResult::Nothing;
-    uint64_t size = fs::file_size(file, error);
+    std::error_code error;
+    uint64_t size = FileSize(file, error);
     if (error || size > MAX_SAVE_BYTES)
         return ReadResult::Unusable;
     std::ifstream in(file, std::ios::binary);
@@ -51,10 +50,9 @@ fs::path FolderOf(const fs::path& save)
 // [save]'s backups in [folder], newest first; false when it can't be listed whole. A folder that isn't there has none.
 bool ListFolder(const fs::path& folder, const std::string& saveName, std::vector<SaveBackup>& out)
 {
-    std::error_code error;
-    fs::file_status status = fs::status(folder, error);
-    if (status.type() == fs::file_type::not_found)
+    if (IsMissing(folder))
         return true;
+    std::error_code error;
     fs::directory_iterator it(folder, error), end;
     for (; !error && it != end; it.increment(error))
     {
@@ -87,8 +85,8 @@ void Prune(const fs::path& folder, const std::vector<SaveBackup>& newestFirst, i
 std::string PathText(const fs::path& save)
 {
     std::error_code error;
-    fs::path whole = fs::absolute(save, error);
-    std::string text = PathToUtf8((error ? save : whole).lexically_normal());
+    fs::path whole = AbsolutePath(save, error);
+    std::string text = PathToUtf8(NormalPath(error ? save : whole));
 #ifdef _WIN32
     for (char& c : text)
         c = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
@@ -100,7 +98,7 @@ std::string PathText(const fs::path& save)
 std::string SaveKey(const fs::path& save)
 {
     std::error_code error;
-    fs::path whole = fs::weakly_canonical(save, error);
+    fs::path whole = ResolvedPath(save, error);
     return PathText(error ? save : whole);
 }
 
@@ -264,8 +262,8 @@ RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& n
     }
 
     // a link to a save elsewhere stays one
-    std::error_code linkError, error;
-    fs::path target = fs::is_symlink(save, linkError) ? fs::canonical(save, error) : save;
+    std::error_code error;
+    fs::path target = WriteTarget(save, error);
     if (error || !WriteFileAtomically(target, data.data(), data.size(), ".tmp", true))
     {
         fprintf(stderr, "save backup: %s can't be written, so it's as it was\n", PathToUtf8(save).c_str());

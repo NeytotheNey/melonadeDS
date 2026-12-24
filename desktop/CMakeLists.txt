@@ -232,6 +232,8 @@ add_executable(melonade-desktop
     src/NetSetup.h
     src/overlay/FrameIntervals.cpp
     src/overlay/FrameIntervals.h
+    src/overlay/GpuEngines.cpp
+    src/overlay/GpuEngines.h
     src/overlay/OverlayText.cpp
     src/overlay/OverlayText.h
     src/overlay/PerformanceSampler.cpp
@@ -474,7 +476,7 @@ set_source_files_properties(src/resources.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest;${CMAKE_BINARY_DIR}/generated/version.h;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Medium.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jersey10/Jersey10-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
 
 if (WIN32)
-    target_sources(melonade-desktop PRIVATE src/resources.rc)
+    target_sources(melonade-desktop PRIVATE src/overlay/WindowsGpu.cpp src/overlay/WindowsGpu.h src/resources.rc)
 else()
     # Linux has no resources in the executable: the menus' fonts and the controller mappings are files, found in the install's
     # share/melonadeDS/ (the rules below) and else in third_party/, the path compiled in here (FindDataFile, Settings.cpp)
@@ -510,11 +512,12 @@ endif()
 # our own code builds with these warnings, and changes add none (docs/coding-standards.md, rule 7)
 target_compile_options(melonade-desktop PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 # ole32/uuid: COM for the file dialog (shell32) and the slot screenshots (windowscodecs, WIC); winhttp for the metadata sync's requests,
-# bcrypt for the ROMs' MD5 and SHA1, crypt32 for the Web API key (DPAPI), dxgi for the monitor's vsyncs (frame pacing); all system DLLs
+# bcrypt for the ROMs' MD5 and SHA1, crypt32 for the Web API key (DPAPI), dxgi for the monitor's vsyncs (frame pacing), pdh for the graphics
+# card's load and memory (the performance overlay); all system DLLs
 # rhash-rom before melonade-shared, whose rcheevos it calls into
 target_link_libraries(melonade-desktop PRIVATE rhash-rom melonade-shared core imgui sqlite3 miniz lzma7z nanosvg)
 if (WIN32)
-    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi)
+    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi pdh)
 else()
     # OpenSSL's libcrypto for the hashes bcrypt makes on Windows; through pkg-config, the system libraries for what Windows has built
     # in: libcurl for HTTP (WinHTTP), libsecret for the saved secrets (DPAPI), fontconfig for the CJK fonts (the Windows font folder),
@@ -537,8 +540,8 @@ if (MINGW)
     # a GUI program (no console window of its own; a run from a console writes to it, see AttachParentConsole in main.cpp); static so the
     # exe only needs SDL2.dll next to it
     target_link_options(melonade-desktop PRIVATE -static-libgcc -static-libstdc++ -mwindows)
-    # std::thread pulls in winpthread; link it statically too, or the exe won't start without MSYS2 on PATH
-    target_link_libraries(melonade-desktop PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+    # winpthread, which libstdc++ needs, statically too, or the exe won't start without MSYS2; not all of it, as it has version info of its own
+    target_link_libraries(melonade-desktop PRIVATE -Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic)
     # SDL2.dll next to the exe so it runs outside the MSYS2 shell, and the controller mappings (third_party/gamecontrollerdb)
     add_custom_command(TARGET melonade-desktop POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE_DIR:melonade-desktop>
@@ -712,6 +715,8 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/SystemSourcesTests.cpp
     src/overlay/FrameIntervals.cpp
     src/overlay/FrameIntervals.h
+    src/overlay/GpuEngines.cpp
+    src/overlay/GpuEngines.h
     src/overlay/OverlayText.cpp
     src/overlay/OverlayText.h
     src/overlay/SysfsText.cpp
@@ -814,6 +819,7 @@ target_link_libraries(melonade-desktop-tests PRIVATE lua)
 # the atomic file write (FileUtil), which the Lua scripts' saved data uses too
 target_sources(melonade-desktop-tests PRIVATE
     tests/FileUtilTests.cpp
+    tests/TestLinks.h
     src/FileUtil.cpp
     src/FileUtil.h)
 # the DS's Wi-Fi (src/NetSetup) on the core's net code, without the emulator
@@ -863,39 +869,40 @@ target_sources(melonade-desktop-tests PRIVATE
     src/cheats/UsrCheatParser.cpp
     src/cheats/XmlCheatParser.cpp
     src/cheats/XmlReader.cpp)
+# the library, the save slots, the save backups and the ROM file opener on real files, with what those files need to link
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FileBrowserTests.cpp
+    tests/LibraryCloseTests.cpp
+    tests/LibraryReadTests.cpp
+    tests/PlayHistoryTests.cpp
+    tests/SaveBackupsTests.cpp
+    src/ArtImage.cpp
+    src/FileBrowser.cpp
+    src/Http.cpp
+    src/ImageFile.cpp
+    src/Library.cpp
+    src/LibraryDb.cpp
+    src/MetadataArtRules.cpp
+    src/MetadataLibretro.cpp
+    src/MetadataRa.cpp
+    src/MetadataSync.cpp
+    src/RomFile.cpp
+    src/RomHashes.cpp
+    src/SaveBackups.cpp
+    src/SaveSlots.cpp
+    src/Settings.cpp
+    "${APP_CPP}/RomIconBuilder.cpp")
+target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
 if (WIN32)
-    target_sources(melonade-desktop-tests PRIVATE src/Settings.cpp)
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz sqlite3)
-endif()
-# the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
-if (NOT WIN32)
+    target_sources(melonade-desktop-tests PRIVATE tests/WindowsPathTests.cpp)
+    target_link_libraries(melonade-desktop-tests PRIVATE ole32 uuid shell32 windowscodecs winhttp)
+else()
     target_sources(melonade-desktop-tests PRIVATE
-        tests/FileBrowserTests.cpp
-        tests/LibraryCloseTests.cpp
         tests/LinuxPathTests.cpp
-        tests/LibraryReadTests.cpp
-        tests/PlayHistoryTests.cpp
-        tests/SaveBackupsTests.cpp
         tests/SleepWatchTests.cpp
-        src/ArtImage.cpp
-        src/FileBrowser.cpp
-        src/Http.cpp
-        src/ImageFile.cpp
-        src/Library.cpp
-        src/LibraryDb.cpp
-        src/MetadataArtRules.cpp
-        src/MetadataLibretro.cpp
-        src/MetadataRa.cpp
-        src/MetadataSync.cpp
         src/Portal.cpp
-        src/RomFile.cpp
-        src/RomHashes.cpp
-        src/SaveBackups.cpp
-        src/SaveSlots.cpp
-        src/Settings.cpp
-        src/SleepWatch.cpp
-        "${APP_CPP}/RomIconBuilder.cpp")
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
+        src/SleepWatch.cpp)
+    target_link_libraries(melonade-desktop-tests PRIVATE PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()
 # after rhash-rom, whose hash.c must win over the one in rcheevos; the progress check tests need rcheevos' runtime and md5
 target_link_libraries(melonade-desktop-tests PRIVATE rcheevos)
@@ -907,7 +914,8 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/renderer/DynamicResController.h")
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)
-    target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)
+    target_sources(melonade-desktop-tests PRIVATE src/overlay/WindowsGpu.cpp src/overlay/WindowsGpu.h)
+    target_link_libraries(melonade-desktop-tests PRIVATE bcrypt pdh)
 else()
     target_link_libraries(melonade-desktop-tests PRIVATE OpenSSL::Crypto)
 endif()

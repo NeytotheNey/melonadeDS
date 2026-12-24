@@ -6,6 +6,7 @@
 
 #include "Library.h"
 #include "LibraryDb.h"
+#include "Settings.h"
 #include "Test.h"
 #include "sqlite/sqlite3.h"
 
@@ -30,7 +31,7 @@ fs::path MakeProfile(const char* name)
 bool RunSql(const fs::path& file, const char* sql)
 {
     sqlite3* db = nullptr;
-    bool ok = sqlite3_open(file.c_str(), &db) == SQLITE_OK && sqlite3_exec(db, sql, nullptr, nullptr, nullptr) == SQLITE_OK;
+    bool ok = sqlite3_open(PathToUtf8(file).c_str(), &db) == SQLITE_OK && sqlite3_exec(db, sql, nullptr, nullptr, nullptr) == SQLITE_OK;
     sqlite3_close(db);
     return ok;
 }
@@ -101,7 +102,7 @@ TEST(PlayHistory, aLockedDatabaseIsAnsweredAtOnceAndTheTimeStoredAfterwards)
         library.PostToUi = [](std::function<void()> task) { task(); };
         library.Open(profile, 1);
         sqlite3* other = nullptr;
-        CHECK(sqlite3_open((profile / "library.db").c_str(), &other) == SQLITE_OK);
+        CHECK(sqlite3_open(PathToUtf8(profile / "library.db").c_str(), &other) == SQLITE_OK);
         CHECK(sqlite3_exec(other, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK);
         auto start = std::chrono::steady_clock::now();
         library.AddPlayTime("/roms/a.nds", 1000);
@@ -120,7 +121,8 @@ TEST(PlayHistory, aLockedDatabaseIsAnsweredAtOnceAndTheTimeStoredAfterwards)
         closed = std::chrono::steady_clock::now() - start;
         CHECK(failed);
     }
-    PlayRow a = RowOf(profile, "/roms/a.nds"), b = RowOf(profile, "/roms/b.nds"), c = RowOf(profile, "/roms/c.nds");
+    auto rowOf = [&](const char* rom) { return RowOf(profile, Library::ConfigKey("", rom)); };
+    PlayRow a = rowOf("/roms/a.nds"), b = rowOf("/roms/b.nds"), c = rowOf("/roms/c.nds");
     fs::remove_all(profile);
     CHECK(added < std::chrono::milliseconds(500));
     CHECK(closed < std::chrono::milliseconds(1500));

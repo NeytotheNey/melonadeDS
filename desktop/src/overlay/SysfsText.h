@@ -25,7 +25,7 @@ bool IsCpuChip(std::string_view name);
 bool IsCpuZone(std::string_view type);
 // Degrees Celsius of a sensor in thousandths, tenths or whole degrees; none when that's no temperature of a computer.
 std::optional<double> SensorCelsius(int64_t value);
-// the same of a power supply's sensor, which is always in tenths
+// the same of a power supply's sensor, or a graphics card's on Windows, which is always in tenths
 std::optional<double> BatteryCelsius(int64_t tenths);
 
 }

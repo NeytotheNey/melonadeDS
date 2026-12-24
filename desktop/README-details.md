@@ -22,7 +22,7 @@ window gets a real **OpenGL ES 3.2 context** through the GPU driver's WGL ES pro
 and Intel all have one) instead of a desktop GL one. The core is compiled against the same Khronos
 GLES 3.2 headers as on Android (`gl/khronos`), with the functions loaded at run time by
 `gl/pc_gl_loader.cpp`, since Windows has no GLES library to link. Nothing in the renderers changes.
-The one exception is a start [from Steam](#the-context-under-steam) in a Linux desktop session.
+The one exception is a start [from Steam](#the-context-under-steam) in a desktop session.
 
 ## Building
 
@@ -185,7 +185,9 @@ has none, as in the app.
 A game's settings list its backups with their dates and sizes, read off the UI thread. A chosen one is restored once asked: the current
 save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). Each is put on
 the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
-while its save is being restored: a toast says so.
+while its save is being restored: a toast says so. A save that is a link stays one, as the file it leads to is replaced; nothing is restored
+through a link that leads nowhere or to something that can't be read. A save state's file is written through a link the same way. A game
+doesn't start with such a save link either, since it would make a new, empty save where the real one belongs (a drive that is away).
 
 ## Command-line flags
 
@@ -546,12 +548,18 @@ it on and off. Menus and P hide it, and it starts over after them.
 - FPS is the emulator thread's count over its last 30 frames (left out until it has them after a start or a pause), the 1% low the mean of the slowest 1% of the last 10 seconds' frames, and the
   graph the last 240 frames around a line at the DS's 16.7 ms. A frame's time runs from its start to the next one's, as in the app.
 - CPU is the process's share of all cores and RAM its resident memory. GPU load, GPU memory, clock and temperature are the graphics card's, for
-  every program on it (the app counts its own GPU memory): Linux only, from `/sys` where the driver has them (amdgpu has all), for the card
-  this process has used the most by `/proc/self/fdinfo`. The CPU's temperature comes from its hwmon chip, else a thermal zone, else the
-  battery's sensor stands in. A value that can't be read is left out, and its switch says so.
-- A thread of its own reads them once a second (0.3 to 1.3 ms here), and the letters are laid out once per reading, so a frame only draws
-  the finished list. Menus and a pause park the thread, and switching the overlay off ends it; then nothing is read or kept. Quitting
-  waits a quarter of a second for a reading and leaves a stuck one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
+  every program on it (the app counts its own GPU memory), for the card this process has used the most. The CPU's temperature comes from
+  its hwmon chip, else a thermal zone, else the battery's sensor stands in, else the graphics card's. A value that can't be read is left
+  out, and its switch says so.
+- On Linux the card's values come from `/sys` where the driver has them (amdgpu has all), and `/proc/self/fdinfo` tells which card it is.
+- On Windows (`src/overlay/WindowsGpu.cpp`) the `GPU Engine` counters tell which card it is and its load, that of its busiest engine as in
+  the Task Manager, and `GPU Adapter Memory` its dedicated memory in use. The temperature and the clock, that of the engine the app uses
+  the most, come from the graphics kernel (`D3DKMTQueryAdapterInfo`), where the driver gives them. The CPU's clock and temperature need a
+  driver or admin rights there, so they're left out.
+- A thread of its own reads them once a second (0.3 to 1.3 ms on Linux, 1.1 to 1.9 ms on Windows, whose first start takes half a second
+  more), and the letters are laid out once per reading, so a frame only draws the finished list. Menus and a pause park the thread, and
+  switching the overlay off ends it; then nothing is read or kept. Quitting waits a quarter of a second for a reading and leaves a stuck
+  one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
 
 ### The file browser
 
@@ -1412,11 +1420,12 @@ as the compositor sends back the size it had before.
 ### The context under Steam
 
 Steam's in-game overlay draws into the app's GLX swaps, but not over an ES context: nothing shows, while Steam still gives the overlay the
-pad, so the app seems to ignore every input. Started from Steam in a Linux desktop session, on X11, the app therefore asks for a desktop
-OpenGL 4.5 core context (`src/GLProfile.cpp`). `GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a
-hidden window and two small shaders first. When that fails, or the app's own contexts do, the app uses ES and says so in a `GL:` line.
-The Compute program cache holds both contexts' programs, as its keys have the GL version. Game Mode, starts outside Steam and Windows keep
-the ES context. `--desktop-gl` asks for the desktop one without Steam.
+pad, so the app seems to ignore every input. That was seen on Linux, and Windows' WGL swaps are treated the same. Started from Steam on
+Windows, or on X11 in a Linux desktop session, the app therefore asks for a desktop OpenGL 4.5 core context (`src/GLProfile.cpp`).
+`GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a hidden window and two small shaders
+first. When that fails, or the app's own contexts do, the app uses ES and says so in a `GL:` line. The Compute program cache holds both
+contexts' programs, as its keys have the GL version. Game Mode and starts outside Steam keep the ES context. `--desktop-gl` asks for
+the desktop one without Steam.
 
 ### Detached
 

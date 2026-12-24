@@ -225,6 +225,11 @@ private:
             bool isDefault = !IsOnPage && i == PageIndex;
             if (IsTwoSides ? MenuItem(app, page, i == PageIndex, isDefault) : DetailRow(app, page.OpenName, 0, page.Name, page.Summary, isDefault))
                 result.Chosen = i;
+            if (IsTwoSides && i == PageIndex && MenuShownPage != PageIndex)
+            {
+                ImGui::ScrollToItem();
+                MenuShownPage = PageIndex;
+            }
         }
         if (IsTwoSides && HasSideFocus())
         {
@@ -1016,6 +1021,8 @@ private:
     // the row with the focus takes Left and Right
     bool IsAdjustFocused = false;
     bool ResetScroll = true;
+    // the page the menu last scrolled to
+    int MenuShownPage = -1;
     Motion PageWipe {MotionKind::Wipe};
     SettingsPreview Preview;
     bool First = true;
