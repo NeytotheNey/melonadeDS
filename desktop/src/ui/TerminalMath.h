@@ -55,13 +55,14 @@ std::vector<float> ShareWidths(const std::vector<float>& wanted, float room);
 
 // How an item was pressed: let go before half a second (Short), or still held then (Long).
 enum class PressKind { None, Short, Long };
-enum class PressBy { Mouse, Enter, Button };
 // what HoldPress sees of an item in one frame
 struct PressInput
 {
     unsigned Item = 0;
-    bool IsActivated = false, IsActive = false, IsHovered = false, IsEnterDown = false;
-    PressBy By = PressBy::Button;
+    bool IsActivated = false, IsActive = false, IsHovered = false;
+    // the mouse is what activated it, or else confirm (A, Space) or Enter, whichever went down in this frame
+    bool IsByMouse = false, IsConfirmNew = false, IsEnterNew = false;
+    bool IsEnterDown = false;
     double Now = 0;
     int Frame = 0;
 };
@@ -75,7 +76,7 @@ public:
 
 private:
     unsigned Item = 0;
-    PressBy By = PressBy::Button;
+    bool IsByMouse = false, IsByEnter = false;
     double StartedAt = 0;
     int LastFrame = 0;
     bool HasFired = false;

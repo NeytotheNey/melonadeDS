@@ -196,11 +196,14 @@ std::vector<float> ShareWidths(const std::vector<float>& wanted, float room)
 
 PressKind ItemPress::Update(const PressInput& input)
 {
+    // a key held since another item doesn't press this one
+    bool isNew = input.IsByMouse || input.IsConfirmNew || input.IsEnterNew;
     // Enter activates its item for one frame, and may do so again while it's held
-    if (input.IsActivated && !(IsHeld(input.Item) && By == PressBy::Enter))
+    if (input.IsActivated && isNew && !(IsHeld(input.Item) && IsByEnter))
     {
         Item = input.Item;
-        By = input.By;
+        IsByMouse = input.IsByMouse;
+        IsByEnter = !input.IsByMouse && !input.IsConfirmNew;
         StartedAt = input.Now;
         LastFrame = input.Frame;
         HasFired = false;
@@ -208,13 +211,13 @@ PressKind ItemPress::Update(const PressInput& input)
     if (!IsHeld(input.Item))
         return PressKind::None;
     // away for a frame, or the mouse went off it
-    if (input.Frame - LastFrame > 1 || (By == PressBy::Mouse && !input.IsHovered))
+    if (input.Frame - LastFrame > 1 || (IsByMouse && !input.IsHovered))
     {
         Drop();
         return PressKind::None;
     }
     LastFrame = input.Frame;
-    if (By == PressBy::Enter ? input.IsEnterDown : input.IsActive)
+    if (IsByEnter ? input.IsEnterDown : input.IsActive)
     {
         if (HasFired || input.Now - StartedAt < HOLD_SECONDS)
             return PressKind::None;

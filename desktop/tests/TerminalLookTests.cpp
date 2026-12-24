@@ -15,13 +15,17 @@ ImU32 Rgb(unsigned rgb)
     return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 0xFF);
 }
 
+enum class PressBy { Mouse, Enter, Button };
+
 // item 7 pressed by [by] in frame 1 at time 10, then held
 ItemPress Pressed(PressBy by)
 {
     ItemPress press;
     PressInput input;
     input.Item = 7;
-    input.By = by;
+    input.IsByMouse = by == PressBy::Mouse;
+    input.IsEnterNew = by == PressBy::Enter;
+    input.IsConfirmNew = by == PressBy::Button;
     input.IsActivated = input.IsActive = input.IsHovered = input.IsEnterDown = true;
     input.Now = 10;
     input.Frame = 1;
@@ -270,6 +274,23 @@ TEST(ItemPress, aPressOfAnItemThatWasAwayIsDropped)
     ItemPress dropped = Pressed(PressBy::Enter);
     dropped.Drop();
     CHECK(dropped.Update(Later(2, 0.1, false)) == PressKind::None);
+}
+
+TEST(ItemPress, aButtonPressIsItsOwnWhileEnterIsHeld)
+{
+    ItemPress press = Pressed(PressBy::Button);
+    PressInput letGo = Later(2, 0.1, false);
+    letGo.IsEnterDown = true;
+    CHECK(press.Update(letGo) == PressKind::Short);
+}
+
+TEST(ItemPress, aKeyHeldSinceBeforeDoesNotPressAnItem)
+{
+    ItemPress press;
+    PressInput input = Later(1, 0, true);
+    input.IsActivated = true;
+    CHECK(press.Update(input) == PressKind::None);
+    CHECK(!press.IsHeld(7));
 }
 
 TEST(ItemPress, theMouseHasToBeOnTheItem)

@@ -758,11 +758,23 @@ void App::FeedPadButton(const SDL_ControllerButtonEvent& event)
     case MenuAction::Left: io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, down); break;
     case MenuAction::Right: io.AddKeyEvent(ImGuiKey_GamepadDpadRight, down); break;
     // ImGui's "activate" is its south button; the fixed layout's A is the east one
-    case MenuAction::Confirm: io.AddKeyEvent(ImGuiKey_GamepadFaceDown, down); break;
+    case MenuAction::Confirm:
+        if (down)
+        {
+            ConfirmButton = event.button;
+            io.AddKeyEvent(ImGuiKey_GamepadFaceDown, true);
+        }
+        break;
     default:
         if (down)
             SendAction(action);
         break;
+    }
+    // by the button, as confirm itself can change the pad's face layout
+    if (!down && event.button == ConfirmButton)
+    {
+        ConfirmButton = SDL_CONTROLLER_BUTTON_INVALID;
+        io.AddKeyEvent(ImGuiKey_GamepadFaceDown, false);
     }
 }
 
@@ -823,11 +835,17 @@ bool App::ProcessEvent(const SDL_Event& event)
         SDL_Event copy = event;
         // as typed in the main window, from whichever window has the focus
         copy.key.windowID = mainId;
+        // every release reaches ImGui, as what the key does can have changed since it was pressed; one it never saw pressed does nothing
+        if (!down)
+        {
+            ImGui_ImplSDL2_ProcessEvent(&copy);
+            return true;
+        }
         if (KeyboardOpen())
         {
-            if (down && (key == SDLK_BACKSPACE))
+            if (key == SDLK_BACKSPACE)
                 KeyboardBackspace();
-            else if (down && key == SDLK_v && (event.key.keysym.mod & KMOD_CTRL))
+            else if (key == SDLK_v && (event.key.keysym.mod & KMOD_CTRL))
             {
                 // pasted (a key copied from the RetroAchievements site), one line of it
                 if (char* clip = SDL_GetClipboardText())
@@ -838,7 +856,7 @@ bool App::ProcessEvent(const SDL_Event& event)
                     KeyboardType(text.c_str());
                 }
             }
-            else if (down && !event.key.repeat && (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE))
+            else if (!event.key.repeat && (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE))
                 KeyboardTarget = nullptr;
             else if (key == SDLK_UP || key == SDLK_DOWN || key == SDLK_LEFT || key == SDLK_RIGHT)
                 ImGui_ImplSDL2_ProcessEvent(&copy);
@@ -850,7 +868,7 @@ bool App::ProcessEvent(const SDL_Event& event)
         if (action != MenuAction::None)
         {
             // a held key repeats: only its first press counts, so holding Esc doesn't close one menu after another
-            if (down && !event.key.repeat && !Busy)
+            if (!event.key.repeat && !Busy)
             {
                 if (Top() && key == SDLK_DELETE)
                     Top()->DeleteKey(*this);
@@ -860,7 +878,7 @@ bool App::ProcessEvent(const SDL_Event& event)
             return true;
         }
         // ImGui repeats held keys itself; one held since before the menus opened would count as pressed again
-        if (down && (Busy || event.key.repeat))
+        if (Busy || event.key.repeat)
             return true;
         // the rest (arrows, Enter, Space, Tab) is ImGui's keyboard navigation
         ImGui_ImplSDL2_ProcessEvent(&copy);
@@ -929,9 +947,17 @@ bool App::ProcessEvent(const SDL_Event& event)
             return false;
         Uint32 windowId = event.type == SDL_MOUSEMOTION ? event.motion.windowID
                         : event.type == SDL_MOUSEWHEEL ? event.wheel.windowID : event.button.windowID;
-        // the menus are only in the main window; the other one takes no touch while they're open
+        // the menus are only in the main window; the other one takes no touch while they're open, but a drag can end there
         if (windowId != mainId)
+        {
+            if (event.type == SDL_MOUSEBUTTONUP)
+            {
+                SDL_Event copy = event;
+                copy.button.windowID = mainId;
+                ImGui_ImplSDL2_ProcessEvent(&copy);
+            }
             return true;
+        }
         if (event.type == SDL_MOUSEBUTTONDOWN)
             LastInputPad = false;
         ImGui_ImplSDL2_ProcessEvent(&event);

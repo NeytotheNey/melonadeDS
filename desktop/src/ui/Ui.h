@@ -192,6 +192,8 @@ private:
     // what the menus see held, to keep it from the game after they close
     std::set<SDL_Keycode> HeldKeys;
     std::set<int> HeldButtons;
+    // the controller button that is ImGui's confirm while it's held
+    int ConfirmButton = SDL_CONTROLLER_BUTTON_INVALID;
     std::set<SDL_Keycode> SwallowKeys;
     std::set<int> SwallowButtons;
     bool SwallowStick = false;

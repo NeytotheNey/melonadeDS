@@ -131,16 +131,17 @@ void RowBackAt(App& app, ImVec2 min, ImVec2 max, bool active)
 PressKind HoldPress(App& app)
 {
     auto isDown = [](ImGuiKey key) { return ImGui::IsKeyDown(key); };
-    auto isFresh = [](ImGuiKey key) { return ImGui::GetKeyData(key)->DownDuration == 0; };
+    auto isNew = [](ImGuiKey key) { return ImGui::GetKeyData(key)->DownDuration == 0; };
     PressInput input;
     input.Item = ImGui::GetItemID();
     input.IsActive = ImGui::IsItemActive();
     input.IsHovered = ImGui::IsItemHovered();
     input.IsEnterDown = isDown(ImGuiKey_Enter) || isDown(ImGuiKey_KeypadEnter);
-    input.By = GImGui->ActiveIdSource == ImGuiInputSource_Mouse ? PressBy::Mouse : input.IsEnterDown ? PressBy::Enter : PressBy::Button;
-    // an Enter held since another item doesn't press this one
-    input.IsActivated = ImGui::IsItemActivated()
-        && (input.By != PressBy::Enter || isFresh(ImGuiKey_Enter) || isFresh(ImGuiKey_KeypadEnter));
+    input.IsActivated = ImGui::IsItemActivated();
+    input.IsByMouse = GImGui->ActiveIdSource == ImGuiInputSource_Mouse;
+    // not by that source, which is the keyboard for A too while a key such as Enter is held
+    input.IsConfirmNew = isNew(ImGuiKey_GamepadFaceDown) || isNew(ImGuiKey_Space);
+    input.IsEnterNew = isNew(ImGuiKey_Enter) || isNew(ImGuiKey_KeypadEnter);
     input.Now = app.Now();
     input.Frame = ImGui::GetFrameCount();
     PressKind kind = app.Press.Update(input);
