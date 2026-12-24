@@ -27,6 +27,11 @@ std::error_code LastError()
     return {(int)GetLastError(), std::system_category()};
 }
 
+bool IsNothingThere(DWORD error)
+{
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
 // Where [path] leads through every link, which has to be there.
 fs::path FinalPath(const fs::path& path, std::error_code& error)
 {
@@ -110,6 +115,16 @@ fs::path ResolvedPath(const fs::path& path, std::error_code& error)
 #endif
 }
 
+bool IsMissing(const fs::path& path)
+{
+#ifdef _WIN32
+    return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && IsNothingThere(GetLastError());
+#else
+    std::error_code error;
+    return fs::status(path, error).type() == fs::file_type::not_found;
+#endif
+}
+
 bool IsFolder(const fs::path& path)
 {
 #ifdef _WIN32
@@ -121,6 +136,41 @@ bool IsFolder(const fs::path& path)
 #endif
     std::error_code error;
     return fs::is_directory(path, error);
+}
+
+uint64_t FileSize(const fs::path& path, std::error_code& error)
+{
+#ifdef _WIN32
+    error.clear();
+    HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0,
+        nullptr);
+    LARGE_INTEGER size {};
+    if (file == INVALID_HANDLE_VALUE || !GetFileSizeEx(file, &size))
+        error = LastError();
+    if (file != INVALID_HANDLE_VALUE)
+        CloseHandle(file);
+    return (uint64_t)size.QuadPart;
+#else
+    return fs::file_size(path, error);
+#endif
+}
+
+fs::path WriteTarget(const fs::path& file, std::error_code& error)
+{
+    error.clear();
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesW(file.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+    {
+        if (DWORD reason = GetLastError(); !IsNothingThere(reason))
+            error = {(int)reason, std::system_category()};
+        return file;
+    }
+    return attributes & FILE_ATTRIBUTE_REPARSE_POINT ? FinalPath(file, error) : file;
+#else
+    std::error_code linkError;
+    return fs::is_symlink(file, linkError) ? fs::canonical(file, error) : file;
+#endif
 }
 
 FlushResult FlushToDisk(const fs::path& path)

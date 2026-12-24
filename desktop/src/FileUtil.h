@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <system_error>
 
@@ -26,7 +27,13 @@ std::filesystem::path NormalPath(const std::filesystem::path& path);
 // weakly_canonical, which follows links on Windows too
 std::filesystem::path ResolvedPath(const std::filesystem::path& path, std::error_code& error);
 
+// Whether nothing is at [path]; false when that can't be told.
+bool IsMissing(const std::filesystem::path& path);
 // fs::is_directory, which sees a network share's root too
 bool IsFolder(const std::filesystem::path& path);
+// The size of [file], or of the file a link there leads to.
+uint64_t FileSize(const std::filesystem::path& file, std::error_code& error);
+// The file to replace for a write to [file], so a link there stays one; an error when the link can't be followed.
+std::filesystem::path WriteTarget(const std::filesystem::path& file, std::error_code& error);
 
 }

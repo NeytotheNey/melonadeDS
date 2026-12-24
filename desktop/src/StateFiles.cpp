@@ -22,7 +22,8 @@ bool EnsureSaveFile(const std::string& path)
     std::error_code ec;
     if (fs::exists(path, ec))
         return true;
-    FILE* f = fopen(path.c_str(), "wb");
+    // (appending, so a save that only seemed missing keeps what it has)
+    FILE* f = fopen(path.c_str(), "ab");
     if (!f)
         return false;
     fclose(f);
@@ -87,7 +88,9 @@ bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
         fprintf(stderr, "can't make a savestate\n");
         return false;
     }
-    if (!Frontend::WriteFileAtomically(path, state.Buffer(), state.Length()))
+    std::error_code error;
+    fs::path target = Frontend::WriteTarget(path, error);
+    if (error || !Frontend::WriteFileAtomically(target, state.Buffer(), state.Length()))
     {
         fprintf(stderr, "can't write savestate %s\n", Frontend::PathToUtf8(path).c_str());
         return false;
