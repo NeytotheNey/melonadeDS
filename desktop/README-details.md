@@ -405,8 +405,8 @@ inks, cut into strips (`src/ui/FrozenFrame.cpp`), beside the menu, or over it in
 (`src/ui/PauseLayout.cpp`). The menu shows at once, and the frame comes in a pass or more later. L / R switch the tabs, B goes to the Game tab
 first and then resumes, and Start resumes.
 
-- **Game**: Resume, Save state and Load state (the States tab in that mode, on the quick slot or the newest state), Swap screens (which
-  resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
+- **Game**: Resume, Save state and Load state (the States tab in that mode, on the quick slot or the newest state), Rewind (while it's on:
+  the [rewind window](#rewind) in the menu's place), Swap screens (which resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
 - **States** (`--open pause/save`, `pause/load`): see [Save state and Load state](#save-state-and-load-state).
 - **Tools**: Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), Detached screens (not in
   SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
@@ -443,6 +443,16 @@ game is paused on, since the app's `ScreenshotRenderer` only takes one as the ne
 before each save, load and delete, in case a sync tool changed them while the menu was open. Saving over a used slot asks
 first, and Y, X, Delete or holding a used slot for half a second deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
+### Rewind
+
+**Rewind** (`src/ui/RewindScreen.cpp`, the app's `RewindWindowUi`; from the pause menu's Game tab or the Rewind hotkey, which has no
+default binding): the states the core kept while the game ran, oldest first with the newest in focus, each with both screens and how long
+ago it was. A goes back to one and the game goes on from there, without the states after it; B or a click beside the window goes back to
+the game as it was. The states are the app's (`RewindManager`: one every `rewind_period` seconds, the oldest making room), and they're
+the emulator thread's, so the window gets copies of the pictures and asks for a state by its frame (`src/RewindStates.cpp`). Going back is a
+savestate load: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
+saves. A reset drops the states. Nothing is kept or offered in [hardcore](#hardcore-rules).
+
 ### The file browser
 
 `src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM or a background image in
@@ -468,6 +478,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
 | `performance` | Performance | JIT, fast-forward speed |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
+| `saves` | Saves and rewind | [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
 | `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |
 | `appearance` | Appearance | theme, accent, effects and crests, with a preview beside or over them where there's room; a change shows at once |
@@ -717,6 +728,8 @@ logged out or with a failed login since):
   hotkey toasts "Loading states is off in hardcore mode", `Host::LoadSlot` refuses, `--open pause/load` opens the
   pause menu alone, and the command line's `--state` and `--at N:state` are skipped with `ra: --state ignored in hardcore mode` (and
   `ra: --at N:state ignored ...`) on stderr. Saving states, fast forward and the WideMelon camera stay.
+- **No rewind**: the core keeps no states (`GameSession`'s configuration), the pause menu has no Rewind, the hotkey toasts "Rewind is off
+  in hardcore mode", and `Host::LoadRewind` refuses. A session that falls back to softcore keeps states from then on.
 - **No Lua**: no script starts (the session gets an empty launch), `--lua-script` is skipped with `ra: --lua-script ignored in hardcore
   mode`, the pause menu has no Mods, and a game's settings show "Lua scripts are off while hardcore mode is on." over their script rows,
   disabled (options left out) whenever a game started now would be hardcore.
@@ -1304,8 +1317,7 @@ backgrounds](README.md#layouts-and-backgrounds)) and paced to the display's vsyn
 the grid following the main window's monitor only), but not with its on-screen controls (a PC has none to touch). The layout editor edits the screens only, and differs from the app's in the ways [its section](README.md#layout-editor) lists. A window picks or scales a layout's variant by its own rule, SVG backgrounds draw no
 `<text>`, and WebP or HEIF background images aren't read. The app draws a background with whatever blending the previous frame left on,
 so a translucent pixel of a background comes out darker on the phone; the desktop draws it opaque. The built-in backgrounds are opaque
-(or fully transparent), so they look the same. Rewind and
-RetroAchievements are compiled in (shared code) but not set up yet. Force 60 Hz picks the mode exclusive fullscreen takes (60 Hz, else
+(or fully transparent), so they look the same. Force 60 Hz picks the mode exclusive fullscreen takes (60 Hz, else
 120, 180, ...), where the app asks for the phone's 60 Hz mode for its window; windowed and borderless it does nothing here.
 
 ### Game settings and camera

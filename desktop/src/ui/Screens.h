@@ -41,6 +41,8 @@ bool HasAchievementList(Host& host);
 std::unique_ptr<Screen> MakeLuaOptionsScreen(const Frontend::LuaScriptStatus& script);
 // the pause menu on its States tab, to save or to load
 std::unique_ptr<Screen> MakeStatesScreen(bool save);
+// the running game's rewind states over it, at the edge rewind_window_position names; one goes back to it, and leaving goes on with the game
+std::unique_ptr<Screen> MakeRewindScreen();
 // the settings, on the page [openName] opens (SettingsPages.cpp), or on their menu
 std::unique_ptr<Screen> MakeSettingsScreen(const std::string& openName = "");
 // Settings > RetroAchievements' login (--open settings/achievements/login): the user name and password, and Log in

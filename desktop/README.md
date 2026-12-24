@@ -248,7 +248,10 @@ F10 = fit of the focused detached window.
 | `video_ds_screen_colors` | `true`, `false` | the DS screen colors (default off; the app took its switch out and reads it as off whatever is stored) |
 | `video_screen_shadow` | `true`, `false` | a soft shadow around the screens (default off, as in the app) |
 | `video_hires_capture`, `video_filter_2d`, `video_sharper_rotated_2d`, `video_edge_marking`, `video_precise_depth`, `video_gl_seams` | `true`, `false` | the renderer settings, applied to a running game at once (desktop defaults: edge marking on, the rest off) |
-| `video_lua_drawings_in_state_pictures` | `true`, `false` | the app's "Show script drawings in save state pictures": Lua scripts' `melon.draw` drawings in the slots' pictures, and here in `--screenshot`, the `screenshot` step and F12 too (default off, as in the app; no menu entry yet, `--setting` for a run) |
+| `video_lua_drawings_in_state_pictures` | `true`, `false` | the app's "Show script drawings in save state pictures": Lua scripts' `melon.draw` drawings in the slots' and rewind's pictures, and here in `--screenshot`, the `screenshot` step and F12 too (default off, as in the app; no menu entry yet, `--setting` for a run) |
+| `enable_rewind` | `true`, `false` | [rewind](README-details.md#rewind) (default off, as in the app) |
+| `rewind_period`, `rewind_window` | 1-60; 1-90 | the seconds between two states, and how far back they go in steps of ten seconds (defaults 10, and 15 or with under 6.5 GB of memory 7, as in the app) |
+| `rewind_window_position` | `top`, `bottom` | the edge the rewind window is at (default `bottom`) |
 | `frame_pacing_vsync` | `true`, `false` | [frame pacing](#frame-pacing): the main window waits for vsync and the game's frames are paced to its monitor (default on, as in the app; `--vsync`). An older profile's `desktop_vsync` is carried over to it once and no longer written |
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
@@ -296,7 +299,8 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
-| Settings | A menu of nine pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
+| Rewind | The states the game kept every few seconds, in a row at the bottom or top edge: pick one to go back to it. Off until Settings > Saves and rewind has it on. [more](README-details.md#rewind) |
+| Settings | A menu of ten pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
 | Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
 | File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |
 | On-screen keyboard | A grid for text fields with a controller alone (the physical keyboard types too); `--open keyboard` shows a test field. |
@@ -409,6 +413,7 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 | Quick save / load (slot 0) | Ctrl+S / Ctrl+L | Select + RB held / Select + LB held |
 | Swap screens | F1 | the left stick's click |
 | Detach screens, screenshot, fullscreen | F9, F12, F11 (or Alt+Enter) | none |
+| Rewind (`REWIND`) | none | none |
 | Wide camera zoom (`CAMERA_ZOOM`) | none | none (the right stick's click switches the stick, below) |
 
 - Controllers are SDL GameControllers, with the mappings in `gamecontrollerdb.txt`. Each pad's face layout says where the DS's A is. [more](README-details.md#controllers)

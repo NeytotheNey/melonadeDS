@@ -9,6 +9,7 @@
 #include "PauseLayout.h"
 #include "PauseMenu.h"
 #include "Screens.h"
+#include "Settings.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "layout/Layouts.h"
@@ -259,6 +260,13 @@ private:
         buttons.push_back({"##save", "Save state", [](PauseScreen& menu, App&) { menu.OpenStates(true, 0); }});
         if (!IsHardcore(app))
             buttons.push_back({"##load", "Load state", [](PauseScreen& menu, App&) { menu.OpenStates(false, menu.Slots.Newest()); }});
+        if (!IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
+            buttons.push_back({"##rewind", "Rewind", [](PauseScreen&, App& app)
+            {
+                // in the menu's place, as leaving it goes back to the game
+                app.CloseAll();
+                app.Push(MakeRewindScreen());
+            }});
         buttons.push_back({"##swap", "Swap screens", [](PauseScreen&, App& app)
         {
             if (app.GetHost().ToggleSwap)

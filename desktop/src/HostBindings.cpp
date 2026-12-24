@@ -24,6 +24,7 @@
 #include "Library.h"
 #include "MetadataSync.h"
 #include "Presenter.h"
+#include "RewindStates.h"
 #include "RomFile.h"
 #include "RunConfig.h"
 #include "ScreenWindows.h"
@@ -239,6 +240,35 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         {
             std::vector<u8> data;
             bool ok = ReadPath(file, data) && LoadStateBytes(opts, instance, data, Frontend::PathToUtf8(file));
+            // (the state brought its achievements' progress: the list shows it)
+            messenger->Post([&, done, ok]
+            {
+                ui.AchievementsChanged();
+                done(ok);
+            });
+        });
+    };
+    host.ListRewind = [&](std::function<void(Ui::RewindList)> done)
+    {
+        if (!session.Emu)
+            return;
+        emuThread.Post([&, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        {
+            messenger->Post([done, list = ListRewindStates(instance)]() mutable { done(std::move(list)); });
+        });
+    };
+    host.LoadRewind = [&](int frame, std::function<void(bool)> done)
+    {
+        // the menus and the hotkey don't offer it in hardcore; this is the last stop
+        if (!session.Emu || session.HardcoreNow())
+        {
+            fprintf(stderr, "rewind: not without a game or in hardcore mode\n");
+            done(false);
+            return;
+        }
+        emuThread.Post([&, frame, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        {
+            bool ok = LoadRewindState(opts, instance, frame);
             // (the state brought its achievements' progress: the list shows it)
             messenger->Post([&, done, ok]
             {
@@ -508,6 +538,15 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             || key == "video_precise_depth" || key == "video_gl_seams" || key == "frame_pacing_smooth_30fps")
         {
             applyToggles();
+            return true;
+        }
+        if (key == "enable_rewind" || key == "rewind_period" || key == "rewind_window")
+        {
+            RewindSettings rewind = ReadRewindSettings(settings);
+            if (session.Emu)
+                emuThread.Post([&, rewind](MelonDSAndroid::MelonInstance& instance) { opts.Rewind = rewind; session.UpdateConfiguration(instance); });
+            else
+                opts.Rewind = rewind;
             return true;
         }
         if (key == "video_filtering" || key == "video_deband" || key == "video_ds_screen_colors" || key == "video_screen_shadow")

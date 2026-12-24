@@ -232,6 +232,10 @@ add_executable(melonade-desktop
     src/render/TiltShiftEffect.h
     "${CMAKE_BINARY_DIR}/generated/shader_files.inc"
     src/Resources.h
+    src/RewindSettings.cpp
+    src/RewindSettings.h
+    src/RewindStates.cpp
+    src/RewindStates.h
     src/RomFile.cpp
     src/RomFile.h
     src/RomHashes.cpp
@@ -321,6 +325,7 @@ add_executable(melonade-desktop
     src/ui/PointerDrag.h
     src/ui/RaOverlay.cpp
     src/ui/RaOverlay.h
+    src/ui/RewindScreen.cpp
     src/ui/Screen.h
     src/ui/Screens.h
     src/ui/ScreenStack.cpp
@@ -595,6 +600,11 @@ target_sources(melonade-desktop-tests PRIVATE
     src/ui/ScreenStack.h
     src/ui/PauseLayout.cpp
     src/ui/PauseLayout.h)
+# the rewind settings and the rewind window's row (src/RewindSettings), plain logic
+target_sources(melonade-desktop-tests PRIVATE
+    tests/RewindSettingsTests.cpp
+    src/RewindSettings.cpp
+    src/RewindSettings.h)
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp

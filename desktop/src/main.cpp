@@ -1453,8 +1453,15 @@ int main(int argc, char** argv)
             screenshot(screenshotDir + name);
             break;
         }
-        // a binding stored for when there is rewind
         case Action::Rewind:
+            if (!session.Emu || ui.IsOpen() || quickBusy)
+                break;
+            if (!settings.GetBool("enable_rewind", false))
+                ui.Toast("Rewind is not enabled");
+            else if (host.HardcoreSession())
+                ui.Toast("Rewind is off in hardcore mode");
+            else
+                ui.Push(Ui::MakeRewindScreen());
             break;
         case Action::WideCameraZoom:
             // the next zoom step, applied by the camera's next frame (none while it's off)
@@ -2017,6 +2024,7 @@ int main(int argc, char** argv)
             }
             session.UpdateFastForward();
         }
+        session.StartRewindAfterHardcore();
         takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
         // no game or a paused one, and the sound faded out: the audio device pauses

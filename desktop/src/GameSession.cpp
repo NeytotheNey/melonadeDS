@@ -66,6 +66,16 @@ void AddRecentRom(Frontend::Settings& settings, const std::string& path)
     settings.Set("desktop_recent_roms", picojson::value(list));
 }
 
+// MakeConfiguration for a game, which keeps no rewind states in hardcore
+std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeSessionConfiguration(const Options& opts, RendererType renderer, int scale,
+    bool isHardcore)
+{
+    auto config = MakeConfiguration(opts, renderer, scale);
+    if (isHardcore)
+        config->rewindEnabled = 0;
+    return config;
+}
+
 }
 
 Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs,
@@ -240,8 +250,16 @@ void GameSession::StartWidescreen(const RomConfig& game)
 
 void GameSession::UpdateConfiguration(MelonDSAndroid::MelonInstance& instance)
 {
-    instance.updateConfiguration(MakeConfiguration(opts, Renderer, Scale));
+    instance.updateConfiguration(MakeSessionConfiguration(opts, Renderer, Scale, HardcoreNow()));
     PrintRenderer = true;
+}
+
+void GameSession::StartRewindAfterHardcore()
+{
+    if (!Emu || !IsRewindHeld || achievements.IsHardcoreSession())
+        return;
+    IsRewindHeld = false;
+    emuThread.Post([this](MelonDSAndroid::MelonInstance& instance) { UpdateConfiguration(instance); });
 }
 
 bool GameSession::HardcoreNow()
@@ -469,6 +487,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // from here a failed boot undoes the game's layout and camera, as a stop does
     auto bootFailed = [&]
     {
+        BootHardcore = false;
         ResetGameView();
         return false;
     };
@@ -477,9 +496,12 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     if (!args)
         return bootFailed();
 
+    // hardcore is decided here, as BeginSession will decide it once the thread runs: no rewind, scripts or state loads then, as the app
+    BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
+    IsRewindHeld = BootHardcore;
     // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
     MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
-    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeConfiguration(opts, Renderer, Scale), std::move(args),
+    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore), std::move(args),
         std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
 
@@ -639,8 +661,6 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
 void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
     bool commandLine, const std::string& raHash)
 {
-    // hardcore is decided here, as BeginSession will decide it once the thread runs: no scripts and no state loads then, as the app
-    BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
     if (BootHardcore && commandLine && !opts.LuaScriptPaths.empty())
         fprintf(stderr, "ra: --lua-script ignored in hardcore mode\n");
     // the scripts, before the emulator thread starts, whose MelonInstance::start() loads them with the game

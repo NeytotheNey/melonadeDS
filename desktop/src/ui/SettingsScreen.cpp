@@ -10,6 +10,8 @@
 #include "imgui_internal.h"
 #include "Gamescope.h"
 #include "PosixCompat.h"
+#include "RewindSettings.h"
+#include "RewindStates.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
@@ -44,6 +46,7 @@ const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
+const Option kRewindPositions[] = {{"top", "Top"}, {"bottom", "Bottom"}};
 const Option kSpeeds[] = {{"-1", "Unlimited"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"8", "8x"}};
 
 constexpr int MAX_RESOLUTION = 16;
@@ -310,6 +313,7 @@ private:
         case SettingsPageId::Audio: DrawAudio(app); break;
         case SettingsPageId::Performance: DrawPerformance(app); break;
         case SettingsPageId::Library: DrawLibrary(app); break;
+        case SettingsPageId::Saves: DrawSaves(app); break;
         case SettingsPageId::RetroAchievements: DrawAchievements(app); break;
         case SettingsPageId::Bios: DrawBios(app); break;
         case SettingsPageId::Appearance: DrawAppearance(app); break;
@@ -374,9 +378,10 @@ private:
 
     // a value between arrows, with the list of all of them on confirm
     template <size_t N> void Selector(App& app, const char* key, const char* label, const Option (&options)[N], const char* fallback,
-        const char* detail = nullptr, bool isScale = false)
+        const char* detail = nullptr, bool isScale = false, bool enabled = true)
     {
-        int picked = SelectorRow(app, key, label, detail, NamesOf(options), Current(app, key, options, fallback), TakeFirst(), isScale);
+        int picked = SelectorRow(app, key, label, detail, NamesOf(options), Current(app, key, options, fallback), enabled && TakeFirst(), isScale,
+            enabled);
         // the row is the last item until a change draws something else
         Track(key, true);
         if (picked >= 0)
@@ -652,6 +657,41 @@ private:
             }
             SetRomFolders(*ui, changed);
         });
+    }
+
+    // a slider over whole numbers from [least] to [most]
+    void NumberSlider(App& app, const char* key, const char* label, int value, int least, int most, const std::function<std::string(int)>& format,
+        bool enabled)
+    {
+        int step = std::clamp(value, least, most) - least;
+        int picked = SliderRow(app, key, 0, label, [&](int shown) { return format(shown + least); }, step, most - least, enabled && TakeFirst(), enabled);
+        Track(key, true);
+        if (picked >= 0 && picked != step)
+            Change(app, key, picojson::value((double)(picked + least)));
+    }
+
+    void DrawSaves(App& app)
+    {
+        DrawRewind(app);
+    }
+
+    void DrawRewind(App& app)
+    {
+        using namespace Frontend;
+        const Frontend::Settings& s = Store(app);
+        bool isOn = s.GetBool("enable_rewind", false);
+        uint64_t memory = MemoryBytes();
+        int period = s.GetInt("rewind_period", REWIND_PERIOD_DEFAULT_SECONDS), steps = s.GetInt("rewind_window", DefaultRewindSteps(memory));
+        auto seconds = [](int value) { return std::to_string(value) + "s"; };
+        SectionLabel(app, "Rewind");
+        Toggle(app, "enable_rewind", "Rewind",
+            isOn ? nullptr : "Saves a state every few seconds so you can jump back a little. Uses extra memory", false);
+        NumberSlider(app, "rewind_period", "Save period", period, 1, REWIND_PERIOD_MAX_SECONDS, seconds, isOn);
+        NumberSlider(app, "rewind_window", "Rewind length", steps, 1, REWIND_STEPS_MAX,
+            [&](int value) { return seconds(value * REWIND_STEP_SECONDS); }, isOn);
+        Selector(app, "rewind_window_position", "Rewind window position", kRewindPositions, "bottom", nullptr, false, isOn);
+        if (isOn)
+            NoteText(app, RewindMemoryText(std::clamp(period, 1, REWIND_PERIOD_MAX_SECONDS), std::clamp(steps, 1, REWIND_STEPS_MAX), memory));
     }
 
     // the ROM folders (rom_search_dirs, the app's key), each one changed with A or removed with X, then adding one and a rescan

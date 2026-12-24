@@ -103,6 +103,8 @@ public:
     void RefreshTouchRect();
     // emulator thread: a new configuration for the renderer and scale (applied at the next frame), and the renderer line printed after it
     void UpdateConfiguration(MelonDSAndroid::MelonInstance& instance);
+    // each pass: a game that booted in hardcore and fell back to softcore keeps rewind states from then on
+    void StartRewindAfterHardcore();
     // Hardcore state on any thread: the session's once begun, else what the game booted with.
     bool HardcoreNow();
 
@@ -181,6 +183,8 @@ private:
     void StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
         bool commandLine, const std::string& raHash);
 
+    // the game booted in hardcore, which keeps rewind off
+    bool IsRewindHeld = false;
     Options& opts;
     Settings& settings;
     Layouts& layouts;

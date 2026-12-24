@@ -22,6 +22,19 @@ struct GamePicture
     int Width = 0, Height = 0;
 };
 
+// The rewind window's states, oldest first, with the screens' picture of each as rows of BGRA.
+struct RewindList
+{
+    struct State
+    {
+        int Frame = 0;
+        std::vector<unsigned char> Bgra;
+    };
+    std::vector<State> States;
+    // the game's frame now, and the pictures' size
+    int CurrentFrame = 0, Width = 0, Height = 0;
+};
+
 struct Host
 {
     Frontend::Settings* Settings = nullptr;
@@ -67,6 +80,9 @@ struct Host
     std::function<std::string()> SlotFileNames;
     std::function<void(int slot, std::function<void(bool ok)> done)> SaveSlot;
     std::function<void(int slot, std::function<void(bool ok)> done)> LoadSlot;
+    // the states to rewind to, and going back to the one of [frame]; [done] comes back on the UI thread, when the asker may be gone
+    std::function<void(std::function<void(RewindList list)> done)> ListRewind;
+    std::function<void(int frame, std::function<void(bool ok)> done)> LoadRewind;
     // the slot's state and screenshot deleted (to the recycle bin)
     std::function<bool(int slot)> DeleteSlot;
 
