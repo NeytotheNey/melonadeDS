@@ -536,7 +536,7 @@ static void updatePerformanceHint(int64_t workNs, HelperThreads& sessionThreads,
 {
     if (performanceHintSession != nullptr)
     {
-        // Each thread starts or stops at the start of a frame (when a setting changes), and its ID is known once it runs
+        // Each thread starts or stops at the start of a frame (when a setting or a Lua script changes), and its ID is known once it runs
         HelperThreads threads { MelonDSAndroid::getGpu2DThreadId(), MelonDSAndroid::getGlThreadId() };
         if (threads.gpu2D != sessionThreads.gpu2D || threads.gl != sessionThreads.gl) [[unlikely]]
         {

@@ -1027,7 +1027,7 @@ Fields, per screen pixel (target width x height) and per counted frame:
     - `run`: slow calls by the region of their start address; `nofast` are calls from transfers compiled without a fast path; `patched` from fast paths the fault handler turned into a slow call (ARM64 only); `cross` are transfers whose last word is in another region than the first.
     - `jit`: block transfers compiled, by outcome: `fast` (the predicted region is fastmem compatible), `fastcond` (an ARM conditional one) and `fastthumb` (a Thumb one) both take the fast path whatever the region, `single` (one loaded register, compiled as a single LDR/STR), and `nofastmem`, `ldmfast`, `user`, `region` (the reason for no fast path).
     - `rgn`: the predicted regions of the `region` ones. `patch`: fast paths rewritten to the slow call.
-- `GLTHREAD` (`GLThread.cpp`, `debug.melonade.glthread`, once a second). `GLTHREAD active` or `inactive: <reason>` says at each renderer change whether the thread runs, in release builds too; `it's off` is the default of the GPU or the switch.
+- `GLTHREAD` (`GLThread.cpp`, `debug.melonade.glthread`, once a second). `GLTHREAD active` or `inactive: <reason>` says at each renderer change, and when a Lua script stops or starts it, whether the thread runs, in release builds too; `it's off` is the default of the GPU or the switch.
 
 | Field | Meaning |
 |---|---|
