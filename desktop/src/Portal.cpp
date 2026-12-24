@@ -22,6 +22,8 @@ const char* const HANDLE_TOKEN = "melonade";
 constexpr uint64_t WAIT_STEP_USEC = 16000;
 // every method call answers at once (OpenFile's Response is a signal, not a reply), and they run on the UI thread
 constexpr uint64_t CALL_TIMEOUT_USEC = 3000000;
+// sooner than this after the call, nobody has seen the dialog and closed it
+constexpr auto MIN_DIALOG_TIME = std::chrono::seconds(1);
 
 struct BusClose
 {
@@ -151,7 +153,8 @@ std::string RequestPath(sd_bus* bus)
 struct Response
 {
     bool Done = false;
-    bool HasFailed = false; // it won't come
+    bool HasFailed = false; // it won't come, or says that no dialog opened
+    std::chrono::steady_clock::time_point Called;
     std::optional<std::string> Path;
 };
 
@@ -190,6 +193,9 @@ int OnResponse(sd_bus_message* message, void* userdata, sd_bus_error* error)
     uint32_t code = 2;
     if (sd_bus_message_read(message, "u", &code) > 0 && code == 0)
         response->Path = FirstUriPath(message);
+    response->HasFailed = IsFailedResponse(code, std::chrono::steady_clock::now() - response->Called);
+    if (response->HasFailed)
+        fprintf(stderr, "portal: the file dialog didn't open (response %u)\n", code);
     return 0;
 }
 
@@ -282,6 +288,11 @@ std::string PathFromFileUri(const std::string& uri)
     return path.find('\0') == std::string::npos ? path : "";
 }
 
+bool IsFailedResponse(uint32_t code, std::chrono::steady_clock::duration sinceCall)
+{
+    return code > 1 && sinceCall < MIN_DIALOG_TIME;
+}
+
 bool OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting, std::optional<std::string>& path)
 {
     Bus bus = OpenBus();
@@ -314,6 +325,7 @@ bool OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepW
     sd_bus_message* reply = nullptr;
     int r = sd_bus_call(bus.get(), call, 0, &error.Value, &reply);
     Message replyOwner(reply);
+    response.Called = std::chrono::steady_clock::now();
     const char* handle = nullptr;
     if (r < 0 || sd_bus_message_read(reply, "o", &handle) <= 0)
     {

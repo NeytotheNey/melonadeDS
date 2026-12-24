@@ -78,7 +78,8 @@ titles, filters and start folder; the dialog's parent is the X11 window, and on 
 handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding; presses, text and
 motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait; a quit is a cancel. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
 slot's state goes through `Trash.TrashFile`. Without a portal, or when its dialog fails, the app's own
-[file browser](#the-file-browser) opens instead; the theme is light and a slot is deleted for good. The log says which.
+[file browser](#the-file-browser) opens instead. Response 2 counts as failed only within a second of the call: the portal sends it when
+its backend can't start, but GTK's dialog also sends it when its window is closed. The theme is light and a slot is deleted for good. The log says which.
 
 ## Tests
 
