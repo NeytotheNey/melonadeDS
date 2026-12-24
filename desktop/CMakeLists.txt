@@ -289,6 +289,10 @@ add_executable(melonade-desktop
     src/ui/InputScreen.cpp
     src/ui/Keyboard.cpp
     src/ui/KeyboardTestScreen.cpp
+    src/ui/LaunchCard.cpp
+    src/ui/LaunchCard.h
+    src/ui/LaunchCardLayout.cpp
+    src/ui/LaunchCardLayout.h
     src/ui/LayoutEditor.h
     src/ui/LayoutEditorMenus.cpp
     src/ui/LayoutEditorScreen.cpp
@@ -580,9 +584,13 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/SettingsPagesTests.cpp
     src/ui/SettingsPages.cpp
     src/ui/SettingsPages.h)
-# the pause menu's sizes and places (src/ui/PauseLayout) and which screens are in sight (src/ui/ScreenStack), the same way
+# the pause menu's sizes and places (src/ui/PauseLayout) and which screens are in sight (src/ui/ScreenStack), and the launch card's
+# way (src/ui/LaunchCardLayout), the same way
 target_sources(melonade-desktop-tests PRIVATE
+    tests/LaunchCardLayoutTests.cpp
     tests/PauseLayoutTests.cpp
+    src/ui/LaunchCardLayout.cpp
+    src/ui/LaunchCardLayout.h
     tests/ScreenStackTests.cpp
     src/ui/ScreenStack.cpp
     src/ui/ScreenStack.h

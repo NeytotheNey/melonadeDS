@@ -20,6 +20,7 @@
 #include "DragScroll.h"
 #include "FocusReturn.h"
 #include "Host.h"
+#include "LaunchCard.h"
 #include "RaOverlay.h"
 #include "Screen.h"
 #include "Screens.h"
@@ -77,6 +78,16 @@ public:
     void Toast(const std::string& text);
     // the newest ones that show at once
     static constexpr size_t MAX_TOASTS = 3;
+
+    // The card of the game at [path] (UTF-8) covers its start with full effects; the menus take no input until LaunchBooted.
+    void StartLaunch(const std::string& path);
+    // the boot is over: the game runs, or the card goes
+    void LaunchBooted(bool hasStarted);
+    bool HasLaunch() const { return Launch != nullptr; }
+    // Each pass: where the game shows its screens (none before it runs), and [isShown] with its first frame; false once the card is gone.
+    bool UpdateLaunch(const std::vector<LaunchArea>& areas, bool isShown);
+    // the card's part in the second window, drawn over the game
+    void RenderSecondLaunch(int width, int height);
 
     // RetroAchievements hooks: events from DrainEvents, session end, and list changes outside events.
     void OnAchievementEvent(const Frontend::AchievementEvent& event) { Ra.OnEvent(*this, event); }
@@ -175,6 +186,10 @@ private:
     void ResetMouse();
     void ReleaseMouse();
     Screen* Top() const { return Stack.empty() ? nullptr : Stack.back().get(); }
+    // steady milliseconds, also in a hidden run, as the card follows the game's real start
+    static double LaunchNow();
+    std::unique_ptr<LaunchCard> Launch;
+    bool IsLaunchRunning = false;
     // the screen whose Draw is running
     Screen* Drawing = nullptr;
 

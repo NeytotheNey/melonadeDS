@@ -263,7 +263,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error)
     {
         menuBooting = false;
-        if (!file.empty() && session.Boot(path, false, file))
+        bool hasStarted = !file.empty() && session.Boot(path, false, file);
+        ui.LaunchBooted(hasStarted);
+        if (hasStarted)
             ui.CloseAll();
         else
         {
@@ -303,14 +305,21 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             // over the menus until then, as the boot closes whatever is open
             if (ui.IsOpen())
                 ui.Push(Ui::MakeUnpackingScreen(Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()), cancelBoot));
-            library.Prepare(path, [path, bootFromMenus, bootTurn, turn = ++*bootTurn](const std::string& file, const std::string& error)
+            library.Prepare(path, [&ui, path, bootFromMenus, bootTurn, turn = ++*bootTurn](const std::string& file, const std::string& error)
             {
-                if (turn == *bootTurn)
-                    bootFromMenus(path, file, error);
+                if (turn != *bootTurn)
+                    return;
+                // the box's place is the card's now
+                if (!file.empty())
+                    ui.StartLaunch(path);
+                bootFromMenus(path, file, error);
             });
         }
         else
+        {
+            ui.StartLaunch(path);
             messenger->Post([&, path, bootFromMenus] { bootFromMenus(path, path, ""); });
+        }
         return true;
     };
     // the system's file dialog, or the app's browser where that can't be seen or opened; [picked] isn't called when it's cancelled

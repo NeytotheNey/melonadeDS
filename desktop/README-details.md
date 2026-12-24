@@ -385,6 +385,18 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
+### Launch card
+
+**Launch card** (`src/ui/LaunchCard.cpp`, its times and places in `src/ui/LaunchCardLayout.cpp`), the app's: with Effects on Full, a game
+that starts from the menus shows its crest on its color. The card holds, splits at the hinge, and its halves move and grow to where the
+game shows its screens, each in its own window when they're detached; a one-screen layout gets the whole card. It only follows the start
+and holds nothing back: with the game's first frame it goes the rest of its way in 250 ms at most and closes over the running game. It's
+cut short when the screens turn out to be somewhere else, when a menu opens over the game, or when no frame comes within 3 seconds. The
+start itself keeps the UI thread busy for 30 to 70 ms, within the time the card holds still. A zip or 7z has its unpacking box first.
+
+A game from the command line has the card too, as a game another program starts has it in the app, but not in test runs (`--hidden`,
+`--frames`, `--ui-script`, `--verbose`) and with `--unthrottled`, whose first pictures are the game's.
+
 ### Pause menu
 
 **Pause menu** (the Pause binding: Esc, Guide, or Select + Start held; `src/ui/PauseScreen.cpp`), the app's: the game's last frame in two

@@ -132,6 +132,8 @@ public:
     void ApplyExclusiveMode();
     // drawn into the main window after the game, in each present and window shot (the menus); none while it's empty
     std::function<void()> MainOverlay;
+    // drawn into the second window after the game, with its drawable's size (the launch card's half)
+    std::function<void(int w, int h)> SecondOverlay;
     // drawn over the bottom screen in whichever window shows it, before the menus (the touch cursor): its rect, and the drawable's size
     std::function<void(Presenter& presenter, const Rect& bottom, int w, int h)> BottomOverlay;
 

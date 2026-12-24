@@ -19,6 +19,7 @@
 #include "Fonts.h"
 #include "Icons.h"
 #include "Input.h"
+#include "Library.h"
 #include "Resources.h"
 #include "Screens.h"
 #include "Settings.h"
@@ -168,14 +169,15 @@ void App::ApplyColors()
 
 bool App::Active() const
 {
-    return !Stack.empty() || !Toasts.empty() || KeyboardTarget != nullptr || Ra.Animating();
+    return !Stack.empty() || !Toasts.empty() || KeyboardTarget != nullptr || Ra.Animating() || (Launch && Launch->NeedsDraw(LaunchNow()));
 }
 
 bool App::NeedsFrames() const
 {
     const int dead = Frontend::kStickDeadZone;
     const Screen* top = Top();
-    return !Toasts.empty() || KeyboardTarget != nullptr || (Ra.Animating() && !HidesGame(Stack)) || Busy || IsMoving || !HeldKeys.empty() || !HeldButtons.empty()
+    return !Toasts.empty() || KeyboardTarget != nullptr || (Ra.Animating() && !HidesGame(Stack)) || Busy || IsMoving
+        || (Launch && Launch->NeedsDraw(LaunchNow())) || !HeldKeys.empty() || !HeldButtons.empty()
         || std::abs(StickX) > dead || std::abs(StickY) > dead || ImGui::IsKeyDown(ImGuiKey_GamepadL2) || ImGui::IsKeyDown(ImGuiKey_GamepadR2)
         || ImGui::IsAnyItemActive() || ImGui::IsAnyMouseDown() || !GImGui->InputEventsQueue.empty()
         || (top && (top->WantFocus || top->RefocusFrames > 0 || top->IsWaiting()));
@@ -288,6 +290,8 @@ void App::BuildFrame()
     }
     if (KeyboardOpen())
         DrawKeyboard();
+    if (Launch)
+        Launch->DrawMain(*this, ImGui::GetForegroundDrawList(), LaunchNow());
     DrawToasts();
     ImGui::Render();
     Closed.clear();
@@ -311,8 +315,8 @@ ImGuiWindow* App::DrawScreen(Screen& screen, bool isCovered)
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
         | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
         | ImGuiWindowFlags_NoScrollWithMouse;
-    // the keyboard or the dialog over the screen takes its input
-    if (KeyboardOpen() || isCovered)
+    // the keyboard, the dialog or a starting game's card over the screen takes its input
+    if (KeyboardOpen() || isCovered || Launch)
         flags |= ImGuiWindowFlags_NoInputs;
     ImGui::Begin(screen.Id(), nullptr, flags);
     ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -387,8 +391,69 @@ void App::RefocusDefault()
     Drawing->FocusId = 0;
 }
 
+double App::LaunchNow()
+{
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void App::StartLaunch(const std::string& path)
+{
+    if (!IsMotionAllowed(MotionKind::Split, Style_.Effects))
+        return;
+    Frontend::LibraryEntry game;
+    // a game that isn't in the library has its file's name
+    game.FileName = Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename());
+    if (HostPtr->Library)
+    {
+        std::shared_ptr<const std::vector<Frontend::LibraryEntry>> games = HostPtr->Library->Entries();
+        auto found = std::find_if(games->begin(), games->end(), [&](const Frontend::LibraryEntry& entry) { return entry.Path == path; });
+        if (found != games->end())
+            game = *found;
+    }
+    Launch = std::make_unique<LaunchCard>(game, LaunchNow());
+    IsLaunchRunning = false;
+    Busy = true;
+    printf("ui: launch card\n");
+    fflush(stdout);
+}
+
+void App::LaunchBooted(bool hasStarted)
+{
+    if (!Launch)
+        return;
+    Busy = false;
+    IsLaunchRunning = hasStarted;
+    if (hasStarted)
+        Launch->Timeline.SetRunning(LaunchNow());
+    else
+        Launch.reset();
+}
+
+bool App::UpdateLaunch(const std::vector<LaunchArea>& areas, bool isShown)
+{
+    if (!Launch)
+        return false;
+    double now = LaunchNow();
+    if (isShown)
+        Launch->Timeline.OnFirstFrame(now, areas);
+    else
+        Launch->Timeline.SetAreas(now, areas);
+    if (Launch->Timeline.IsOver(now))
+        Launch.reset();
+    return Launch != nullptr;
+}
+
+void App::RenderSecondLaunch(int width, int height)
+{
+    if (Launch)
+        Launch->DrawSecond(*this, width, height);
+}
+
 void App::Push(std::unique_ptr<Screen> screen)
 {
+    // a menu over the running game, whose first frame may then not come
+    if (IsLaunchRunning)
+        Launch.reset();
     if (Stack.empty())
     {
         // what the menus didn't see while they were closed

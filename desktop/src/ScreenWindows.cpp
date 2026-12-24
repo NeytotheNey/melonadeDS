@@ -801,6 +801,8 @@ void ScreenWindows::DrawAll(Presenter& presenter, const FrameView& frame)
         SecondRects = presenter.Draw(frame, w, h, second.Screens, second.Background, 1);
         if (BottomOverlay && SecondRects.Bottom.W > 0)
             BottomOverlay(presenter, SecondRects.Bottom, w, h);
+        if (SecondOverlay)
+            SecondOverlay(w, h);
     }
 }
 
@@ -836,6 +838,8 @@ void ScreenWindows::WindowShot(Presenter& presenter, const FrameView& frame, con
             BottomOverlay(presenter, rects.Bottom, dw, dh);
         if (window == MainWindow && MainOverlay)
             MainOverlay();
+        if (window == SecondWindow && SecondOverlay)
+            SecondOverlay(dw, dh);
         std::vector<melonDS::u8> pixels((size_t)dw * dh * 4), flipped(pixels.size());
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         glPixelStorei(GL_PACK_ALIGNMENT, 4);

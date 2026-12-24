@@ -1017,6 +1017,25 @@ int main(int argc, char** argv)
     Ui::Host host;
     bool uiBuilt = false;
     windows.MainOverlay = [&] { if (uiBuilt) ui.Render(); };
+    windows.SecondOverlay = [&](int w, int h) { ui.RenderSecondLaunch(w, h); };
+    // where the game shows its screens, the top one's first: what the launch card opens toward; none before there's a game
+    auto launchAreas = [&]
+    {
+        std::vector<Ui::LaunchArea> areas;
+        auto add = [&](const Frontend::Rect& rect, SDL_Window* shownIn)
+        {
+            if (rect.W <= 0 || rect.H <= 0)
+                return;
+            Ui::LaunchRect pixels {(int)std::lround(rect.X), (int)std::lround(rect.Y), (int)std::lround(rect.X + rect.W), (int)std::lround(rect.Y + rect.H)};
+            areas.push_back({shownIn == window ? Ui::LaunchDisplay::Main : Ui::LaunchDisplay::Second, pixels});
+        };
+        if (session.Emu)
+        {
+            add(windows.TopRect(), windows.TopWindow());
+            add(windows.BottomRect(), windows.BottomWindow());
+        }
+        return areas;
+    };
     // the touch cursor over the bottom screen, in whichever window shows it (not under a menu)
     windows.BottomOverlay = [&](Frontend::Presenter& p, const Frontend::Rect& r, int w, int h)
     {
@@ -1172,6 +1191,12 @@ int main(int argc, char** argv)
     {
         if (!session.Boot(opts.RomPath, true))
             return failStart();
+        // the card for a game another program starts, as the app has; not in test runs, whose first pictures are the game's
+        if (!testRun && !opts.Unthrottled)
+        {
+            ui.StartLaunch(opts.RomPath);
+            ui.LaunchBooted(true);
+        }
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
@@ -1726,6 +1751,9 @@ int main(int argc, char** argv)
     // [events] and [drained]: this pass took SDL events and messenger tasks, which wake idle menus
     auto presentPass = [&](int events, bool drained)
     {
+        // a starting game's card, whose last picture is drawn over once it's gone
+        if (ui.HasLaunch() && !ui.UpdateLaunch(launchAreas(), false))
+            redraw = true;
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !session.Emu || emuThread.IsParked();
@@ -1781,7 +1809,9 @@ int main(int argc, char** argv)
                     std::this_thread::sleep_until(due);
             }
             // RetroAchievements' indicators go with each present, without drawing every pass as the screens and popups do
-            uiBuilt = uiActive || ui.HasIndicators();
+            if (frame && session.PresentedThisGame == 0 && ui.HasLaunch())
+                ui.UpdateLaunch(launchAreas(), true);
+            uiBuilt = uiActive || ui.HasIndicators() || ui.HasLaunch();
             if (uiBuilt)
                 ui.BuildFrame();
             present(frame);
