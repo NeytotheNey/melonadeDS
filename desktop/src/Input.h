@@ -148,6 +148,8 @@ public:
     bool RightStickMovesCursor = true;
     // Right stick of the pad pushed furthest, and whether any left stick passes [leftThreshold].
     void CameraSticks(float& rightX, float& rightY, bool& isLeftStickPushed, float leftThreshold);
+    // Left x, y and right x, y of the pad pushed furthest, as Android's raw axes: -1 to 1, right and down positive, no dead zone.
+    std::array<float, 4> RawSticks() const;
 
     // the menus: what a controller's button does there (A and B by the pad's face layout; a pad that isn't open gets Nintendo's)
     MenuAction MenuButton(SDL_JoystickID which, int button) const;

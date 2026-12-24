@@ -549,6 +549,30 @@ void Input::CameraSticks(float& rightX, float& rightY, bool& isLeftStickPushed, 
     }
 }
 
+std::array<float, 4> Input::RawSticks() const
+{
+    constexpr SDL_GameControllerAxis AXES[] = {SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, SDL_CONTROLLER_AXIS_RIGHTX,
+        SDL_CONTROLLER_AXIS_RIGHTY};
+    std::array<float, 4> best {};
+    float furthest = 0.f;
+    for (const Pad& pad : OpenPads)
+    {
+        std::array<float, 4> sticks {};
+        float push = 0.f;
+        for (size_t i = 0; i < sticks.size(); i++)
+        {
+            sticks[i] = std::max(SDL_GameControllerGetAxis(pad.Controller, AXES[i]) / 32767.f, -1.f);
+            push = std::max(push, std::fabs(sticks[i]));
+        }
+        if (push > furthest)
+        {
+            furthest = push;
+            best = sticks;
+        }
+    }
+    return best;
+}
+
 Input::Cursor Input::GetCursor() const
 {
     Cursor cursor;

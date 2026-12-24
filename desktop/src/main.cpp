@@ -1758,6 +1758,12 @@ int main(int argc, char** argv)
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;
+        if (session.Emu && !ui.IsOpen())
+        {
+            // for the Lua scripts
+            std::array<float, 4> sticks = input.RawSticks();
+            session.Emu->updateLuaSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
+        }
         // Camera sticks and D-pad input, not while a menu is up.
         if (session.Emu && !ui.IsOpen() && session.Camera.IsEnabled())
         {
