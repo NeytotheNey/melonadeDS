@@ -1,0 +1,38 @@
+// Save backup rules, the app's SaveBackupNames.kt, so both apps share a save folder: Game.sav becomes save-backups/Game.sav.20261119-114707.bak.
+#pragma once
+
+#include <compare>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace Frontend
+{
+
+constexpr const char* SAVE_BACKUP_FOLDER = "save-backups";
+// the "Backups to keep per game" setting's default
+constexpr int SAVE_BACKUPS_KEPT = 10;
+// Never fewer: with 1, a start right after a restore would prune both the restored backup and the one made before the restore.
+constexpr int MIN_SAVE_BACKUPS_KEPT = 3;
+
+// a local time, as in a backup's name
+struct BackupTime
+{
+    int Year = 0, Month = 0, Day = 0, Hour = 0, Minute = 0, Second = 0;
+    auto operator<=>(const BackupTime&) const = default;
+};
+BackupTime LocalBackupTime();
+// "Nov 19, 2026, 11:47:07 AM"
+std::string BackupTimeText(const BackupTime& time);
+// "512 KB", rounded up, so a small save doesn't show as 0 KB
+std::string BackupSizeText(uint64_t bytes);
+
+std::string BackupName(const std::string& saveName, const BackupTime& time);
+// when the backup was made; nothing if [fileName] isn't one of [saveName]'s backups
+std::optional<BackupTime> ParseBackupTime(const std::string& saveName, const std::string& fileName);
+
+// The backups to delete so only the newest [keep] stay; the [kept] ones are never deleted.
+std::vector<std::string> BackupsToPrune(const std::vector<std::string>& newestFirst, int keep, const std::vector<std::string>& kept);
+
+}

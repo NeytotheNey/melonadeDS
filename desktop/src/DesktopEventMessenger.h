@@ -38,6 +38,8 @@ public:
     std::function<void(int scriptId, const Sun& sun)> OnLuaSun;
     std::function<void(int scriptId, const WideCameraRequest& request)> OnLuaWideCamera;
     std::function<void()> OnLuaStateLoaded;
+    // Emulator thread: the same, at once, before the game runs on from that state.
+    std::function<void()> OnLuaStateLoadedNow;
     // Any thread: LuaStorage snapshots are waiting for the IO-thread save.
     std::function<void()> OnLuaStorageSaved;
 

@@ -139,6 +139,22 @@ one is made if it's missing, as the app does, and the app's `SaveManager` writes
 only, and in a test run, with its temporary profile, a game without one gets a copy of its save there), and the
 Compute program cache and log (`melonade.log`) next to the exe.
 
+### Save backups
+
+**Save backups** (`src/SaveBackups.cpp`, its rules in `src/SaveBackupNames.cpp`): the app's (`SaveBackupManager.kt`), with its folder, names,
+rules and settings, so both apps can share one save folder. `Game.sav` is copied to `save-backups/Game.sav.20261119-114707.bak` next to
+it before the core opens it at a game's start, and after each savestate load (`--state`, `--at`, the slots, the hotkey and Lua's
+`melon.state.load`). A load first writes what the game had saved, and the backup is made before the game runs on, so nothing writes the
+`.sav` meanwhile. A save equal to the newest backup isn't copied again, an empty one never, and one that can't be read whole makes no backup.
+The oldest beyond "Backups to keep per game" go when the next one is made. A backup that fails is only logged (`save backup: ...`), and
+the game starts all the same. The save is the one in use: `--sav`'s, or a test run's copy in its temporary profile. The GBA slot's game
+has none, as in the app.
+
+A game's settings list its backups with their dates and sizes, read off the UI thread. A chosen one is restored once asked: the current
+save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). Each is put on
+the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
+while its save is being restored: a toast says so.
+
 ## Command-line flags
 
 The long notes of the flag rows in [README.md](README.md#command-line-flags).
@@ -267,7 +283,7 @@ The [layout](README.md#layouts-and-backgrounds) for the run, over the game's own
 
 Syntax: `--open SCREEN`
 
-Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
+Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `saves`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
 
 ### `--state`
 
@@ -358,7 +374,7 @@ its place sideways. Past 12 reference pixels it's a drag, which presses nothing;
 
 **Game details** (`src/ui/GameDetailsScreen.cpp`; Select, `I`, or a click on DETAILS in the library): the game's art or crest, title and
 developer, Play (a zip or 7z says it's unpacking meanwhile) over Game settings, and the facts: what RetroAchievements says, when it was
-last played, game code, region, size, file, folder, RetroAchievements hash and its game settings that aren't the default, then where the
+last played and for how long, game code, region, size, file, folder, RetroAchievements hash and its game settings that aren't the default, then where the
 details and the art came from. The facts are beside the buttons in a window wider than tall, else under them; Down from Game settings
 scrolls them. Back goes back to the game. Play and Game settings only take a press that began on this screen, so the press that opened
 it can't start the game (the app's `CarriedOverKeyFilter`).
@@ -372,7 +388,7 @@ L / R. Configuration has Display name (the on-screen keyboard; X goes back to th
 Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
 ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
-in Settings) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
+in Settings), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
 and 768, with the app's note when the stored one isn't wider, Return to center when moving and Auto zoom in on text; with the
 software renderer in the settings, the app's note that it shows the normal width, the width kept for OpenGL and Compute; the app's
@@ -497,6 +513,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
 | `performance` | Performance | JIT, fast-forward speed |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
+| `saves` | Saves and rewind | the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
 | `cheats` | Cheats | on or off, the games with cheats, importing a database and deleting it, see [Cheats](#cheats) |
 | `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |
@@ -595,6 +612,8 @@ its settings move to the new key; they're copied while another file still has th
 A file that can't be read again keeps its row until a scan can. An older build opens a version 4 file as it opens its own and ignores the
 column.
 
+Schema version 5 adds `play_history.play_time`, in milliseconds.
+
 ### Playing
 
 **Playing** a game from the library, the Open ROM dialog or the command line records when it was played, and applies its game
@@ -602,6 +621,11 @@ settings (the console and the GBA slot; the log says `game settings: ... (by <ha
 the profile's `rom-cache` folder first (on the worker, under a box over the menus whose Cancel, or B, drops it; the command line's on the spot), named for the
 archive, its entry, size and time so a changed archive is unpacked again; the cache keeps the last three. The save and the slots go
 next to the archive, as for a plain ROM.
+
+The play time (`src/PlayTime.cpp`, the app's `PlayTimeTracker.kt`) is the real time a game runs unpaused, so fast forward doesn't count
+more, and neither a menu, P nor the computer's sleep counts. It's added to `library.db` when the game stops, every 5 minutes, and at a pause
+once 30 seconds are unsaved, on a thread of its own. While another process has the file locked it's kept and tried again; only quitting
+waits for that, for a second at most. The library and the details show it from the first moment on ("Under 1 min").
 
 ## Metadata and art
 

@@ -216,6 +216,8 @@ add_executable(melonade-desktop
     src/MetadataSyncInternal.h
     src/PlatformBase.cpp
     src/Frontend.h
+    src/PlayTime.cpp
+    src/PlayTime.h
     src/Presenter.cpp
     src/Presenter.h
     src/render/Backgrounds.cpp
@@ -258,6 +260,10 @@ add_executable(melonade-desktop
     src/RunConfig.cpp
     src/RunConfig.h
     src/RunOptions.h
+    src/SaveBackupNames.cpp
+    src/SaveBackupNames.h
+    src/SaveBackups.cpp
+    src/SaveBackups.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -343,6 +349,7 @@ add_executable(melonade-desktop
     src/ui/PointerDrag.h
     src/ui/RaOverlay.cpp
     src/ui/RaOverlay.h
+    src/ui/SaveBackupsScreen.cpp
     src/ui/Screen.h
     src/ui/Screens.h
     src/ui/ScreenStack.cpp
@@ -707,6 +714,14 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/FileUtilTests.cpp
     src/FileUtil.cpp
     src/FileUtil.h)
+# the play time clock and the save backups' names and rules, plain logic
+target_sources(melonade-desktop-tests PRIVATE
+    tests/PlayTimeTests.cpp
+    tests/SaveBackupNamesTests.cpp
+    src/PlayTime.cpp
+    src/PlayTime.h
+    src/SaveBackupNames.cpp
+    src/SaveBackupNames.h)
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the cheats: their files, their codes and their database (src/cheats)
@@ -733,6 +748,8 @@ if (NOT WIN32)
         tests/LibraryCloseTests.cpp
         tests/LinuxPathTests.cpp
         tests/LibraryReadTests.cpp
+        tests/PlayHistoryTests.cpp
+        tests/SaveBackupsTests.cpp
         tests/SleepWatchTests.cpp
         src/ArtImage.cpp
         src/FileBrowser.cpp
@@ -747,6 +764,7 @@ if (NOT WIN32)
         src/Portal.cpp
         src/RomFile.cpp
         src/RomHashes.cpp
+        src/SaveBackups.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         src/SleepWatch.cpp

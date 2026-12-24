@@ -237,14 +237,29 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         fs::path file = session.Slots.StatePath(slot);
         emuThread.Post([&, file, done](MelonDSAndroid::MelonInstance& instance)
         {
-            std::vector<u8> data;
-            bool ok = ReadPath(file, data) && LoadStateBytes(opts, instance, data, Frontend::PathToUtf8(file));
+            bool ok = session.LoadState(instance, Frontend::PathToUtf8(file));
             // (the state brought its achievements' progress: the list shows it)
             messenger->Post([&, done, ok]
             {
                 ui.AchievementsChanged();
                 done(ok);
             });
+        });
+    };
+    host.ListSaveBackups = [&](const std::string& romPath, auto done)
+    {
+        fs::path save = Frontend::PathFromUtf8(session.SavePathOf(romPath));
+        session.Backups.Run([&, save, done]
+        {
+            messenger->Post([done, backups = session.Backups.List(save)] { done(backups); });
+        });
+    };
+    host.RestoreSaveBackup = [&](const std::string& romPath, const std::string& name, auto done)
+    {
+        fs::path save = Frontend::PathFromUtf8(session.SavePathOf(romPath));
+        session.Backups.Run([&, save, name, keep = session.SaveBackupsToKeep(), done]
+        {
+            messenger->Post([done, result = session.Backups.Restore(save, name, keep)] { done(result); });
         });
     };
     host.QuitToStart = [&, confirmStop]
@@ -263,6 +278,8 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error)
     {
         menuBooting = false;
+        // the last boot's, which Boot doesn't clear without a file
+        session.BootError.clear();
         bool hasStarted = !file.empty() && session.Boot(path, false, file);
         ui.LaunchBooted(hasStarted);
         if (hasStarted)
@@ -570,6 +587,11 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             input.RumbleEnabled = settings.GetBool("desktop_rumble", true);
             if (!input.RumbleEnabled)
                 input.StopRumble();
+            return true;
+        }
+        if (key.rfind("save_backup", 0) == 0)
+        {
+            session.ApplySaveBackupSettings();
             return true;
         }
         // the console, the BIOS, the JIT and the GBA slot are set up as a game boots

@@ -14,6 +14,8 @@ namespace Frontend
 namespace
 {
 
+constexpr int BUSY_TIMEOUT_MS = 2000;
+
 // Schema migrations in order; each runs in a transaction and bumps user_version.
 struct Migration { int Version; const char* Sql; };
 const Migration kMigrations[] = {
@@ -78,6 +80,8 @@ const Migration kMigrations[] = {
     {4,
         // scanned_at when stored by a build that checks every read behind it; the rest may hold a short read's hash and are read again once
         "ALTER TABLE roms ADD COLUMN read_checked INTEGER NOT NULL DEFAULT 0;"},
+    {5,
+        "ALTER TABLE play_history ADD COLUMN play_time INTEGER NOT NULL DEFAULT 0;"}, // ms, unpaused
 };
 
 struct Statement
@@ -113,7 +117,7 @@ bool LibraryDb::Open(const std::filesystem::path& file)
         Db = nullptr;
         return false;
     }
-    sqlite3_busy_timeout(Db, 2000);
+    sqlite3_busy_timeout(Db, BUSY_TIMEOUT_MS);
     Exec("PRAGMA journal_mode = WAL");
     Exec("PRAGMA synchronous = NORMAL");
     if (!Migrate())
@@ -416,12 +420,12 @@ bool LibraryDb::LoadRoms(std::vector<LibraryEntry>& out)
     return true;
 }
 
-bool LibraryDb::LoadPlays(std::map<std::string, int64_t>& out)
+bool LibraryDb::LoadPlays(std::map<std::string, PlayRow>& out)
 {
     std::lock_guard guard(Lock);
     if (!Db)
         return false;
-    Statement q(Db, "SELECT path, last_played FROM play_history");
+    Statement q(Db, "SELECT path, last_played, play_time FROM play_history");
     if (!q)
         return false;
     while (sqlite3_step(q.S) == SQLITE_ROW)
@@ -429,7 +433,7 @@ bool LibraryDb::LoadPlays(std::map<std::string, int64_t>& out)
         std::string path = q.ColText(0);
         for (char& c : path)
             c = (char)tolower((unsigned char)c);
-        out[path] = q.ColInt(1);
+        out[path] = {q.ColInt(1), q.ColInt(2)};
     }
     return true;
 }
@@ -535,6 +539,22 @@ bool LibraryDb::SetPlayed(const std::string& path, int64_t when)
     up.Text(1, path);
     up.Int(2, when);
     return up && sqlite3_step(up.S) == SQLITE_DONE;
+}
+
+bool LibraryDb::AddPlayTime(const std::string& path, int64_t ms)
+{
+    std::lock_guard guard(Lock);
+    if (!Db)
+        return false;
+    Statement up(Db, "INSERT INTO play_history (path, last_played, play_time) VALUES (?, 0, ?)"
+        " ON CONFLICT (path) DO UPDATE SET play_time = play_time + excluded.play_time");
+    up.Text(1, path);
+    up.Int(2, ms);
+    // no wait with Lock held, which the UI thread takes too
+    sqlite3_busy_timeout(Db, 0);
+    bool ok = up && sqlite3_step(up.S) == SQLITE_DONE;
+    sqlite3_busy_timeout(Db, BUSY_TIMEOUT_MS);
+    return ok;
 }
 
 bool LibraryDb::LoadConfigs(std::map<std::string, std::map<std::string, std::string>>& out)

@@ -737,6 +737,7 @@ int main(int argc, char** argv)
     Frontend::EmulatorThread::Callbacks callbacks;
     Frontend::GameSession session(opts, settings, layouts, library, windows, presenter, audio, input, emuThread, achievements, luaSession,
         metadata, *messenger, profileDir, temporaryProfile, emuWindow, emuContext, callbacks, std::move(layoutPicks));
+    messenger->OnLuaStateLoadedNow = [&] { session.BackUpAfterStateLoad(*session.Emu); };
     luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { session.Camera.SetScriptRequest(request); };
     // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
     Platform::StopReason stopReason = Platform::StopReason::Unknown;
@@ -788,7 +789,7 @@ int main(int argc, char** argv)
             instance.setAchievementsProgressHandler(&achievements);
         if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
-        else if (session.CommandLineGame && !opts.StatePath.empty() && !LoadStateFile(opts, instance, opts.StatePath))
+        else if (session.CommandLineGame && !opts.StatePath.empty() && !session.LoadState(instance, opts.StatePath))
         {
             session.StartFailed = true;
             return false;
@@ -856,7 +857,7 @@ int main(int argc, char** argv)
                     fprintf(stderr, "--at %u:state: no state to load\n", at.Frame);
                 else if (session.HardcoreNow())
                     fprintf(stderr, "ra: --at %u:state ignored in hardcore mode\n", at.Frame);
-                else if (!LoadStateFile(opts, instance, opts.StatePath))
+                else if (!session.LoadState(instance, opts.StatePath))
                 {
                     fprintf(stderr, "--at %u:state: the state didn't load, stopping\n", at.Frame);
                     session.StateFailed = true;
@@ -2029,6 +2030,7 @@ int main(int argc, char** argv)
         }
         takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
+        session.UpdatePlayTime();
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
         steps.End("the app's own tasks");
@@ -2043,6 +2045,7 @@ int main(int argc, char** argv)
     }
 
     sleepWatch.Stop();
+    session.EndPlayTime();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
     if (session.Emu)
     {
@@ -2112,7 +2115,7 @@ int main(int argc, char** argv)
     // the sync stopped (its requests cancelled), then the library's worker (a scan stops between two files)
     bool syncEnded = metadata.Close();
     badges.Close();
-    bool scanEnded = library.Close();
+    bool scanEnded = library.Close(), backupsEnded = session.Backups.Close();
     bool cheatsEnded = cheats.Close();
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
@@ -2134,7 +2137,7 @@ int main(int argc, char** argv)
     timeEndPeriod(1);
 #endif
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
-    if (!syncEnded || !scanEnded || !cheatsEnded)
+    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded)
         exitLeavingWorker(exitCode);
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);
