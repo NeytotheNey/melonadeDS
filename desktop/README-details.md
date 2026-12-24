@@ -398,7 +398,8 @@ first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin 
 when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
 Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
 mounted under `/run/media`. By touch, a drag scrolls the list and the arrow leaves. Only files of the kind asked for are listed, and
-names that start with a dot are left out.
+names that start with a dot are left out. Each folder is read on a thread of its own that nothing waits for, so a network drive whose
+server is gone shows "Reading…" while Back, Up one folder and the tabs keep working; what it still gives after that is dropped.
 
 ### Settings screen
 

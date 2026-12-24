@@ -5,8 +5,12 @@
 #endif
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <optional>
+#include <thread>
 
 #include "PosixCompat.h"
 #include "Settings.h"
@@ -55,11 +59,53 @@ bool ListBrowserFolder(const fs::path& folder, const std::vector<std::string>& e
     return !error;
 }
 
+BrowserListing ReadBrowserFolder(const fs::path& folder, const std::vector<std::string>& extensions, const fs::path& fallback)
+{
+    std::error_code error;
+    BrowserListing listing;
+    listing.Folder = fallback.empty() || fs::is_directory(folder, error) ? folder : fallback;
+    listing.IsReadable = ListBrowserFolder(listing.Folder, extensions, listing.Entries);
+    return listing;
+}
+
+struct FolderReader::Job
+{
+    std::mutex Lock;
+    std::condition_variable Done;
+    std::optional<BrowserListing> Result; // under Lock
+};
+
+void FolderReader::Start(std::function<BrowserListing()> read)
+{
+    Current = std::make_shared<Job>();
+    std::thread([job = Current, read = std::move(read)]
+    {
+        BrowserListing listing = read();
+        std::lock_guard guard(job->Lock);
+        job->Result = std::move(listing);
+        job->Done.notify_all();
+    }).detach();
+}
+
+bool FolderReader::Take(BrowserListing& listing, std::chrono::milliseconds timeout)
+{
+    if (!Current)
+        return false;
+    {
+        std::unique_lock lock(Current->Lock);
+        if (!Current->Done.wait_for(lock, timeout, [this] { return Current->Result.has_value(); }))
+            return false;
+        listing = std::move(*Current->Result);
+    }
+    Current.reset();
+    return true;
+}
+
 fs::path BrowserStart(const std::string& start, const fs::path& home)
 {
     std::error_code error;
     fs::path folder = fs::absolute(PathFromUtf8(start), error).lexically_normal();
-    if (start.empty() || error || !fs::is_directory(folder, error))
+    if (start.empty() || error)
         return home;
     // without its last slash, which would be a step of its own on the way up
     return folder.has_filename() || !folder.has_relative_path() ? folder : folder.parent_path();

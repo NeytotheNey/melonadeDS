@@ -1,5 +1,6 @@
 // The in-app file and folder browser, for where the system's file dialog can't be seen or opened.
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -21,6 +22,9 @@ namespace Ui
 namespace
 {
 
+// a local folder is read within this, so the list changes in one step; a slower one shows "Reading" meanwhile
+constexpr auto QUICK_READ = std::chrono::milliseconds(50);
+
 // [path] cut from its start to fit [width], since its end says where it is
 std::string FitPathEnd(App& app, const fs::path& path, float width)
 {
@@ -41,10 +45,11 @@ public:
     FileBrowserScreen(std::string title, std::vector<std::string> extensions, const std::string& start, std::function<void(const std::string&)> picked)
         : Title(std::move(title)), Extensions(std::move(extensions)), Picked(std::move(picked))
     {
-        Open(Frontend::BrowserStart(start, Frontend::HomeFolder()), {});
+        Open(Frontend::BrowserStart(start, Frontend::HomeFolder()), {}, Frontend::HomeFolder());
     }
 
     const char* Id() const override { return "file-browser"; }
+    bool IsWaiting() const override { return IsReading; }
 
     // the folder shown before this one, and out of the browser from the first
     bool Back(App&) override
@@ -65,6 +70,7 @@ public:
 
     void Draw(App& app) override
     {
+        TakeListing(std::chrono::milliseconds(0));
         const Palette& p = app.Colors();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
         float footer = FooterHeight(app), pad = app.Px(40);
@@ -129,20 +135,44 @@ private:
     bool PicksFolder() const { return Extensions.empty(); }
 
     // [focused]: the entry that gets the focus, or the first one; copies, since callers pass this screen's own paths
-    void Open(fs::path folder, fs::path focused)
+    void Open(fs::path folder, fs::path focused, fs::path fallback = {})
     {
         Folder = folder;
-        IsReadable = Frontend::ListBrowserFolder(folder, Extensions, Entries);
-        auto found = std::find_if(Entries.begin(), Entries.end(), [&](const Frontend::BrowserEntry& e) { return e.Path == focused; });
-        DefaultEntry = found == Entries.end() ? 0 : (int)(found - Entries.begin());
         FocusedPath = focused;
+        Entries.clear();
+        IsReadable = false;
+        IsReading = true;
+        ShowFromTop();
         // read again with each folder, so a drive plugged in meanwhile shows
         Places = Frontend::RemovableDrives();
         Places.insert(Places.begin(), Frontend::HomeFolder());
+        Reader.Start([folder, extensions = Extensions, fallback] { return Frontend::ReadBrowserFolder(folder, extensions, fallback); });
+        TakeListing(QUICK_READ);
+        if (IsReading)
+            printf("ui: file browser reading %s\n", Frontend::PathToUtf8(folder).c_str());
+        fflush(stdout);
+    }
+
+    void ShowFromTop()
+    {
         WantFocus = true;
         FocusId = 0;
         ResetScroll = true;
-        printf("ui: file browser at %s (%zu entries%s)\n", Frontend::PathToUtf8(folder).c_str(), Entries.size(), IsReadable ? "" : ", can't be read");
+    }
+
+    void TakeListing(std::chrono::milliseconds timeout)
+    {
+        Frontend::BrowserListing listing;
+        if (!IsReading || !Reader.Take(listing, timeout))
+            return;
+        IsReading = false;
+        Folder = std::move(listing.Folder);
+        Entries = std::move(listing.Entries);
+        IsReadable = listing.IsReadable;
+        auto found = std::find_if(Entries.begin(), Entries.end(), [&](const Frontend::BrowserEntry& e) { return e.Path == FocusedPath; });
+        DefaultEntry = found == Entries.end() ? 0 : (int)(found - Entries.begin());
+        ShowFromTop();
+        printf("ui: file browser at %s (%zu entries%s)\n", Frontend::PathToUtf8(Folder).c_str(), Entries.size(), IsReadable ? "" : ", can't be read");
         fflush(stdout);
     }
 
@@ -190,7 +220,7 @@ private:
         if (MenuRow(app, "##up", Icon::FolderOpen, "Up one folder", nullptr, Entries.empty() && !(PicksFolder() && IsReadable), !isRoot))
             choice = {Choice::What::Up, {}};
         if (!IsReadable || Entries.empty())
-            SectionLabel(app, !IsReadable ? "Can't read this folder" : PicksFolder() ? "No folders in here" : "No folders or matching files in here");
+            SectionLabel(app, IsReading ? "Reading\xe2\x80\xa6" : !IsReadable ? "Can't read this folder" : PicksFolder() ? "No folders in here" : "No folders or matching files in here");
         ImGuiListClipper clipper;
         clipper.Begin((int)Entries.size());
         if (WantFocus && !Entries.empty())
@@ -219,6 +249,8 @@ private:
     std::vector<fs::path> Places; // home, then the drives
     std::vector<Visit> History;
     int DefaultEntry = 0;
+    Frontend::FolderReader Reader;
+    bool IsReading = false; // the folder's contents aren't here yet
     bool IsReadable = false;
     bool ResetScroll = false;
     bool IsDragging = false;

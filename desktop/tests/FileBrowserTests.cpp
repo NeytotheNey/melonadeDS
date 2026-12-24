@@ -1,6 +1,7 @@
 // The in-app file browser's listing, its start folder and the removable drives
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -107,11 +108,64 @@ TEST(FileBrowser, anUnreadableOrMissingFolderIsEmptyAndSaysSo)
 TEST(FileBrowser, itStartsInTheFolderGivenOrAtHome)
 {
     TempFolder root("start");
+    fs::create_directories(root.Path / "home" / "roms");
     root.File("game.nds");
-    CHECK(BrowserStart(root.Path.string(), "/home/x") == root.Path);
-    CHECK(BrowserStart("", "/home/x") == fs::path("/home/x"));
-    CHECK(BrowserStart((root.Path / "gone").string(), "/home/x") == fs::path("/home/x"));
-    CHECK(BrowserStart((root.Path / "game.nds").string(), "/home/x") == fs::path("/home/x"));
+    fs::path home = root.Path / "home";
+    CHECK(BrowserStart("", home) == home);
+    CHECK(BrowserStart((root.Path / "gone").string(), home) == root.Path / "gone");
+    CHECK(ReadBrowserFolder(root.Path, {}, home).Folder == root.Path);
+    CHECK(ReadBrowserFolder(root.Path / "game.nds", {}, home).Folder == home);
+    BrowserListing gone = ReadBrowserFolder(root.Path / "gone", {}, home);
+    CHECK(gone.Folder == home);
+    CHECK(gone.IsReadable);
+    CHECK(std::string("roms/") == Names(gone.Entries));
+    // a folder the user went to stays shown, as one that can't be read
+    BrowserListing kept = ReadBrowserFolder(root.Path / "gone", {}, {});
+    CHECK(kept.Folder == root.Path / "gone");
+    CHECK(!kept.IsReadable);
+}
+
+TEST(FileBrowser, aBlockedReadHoldsNothingUpAndItsLateResultIsDropped)
+{
+    std::promise<void> release, ended;
+    std::shared_future<void> released = release.get_future().share();
+    BrowserListing listing;
+    {
+        FolderReader reader;
+        CHECK(!reader.Take(listing, std::chrono::milliseconds(0)));
+        reader.Start([released, &ended]
+        {
+            released.wait();
+            ended.set_value_at_thread_exit();
+            return BrowserListing {"/nas", {}, true};
+        });
+        CHECK(!reader.Take(listing, std::chrono::milliseconds(10)));
+        reader.Start([] { return BrowserListing {"/home", {}, true}; });
+        CHECK(reader.Take(listing, std::chrono::seconds(10)));
+        CHECK(listing.Folder == fs::path("/home"));
+        CHECK(!reader.Take(listing, std::chrono::milliseconds(0)));
+    }
+    // the blocked read ends after its reader is gone
+    release.set_value();
+    ended.get_future().wait();
+    CHECK(listing.Folder == fs::path("/home"));
+}
+
+TEST(FileBrowser, aReadCanEndAfterItsReaderIsGone)
+{
+    std::promise<void> release, ended;
+    std::shared_future<void> released = release.get_future().share();
+    {
+        FolderReader reader;
+        reader.Start([released, &ended]
+        {
+            released.wait();
+            ended.set_value_at_thread_exit();
+            return BrowserListing {"/nas", {{"/nas/a", "a", true}}, true};
+        });
+    }
+    release.set_value();
+    ended.get_future().wait();
 }
 
 // a last slash or a dot would be a step of its own on the way up
