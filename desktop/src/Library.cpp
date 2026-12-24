@@ -528,7 +528,6 @@ void Library::Publish()
         list->back().Config = config != Configs.end() ? config->second : RomConfig();
         if (Meta)
             ApplyMetadata(*Meta, MetaLibretro, list->back());
-        list->back().HasTitleArt = PretendTitleArt || !list->back().TitleArtFile.empty();
     }
     Snapshot = list;
     Gen++;

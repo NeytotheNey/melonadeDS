@@ -89,7 +89,6 @@ void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& e)
     e.RaGameId = 0;
     e.RaGame = nullptr;
     e.ArtFile = {};
-    e.TitleArtFile = {};
     e.ArtSource = kArtNone;
     e.LibretroName.clear();
     e.Crc32.clear();
@@ -122,7 +121,6 @@ void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& e)
         {
             // box art, else the title screen (the icon, a small badge, only when nothing better is on disk)
             e.ArtFile = !art->second[kArtBox].empty() ? art->second[kArtBox] : art->second[kArtTitle];
-            e.TitleArtFile = art->second[kArtTitle];
             raIcon = art->second[kArtIcon];
             if (!e.ArtFile.empty())
                 e.ArtSource = kArtRetroAchievements;
@@ -135,16 +133,11 @@ void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& e)
         {
             e.LibretroName = name->second;
             auto art = index.LibretroArt.find(name->second);
-            if (art != index.LibretroArt.end())
+            if (art != index.LibretroArt.end() && e.ArtFile.empty())
             {
-                if (e.ArtFile.empty())
-                {
-                    e.ArtFile = !art->second[0].empty() ? art->second[0] : art->second[1];
-                    if (!e.ArtFile.empty())
-                        e.ArtSource = kArtLibretro;
-                }
-                if (e.TitleArtFile.empty())
-                    e.TitleArtFile = art->second[1];
+                e.ArtFile = !art->second[0].empty() ? art->second[0] : art->second[1];
+                if (!e.ArtFile.empty())
+                    e.ArtSource = kArtLibretro;
             }
         }
     }

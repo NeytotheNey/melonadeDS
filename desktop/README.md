@@ -177,7 +177,6 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | Flag | What it does |
 |---|---|
 | `--rom-folder DIR` | a folder for the game library, repeated for more; for the run only, in place of the saved `rom_search_dirs`, never written |
-| `--pretend-title-art`, `--pretend-wide-tiles N` | tests of the Mosaic's wide tiles: every game counts as having title-screen art, and `--pretend-wide-tiles N` makes one in N of them wide. [more](README-details.md#--pretend-title-art-and---pretend-wide-tiles) |
 | `--no-sync` | no network at all for the run: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
 | `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |

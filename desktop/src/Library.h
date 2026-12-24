@@ -48,14 +48,12 @@ struct LibraryEntry
     uint32_t Tint = 0;         // the icon's average color (RGBA), 0 without an icon
     uint32_t GameTint = 0;     // the game's color in the menus (RGBA), as the app picks it (ui/GameTint.h)
     RomConfig Config;          // the game's own settings (rom_config)
-    // True when the game has title art on disk, which gives its mosaic tile a wide size.
-    bool HasTitleArt = false;
 
     // Fields filled in from the metadata sync (RA game, hash, art files, No-Intro name, CRC32).
     int64_t RaGameId = 0;
     int RaHashState = kRaHashUnknown;
     std::shared_ptr<const RaGameRow> RaGame;
-    ArtRef ArtFile, TitleArtFile;
+    ArtRef ArtFile;
     int ArtSource = kArtNone;
     std::string LibretroName, Crc32;
 
@@ -132,10 +130,6 @@ public:
     std::function<void(std::function<void()>)> PostToUi;
     // the game the library's focus was on last, by id, so the library can go back to it after a game
     int64_t LastFocused = 0;
-    // --pretend-title-art: every game counts as having title art, to test wide tiles.
-    bool PretendTitleArt = false;
-    // --pretend-wide-tiles N: makes one in N games with title art wide, to test packing.
-    int PretendWideOneIn = 0;
 
     // Puts the metadata sync's results into entries from the next publish; any thread.
     void SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libretro);

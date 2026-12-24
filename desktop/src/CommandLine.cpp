@@ -217,11 +217,6 @@ void Usage()
         "                              wideCameraReturnToCenter=on|off, wideCameraZoom=Z|default,\n"
         "                              wideCameraZoomOnText=on|off; never stored. --console, --gba and the --wide\n"
         "                              flags beat the stored ones too\n"
-        "  --pretend-title-art         every game counts as having title-screen art, so the Mosaic view gives one in\n"
-        "                              six of them a wide tile (without downloaded art)\n"
-        "  --pretend-wide-tiles N      one in N games with title-screen art (downloaded, or with --pretend-title-art)\n"
-        "                              is wide, picked by path instead of the ROM hash (a library of copies of a few\n"
-        "                              ROMs has a few hashes), to check the packing with many wide tiles\n"
         "  --no-sync                   no network at all for this run: the metadata and art sync makes no requests\n"
         "                              (the art already downloaded still shows, and ROM hashes are still computed)\n"
         "  --sync-now                  scan the library and sync its metadata at the start, without opening the\n"
@@ -824,7 +819,6 @@ bool ParseArgs(int argc, char** argv, Options& opts)
             }
             opts.RomConfigOverrides.emplace_back(spec.substr(0, eq), spec.substr(eq + 1));
         }
-        else if (arg == "--pretend-title-art") opts.PretendTitleArt = true;
         else if (arg == "--no-sync") opts.NoSync = true;
         else if (arg == "--sync-now") opts.SyncNow = true;
         else if (arg == "--metadata-base-url") opts.MetadataBaseUrl = next();
@@ -846,10 +840,6 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--ra-user") opts.RaUser = next();
         else if (arg == "--ra-token") opts.RaToken = next();
         else if (arg == "--sync-backoff") opts.SyncBackoffMs = std::max(1, atoi(next().c_str())) * 1000;
-        else if (arg == "--pretend-wide-tiles")
-        {
-            opts.PretendWideOneIn = std::max(1, atoi(next().c_str()));
-        }
         else if (arg == "-h" || arg == "--help") { Usage(); exit(0); }
         else if (arg[0] == '-') { fprintf(stderr, "unknown option %s\n", arg.c_str()); return false; }
         else opts.RomPath = arg;

@@ -287,12 +287,6 @@ Syntax: `--fixed-time [YYYY-MM-DD[THH:MM[:SS]]]`
 
 The RTC starts at that date and time (2000-2099) instead of now, so runs can be compared; the bare flag starts it at 2026-01-01 12:00. A loaded state sets it again. Games that follow the clock change with it: Pokemon Black and White's day and night, and their seasons by month.
 
-### `--pretend-title-art` and `--pretend-wide-tiles`
-
-Syntax: `--pretend-title-art`, `--pretend-wide-tiles N`
-
-Every game counts as having title-screen art, so the Mosaic view makes one in six of them wide by ROM hash, as the app does; `--pretend-wide-tiles N` makes one in N of the games with title art (downloaded, or pretended) wide by path instead, for a test library of copies of a few ROMs.
-
 ### `--metadata-base-url`, `--thumbnails-base-url` and `--dat-url`
 
 Syntax: `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL`

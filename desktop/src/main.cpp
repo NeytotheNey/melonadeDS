@@ -530,8 +530,6 @@ int main(int argc, char** argv)
     Frontend::Library library;
     library.PostToUi = [&](std::function<void()> task) { messenger->Post(std::move(task)); };
     library.SetFolders(settings.GetStringList("rom_search_dirs"), settings.IsOverridden("rom_search_dirs"));
-    library.PretendTitleArt = opts.PretendTitleArt;
-    library.PretendWideOneIn = opts.PretendWideOneIn;
     // Badge and game icon cache in the media folder; opened once RetroAchievements is.
     Frontend::BadgeCache badges;
     // the metadata and art sync, asked for after each scan (on the library's worker)

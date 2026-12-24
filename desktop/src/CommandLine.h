@@ -152,8 +152,6 @@ struct Options
     std::vector<std::string> RomFolders; // --rom-folder: the library's folders for this run (rom_search_dirs)
     // --rom-config KEY=VALUE: over the booted game's own settings (RomConfig) for this run, never stored
     std::vector<std::pair<std::string, std::string>> RomConfigOverrides;
-    bool PretendTitleArt = false; // --pretend-title-art: every game counts as having title art (the mosaic's wide tiles)
-    int PretendWideOneIn = 0;     // --pretend-wide-tiles N: one in N of them wide, by path
     // the metadata sync (MetadataSync.h): --no-sync, --sync-now, the test servers, and a Web API key for the run only
     bool NoSync = false, SyncNow = false;
     std::string MetadataBaseUrl, ThumbnailsBaseUrl, DatUrl, RaWebApiKey;
