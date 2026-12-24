@@ -68,7 +68,23 @@ class LibraryLayoutTest {
 
     @Test
     fun withShortTabsTheFourButtonsCanStillBeTouched() {
-        assertEquals(194.dp, labels(fontScale = 0.5f, count = "5").row(padding = 8.dp, counts = false))
+        assertEquals(194.dp, labels(fontScale = 0.5f, count = "5").row(padding = 8.dp, counts = false, steps = false))
+    }
+
+    @Test
+    fun theStepsTakeUpWhatShortTabsLeaveOfTheRow() {
+        val narrowest = labels(fontScale = 0.5f, count = "5").row(padding = 8.dp, counts = true, steps = true)
+        assertTrue(narrowest < 194.dp + 100.dp)
+
+        val plan = plan(width = narrowest.value + 20f, word = 0f, margin = 20f, fontScale = 0.5f, count = "5", isWide = true, steps = true)
+        assertTrue(plan.steps)
+        assertEquals(narrowest, plan.row)
+        assertEquals(194.dp, ControlLabels(tab = 5.dp, countedTab = 5.dp).row(padding = 8.dp, counts = true, steps = true))
+    }
+
+    @Test
+    fun aWindowSmallerThanItsMarginsLeavesNoRoomInsteadOfLessThanNone() {
+        listOf(true, false).forEach { assertEquals(0.dp, plan(width = -8f, word = 0f, margin = 20f, isWide = it, steps = true).row) }
     }
 
     @Test
@@ -86,7 +102,7 @@ class LibraryLayoutTest {
 
         assertTrue(plan.word > 48.dp)
         assertTrue(plan.counts)
-        assertTrue(348.dp - plan.word >= labels(1.3f, "500").row(padding = 8.dp, counts = true))
+        assertTrue(348.dp - plan.word >= labels(1.3f, "500").row(padding = 8.dp, counts = true, steps = false))
     }
 
     @Test

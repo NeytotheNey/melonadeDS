@@ -52,10 +52,11 @@ internal fun librarySizes(width: Dp, height: Dp): LibrarySizes = if (width > hei
 
 /** The widths of the tabs' labels at the font scale in use: the widest without and with its count. */
 internal data class ControlLabels(val tab: Dp, val countedTab: Dp) {
-    /** The width of the tabs with [padding] at both sides of their labels, and of the buttons over them. */
-    fun row(padding: Dp, counts: Boolean): Dp {
-        val tabs = LibraryTab.entries.size
-        return (((if (counts) countedTab else tab) + padding * 2) * tabs + CONTROL_GAP * (tabs - 1)).coerceAtLeast(MIN_ROW_WIDTH)
+    /** The width of the tabs with [padding] at both sides of their labels and the L and R boxes if there are [steps], and of the buttons over them. */
+    fun row(padding: Dp, counts: Boolean, steps: Boolean): Dp {
+        val count = LibraryTab.entries.size
+        val tabs = ((if (counts) countedTab else tab) + padding * 2) * count + CONTROL_GAP * (count - 1)
+        return (tabs + if (steps) STEPS_WIDTH else 0.dp).coerceAtLeast(MIN_ROW_WIDTH)
     }
 }
 
@@ -64,12 +65,12 @@ internal data class ControlPlan(val word: Dp, val row: Dp, val counts: Boolean, 
 
 /** Fits the controls into [width], from the start edge to the end margin, beside a word of [wantedWord] width; they come first, so the word gets narrower or goes, and then the counts go; without [fillsRoom] they are as wide as the tabs need. */
 internal fun planControls(width: Dp, wantedWord: Dp, margin: Dp, labels: ControlLabels, fillsRoom: Boolean, wantsSteps: Boolean): ControlPlan {
-    val need = labels.row(NARROW_PADDING, counts = true)
+    val need = labels.row(NARROW_PADDING, counts = true, steps = false)
     val fittingWord = minOf(wantedWord, width - need)
     val word = if (fittingWord >= MIN_WORD_WIDTH) fittingWord else 0.dp
-    val room = width - word.coerceAtLeast(margin)
+    // A window can be tiny for a moment
+    val room = (width - word.coerceAtLeast(margin)).coerceAtLeast(0.dp)
     val counts = need <= room
-    val steps = wantsSteps && labels.row(NARROW_PADDING, counts) + STEPS_WIDTH <= room
-    val wantedRow = labels.row(WIDE_PADDING, counts) + if (steps) STEPS_WIDTH else 0.dp
-    return ControlPlan(word, row = if (fillsRoom) room else wantedRow.coerceAtMost(room), counts, steps)
+    val steps = wantsSteps && labels.row(NARROW_PADDING, counts, steps = true) <= room
+    return ControlPlan(word, row = if (fillsRoom) room else labels.row(WIDE_PADDING, counts, steps).coerceAtMost(room), counts, steps)
 }
