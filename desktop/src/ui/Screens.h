@@ -36,7 +36,7 @@ std::unique_ptr<Screen> MakeAchievementsScreen();
 bool HasAchievementList(Host& host);
 // a script's options over the pause menu: saved to the game's settings and the script restarted with them, or cancelled
 std::unique_ptr<Screen> MakeLuaOptionsScreen(const Frontend::LuaScriptStatus& script);
-// the savestate slots, on the Save tab or the Load tab
+// the pause menu on its States tab, to save or to load
 std::unique_ptr<Screen> MakeStatesScreen(bool save);
 // the settings, on one of its tabs: video, display, emulation, audio, controls, library, achievements
 std::unique_ptr<Screen> MakeSettingsScreen(const std::string& tab = "");

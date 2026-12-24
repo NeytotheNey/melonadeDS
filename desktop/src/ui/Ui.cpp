@@ -507,14 +507,14 @@ bool App::OpenPath(const std::string& path)
     {
         if (!game)
             return false;
-        if (Stack.empty())
-            OpenPause();
         // a RetroAchievements hardcore session loads no states: pause/load is the pause menu alone
         bool hardcore = HostPtr->HardcoreSession && HostPtr->HardcoreSession();
+        if (path == "pause/save" || (path == "pause/load" && !hardcore))
+            Push(MakeStatesScreen(path == "pause/save"));
+        else if (Stack.empty())
+            OpenPause();
         if (path == "pause/layout")
             Push(MakeLayoutsScreen(LayoutsFor::InGame));
-        else if (path == "pause/save" || (path == "pause/load" && !hardcore))
-            Push(MakeStatesScreen(path == "pause/save"));
     }
     else if (path == "layouts")
     {
