@@ -9,6 +9,7 @@
 #include <sstream>
 #include <utility>
 
+#include "FileUtil.h"
 #include "Library.h"
 #include "LibraryDb.h"
 #include "MetadataSyncInternal.h"
@@ -540,7 +541,7 @@ void MetadataSync::Run()
             Clearing = true;
             lock.unlock();
             std::error_code ec;
-            uintmax_t removed = fs::remove_all(MediaDir, ec);
+            uintmax_t removed = RemoveTree(MediaDir, ec);
             printf("metadata: downloaded art cleared (%llu files and folders)%s\n", (unsigned long long)removed,
                 ec ? (" with an error: " + ec.message()).c_str() : "");
             fflush(stdout);

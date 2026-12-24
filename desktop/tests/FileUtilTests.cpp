@@ -50,7 +50,7 @@ TEST(FileUtil, aWriteToALinkGoesToItsTarget)
 {
     std::error_code error;
     fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-link";
-    RemoveTree(root);
+    RemoveTree(root, error);
     fs::create_directories(root, error);
     std::ofstream(root / "real") << "hello";
     bool linked = MakeLink("real", root / "link") && MakeLink("gone", root / "dead");
@@ -59,9 +59,9 @@ TEST(FileUtil, aWriteToALinkGoesToItsTarget)
     fs::path target = linked ? WriteTarget(root / "link", linkError) : fs::path();
     if (linked)
         (void)WriteTarget(root / "dead", deadError);
-    bool isSame = linked && fs::equivalent(target, root / "real", error);
+    bool isSame = linked && ReadText(target) == "hello";
     uint64_t size = linked ? FileSize(root / "link", sizeError) : 0;
-    RemoveTree(root);
+    RemoveTree(root, error);
     CHECK(!plainError && plain == root / "real");
     CHECK(!missingError && missing == root / "new");
     if (!linked)
@@ -69,6 +69,47 @@ TEST(FileUtil, aWriteToALinkGoesToItsTarget)
     CHECK(!linkError && target.filename() == "real" && isSame);
     CHECK(deadError);
     CHECK(!sizeError && size == 5);
+}
+
+TEST(FileUtil, aRemovedTreeLeavesWhatItsLinksLeadTo)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-tree";
+    for (bool isJunction : {false, true})
+    {
+        RemoveTree(root, error);
+        fs::create_directories(root / "tree" / "in", error);
+        fs::create_directories(root / "kept", error);
+        std::ofstream(root / "tree" / "in" / "file") << "x";
+        std::ofstream(root / "kept" / "file") << "kept";
+        auto link = [&](const fs::path& at)
+        {
+#ifdef _WIN32
+            if (isJunction)
+                return MakeJunction(root / "kept", at);
+#endif
+            return MakeLink(root / "kept", at, true);
+        };
+        if (!link(root / "tree" / "in" / "link") || !link(root / "top") || !MakeLink(root / "kept" / "file", root / "tree" / "file"))
+        {
+            RemoveTree(root, error);
+            CHECK(!isJunction);
+            continue;
+        }
+        bool areLinks = IsLink(root / "top") && IsLink(root / "tree" / "file") && !IsLink(root / "tree") && !IsLink(root / "kept" / "file");
+        std::error_code treeError, topError, missingError;
+        uintmax_t removed = RemoveTree(root / "tree", treeError), top = RemoveTree(root / "top", topError);
+        uintmax_t missing = RemoveTree(root / "tree", missingError);
+        bool isGone = IsMissing(root / "tree") && IsMissing(root / "top");
+        std::string kept = ReadText(root / "kept" / "file");
+        RemoveTree(root, error);
+        CHECK(areLinks);
+        CHECK(!treeError && removed == 5);
+        CHECK(!topError && top == 1);
+        CHECK(!missingError && missing == 0);
+        CHECK(isGone);
+        CHECK(kept == "kept");
+    }
 }
 
 #ifndef _WIN32

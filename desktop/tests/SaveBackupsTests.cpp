@@ -7,6 +7,7 @@
 #include <iterator>
 #include <stdexcept>
 
+#include "FileUtil.h"
 #include "SaveBackups.h"
 #include "Test.h"
 #include "TestLinks.h"
@@ -28,7 +29,7 @@ public:
     {
         std::error_code error;
         Root = fs::temp_directory_path(error) / name;
-        RemoveTree(Root);
+        RemoveTree(Root, error);
         fs::create_directories(Root, error);
         Save = Root / "Game.sav";
         Backups.Now = [this] { return BackupTime {2026, 11, 19, 11, 47, Second++}; };
@@ -37,7 +38,7 @@ public:
     {
         std::error_code error;
         fs::permissions(Root / "save-backups", fs::perms::owner_all, error);
-        RemoveTree(Root);
+        RemoveTree(Root, error);
     }
 
     static void Write(const fs::path& file, const std::string& text)
@@ -233,6 +234,23 @@ TEST(SaveBackups, aLinkedSaveStaysALink)
     // the game started by the save's own path
     CHECK(f.Backups.MarkRunning(f.Root / "sync" / "real.sav"));
     CHECK(f.Restore("Game.sav.20261119-114701.bak") == RestoreResult::GameRunning);
+}
+
+// the save a link leads to made by the game's start, which marks it again then
+TEST(SaveBackups, aSaveMadeThroughALinkIsTheRunningGames)
+{
+    Folder f("melonade-tests-backup-made-by-link");
+    Folder::Write(f.Save, "one");
+    CHECK(f.BackUp() == BackupResult::Created);
+    fs::remove(f.Save);
+    fs::create_directories(f.Root / "sync");
+    if (!MakeLink("sync/real.sav", f.Save))
+        return;
+    CHECK(f.Backups.MarkRunning(f.Save));
+    Folder::Write(f.Root / "sync" / "real.sav", "two");
+    CHECK(f.Backups.MarkRunning(f.Save));
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::GameRunning);
+    CHECK(Folder::Read(f.Save) == "two");
 }
 
 // a target that is away (an unplugged drive), and one that can't be read (a folder)

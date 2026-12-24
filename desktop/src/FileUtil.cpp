@@ -32,7 +32,7 @@ bool IsNothingThere(DWORD error)
     return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
 }
 
-// Where [path] leads through every link, which has to be there.
+// Where [path] leads through every link, which has to be there, as "\\?\C:\..." or "\\?\UNC\server\share\...", which has no length limit.
 fs::path FinalPath(const fs::path& path, std::error_code& error)
 {
     error.clear();
@@ -51,7 +51,13 @@ fs::path FinalPath(const fs::path& path, std::error_code& error)
     if (error)
         return {};
     text.resize(length);
-    // "\\?\UNC\server\share" or "\\?\C:\", in the usual form
+    return text;
+}
+
+// FinalPath's result as paths are usually written
+fs::path UsualForm(const fs::path& path)
+{
+    const std::wstring& text = path.native();
     if (text.starts_with(L"\\\\?\\UNC\\"))
         return L"\\" + text.substr(7);
     return text.starts_with(L"\\\\?\\") ? text.substr(4) : text;
@@ -103,15 +109,67 @@ fs::path ResolvedPath(const fs::path& path, std::error_code& error)
     whole = NormalPath(whole);
     fs::path resolved = FinalPath(whole, error);
     if (!error)
-        return resolved;
+        return UsualForm(resolved);
     // a file that isn't there yet, by its folder
     resolved = FinalPath(whole.parent_path(), error);
     if (!error)
-        return resolved / whole.filename();
+        return UsualForm(resolved) / whole.filename();
     error.clear();
     return whole;
 #else
     return fs::weakly_canonical(path, error);
+#endif
+}
+
+bool IsLink(const fs::path& path)
+{
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        return false;
+    WIN32_FIND_DATAW data;
+    HANDLE find = FindFirstFileW(path.c_str(), &data);
+    if (find == INVALID_HANDLE_VALUE)
+        return true;
+    FindClose(find);
+    // (a cloud folder's own files aren't behind a link)
+    return IsReparseTagNameSurrogate(data.dwReserved0);
+#else
+    std::error_code error;
+    return fs::is_symlink(path, error);
+#endif
+}
+
+uintmax_t RemoveTree(const fs::path& path, std::error_code& error)
+{
+#ifdef _WIN32
+    error.clear();
+    DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+    {
+        if (DWORD reason = GetLastError(); !IsNothingThere(reason))
+            error = {(int)reason, std::system_category()};
+        return 0;
+    }
+    uintmax_t removed = 0;
+    bool isFolder = attributes & FILE_ATTRIBUTE_DIRECTORY;
+    if (isFolder && !IsLink(path))
+    {
+        for (fs::directory_iterator it(path, error), end; !error && it != end; it.increment(error))
+        {
+            removed += RemoveTree(it->path(), error);
+            if (error)
+                return removed;
+        }
+        if (error)
+            return removed;
+    }
+    if (isFolder ? RemoveDirectoryW(path.c_str()) : DeleteFileW(path.c_str()))
+        return removed + 1;
+    error = LastError();
+    return removed;
+#else
+    return fs::remove_all(path, error);
 #endif
 }
 
@@ -166,10 +224,9 @@ fs::path WriteTarget(const fs::path& file, std::error_code& error)
             error = {(int)reason, std::system_category()};
         return file;
     }
-    return attributes & FILE_ATTRIBUTE_REPARSE_POINT ? FinalPath(file, error) : file;
+    return IsLink(file) ? FinalPath(file, error) : file;
 #else
-    std::error_code linkError;
-    return fs::is_symlink(file, linkError) ? fs::canonical(file, error) : file;
+    return IsLink(file) ? fs::canonical(file, error) : file;
 #endif
 }
 

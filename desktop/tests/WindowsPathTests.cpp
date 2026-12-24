@@ -13,6 +13,7 @@
 #include "SaveSlots.h"
 #include "Settings.h"
 #include "Test.h"
+#include "TestLinks.h"
 
 using namespace Frontend;
 namespace fs = std::filesystem;
@@ -57,6 +58,10 @@ TEST(WindowsPaths, aNetworkPathKeepsItsServer)
     for (const char* root : {"\\\\nas\\Roms", "\\\\nas\\Roms\\", "\\\\nas\\Roms\\DS\\..", "\\\\nas\\Roms\\..\\.."})
         CHECK(Library::NormalizePath(root) == "\\\\nas\\Roms");
     CHECK(Library::SameFolder("//NAS/roms/", "\\\\nas\\Roms"));
+    // the libretro art's own check that a folder stays in its place
+    fs::path art = "\\\\nas\\profile\\media\\libretro";
+    CHECK(NormalPath(art / "Game (USA)").parent_path() == NormalPath(art));
+    CHECK(NormalPath(art / "..\\Game (USA)").parent_path() != NormalPath(art));
     CHECK(!IsNetworkPath("C:\\Roms") && !IsNetworkPath("\\Roms") && !IsNetworkPath("Roms"));
 }
 
@@ -120,6 +125,54 @@ TEST(WindowsPaths, aNetworkFoldersRomIsListedAndItsSaveBackedUp)
     CHECK(backup == BackupResult::Created);
     CHECK(restored == RestoreResult::Restored);
     CHECK(running == RestoreResult::GameRunning);
+}
+
+// a target past Windows' usual 260 characters, which only its "\\?\" form reaches
+TEST(WindowsPaths, aLinkToALongPathIsWrittenAndStaysOne)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-long", longRoot = L"\\\\?\\" + root.wstring();
+    fs::path folder = longRoot;
+    CreateDirectoryW(folder.c_str(), nullptr);
+    for (int i = 0; i < 6; i++)
+    {
+        folder /= std::string(50, (char)('a' + i));
+        CreateDirectoryW(folder.c_str(), nullptr);
+    }
+    fs::path real = folder / "real.sav", save = root / "Game.sav";
+    std::ofstream(real, std::ios::binary) << "one";
+    bool linked = MakeLink(real, save), isWritten = false, isLink = false;
+    BackupResult backup = BackupResult::Failed;
+    RestoreResult restored = RestoreResult::Failed, running = RestoreResult::Failed;
+    std::string text;
+    if (linked)
+    {
+        SaveBackups backups;
+        backups.Now = [second = 0]() mutable { return BackupTime {2026, 11, 19, 11, 47, second++}; };
+        backup = backups.BackUp(save, 10);
+        // as a save state is
+        fs::path target = WriteTarget(save, error);
+        isWritten = !error && WriteFileAtomically(target, "two", 3);
+        restored = backups.Restore(save, "Game.sav.20261119-114700.bak", 10);
+        (void)backups.MarkRunning(real);
+        running = backups.Restore(save, "Game.sav.20261119-114700.bak", 10);
+        isLink = IsLink(save);
+        std::getline(std::ifstream(real, std::ios::binary), text);
+    }
+    // from the inside, as libstdc++ can't list a folder this deep
+    DeleteFileW(real.c_str());
+    for (; folder != longRoot; folder = folder.parent_path())
+        RemoveDirectoryW(folder.c_str());
+    RemoveTree(root, error);
+    CHECK(real.native().size() > 300);
+    CHECK(!error);
+    if (!linked)
+        return;
+    CHECK(backup == BackupResult::Created);
+    CHECK(isWritten);
+    CHECK(restored == RestoreResult::Restored && text == "one");
+    CHECK(running == RestoreResult::GameRunning);
+    CHECK(isLink);
 }
 
 // the share's own top folder, where many keep their ROMs: Windows' runtime says it isn't there

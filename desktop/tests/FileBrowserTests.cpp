@@ -10,6 +10,7 @@
 #endif
 
 #include "FileBrowser.h"
+#include "FileUtil.h"
 #include "Test.h"
 #include "TestLinks.h"
 
@@ -27,12 +28,14 @@ struct TempFolder
 {
     explicit TempFolder(const std::string& name) : Path(fs::temp_directory_path() / ("melonade-tests-browser-" + name))
     {
-        RemoveTree(Path);
+        std::error_code error;
+        RemoveTree(Path, error);
         fs::create_directories(Path);
     }
     ~TempFolder()
     {
-        RemoveTree(Path);
+        std::error_code error;
+        RemoveTree(Path, error);
     }
     void File(const std::string& name) const { std::ofstream(Path / name) << "x"; }
 

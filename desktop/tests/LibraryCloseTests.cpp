@@ -18,10 +18,12 @@
 #include <string>
 #include <thread>
 
+#include "FileUtil.h"
 #include "Library.h"
 #include "MetadataSync.h"
 #include "RomFile.h"
 #include "Test.h"
+#include "TestLinks.h"
 
 using namespace Frontend;
 namespace fs = std::filesystem;
@@ -230,6 +232,30 @@ TEST(LibraryClose, anArtClearIsFinishedWhateverTheLimit)
     fs::remove_all(root, error);
     CHECK(ended);
     CHECK(!imageLeft);
+}
+
+// art kept elsewhere: the clear takes the link, as Linux always did
+TEST(LibraryClose, anArtClearLeavesTheFilesBehindALink)
+{
+    std::error_code error;
+    fs::path root = MakeRoot("melonade-tests-close-clear-link");
+    std::ofstream(root / "roms" / "icon.png", std::ios::binary) << "image";
+    if (!MakeLink(root / "roms", root / "profile" / "media", true))
+        return;
+    {
+        Library library;
+        MetadataSync metadata;
+        library.Open(root / "profile", 1);
+        MetadataSync::Config config;
+        config.NoSync = true;
+        metadata.Open(library, config, "", false);
+        metadata.ClearArt();
+        (void)metadata.Close();
+    }
+    bool isLinkGone = IsMissing(root / "profile" / "media"), isImageLeft = fs::exists(root / "roms" / "icon.png", error);
+    RemoveTree(root, error);
+    CHECK(isLinkGone);
+    CHECK(isImageLeft);
 }
 
 // a game booted while the scan is stuck in a ROM's read is hashed without waiting for it

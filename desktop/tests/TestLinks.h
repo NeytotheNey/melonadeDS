@@ -1,8 +1,9 @@
-// Links for the tests, since libstdc++ neither makes nor sees them on Windows
+// Links for the tests, since libstdc++ can't make them on Windows
 #pragma once
 
 #include <cstdio>
 #include <filesystem>
+#include <string>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -28,33 +29,12 @@ inline bool MakeLink(const std::filesystem::path& target, const std::filesystem:
 #endif
 }
 
-inline bool IsLink(const std::filesystem::path& path)
-{
 #ifdef _WIN32
-    DWORD attributes = GetFileAttributesW(path.c_str());
-    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT);
-#else
-    return std::filesystem::is_symlink(path);
-#endif
-}
-
-// remove_all, which goes through folder links on Windows and deletes what they lead to
-inline void RemoveTree(const std::filesystem::path& folder)
+// a junction, which Windows lets everyone make
+inline bool MakeJunction(const std::filesystem::path& folder, const std::filesystem::path& link)
 {
-    std::error_code error;
-#ifdef _WIN32
-    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
-    {
-        if (!IsLink(it->path()))
-        {
-            if (it->is_directory())
-                RemoveTree(it->path());
-        }
-        else if (!RemoveDirectoryW(it->path().c_str()))
-            DeleteFileW(it->path().c_str());
-    }
-#endif
-    std::filesystem::remove_all(folder, error);
+    return _wsystem((L"mklink /J \"" + link.wstring() + L"\" \"" + folder.wstring() + L"\" > nul").c_str()) == 0;
 }
+#endif
 
 }
