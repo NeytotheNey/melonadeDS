@@ -13,14 +13,14 @@
 namespace Ui
 {
 
-// A dialog with two answers; [Accept] runs once it's closed.
+// A dialog with two answers, or only [No] to close it; [Accept] runs once it's closed.
 struct QuestionSpec
 {
     // its log name ("ui: ...")
     std::string Id;
     std::string Title, Body;
-    const char* Yes;
-    const char* No;
+    const char* Yes = nullptr;
+    const char* No = nullptr;
     bool IsYesDanger = false, IsYesDefault = false;
     std::function<void(App&)> Accept;
 };

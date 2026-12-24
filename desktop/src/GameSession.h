@@ -180,8 +180,11 @@ public:
     std::function<void(const std::string& romFile)> OnGameReady = [](const std::string&) {};
     // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
     bool RaLoadSettled = false;
-    // Why the last boot failed, in words for a toast.
+    // Why the last boot failed, in words for the player, and whether it only waits for AllowNewSave.
     std::string BootError;
+    bool CanBootWithNewSave = false;
+    // the player's answer for the next boot of [path] (UTF-8): start it anew though a folder that may have its save can't be opened
+    void AllowNewSave(const std::string& path) { NewSaveAllowed = path; }
     SaveBackups Backups;
     // a game starts with a save or a new one that the player should know about; in words for a toast
     std::function<void(const std::string& text)> OnSaveNotice = [](const std::string&) {};
@@ -202,8 +205,11 @@ private:
     std::filesystem::path TestSaveOf(const std::string& path) const;
     // a save this game could use is being restored; asked by the paths' text alone, without file work
     bool IsSaveRestoring(const std::string& path);
-    // false, with BootError set and logged, when [files] can't be used
+    // false, with BootError set and logged, when the game can't start with [files]
     bool AcceptBootFiles(const BootFiles& files);
+    // the path AllowNewSave gave, until the next boot, and whether it's for the one that runs now
+    std::string NewSaveAllowed;
+    bool IsNewSaveAllowed = false;
     WideCameraCallbacks CameraCallbacks();
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
     void StartWidescreen(const RomConfig& game);

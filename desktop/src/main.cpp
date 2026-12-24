@@ -1219,6 +1219,18 @@ int main(int argc, char** argv)
     // the command line's ROM, unless --open asks for the library
     bool openLibrary = opts.OpenScreen == "start" || opts.OpenScreen == "library" || opts.OpenScreen == "library/details"
         || opts.OpenScreen == "library/settings" || opts.OpenScreen == "library/settings/mods";
+    // from the library, once the player takes a new save for the command line's game
+    std::function<void()> bootAgain = [&]
+    {
+        messenger->Post([&]
+        {
+            bool hasStarted = session.Boot(opts.RomPath, true);
+            if (hasStarted)
+                ui.CloseAll();
+            else
+                Frontend::ShowRefusedStart(ui, session, opts.RomPath, bootAgain);
+        });
+    };
     if (!opts.RomPath.empty() && !openLibrary)
     {
         bool hasBooted = session.Boot(opts.RomPath, true);
@@ -1234,7 +1246,7 @@ int main(int argc, char** argv)
         {
             // started from Steam, there's nowhere else to say why
             ui.ShowStart();
-            ui.Toast(session.BootError);
+            Frontend::ShowRefusedStart(ui, session, opts.RomPath, bootAgain);
         }
     }
     else

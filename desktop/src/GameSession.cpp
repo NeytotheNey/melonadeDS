@@ -359,9 +359,19 @@ GameSession::BootFiles GameSession::FindBootFiles(const std::string& path, bool 
 
 bool GameSession::AcceptBootFiles(const BootFiles& files)
 {
-    if (files.Error().empty())
+    CanBootWithNewSave = files.Error().empty() && !files.Save.Unreachable.empty() && !IsNewSaveAllowed;
+    if (files.Error().empty() && !CanBootWithNewSave)
         return true;
     BootError = files.Error();
+    if (CanBootWithNewSave)
+    {
+        BootError = "No save was found for this game, but it may have one here, which can't be opened now:\n\n";
+        for (const fs::path& place : files.Save.Unreachable)
+            BootError += PathToUtf8(place) + "\n";
+        BootError += "\nConnect the drive to use that save, or start the game with a new one.";
+        fprintf(stderr, "saves: the game isn't started before the player knows: %s\n", files.Save.Log.c_str());
+        return false;
+    }
     const std::string& log = files.Save.Error.empty() ? files.States.Log : files.Save.Log;
     fprintf(stderr, "saves: the game isn't started: %s (%s)\n", BootError.c_str(), log.c_str());
     return false;
@@ -556,6 +566,8 @@ void GameSession::Stop()
 bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile)
 {
     // before the game that runs now is stopped for nothing
+    CanBootWithNewSave = false;
+    IsNewSaveAllowed = std::exchange(NewSaveAllowed, "") == path;
     if (IsSaveRestoring(path))
     {
         BootError = RESTORING_TEXT;
@@ -771,9 +783,9 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
         fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
             romFile.c_str(), savePath.c_str());
         if (!isThere)
-            BootError = "The game's save can't be made in " + PathToUtf8(PathFromUtf8(savePath).parent_path());
+            BootError = "The game's save can't be made.\n\n" + savePath;
         else if (!Platform::CheckFileWritable(savePath))
-            BootError = "The game's save can't be written to, so it isn't started";
+            BootError = "The game's save can't be written to, so the game isn't started.\n\n" + savePath;
         Backups.MarkStopped();
         return false;
     }

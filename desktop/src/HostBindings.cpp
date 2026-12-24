@@ -26,6 +26,7 @@
 #include "RewindStates.h"
 #include "RomFile.h"
 #include "RunConfig.h"
+#include "SaveBindings.h"
 #include "ScreenWindows.h"
 #include "Secret.h"
 #include "Settings.h"
@@ -306,8 +307,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             // back to the library (the game that ran before is stopped)
             if (!session.Emu && ui.TopId() != "library")
                 ui.ShowStart();
-            ui.Toast(!session.BootError.empty() ? session.BootError
-                                                : "Couldn't open " + Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()));
+            ShowRefusedStart(ui, session, path, [&host, path] { (void)host.BootRom(path); });
         }
     };
     // the start that counts: a cancelled one's file may still come

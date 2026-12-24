@@ -16,6 +16,7 @@
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "PauseMenu.h"
 #include "Screens.h"
 #include "Settings.h"
 #include "SettingsPages.h"
@@ -772,17 +773,45 @@ private:
     {
         SectionLabel(app, "Save files");
         Frontend::SaveSettings saves = Frontend::SaveSettings::Read(Store(app));
-        bool isBeside = saves.IsBesideRom, hasFolder = !saves.Folder.empty();
+        bool isBeside = saves.IsBesideRom, hasFolder = !saves.Folder.Path.empty();
         Toggle(app, "use_rom_dir", "Save next to ROM file", isBeside ? "New games save beside their ROMs"
             : hasFolder ? "New games save in the folder below" : "Pick a folder below. Until then, new games still save beside their ROMs", true);
-        std::string folder = Frontend::PathToUtf8(saves.Folder);
+        std::string folder = Frontend::PathToUtf8(saves.Folder.Path);
         bool isUsed = !isBeside || hasFolder;
         bool isPressed = DetailRow(app, "sram_dir", 0, "Save file directory", hasFolder ? folder.c_str() : "Not set", isUsed && TakeFirst(), isUsed);
         Track("sram_dir");
-        NoteText(app, "Applies when a game starts. Saves you have are never moved, copied or deleted: a game with a save in only one of the two places "
-            "goes on using it there. With one in both, the place picked here wins. A folder that can't be opened stops the game from starting.");
+        std::string earlier;
+        for (const Frontend::SaveFolder& other : saves.Earlier)
+            earlier += (earlier.empty() ? "" : ", ") + Frontend::PathToUtf8(other.Path);
+        bool isForgetting = !earlier.empty() && DangerRow(app, "##earliersaves", "Earlier save folders", earlier, "Forget");
+        if (!earlier.empty())
+            Track("earliersaves");
+        NoteText(app, "Applies when a game starts. Saves you have are never moved, copied or deleted: a game with a save goes on using it where it is, "
+            "also in an earlier save folder. With several saves, the place picked here wins, then the ROM's folder, then the newest earlier folder. "
+            "No game starts while the save folder in use can't be opened.");
+        if (isForgetting)
+            AskForgetFolders(app);
         if (isPressed)
             PickSaveFolder(app, folder);
+    }
+
+    void AskForgetFolders(App& app)
+    {
+        QuestionSpec question;
+        question.Id = "settings/saves/forget";
+        question.Title = "Forget the earlier save folders?";
+        question.Body = "Nothing in them is deleted, but games don't look for saves and save states there anymore. A game with its only save there "
+            "starts without it.";
+        question.Yes = "Forget";
+        question.No = "Cancel";
+        question.IsYesDanger = true;
+        question.Accept = [this](App& app)
+        {
+            Change(app, Frontend::EARLIER_SAVE_FOLDERS_KEY, picojson::value(picojson::array()));
+            // its row is gone
+            FocusSide(true);
+        };
+        app.Push(MakeQuestionScreen(std::move(question)));
     }
 
     void PickSaveFolder(App& app, const std::string& start)

@@ -12,6 +12,7 @@
 #include "SaveLocations.h"
 #include "Settings.h"
 #include "ui/Host.h"
+#include "ui/PauseMenu.h"
 #include "ui/Ui.h"
 
 namespace fs = std::filesystem;
@@ -41,20 +42,6 @@ std::optional<fs::path> FindBackedUpSave(const std::function<SaveLocation()>& fi
         }
     }
     return save.File;
-}
-
-// the picked folder with its place on its drive, so a drive that's gone is told from an empty folder
-void StoreFolderPlace(Settings& settings)
-{
-    std::string folder = settings.GetString("sram_dir", "");
-    std::string place = folder.empty() ? "" : PlaceInFileSystem(PathFromUtf8(folder));
-    picojson::array list;
-    if (!place.empty())
-        list = {picojson::value(folder), picojson::value(place)};
-    if (settings.IsOverridden("sram_dir"))
-        settings.Override(SAVE_FOLDER_PLACE_KEY, picojson::value(list));
-    else if (!list.empty() || settings.Find(SAVE_FOLDER_PLACE_KEY))
-        settings.Set(SAVE_FOLDER_PLACE_KEY, picojson::value(list));
 }
 
 }
@@ -96,19 +83,43 @@ void BindSaves(Ui::Host& host, Ui::App& ui, GameSession& session, DesktopEventMe
     };
     host.ChangeSetting = [&, change = std::move(host.ChangeSetting)](const std::string& key, const picojson::value& value)
     {
-        fs::path oldFolder = SaveSettings::Read(*host.Settings).Folder;
+        fs::path oldFolder = SaveSettings::Read(*host.Settings).Folder.Path;
+        // before the change, so no crash between the two loses the old folder
+        if (key == "sram_dir")
+            RememberSaveFolder(*host.Settings, value.is<std::string>() ? value.get<std::string>() : "");
         bool isLive = change(key, value);
         if (key.rfind("save_backup", 0) == 0)
             session.ApplySaveBackupSettings();
-        if (key == "sram_dir")
-        {
-            StoreFolderPlace(*host.Settings);
-            if (!oldFolder.empty() && oldFolder != SaveSettings::Read(*host.Settings).Folder)
-                ui.Toast("The saves in the old folder stay there. Games don't look for them there anymore");
-        }
+        if (key == "sram_dir" && !oldFolder.empty() && SaveSettings::Read(*host.Settings).Folder.Path != oldFolder)
+            ui.Toast("Games with a save in the old folder keep using it there");
         // a running game keeps its save and its states' folders
         return isLive && key != "use_rom_dir" && key != "sram_dir" && key != "save_state_location";
     };
+}
+
+void ShowRefusedStart(Ui::App& ui, GameSession& session, const std::string& path, std::function<void()> startAgain)
+{
+    if (session.BootError.empty())
+    {
+        ui.Toast("Couldn't open " + PathToUtf8(PathFromUtf8(path).filename()));
+        return;
+    }
+    Ui::QuestionSpec question;
+    question.Id = "start-refused";
+    question.Title = session.CanBootWithNewSave ? "Start with a new save?" : "The game can't start";
+    question.Body = session.BootError;
+    question.No = "Close";
+    if (session.CanBootWithNewSave)
+    {
+        question.Yes = "Start new";
+        question.No = "Don't start";
+        question.Accept = [&session, path, startAgain = std::move(startAgain)](Ui::App&)
+        {
+            session.AllowNewSave(path);
+            startAgain();
+        };
+    }
+    ui.Push(Ui::MakeQuestionScreen(std::move(question)));
 }
 
 }

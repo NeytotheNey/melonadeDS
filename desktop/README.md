@@ -291,6 +291,7 @@ F10 = fit of the focused detached window.
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
 | `use_rom_dir` | `true`, `false` | new games save beside their ROMs (the app's key, default on), or in `sram_dir` |
 | `sram_dir` | a folder | the [save folder](README-details.md#save-folder) (the app's key; its value is a content URI, this is a path). `desktop_sram_dir_place` is the folder's place on its drive, stored with it |
+| `desktop_earlier_sram_dirs` | a list of folders with their places | the save folders before it, newest first, whose saves are still used |
 | `save_state_location` | `save_dir`, `rom_dir`, `internal_dir` | where new save states go (the app's key, default `save_dir`): with the saves, beside the ROM, or in the profile's `savestates` folder |
 | `save_backup_on_game_start`, `save_backup_on_state_load` | `true`, `false` | the [save backups](README-details.md#save-backups) (the app's keys, default on) |
 | `save_backups_to_keep` | `"3"`, `"5"`, `"10"`, `"20"`, `"50"` | the newest backups kept per game (the app's key, default `"10"`, never fewer than 3) |

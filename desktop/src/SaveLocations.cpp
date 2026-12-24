@@ -11,7 +11,9 @@
 #endif
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
+#include <utility>
 
 #include "SaveSlots.h"
 #include "Settings.h"
@@ -23,9 +25,6 @@ namespace Frontend
 
 namespace
 {
-
-constexpr const char* SHARED_NAME_ERROR = "Another game has the same file name and would share this save. Rename one, with its save";
-constexpr const char* SHARED_STATES_ERROR = "Another game has the same file name and would share these save states. Rename one, with its files";
 
 enum class Found { Nothing, Empty, Data, Unreadable };
 
@@ -45,21 +44,39 @@ Found Look(const fs::path& file)
     return std::ifstream(file, std::ios::binary).get() != std::ifstream::traits_type::eof() ? Found::Data : Found::Unreadable;
 }
 
-// why the save folder can't be used now, for the player; empty when it can
-std::string FolderProblem(const SaveSettings& settings)
+// why [folder] can't be used now, for the player; empty when it can
+std::string FolderProblem(const SaveFolder& folder)
 {
     std::error_code error;
-    fs::file_type type = fs::status(settings.Folder, error).type();
+    fs::file_type type = fs::status(folder.Path, error).type();
     if (type == fs::file_type::not_found)
-        return "The save folder isn't there. Connect its drive, or change it in Settings > Saves and rewind";
+        return "isn't there. Connect its drive";
     if (!error && type != fs::file_type::directory)
-        return "The save folder isn't a folder. Change it in Settings > Saves and rewind";
-    fs::directory_iterator listing(settings.Folder, error);
+        return "isn't a folder. Put it back";
+    fs::directory_iterator listing(folder.Path, error);
     if (error)
-        return "The save folder can't be opened. Check its drive, or change it in Settings > Saves and rewind";
-    if (!settings.FolderPlace.empty() && PlaceInFileSystem(settings.Folder) != settings.FolderPlace)
-        return "The save folder's drive isn't connected. Connect it, or pick the folder again in Settings";
+        return "can't be opened. Check its drive";
+    if (!folder.Place.empty() && PlaceInFileSystem(folder.Path) != folder.Place)
+        return "is on a drive that isn't connected. Connect it";
     return "";
+}
+
+std::string FolderError(const fs::path& folder, const std::string& problem)
+{
+    return "The save folder " + problem + ", or pick the folder again in Settings > Saves and rewind.\n\n" + PathToUtf8(folder);
+}
+
+std::string SharedError(const char* what, const SaveQuery& query, const fs::path& other, const fs::path& shared)
+{
+    return "Another game has the same file name, so both would use one " + std::string(what) + ". Rename one of the games together with its save.\n\n"
+         + PathToUtf8(query.Rom) + "\n" + PathToUtf8(other) + "\n\nBoth would use " + PathToUtf8(shared);
+}
+
+bool IsSameFolder(const fs::path& a, const fs::path& b)
+{
+    std::error_code error;
+    // a slash at the end makes no other folder
+    return (a / "").lexically_normal() == (b / "").lexically_normal() || fs::equivalent(a, b, error);
 }
 
 // the file name without its extension, as fs::path::stem() has it
@@ -129,6 +146,35 @@ bool HasStates(const fs::path& folder, const fs::path& rom)
     return false;
 }
 
+fs::path AbsoluteFolder(const std::string& folder)
+{
+    std::error_code error;
+    fs::path whole = fs::absolute(PathFromUtf8(folder), error);
+    return error ? PathFromUtf8(folder) : whole;
+}
+
+// The settings with each folder once, in the search's order; the ROM's own as the save folder is the same as none.
+SaveSettings WithoutRepeats(const SaveQuery& query)
+{
+    SaveSettings settings = query.Settings;
+    std::vector<fs::path> known = {RomFolderOf(query)};
+    if (!settings.Folder.Path.empty() && IsSameFolder(settings.Folder.Path, known[0]))
+    {
+        settings.Folder = {};
+        settings.IsBesideRom = true;
+    }
+    if (!settings.Folder.Path.empty())
+        known.push_back(settings.Folder.Path);
+    std::erase_if(settings.Earlier, [&](const SaveFolder& folder)
+    {
+        if (std::any_of(known.begin(), known.end(), [&](const fs::path& other) { return IsSameFolder(other, folder.Path); }))
+            return true;
+        known.push_back(folder.Path);
+        return false;
+    });
+    return settings;
+}
+
 std::string Quoted(const fs::path& path)
 {
     return "\"" + PathToUtf8(path) + "\"";
@@ -145,12 +191,22 @@ SaveSettings SaveSettings::Read(const Settings& settings)
     std::string folder = folders.empty() ? settings.GetString("sram_dir", "") : folders[0];
     if (!folder.empty())
     {
-        std::error_code error;
-        fs::path whole = fs::absolute(PathFromUtf8(folder), error);
-        read.Folder = error ? PathFromUtf8(folder) : whole;
+        read.Folder.Path = AbsoluteFolder(folder);
         std::vector<std::string> place = settings.GetStringList(SAVE_FOLDER_PLACE_KEY);
         if (place.size() == 2 && place[0] == folder)
-            read.FolderPlace = place[1];
+            read.Folder.Place = place[1];
+    }
+    const picojson::value* earlier = settings.Find(EARLIER_SAVE_FOLDERS_KEY);
+    if (earlier && earlier->is<picojson::array>())
+    {
+        for (const picojson::value& item : earlier->get<picojson::array>())
+        {
+            const picojson::array pair = item.is<picojson::array>() ? item.get<picojson::array>() : picojson::array();
+            if (pair.size() != 2 || !pair[0].is<std::string>() || !pair[1].is<std::string>() || pair[0].get<std::string>().empty())
+                continue;
+            if (read.Earlier.size() < MAX_EARLIER_SAVE_FOLDERS)
+                read.Earlier.push_back({AbsoluteFolder(pair[0].get<std::string>()), pair[1].get<std::string>()});
+        }
     }
     std::string states = settings.GetString("save_state_location", "save_dir");
     read.States = states == "rom_dir" ? StateLocation::RomFolder : states == "internal_dir" ? StateLocation::Internal : StateLocation::SaveFolder;
@@ -177,6 +233,46 @@ std::string PlaceInFileSystem(const fs::path& folder)
 }
 #endif
 
+void RememberSaveFolder(Settings& settings, const std::string& folder)
+{
+    const SaveSettings before = SaveSettings::Read(settings);
+    auto toList = [](const std::string& folder, const std::string& place)
+    {
+        return picojson::value(picojson::array {picojson::value(folder), picojson::value(place)});
+    };
+    // a run's own folder (--setting) is forgotten with it
+    auto store = [&](const char* key, const picojson::value& value)
+    {
+        if (settings.IsOverridden("sram_dir"))
+            settings.Override(key, value);
+        else
+            settings.Set(key, value);
+    };
+    std::string place = folder.empty() ? "" : PlaceInFileSystem(PathFromUtf8(folder));
+    if (!place.empty() || settings.Find(SAVE_FOLDER_PLACE_KEY))
+        store(SAVE_FOLDER_PLACE_KEY, place.empty() ? picojson::value(picojson::array()) : toList(folder, place));
+
+    std::vector<SaveFolder> folders = before.Earlier;
+    if (!before.Folder.Path.empty())
+        folders.insert(folders.begin(), before.Folder);
+    std::vector<fs::path> known;
+    if (!folder.empty())
+        known.push_back(AbsoluteFolder(folder));
+    picojson::array list;
+    for (const SaveFolder& earlier : folders)
+    {
+        if (std::any_of(known.begin(), known.end(), [&](const fs::path& other) { return IsSameFolder(other, earlier.Path); }))
+            continue;
+        known.push_back(earlier.Path);
+        if (list.size() < MAX_EARLIER_SAVE_FOLDERS)
+            list.push_back(toList(PathToUtf8(earlier.Path), earlier.Place));
+        else
+            printf("saves: %s is no longer among the earlier save folders\n", Quoted(earlier.Path).c_str());
+    }
+    if (!list.empty() || settings.Find(EARLIER_SAVE_FOLDERS_KEY))
+        store(EARLIER_SAVE_FOLDERS_KEY, picojson::value(list));
+}
+
 bool SharesSaveName(std::string_view romA, std::string_view romB)
 {
     return EqualsIgnoringCase(StemOf(romA), StemOf(romB));
@@ -186,76 +282,99 @@ std::vector<fs::path> SavePlaces(const SaveQuery& query)
 {
     fs::path beside = query.Rom;
     beside.replace_extension(".sav");
-    if (query.Settings.Folder.empty())
-        return {beside};
-    fs::path inFolder = query.Settings.Folder / beside.filename();
-    return query.Settings.IsBesideRom ? std::vector {beside, inFolder} : std::vector {inFolder, beside};
+    std::vector<fs::path> places = {beside};
+    const SaveSettings& settings = query.Settings;
+    if (!settings.Folder.Path.empty())
+        places.insert(settings.IsBesideRom ? places.end() : places.begin(), settings.Folder.Path / beside.filename());
+    for (const SaveFolder& earlier : settings.Earlier)
+        places.push_back(earlier.Path / beside.filename());
+    return places;
 }
 
-SaveLocation FindSave(const SaveQuery& query)
+SaveLocation FindSave(const SaveQuery& asked)
 {
+    SaveQuery query = asked;
+    if (!query.Settings.Folder.Path.empty() || !query.Settings.Earlier.empty())
+        query.Settings = WithoutRepeats(asked);
+    const SaveSettings& settings = query.Settings;
     SaveLocation save;
     save.Places = SavePlaces(query);
-    save.File = save.Places[0];
     if (save.Places.size() == 1)
+    {
+        save.File = save.Places[0];
         return save;
-
+    }
     auto refuse = [&](const std::string& why, const std::string& log)
     {
         save.File.clear();
+        save.Unreachable.clear();
         save.Error = why;
         save.Log = log;
         return save;
     };
-    const bool isBeside = query.Settings.IsBesideRom;
-    const fs::path& folder = query.Settings.Folder;
-    std::string problem = FolderProblem(query.Settings);
-    if (!problem.empty() && !isBeside)
-        return refuse(problem, "the save folder " + Quoted(folder) + " can't be used");
-    std::error_code error;
-    if (problem.empty() && fs::equivalent(folder, RomFolderOf(query), error))
+    // which of the places is the ROM's, which the save folder's; the earlier folders' come after both
+    const bool hasFolder = !settings.Folder.Path.empty(), isInFolder = hasFolder && !settings.IsBesideRom;
+    const size_t besideAt = isInFolder ? 1 : 0, folderAt = isInFolder ? 0 : 1, earlierAt = hasFolder ? 2 : 1;
+
+    std::vector<fs::path> found, unreachable, opened;
+    for (size_t i = 0; i < save.Places.size(); i++)
     {
-        save.File = save.Places[isBeside ? 0 : 1];
-        save.Places = {save.File};
-        return save;
+        const fs::path& file = save.Places[i];
+        if (i != besideAt)
+        {
+            const SaveFolder& folder = i >= earlierAt ? settings.Earlier[i - earlierAt] : settings.Folder;
+            std::string problem = FolderProblem(folder);
+            // the folder in use must be there; without another one the rest is still searched
+            if (!problem.empty() && i == 0)
+                return refuse(FolderError(folder.Path, problem), "the save folder " + Quoted(folder.Path) + " can't be used");
+            if (!problem.empty())
+            {
+                unreachable.push_back(folder.Path);
+                continue;
+            }
+            opened.push_back(folder.Path);
+        }
+        Found look = Look(file);
+        std::error_code error;
+        if (look == Found::Data && (found.empty() || !fs::equivalent(found[0], file, error)))
+            found.push_back(file);
+        else if (look == Found::Unreadable && found.empty() && (i == 0 || i == besideAt))
+            return refuse("The game's save can't be read, so the game isn't started without it.\n\n" + PathToUtf8(file), Quoted(file) + " can't be read");
+        else if (look == Found::Unreadable)
+            unreachable.push_back(file);
+    }
+    save.IsNew = found.empty();
+    save.File = save.IsNew ? save.Places[0] : found[0];
+    const size_t usedAt = std::find(save.Places.begin(), save.Places.end(), save.File) - save.Places.begin();
+
+    // a save in a folder could be another game's
+    fs::path namesake = usedAt != besideAt || save.IsNew ? FindNamesake(query) : fs::path();
+    if (!namesake.empty() && usedAt != besideAt)
+        return refuse(SharedError("save", query, namesake, save.File), Quoted(query.Rom) + " and " + Quoted(namesake) + " would share " + Quoted(save.File));
+    for (const fs::path& folder : save.IsNew && namesake.empty() ? opened : std::vector<fs::path>())
+    {
+        std::string name = PathToUtf8(save.File.filename()), other = FindOtherSpelling(folder, name);
+        if (!other.empty())
+            return refuse("A save folder has this save with other capitals in its name. Rename it to " + name + ".\n\n" + PathToUtf8(folder / PathFromUtf8(other)),
+                Quoted(folder) + " has " + other + ", and the game needs " + name);
     }
 
-    Found first = Look(save.Places[0]), second = problem.empty() || !isBeside ? Look(save.Places[1]) : Found::Unreadable;
-    if (first == Found::Unreadable)
-        return refuse("The game's save can't be read, so it isn't started without it", Quoted(save.Places[0]) + " can't be read");
-    if (first != Found::Data && second == Found::Unreadable)
-        return refuse(!problem.empty() ? problem : "The game's save can't be read, so it isn't started without it",
-            Quoted(save.Places[1]) + " can't be read, and " + Quoted(save.Places[0]) + " has no save");
-    if (first != Found::Data && second == Found::Data)
-        save.File = save.Places[1];
-    save.IsNew = first != Found::Data && second != Found::Data;
-
-    // a save in the folder could be another game's
-    bool isInFolder = (save.File == save.Places[0]) != isBeside;
-    std::string name = PathToUtf8(save.File.filename());
-    if (fs::path other = isInFolder ? FindNamesake(query) : fs::path(); !other.empty())
-        return refuse(SHARED_NAME_ERROR, Quoted(query.Rom) + " and " + Quoted(other) + " would share " + Quoted(save.File));
-    if (std::string other = isInFolder && save.IsNew ? FindOtherSpelling(folder, name) : ""; !other.empty())
-        return refuse("The save folder has this save with other capitals in its name. Rename it like the game",
-            Quoted(folder) + " has " + other + ", and the game needs " + name);
-
+    const char* place = usedAt == besideAt ? "beside the ROM" : usedAt == folderAt && hasFolder ? "in the save folder" : "in an earlier save folder";
     if (save.IsNew)
     {
-        save.Notice = isBeside ? "No save found: a new one beside the ROM" : "No save found: a new one in the save folder";
-        save.Log = "a new one in " + Quoted(save.File) + "; there's none in " + Quoted(save.Places[1]);
+        save.Unreachable = unreachable;
+        save.Notice = std::string("No save found: a new one ") + place;
+        save.Log = "a new one in " + Quoted(save.File);
     }
-    else if (save.File == save.Places[1])
+    else if (found.size() > 1 || usedAt > 0)
     {
-        save.Notice = isBeside ? "Using the save in the save folder, not beside the ROM"
-                               : "Using the save beside the ROM, not in the save folder";
-        save.Log = "using " + Quoted(save.File) + " where it is; there's none in " + Quoted(save.Places[0]);
+        save.Notice = (found.size() > 1 ? "Several saves found: using the one " : "Using the save ") + std::string(place);
+        save.Log = "using " + Quoted(save.File) + " where it is";
     }
-    else if (second == Found::Data && !fs::equivalent(save.Places[0], save.Places[1], error))
-    {
-        save.Notice = isBeside ? "Two saves found: using the one beside the ROM"
-                               : "Two saves found: using the save folder's";
-        save.Log = "using " + Quoted(save.File) + "; another one, left as it is, is " + Quoted(save.Places[1]);
-    }
+    for (size_t i = 1; i < found.size(); i++)
+        save.Log += "; another one, left as it is, is " + Quoted(found[i]);
+    for (const fs::path& path : unreachable)
+        save.Log += (save.Log.empty() ? "" : "; ") + Quoted(path) + " can't be opened, so it isn't known if it has one";
     return save;
 }
 
@@ -275,43 +394,45 @@ StateFolders FindStates(const SaveQuery& query, const fs::path& profileDir)
     using Location = SaveSettings::StateLocation;
     const SaveSettings& settings = query.Settings;
     const fs::path rom = RomFolderOf(query), internal = profileDir / "savestates";
+    const bool hasFolder = !settings.Folder.Path.empty();
     StateFolders states;
-    states.IsSaveFolder = settings.States == Location::SaveFolder && !settings.IsBesideRom && !settings.Folder.empty();
-    fs::path first = settings.States == Location::Internal ? internal : states.IsSaveFolder ? settings.Folder : rom;
-    std::string problem = settings.Folder.empty() ? "" : FolderProblem(settings);
-    if (states.IsSaveFolder && !problem.empty())
+    states.IsSaveFolder = settings.States == Location::SaveFolder && !settings.IsBesideRom && hasFolder;
+    fs::path first = settings.States == Location::Internal ? internal : states.IsSaveFolder ? settings.Folder.Path : rom;
+    if (std::string problem = states.IsSaveFolder ? FolderProblem(settings.Folder) : ""; !problem.empty())
     {
-        states.Error = problem;
-        states.Log = "the save folder " + Quoted(settings.Folder) + " can't be used";
+        states.Error = FolderError(first, problem);
+        states.Log = "the save folder " + Quoted(first) + " can't be used";
         return states;
     }
-    std::error_code error;
-    auto isSame = [&](const fs::path& a, const fs::path& b) { return a == b || fs::equivalent(a, b, error); };
     // only the ROM's own folder can't have another game's states of this name
-    const bool isShared = !isSame(first, rom);
-    fs::path namesake = isShared ? FindNamesake(query) : fs::path();
-    if (!namesake.empty())
+    if (fs::path namesake = IsSameFolder(first, rom) ? fs::path() : FindNamesake(query); !namesake.empty())
     {
-        states.Error = SHARED_STATES_ERROR;
+        states.Error = SharedError("set of save states", query, namesake, first);
         states.Log = Quoted(query.Rom) + " and " + Quoted(namesake) + " would share the states in " + Quoted(first);
         return states;
     }
+
+    // the save's order, and the profile before the earlier folders
+    std::vector<SaveFolder> others = {{rom, ""}, {internal, ""}};
+    if (hasFolder)
+        others.insert(settings.IsBesideRom ? others.begin() + 1 : others.begin(), settings.Folder);
+    others.insert(others.end(), settings.Earlier.begin(), settings.Earlier.end());
     states.Folders = {first};
-    for (const fs::path& other : {settings.Folder, rom, internal})
+    for (const SaveFolder& other : others)
     {
-        bool isKnown = std::any_of(states.Folders.begin(), states.Folders.end(), [&](const fs::path& known) { return isSame(known, other); });
-        if (other.empty() || isKnown)
+        bool isKnown = std::any_of(states.Folders.begin(), states.Folders.end(), [&](const fs::path& known) { return IsSameFolder(known, other.Path); });
+        if (isKnown)
             continue;
-        if (other == settings.Folder && !problem.empty())
-            states.Log += "states in " + Quoted(other) + " can't be listed, as it can't be opened; ";
-        else if (!HasStates(other, query.Rom))
+        if (other.Path != rom && other.Path != internal && !FolderProblem(other).empty())
+            states.Log += "states in " + Quoted(other.Path) + " can't be listed, as it can't be opened; ";
+        else if (!HasStates(other.Path, query.Rom))
             continue;
-        else if (other != rom && !(namesake = FindNamesake(query)).empty())
-            states.Log += "states in " + Quoted(other) + " aren't listed, as they could be those of " + Quoted(namesake) + "; ";
+        else if (fs::path namesake = other.Path != rom ? FindNamesake(query) : fs::path(); !namesake.empty())
+            states.Log += "states in " + Quoted(other.Path) + " aren't listed, as they could be those of " + Quoted(namesake) + "; ";
         else
         {
-            states.Folders.push_back(other);
-            states.Log += "also listing the ones in " + Quoted(other) + "; ";
+            states.Folders.push_back(other.Path);
+            states.Log += "also listing the ones in " + Quoted(other.Path) + "; ";
         }
     }
     if (!states.Log.empty())

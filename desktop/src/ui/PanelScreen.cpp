@@ -118,7 +118,9 @@ public:
         float height = TextSize(app, app.Mono, MONO_14, Spec.Body.c_str(), width).y + app.Px(8);
         Dialog dialog = DrawDialogBox(app, Spec.Title, 560, height, true);
         TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), app.Terminal().Text, Spec.Body.c_str(), width);
-        int pressed = DialogButtons(app, dialog, {{Spec.Yes, Spec.IsYesDefault, Spec.IsYesDanger}, {Spec.No, !Spec.IsYesDefault}});
+        // without a Yes the only button is the second answer
+        int pressed = !Spec.Yes ? (DialogButtons(app, dialog, {{Spec.No, true}}) == 0 ? 1 : -1)
+            : DialogButtons(app, dialog, {{Spec.Yes, Spec.IsYesDefault, Spec.IsYesDanger}, {Spec.No, !Spec.IsYesDefault}});
         if (pressed < 0)
             return;
         // (closed screens are kept until the frame ends)
