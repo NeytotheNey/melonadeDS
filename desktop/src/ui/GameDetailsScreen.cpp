@@ -108,6 +108,7 @@ public:
     explicit GameDetailsScreen(const LibraryEntry& entry) : Entry(entry) {}
 
     const char* Id() const override { return "library/details"; }
+    bool ShowsCovered() const override { return true; }
 
     bool Back(App&) override
     {
@@ -159,7 +160,9 @@ private:
         if (lib && lib->Generation() != SeenGen)
         {
             SeenGen = lib->Generation();
-            for (const LibraryEntry& e : *lib->Entries())
+            // held, as a scan can put another list in its place meanwhile
+            std::shared_ptr<const std::vector<LibraryEntry>> entries = lib->Entries();
+            for (const LibraryEntry& e : *entries)
             {
                 if (e.Id == Entry.Id)
                 {

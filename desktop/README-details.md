@@ -556,7 +556,7 @@ column.
 
 **Playing** a game from the library, the Open ROM dialog or the command line records when it was played, and applies its game
 settings (the console and the GBA slot; the log says `game settings: ... (by <hash>); boots as DS (<why>)`). A zip or 7z is unpacked into
-the profile's `rom-cache` folder first (on the worker, so the menus keep drawing; the command line's on the spot), named for the
+the profile's `rom-cache` folder first (on the worker, under a box over the menus that only waits; the command line's on the spot), named for the
 archive, its entry, size and time so a changed archive is unpacked again; the cache keeps the last three. The save and the slots go
 next to the archive, as for a plain ROM.
 

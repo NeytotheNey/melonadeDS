@@ -25,6 +25,9 @@ std::unique_ptr<Screen> MakeLibraryScreen(LibraryOpen open = LibraryOpen::None);
 std::unique_ptr<Screen> MakeGameDetailsScreen(const Frontend::LibraryEntry& entry);
 // A game's own settings, stored by RA hash; [atMods] opens the Mods tab.
 std::unique_ptr<Screen> MakeGameSettingsScreen(const Frontend::LibraryEntry& entry, bool atMods = false);
+// the box over the menus while [name], a zip or 7z, is unpacked to be played; it only waits, and whoever opened it closes it
+constexpr const char* UNPACKING_ID = "unpacking";
+std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name);
 std::unique_ptr<Screen> MakePauseScreen();
 // The question before stopping or quitting with an unsent unlock: Keep playing or Stop anyway.
 std::unique_ptr<Screen> MakePendingUnlocksQuestion(std::function<void()> stop);

@@ -729,7 +729,9 @@ private:
         {
             Frontend::MetadataSync::Status st = sync->GetStatus();
             size_t games = 0, withArt = 0;
-            for (const Frontend::LibraryEntry& e : *host.Library->Entries())
+            // held, as a scan can put another list in its place meanwhile
+            std::shared_ptr<const std::vector<Frontend::LibraryEntry>> entries = host.Library->Entries();
+            for (const Frontend::LibraryEntry& e : *entries)
             {
                 if (e.State != Frontend::LibraryEntry::kRead)
                     continue;

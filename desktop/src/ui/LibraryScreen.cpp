@@ -697,14 +697,14 @@ void LibraryScreen::DrawBar(App& app, const Place& place)
     ImGui::EndChild();
 }
 
-// a box over the games while a scan runs or a game is unpacked
+// a box over the games while a scan runs
 void LibraryScreen::DrawProgress(App& app, const Place& place, const Progress& progress)
 {
     const TerminalColors& c = app.Terminal();
-    if (!progress.Preparing && (!progress.Scanning || Visible.empty()))
+    if (!progress.Scanning || Visible.empty())
         return;
-    std::string text = progress.Preparing ? "Unpacking" : "Scanning";
-    if (!progress.Preparing && progress.Found > 0)
+    std::string text = "Scanning";
+    if (progress.Found > 0)
         text += " " + std::to_string(progress.Done) + " / " + std::to_string(progress.Found);
     float padding = app.Px(12), line = FontPx(app, app.Mono, MONO_13);
     ImVec2 label = LabelSize(app, MONO_13, text);
@@ -714,7 +714,7 @@ void LibraryScreen::DrawProgress(App& app, const Place& place, const Progress& p
     BoxAt(app, min, max, {c.Ground, c.SegmentLine});
     LabelAt(app, MONO_13, ImVec2((min.x + max.x - label.x) / 2, min.y + padding), c.Ink, text);
     constexpr int CELLS = 8;
-    int lit = progress.Preparing || progress.Found <= 0 ? CELLS : progress.Done * CELLS / progress.Found;
+    int lit = progress.Found <= 0 ? CELLS : progress.Done * CELLS / progress.Found;
     CellBarAt(app, ImVec2(min.x + padding, min.y + padding + line + app.Px(8)), width - 2 * padding, lit, CELLS, c.Selected, c.CellOff, 6);
 }
 

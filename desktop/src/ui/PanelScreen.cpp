@@ -1,4 +1,4 @@
-// The dialogs over the dimmed screen: one with a title, text and caller-drawn rows, and one that asks a question.
+// The dialogs over the dimmed screen: one with a title, text and caller-drawn rows, one that waits for an archive, and one that asks a question.
 #include <algorithm>
 
 #include "PauseMenu.h"
@@ -54,6 +54,40 @@ private:
     float RowsHeight = 0;
 };
 
+class UnpackingScreen : public Screen
+{
+public:
+    explicit UnpackingScreen(std::string name) : Name(std::move(name)) {}
+
+    const char* Id() const override { return UNPACKING_ID; }
+    bool Overlay() const override { return true; }
+    bool IsDialog() const override { return true; }
+    // the game boots once it's done, and the unpacking has no way to stop
+    bool IsWaiting() const override { return true; }
+    bool Back(App&) override { return true; }
+    // also with a game running, whose place the new one takes
+    bool OwnsMenuButton() const override { return true; }
+
+    void Draw(App& app) override
+    {
+        const TerminalColors& c = app.Terminal();
+        float padding = app.Px(DIALOG_PADDING), line = FontPx(app, app.Mono, MONO_14);
+        float width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(480)) - 2 * padding;
+        std::vector<std::string> name = WrapLines(app, app.Mono, MONO_14, Name, width, 3);
+        Dialog dialog = DialogBox(app, "Unpacking", 480, name.size() * line + app.Px(12) + FontPx(app, app.Mono, MONO_12), false);
+        ImVec2 pos(dialog.Min.x + padding, dialog.Content.y);
+        for (const std::string& text : name)
+        {
+            TextAt(app, app.Mono, MONO_14, pos, c.Text, text.c_str());
+            pos.y += line;
+        }
+        TextAt(app, app.Mono, MONO_12, ImVec2(pos.x, pos.y + app.Px(6)), c.Dim, "The game starts when it's done");
+    }
+
+private:
+    std::string Name;
+};
+
 class QuestionScreen : public Screen
 {
 public:
@@ -82,6 +116,11 @@ private:
     QuestionSpec Spec;
 };
 
+}
+
+std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name)
+{
+    return std::make_unique<UnpackingScreen>(name);
 }
 
 std::unique_ptr<Screen> MakeQuestionScreen(QuestionSpec spec)

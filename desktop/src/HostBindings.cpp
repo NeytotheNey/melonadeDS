@@ -267,6 +267,8 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             ui.CloseAll();
         else
         {
+            if (ui.TopId() == Ui::UNPACKING_ID)
+                ui.Pop();
             if (!error.empty())
                 fprintf(stderr, "can't open %s: %s\n", path.c_str(), error.c_str());
             // back to the library (the game that ran before is stopped)
@@ -286,10 +288,15 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         menuBooting = true;
         // a zip or 7z unpacked on the library's worker first, so the menus keep drawing
         if (Frontend::IsArchiveName(Frontend::PathFromUtf8(path)))
+        {
+            // over the menus until then, as the boot closes whatever is open
+            if (ui.IsOpen())
+                ui.Push(Ui::MakeUnpackingScreen(Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename())));
             library.Prepare(path, [&, path, bootFromMenus](const std::string& file, const std::string& error)
             {
                 bootFromMenus(path, file, error);
             });
+        }
         else
             messenger->Post([&, path, bootFromMenus] { bootFromMenus(path, path, ""); });
         return true;
