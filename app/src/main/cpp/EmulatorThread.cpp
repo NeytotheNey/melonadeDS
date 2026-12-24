@@ -7,10 +7,15 @@
 #include <ctime>
 #include <pthread.h>
 #include <unistd.h>
+#ifdef __aarch64__
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+#endif
 #include <MelonDS.h>
 #include <MelonDSAudio.h>
 #include "MelonDSAndroidInterface.h"
 #include "PerfJNI.h"
+#include "ThreadPlacement.h"
 #include "performancehint/ThreadSafePerformanceHintSession.h"
 #include "performancehint/PerformanceHintManagerFactory.h"
 #include "debug/AudioDiagnostics.h"
@@ -57,6 +62,8 @@ static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // Frame time while fa
 // sleepUntilPrecisely(): the first wake-up before the time, longer than a core's slowest one, and the last part it spins
 static const int64_t PRECISE_SLEEP_WAKE_NS = 1500000;
 static const int64_t PRECISE_SLEEP_SPIN_NS = 200000;
+// Without a performance hint session: how long before a paced frame the thread stops sleeping, which keeps the CPU's clock up
+static const int64_t CLOCK_HOLD_NS = 4000000;
 static ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
 // The perf frame sample's flags; must match MelonEmulator.PERF_FRAME_*
@@ -282,16 +289,42 @@ static void sleepUntil(int64_t timeNs)
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wakeUpTime, nullptr) == EINTR) {}
 }
 
-/** Sleeps until [timeNs] in two steps and spins the rest: a core in deep sleep wakes up to about 1 ms late, one that just ran does not. */
-static void sleepUntilPrecisely(int64_t timeNs)
+/** Whether waitForTimerEvents() works here: the kernel must run the CPU timer's event stream, which ends each wfe within 0.1 to 0.2 ms. */
+static bool hasTimerEvents()
 {
+#ifdef __aarch64__
+    return (getauxval(AT_HWCAP) & HWCAP_EVTSTRM) != 0;
+#else
+    return false;
+#endif
+}
+
+/** Waits until about [timeNs] with the core's clock stopped between timer events; the kernel counts the thread as running. */
+static void waitForTimerEvents(int64_t timeNs)
+{
+#ifdef __aarch64__
+    while (monotonicNanos() < timeNs)
+        __asm__ volatile("wfe");
+#endif
+}
+
+/** Sleeps until [timeNs] and spins the last part. A core in deep sleep wakes up to about 1 ms late, so the sleep ends early: by a second, short sleep, or with [isClockHeld] by a longer wait that counts as CPU load. */
+static void sleepUntilPrecisely(int64_t timeNs, bool isClockHeld)
+{
+    if (isClockHeld)
+    {
+        sleepUntil(timeNs - CLOCK_HOLD_NS);
+        waitForTimerEvents(timeNs - PRECISE_SLEEP_SPIN_NS);
+        while (monotonicNanos() < timeNs) {}
+        return;
+    }
     sleepUntil(timeNs - PRECISE_SLEEP_WAKE_NS);
     sleepUntil(timeNs - PRECISE_SLEEP_SPIN_NS);
     while (monotonicNanos() < timeNs) {}
 }
 
 /** Locks the next frame start to the vsync grid, [startLeadNs] before its point, and sleeps until it; false when frames cannot be locked. */
-static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, int64_t startLeadNs, double& currentTick, double& sleepDuration)
+static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, int64_t startLeadNs, bool isClockHeld, double& currentTick, double& sleepDuration)
 {
     int64_t lastVsyncNs = displayVsyncTracker.getLastVsyncNs();
     int64_t refreshPeriodNs = displayVsyncTracker.getRefreshPeriodNs();
@@ -307,10 +340,7 @@ static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, int64_t
     nextFrameStartNs -= startLeadNs;
     if (nextFrameStartNs > currentNs)
     {
-        if (startLeadNs > 0)
-            sleepUntilPrecisely(nextFrameStartNs);
-        else
-            sleepUntil(nextFrameStartNs);
+        sleepUntilPrecisely(nextFrameStartNs, isClockHeld);
         double timeAfterSleep = getCurrentMillis();
         sleepDuration = timeAfterSleep - currentTick;
         currentTick = timeAfterSleep;
@@ -491,6 +521,9 @@ static void updatePerformanceHint(int64_t workNs, pid_t& sessionGpu2DThreadId, b
         pid_t gpu2DThreadId = MelonDSAndroid::getGpu2DThreadId();
         if (gpu2DThreadId != sessionGpu2DThreadId) [[unlikely]]
         {
+            // At a lower priority it would never run on a core where the emulator thread spins for it
+            if (gpu2DThreadId != 0)
+                placeFrameThread(gpu2DThreadId);
 #ifdef MELONADE_DEBUG_TOOLS
             // A new 2D thread is pinned again, or reset to every CPU without cpus2d, instead of keeping the cpusemu mask.
             if (gpu2DThreadId != 0 && !debugPinThreadToCpus("cpus2d", gpu2DThreadId, "GPU2DThread") && emulatorThreadPinned)
@@ -505,7 +538,7 @@ static void updatePerformanceHint(int64_t workNs, pid_t& sessionGpu2DThreadId, b
 }
 
 /** Paces the next frame to the vsync grid if possible, else by the timer; moves [lastTick] to the frame's end and returns the sleep (ms). */
-static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines, double linesPerFrame, int64_t startLeadNs, double& frameLimitError, double& lastTick, bool& isFpsLimited)
+static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines, double linesPerFrame, int64_t startLeadNs, bool isClockHeld, double& frameLimitError, double& lastTick, bool& isFpsLimited)
 {
     double sleepDuration = 0;
     double currentTick = getCurrentMillis();
@@ -514,7 +547,7 @@ static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines
     // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
     isFpsLimited = limitFps.load(std::memory_order_relaxed);
     bool isNextFramePaced = isFpsLimited && !isFastForwardEnabled.load(std::memory_order_relaxed) && isFramePacingEnabled.load(std::memory_order_relaxed)
-            && schedulePacedFrame(pacing, workNs, startLeadNs, currentTick, sleepDuration);
+            && schedulePacedFrame(pacing, workNs, startLeadNs, isClockHeld, currentTick, sleepDuration);
 
     if (isNextFramePaced)
     {
@@ -581,7 +614,12 @@ void* emulate(void*)
 
     auto manager = PerformanceHintManagerFactory::create(jniEnvHandler);
     performanceHintSession = new ThreadSafePerformanceHintSession(std::move(manager));
-    performanceHintSession->createSession(gettid(), getTargetFrameDurationNs());
+    // With a session the system sets the clock from each frame's work time. Without one some kernels set it from the last 20 ms of CPU load,
+    // and drop it right before a frame when two sleeps fall in that time.
+    bool isClockHeld = !performanceHintSession->createSession(gettid(), getTargetFrameDurationNs()) && hasTimerEvents();
+#ifdef MELONADE_DEBUG_TOOLS
+    isClockHeld = isClockHeld && DebugProperties::readBool("clockhold") != 0;
+#endif
 #ifdef MELONADE_DEBUG_TOOLS
     // The compute renderer's capture readback stats, logged as a CAPWAIT line every 300 frames that had any
     MelonDSAndroid::CaptureStats captureStatsSum;
@@ -619,7 +657,7 @@ void* emulate(void*)
         MelonDSAndroid::updateDynamicRes(workNs, getTargetFrameDurationNs(), isSteadyFrame);
 
         bool isFpsLimited = false;
-        double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, startLeadNs, frameLimitError, lastTick, isFpsLimited);
+        double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, startLeadNs, isClockHeld, frameLimitError, lastTick, isFpsLimited);
 
         recordFrameSamples(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFpsLimited, isFirstFrameAfterPause, isFrameLocked, frameDivisor,
                 isAudioDiagnosticsEnabled, audioFillAfterFrame);

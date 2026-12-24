@@ -63,4 +63,21 @@ TEST(HalfCameraLock, TheVBlankBeforeALockedSceneIsSteady)
     }
 }
 
+// CanUseScene's side: a scene that locks, or that comes before one, already has steady VBlanks up to MaxSwapVBlanks before the lock
+TEST(HalfCameraLock, ASceneBeforeALockedSceneIsSteady)
+{
+    using melonDS::HalfCamera;
+    for (uint32_t history = 1; history < 1u << HalfCamera::LockVBlanks; history += 2)
+    {
+        for (uint32_t vblanks = 0; vblanks <= HalfCamera::LockVBlanks; vblanks++)
+        {
+            const uint32_t next = vblanks == 0 ? history : (history << vblanks) | 1;
+            if (!HalfCamera::IsSwapRhythmSteady(next, HalfCamera::LockVBlanks))
+                continue;
+            CHECK(vblanks <= HalfCamera::MaxSwapVBlanks);
+            CHECK(HalfCamera::IsSwapRhythmSteady(history, HalfCamera::LockVBlanks - HalfCamera::MaxSwapVBlanks));
+        }
+    }
+}
+
 }

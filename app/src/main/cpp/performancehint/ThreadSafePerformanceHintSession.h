@@ -10,7 +10,8 @@ class ThreadSafePerformanceHintSession
 {
 public:
     explicit ThreadSafePerformanceHintSession(std::unique_ptr<PerformanceHintManager> manager);
-    void createSession(pid_t threadId, int64_t targetDurationNs);
+    /** False when the system gives no session; the other calls then do nothing. */
+    bool createSession(pid_t threadId, int64_t targetDurationNs);
     /** Recreates the session to set helper threads (like the 2D render thread), since changing threads needs API 34. */
     void setHelperThreads(const std::vector<pid_t>& helperThreadIds);
     void reportActualWorkDuration(int64_t actualDurationNs);
