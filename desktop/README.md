@@ -179,7 +179,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--rom-folder DIR` | a folder for the game library, repeated for more; for the run only, in place of the saved `rom_search_dirs`, never written |
 | `--pretend-title-art`, `--pretend-wide-tiles N` | tests of the Mosaic's wide tiles: every game counts as having title-screen art, and `--pretend-wide-tiles N` makes one in N of them wide. [more](README-details.md#--pretend-title-art-and---pretend-wide-tiles) |
 | `--no-sync` | no network at all for the run: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
-| `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/library`, say), with RetroAchievements' hash library fetched whatever its age |
+| `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
 | `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the libretro thumbnails and the DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
 | `--sync-backoff S` | a sync that stopped early tries again after S seconds, then twice that (default 900, the app's 15 minutes), for tests |
@@ -269,7 +269,7 @@ F10 = fit of the focused detached window.
 | `desktop_screens` | `together`, `detached` | F9 |
 | `desktop_swap_screens` | `true`, `false` | F1 |
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
-| `desktop_fullscreen_mode` | `borderless`, `exclusive` | how the main window goes fullscreen (F11, or Settings > Display > Fullscreen); changed while it is, it switches at once |
+| `desktop_fullscreen_mode` | `borderless`, `exclusive` | how the main window goes fullscreen (F11, or Settings > Screens > Fullscreen); changed while it is, it switches at once |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
 | `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
 | `terminal_accent` | `melon`, `orange`, `cyan`, `pink` | the color of the menus' controls (the app's key, default `melon`) |
@@ -292,11 +292,11 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
 | Game details | A game chosen in the library: its icon, title, file, codes, size, when it was last played and its game settings that aren't the default. Play is focused, Game settings is beside it. [more](README-details.md#game-details) |
-| Game settings | The app's ROM settings: display name, boot system, GBA slot, layout, widescreen and Lua scripts. They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
+| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, GBA slot) and Mods (widescreen and Lua scripts). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume, Save state, Load state, the screens, Layout, Edit layout, Mods, Settings, Reset, Quit to library, Quit. [more](README-details.md#pause-menu) |
-| Mods | A game's Lua scripts section: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
+| Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot. Saving over a used slot asks first. [more](README-details.md#save-state-and-load-state) |
-| Settings | Seven tabs (L / R): Video, Display, Emulation, Audio, Controls, Library and Achievements. A change is saved at once. `--open settings/audio` opens a tab. [more](README-details.md#settings-screen) |
+| Settings | A menu of nine pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
 | Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
 | File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |
 | On-screen keyboard | A grid for text fields with a controller alone (the physical keyboard types too); `--open keyboard` shows a test field. |
@@ -371,11 +371,11 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 
 - Art goes in the profile's `media` folder and stays until Clear downloaded art. [more](README-details.md#art-files)
 - The details screen lists RetroAchievements' publisher, developer, genre and release date, and where the details and art came from. [more](README-details.md#details-screen)
-- Settings > Library has the Web API key (stored encrypted with Windows' DPAPI, on Linux in the desktop's keyring), Test the key, Refresh metadata and Clear downloaded art. [more](README-details.md#settings--library)
+- Settings > RetroAchievements has the Web API key (stored encrypted with Windows' DPAPI, on Linux in the desktop's keyring), Test the key, Refresh metadata and Clear downloaded art. [more](README-details.md#game-library-settings)
 
 ### RetroAchievements
 
-The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client`. Settings > Achievements has the login and the settings. The running game shows popups and indicators, and the pause menu has the achievement list. [more](README-details.md#how-it-runs)
+The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client`. Settings > RetroAchievements has the login and the settings. The running game shows popups and indicators, and the pause menu has the achievement list. [more](README-details.md#how-it-runs)
 
 | Part | What it does |
 |---|---|
@@ -385,7 +385,7 @@ The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client
 | Memory reads | `rc_client` reads main RAM and the ARM9's DTCM, only on the emulator thread. [more](README-details.md#emulator-thread-reads) |
 | Savestates | Keep `rc_client`'s progress in the app's `RCHV` section. [more](README-details.md#savestates) |
 | Hardcore rules | No state loads and no Lua while the session is hardcore. Stopping with unlocks still unsent asks first. [more](README-details.md#hardcore-rules) |
-| Settings > Achievements | The account, Hardcore mode, Rich presence and the three indicator switches. [more](README-details.md#settings--achievements) |
+| Settings > RetroAchievements | The account, Hardcore mode, Rich presence and the three indicator switches. [more](README-details.md#settings--retroachievements) |
 | Popups | At the top center of the main window, one at a time, 5.5 seconds each. [more](README-details.md#popups) |
 | Indicators | Challenges, progress and leaderboard trackers at the top left. [more](README-details.md#indicators) |
 | Achievement list | In the pause menu while the game has achievements: a section per progress group. [more](README-details.md#achievement-list) |
@@ -461,7 +461,7 @@ On Linux the game pauses while the computer goes to sleep and goes on when it wa
 
 The app's frame pacing (`docs/code-notes.md`), with the same code (`app/src/main/cpp/renderer/FramePacing.cpp`): each game frame starts on
 the display's vsync grid and carries the vsync it's due on, so frames reach the screen evenly instead of drifting against the refresh.
-`frame_pacing_vsync` turns it on (Settings > Video > VSync, `--vsync`; on by default, as in the app).
+`frame_pacing_vsync` turns it on (Settings > Display > VSync, `--vsync`; on by default, as in the app).
 
 | Part | What it does |
 |---|---|
@@ -551,7 +551,7 @@ screen's corner that's nearest a corner of the window in place; a dragged handle
 
 - The process is per-monitor DPI aware. A first run opens the windows at `--window-scale` (2) times the monitor's scale. [more](README-details.md#window-size-and-fullscreen)
 - The main window remembers its size, position and monitor.
-- F11 toggles fullscreen on the focused window: the main window goes borderless or exclusive (`desktop_fullscreen_mode`), the second one always borderless. Settings > Display > Fullscreen does the same for the main window, without a keyboard.
+- F11 toggles fullscreen on the focused window: the main window goes borderless or exclusive (`desktop_fullscreen_mode`), the second one always borderless. Settings > Screens > Fullscreen does the same for the main window, without a keyboard.
 - Detached (F9, `--detach`), the top and bottom screens each get a window, each with its own place and layout or fit. Closing the second window goes back to together. [more](README-details.md#detached)
 - Only the main window waits for vsync, so detaching doesn't halve the frame rate. [more](README-details.md#one-context-two-windows)
 - In SteamOS Game Mode (gamescope) the app always starts fullscreen, detached screens stay together and files are picked in the app's own browser. [more](README-details.md#steamos-game-mode)

@@ -3,9 +3,9 @@
 #include <memory>
 #include <string>
 
-#include "Icons.h"
 #include "LuaOptionControls.h"
 #include "Screens.h"
+#include "SettingsRows.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "lua/LuaSession.h"
@@ -41,7 +41,7 @@ void ModsRows(App& app)
     {
         ImGui::PushID(script.Id);
         std::string state = StateLine(script);
-        if (ToggleRow(app, "##script", Icon::Code, script.Name.c_str(), state.c_str(), script.IsRunning, first, script.WasRead))
+        if (ToggleRow(app, "##script", 0, script.Name.c_str(), state.c_str(), script.IsRunning, first, script.WasRead))
         {
             if (script.IsRunning)
                 lua->Disable(script.Id);
@@ -49,11 +49,11 @@ void ModsRows(App& app)
                 app.Toast("Couldn't switch " + script.Name + " on");
         }
         first = false;
-        if (!script.Options.empty() && MenuRow(app, "##options", Icon::Tune, "Options\xe2\x80\xa6", nullptr))
+        if (!script.Options.empty() && DetailRow(app, "##options", 0, "Options", nullptr))
             app.Push(MakeLuaOptionsScreen(script));
         ImGui::PopID();
     }
-    if (MenuRow(app, "##close", Icon::Close, "Close", nullptr))
+    if (PanelButtons(app, {{"Close"}}) == 0)
         app.Pop();
 }
 
@@ -75,16 +75,15 @@ std::unique_ptr<Screen> MakeLuaOptionsScreen(const LuaScriptStatus& script)
     {
         LuaOptionRows(app, options, *values,
             [values](App&, const std::string& key, const std::string& value) { (*values)[key] = value; });
-        ImGui::Dummy(ImVec2(1, app.Px(8)));
-        if (MenuRow(app, "##save", Icon::RestartAlt, "Save and restart", nullptr))
-        {
+        int pressed = PanelButtons(app, {{"Cancel"}, {"Save and restart"}});
+        if (pressed >= 0)
             app.Pop();
+        if (pressed == 1)
+        {
             Frontend::LuaSession* lua = app.GetHost().Lua;
             if (!lua || !lua->SetOptions(id, *values))
                 app.Toast("Couldn't restart " + name);
         }
-        else if (MenuRow(app, "##cancel", Icon::Close, "Cancel", nullptr))
-            app.Pop();
     });
 }
 

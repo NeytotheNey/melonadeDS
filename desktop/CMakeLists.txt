@@ -298,6 +298,12 @@ add_executable(melonade-desktop
     src/ui/RaOverlay.h
     src/ui/Screen.h
     src/ui/Screens.h
+    src/ui/SettingsPages.cpp
+    src/ui/SettingsPages.h
+    src/ui/SettingsPreview.cpp
+    src/ui/SettingsPreview.h
+    src/ui/SettingsRows.cpp
+    src/ui/SettingsRows.h
     src/ui/SettingsScreen.cpp
     src/ui/StatesScreen.cpp
     src/ui/Terminal.cpp
@@ -523,6 +529,11 @@ target_sources(melonade-desktop-tests PRIVATE
     src/Controls.cpp
     src/Controls.h)
 target_include_directories(melonade-desktop-tests PRIVATE "${IMGUI_DIR}" $<TARGET_PROPERTY:SDL2::SDL2,INTERFACE_INCLUDE_DIRECTORIES>)
+# the settings' pages and their places (src/ui/SettingsPages)
+target_sources(melonade-desktop-tests PRIVATE
+    tests/SettingsPagesTests.cpp
+    src/ui/SettingsPages.cpp
+    src/ui/SettingsPages.h)
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp

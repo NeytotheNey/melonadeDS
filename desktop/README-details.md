@@ -267,7 +267,7 @@ The [layout](README.md#layouts-and-backgrounds) for the run, over the game's own
 
 Syntax: `--open SCREEN`
 
-Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its settings at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings`, `settings/video` (or `display`, `emulation`, `audio`, `controls`, `library`, `achievements`), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
+Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `emulation`, `audio`, `controls`, `library`, `achievements`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
 
 ### `--state`
 
@@ -366,21 +366,23 @@ this screen, so the press that opened it can't start the game (the app's `Carrie
 
 **Game settings** (`src/ui/GameSettingsScreen.cpp`; from the details, a featured mosaic tile's menu button, or holding confirm or
 the mouse on a tile for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
-boots. Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows Settings >
-Emulation > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
+boots. The game's art or crest, its name and PLAY (which has the focus; Start presses it from anywhere) are over two tabs, switched with
+L / R. Configuration has Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows
+Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
 ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
-in Settings), Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
+in Settings) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
 and 768, with the app's note when the stored one isn't wider, Return to center when moving and Auto zoom in on text; with the
 software renderer in the settings, the app's note that it shows the normal width, the width kept for OpenGL and Compute; the app's
-wide layout pick is left out, as the desktop picks its layouts its own way), Lua scripts (see Mods below), then Reset to defaults.
+wide layout pick is left out, as the desktop picks its layouts its own way), Lua scripts (see Mods below).
 They're kept by the ROM's
 RetroAchievements hash, so they survive the file being moved or renamed and every copy of the game shares them (by path for a ROM
-rc_hash refuses). The app's microphone source is listed as "Coming later" (phase 6), and its Motion Paks are
-left out until the desktop reads a controller's gyro. Changes are stored at once and apply the next time the game starts, from the
+rc_hash refuses). The app's microphone source and Motion Paks are
+left out until the desktop has them. Changes are stored at once and apply the next time the game starts, from the
 library or the command line. The command line beats them: `--rom-config` for the run, then `--console`, `--gba` and the `--wide` flags.
-`--open library/settings` opens the first game's, `--open library/settings/mods` scrolled to its Lua scripts.
+`--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
+PLAY only takes a press that began on this screen, as on the details.
 
 ### Pause menu
 
@@ -393,7 +395,7 @@ editor](README.md#layout-editor) on the layout in use; "New layout from this one
 ### Mods
 
 **Mods** (the app's Mods tab and its pause menu dialogs, `src/ui/GameSettingsScreen.cpp`, `src/ui/ModsScreen.cpp`, the shared option
-controls in `src/ui/LuaOptionControls.cpp`): a game's settings have a Lua scripts section after Widescreen: Script folder (the Windows
+controls in `src/ui/LuaOptionControls.cpp`): a game's Mods tab has a Lua scripts section after Widescreen: Script folder (the Windows
 folder picker; another folder starts the script list over, the same one keeps the switches), Remove folder, a row to pick the folder
 again when it can't be read, then each `.lua` file at the folder's top with its description (and how many option lines were skipped)
 and its switch. Under a switched-on script with options are its options: a switch, a slider (Left / Right move a step, the mouse drags
@@ -401,7 +403,7 @@ it), a choice (Left / Right go through the values, confirm opens the list) or a 
 list), under the header's section headings. A script that saved data has "Saved data: N KB", which clears it once asked. The list is
 brought in step with the folder when the screen opens, and the changes apply when the game next starts. In the pause menu, Mods lists
 the session's scripts with their description or why they're off (an error, switched off, or why the file couldn't be read, which can't
-be switched on) and a switch that stops or starts one for this session only; Options… opens a script's options, and Save and restart
+be switched on) and a switch that stops or starts one for this session only; Options opens a script's options, and Save and restart
 saves them to the game's settings and restarts it with them. `--open pause/mods` and `--open pause/mods/options/ID` (a script's id,
 from 0 in the list's order) open them over a running game.
 
@@ -428,22 +430,32 @@ server is gone shows "Reading…" while Back, Up one folder and the tabs keep wo
 
 ### Settings screen
 
-**Settings**: seven tabs (L / R): Video (renderer, internal resolution, the renderer settings, the screen filter in the app's list and
-order, smooth gradients, DS screen colors, screen shadow, the app's Frame pacing section: VSync, Force 60 Hz, Triple buffering, greyed
-out while VSync is off, and Frame interpolation, greyed out on Software; then JIT), Display (screens together or detached, the global layout's list, swap, each detached
-screen's fit, the bottom window's title bar and on-top, fullscreen on or off and its mode, theme), Emulation (console, custom BIOS and its folders through the folder picker, boot screen, fast-forward
-speed), Audio (on/off, volume, latency, mute while fast forwarding), Controls (the input setup, rumble) and Library (the ROM folders:
-A changes one through the folder picker, X removes it, then Add a ROM folder and Rescan the library) and Achievements (the
-[RetroAchievements](README.md#retroachievements) account, hardcore, rich presence and the indicators). A change is saved at
-once and applied to a running game where the core allows it; the rows that wait for the next game say so, and a toast says it
-when a game runs. `--open settings/audio` opens a tab.
+**Settings** (`src/ui/SettingsScreen.cpp`, its pages in `src/ui/SettingsPages.cpp`): the app's menu of pages in groups, beside the open
+page from 520 reference pixels wide, else the menu first and then a page. A or Right goes from the menu to the page; Left or B goes back,
+but on a value Left and Right change it (without wrapping around) and A opens the list of all its values. L / R steps through the pages.
+Settings opens on its menu, and `--open settings/NAME` on the page:
+
+| NAME | Page | |
+|---|---|---|
+| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
+| `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
+| `controls` | Controls | the input setup, rumble |
+| `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
+| | Performance | JIT, fast-forward speed |
+| `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
+| `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
+| `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |
+| | Appearance | theme, accent, effects and crests, with a preview beside or over them where there's room; a change shows at once |
+
+A change is saved at once and applied to a running game where the core allows it; the rows that wait for the next game say so, and a toast
+says it when a game runs.
 
 ### Buttons and hotkeys
 
-**Buttons and hotkeys** (Settings > Controls, `--open input`): one device at a time (L / R: the keyboard, the controllers plugged
-in, the ones `input.json` knows), each DS button and hotkey with a primary and an alternate binding. A waits for the next input of
-that device for 5 s (several held together make a combo, taken when one is let go; Esc or B on the other kind of device cancels),
-X clears, and the top rows reset the device to its defaults (asked twice) and set a controller's face layout.
+**Buttons and hotkeys** (Settings > Controls, `--open input`): one device at a time in tabs (L / R: the keyboard, the controllers plugged
+in, the ones `input.json` knows), each DS button and hotkey with its primary and its alternate binding in two boxes. A waits for the next
+input of that device for 5 s (several held together make a combo, taken when one is let go; Esc or B on the other kind of device, or
+the mouse on Cancel, cancels), X or Delete clears, and the top rows set a controller's face layout and reset the device to its defaults (asked twice).
 
 ## Game library
 
@@ -565,7 +577,7 @@ image failures in a row (or a 429) stop the art for the run, so a blocked or bro
 
 ### libretro thumbnails
 
-**libretro thumbnails** (Settings > Library, on by default), for games RetroAchievements has no box art or title screen for: the
+**libretro thumbnails** (Settings > RetroAchievements, on by default), for games RetroAchievements has no box art or title screen for: the
 No-Intro DS DAT from libretro-database (downloaded the first sync, kept in the profile's `libretro` folder, again after Refresh
 metadata once it's two weeks old), each ROM's name by its CRC32, else by its game code (a trimmed ROM's CRC32 never matches the
 full-size dump) with its region's and the retail release preferred, then `Named_Boxarts/<name>.png` and `Named_Titles/<name>.png` with
@@ -600,9 +612,9 @@ RetroAchievements · cached 3 days ago", "· due for a refresh", "Not found on R
 RetroAchievements yet · last tried today", "Hash not found on RetroAchievements", "Can't be looked up on RetroAchievements", "No
 RetroAchievements Web API key set", "RetroAchievements metadata not downloaded yet"), and where the art came from with the credits.
 
-### Settings > Library
+### Game library settings
 
-**Settings > Library** has the RetroAchievements Web API key (from retroachievements.org, under Settings; typed on the on-screen keyboard
+The Game library section of **Settings > RetroAchievements** (where the app has it too) has the RetroAchievements Web API key (from retroachievements.org, under Settings; typed on the on-screen keyboard
 as dots, or pasted with Ctrl+V; X removes it), stored in `settings.json`'s `desktop_ra_web_api_key` encrypted with Windows' DPAPI for
 the Windows user, so the file alone gives it to no one (on Linux it's in the desktop's keyring, see [Login](#login)); Test the key (one `API_GetGame` call for game 1); Use libretro thumbnails
 (`desktop_libretro_thumbnails`); Refresh metadata (rows fetched over two weeks ago, or whose image failed, fetched again, and libretro
@@ -618,7 +630,7 @@ The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client
 app's `RetroAchievementsManager` and its `rc_runtime`, which stays empty on the desktop. `rc_client` loads a game's achievements,
 leaderboards and rich presence by its RetroAchievements hash (the library's, `rc_hash`'s DS method), runs them each frame and sends
 the unlocks, scores and pings itself. It needs rcheevos' server API (`src/rapi`), which the app's `rcheevos` target leaves out: the
-desktop builds it as `rcheevos-rapi` (`desktop/CMakeLists.txt`). Settings > Achievements has the login and the settings; the running
+desktop builds it as `rcheevos-rapi` (`desktop/CMakeLists.txt`). Settings > RetroAchievements has the login and the settings; the running
 game shows popups and indicators and the pause menu has the achievement list (all below). The events are also printed (`ra: ...` lines on stdout, a tracker's every change left out) and `rc_client`'s own log goes to the log at
 INFO (`ra: ...` on stderr).
 
@@ -681,17 +693,17 @@ logged out or with a failed login since):
   session: Quit to library, Quit melonadeDS and closing the window ask "Some unlocks haven't reached RetroAchievements yet." with Keep
   playing (focused) and Stop anyway. A hidden run, which can't show the question, quits without asking on a window close.
 
-### Settings > Achievements
+### Settings > RetroAchievements
 
-**Settings > Achievements** (`--open settings/achievements`): the account ("Not logged in", "Your RetroAchievements login expired.", or
+**Settings > RetroAchievements** (`--open settings/achievements`): the account ("Not logged in", "Your RetroAchievements login expired.", or
 "Logged in as NAME" with the hardcore and softcore points, and Log out, asked first), then Hardcore mode (`ra_hardcore_enabled`, off),
 Rich presence (`ra_rich_presence`, on; shown on and disabled while hardcore is on, by the switch or `--ra-hardcore on`), and the
 Challenge, Progress and Leaderboard indicators (`ra_active_challenge_indicators`, `ra_progress_indicators`, `ra_leaderboard_indicators`,
 all on; each hides its indicators at once). Hardcore and rich presence apply when a game starts; changed while one runs, a toast says to
 restart it. Log in opens a panel over it (`--open settings/achievements/login`): Username and Password (the on-screen keyboard, the
 password as dots), then Log in once both are filled; a failure toasts `rc_client`'s message and stays, a success toasts and goes back.
-The password is cleared once it's sent and never printed. With `--no-ra` the tab says RetroAchievements is off for the run and nothing
-else. The Web API key stays on the Library tab.
+The password is cleared once it's sent and never printed. With `--no-ra` the page says RetroAchievements is off for the run and has only
+the [game library's settings](#game-library-settings), which are under the indicators otherwise.
 
 ### Popups
 
@@ -742,13 +754,13 @@ closes by itself on a logout or when the session ends, and Back returns to the p
 saved one. They're looked for and downloaded on two threads of their own (their own HTTP client, so two downloads at most), never on the
 UI or emulator thread, checked as images before they're saved, and a URL that fails isn't tried again in the run. Until one's there a
 trophy on a grey square stands in. Each is printed once: `ra: badge NAME downloaded`, `... from the cache`, or why it failed. Clear
-downloaded art (Settings > Library) deletes them with the rest of the media folder, and once it's gone the cache forgets everything
+downloaded art (Settings > RetroAchievements) deletes them with the rest of the media folder, and once it's gone the cache forgets everything
 (`MetadataSync::OnArtCleared`; a download still in flight saves nothing), so they're downloaded again.
 
 ### RetroAchievements flags
 
-The flags, all for the run only: `--no-ra` (no client at all, an Achievements tab with nothing on it), `--ra-hardcore on|off` (over the
-Hardcore switch for every game of the run; the tab says so under the switch, which then changes only the stored setting), `--ra-host
+The flags, all for the run only: `--no-ra` (no client at all, and a RetroAchievements page without its settings), `--ra-hardcore on|off` (over the
+Hardcore switch for every game of the run; the page says so under the switch, which then changes only the stored setting), `--ra-host
 URL` (`rc_client_set_host`, a test server) and `--ra-user NAME --ra-token TOKEN` (logged in with that token, never saved; the tab shows
 it logged in, and Log out leaves the saved login alone). `--ra-hardcore on` without a login is softcore: hardcore needs a login at the
 game's start.
@@ -1037,7 +1049,7 @@ still runs them. Every layout places the screens for the shown frame, without th
 
 ### The list
 
-**The list** (Settings > Display > Layout, a game's settings, the pause menu, F2, `--layout`), as the app's: its **Default** layout, built
+**The list** (Settings > Screens > Layout, a game's settings, the pause menu, F2, `--layout`), as the app's: its **Default** layout, built
 for each window size (the app's `DefaultLayoutBuilder`: both screens stacked as big as they fit in a window taller than wide, the top screen
 at two thirds of the width with the bottom one beside it at the top in a wider one), then the desktop's own four arrangements, **Top over
 bottom**, **Side by side**, **Top screen only** and **Bottom screen only** (the test frontend's, placed exactly as before: the screens as big as
@@ -1112,7 +1124,7 @@ decals' words ("MLN-01", "HANDLE WITH CARE").
 
 ### Ways in
 
-**Ways in.** The layout lists (Settings > Display > Layout, a game's settings, the pause menu's Layout) start with New layout, which
+**Ways in.** The layout lists (Settings > Screens > Layout, a game's settings, the pause menu's Layout) start with New layout, which
 starts from the Default as the app's does; a custom layout's options button (Right from its row, or the mouse) has Edit, Rename, Copy
 (asks the copy's name, as the app's) and Delete (asked first: the app deletes at once with an Undo). The built-in layouts have no options,
 as the app's Default has none. The pause menu's Edit layout opens the layout in use; with a built-in one in use it's New layout from this
@@ -1186,7 +1198,7 @@ keep the plain window scale. The main window remembers its size, position and mo
 (found again by name). A place is fitted to its monitor's usable area with its title bar and borders, and centered when its monitor is gone or its title bar would be off every monitor. F11 toggles
 fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
-[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor. Settings > Display has the main window's
+[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor. Settings > Screens has the main window's
 as a switch, which shows the window's real state (also after the desktop's own window menu changed it), and its mode, which a
 fullscreen window takes at once. A change by the window manager is remembered like F11's. Both rows are left out in SteamOS Game Mode,
 where the app is always fullscreen.

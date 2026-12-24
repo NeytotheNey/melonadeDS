@@ -1,20 +1,24 @@
-// Settings on seven tabs; changes save and apply through Host, or wait for the next game.
+// Settings: the menu of pages beside the open page, or one of them at a time in a narrow window; changes save and apply through Host.
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <ctime>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
+#include "imgui_internal.h"
 #include "Gamescope.h"
-#include "Icons.h"
 #include "PosixCompat.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
 #include "Screens.h"
 #include "Settings.h"
+#include "SettingsPages.h"
+#include "SettingsPreview.h"
+#include "SettingsRows.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "achievements/Achievements.h"
@@ -28,9 +32,10 @@ namespace
 
 struct Option { const char* Value; const char* Name; };
 
-// Vulkan is last, so the list can end before it
 const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}, {"vulkan", "Vulkan (Experimental)"}};
-const Option kThemes[] = {{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}};
+const Option kThemes[] = {{"light", "Light"}, {"dark", "Dark"}, {"system", "System"}};
+const Option kAccents[] = {{"melon", "Melon"}, {"orange", "Orange"}, {"cyan", "Cyan"}, {"pink", "Pink"}};
+const Option kEffects[] = {{"full", "Full"}, {"low", "Low"}, {"off", "Off"}};
 const Option kScreens[] = {{"together", "Together"}, {"detached", "Detached (two windows)"}};
 const Option kFits[] = {{"aspect", "Keep aspect"}, {"integer", "Integer scale"}, {"stretch", "Stretch"}};
 const Option kFullscreen[] = {{"borderless", "Borderless"}, {"exclusive", "Exclusive"}};
@@ -41,9 +46,11 @@ const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
 const Option kSpeeds[] = {{"-1", "Unlimited"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"8", "8x"}};
 
-const char* const kTabNames[] = {"Video", "Display", "Emulation", "Audio", "Controls", "Library", "Achievements"};
-const char* const kTabIds[] = {"video", "display", "emulation", "audio", "controls", "library", "achievements"};
-constexpr int kTabCount = 7;
+constexpr int MAX_RESOLUTION = 16;
+constexpr int VOLUME_STEPS = 10;
+constexpr float MENU_ITEM_HEIGHT = 44;
+constexpr float MENU_ITEM_SPACING = 0.04f;
+constexpr float HINTS_GAP = 10;
 
 const char* kRaRestart = "Restart the game to apply the new RetroAchievements settings.";
 const char* kDots = "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2";
@@ -60,16 +67,22 @@ template <size_t N> int IndexOf(const Option (&options)[N], const std::string& v
     return -1;
 }
 
+template <size_t N> std::vector<std::string> NamesOf(const Option (&options)[N])
+{
+    std::vector<std::string> names;
+    for (const Option& option : options)
+        names.push_back(option.Name);
+    return names;
+}
+
 class SettingsScreen : public Screen
 {
 public:
-    explicit SettingsScreen(const std::string& tab)
+    explicit SettingsScreen(const std::string& openName)
     {
-        for (int i = 0; i < kTabCount; i++)
-        {
-            if (tab == kTabIds[i])
-                TabIndex = i;
-        }
+        int index = SettingsPageIndex(openName);
+        IsEntryPage = IsOnPage = index >= 0;
+        PageIndex = std::max(index, 0);
     }
 
     const char* Id() const override { return "settings"; }
@@ -77,7 +90,16 @@ public:
     bool ShowsCovered() const override { return true; }
     void Tab(App& app, int direction) override
     {
-        SetTab(app, (TabIndex + direction + kTabCount) % kTabCount);
+        SelectPage(app, (PageIndex + direction + SETTINGS_PAGE_COUNT) % SETTINGS_PAGE_COUNT, IsOnPage);
+    }
+
+    // from the page to the menu, unless a narrow window was opened on that page
+    bool Back(App&) override
+    {
+        if (!IsOnPage || (IsEntryPage && !IsTwoSides))
+            return false;
+        FocusSide(false);
+        return true;
     }
 
     void Clear(App& app) override
@@ -115,70 +137,195 @@ public:
 
     void Draw(App& app) override
     {
-        const Palette& p = app.Colors();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        float footer = FooterHeight(app);
-
-        if (ScreenHeader(app, "Settings", true))
+        SettingsSizes sizes(size.x / app.GetScale(), size.y / app.GetScale());
+        IsTwoSides = sizes.IsTwoSides;
+        bool isMenuShown = IsTwoSides || !IsOnPage;
+        if (ScreenHeader(app, isMenuShown ? "Settings" : SETTINGS_PAGES[PageIndex].Name, true) && (IsTwoSides || !Back(app)))
             app.Pop();
-        int clicked = TabStrip(app, ImVec2(win.x + app.Px(40), win.y + app.Px(88) + app.Px(4)), size.x - app.Px(40), kTabNames, kTabCount,
-            TabIndex);
-        if (clicked >= 0 && clicked != TabIndex)
-            SetTab(app, clicked);
 
-        // one column, at most 760 wide, centered on a wide window; it scrolls with the focus
-        float pad = app.Px(40);
-        float colW = std::min(size.x - 2 * pad, app.Px(760));
-        float x = win.x + (size.x - colW) / 2;
-        float top = win.y + app.Px(88) + app.Px(56);
-        float ring = app.Px(12);
-        ImGui::SetCursorScreenPos(ImVec2(x - ring, top - ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(4)));
+        // a click beside the menu and the page gave this window the focus, where the keys would do nothing
+        if (GImGui->NavWindow == ImGui::GetCurrentWindow() && !ImGui::IsAnyItemActive())
+            WantFocus = true;
+        float margin = app.Px(SCREEN_MARGIN), gap = app.Px(sizes.Gap);
+        ImVec2 min(win.x + margin, win.y + app.Px(HEADER_HEIGHT));
+        ImVec2 max(win.x + size.x - margin, win.y + size.y - FooterHeight(app) - app.Px(HINTS_GAP));
+        FocusedKey.clear();
+        IsAdjustFocused = false;
+        MenuResult menu;
+        if (isMenuShown)
+        {
+            float width = IsTwoSides ? app.Px(sizes.MenuWidth) : max.x - min.x;
+            menu = DrawMenu(app, min, ImVec2(min.x + width, max.y));
+            min.x += width + gap;
+        }
+        if (IsTwoSides || !isMenuShown)
+            DrawPageSide(app, sizes, min, max);
+        DrawHints(app);
+        // only now, or the page's first row would take the same press
+        if (menu.Chosen >= 0)
+        {
+            IsEntryPage = false;
+            SelectPage(app, menu.Chosen, true);
+        }
+        else if (menu.IsLeaving)
+            FocusSide(true);
+    }
+
+private:
+    // the page picked in the menu, or Right pressed on it
+    struct MenuResult { int Chosen = -1; bool IsLeaving = false; };
+
+    // the page [index], with the focus on its first row or on its menu item
+    void SelectPage(App& app, int index, bool toPage)
+    {
+        PageIndex = index;
+        ResetScroll = true;
+        FocusRow.clear();
+        FocusSide(toPage);
+        PageWipe.Start(app);
+        printf("ui: settings/%s\n", SETTINGS_PAGES[PageIndex].OpenName);
+        fflush(stdout);
+    }
+
+    void FocusSide(bool isPage)
+    {
+        IsOnPage = isPage;
+        WantFocus = true;
+        FocusId = 0;
+    }
+
+    // the child window drawn now has the focus, also after a click; not while another item is to get it
+    bool HasSideFocus() const { return !WantFocus && ImGui::IsWindowFocused(); }
+
+    MenuResult DrawMenu(App& app, ImVec2 min, ImVec2 max)
+    {
+        ImGui::SetCursorScreenPos(min);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        ImGui::BeginChild("##menu", ImVec2(max.x - min.x, max.y - min.y));
+        MenuResult result;
+        for (int i = 0; i < SETTINGS_PAGE_COUNT; i++)
+        {
+            const SettingsPage& page = SETTINGS_PAGES[i];
+            if (i == 0 || std::string(page.Group) != SETTINGS_PAGES[i - 1].Group)
+                MenuLabel(app, page.Group);
+            bool isDefault = !IsOnPage && i == PageIndex;
+            if (IsTwoSides ? MenuItem(app, page, i == PageIndex, isDefault) : DetailRow(app, page.OpenName, 0, page.Name, page.Summary, isDefault))
+                result.Chosen = i;
+        }
+        if (IsTwoSides && HasSideFocus())
+        {
+            IsOnPage = false;
+            result.IsLeaving = IsPressedSideways(ImGuiDir_Right);
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        return result;
+    }
+
+    void MenuLabel(App& app, const char* text)
+    {
+        const TerminalColors& c = app.Terminal();
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        float height = app.Px(28), right = pos.x + ImGui::GetContentRegionAvail().x;
+        ImVec2 size = LabelSize(app, MONO_12, text, WIDE_SPACING);
+        LabelAt(app, MONO_12, ImVec2(pos.x, pos.y + (height - size.y) / 2), c.Dim, text, WIDE_SPACING);
+        DashedLineAt(app, pos.x + size.x + app.Px(10), right, pos.y + height / 2, c.Line);
+        ImGui::Dummy(ImVec2(1, height));
+    }
+
+    // a line of the menu beside the page: a cut block while its page is open, and a frame for the focus
+    bool MenuItem(App& app, const SettingsPage& page, bool isOpen, bool isDefault)
+    {
+        constexpr float kCut = 12;
+        const TerminalColors& c = app.Terminal();
+        ImVec2 pos = ImGui::GetCursorScreenPos(), size(ImGui::GetContentRegionAvail().x, app.Px(MENU_ITEM_HEIGHT));
+        ImVec2 end(pos.x + size.x, pos.y + size.y);
+        bool isPressed = ImGui::InvisibleButton(page.OpenName, size, ImGuiButtonFlags_EnableNav);
+        app.TrackFocus(isDefault);
+        bool isFocused = ImGui::IsItemFocused(), isHeld = ImGui::IsItemActive();
+        ImU32 fill = isOpen ? c.Accent : isHeld ? c.CellOff : ImGui::IsItemHovered() ? WithAlpha(c.CellOff, 0.5f) : 0;
+        BoxAt(app, pos, end, {fill, 0, 1, 0, kCut, 0});
+        if (isFocused)
+            BoxAt(app, pos, end, {0, isOpen ? c.OnAccent : c.Ink, 2, isOpen ? 4.f : 0.f, kCut, 0});
+        float padding = app.Px(16), height = FontPx(app, app.Mono, MONO_14);
+        LabelAt(app, MONO_14, ImVec2(pos.x + padding, pos.y + (size.y - height) / 2), isOpen ? c.OnAccent : isFocused ? c.Ink : c.Text,
+            FitLabel(app, MONO_14, page.Name, size.x - 2 * padding, MENU_ITEM_SPACING), MENU_ITEM_SPACING);
+        return isPressed;
+    }
+
+    // the page in its panel, and the Appearance page's preview where there's room
+    void DrawPageSide(App& app, const SettingsSizes& sizes, ImVec2 min, ImVec2 max)
+    {
+        bool isAppearance = SETTINGS_PAGES[PageIndex].Id == SettingsPageId::Appearance;
+        if (isAppearance && sizes.HasPreviewColumn)
+        {
+            float left = max.x - app.Px(SETTINGS_PREVIEW_WIDTH);
+            Preview.DrawColumn(app, ImVec2(left, min.y), max);
+            max.x = left - app.Px(sizes.Gap);
+        }
+        else if (isAppearance && sizes.HasPreviewCard)
+        {
+            float height = SettingsPreview::CardHeight(app, sizes.HasResumeInCard);
+            Preview.DrawCard(app, min, ImVec2(max.x, min.y + height), sizes.HasResumeInCard);
+            min.y += height + app.Px(12);
+        }
+        BoxAt(app, min, max, {0, app.Terminal().Line, 1, 0, sizes.PanelCut, sizes.PanelCut});
+
+        ImVec2 padding(app.Px(sizes.PagePadding), app.Px(sizes.PagePaddingVertical));
+        ImGui::SetCursorScreenPos(ImVec2(min.x + padding.x, min.y + padding.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         if (ResetScroll)
         {
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
             ResetScroll = false;
         }
-        ImGui::BeginChild(kTabIds[TabIndex], ImVec2(colW + 2 * ring, win.y + size.y - footer - top + ring),
-            ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
-        FocusedKey.clear();
+        ImGui::BeginChild("##page", ImVec2(max.x - min.x - 2 * padding.x, max.y - min.y - 2 * padding.y));
+        ImVec2 c0 = ImGui::GetWindowPos(), c1(c0.x + ImGui::GetWindowSize().x * PageWipe.Progress(app), c0.y + ImGui::GetWindowSize().y);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->PushClipRect(c0, c1, true);
         First = true;
-        switch (TabIndex)
+        DrawPage(app);
+        draw->PopClipRect();
+        if (HasSideFocus())
         {
-        case 0: DrawVideo(app); break;
-        case 1: DrawDisplay(app); break;
-        case 2: DrawEmulation(app); break;
-        case 3: DrawAudio(app); break;
-        case 4: DrawControls(app); break;
-        case 5: DrawLibrary(app); break;
-        default: DrawAchievements(app); break;
+            IsOnPage = true;
+            if (IsTwoSides && !IsAdjustFocused && !app.Busy && IsPressedSideways(ImGuiDir_Left))
+                FocusSide(false);
         }
-        ImGui::Dummy(ImVec2(1, app.Px(24)));
         ImGui::EndChild();
-        ImGui::PopStyleVar(2);
-
-        bool folder = FocusedKey == "bios_dir" || FocusedKey == "dsi_bios_dir";
-        if (FocusedKey.rfind("rom_folder:", 0) == 0)
-            FooterHints(app, {{"A|Enter", "Change folder"}, {"X|Del", "Remove"}, {"L/R|Q/W", "Tabs"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else if (FocusedKey == "ra_key")
-            FooterHints(app, {{"A|Enter", "Enter a key"}, {"X|Del", "Remove"}, {"L/R|Q/W", "Tabs"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else if (folder)
-            FooterHints(app, {{"A|Enter", "Choose folder"}, {"X|Del", "Clear"}, {"L/R|Q/W", "Tabs"}, {"B|Esc", "Back"}}, p.SurfaceContainerLowest);
-        else
-            FooterHints(app, {{"A|Enter", "Change"}, {"\xe2\x80\xb9 \xe2\x80\xba", "Previous / next"}, {"L/R|Q/W", "Tabs"}, {"B|Esc", "Back"}},
-                p.SurfaceContainerLowest);
+        ImGui::PopStyleVar();
     }
 
-private:
-    void SetTab(App& app, int tab)
+    void DrawPage(App& app)
     {
-        TabIndex = tab;
-        WantFocus = true;
-        FocusId = 0;
-        ResetScroll = true;
-        printf("ui: settings/%s\n", kTabIds[TabIndex]);
-        fflush(stdout);
+        switch (SETTINGS_PAGES[PageIndex].Id)
+        {
+        case SettingsPageId::Display: DrawDisplay(app); break;
+        case SettingsPageId::Screens: DrawScreens(app); break;
+        case SettingsPageId::Controls: DrawControls(app); break;
+        case SettingsPageId::Audio: DrawAudio(app); break;
+        case SettingsPageId::Performance: DrawPerformance(app); break;
+        case SettingsPageId::Library: DrawLibrary(app); break;
+        case SettingsPageId::RetroAchievements: DrawAchievements(app); break;
+        case SettingsPageId::Bios: DrawBios(app); break;
+        case SettingsPageId::Appearance: DrawAppearance(app); break;
+        }
+    }
+
+    void DrawHints(App& app)
+    {
+        bool canClear = FocusedKey == "bios_dir" || FocusedKey == "dsi_bios_dir" || FocusedKey == "ra_key" || FocusedKey.rfind("rom_folder:", 0) == 0;
+        ImU32 ground = app.Terminal().Ground;
+        const char* sideways = "\xe2\x80\xb9 \xe2\x80\xba";
+        // a narrow window has no room for the ones that aren't needed
+        if (!IsTwoSides)
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {"A|Enter", IsOnPage ? "Select" : "Open"}, {"B|Esc", "Back"}}, ground);
+        else if (!IsOnPage)
+            FooterHints(app, {{sideways, "Side"}, {"L/R|Q/W", "Page"}, {"A|Enter", "Open"}, {"B|Esc", "Back"}}, ground);
+        else
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {sideways, "Adjust", IsAdjustFocused}, {"L/R|Q/W", "Page"}, {"A|Enter", "Select"},
+                {"B|Esc", "Back"}}, ground);
     }
 
     Frontend::Settings& Store(App& app) { return *app.GetHost().Settings; }
@@ -191,9 +338,11 @@ private:
             app.Toast("Applies the next time a game starts");
     }
 
-    // the first row of a tab has the focus when it opens (or the row FocusRow names)
+    // the first row of a page has the focus when it opens (or the row FocusRow names)
     bool TakeFirst(const char* key = nullptr)
     {
+        if (!IsOnPage)
+            return false;
         if (!FocusRow.empty())
         {
             bool mine = key && FocusRow == key;
@@ -206,234 +355,252 @@ private:
         return first;
     }
 
-    void Track(const char* key)
+    void Track(const char* key, bool isAdjustable = false)
     {
-        if (ImGui::IsItemFocused())
-            FocusedKey = key;
+        if (!ImGui::IsItemFocused())
+            return;
+        FocusedKey = key;
+        IsAdjustFocused = isAdjustable;
     }
 
-    template <size_t N> void Choice(App& app, const char* key, ImWchar icon, const char* label, const Option (&options)[N],
-        const char* fallback, const char* detail = nullptr)
+    template <size_t N> int Current(App& app, const char* key, const Option (&options)[N], const char* fallback)
     {
         int index = IndexOf(options, Store(app).GetString(key, fallback));
-        if (index < 0)
-            index = std::max(IndexOf(options, fallback), 0);
-        std::string id = std::string("##") + key;
-        if (int change = ChoiceRow(app, id.c_str(), icon, label, options[index].Name, TakeFirst(), detail))
-        {
-            index = (index + change + (int)N) % (int)N;
-            Change(app, key, picojson::value(std::string(options[index].Value)));
-        }
-        Track(key);
+        return index >= 0 ? index : std::max(IndexOf(options, fallback), 0);
     }
 
-    void Toggle(App& app, const char* key, ImWchar icon, const char* label, const char* detail, bool fallback, bool enabled = true)
+    // a value between arrows, with the list of all of them on confirm
+    template <size_t N> void Selector(App& app, const char* key, const char* label, const Option (&options)[N], const char* fallback,
+        const char* detail = nullptr, bool isScale = false)
+    {
+        int picked = SelectorRow(app, key, label, detail, NamesOf(options), Current(app, key, options, fallback), TakeFirst(), isScale);
+        // the row is the last item until a change draws something else
+        Track(key, true);
+        if (picked >= 0)
+            Change(app, key, picojson::value(std::string(options[picked].Value)));
+    }
+
+    // all values side by side; true when another one was picked
+    template <size_t N> bool Choices(App& app, const char* key, const char* label, const Option (&options)[N], const char* fallback,
+        const char* detail = nullptr, const std::vector<ImU32>& swatches = {})
+    {
+        int picked = ChoicesRow(app, key, label, detail, NamesOf(options), Current(app, key, options, fallback), swatches, TakeFirst());
+        Track(key, true);
+        if (picked >= 0)
+            Change(app, key, picojson::value(std::string(options[picked].Value)));
+        return picked >= 0;
+    }
+
+    void Toggle(App& app, const char* key, const char* label, const char* detail, bool fallback, bool enabled = true)
     {
         bool value = Store(app).GetBool(key, fallback);
-        std::string id = std::string("##") + key;
-        if (ToggleRow(app, id.c_str(), icon, label, detail, value, TakeFirst(), enabled))
-            Change(app, key, picojson::value(!value));
+        bool isPressed = ToggleRow(app, key, 0, label, detail, value, enabled && TakeFirst(), enabled);
         Track(key);
+        if (isPressed)
+            Change(app, key, picojson::value(!value));
     }
 
     void Folder(App& app, const char* key, const char* label, const char* files)
     {
         std::string value = Store(app).GetString(key, "");
         std::string detail = value.empty() ? std::string("Not set: ") + files : value;
-        std::string id = std::string("##") + key;
-        if (DetailRow(app, id.c_str(), Icon::Folder, label, detail.c_str(), TakeFirst()))
-        {
-            Host& host = app.GetHost();
-            if (host.Hidden || !host.PickFolder)
-                app.Toast("The folder picker doesn't open in a hidden run");
-            else
-                host.PickFolder(value, [this, ui = &app, key](const std::string& picked) { Change(*ui, key, picojson::value(picked)); });
-        }
+        bool isPressed = DetailRow(app, key, 0, label, detail.c_str(), TakeFirst());
         Track(key);
+        if (!isPressed)
+            return;
+        Host& host = app.GetHost();
+        if (host.Hidden || !host.PickFolder)
+            app.Toast("The folder picker doesn't open in a hidden run");
+        else
+            host.PickFolder(value, [this, ui = &app, key](const std::string& picked) { Change(*ui, key, picojson::value(picked)); });
     }
 
-    void Note(App& app, const char* text)
-    {
-        float w = ImGui::GetContentRegionAvail().x - app.Px(40);
-        ImVec2 pos = ImGui::GetCursorScreenPos();
-        ImGui::Dummy(ImVec2(1, app.Px(6)));
-        ImVec2 s = TextAt(app, app.Regular, 14, ImVec2(pos.x + app.Px(20), pos.y + app.Px(6)), app.Colors().OnSurfaceVariant, text, w);
-        ImGui::Dummy(ImVec2(1, s.y));
-    }
-
-    // The renderers this PC can run; a stored Vulkan it can't run still shows, and steps into the list at either end.
+    // The renderers this PC can run; a stored Vulkan it can't run still shows, last in the list.
     void DrawRenderer(App& app)
     {
         std::optional<bool> isVulkanSupported = app.GetHost().IsVulkanSupported();
-        int count = IM_ARRAYSIZE(kRenderers) - (isVulkanSupported.value_or(false) ? 0 : 1);
-        int index = IndexOf(kRenderers, Store(app).GetString("video_renderer", "compute"));
-        if (index < 0)
-            index = IndexOf(kRenderers, "compute");
-        bool isUnavailable = index >= count && isVulkanSupported.has_value();
-        if (int change = ChoiceRow(app, "##video_renderer", Icon::Memory, "Renderer", kRenderers[index].Name, TakeFirst(),
-                isUnavailable ? "Can't run on this PC" : nullptr))
-        {
-            index = index >= count ? (change > 0 ? 0 : count - 1) : (index + change + count) % count;
-            Change(app, "video_renderer", picojson::value(std::string(kRenderers[index].Value)));
-        }
-        Track("video_renderer");
+        int index = Current(app, "video_renderer", kRenderers, "compute");
+        bool isVulkan = index == IndexOf(kRenderers, "vulkan");
+        std::vector<std::string> names = NamesOf(kRenderers);
+        if (!isVulkan && !isVulkanSupported.value_or(false))
+            names.pop_back();
+        const char* detail = isVulkan && !isVulkanSupported.value_or(true) ? "Can't run on this PC" : nullptr;
+        int picked = SelectorRow(app, "video_renderer", "Renderer", detail, names, index, TakeFirst());
+        Track("video_renderer", true);
+        if (picked >= 0)
+            Change(app, "video_renderer", picojson::value(std::string(kRenderers[picked].Value)));
     }
 
-    void DrawVideo(App& app)
+    void DrawResolution(App& app, bool isSoftware)
     {
-        Frontend::Settings& s = Store(app);
-        bool soft = s.GetString("video_renderer", "compute") == "software";
-        std::string renderer = s.GetString("video_renderer", "compute");
-        bool canDrawSeams = renderer == "opengl" || renderer == "vulkan";
-        SectionLabel(app, "Renderer");
-        DrawRenderer(app);
+        std::vector<std::string> names;
+        for (int scale = 1; scale <= MAX_RESOLUTION; scale++)
+            names.push_back(std::to_string(scale) + "x");
+        int scale = std::clamp(Store(app).GetInt("video_internal_resolution", 4), 1, MAX_RESOLUTION);
+        int picked = SelectorRow(app, "video_internal_resolution", "Internal resolution", isSoftware ? "OpenGL, Compute and Vulkan only" : nullptr,
+            names, scale - 1, TakeFirst(), true);
+        Track("video_internal_resolution", true);
+        if (picked >= 0)
+            Change(app, "video_internal_resolution", picojson::value(std::to_string(picked + 1)));
+    }
+
+    void DrawFilter(App& app)
+    {
+        int index = Current(app, "video_filtering", kFiltering, "none");
+        std::vector<std::string> names = NamesOf(kFiltering);
+        // the list leaves it out, so it's only there while --filter scanlines has it on
+        if (Store(app).GetString("video_filtering", "none") == "scanlines")
         {
-            int scale = std::clamp(s.GetInt("video_internal_resolution", 4), 1, 16);
-            char value[16];
-            snprintf(value, sizeof(value), "%dx", scale);
-            if (int change = ChoiceRow(app, "##video_internal_resolution", Icon::HighQuality, "Internal resolution", value, TakeFirst(),
-                    soft ? "OpenGL, Compute and Vulkan only" : nullptr))
-            {
-                scale = (scale - 1 + change + 16) % 16 + 1;
-                Change(app, "video_internal_resolution", picojson::value(std::to_string(scale)));
-            }
-            Track("video_internal_resolution");
+            index = (int)names.size();
+            names.push_back("Scanlines");
         }
-        SectionLabel(app, "Enhancements");
-        Toggle(app, "video_hires_capture", Icon::AutoAwesome, "Upscaled display capture",
-            "Keeps copied screens, like the White 2 title, sharp when upscaled", false);
-        Toggle(app, "video_filter_2d", Icon::BlurOn, "Smooth 2D edges", "Smooths jagged 2D edges at 2x and above", false);
-        Toggle(app, "video_sharper_rotated_2d", Icon::Texture, "Sharper rotated 2D", "Draws rotated and scaled 2D at full resolution", false);
-        SectionLabel(app, "Accuracy");
-        Toggle(app, "video_edge_marking", Icon::ViewInAr, "Edge marking",
-            soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
-        Toggle(app, "video_precise_depth", Icon::Layers, "Precise depth (Experimental)", "Fixes overlap flickering in some games", false);
-        Toggle(app, "video_gl_seams", Icon::GridOn, "Fix floor seams",
-            canDrawSeams ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL and Vulkan only", false);
-        SectionLabel(app, "Image");
-        {
-            std::string filtering = s.GetString("video_filtering", "none");
-            int index = IndexOf(kFiltering, filtering);
-            // a filter the list leaves out (--filter scanlines) shows by its name, and steps into the list at either end
-            const char* name = index >= 0 ? kFiltering[index].Name : filtering == "scanlines" ? "Scanlines" : kFiltering[0].Name;
-            if (int change = ChoiceRow(app, "##video_filtering", Icon::Contrast, "Filter", name, TakeFirst()))
-            {
-                int count = (int)(sizeof(kFiltering) / sizeof(kFiltering[0]));
-                index = index < 0 ? (change > 0 ? 0 : count - 1) : (index + change + count) % count;
-                Change(app, "video_filtering", picojson::value(std::string(kFiltering[index].Value)));
-            }
-            Track("video_filtering");
-        }
-        Toggle(app, "video_deband", Icon::Tune, "Smooth gradients", "Smooths banding in gradients and backgrounds", false);
-        Toggle(app, "video_ds_screen_colors", Icon::Palette, "DS screen colors", "The colors of the DS's own screen", false);
-        Toggle(app, "video_screen_shadow", Icon::Monitor, "Screen shadow", "Draws a soft outer shadow around the screens", false);
-        // Frame pacing section as the app has it; Triple buffering needs VSync, Frame interpolation needs GPU renderers.
-        SectionLabel(app, "Frame pacing");
-        bool vsync = s.GetBool("frame_pacing_vsync", true);
-        Toggle(app, "frame_pacing_vsync", Icon::Sync, "VSync", "Times frames to the screen for smoother motion", true);
-        Toggle(app, "frame_pacing_lock_60hz", Icon::Speed, "Force 60 Hz", "Exclusive fullscreen runs the monitor at a multiple of 60 Hz", false);
-        Toggle(app, "frame_pacing_buffer", Icon::Layers, "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
-        Toggle(app, "frame_pacing_smooth_30fps", Icon::AutoAwesome, "Frame interpolation",
-            soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
-        SectionLabel(app, "Performance");
-        Toggle(app, "enable_jit", Icon::Bolt, "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
-        Note(app, "Everything here but the JIT applies to a running game at once.");
+        int picked = SelectorRow(app, "video_filtering", "Filter", nullptr, names, index, TakeFirst());
+        Track("video_filtering", true);
+        if (picked >= 0)
+            Change(app, "video_filtering", picojson::value(std::string(kFiltering[picked].Value)));
     }
 
     void DrawDisplay(App& app)
     {
         Frontend::Settings& s = Store(app);
-        // gamescope shows one window, so there the screens stay together and the detached ones' rows do nothing
-        bool canDetach = !Frontend::IsUnderGamescope();
-        bool detached = canDetach && s.GetString("desktop_screens", "together") == "detached";
-        SectionLabel(app, "Screens");
-        if (canDetach)
-            Choice(app, "desktop_screens", Icon::OpenInNew, "Screens", kScreens, "together");
-        {
-            // the global layout (input_layout_id, the app's key); a game with its own shows that one instead
-            Host& host = app.GetHost();
-            std::string name = "Default";
-            if (host.Layouts)
-            {
-                std::string id = s.GetString("input_layout_id", "");
-                const Frontend::LayoutChoice* c = id.empty() ? nullptr : host.Layouts->Find(id);
-                if (!c && id.empty() && s.Find("desktop_layout"))
-                    c = host.Layouts->FindByName(s.GetString("desktop_layout", ""));
-                name = c ? c->DisplayName : host.Layouts->Default().DisplayName;
-            }
-            std::string detail = name + (detached ? " (when they're together; its detached layouts when it has them)" : "");
-            if (DetailRow(app, "##layout", Icon::Dashboard, "Layout", detail.c_str(), TakeFirst()))
-                app.Push(MakeLayoutsScreen(LayoutsFor::Global));
-            Track("input_layout_id");
-        }
-        Toggle(app, "desktop_swap_screens", Icon::SwapVert, "Swap screens", "The bottom screen where the top one is", false);
-        // in SteamOS Game Mode the app always fills the screen
-        if (!Frontend::IsUnderGamescope())
-        {
-            Host& host = app.GetHost();
-            SectionLabel(app, "Window");
-            if (ToggleRow(app, "##fullscreen", Icon::Fullscreen, "Fullscreen", "The main window fills the screen", host.IsFullscreen(), TakeFirst()))
-                host.ToggleFullscreen();
-            Choice(app, "desktop_fullscreen_mode", Icon::FitScreen, "Fullscreen mode", kFullscreen, "borderless", "How the main window goes fullscreen");
-        }
-        if (canDetach)
-        {
-            SectionLabel(app, "Detached screens");
-            Choice(app, "desktop_fit_top", Icon::FitScreen, "Top screen fit", kFits, "aspect");
-            Choice(app, "desktop_fit_bottom", Icon::FitScreen, "Bottom screen fit", kFits, "aspect");
-            Toggle(app, "desktop_bottom_no_title", Icon::Title, "Bottom window without a title bar", "Drag it by the black bars or with Alt held", false);
-            Toggle(app, "desktop_bottom_on_top", Icon::PushPin, "Bottom window always on top", nullptr, false);
-        }
-        SectionLabel(app, "Look");
-        int theme = std::max(IndexOf(kThemes, s.GetString("desktop_theme", "system")), 0);
-        Choice(app, "desktop_theme", theme == 1 ? Icon::LightMode : theme == 2 ? Icon::DarkMode : Icon::BrightnessAuto, "Theme", kThemes, "system");
+        std::string renderer = s.GetString("video_renderer", "compute");
+        bool soft = renderer == "software";
+        bool canDrawSeams = renderer == "opengl" || renderer == "vulkan";
+        SectionLabel(app, "Renderer");
+        DrawRenderer(app);
+        DrawResolution(app, soft);
+        SectionLabel(app, "Enhancements");
+        Toggle(app, "video_hires_capture", "Upscaled display capture", "Keeps copied screens, like the White 2 title, sharp when upscaled", false);
+        Toggle(app, "video_filter_2d", "Smooth 2D edges", "Smooths jagged 2D edges at 2x and above", false);
+        Toggle(app, "video_sharper_rotated_2d", "Sharper rotated 2D", "Draws rotated and scaled 2D at full resolution", false);
+        SectionLabel(app, "Accuracy");
+        Toggle(app, "video_edge_marking", "Edge marking",
+            soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
+        Toggle(app, "video_precise_depth", "Precise depth (Experimental)", "Fixes overlap flickering in some games", false);
+        Toggle(app, "video_gl_seams", "Fix floor seams",
+            canDrawSeams ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL and Vulkan only", false);
+        SectionLabel(app, "Image");
+        DrawFilter(app);
+        Toggle(app, "video_deband", "Smooth gradients", "Smooths banding in gradients and backgrounds", false);
+        Toggle(app, "video_ds_screen_colors", "DS screen colors", "The colors of the DS's own screen", false);
+        Toggle(app, "video_screen_shadow", "Screen shadow", "Draws a soft outer shadow around the screens", false);
+        // Frame pacing section as the app has it; Triple buffering needs VSync, Frame interpolation needs GPU renderers.
+        SectionLabel(app, "Frame pacing");
+        bool vsync = s.GetBool("frame_pacing_vsync", true);
+        Toggle(app, "frame_pacing_vsync", "VSync", "Times frames to the screen for smoother motion", true);
+        Toggle(app, "frame_pacing_lock_60hz", "Force 60 Hz", "Exclusive fullscreen runs the monitor at a multiple of 60 Hz", false);
+        Toggle(app, "frame_pacing_buffer", "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
+        Toggle(app, "frame_pacing_smooth_30fps", "Frame interpolation",
+            soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
+        NoteText(app, "Everything here applies to a running game at once.");
     }
 
-    void DrawEmulation(App& app)
+    void DrawPerformance(App& app)
     {
+        SectionLabel(app, "Emulation");
+        Toggle(app, "enable_jit", "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
+        SectionLabel(app, "Speed");
+        Selector(app, "fast_forward_speed_multiplier", "Fast-forward max speed", kSpeeds, "-1");
+    }
+
+    // the global layout (input_layout_id, the app's key); a game with its own shows that one instead
+    std::string LayoutName(App& app)
+    {
+        Host& host = app.GetHost();
         Frontend::Settings& s = Store(app);
-        bool custom = s.GetBool("use_custom_bios", false);
+        if (!host.Layouts)
+            return "Default";
+        std::string id = s.GetString("input_layout_id", "");
+        const Frontend::LayoutChoice* c = id.empty() ? nullptr : host.Layouts->Find(id);
+        if (!c && id.empty() && s.Find("desktop_layout"))
+            c = host.Layouts->FindByName(s.GetString("desktop_layout", ""));
+        return c ? c->DisplayName : host.Layouts->Default().DisplayName;
+    }
+
+    void DrawScreens(App& app)
+    {
+        // gamescope shows one window, so there the screens stay together and the detached ones' rows do nothing
+        bool canDetach = !Frontend::IsUnderGamescope();
+        bool detached = canDetach && Store(app).GetString("desktop_screens", "together") == "detached";
+        SectionLabel(app, "Screens");
+        if (canDetach)
+            Selector(app, "desktop_screens", "Screens", kScreens, "together");
+        std::string layout = LayoutName(app) + (detached ? " (when they're together; its detached layouts when it has them)" : "");
+        if (DetailRow(app, "##layout", 0, "Layout", layout.c_str(), TakeFirst()))
+            app.Push(MakeLayoutsScreen(LayoutsFor::Global));
+        Track("input_layout_id");
+        Toggle(app, "desktop_swap_screens", "Swap screens", "The bottom screen where the top one is", false);
+        // in SteamOS Game Mode the app always fills the screen
+        if (!canDetach)
+            return;
+        Host& host = app.GetHost();
+        SectionLabel(app, "Window");
+        if (ToggleRow(app, "##fullscreen", 0, "Fullscreen", "The main window fills the screen", host.IsFullscreen(), TakeFirst()))
+            host.ToggleFullscreen();
+        Selector(app, "desktop_fullscreen_mode", "Fullscreen mode", kFullscreen, "borderless", "How the main window goes fullscreen");
+        SectionLabel(app, "Detached screens");
+        Selector(app, "desktop_fit_top", "Top screen fit", kFits, "aspect");
+        Selector(app, "desktop_fit_bottom", "Bottom screen fit", kFits, "aspect");
+        Toggle(app, "desktop_bottom_no_title", "Bottom window without a title bar", "Drag it by the black bars or with Alt held", false);
+        Toggle(app, "desktop_bottom_on_top", "Bottom window always on top", nullptr, false);
+    }
+
+    void DrawAppearance(App& app)
+    {
+        SectionLabel(app, "Look");
+        Choices(app, "desktop_theme", "Theme", kThemes, "system");
+        std::vector<ImU32> swatches;
+        for (const Option& accent : kAccents)
+            swatches.push_back(AccentColor(AccentFromSetting(accent.Value)));
+        Choices(app, "terminal_accent", "Accent", kAccents, "melon", nullptr, swatches);
+        const char* const moves[] = {"Splits, shears, prints, wipes and moving names", "Only short wipes", "Screens change at once"};
+        if (Choices(app, "terminal_effects", "Effects", kEffects, "full", moves[(int)app.Style().Effects]))
+            Preview.Play(app);
+        Toggle(app, "terminal_crests", "Crests", "A pattern made from the game file", true);
+    }
+
+    void DrawBios(App& app)
+    {
+        bool custom = Store(app).GetBool("use_custom_bios", false);
         SectionLabel(app, "System");
-        Choice(app, "console_type", Icon::DeveloperBoard, "Console", kConsoles, "ds",
-            "Applies when a game starts. DSi needs its BIOS, firmware and NAND");
-        Toggle(app, "use_custom_bios", Icon::SdCard, "Use custom BIOS and firmware",
+        Selector(app, "console_type", "Console", kConsoles, "ds", "Applies when a game starts. DSi needs its BIOS, firmware and NAND");
+        SectionLabel(app, "Firmware");
+        Toggle(app, "use_custom_bios", "Use custom BIOS and firmware",
             custom ? kNextGame : "Off: the built-in FreeBIOS. Applies when a game starts", false);
         Folder(app, "bios_dir", "DS BIOS folder", "bios9.bin, bios7.bin, firmware.bin");
         Folder(app, "dsi_bios_dir", "DSi BIOS folder", "bios9.bin, bios7.bin, firmware.bin, nand.bin");
-        Toggle(app, "show_bios", Icon::PlayArrow, "Show boot screen", custom ? kNextGame : "Needs the custom BIOS and firmware", false);
-        SectionLabel(app, "Speed");
-        Choice(app, "fast_forward_speed_multiplier", Icon::FastForward, "Fast-forward max speed", kSpeeds, "-1");
+        Toggle(app, "show_bios", "Show boot screen", custom ? kNextGame : "Needs the custom BIOS and firmware", false);
     }
 
     void DrawAudio(App& app)
     {
-        Frontend::Settings& s = Store(app);
-        bool on = s.GetBool("sound_enabled", true);
         SectionLabel(app, "Sound");
-        Toggle(app, "sound_enabled", on ? Icon::VolumeUp : Icon::VolumeOff, "Enable sound", nullptr, true);
+        Toggle(app, "sound_enabled", "Enable sound", nullptr, true);
+        DrawVolume(app);
+        Toggle(app, "mute_fast_forward_audio", "Mute audio while fast forwarding", nullptr, true);
+        Selector(app, "audio_latency", "Audio latency", kLatency, "medium", nullptr, true);
+        NoteText(app, "Unmuted, fast forward plays its sound sped up at the max speed, or none when that's unlimited.");
+    }
+
+    void DrawVolume(App& app)
+    {
+        int volume = std::clamp(Store(app).GetInt("volume", 256), 0, 256);
+        int step = (int)std::lround(volume * VOLUME_STEPS / 256.0);
+        auto percent = [&](int shown)
         {
-            int volume = std::clamp(s.GetInt("volume", 256), 0, 256);
-            int percent = (int)std::lround(volume * 100.0 / 256);
-            char value[16];
-            snprintf(value, sizeof(value), "%d%%", percent);
-            if (int change = ChoiceRow(app, "##volume", Icon::GraphicEq, "Volume", value, TakeFirst()))
-            {
-                // 10% steps, wrapping around
-                int step = (int)std::lround(percent / 10.0) + change;
-                step = (step + 11) % 11;
-                Change(app, "volume", picojson::value((double)std::lround(step * 256 / 10.0)));
-            }
-            Track("volume");
-        }
-        Choice(app, "audio_latency", Icon::Timer, "Audio latency", kLatency, "medium");
-        Toggle(app, "mute_fast_forward_audio", Icon::FastForward, "Mute audio while fast forwarding", nullptr, true);
-        Note(app, "Unmuted, fast forward plays its sound sped up at the max speed, or none when that's unlimited.");
+            // a stored volume between two steps shows as it is
+            return std::to_string(shown == step ? (int)std::lround(volume * 100 / 256.0) : shown * 100 / VOLUME_STEPS) + "%";
+        };
+        int picked = SliderRow(app, "volume", 0, "Volume", percent, step, VOLUME_STEPS, TakeFirst());
+        Track("volume", true);
+        if (picked >= 0 && picked != step)
+            Change(app, "volume", picojson::value((double)std::lround(picked * 256.0 / VOLUME_STEPS)));
     }
 
     void DrawControls(App& app)
     {
         Host& host = app.GetHost();
-        SectionLabel(app, "Input");
+        SectionLabel(app, "Controller");
         std::string detail = "Keyboard";
         if (host.Input)
         {
@@ -442,11 +609,11 @@ private:
             if (host.Input->Pads().empty())
                 detail += " (no controller connected)";
         }
-        if (DetailRow(app, "##input", Icon::SportsEsports, "Buttons and hotkeys", detail.c_str(), TakeFirst()))
+        if (DetailRow(app, "##input", 0, "Buttons and hotkeys", detail.c_str(), TakeFirst()))
             app.Push(MakeInputScreen());
         Track("input");
-        Toggle(app, "desktop_rumble", Icon::Vibration, "Controller rumble", "When a game rumbles (with the Rumble Pak)", true);
-        Note(app, "The right stick moves a touch cursor over the bottom screen; the right trigger taps it. The mouse touches too.");
+        Toggle(app, "desktop_rumble", "Controller rumble", "When a game rumbles (with the Rumble Pak)", true);
+        NoteText(app, "The right stick moves a touch cursor over the bottom screen; the right trigger taps it. The mouse touches too.");
     }
 
     void SetRomFolders(App& app, const std::vector<std::string>& folders)
@@ -498,12 +665,12 @@ private:
             if (name.empty())
                 name = folders[i];
             std::string id = "##" + key;
-            if (DetailRow(app, id.c_str(), Icon::Folder, name.c_str(), folders[i].c_str(), TakeFirst(key.c_str())))
+            if (DetailRow(app, id.c_str(), 0, name.c_str(), folders[i].c_str(), TakeFirst(key.c_str())))
                 PickRomFolder(app, folders, i);
             if (ImGui::IsItemFocused())
                 FocusedKey = key;
         }
-        if (MenuRow(app, "##addfolder", Icon::CreateNewFolder, "Add a ROM folder", nullptr, TakeFirst("addfolder")))
+        if (DetailRow(app, "##addfolder", 0, "Add a ROM folder", nullptr, TakeFirst("addfolder")))
             PickRomFolder(app, folders, folders.size());
         Track("addfolder");
         SectionLabel(app, "Library");
@@ -517,18 +684,17 @@ private:
             else
                 status = std::to_string(games) + (games == 1 ? " game" : " games");
         }
-        if (MenuRow(app, "##rescan", Icon::Refresh, "Rescan the library", status.c_str(), TakeFirst("rescan")) && host.Library)
+        if (DetailRow(app, "##rescan", 0, "Rescan the library", status.c_str(), TakeFirst("rescan")) && host.Library)
         {
             host.Library->Rescan();
             app.Toast("Scanning the ROM folders again");
         }
         Track("rescan");
-        Note(app, "The library looks in these folders and their subfolders for .nds and .dsi files, and for .zip and .7z archives with "
+        NoteText(app, "The library looks in these folders and their subfolders for .nds and .dsi files, and for .zip and .7z archives with "
                   "one in them. A rescan reads only new and changed files. Files that are online-only (OneDrive) are listed without "
                   "being downloaded.");
         if (s.IsOverridden("rom_search_dirs"))
-            Note(app, "--rom-folder set these folders for this run: changes here last until it ends.");
-        DrawMetadata(app);
+            NoteText(app, "--rom-folder set these folders for this run: changes here last until it ends.");
     }
 
     // The metadata sync rows: Web API key, test, libretro thumbnails, Refresh, Clear art, status.
@@ -554,7 +720,7 @@ private:
                     app.Toast("Web API key saved");
             }
         }
-        SectionLabel(app, "Metadata and art");
+        SectionLabel(app, "Game library");
         // what the sync has done and is doing
         if (sync && host.Library)
         {
@@ -589,13 +755,13 @@ private:
                 line += ". Stopped early, it tries again later" + (st.LastStop.empty() ? std::string() : " (" + st.LastStop + ")");
             else if (!st.LastStop.empty())
                 line += ". Last sync: " + st.LastStop;
-            Note(app, line.c_str());
+            NoteText(app, line);
         }
         std::string source = host.RaKeySource ? host.RaKeySource() : "";
         std::string keyDetail = source.empty() ? "Not set: details and art then come from the libretro thumbnails only"
             : source == "saved" ? "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2  Saved, encrypted for your Windows account"
             : "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2  From the command line, for this run only";
-        if (DetailRow(app, "##ra_key", Icon::Key, "RetroAchievements Web API key", keyDetail.c_str(), TakeFirst("ra_key")))
+        if (DetailRow(app, "##ra_key", 0, "Web API key", keyDetail.c_str(), TakeFirst("ra_key")))
         {
             KeyBuffer.clear();
             EditingKey = true;
@@ -609,48 +775,54 @@ private:
             const char* test = st.Test == T::Testing ? "Testing\xe2\x80\xa6" : st.Test == T::Valid ? "The key works"
                 : st.Test == T::Rejected ? "RetroAchievements rejected the key" : st.Test == T::Failed ? "Couldn't reach RetroAchievements"
                 : st.Test == T::Empty ? "No key to test" : nullptr;
-            if (MenuRow(app, "##ra_key_test", Icon::TaskAlt, "Test the key", test, TakeFirst("ra_key_test")))
+            if (DetailRow(app, "##ra_key_test", 0, "Test the key", test, TakeFirst("ra_key_test")))
                 sync->TestKey("");
             Track("ra_key_test");
         }
-        Toggle(app, "desktop_libretro_thumbnails", Icon::Image, "Use libretro thumbnails",
+        Toggle(app, "desktop_libretro_thumbnails", "Use libretro thumbnails",
             "Box art and title screens by No-Intro name, for games RetroAchievements has no art for; no account needed", true);
-        if (MenuRow(app, "##refresh_metadata", Icon::CloudDownload, "Refresh metadata", "Over two weeks old, or art that failed",
+        if (DetailRow(app, "##refresh_metadata", 0, "Refresh metadata", "Over two weeks old, or art that failed",
                 TakeFirst("refresh_metadata")) && sync)
         {
             sync->RefreshMetadata();
             app.Toast(sync->GetStatus().Off ? "Marked for a refresh: --no-sync holds it until the next run" : "Refreshing what's due");
         }
         Track("refresh_metadata");
-        if (MenuRow(app, "##clear_art", Icon::DeleteSweep, "Clear downloaded art", "The next sync downloads it again", TakeFirst("clear_art")) && sync)
+        if (DangerRow(app, "##clear_art", "Clear downloaded art", "The next sync downloads it again", "Clear", TakeFirst("clear_art")) && sync)
         {
             sync->ClearArt();
             app.Toast("Downloaded art cleared");
         }
         Track("clear_art");
 
-        Note(app, "Game details and art come from RetroAchievements with your Web API key (on retroachievements.org, under Settings), "
+        NoteText(app, "Game details and art come from RetroAchievements with your Web API key (on retroachievements.org, under Settings), "
                   "and from the libretro thumbnails, which need no account. Each game is looked up once and its art kept in the profile's "
                   "media folder; nothing syncs while a game runs.");
     }
 
-    // RetroAchievements rows: account, hardcore, rich presence (restart needed) and indicators.
+    // The account, hardcore and rich presence (restart needed), the indicators, then the metadata sync
     void DrawAchievements(App& app)
     {
-        Host& host = app.GetHost();
-        Frontend::Achievements* ra = host.Achievements;
-        if (!ra || !ra->IsEnabled())
+        Frontend::Achievements* ra = app.GetHost().Achievements;
+        if (ra && ra->IsEnabled())
         {
-            Note(app, "RetroAchievements is off for this run (--no-ra).");
-            return;
+            DrawRaAccount(app, *ra);
+            DrawRaSettings(app, *ra);
         }
-        DrawRaAccount(app, *ra);
+        else
+            NoteText(app, "RetroAchievements is off for this run (--no-ra).");
+        // where the app has them too: the sync's details and art come from there
+        DrawMetadata(app);
+    }
 
+    void DrawRaSettings(App& app, Frontend::Achievements& ra)
+    {
+        Host& host = app.GetHost();
         Frontend::Settings& s = Store(app);
         bool running = host.GameRunning && host.GameRunning();
         SectionLabel(app, "Gameplay");
         bool hardcore = s.GetBool("ra_hardcore_enabled", false);
-        if (ToggleRow(app, "##ra_hardcore_enabled", Icon::Trophy, "Hardcore mode",
+        if (ToggleRow(app, "##ra_hardcore_enabled", 0, "Hardcore mode",
                 "No loading states and no Lua scripts; leaderboards count. Applies the next time a game starts.", hardcore, TakeFirst()))
         {
             Change(app, "ra_hardcore_enabled", picojson::value(!hardcore));
@@ -659,29 +831,28 @@ private:
         }
         Track("ra_hardcore_enabled");
         // hardcore always sends it (Achievements' ping shim); --ra-hardcore stands in for the switch for the run
-        bool hardcoreRun = ra->HardcoreRunOverride().value_or(s.GetBool("ra_hardcore_enabled", false));
+        bool hardcoreRun = ra.HardcoreRunOverride().value_or(s.GetBool("ra_hardcore_enabled", false));
         bool presence = hardcoreRun || s.GetBool("ra_rich_presence", true);
-        if (ToggleRow(app, "##ra_rich_presence", Icon::Public, "Rich presence",
+        if (ToggleRow(app, "##ra_rich_presence", 0, "Rich presence",
                 hardcoreRun ? "Always on in hardcore mode" : "Show what you're doing in the game on your RetroAchievements profile.", presence,
-                TakeFirst(), !hardcoreRun))
+                !hardcoreRun && TakeFirst(), !hardcoreRun))
         {
             Change(app, "ra_rich_presence", picojson::value(!presence));
             if (running)
                 app.Toast(kRaRestart);
         }
         Track("ra_rich_presence");
-        if (std::optional<bool> run = ra->HardcoreRunOverride())
-            Note(app, *run ? "--ra-hardcore on: this run's games are hardcore whatever the switch says."
+        if (std::optional<bool> run = ra.HardcoreRunOverride())
+            NoteText(app, *run ? "--ra-hardcore on: this run's games are hardcore whatever the switch says."
                            : "--ra-hardcore off: this run's games are softcore whatever the switch says.");
 
         SectionLabel(app, "On-screen indicators");
-        Toggle(app, "ra_active_challenge_indicators", Icon::Timer, "Challenge indicators",
+        Toggle(app, "ra_active_challenge_indicators", "Challenge indicators",
             "Shows on-screen indicators while certain achievements can be earned", true);
-        Toggle(app, "ra_progress_indicators", Icon::TaskAlt, "Progress indicators",
+        Toggle(app, "ra_progress_indicators", "Progress indicators",
             "Shows on-screen indicators when progress is made toward an achievement", true);
-        Toggle(app, "ra_leaderboard_indicators", Icon::Sort, "Leaderboard trackers",
+        Toggle(app, "ra_leaderboard_indicators", "Leaderboard trackers",
             "Shows on-screen indicators when a leaderboard attempt is in progress", true);
-        Note(app, "Game art and the Web API key are on the Library tab.");
     }
 
     void DrawRaAccount(App& app, Frontend::Achievements& ra)
@@ -691,22 +862,22 @@ private:
         SectionLabel(app, "Account");
         if (user.State == State::LoggingIn)
         {
-            Note(app, "Logging in\xe2\x80\xa6");
+            NoteText(app, "Logging in\xe2\x80\xa6");
             return;
         }
         if (user.State == State::LoggedIn)
         {
             std::string name = user.DisplayName.empty() ? user.UserName : user.DisplayName;
-            Note(app, ("Logged in as " + name).c_str());
-            Note(app, (std::to_string(user.Score) + " points \xc2\xb7 " + std::to_string(user.SoftcoreScore) + " softcore points").c_str());
-            if (MenuRow(app, "##ra_logout", Icon::Logout, "Log out", nullptr, TakeFirst("ra_logout")))
+            NoteText(app, "Logged in as " + name + "\n" + std::to_string(user.Score) + " points \xc2\xb7 " + std::to_string(user.SoftcoreScore)
+                + " softcore points");
+            if (DangerRow(app, "##ra_logout", "Log out", "", "Log out", TakeFirst("ra_logout")))
                 AskLogout(app);
             Track("ra_logout");
             return;
         }
         // logged out, also after a login that failed
-        Note(app, user.State == State::Expired ? "Your RetroAchievements login expired." : "Not logged in");
-        if (MenuRow(app, "##ra_login", Icon::Person, "Log in", nullptr, TakeFirst("ra_login")))
+        if (DetailRow(app, "##ra_login", 0, "Log in", user.State == State::Expired ? "Your RetroAchievements login expired." : "Not logged in",
+                TakeFirst("ra_login")))
             app.Push(MakeRaLoginScreen());
         Track("ra_login");
     }
@@ -715,33 +886,42 @@ private:
     {
         printf("ui: ask log out\n");
         fflush(stdout);
-        app.Push(MakePanelScreen("ra/logout", "Log out of RetroAchievements?", "", [](App& app)
+        app.Push(MakePanelScreen("ra/logout", "Log out of RetroAchievements?", "You can't unlock achievements while playing until you log in again.",
+            [](App& app)
         {
-            if (MenuRow(app, "##logout", Icon::Logout, "Log out", nullptr))
-            {
-                app.Pop();
-                if (Frontend::Achievements* ra = app.GetHost().Achievements)
-                    ra->Logout();
-            }
-            else if (MenuRow(app, "##cancel", Icon::Close, "Cancel", nullptr, true))
-                app.Pop();
+            int pressed = PanelButtons(app, {{"Cancel", true}, {"Log out", false, true}});
+            if (pressed < 0)
+                return;
+            app.Pop();
+            Frontend::Achievements* ra = app.GetHost().Achievements;
+            if (pressed == 1 && ra)
+                ra->Logout();
         }));
     }
 
     std::string FocusRow;
     std::string KeyBuffer;
     bool EditingKey = false;
-    int TabIndex = 0;
+    int PageIndex = 0;
+    // the focus is on the page, not the menu; a narrow window shows only that one of them
+    bool IsOnPage = false;
+    // Settings was opened on this page, so Back in a narrow window leaves it
+    bool IsEntryPage = false;
+    bool IsTwoSides = true;
+    // the row with the focus takes Left and Right
+    bool IsAdjustFocused = false;
     bool ResetScroll = true;
+    Motion PageWipe {MotionKind::Wipe};
+    SettingsPreview Preview;
     bool First = true;
     std::string FocusedKey;
 };
 
 }
 
-std::unique_ptr<Screen> MakeSettingsScreen(const std::string& tab)
+std::unique_ptr<Screen> MakeSettingsScreen(const std::string& openName)
 {
-    return std::make_unique<SettingsScreen>(tab);
+    return std::make_unique<SettingsScreen>(openName);
 }
 
 namespace
@@ -791,15 +971,25 @@ void RaLoginRows(App& app, RaLoginFields& f)
     }
     bool busy = f.Sent;
     // the fields stay enabled while the login is on its way, so the focus has somewhere to be (editing them changes nothing sent)
-    if (DetailRow(app, "##ra_user", Icon::Person, "Username", f.UserName.empty() ? "Not set" : f.UserName.c_str(), f.UserName.empty()))
+    float padding = app.Px(DIALOG_PADDING), gap = app.Px(12), field = FontPx(app, app.Mono, MONO_12) + app.Px(6 + 44);
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(ImVec2(pos.x + padding, pos.y));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, gap));
+    ImGui::BeginChild("##fields", ImVec2(ImGui::GetContentRegionAvail().x - padding, 2 * (field + gap)), ImGuiChildFlags_NavFlattened);
+    if (TextField(app, "##ra_user", {"Username", f.UserName, "Not set"}, f.UserName.empty()))
         app.OpenKeyboard(&f.UserName, "Username", 64);
-    if (DetailRow(app, "##ra_password", Icon::Key, "Password", f.Password.empty() ? "Not set" : kDots, !f.UserName.empty()))
+    if (TextField(app, "##ra_password", {"Password", f.Password.empty() ? "" : kDots, "Not set"}, !f.UserName.empty()))
         app.OpenKeyboard(&f.Password, "Password", 128, true);
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
     std::string name = f.UserName;
     name.erase(0, name.find_first_not_of(" \t"));
     name.erase(name.find_last_not_of(" \t") + 1);
     bool ready = !busy && !name.empty() && !f.Password.empty();
-    if (MenuRow(app, "##ra_submit", Icon::Check, busy ? "Logging in\xe2\x80\xa6" : "Log in", nullptr, false, ready))
+    int pressed = PanelButtons(app, {{"Cancel"}, {busy ? "Logging in\xe2\x80\xa6" : "Log in", false, false, ready}});
+    if (pressed == 0)
+        app.Pop();
+    else if (pressed == 1)
     {
         printf("ui: ra login sent\n");
         fflush(stdout);
