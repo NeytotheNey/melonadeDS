@@ -95,11 +95,7 @@ public:
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
         ResetScroll = false;
         ImGui::BeginChild("##files", ImVec2(width, win.y + size.y - FooterHeight(app) - top), ImGuiChildFlags_NavFlattened);
-        ScrollByDrag(app);
         Choice choice = DrawRows(app);
-        // the end of a drag isn't a press on the row under it
-        if (IsDragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-            choice = {};
         ImGui::EndChild();
         ImGui::PopStyleVar();
         FooterHints(app, {{"A|Enter", "Choose"}, {"L/R|Q/W", "Home and drives"}, {"B|Esc", "Back"}}, c.Ground);
@@ -195,22 +191,6 @@ private:
         return -1;
     }
 
-    // a touch screen has no wheel: dragging the list scrolls it
-    void ScrollByDrag(App& app)
-    {
-        const ImGuiIO& io = ImGui::GetIO();
-        ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize(), press = io.MouseClickedPos[ImGuiMouseButton_Left];
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-            IsDragging = false;
-        // (right of the rows is the scroll bar, which has its own drag)
-        bool onRows = press.x >= pos.x && press.x < ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x && press.y >= pos.y
-            && press.y < pos.y + size.y;
-        if (!onRows || !ImGui::IsMouseDragging(ImGuiMouseButton_Left, app.Px(12)))
-            return;
-        IsDragging = true;
-        ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
-    }
-
     Choice DrawRows(App& app)
     {
         Choice choice;
@@ -292,7 +272,6 @@ private:
     bool IsReading = false; // the folder's contents aren't here yet
     bool IsReadable = false;
     bool ResetScroll = false;
-    bool IsDragging = false;
 };
 
 }

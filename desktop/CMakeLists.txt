@@ -265,6 +265,10 @@ add_executable(melonade-desktop
     src/ui/Crest.h
     src/ui/CrestPattern.cpp
     src/ui/CrestPattern.h
+    src/ui/DragGesture.cpp
+    src/ui/DragGesture.h
+    src/ui/DragScroll.cpp
+    src/ui/DragScroll.h
     src/ui/FileBrowserScreen.cpp
     src/ui/Fonts.cpp
     src/ui/Fonts.h
@@ -541,7 +545,10 @@ target_sources(melonade-desktop-tests PRIVATE
     src/achievements/AchievementsLogic.h)
 # the Terminal look's colors, sizes, presses and motion, and the menus' keys, which need only ImGui's and SDL's headers
 target_sources(melonade-desktop-tests PRIVATE
+    tests/DragGestureTests.cpp
     tests/TerminalLookTests.cpp
+    src/ui/DragGesture.cpp
+    src/ui/DragGesture.h
     src/ui/TerminalColors.cpp
     src/ui/TerminalColors.h
     src/ui/TerminalMath.cpp

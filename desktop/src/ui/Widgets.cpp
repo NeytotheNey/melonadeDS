@@ -185,8 +185,13 @@ int SliderRow(App& app, const char* id, ImWchar icon, const char* label, const s
     ImGuiStorage* storage = ImGui::GetStateStorage();
     ImVec2 mouse = ImGui::GetIO().MousePos;
     if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-        storage->SetBool(itemId, mouse.x >= barX - reach && mouse.x <= barX + row.ControlWidth + reach
-            && std::abs(mouse.y - barY - app.Px(kBarHeight / 2)) <= app.Px(16));
+    {
+        bool isOnBar = mouse.x >= barX - reach && mouse.x <= barX + row.ControlWidth + reach
+            && std::abs(mouse.y - barY - app.Px(kBarHeight / 2)) <= app.Px(16);
+        storage->SetBool(itemId, isOnBar);
+        if (isOnBar)
+            app.Drag.Cancel();
+    }
     int shown = std::clamp(step, 0, std::max(stepCount, 0));
     int result = -1;
     if (storage->GetBool(itemId, false))
@@ -321,6 +326,7 @@ int TabStrip(App& app, ImVec2 pos, float width, const char* const* labels, int c
             *scroll = selRight - viewW;
     }
     *scroll = std::clamp(*scroll, 0.f, std::max(0.f, content - viewW));
+    *scroll = app.Drag.Strip(ImGui::GetID("##tabscroll"), ImVec2(view0, y), ImVec2(view1, y + h), *scroll, content - viewW);
 
     ImGui::PushClipRect(ImVec2(view0, y), ImVec2(view1, y + h), true);
     float tx = view0 - *scroll;

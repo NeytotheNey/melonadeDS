@@ -245,6 +245,7 @@ void App::BuildFrame()
     auto now = std::chrono::steady_clock::now();
     FrameTime = Hidden ? FrameTime + 1 / 60. : std::chrono::duration<double>(now.time_since_epoch()).count();
     IsMoving = false;
+    Drag.Update(*this);
     Toasts.erase(std::remove_if(Toasts.begin(), Toasts.end(), [&](const ToastItem& t) { return t.Until <= now; }), Toasts.end());
     // RetroAchievements' popups and indicators with the game, under a screen's dimming; a screen that fills the window holds them back
     if (HidesGame(Stack))
@@ -386,6 +387,7 @@ void App::Push(std::unique_ptr<Screen> screen)
         SwallowStick = false;
     }
     Press.Drop();
+    Drag.Cancel();
     screen->WantFocus = true;
     Stack.push_back(std::move(screen));
     printf("ui: %s\n", Stack.back()->Id());
@@ -397,6 +399,7 @@ void App::Pop()
     if (Stack.empty())
         return;
     Press.Drop();
+    Drag.Cancel();
     Closed.push_back(std::move(Stack.back()));
     Stack.pop_back();
     if (Stack.empty())
@@ -419,6 +422,7 @@ void App::CloseAll()
     if (Stack.empty())
         return;
     Press.Drop();
+    Drag.Cancel();
     while (!Stack.empty())
     {
         Closed.push_back(std::move(Stack.back()));

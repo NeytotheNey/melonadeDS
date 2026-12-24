@@ -349,6 +349,11 @@ Guide = back to the game, or with no game the library's menu), A and B where eac
 While a menu is open the game is paused and gets no input; keys and buttons held when it closes stay
 away from the game until they're released. The F-key hotkeys still work in the menus.
 
+**Dragging** with a finger or the left mouse button scrolls every list and page (`src/ui/DragScroll.cpp`), and a row of tabs too wide for
+its place sideways. Past 12 reference pixels it's a drag, which presses nothing; a flick goes on for a moment, except with
+`terminal_effects` `off`, and a press stops it. Sliders and scroll bars are dragged themselves. A window with ImGui's
+`NoScrollWithMouse` is left out, and a row with its own sideways scroll takes part through `DragScroll::Strip`.
+
 ### Game details
 
 **Game details** (`src/ui/GameDetailsScreen.cpp`; Select, `I`, or a click on DETAILS in the library): the game's art or crest, title and
@@ -431,7 +436,7 @@ first, and Y, X, Delete or holding a used slot for half a second deletes it, onc
 [SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
 when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
 Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
-mounted under `/run/media`. By touch, a drag scrolls the list and the Back box leaves. Only files of the kind asked for are listed, and
+mounted under `/run/media`. By touch, the Back box leaves. Only files of the kind asked for are listed, and
 names that start with a dot are left out. Each folder is read on a thread of its own that nothing waits for, so a network drive whose
 server is gone shows "Reading" while Back, Up one folder and the tabs keep working; what it still gives after that is dropped.
 

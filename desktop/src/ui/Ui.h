@@ -17,6 +17,7 @@
 
 #include "imgui.h"
 #include "Controls.h"
+#include "DragScroll.h"
 #include "Host.h"
 #include "RaOverlay.h"
 #include "Screen.h"
@@ -127,6 +128,8 @@ public:
 
     // the item HoldPress (Terminal.h) sees pressed; opening and closing screens drop it, and a screen that swaps its items in place can too
     ItemPress Press;
+    // dragging scrolls every list; an item that's dragged itself cancels it when it's pressed
+    DragScroll Drag;
     // a value picked in a list over the screen, for the row [item] it opened from (SelectorRow); -1 when there's none
     void OfferPick(ImGuiID item, int index) { PickItem = item; PickIndex = index; }
     int TakePick(ImGuiID item);
