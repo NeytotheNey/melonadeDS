@@ -8,5 +8,5 @@
     <color name="terminalCellOff">#222222</color>
     <color name="terminalRaised">#121212</color>
     <color name="terminalOnAccent">#000000</color>
-    <color name="terminalDanger">#FF5A5A</color>
+    <color name="terminalDanger">#FF3B3B</color>
 </resources>

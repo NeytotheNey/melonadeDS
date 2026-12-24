@@ -12,6 +12,7 @@
 #include <cstring>
 #include <vector>
 
+#include "Gamescope.h"
 #include "ImageFile.h"
 #include "PosixCompat.h"
 #include "Settings.h"
@@ -148,7 +149,8 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
 {
     Store = &settings;
     Opts = options;
-    IsDetachedMode = settings.GetString("desktop_screens", "together") == "detached";
+    // gamescope shows one window: together for the run, the setting left as it is
+    IsDetachedMode = settings.GetString("desktop_screens", "together") == "detached" && !IsUnderGamescope();
     Swap = settings.GetBool("desktop_swap_screens", false);
     FitTop = ParseFit(settings.GetString("desktop_fit_top", "aspect"));
     FitBottom = ParseFit(settings.GetString("desktop_fit_bottom", "aspect"));
@@ -165,7 +167,11 @@ SDL_Window* ScreenWindows::CreateMain(Settings& settings, const Options& options
     MainTogetherPlace.W = scaled(togetherW);
     MainTogetherPlace.H = scaled(togetherH);
     std::string full;
-    LoadPlace(settings, "desktop_window", MainTogetherPlace, &full);
+    // SteamOS Game Mode starts fullscreen: the stored place is Desktop Mode's, and a controller can't change it
+    if (!IsUnderGamescope())
+        LoadPlace(settings, "desktop_window", MainTogetherPlace, &full);
+    else if (!Opts.MainOverride)
+        full = "borderless";
     MainFull = ParseFullscreen(full);
     MainDetachedPlace = {};
     MainDetachedPlace.W = scaled(Swap ? 256 : Opts.TopW);
@@ -591,14 +597,42 @@ void ScreenWindows::ToggleFullscreen(Uint32 windowId)
         printf("fullscreen %s window: %s\n", Title(false).c_str() + 12, SecondFull ? "borderless" : "off");
         return;
     }
-    Fullscreen next = Fullscreen::Off;
-    if (MainFull == Fullscreen::Off)
-        next = Store->GetString("desktop_fullscreen_mode", "borderless") == "exclusive" ? Fullscreen::Exclusive : Fullscreen::Borderless;
-    MainFull = next;
+    SetMainFullscreen(IsFullscreen() ? Fullscreen::Off : WantedFullscreen());
+}
+
+bool ScreenWindows::IsFullscreen() const
+{
+    return Opts.Hidden ? MainFull != Fullscreen::Off : (SDL_GetWindowFlags(MainWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+void ScreenWindows::SyncMainFullscreen()
+{
+    // gamescope's fullscreen isn't the user's, and a minimized window's flags may lack the state it comes back to
+    if (IsUnderGamescope() || (SDL_GetWindowFlags(MainWindow) & SDL_WINDOW_MINIMIZED) || IsFullscreen() == (MainFull != Fullscreen::Off))
+        return;
+    MainFull = IsFullscreen() ? WantedFullscreen() : Fullscreen::Off;
+    MainTogetherPlace.Keep = true;
+    printf("fullscreen main window: %s, by the window manager\n", FullscreenName(MainFull));
+}
+
+void ScreenWindows::ApplyFullscreenMode()
+{
+    if (IsFullscreen() && MainFull != WantedFullscreen())
+        SetMainFullscreen(WantedFullscreen());
+}
+
+Fullscreen ScreenWindows::WantedFullscreen() const
+{
+    return Store->GetString("desktop_fullscreen_mode", "borderless") == "exclusive" ? Fullscreen::Exclusive : Fullscreen::Borderless;
+}
+
+void ScreenWindows::SetMainFullscreen(Fullscreen mode)
+{
+    MainFull = mode;
     // the main window's fullscreen is saved with the together place
     MainTogetherPlace.Keep = true;
-    SetFullscreen(MainWindow, next);
-    printf("fullscreen main window: %s\n", FullscreenName(next));
+    SetFullscreen(MainWindow, mode);
+    printf("fullscreen main window: %s\n", FullscreenName(mode));
 }
 
 void ScreenWindows::ApplyExclusiveMode()
@@ -855,6 +889,11 @@ void ScreenWindows::SetDetached(bool detached)
 {
     if (detached == IsDetachedMode)
         return;
+    if (detached && IsUnderGamescope())
+    {
+        printf("screens: still together (gamescope shows one window)\n");
+        return;
+    }
     // the main window's place in the mode it leaves
     Track(MainWindow);
     if (detached)
@@ -977,6 +1016,8 @@ void ScreenWindows::OnWindowEvent(const SDL_WindowEvent& event, bool& quit)
     case SDL_WINDOWEVENT_SIZE_CHANGED:
     case SDL_WINDOWEVENT_MAXIMIZED:
     case SDL_WINDOWEVENT_RESTORED:
+        if (window == MainWindow)
+            SyncMainFullscreen();
         Track(window);
         break;
     default: break;
@@ -987,17 +1028,18 @@ void ScreenWindows::SavePlaces()
 {
     if (!Store || (Opts.Hidden && !Opts.SaveHiddenPlaces))
         return;
+    SyncMainFullscreen();
     Track(MainWindow);
     Track(SecondWindow);
-    // only places from the settings or that the user changed (WindowPlace::Keep), never the command line's
-    if (!Opts.MainOverride)
+    // only places from the settings or that the user changed (WindowPlace::Keep), never the command line's or gamescope's
+    if (!Opts.MainOverride && !IsUnderGamescope())
     {
         if (MainTogetherPlace.Keep)
             Store->SetStored("desktop_window", PlaceJson(MainTogetherPlace, FullscreenName(MainFull), PixelsPerUnit));
         if (MainDetachedPlace.Keep)
             Store->SetStored("desktop_window_detached", PlaceJson(MainDetachedPlace, nullptr, PixelsPerUnit));
     }
-    if (!Opts.SecondOverride && SecondPlace.Keep)
+    if (!Opts.SecondOverride && !IsUnderGamescope() && SecondPlace.Keep)
         Store->SetStored("desktop_window2", PlaceJson(SecondPlace, SecondFull ? "borderless" : "off", PixelsPerUnit));
     Store->Save();
 }

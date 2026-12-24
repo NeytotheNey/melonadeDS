@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -38,6 +39,8 @@ struct LibraryEntry
     bool DsiWare = false;
     std::shared_ptr<const std::vector<uint8_t>> Icon; // 32 x 32 RGBA, null without one
     int64_t ScannedAt = 0;
+    // false for a row an older build stored, whose hash may come from a short read: the next scan reads the file again
+    bool ReadChecked = true;
 
     // for the menus
     std::string FileName;      // the file's name (the archive's for a ROM in one)
@@ -65,11 +68,13 @@ struct LibraryEntry
 class Library
 {
 public:
-    ~Library() { Close(); }
+    // waits for a stuck worker as long as it takes, since it uses this object
+    ~Library();
 
     // the database in [profileDir], its rows loaded, and the worker started. [banner language]: BannerLanguage()
     void Open(const std::filesystem::path& profileDir, int bannerLanguage);
-    void Close();
+    // False when the worker is still stuck in a file system call after [limit]: it may still use this object and what it calls.
+    bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 
     // Folders to scan from the next scan on; [forRun] hides, not deletes, rows of other folders.
     void SetFolders(const std::vector<std::string>& folders, bool forRun);
@@ -108,7 +113,7 @@ public:
     {
         std::string RaHash;
         bool DsiWare = false;
-        bool Read = false; // known: from the list, or [romFile] was a DS ROM
+        bool Read = false; // known: from the list, or [romFile] was read whole (not known: a ReadChecked = false row's, or empty)
     };
     Identity IdentityFor(const std::string& path, const std::string& romFile);
 
@@ -146,6 +151,10 @@ private:
     void RunPrepares();
     void Publish();
     std::string PrepareFile(const std::string& path, std::string& error);
+    // The settings of a file whose key changed when it was read again; [to]'s own win, and false leaves everything as it was.
+    bool MoveConfig(const std::string& from, const std::string& to);
+    // [key] lowercased, or the one that took its place this run (under Lock)
+    std::string CurrentKey(const std::string& key) const;
 
     LibraryDb Db;
     std::filesystem::path Profile, CacheDir;
@@ -159,6 +168,8 @@ private:
     std::thread Worker;
     // set by Close(): the scan and an unpack stop at the next file, directory or block of data they read
     std::atomic<bool> Stopping = false;
+    // the worker is past its last use of this object but for Lock and Wake (under Lock)
+    bool WorkerDone = false;
     bool ScanQueued = false, ScanRunning = false, FirstScanAsked = false;
     struct PrepareJob { std::string Path; std::function<void(const std::string&, const std::string&)> Done; };
     std::deque<PrepareJob> Prepares;
@@ -171,10 +182,10 @@ private:
     // the worker's own copy of every row (Publish reads it under Lock), and the last-played times (under Lock)
     std::vector<LibraryEntry> Rows;
     std::map<std::string, int64_t> Plays;
+    // the new keys of files whose key changed this run, for a running game or an open menu that still has the old one (under Lock)
+    std::map<std::string, std::string> MovedKeys;
     // the games' own settings, by ConfigKey (under Lock)
     std::map<std::string, RomConfig> Configs;
-    // rc_hash reads through a global: one ROM at a time (the scan, and a game booted from outside the list)
-    std::mutex HashLock;
     // ids for rows the database couldn't store, unique for the run
     int64_t NextTempId = -1;
 };

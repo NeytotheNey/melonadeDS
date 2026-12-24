@@ -35,9 +35,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import coil.size.Scale
 import me.magnum.melonds.R
+import me.magnum.melonds.domain.model.rom.GameCover
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.common.MelonPreviewSet
@@ -61,7 +64,7 @@ private val SETTINGS_WIDTH = 48.dp
 
 /** A row of the library list with the ROM's settings button; a tap is for the caller to select or start the game, long press or a held confirm opens the settings. */
 @Composable
-internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: GameArtSource, onClick: () -> Unit, onConfigClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RomListTile(rom: Rom, title: String, cover: GameCover?, isSelected: Boolean, art: GameArtSource, onClick: () -> Unit, onConfigClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = TerminalTheme.colors
     val mainFocusRequester = rememberReturningFocusRequester(rom)
     val settingsFocusRequester = remember { FocusRequester() }
@@ -96,7 +99,7 @@ internal fun RomListTile(rom: Rom, title: String, isSelected: Boolean, art: Game
             horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RowArt(rom, title, art)
+            RowArt(rom, title, cover, art)
             RowTexts(rom, title, active, Modifier.weight(1f))
             // Only the light theme fills the row with the accent, where no other color stays readable
             val tag = if (active && !colors.dark) colors.ink else if (rom.system == RomSystem.GBA) colors.gbaTag else colors.dsTag
@@ -135,11 +138,17 @@ private fun Modifier.selectedRow(fill: Color, bar: Color): Modifier = drawBehind
 }
 
 @Composable
-private fun RowArt(rom: Rom, title: String, art: GameArtSource) {
+private fun RowArt(rom: Rom, title: String, cover: GameCover?, art: GameArtSource) {
     val colors = TerminalTheme.colors
     val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
+    val ink = if (colors.dark) tint.value else colors.ink
+    val picture = rememberCover(cover, DpSize(ART_SIZE, ART_SIZE), Scale.FILL)
+    if (picture != null) {
+        FramedCover(picture, ink, borderWidth = 1.dp, Modifier.size(ART_SIZE))
+        return
+    }
     Box(Modifier.size(ART_SIZE).drawBehind { if (!colors.dark) drawRect(tint.value) }, contentAlignment = Alignment.Center) {
-        GameEmblem(rom, title, art, if (colors.dark) tint.value else colors.ink, Modifier.size(CREST_SIZE))
+        GameEmblem(rom, title, art, ink, Modifier.size(CREST_SIZE))
     }
 }
 
@@ -185,7 +194,7 @@ private fun PreviewRomListTile() {
     LibraryPreviewTheme {
         Column(Modifier.background(TerminalTheme.colors.ground)) {
             PreviewRomLibrary.roms.take(3).forEachIndexed { index, rom ->
-                RomListTile(rom, rom.name, isSelected = index == 1, GameArtSource.Preview, onClick = {}, onConfigClick = {})
+                RomListTile(rom, rom.name, cover = PreviewRomLibrary.metadataFor(rom).cover.takeIf { index == 0 }, isSelected = index == 1, GameArtSource.Preview, onClick = {}, onConfigClick = {})
             }
         }
     }

@@ -187,11 +187,13 @@ public:
                 {
                     if (host.Hidden || !host.PickGbaRom)
                         app.Toast("The file dialog doesn't open in a hidden run");
-                    else if (std::optional<std::string> picked = host.PickGbaRom(config.GbaRomPath))
-                    {
-                        config.GbaRomPath = *picked;
-                        Store(app, config);
-                    }
+                    else
+                        host.PickGbaRom(config.GbaRomPath, [this, ui = &app](const std::string& picked)
+                        {
+                            RomConfig changed = Current(*ui);
+                            changed.GbaRomPath = picked;
+                            Store(*ui, changed);
+                        });
                 }
                 Track("gbarom");
             }
@@ -252,7 +254,7 @@ private:
         Host& host = app.GetHost();
         SectionLabel(app, "Widescreen");
         if (host.Settings && host.Settings->GetString("video_renderer", "compute") == "software")
-            Note(app, "Needs the OpenGL or Compute renderer. With the software renderer the game shows at its normal width.");
+            Note(app, "Needs the OpenGL, Compute or Vulkan renderer. With the software renderer the game shows at its normal width.");
         std::optional<int> wideViewWidth = Frontend::ValidWideViewWidth(config.WideViewWidth);
         if (ToggleRow(app, "##wide", Icon::AspectRatio, "Use widescreen", "Widens the 3D view; 2D, menus and touch stay the same. Applies "
                 "when the game starts", wideViewWidth.has_value()))
@@ -464,8 +466,7 @@ private:
             app.Toast("The folder picker doesn't open in a hidden run");
             return;
         }
-        if (std::optional<std::string> picked = host.PickFolder(Current(app).LuaScriptFolder))
-            SetLuaFolder(app, *picked);
+        host.PickFolder(Current(app).LuaScriptFolder, [this, ui = &app](const std::string& picked) { SetLuaFolder(*ui, picked); });
     }
 
     // the app's updateLuaScriptFolder: the same folder keeps the switches and is read again, another one (or none) starts the list over

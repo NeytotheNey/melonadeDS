@@ -3,19 +3,25 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <SDL.h>
 
 namespace Frontend
 {
 
-// Returns the picked ROM (UTF-8), or nothing if cancelled; .zip and .7z are unpacked before boot.
-std::optional<std::string> OpenRomDialog(SDL_Window* parent, const std::string& startDir);
-// a folder the user picked (the BIOS folders), the same way
-std::optional<std::string> OpenFolderDialog(SDL_Window* parent, const std::string& startDir);
-// a GBA ROM (.gba), for a game's GBA slot
-std::optional<std::string> OpenGbaRomDialog(SDL_Window* parent, const std::string& startDir);
-// an image or SVG for a layout's background
-std::optional<std::string> OpenImageDialog(SDL_Window* parent);
+// a ROM (.zip and .7z are unpacked before boot), a folder, a GBA ROM for a game's GBA slot, an image or SVG for a layout's background
+enum class PickKind { Rom, Folder, GbaRom, Image };
+
+struct PickText
+{
+    const char* Title;
+    const char* Filter;
+    std::vector<std::string> Extensions; // lower case, no dot; none for a folder
+};
+const PickText& PickTextFor(PickKind kind);
+
+// [path] gets the pick (UTF-8), or stays empty when it's cancelled; false when no dialog could open (Linux without a portal).
+bool ShowPickDialog(SDL_Window* parent, const std::string& startDir, PickKind kind, std::optional<std::string>& path);
 
 }

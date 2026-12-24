@@ -60,6 +60,7 @@ private:
         bool Exited = true;     // under Lock: no thread runs on it
         Display Shown;          // under Lock, Linux: the main window's display
         uint64_t ShownChanges = 0; // under Lock: one more each time Shown is set
+        std::condition_variable LookAgain; // Linux: Shown was set or a stop asked for, for the thread's pause without an output
         bool ThreadFeeds = false;  // under Lock, Linux: the thread's DRM waits work, so the swaps don't feed the tracker
         bool TestBadCrtc = false;  // Linux: the test switch's failing waits (MELONADE_TEST_VSYNC_SOURCE=bad-crtc), set before each run
     };

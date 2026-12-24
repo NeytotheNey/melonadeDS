@@ -33,6 +33,7 @@
 #include "GPU3D_Soft.h"
 #include "GPU3D_OpenGL.h"
 #include "GPU3D_Compute.h"
+#include "GPU3D_Vulkan.h"
 #include "OpenGLSupport.h"
 #include "Platform.h"
 #include "Savestate.h"
@@ -42,6 +43,7 @@
 #include "MelonInstance.h"
 #include "gamestate/GameState.h"
 #include "MonotonicClock.h"
+#include "PlatformAndroid.h"
 #include "renderer/FramePacing.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/GpuFence.h"
@@ -59,6 +61,7 @@
 #include "FileUtil.h"
 #include "Frontend.h"
 #include "GameSession.h"
+#include "Gamescope.h"
 #include "HostBindings.h"
 #include "ImageFile.h"
 #include "Input.h"
@@ -75,6 +78,8 @@
 #include "PosixCompat.h"
 #include "ScreenWindows.h"
 #include "Settings.h"
+#include "SleepHold.h"
+#include "SleepWatch.h"
 #include "StateFiles.h"
 #include "UiScript.h"
 #include "UiScriptRunner.h"
@@ -124,6 +129,9 @@ int ActiveScale(MelonDSAndroid::MelonInstance& emu)
     {
     case MelonDSAndroid::Renderer::OpenGl: return static_cast<GLRenderer&>(renderer).GetScaleFactor();
     case MelonDSAndroid::Renderer::Compute: return static_cast<ComputeRenderer&>(renderer).GetScaleFactor();
+#ifdef VKRENDERER_ENABLED
+    case MelonDSAndroid::Renderer::Vulkan: return static_cast<VulkanRenderer&>(renderer).GetScaleFactor();
+#endif
     default: return 1;
     }
 }
@@ -142,6 +150,8 @@ constexpr int64_t PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR = 2;
 constexpr int PRESENT_VSYNC_TIMEOUT_MS = 50;
 // the menus' pace when nothing else paces them: about 60 per second
 constexpr int64_t UI_FRAME_NS = 16666667;
+// Silence on top of the sound card's buffer before the computer may sleep: what the sound server still holds between us and the card.
+constexpr int SOUND_SERVER_MS = 100;
 // Camera zoom per wheel notch, and the left stick threshold for player movement.
 constexpr float CAMERA_WHEEL_PINCH = 1.08f;
 constexpr float CAMERA_LEFT_STICK_MOVE_THRESHOLD = 0.3f;
@@ -163,6 +173,21 @@ struct RenderTimeMean
         if (Samples < 60)
             Samples++;
         MeanNs = (MeanNs * (Samples - 1) + ns) / Samples;
+    }
+};
+
+// The UI thread's loop, step by step: one that takes long, with the picture standing still, is named in the log.
+struct StepLog
+{
+    static constexpr int64_t SLOW_STEP_NS = 500000000;
+    int64_t StartNs = monotonicNanos();
+
+    void End(const char* step)
+    {
+        int64_t nowNs = monotonicNanos();
+        if (nowNs - StartNs >= SLOW_STEP_NS)
+            fprintf(stderr, "ui: %s took %.1f s\n", step, (double)(nowNs - StartNs) / 1e9);
+        StartNs = nowNs;
     }
 };
 
@@ -269,6 +294,10 @@ int main(int argc, char** argv)
     // the Wayland app ID and the X11 window class are the menu entry's name (melonade-desktop.desktop), so the taskbar shows its icon
     // and name whatever the binary is called; SDL2 reads it from the environment (sdl2-compat makes it SDL3's SDL_APP_ID), one set outside wins
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", "melonade-desktop", 0);
+    // Steam Input seems to find the focused game through X11: with a Wayland window the pad stays on Steam's desktop layout, which types keys
+    const char* steamGame = SDL_getenv("SteamGameId");
+    if (steamGame && *steamGame && !Frontend::IsUnderGamescope())
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland"); // a driver set in the environment wins
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0)
     {
@@ -290,7 +319,8 @@ int main(int argc, char** argv)
     struct ProfileCleanup
     {
         fs::path Dir;
-        ~ProfileCleanup() { std::error_code ec; if (!Dir.empty()) fs::remove_all(Dir, ec); }
+        ~ProfileCleanup() { Remove(); }
+        void Remove() { std::error_code ec; if (!Dir.empty()) fs::remove_all(Dir, ec); }
     } profileCleanup {temporaryProfile ? profileDir : fs::path()};
     // the log, the Compute program cache and F12's screenshots next to the exe; an installed Linux build's folder isn't its own
     // (~/.local/bin, /usr/bin), so unless it's portable its log goes in the profile, its cache in the XDG cache folder and its
@@ -320,7 +350,8 @@ int main(int argc, char** argv)
         const fs::path& Dir;
         Frontend::Settings& Stored;
         bool Temporary;
-        ~TemporarySecrets()
+        ~TemporarySecrets() { Forget(); }
+        void Forget()
         {
             for (const char* key : {"desktop_ra_token", "desktop_ra_web_api_key"})
             {
@@ -482,6 +513,9 @@ int main(int argc, char** argv)
     if (cacheDir.empty())
         printf("compute cache: none on disk this run, the Compute programs are built at each start\n");
     OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + "/compute_programs.bin");
+#ifdef VKRENDERER_ENABLED
+    VulkanRenderer::SetPipelineCachePath(cacheDir.empty() ? std::string() : cacheDir + "/vulkan_pipelines.bin");
+#endif
 
     // What the shared code needs from this frontend (FrontendContext.h), before an instance is made
     auto messenger = std::make_shared<Frontend::DesktopEventMessenger>();
@@ -854,10 +888,11 @@ int main(int argc, char** argv)
                 else
                     runOnUiThread([&] { hotkey(key, mod, 0); input.TypeKeyHotkeys(key, mod); });
             }
-            else if (at.Action == "renderer=soft" || at.Action == "renderer=gl" || at.Action == "renderer=compute")
+            else if (at.Action == "renderer=soft" || at.Action == "renderer=gl" || at.Action == "renderer=compute" || at.Action == "renderer=vulkan")
             {
                 session.Renderer = at.Action == "renderer=gl" ? RendererType::OpenGL
-                         : at.Action == "renderer=compute" ? RendererType::Compute : RendererType::Software;
+                         : at.Action == "renderer=compute" ? RendererType::Compute
+                         : at.Action == "renderer=vulkan" ? RendererType::Vulkan : RendererType::Software;
                 session.UpdateConfiguration(instance);
             }
             else if (!ApplySet(instance.getNds()->GPU, at.Action))
@@ -1046,6 +1081,11 @@ int main(int argc, char** argv)
         fprintf(stderr, "lua: script %s was switched off: %s\n", name.c_str(), error.c_str());
         ui.Toast("Script " + name + " was switched off: " + error);
     };
+    // MelonInstance logs why; in a hidden run that line is all there is
+    messenger->OnVulkanFailed = [&](bool isOpenGlUsed)
+    {
+        ui.Toast(isOpenGlUsed ? "Vulkan failed, so this game uses OpenGL" : "Vulkan and OpenGL failed, so this game uses Software");
+    };
     // the pause menu's Options dialog saves the values to the game's settings, into the newest config (the app's setLuaScriptOptions)
     luaSession.Hooks.SaveOptions = [&](const std::string& fileName, const std::map<std::string, std::string>& values)
     {
@@ -1102,10 +1142,29 @@ int main(int argc, char** argv)
             printf("ra: a hidden run quits with an unlock or a score not sent yet\n");
         running = false;
     };
+    // The way out with a worker stuck on an offline ROM folder: it may still use this function's objects, so none of them are destroyed.
+    auto exitLeavingWorker = [&](int exitCode)
+    {
+        for (auto* file : {&cameraDump, &textureList, &cameraShown})
+            file->reset();
+#ifndef _WIN32
+        temporarySecrets.Forget();
+#endif
+        profileCleanup.Remove();
+        fflush(stdout);
+        std::_Exit(exitCode);
+    };
+    auto failStart = [&]
+    {
+        bool syncEnded = metadata.Close();
+        if (!library.Close() || !syncEnded)
+            exitLeavingWorker(1);
+        return 1;
+    };
     if (!ui.Init(window, uiContext, host, opts.Hidden))
     {
         fprintf(stderr, "can't set up the menus (ImGui)\n");
-        return 1;
+        return failStart();
     }
 
     // the command line's ROM, unless --open asks for the library
@@ -1114,7 +1173,7 @@ int main(int argc, char** argv)
     if (!opts.RomPath.empty() && !openLibrary)
     {
         if (!session.Boot(opts.RomPath, true))
-            return 1;
+            return failStart();
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
@@ -1149,6 +1208,7 @@ int main(int argc, char** argv)
         presenter.SetRendererConfig(config);
     };
 
+    StepLog steps;
     // draws [frame] (null: no game, black) into the windows, with the menus over the main one, and shows them
     auto present = [&](Frame* frame)
     {
@@ -1177,7 +1237,7 @@ int main(int argc, char** argv)
                 cameraShownSequence = view.Sequence;
             }
             auto presentStart = std::chrono::steady_clock::now();
-            windows.Present(presenter, view, [&] { ReleaseFrame(frame); });
+            windows.Present(presenter, view, [&] { ReleaseFrame(frame); steps.End("drawing"); });
             if (opts.GpuSync)
             {
                 glFinish();
@@ -1188,7 +1248,8 @@ int main(int argc, char** argv)
                 firstPresentedAt1x = presented + 1;
         }
         else
-            windows.Present(presenter, Frontend::FrameView(), [] {});
+            windows.Present(presenter, Frontend::FrameView(), [&] { steps.End("drawing"); });
+        steps.End("showing the picture (the window's swap)");
         // the main window's swap has returned: the vsync when no DRM output was found (Linux)
         vsyncSource.OnSwap(monotonicNanos());
         sendPresentation();
@@ -1663,6 +1724,8 @@ int main(int argc, char** argv)
             lastCursor = cursor;
         }
     };
+    // the game around the computer's sleep
+    Frontend::SleepHold sleepHold;
     // [events] and [drained]: this pass took SDL events and messenger tasks, which wake idle menus
     auto presentPass = [&](int events, bool drained)
     {
@@ -1705,6 +1768,7 @@ int main(int argc, char** argv)
             frame = AcquireFrame(*session.Emu, std::chrono::steady_clock::now() + std::chrono::milliseconds(8));
         if (frame)
             acquiredSequence = frame->sequence;
+        steps.End("waiting for a vsync and the game's frame");
         auto renderStart = std::chrono::steady_clock::now();
         bool newFrame = frame && frame->sequence != lastSequence;
         bool again = vsync.On && frame && !gameIdle;
@@ -1725,6 +1789,7 @@ int main(int argc, char** argv)
                 ui.BuildFrame();
             present(frame);
             lastPresent = std::chrono::steady_clock::now();
+            sleepHold.OnPresent(std::chrono::duration_cast<std::chrono::milliseconds>(lastPresent - renderStart).count());
             if (vsync.On)
             {
                 lastPresentVsyncNs = vsync.Ns;
@@ -1746,12 +1811,22 @@ int main(int argc, char** argv)
         {
             // nothing to draw: wait for an event, or poll the rest again in 100 ms
             SDL_WaitEventTimeout(nullptr, 100);
+            steps.End("waiting for an SDL event");
             // the vsyncs passed meanwhile do not count as missed presents
             if (vsyncSource.IsRunning())
                 presentVsyncCount = vsyncSource.Count();
         }
         else if (!session.Emu && !vsync.On)
             SDL_Delay(5);
+    };
+    // a toast for each shader build that takes over a second, as the game stands still until it's done
+    bool isShaderBuildShown = false;
+    auto showShaderBuild = [&]
+    {
+        bool isBuilding = Platform::GetShownShaderBuild() != 0;
+        if (isBuilding && !isShaderBuildShown)
+            ui.Toast("Building shaders (first launch only)");
+        isShaderBuildShown = isBuilding;
     };
     // the title's renderer, speed and work time, once a second, and --audio-log's line
     auto updateTitle = [&]
@@ -1782,15 +1857,64 @@ int main(int argc, char** argv)
             secondStart = now;
         }
     };
+    // The computer going to sleep: its sound card plays its last buffer over and over until it's off, so that's filled with silence first.
+    std::atomic_bool isGameHeld = false; // nothing more to do before the sleep but play silence
+    int silenceMs = 0;                   // the watch's thread
+    auto nowMs = [] { return monotonicNanos() / 1000000; };
+    auto takeSleepStep = [&](Frontend::SleepHold::Step step)
+    {
+        using Step = Frontend::SleepHold::Step;
+        if (step == Step::Mute || step == Step::Hold)
+            audio.SetRunning(false);
+        if (step == Step::Hold && !session.Emu)
+            isGameHeld = true;
+        else if (step == Step::Hold)
+        {
+            emuThread.Pause();
+            // after the frame that runs now, whose save writes are held back too
+            emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+            {
+                instance.setSavesHeld(true);
+                isGameHeld = true;
+            });
+        }
+        else if ((step == Step::Release || step == Step::Resume) && session.Emu)
+        {
+            emuThread.Post([](MelonDSAndroid::MelonInstance& instance) { instance.setSavesHeld(false); });
+            if (step == Step::Resume)
+            {
+                emuThread.Resume();
+                audio.SetRunning(true);
+            }
+        }
+    };
+    auto isPlayerPaused = [&] { return !session.Emu || session.Paused || menuOverGame; };
+    auto onSleep = [&] { takeSleepStep(sleepHold.OnSleep(nowMs())); };
+    auto onWake = [&] { takeSleepStep(sleepHold.OnWake(isPlayerPaused(), nowMs())); };
+    Frontend::SleepWatch sleepWatch;
+    sleepWatch.Start({
+        .OnSleep = [&]
+        {
+            isGameHeld = false;
+            silenceMs = Frontend::LongestCardBufferMs() + SOUND_SERVER_MS;
+            messenger->Post(onSleep);
+        },
+        .IsReady = [&] { return isGameHeld && audio.SilentForMs() >= silenceMs; },
+        .OnWake = [&] { messenger->Post(onWake); },
+    });
+    steps = {};
     while (running)
     {
         SDL_Event ev;
         int events = 0;
         while (SDL_PollEvent(&ev))
         {
+            steps.End("reading SDL's events");
             events++;
             handleEvent(ev);
+            steps.End("handling an SDL event");
         }
+        steps.End("reading SDL's events");
         updateInput();
 
         // Drain emulator events, emulator-thread waits and the menus' queued actions.
@@ -1867,16 +1991,22 @@ int main(int argc, char** argv)
             }
             session.UpdateFastForward();
         }
+        takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
+        redraw = redraw || sleepHold.WantsPresents();
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
+        steps.End("the app's own tasks");
 
         presentPass(events, drained);
         // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
         scriptRunner.Tick();
 
+        showShaderBuild();
         updateTitle();
+        steps.End("the rest of the pass");
     }
 
+    sleepWatch.Stop();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
     if (session.Emu)
     {
@@ -1944,9 +2074,9 @@ int main(int argc, char** argv)
     settings.SaveIfChanged();
     ui.Shutdown();
     // the sync stopped (its requests cancelled), then the library's worker (a scan stops between two files)
-    metadata.Close();
+    bool syncEnded = metadata.Close();
     badges.Close();
-    library.Close();
+    bool scanEnded = library.Close();
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
@@ -1966,8 +2096,11 @@ int main(int argc, char** argv)
     CoUninitialize();
     timeEndPeriod(1);
 #endif
+    int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
+    if (!syncEnded || !scanEnded)
+        exitLeavingWorker(exitCode);
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);
     fflush(stdout);
-    return session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
+    return exitCode;
 }

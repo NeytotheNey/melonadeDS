@@ -9,7 +9,7 @@ interface RomMetadataRepository {
     /** Updated only while collected; collect it with the lifecycle so no database work runs during a game. */
     val romMetadata: StateFlow<RomMetadataSnapshot>
 
-    /** Makes the next sync refetch games fetched over two weeks ago; their data stays until then. */
+    /** Makes the next sync refetch games fetched over two weeks ago, from every source; their data stays until then. */
     suspend fun markMetadataForRefresh()
 
     fun clearDownloadedArt()

@@ -22,6 +22,8 @@ const char* const HANDLE_TOKEN = "melonade";
 constexpr uint64_t WAIT_STEP_USEC = 16000;
 // every method call answers at once (OpenFile's Response is a signal, not a reply), and they run on the UI thread
 constexpr uint64_t CALL_TIMEOUT_USEC = 3000000;
+// sooner than this after the call, nobody has seen the dialog and closed it
+constexpr auto MIN_DIALOG_TIME = std::chrono::seconds(1);
 
 struct BusClose
 {
@@ -151,6 +153,8 @@ std::string RequestPath(sd_bus* bus)
 struct Response
 {
     bool Done = false;
+    bool HasFailed = false; // it won't come, or says that no dialog opened
+    std::chrono::steady_clock::time_point Called;
     std::optional<std::string> Path;
 };
 
@@ -189,6 +193,9 @@ int OnResponse(sd_bus_message* message, void* userdata, sd_bus_error* error)
     uint32_t code = 2;
     if (sd_bus_message_read(message, "u", &code) > 0 && code == 0)
         response->Path = FirstUriPath(message);
+    response->HasFailed = IsFailedResponse(code, std::chrono::steady_clock::now() - response->Called);
+    if (response->HasFailed)
+        fprintf(stderr, "portal: the file dialog didn't open (response %u)\n", code);
     return 0;
 }
 
@@ -201,7 +208,8 @@ int OnOwnerChanged(sd_bus_message* message, void* userdata, sd_bus_error* error)
     if (sd_bus_message_read(message, "sss", &name, &oldOwner, &newOwner) > 0 && newOwner[0] == '\0')
     {
         fprintf(stderr, "portal: the portal left the bus while the file dialog was open\n");
-        static_cast<Response*>(userdata)->Done = true;
+        Response* response = static_cast<Response*>(userdata);
+        response->Done = response->HasFailed = true;
     }
     return 0;
 }
@@ -225,6 +233,7 @@ void WaitForResponse(sd_bus* bus, Response& response, const std::function<bool()
         if (r < 0)
         {
             fprintf(stderr, "portal: the bus failed while the file dialog was open (%s)\n", strerror(-r));
+            response.HasFailed = true;
             return;
         }
         if (r > 0)
@@ -279,11 +288,16 @@ std::string PathFromFileUri(const std::string& uri)
     return path.find('\0') == std::string::npos ? path : "";
 }
 
-std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting)
+bool IsFailedResponse(uint32_t code, std::chrono::steady_clock::duration sinceCall)
+{
+    return code > 1 && sinceCall < MIN_DIALOG_TIME;
+}
+
+bool OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting, std::optional<std::string>& path)
 {
     Bus bus = OpenBus();
     if (!bus)
-        return std::nullopt;
+        return false;
     // listen on the Request's path before the call, so a quick Response can't come before the match
     Response response;
     std::string requestPath = RequestPath(bus.get());
@@ -294,34 +308,36 @@ std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::f
                "member='NameOwnerChanged',arg0='org.freedesktop.portal.Desktop'", OnOwnerChanged, &response) < 0)
     {
         fprintf(stderr, "portal: can't listen for the file dialog's answer\n");
-        return std::nullopt;
+        return false;
     }
     ownerMatch.reset(added);
 
     sd_bus_message* call = nullptr;
     if (sd_bus_message_new_method_call(bus.get(), &call, DESTINATION, OBJECT_PATH, "org.freedesktop.portal.FileChooser", "OpenFile") < 0)
-        return std::nullopt;
+        return false;
     Message request(call);
     if (!AppendOpenFileArguments(call, options))
     {
         fprintf(stderr, "portal: can't build the file dialog's call\n");
-        return std::nullopt;
+        return false;
     }
     Error error;
     sd_bus_message* reply = nullptr;
     int r = sd_bus_call(bus.get(), call, 0, &error.Value, &reply);
     Message replyOwner(reply);
+    response.Called = std::chrono::steady_clock::now();
     const char* handle = nullptr;
     if (r < 0 || sd_bus_message_read(reply, "o", &handle) <= 0)
     {
         LogFailure("FileChooser.OpenFile", r, error);
-        return std::nullopt;
+        return false;
     }
     // portals before 0.9 ignore handle_token and name their own path
     if (requestPath != handle && !ListenForResponse(bus.get(), handle, response, match))
-        return std::nullopt;
+        return false;
     WaitForResponse(bus.get(), response, keepWaiting);
-    return response.Path;
+    path = response.Path;
+    return !response.HasFailed;
 }
 
 std::optional<uint32_t> ColorScheme()

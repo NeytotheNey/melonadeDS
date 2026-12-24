@@ -1,5 +1,6 @@
 package me.magnum.melonds.impl.emulator
 
+import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.camera.WideCameraRequest
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.render.Bloom
@@ -46,6 +47,10 @@ internal object EmulatorEventDecoder {
             EmulatorEventType.EventRumbleStart -> EmulatorEvent.RumbleStart(data.getInt())
             EmulatorEventType.EventRumbleStop -> EmulatorEvent.RumbleStop
             EmulatorEventType.EventEmulatorStop -> getStopReason(data.getInt())?.let { EmulatorEvent.Stop(it) }
+            EmulatorEventType.EventVulkanFailed -> {
+                val wasRunning = data.getInt() != 0
+                EmulatorEvent.VulkanFailed(wasRunning, if (data.getInt() != 0) VideoRenderer.OPENGL else VideoRenderer.SOFTWARE)
+            }
             EmulatorEventType.EventRAAchievementPrimed,
             EmulatorEventType.EventRAAchievementTriggered,
             EmulatorEventType.EventRAAchievementUnprimed,

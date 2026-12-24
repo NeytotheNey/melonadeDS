@@ -2,10 +2,15 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <future>
 #include <utility>
 #include <vector>
 
+#include "GPU3D_Vulkan.h"
 #include "MelonInstance.h"
+#ifdef VKRENDERER_ENABLED
+#include "VulkanShared.h"
+#endif
 
 #include "achievements/Achievements.h"
 #include "achievements/BadgeCache.h"
@@ -13,6 +18,7 @@
 #include "EmulatorThread.h"
 #include "FileDialog.h"
 #include "FileUtil.h"
+#include "Gamescope.h"
 #include "GameSession.h"
 #include "Input.h"
 #include "Library.h"
@@ -35,6 +41,33 @@ namespace fs = std::filesystem;
 
 namespace Frontend
 {
+
+namespace
+{
+
+bool IsVulkanSupported()
+{
+#ifdef VKRENDERER_ENABLED
+    return melonDS::VulkanRenderer::IsSupported();
+#else
+    return false;
+#endif
+}
+
+// On the UI thread, as it asks the current GL context, whose driver is the emulator thread's too.
+bool CanOpenGLShareWithVulkan()
+{
+#ifdef VKRENDERER_ENABLED
+    const char* missing = melonDS::VulkanSharing::MissingGLExtension();
+    if (missing)
+        printf("Vulkan: can't be used: OpenGL has no %s\n", missing);
+    return !missing;
+#else
+    return false;
+#endif
+}
+
+}
 
 void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, Settings& settings, Library& library, MetadataSync& metadata,
     LuaSession& luaSession, Achievements& achievements, BadgeCache& badges, Layouts& layouts, Backgrounds& backgrounds, ScreenWindows& windows,
@@ -98,6 +131,15 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.Hidden = opts.Hidden;
     host.GameRunning = [&] { return session.Emu != nullptr; };
     host.GameTitle = [&] { return Frontend::PathToUtf8(Frontend::PathFromUtf8(session.RomPath).stem()); };
+    // Vulkan's part off the UI thread, as it loads the driver
+    host.IsVulkanSupported = [check = std::shared_future<bool>()]() mutable -> std::optional<bool>
+    {
+        if (!check.valid())
+            check = std::async(std::launch::async, [canShare = CanOpenGLShareWithVulkan()] { return canShare && IsVulkanSupported(); }).share();
+        if (check.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return std::nullopt;
+        return check.get();
+    };
     host.RendererStatus = [&]
     {
         std::lock_guard guard(titleStats.Lock);
@@ -231,19 +273,35 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             messenger->Post([&, path, bootFromMenus] { bootFromMenus(path, path, ""); });
         return true;
     };
-    host.OpenRom = [&]
+    // the system's file dialog, or the app's browser where that can't be seen or opened; [picked] isn't called when it's cancelled
+    auto pickPath = [&](Frontend::PickKind kind, const std::string& start, std::function<void(const std::string& path)> picked)
+    {
+        if (opts.Hidden)
+            return;
+        if (!Frontend::IsUnderGamescope())
+        {
+            std::optional<std::string> path;
+            bool hasOpened = Frontend::ShowPickDialog(window, start, kind, path);
+            if (path)
+                picked(*path);
+            if (hasOpened)
+                return;
+        }
+        const Frontend::PickText& text = Frontend::PickTextFor(kind);
+        ui.Push(Ui::MakeFileBrowserScreen(text.Title, text.Extensions, start, std::move(picked)));
+    };
+    host.OpenRom = [&, pickPath]
     {
         if (opts.Hidden)
         {
             ui.Toast("The file dialog doesn't open in a hidden run");
             return;
         }
-        messenger->Post([&]
+        messenger->Post([&, pickPath]
         {
             std::vector<std::string> recent = RecentRoms(settings);
             std::string start = recent.empty() ? "" : Frontend::PathToUtf8(Frontend::PathFromUtf8(recent[0]).parent_path());
-            if (std::optional<std::string> path = Frontend::OpenRomDialog(window, start))
-                host.BootRom(*path);
+            pickPath(Frontend::PickKind::Rom, start, [&](const std::string& path) { host.BootRom(path); });
         });
     };
     host.Layouts = &layouts;
@@ -281,20 +339,21 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         session.Picks.RunLayout = session.Picks.RunLayoutId.empty() ? nullptr : layouts.Find(session.Picks.RunLayoutId);
         session.ApplyLayout();
     };
-    host.PickBackgroundFile = [&](std::function<void(const std::optional<std::string>&)> done)
+    host.PickBackgroundFile = [&, pickPath](std::function<void(const std::string&)> picked)
     {
-        if (opts.Hidden)
-        {
-            done(std::nullopt);
-            return;
-        }
         // after the frame, as Open ROM: the dialog is modal and the menus can't draw meanwhile
-        messenger->Post([&, done] { done(Frontend::OpenImageDialog(window)); });
+        messenger->Post([pickPath, picked] { pickPath(Frontend::PickKind::Image, "", picked); });
     };
     host.IsDetached = [&] { return windows.IsDetached(); };
     host.SetDetached = [&](bool detached)
     {
         windows.SetDetached(detached);
+        session.RefreshTouchRect();
+    };
+    host.IsFullscreen = [&] { return windows.IsFullscreen(); };
+    host.ToggleFullscreen = [&]
+    {
+        windows.ToggleFullscreen(0);
         session.RefreshTouchRect();
     };
     host.IsSwapped = [&] { return windows.IsSwapped(); };
@@ -306,17 +365,15 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.Input = &input;
     host.DeleteSlot = [&](int slot) { return session.Slots.Delete(slot); };
-    host.PickFolder = [&](const std::string& start) -> std::optional<std::string>
+    host.PickFolder = [pickPath](const std::string& start, std::function<void(const std::string&)> picked)
     {
-        if (opts.Hidden)
-            return std::nullopt;
-        return Frontend::OpenFolderDialog(window, start);
+        pickPath(Frontend::PickKind::Folder, start, std::move(picked));
     };
-    host.PickGbaRom = [&](const std::string& start) -> std::optional<std::string>
+    host.PickGbaRom = [pickPath](const std::string& current, std::function<void(const std::string&)> picked)
     {
-        if (opts.Hidden)
-            return std::nullopt;
-        return Frontend::OpenGbaRomDialog(window, start);
+        // it opens in the ROM's folder
+        std::string start = current.empty() ? "" : Frontend::PathToUtf8(Frontend::PathFromUtf8(current).parent_path());
+        pickPath(Frontend::PickKind::GbaRom, start, std::move(picked));
     };
     // the renderer settings again, on the emulator thread when a game runs (MakeConfiguration reads them there)
     auto applyToggles = [&]
@@ -416,6 +473,12 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             applyFramePacing();
             return true;
         }
+        if (key == "desktop_fullscreen_mode")
+        {
+            windows.ApplyFullscreenMode();
+            session.RefreshTouchRect();
+            return true;
+        }
         if (key == "frame_pacing_lock_60hz")
         {
             windows.ApplyExclusiveMode();
@@ -453,7 +516,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         if (key == "enable_jit" || key == "console_type" || key == "use_custom_bios" || key == "bios_dir" || key == "dsi_bios_dir"
             || key == "show_bios")
             return false;
-        // the rest is read when it's used (desktop_fullscreen_mode at the next F11)
+        // the rest is read when it's used
         return true;
     };
 }

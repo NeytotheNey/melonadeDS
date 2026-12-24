@@ -1,6 +1,6 @@
 # melonadeDS for PC
 
-The Windows app. It runs the same core and the same OpenGL and Compute renderers as the Android app, and the app's own native code (`melonade-shared`), in an SDL2 window.
+The Windows and Linux app. It runs the same core and the same OpenGL, Compute and Vulkan renderers as the Android app, and the app's own native code (`melonade-shared`), in an SDL2 window.
 Its menus ([below](#menus)) are Dear ImGui screens made for a TV and a controller first, starting on the [game library](#game-library).
 
 This file is the quick reference. Long notes (how the code does it, exact rules, limits, edge cases) are in [README-details.md](README-details.md), linked as "more". [How it works](README-details.md#how-it-works) covers the two threads, the OpenGL ES 3.2 context and the shared code.
@@ -33,11 +33,13 @@ One script, from any folder:
 
 It checks the tools and libraries first. When one is missing, it prints the install command for Arch, Debian/Ubuntu, Fedora or openSUSE and stops; it never runs sudo. [more](README-details.md#building-on-linux)
 
+On SteamOS the same command builds in a podman container, as the system is read-only. The first run makes the container's image, which needs the network and about 2 GB of disk. [more](README-details.md#building-on-steamos)
+
 | Option | What it does |
 |---|---|
 | (none) | Builds `build-desktop-linux/melonade-desktop` (Release). |
 | `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
-| `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. |
+| `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. Not on SteamOS. |
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
 | `--help` | Prints the options. |
 
@@ -75,7 +77,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 
 | Flag | What it does |
 |---|---|
-| `--renderer soft\|gl\|compute` | 3D renderer, Compute by default |
+| `--renderer soft\|gl\|compute\|vulkan` | 3D renderer, Compute by default. `vulkan` is experimental and goes on with `gl` when it fails |
 | `--scale N` | internal resolution (default 4) |
 | `--dither`, `--hires-capture`, `--filter2d`, `--smooth30`, `--better-polygons`, `--precise-depth` | the app's renderer settings (the ones the settings screens have are overrides of their settings; `--smooth30` is Frame interpolation, `frame_pacing_smooth_30fps`) |
 | `--sharper-rotated-2d`, `--gl-seams`, `--no-edge-marking` | the app's renderer settings, like `--filter2d` |
@@ -201,7 +203,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--ui-script F` | drive the menus from a file, see [UI scripts](#ui-scripts) |
 | `--press F[-L]:KEYS` | hold keys (`a`, `start`, `up`, ... joined by `+`) over frames F..L, for scripted runs |
 | `--touch F[-L]:X,Y` | touch at X,Y in the drawable pixels of the window that shows the bottom screen over frames F..L, through the same mapping as the mouse |
-| `--at F:ACTION` | before frame F: `reset`, `state` (the `--state` loaded again), `save=FILE` (a savestate), `scale=N`, `renderer=soft\|gl\|compute`, `shot=FILE` (as `--screenshot`), `key=KEY` (a hotkey) or a `--set` switch `NAME=VALUE`. [more](README-details.md#--at) |
+| `--at F:ACTION` | before frame F: `reset`, `state` (the `--state` loaded again), `save=FILE` (a savestate), `scale=N`, `renderer=soft\|gl\|compute\|vulkan`, `shot=FILE` (as `--screenshot`), `key=KEY` (a hotkey) or a `--set` switch `NAME=VALUE`. [more](README-details.md#--at) |
 | `--unthrottled`, `--hidden`, `--no-audio`, `--gpu-sync` | for benchmarks and scripted runs (both of the first two leave frame pacing off); with `--gpu-sync` the run's summary adds a `present` line, each game frame's present with its GPU work (the screen filters and the Lua passes) |
 | `--virtual-pad xbox\|switch\|ps\|generic` | an SDL virtual controller of that model (generic: a joystick SDL has no mapping for), the one controller a hidden run takes; `--ui-script`'s `pad` and `axis` steps drive it through SDL's own events, and its rumble is printed |
 | `--audio-log`, `--audio-wav F.wav`, `--audio-trace F.csv` | the sound: the ring's fill and ratio once a second, what the callback plays (before the volume), every callback's and frame's fill |
@@ -240,7 +242,7 @@ F10 = fit of the focused detached window.
 
 | Key | Values | |
 |---|---|---|
-| `video_renderer` | `software`, `opengl`, `compute` | F5-F7 (desktop default `compute`) |
+| `video_renderer` | `software`, `opengl`, `compute`, `vulkan` | F5-F7, but not for `vulkan` (desktop default `compute`) |
 | `video_internal_resolution` | `"1"`-`"16"` | F3/F4 (default `"4"`) |
 | `video_filtering` | `none`, `linear`, `xbr2`, `hq2x`, `hq4x`, `quilez`, `lcd`, `scanlines`, `scale2x`, `fxaa`, `sharp`, `mmpx` | the [screen filter](#screen-filters); F8 turns linear on and off |
 | `video_deband` | `true`, `false` | smooth gradients (default off, as in the app); on Compute it also turns on the color dithering, as in the app |
@@ -250,7 +252,7 @@ F10 = fit of the focused detached window.
 | `video_lua_drawings_in_state_pictures` | `true`, `false` | the app's "Show script drawings in save state pictures": Lua scripts' `melon.draw` drawings in the slots' pictures, and here in `--screenshot`, the `screenshot` step and F12 too (default off, as in the app; no menu entry yet, `--setting` for a run) |
 | `frame_pacing_vsync` | `true`, `false` | [frame pacing](#frame-pacing): the main window waits for vsync and the game's frames are paced to its monitor (default on, as in the app; `--vsync`). An older profile's `desktop_vsync` is carried over to it once and no longer written |
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |
-| `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, OpenGL and Compute only (default off, as in the app; `--smooth30`) |
+| `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
 | `enable_jit` | `true`, `false` | from the next game on (desktop default off) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
@@ -267,7 +269,7 @@ F10 = fit of the focused detached window.
 | `desktop_screens` | `together`, `detached` | F9 |
 | `desktop_swap_screens` | `true`, `false` | F1 |
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
-| `desktop_fullscreen_mode` | `borderless`, `exclusive` | what F11 does to the main window |
+| `desktop_fullscreen_mode` | `borderless`, `exclusive` | how the main window goes fullscreen (F11, or Settings > Display > Fullscreen); changed while it is, it switches at once |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
 | `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
 | (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
@@ -293,6 +295,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot. Saving over a used slot asks first. [more](README-details.md#save-state-and-load-state) |
 | Settings | Seven tabs (L / R): Video, Display, Emulation, Audio, Controls, Library and Achievements. A change is saved at once. `--open settings/audio` opens a tab. [more](README-details.md#settings-screen) |
 | Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
+| File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |
 | On-screen keyboard | A grid for text fields with a controller alone (the physical keyboard types too); `--open keyboard` shows a test field. |
 
 ### UI scripts
@@ -448,6 +451,8 @@ The game's sound plays through an SDL audio callback, ported from the app's Oboe
 Fast forward is the app's: silent while muted (the default), sped up and pitched up at its speed when it isn't, and silent
 when it's unlimited. `--audio-log` prints the fill, the ratio, underruns and overflows once a second.
 
+On Linux the game pauses while the computer goes to sleep and goes on when it wakes, unless you had paused it. [more](README-details.md#going-to-sleep-on-linux)
+
 ### Frame pacing
 
 The app's frame pacing (`docs/code-notes.md`), with the same code (`app/src/main/cpp/renderer/FramePacing.cpp`): each game frame starts on
@@ -460,7 +465,7 @@ the display's vsync grid and carries the vsync it's due on, so frames reach the 
 | The emulator thread | At normal speed, with VSync on and a refresh near a multiple of 60 Hz, each frame starts on the grid. Otherwise the timer runs it at 60 fps. [more](README-details.md#the-emulator-thread) |
 | The UI thread | Presents once per vsync: the newest frame due on that vsync. [more](README-details.md#the-ui-thread) |
 | Force 60 Hz | Only in exclusive fullscreen: the monitor's lowest refresh rate that's a multiple of 60. Off by default. Not on Wayland, where the monitor keeps its mode. [more](README-details.md#force-60-hz) |
-| Frame interpolation | `frame_pacing_smooth_30fps`, `--smooth30`: the app's in-between 3D scenes for 30 fps games, OpenGL and Compute only (`--halfcam N` sets its debug mode). |
+| Frame interpolation | `frame_pacing_smooth_30fps`, `--smooth30`: the app's in-between 3D scenes for 30 fps games, not with Software (`--halfcam N` sets its debug mode). |
 | The pacing line | Hidden and unthrottled runs never pace. Otherwise the run's summary has a `pacing:` line. [more](README-details.md#the-pacing-line) |
 
 ### Screen filters
@@ -542,11 +547,12 @@ screen's corner that's nearest a corner of the window in place; a dragged handle
 
 - The process is per-monitor DPI aware. A first run opens the windows at `--window-scale` (2) times the monitor's scale. [more](README-details.md#window-size-and-fullscreen)
 - The main window remembers its size, position and monitor.
-- F11 toggles fullscreen on the focused window: the main window goes borderless or exclusive (`desktop_fullscreen_mode`), the second one always borderless.
+- F11 toggles fullscreen on the focused window: the main window goes borderless or exclusive (`desktop_fullscreen_mode`), the second one always borderless. Settings > Display > Fullscreen does the same for the main window, without a keyboard.
 - Detached (F9, `--detach`), the top and bottom screens each get a window, each with its own place and layout or fit. Closing the second window goes back to together. [more](README-details.md#detached)
 - Only the main window waits for vsync, so detaching doesn't halve the frame rate. [more](README-details.md#one-context-two-windows)
+- In SteamOS Game Mode (gamescope) the app always starts fullscreen, detached screens stay together and files are picked in the app's own browser. [more](README-details.md#steamos-game-mode)
 - `--hidden` runs never go fullscreen and save no window places unless `--save-window-places` asks.
-- With sdl2-compat (SDL3) the app uses Wayland when the session has it; SDL2 2.32 itself picks X11 (XWayland) unless `SDL_VIDEODRIVER=wayland`. On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. [more](README-details.md#wayland-and-x11)
+- With sdl2-compat (SDL3) the app uses Wayland when the session has it; SDL2 2.32 itself picks X11 (XWayland) unless `SDL_VIDEODRIVER=wayland`. On Wayland the compositor places the windows: they remember only their size, and a position saved in an X11 or Windows session is kept for it. Exclusive fullscreen and Force 60 Hz don't switch the monitor's mode there; exclusive acts as borderless. X11 (`SDL_VIDEODRIVER=x11`) keeps positions. Started from Steam, the app uses X11 there too, for Steam Input; `SDL_VIDEODRIVER=wayland` turns that off. [more](README-details.md#wayland-and-x11)
 
 A scripted check, e.g. comparing renderers on the same frame:
 

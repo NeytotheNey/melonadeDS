@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds melonade-desktop on Linux (Release, Ninja) into build-desktop-linux/ at the repo root. It checks the tools and libraries first; when
-# one is missing it prints the install command for this distro and stops (it never runs sudo). Runs from any folder.
+# one is missing it prints the install command for this distro and stops (it never runs sudo); on SteamOS, whose root is read-only, it
+# builds in a podman container instead. Runs from any folder.
 #
 #   desktop/build-linux.sh            the Linux build
 #   desktop/build-linux.sh --test     the Linux build, then the desktop's unit tests (the exit code is theirs)
@@ -13,6 +14,8 @@ usage() {
 Usage: desktop/build-linux.sh [--test] [--install [PREFIX]] | --windows
 
 Builds melonade-desktop (Release) into build-desktop-linux/ at the repo root.
+On SteamOS the build runs in a podman container, made on the first run (it needs
+the network and about 2 GB of disk); --windows isn't supported there.
 
   --test     also build and run melonade-desktop-tests; the exit code is the tests'
   --windows  cross build for Windows with MinGW-w64 into build-desktop-windows/
@@ -53,7 +56,7 @@ if [ "$WINDOWS" = 1 ] && { [ "$TEST" = 1 ] || [ -n "$INSTALL" ]; }; then
     exit 2
 fi
 
-cd "$(dirname "$0")/.."
+cd -P "$(dirname "$0")/.."
 
 # the distro family, from /etc/os-release: arch, debian, fedora, suse, or empty when unknown
 FAMILY=""
@@ -98,9 +101,20 @@ declare -A PACKAGES=(
     [libdrm]="libdrm libdrm-dev libdrm-devel libdrm-devel"
 )
 
+# Puts the packages that give the names (the arguments after the first, the family's column in PACKAGES) in PKGS, each once
+packages() {
+    local index="$1" name row
+    shift
+    PKGS=()
+    for name in "$@"; do
+        read -ra row <<< "${PACKAGES[$name]}"
+        [[ " ${PKGS[*]} " == *" ${row[$index]} "* ]] || PKGS+=("${row[$index]}")
+    done
+}
+
 # Prints the install command for the missing names (the arguments) and stops
 missing() {
-    local index pkgs=()
+    local index
     case "$FAMILY" in
         arch) index=0 ;;
         debian) index=1 ;;
@@ -111,22 +125,75 @@ missing() {
             echo "Install the packages that give them, then run this script again." >&2
             exit 1 ;;
     esac
-    local name pkg
-    for name in "$@"; do
-        read -ra row <<< "${PACKAGES[$name]}"
-        pkg="${row[$index]}"
-        [[ " ${pkgs[*]} " == *" $pkg "* ]] || pkgs+=("$pkg")
-    done
+    packages "$index" "$@"
     echo "Missing: $*" >&2
     echo "Install them with:" >&2
     case "$FAMILY" in
-        arch) echo "    sudo pacman -S --needed ${pkgs[*]}" >&2 ;;
-        debian) echo "    sudo apt update && sudo apt install ${pkgs[*]}" >&2 ;;
-        fedora) echo "    sudo dnf install ${pkgs[*]}" >&2 ;;
-        suse) echo "    sudo zypper install ${pkgs[*]}" >&2 ;;
+        arch) echo "    sudo pacman -S --needed ${PKGS[*]}" >&2 ;;
+        debian) echo "    sudo apt update && sudo apt install ${PKGS[*]}" >&2 ;;
+        fedora) echo "    sudo dnf install ${PKGS[*]}" >&2 ;;
+        suse) echo "    sudo zypper install ${PKGS[*]}" >&2 ;;
     esac
     echo "Then run this script again." >&2
     exit 1
+}
+
+# Makes the image SteamOS builds in, unless it's there: SteamOS's own packages, so the binary fits the host's glibc and libraries
+IMAGE_NAME=localhost/melonade-desktop-build
+make_image() {
+    if ! command -v podman >/dev/null; then
+        echo "SteamOS's root is read-only, so this script builds in a container there, and podman, which runs it, isn't on PATH." >&2
+        exit 1
+    fi
+    packages 0 cmake ninja pkg-config cc c++ "${LIBS[@]}"
+    # -yyuu also downgrades the base image's newer packages to SteamOS's; CheckSpace would warn about every man page the base image lacks
+    local recipe="FROM docker.io/library/archlinux:base
+RUN sed '/^DBPath/d; /^CheckSpace/d' /host/pacman.conf > /etc/pacman.conf \\
+ && cp /host/mirrorlist /etc/pacman.d/mirrorlist && cp /host/keyrings/* /usr/share/pacman/keyrings/ \\
+ && pacman-key --init && pacman-key --populate archlinux holo \\
+ && pacman -Syyuu --noconfirm && pacman -S --noconfirm --needed ${PKGS[*]} \\
+ && rm -rf /var/cache/pacman/pkg/*"
+    # a SteamOS update or another recipe gives another tag, so a new image
+    IMAGE="$IMAGE_NAME:$BUILD_ID-$(cksum <<< "$recipe" | cut -d ' ' -f 1)"
+    podman image exists "$IMAGE" && return
+    echo "making the build container's image for SteamOS $VERSION_ID (once per SteamOS version; it downloads the compiler and libraries)"
+    # Ctrl-C isn't a failed build, so it skips the message
+    trap 'exit 130' INT
+    if ! podman build --no-cache --tag "$IMAGE" --volume /etc/pacman.conf:/host/pacman.conf:ro \
+        --volume /etc/pacman.d/mirrorlist:/host/mirrorlist:ro --volume /usr/share/pacman/keyrings:/host/keyrings:ro - <<< "$recipe"
+    then
+        echo "The build container's image couldn't be made; podman's error is above. It needs the network and 2 GB of free disk." >&2
+        exit 1
+    fi
+    trap - INT
+    # the images of other SteamOS versions go, by this script's tags only; one that's in use stays
+    podman images --format '{{.Repository}}:{{.Tag}}' | { grep "^$IMAGE_NAME:" || true; } | { grep -v ":$BUILD_ID-" || true; } \
+        | xargs -r podman rmi >/dev/null 2>&1 || true
+}
+
+# Warns when the image has newer libraries than the host: Valve's repos can move on before the host's next update
+warn_newer() {
+    local db newer
+    db="$(sed -n 's/^DBPath *= *//p' /etc/pacman.conf)"
+    packages 0 "${LIBS[@]}"
+    # shellcheck disable=SC2016
+    newer="$(podman run --rm --volume "${db:-/var/lib/pacman}:/host/db:ro" "$IMAGE" bash -c 'for pkg in "$@"; do
+        image="$(pacman -Q "$pkg" | cut -d " " -f 2)"
+        host="$(pacman -Q --dbpath /host/db "$pkg" | cut -d " " -f 2)"
+        [ "$(vercmp "$image" "$host")" -le 0 ] || echo "    $pkg $image (this system has ${host:-none})"
+    done' bash glibc gcc-libs glib2 "${PKGS[@]}")"
+    if [ -n "$newer" ]; then
+        echo "warning: the build container has newer libraries than this system, so the app may not start here; update SteamOS:" >&2
+        echo "$newer" >&2
+    fi
+}
+
+# Runs a command in the container, in the repo at its host path; the container's root is the user outside
+in_container() {
+    local tty=()
+    # both, or podman swallows Ctrl-C
+    [ -t 0 ] && [ -t 1 ] && tty=(--interactive --tty)
+    podman run --rm --init "${tty[@]}" --volume "$PWD:$PWD" --workdir "$PWD" "$IMAGE" "$@"
 }
 
 # the submodules the desktop's CMake project uses: the core and the app's enet
@@ -161,6 +228,10 @@ if [ "$WINDOWS" = 1 ]; then
     SDL_PREFIX="$DEPS/sdl2-mingw/SDL2-$SDL_VERSION/x86_64-w64-mingw32"
     if [ ! -f "$SDL_PREFIX/lib/cmake/SDL2/sdl2-config.cmake" ]; then
         command -v curl >/dev/null || need+=(curl)
+    fi
+    if [ ${#need[@]} -gt 0 ] && [ "${ID:-}" = steamos ]; then
+        echo "--windows isn't supported on SteamOS: its root is read-only, and the build container has no MinGW-w64" >&2
+        exit 1
     fi
     [ ${#need[@]} -eq 0 ] || missing "${need[@]}"
 
@@ -203,7 +274,7 @@ for var in CC CXX; do
 done
 command -v "$CC_BIN" >/dev/null || need+=(cc)
 command -v "$CXX_BIN" >/dev/null || need+=(c++)
-# libsystemd: sd-bus for the desktop portal; x11: the headers SDL_syswm.h includes (the file dialog's parent window); libdrm: the
+# libsystemd: sd-bus for the desktop portal and the sleep signal; x11: the headers SDL_syswm.h includes (the file dialog's parent window); libdrm: the
 # display's vblanks for frame pacing
 LIBS=(sdl2 libcrypto egl glesv2 libcurl libsecret-1 fontconfig libwebp libwebpdemux libsystemd x11 libdrm)
 if command -v pkg-config >/dev/null; then
@@ -214,12 +285,34 @@ else
     # no pkg-config to ask: name all the libraries (the package managers skip what's installed)
     need+=("${LIBS[@]}")
 fi
-[ ${#need[@]} -eq 0 ] || missing "${need[@]}"
+# what runs the build's commands: nothing, or SteamOS's container (its compiler is new enough, so it skips the check below)
+RUN=()
+BUILD=build-desktop-linux
+STAGE="$PWD/$BUILD/install-stage"
+if [ ${#need[@]} -gt 0 ] && [ "${ID:-}" = steamos ]; then
+    if [ -n "$INSTALL" ]; then
+        if [[ "$(realpath -m "$INSTALL")/" == "$STAGE/"* ]]; then
+            echo "$INSTALL is in the folder this script installs through and then deletes; give another PREFIX" >&2
+            exit 1
+        fi
+        if ! mkdir -p "$INSTALL" || [ ! -w "$INSTALL" ]; then
+            echo "$INSTALL can't be written to; SteamOS's root is read-only, so give a PREFIX in your home folder" >&2
+            exit 1
+        fi
+        # -s keeps symlinks; CMake refuses a prefix that starts with //
+        INSTALL="$(realpath -s "$INSTALL")"
+    fi
+    make_image
+    warn_newer
+    RUN=(in_container)
+elif [ ${#need[@]} -gt 0 ]; then
+    missing "${need[@]}"
+fi
 
 # The oldest compiler that builds the code is GCC 13. The desktop is C++20 and parses and prints doubles with std::from_chars and
 # std::to_chars (src/lua/LuaText.cpp, LuaScriptOption.cpp), which libstdc++ has since 11; and app/src/main/cpp/RewindManager.h uses
 # size_t with only <list>, <stdint.h> and <array> included, which declare it since libstdc++ 13. This compiles the same code.
-if ! printf '%s\n' '#include <list>' '#include <stdint.h>' '#include <array>' 'void f(size_t);' '#include <charconv>' '#include <set>' \
+if [ ${#RUN[@]} -eq 0 ] && ! printf '%s\n' '#include <list>' '#include <stdint.h>' '#include <array>' 'void f(size_t);' '#include <charconv>' '#include <set>' \
     'int main() { char b[32]; double v = 0; std::to_chars(b, b + 32, 1.5, std::chars_format::fixed, 3);' \
     'std::from_chars(b, b + 32, v); return std::set<int>{}.contains(1); }' \
     | "$CXX_BIN" -std=c++20 -x c++ -fsyntax-only - 2>/dev/null; then
@@ -229,18 +322,33 @@ if ! printf '%s\n' '#include <list>' '#include <stdint.h>' '#include <array>' 'v
 fi
 
 init_submodules
-BUILD=build-desktop-linux
-cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
+"${RUN[@]}" cmake -G Ninja -S desktop -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
+if [ ${#RUN[@]} -gt 0 ]; then
+    # packages keep their old file dates, so ninja can't see that another image's headers and libraries changed
+    image_id="$(podman image inspect --format '{{.Id}}' "$IMAGE")"
+    if [ "$(cat "$BUILD/container-image" 2>/dev/null)" != "$image_id" ]; then
+        "${RUN[@]}" cmake --build "$BUILD" --target clean
+        echo "$image_id" > "$BUILD/container-image"
+    fi
+fi
 if [ "$TEST" = 1 ]; then
-    cmake --build "$BUILD"
+    "${RUN[@]}" cmake --build "$BUILD"
     echo "built $BUILD/melonade-desktop"
     "$BUILD/melonade-desktop-tests"
 else
-    cmake --build "$BUILD" --target melonade-desktop
+    "${RUN[@]}" cmake --build "$BUILD" --target melonade-desktop
     echo "built $BUILD/melonade-desktop"
 fi
 if [ -n "$INSTALL" ]; then
     # only the app's own rules (the enet submodule has rules for its library and headers)
-    cmake --install "$BUILD" --component melonade --prefix "$INSTALL"
+    if [ ${#RUN[@]} -gt 0 ]; then
+        # the container installs into the build folder, and the copy to PREFIX, made here, follows any folder symlinks in it
+        rm -rf "$STAGE"
+        "${RUN[@]}" env DESTDIR="$STAGE" cmake --install "$BUILD" --component melonade --prefix "$INSTALL" >/dev/null
+        (cd "$STAGE$INSTALL" && umask 022 && find . -type f -exec cp --parents --remove-destination -t "$INSTALL" {} +)
+        rm -rf "$STAGE"
+    else
+        cmake --install "$BUILD" --component melonade --prefix "$INSTALL"
+    fi
     echo "installed into $INSTALL: run $INSTALL/bin/melonade-desktop, or start melonadeDS from the menu"
 fi

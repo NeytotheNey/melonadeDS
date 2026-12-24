@@ -85,6 +85,7 @@ inline const BoolSwitch kBoolSwitches[] = {
     {"ComputeSync", &melonDS::GPU::ComputeSync},
     {"ComputePaceLog", &melonDS::GPU::ComputePaceLog},
     {"GLPaceLog", &melonDS::GPU::GLPaceLog},
+    {"VKPriority", &melonDS::GPU::VKPriority},
     {"ComputeWhy", &melonDS::GPU::ComputeWhy},
     {"BlitFlushCapture", &melonDS::GPU::BlitFlushCapture},
     {"LateBlit", &melonDS::GPU::LateBlit},

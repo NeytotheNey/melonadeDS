@@ -94,6 +94,10 @@ public:
     void CycleFit(Uint32 windowId);
     // Fullscreen on or off for [windowId]; the second window is always borderless.
     void ToggleFullscreen(Uint32 windowId);
+    // the main window's state now, also when the desktop's own window menu changed it
+    bool IsFullscreen() const;
+    // a fullscreen main window goes to the other mode (desktop_fullscreen_mode changed)
+    void ApplyFullscreenMode();
 
     // a window event: CLOSE of the main window sets [quit], of the second one goes back to together; moves and resizes are remembered
     void OnWindowEvent(const SDL_WindowEvent& event, bool& quit);
@@ -170,6 +174,11 @@ private:
     void RecordNormal(SDL_Window* window, WindowPlace& place);
     void Track(SDL_Window* window);
     void SetFullscreen(SDL_Window* window, Fullscreen mode);
+    void SetMainFullscreen(Fullscreen mode);
+    // MainFull after the window manager changed the window's state, which only SDL's flags show
+    void SyncMainFullscreen();
+    // the way desktop_fullscreen_mode asks for
+    Fullscreen WantedFullscreen() const;
     void CheckSwapIntervals();
     void SetInterval(int interval);
     void SavePlaces();

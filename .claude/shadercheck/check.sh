@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Validate the core's GL and compute shaders as GLSL ES 3.20 without a device.
+# Validate the core's GL and compute shaders as GLSL ES 3.20, and its Vulkan shaders, without a device.
 # Usage: bash .claude/shadercheck/check.sh [path to melonDS-android-lib]
-# Needs g++ and glslangValidator (Ubuntu: apt-get install glslang-tools).
+# Needs g++ and glslangValidator (Ubuntu: apt-get install glslang-tools), and python with ANDROID_HOME set for the Vulkan ones.
 set -e
 CORE=${1:-$(dirname "$0")/../../melonDS-android-lib}
 OUT=$(mktemp -d)
 HERE=$(cd "$(dirname "$0")" && pwd)
+VULKAN=$(cd "$CORE" && pwd)/src/shaders_vk/build_shaders.py
 # The compute shaders' assembly and define lists are cut from ComputeRenderer (GPU3D_Compute.cpp), so they can't drift
 SRC="$CORE/src/GPU3D_Compute.cpp"
 sed -n '/shaderSource += "#version/,/shaderSource += source;/p' "$SRC" > "$OUT/compute_assembly.inc"
@@ -40,5 +41,6 @@ for p in RenderZ RenderW ClearBitmap Clear Compositor CompositorWide HiresCaptur
   [ "$p" = Shadow2DObj ] && v=Shadow2DObjVS.vert && f=Shadow2DObjFS.frag
   if ! glslangValidator -l "$v" "$f" >"$p.link.log" 2>&1; then echo "FAIL link $p"; cat "$p.link.log"; rc=1; else echo "ok   link $p"; fi
 done
+"$(command -v python3 || command -v python)" "$VULKAN" check || rc=1
 echo "outputs in $OUT"
 exit $rc

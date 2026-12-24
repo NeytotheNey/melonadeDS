@@ -19,5 +19,7 @@ sealed class ToastEvent(@StringRes val message: Int, val duration: Int) {
     data object CannotLoadStateWhenRunningFirmware : ToastEvent(R.string.save_states_not_supported, Toast.LENGTH_LONG)
     data object CannotSwitchRetroAchievementsMode : ToastEvent(R.string.retro_achievements_relaunch_to_apply_settings, Toast.LENGTH_LONG)
     data object GbaModeNotSupported : ToastEvent(R.string.emulator_stop_gba_mode_unsupported, Toast.LENGTH_SHORT)
+    data object VulkanFailed : ToastEvent(R.string.vulkan_failed, Toast.LENGTH_LONG)
+    data object VulkanAndOpenGlFailed : ToastEvent(R.string.vulkan_and_opengl_failed, Toast.LENGTH_LONG)
     data object InternalError : ToastEvent(R.string.emulator_stop_internal_error, Toast.LENGTH_LONG)
 }

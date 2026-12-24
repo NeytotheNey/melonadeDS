@@ -48,7 +48,7 @@ To check a shader change:
 
 1. Dump both builds' sources at the same configs, for example `--scale 4`, `8` and `12` with `--set ComputeOpt=223`, `95` and `0`.
 2. Diff the folders. That shows what each program's source gained.
-3. Run `python tools/shadercheck/glslcheck.py <dir>...`. It runs every dump through the NDK's glslc as GLSL ES 3.20 (`GLSLC` if set, else the newest NDK under `ANDROID_HOME`, else `glslc` on the PATH). It fails any program that uses a compute built-in (`gl_GlobalInvocationID` and the like) before its `layout(local_size_*) in;` line. Mali-G715 rejects that and Nvidia accepts it, so the desktop alone won't show it.
+3. Run `python tools/shadercheck/glslcheck.py <dir>...`. It runs every dump through the NDK's glslc as GLSL ES 3.20 (`GLSLC` if set, else the newest NDK under `ANDROID_HOME`, else `glslc` on the PATH). It fails any program that uses a compute built-in (`gl_GlobalInvocationID` and the like) before its `layout(local_size_*) in;` line. Mali-G715 rejects that and Nvidia accepts it, so the desktop alone won't show it. It ends with the check of the Vulkan shaders' headers (`build_shaders.py` in [code-notes.md](code-notes.md#tools)), and exits with 1 if anything failed.
 
 To test the failure path, use the break hook. Expect `COMPFAIL` with the driver's message, `failed=1`, the not-drawn line, and a blank 3D layer.
 
@@ -73,7 +73,31 @@ OpenGL, default 1, `0` is the old path. OpenGL's version of Compute's `computepa
 
 Setting it logs a `GLPACE` line once a second: `waits`, `wait_ms`, `maxwait_ms`, `timeouts`, `stale` (fences over half a second old, dropped unsignaled) and `maxpending`.
 
+The Vulkan renderer paces the same way. Its line is `VKPACE`, which also comes with `glpace 0`. Each `x_ms=total/longest` is time the emulator thread spent in one second:
+
+| Field | What it waits for |
+|---|---|
+| `wait_ms`, `maxwait_ms` | the pacing itself |
+| `begin_ms` | Vulkan's render before the last |
+| `gldone_ms` | OpenGL to be done with the image that is drawn next (on Android the GPU waits for that instead) |
+| `submit_ms`, `handoff_ms` | the submit, and the calls that pass the image to OpenGL and back |
+| `readback_ms` | the picture a display capture reads |
+
+`same` counts renders left out because nothing changed.
+
 Kept on by default after the 11-17 A/B on all three phones (free while the GPU keeps up; see `PERF-NOTES.md`, "OpenGL render pacing").
+
+## glpriority
+
+The context is made when the app's process starts, so force-stop the app first; a pair typed in the app comes too late. The Duo's log drops the `GLPRIORITY` line, as it comes before `logaserror` is read.
+
+It is for a GPU that is full: the frame then doesn't queue behind the presenter's draws, and `glpace` holds the emulator thread less. The price is a less smooth system UI, so it is off until it is measured with the Vulkan renderer.
+
+## vkpriority
+
+It uses `VK_EXT_global_priority`. Where the driver doesn't have it or refuses, the renderer runs with a normal queue, and the line says `got the default` with the driver's error code (`-7`: no extension, `-1000174001`: not permitted). `got high` means the driver accepted it: AMD's on Windows does although it doesn't list high priority for that queue. NVIDIA is never asked (`-7` too), as its Windows driver crashes instead of refusing.
+
+It is for a GPU that is full: the 3D then waits less behind other programs' work, the system drawing the screens included. The game runs faster and shows fewer new frames. On the Duo at 8x, one run each, White 2 went from 47 to 52 emulated FPS and from 40 to 34 shown. `glpriority` does the same for the OpenGL half of the frame, and works on its own or with this one.
 
 ## computepace
 
@@ -191,7 +215,7 @@ Floor seams (`notes/plans/plan-gl-floor-seams.md`), a sum of bits, default 0 (`0
 - `1` keeps the hi-res vertex positions' fraction at scales above 1x instead of truncating them to whole target pixels.
 - `2` gives opaque polygons (not lines, translucent, wireframe, depth-equal, shadow or shadow mask polygons) a skirt a target pixel wide, half a DS pixel at 1x, with depth, color and texcoords extrapolated from each polygon's planes. It is drawn after the opaque pass and only over the clear plane (by stencil), to copy the DS's inclusive edges. With `2`, no pixel a polygon drew changes.
 
-The app's "Fix floor seams" setting (Display → Accuracy, OpenGL only) sets `3` or `0`, also mid-game. When the switch is set, it overrides the setting for the whole game.
+The app's "Fix floor seams" setting (Display → Accuracy, OpenGL and Vulkan only) sets `3` or `0`, also mid-game. When the switch is set, it overrides the setting for the whole game.
 
 ## gltexcache
 

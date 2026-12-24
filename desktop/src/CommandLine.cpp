@@ -28,8 +28,10 @@ void Usage()
         "  Without a ROM the game library opens. With one the game boots (a zip or 7z unpacked first), and Esc or\n"
         "  a controller's Start or Guide opens the pause menu. The options below are for testing and scripted runs.\n"
         "\n"
-        "  --renderer soft|gl|compute  3D renderer (default compute)\n"
-        "  --scale N                   internal resolution for gl/compute, 1-16 (default 4)\n"
+        "  --renderer soft|gl|compute|vulkan\n"
+        "                              3D renderer (default compute); vulkan is experimental and goes on\n"
+        "                              with gl when it fails\n"
+        "  --scale N                   internal resolution, not for soft, 1-16 (default 4)\n"
         "  --wide W                    WideMelon top screen width, even, 256-768 (256: off), over the game's own\n"
         "                              widescreen setting for the run\n"
         "  --wide-margin M             with --wide and no camera, M more 3D rows above and below the top screen (0-128)\n"
@@ -75,7 +77,7 @@ void Usage()
         "  --set NAME=VALUE            a core debug switch, e.g. --set LateBlit=0 (see --list-sets)\n"
         "  --at F:reset|state|save=FILE|scale=N|renderer=R|shot=FILE|key=KEY|NAME=VALUE\n"
         "                              before frame F: a reset, the --state loaded again, a savestate\n"
-        "                              written to FILE, the scale or renderer (soft, gl, compute) changed, the last\n"
+        "                              written to FILE, the scale or renderer (as --renderer) changed, the last\n"
         "                              frame saved as FILE.bmp (as --screenshot), a hotkey pressed (key=F9,\n"
         "                              key=ctrl+r: what it changes is saved as when typed), or a --set\n"
         "  --touch F[-L]:X,Y           touch at X,Y in the drawable pixels of the window that shows the bottom\n"
@@ -386,6 +388,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
             if (r == "soft" || r == "software") setting("video_renderer", text("software"));
             else if (r == "gl" || r == "opengl") setting("video_renderer", text("opengl"));
             else if (r == "compute") setting("video_renderer", text("compute"));
+            else if (r == "vulkan") setting("video_renderer", text("vulkan"));
             else { fprintf(stderr, "unknown renderer %s\n", r.c_str()); return false; }
         }
         else if (arg == "--scale") setting("video_internal_resolution", text(std::to_string(std::clamp(atoi(next().c_str()), 1, 16)).c_str()));

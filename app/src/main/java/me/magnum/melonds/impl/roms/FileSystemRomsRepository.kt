@@ -266,13 +266,14 @@ class FileSystemRomsRepository(
     override fun rescanRoms() {
         coroutineScope.launch(fileAccessDispatcher) {
             scanningStatus.value = RomScanningStatus.SCANNING
+            val oldHashes = gameHashes()
 
             val listing = listRomDirectories()
             removeMissingRoms(listing.files)
             addListedRoms(listing, dropsRomsOfOldDirectories = true)
 
             scanningStatus.value = RomScanningStatus.NOT_SCANNING
-            romMetadataSyncScheduler.onRomScanFinished()
+            romMetadataSyncScheduler.onRomScanFinished(hasNewGames = (gameHashes() - oldHashes).isNotEmpty())
         }
     }
 
@@ -450,6 +451,7 @@ class FileSystemRomsRepository(
             }
         }
 
+        val oldHashes = gameHashes()
         val listing = listRomDirectories()
         removeMissingRoms(listing.files)
         // With nothing cached the library counts as loading until the folders are listed
@@ -460,7 +462,12 @@ class FileSystemRomsRepository(
         addListedRoms(listing, dropsRomsOfOldDirectories = false)
 
         scanningStatus.value = RomScanningStatus.NOT_SCANNING
-        romMetadataSyncScheduler.onRomScanFinished()
+        romMetadataSyncScheduler.onRomScanFinished(hasNewGames = (gameHashes() - oldHashes).isNotEmpty())
+    }
+
+    /** Tells new games from files that only moved or were read again. */
+    private fun gameHashes(): Set<String> = synchronized(roms) {
+        roms.mapNotNullTo(HashSet()) { rom -> rom.retroAchievementsHash.takeIf { it.isNotBlank() } }
     }
 
     /** Every file in the search directories, one provider query per folder; a folder whose query failed adds nothing. */

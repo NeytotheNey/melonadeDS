@@ -21,6 +21,8 @@ public:
     virtual bool Dims() const { return true; }
     // Start or Guide go to the screen's MenuButton even while a game runs, instead of back to the game
     virtual bool OwnsMenuButton() const { return false; }
+    // the screen waits for another thread's result, so it's drawn each pass
+    virtual bool IsWaiting() const { return false; }
     // the screen's contents, inside its full-window ImGui window (cursor at the top left, no padding)
     virtual void Draw(App& app) = 0;
     // Back (B, Esc, Backspace): true when the screen handled it, otherwise it's closed

@@ -107,6 +107,8 @@ interface SettingsRepository {
     fun areRetroAchievementsActiveChallengeIndicatorsEnabled(): Boolean
     fun areRetroAchievementsProgressIndicatorsEnabled(): Boolean
     fun areRetroAchievementsLeaderboardIndicatorsEnabled(): Boolean
+    fun isLibretroMetadataEnabled(): Boolean
+    fun observeLibretroMetadataEnabled(): Flow<Boolean>
 
     fun areCheatsEnabled(): Boolean
 

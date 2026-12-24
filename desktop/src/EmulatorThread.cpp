@@ -343,10 +343,11 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                 break;
             if (parked && Commands.empty())
             {
-                // As the app does when it parks: the scripts' storage and the last rewind capture's screenshot, before waiting
+                // As the app does when it parks: the scripts' storage, the last rewind capture's screenshot and the Vulkan pipelines, before waiting
                 lock.unlock();
                 Emu->flushLuaStorage();
                 Emu->finishRewindScreenshot(true);
+                Emu->savePipelineCache();
                 lock.lock();
                 auto woken = [this] { return FinishRequested || (!Paused && Held == kNoFrame) || !Commands.empty(); };
                 if (!Hooks.OnIdle)

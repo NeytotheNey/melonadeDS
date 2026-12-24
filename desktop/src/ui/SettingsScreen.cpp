@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 
+#include "Gamescope.h"
 #include "Icons.h"
 #include "PosixCompat.h"
 #include "Input.h"
@@ -27,7 +28,8 @@ namespace
 
 struct Option { const char* Value; const char* Name; };
 
-const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}};
+// Vulkan is last, so the list can end before it
+const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}, {"vulkan", "Vulkan (Experimental)"}};
 const Option kThemes[] = {{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}};
 const Option kScreens[] = {{"together", "Together"}, {"detached", "Detached (two windows)"}};
 const Option kFits[] = {{"aspect", "Keep aspect"}, {"integer", "Integer scale"}, {"stretch", "Stretch"}};
@@ -243,8 +245,8 @@ private:
             Host& host = app.GetHost();
             if (host.Hidden || !host.PickFolder)
                 app.Toast("The folder picker doesn't open in a hidden run");
-            else if (std::optional<std::string> picked = host.PickFolder(value))
-                Change(app, key, picojson::value(*picked));
+            else
+                host.PickFolder(value, [this, ui = &app, key](const std::string& picked) { Change(*ui, key, picojson::value(picked)); });
         }
         Track(key);
     }
@@ -258,19 +260,38 @@ private:
         ImGui::Dummy(ImVec2(1, s.y));
     }
 
+    // The renderers this PC can run; a stored Vulkan it can't run still shows, and steps into the list at either end.
+    void DrawRenderer(App& app)
+    {
+        std::optional<bool> isVulkanSupported = app.GetHost().IsVulkanSupported();
+        int count = IM_ARRAYSIZE(kRenderers) - (isVulkanSupported.value_or(false) ? 0 : 1);
+        int index = IndexOf(kRenderers, Store(app).GetString("video_renderer", "compute"));
+        if (index < 0)
+            index = IndexOf(kRenderers, "compute");
+        bool isUnavailable = index >= count && isVulkanSupported.has_value();
+        if (int change = ChoiceRow(app, "##video_renderer", Icon::Memory, "Renderer", kRenderers[index].Name, TakeFirst(),
+                isUnavailable ? "Can't run on this PC" : nullptr))
+        {
+            index = index >= count ? (change > 0 ? 0 : count - 1) : (index + change + count) % count;
+            Change(app, "video_renderer", picojson::value(std::string(kRenderers[index].Value)));
+        }
+        Track("video_renderer");
+    }
+
     void DrawVideo(App& app)
     {
         Frontend::Settings& s = Store(app);
         bool soft = s.GetString("video_renderer", "compute") == "software";
-        bool gl = s.GetString("video_renderer", "compute") == "opengl";
+        std::string renderer = s.GetString("video_renderer", "compute");
+        bool canDrawSeams = renderer == "opengl" || renderer == "vulkan";
         SectionLabel(app, "Renderer");
-        Choice(app, "video_renderer", Icon::Memory, "Renderer", kRenderers, "compute");
+        DrawRenderer(app);
         {
             int scale = std::clamp(s.GetInt("video_internal_resolution", 4), 1, 16);
             char value[16];
             snprintf(value, sizeof(value), "%dx", scale);
             if (int change = ChoiceRow(app, "##video_internal_resolution", Icon::HighQuality, "Internal resolution", value, TakeFirst(),
-                    soft ? "OpenGL and Compute only" : nullptr))
+                    soft ? "OpenGL, Compute and Vulkan only" : nullptr))
             {
                 scale = (scale - 1 + change + 16) % 16 + 1;
                 Change(app, "video_internal_resolution", picojson::value(std::to_string(scale)));
@@ -284,10 +305,10 @@ private:
         Toggle(app, "video_sharper_rotated_2d", Icon::Texture, "Sharper rotated 2D", "Draws rotated and scaled 2D at full resolution", false);
         SectionLabel(app, "Accuracy");
         Toggle(app, "video_edge_marking", Icon::ViewInAr, "Edge marking",
-            soft ? "OpenGL and Compute (Software always draws it)" : "Draws the outlines games add around 3D models", true);
+            soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
         Toggle(app, "video_precise_depth", Icon::Layers, "Precise depth (Experimental)", "Fixes overlap flickering in some games", false);
         Toggle(app, "video_gl_seams", Icon::GridOn, "Fix floor seams",
-            gl ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL only", false);
+            canDrawSeams ? "Recommended for Pok\xc3\xa9mon Gen 4 games" : "OpenGL and Vulkan only", false);
         SectionLabel(app, "Image");
         {
             std::string filtering = s.GetString("video_filtering", "none");
@@ -311,8 +332,8 @@ private:
         Toggle(app, "frame_pacing_vsync", Icon::Sync, "VSync", "Times frames to the screen for smoother motion", true);
         Toggle(app, "frame_pacing_lock_60hz", Icon::Speed, "Force 60 Hz", "Exclusive fullscreen runs the monitor at a multiple of 60 Hz", false);
         Toggle(app, "frame_pacing_buffer", Icon::Layers, "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
-        Toggle(app, "frame_pacing_smooth_30fps", Icon::AutoAwesome, "Frame interpolation (Experimental)",
-            soft ? "OpenGL and Compute only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
+        Toggle(app, "frame_pacing_smooth_30fps", Icon::AutoAwesome, "Frame interpolation",
+            soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
         SectionLabel(app, "Performance");
         Toggle(app, "enable_jit", Icon::Bolt, "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
         Note(app, "Everything here but the JIT applies to a running game at once.");
@@ -321,9 +342,12 @@ private:
     void DrawDisplay(App& app)
     {
         Frontend::Settings& s = Store(app);
-        bool detached = s.GetString("desktop_screens", "together") == "detached";
+        // gamescope shows one window, so there the screens stay together and the detached ones' rows do nothing
+        bool canDetach = !Frontend::IsUnderGamescope();
+        bool detached = canDetach && s.GetString("desktop_screens", "together") == "detached";
         SectionLabel(app, "Screens");
-        Choice(app, "desktop_screens", Icon::OpenInNew, "Screens", kScreens, "together");
+        if (canDetach)
+            Choice(app, "desktop_screens", Icon::OpenInNew, "Screens", kScreens, "together");
         {
             // the global layout (input_layout_id, the app's key); a game with its own shows that one instead
             Host& host = app.GetHost();
@@ -342,13 +366,23 @@ private:
             Track("input_layout_id");
         }
         Toggle(app, "desktop_swap_screens", Icon::SwapVert, "Swap screens", "The bottom screen where the top one is", false);
-        SectionLabel(app, "Detached screens");
-        Choice(app, "desktop_fit_top", Icon::FitScreen, "Top screen fit", kFits, "aspect");
-        Choice(app, "desktop_fit_bottom", Icon::FitScreen, "Bottom screen fit", kFits, "aspect");
-        Toggle(app, "desktop_bottom_no_title", Icon::Title, "Bottom window without a title bar", "Drag it by the black bars or with Alt held", false);
-        Toggle(app, "desktop_bottom_on_top", Icon::PushPin, "Bottom window always on top", nullptr, false);
-        SectionLabel(app, "Window");
-        Choice(app, "desktop_fullscreen_mode", Icon::Fullscreen, "Fullscreen", kFullscreen, "borderless", "What F11 does to the main window");
+        // in SteamOS Game Mode the app always fills the screen
+        if (!Frontend::IsUnderGamescope())
+        {
+            Host& host = app.GetHost();
+            SectionLabel(app, "Window");
+            if (ToggleRow(app, "##fullscreen", Icon::Fullscreen, "Fullscreen", "The main window fills the screen", host.IsFullscreen(), TakeFirst()))
+                host.ToggleFullscreen();
+            Choice(app, "desktop_fullscreen_mode", Icon::FitScreen, "Fullscreen mode", kFullscreen, "borderless", "How the main window goes fullscreen");
+        }
+        if (canDetach)
+        {
+            SectionLabel(app, "Detached screens");
+            Choice(app, "desktop_fit_top", Icon::FitScreen, "Top screen fit", kFits, "aspect");
+            Choice(app, "desktop_fit_bottom", Icon::FitScreen, "Bottom screen fit", kFits, "aspect");
+            Toggle(app, "desktop_bottom_no_title", Icon::Title, "Bottom window without a title bar", "Drag it by the black bars or with Alt held", false);
+            Toggle(app, "desktop_bottom_on_top", Icon::PushPin, "Bottom window always on top", nullptr, false);
+        }
         SectionLabel(app, "Look");
         int theme = std::max(IndexOf(kThemes, s.GetString("desktop_theme", "system")), 0);
         Choice(app, "desktop_theme", theme == 1 ? Icon::LightMode : theme == 2 ? Icon::DarkMode : Icon::BrightnessAuto, "Theme", kThemes, "system");
@@ -422,6 +456,33 @@ private:
         Change(app, "rom_search_dirs", picojson::value(list));
     }
 
+    // another folder in place of [folders]' [index], or a new one at its end
+    void PickRomFolder(App& app, const std::vector<std::string>& folders, size_t index)
+    {
+        Host& host = app.GetHost();
+        if (host.Hidden || !host.PickFolder)
+        {
+            app.Toast("The folder picker doesn't open in a hidden run");
+            return;
+        }
+        std::string start = folders.empty() ? "" : folders[std::min(index, folders.size() - 1)];
+        host.PickFolder(start, [this, ui = &app, folders, index](const std::string& picked)
+        {
+            std::vector<std::string> changed = folders;
+            changed.resize(std::max(folders.size(), index + 1));
+            changed[index] = picked;
+            for (size_t i = 0; i < folders.size(); i++)
+            {
+                if (i != index && Frontend::Library::SameFolder(folders[i], picked))
+                {
+                    ui->Toast("That folder is in the library already");
+                    return;
+                }
+            }
+            SetRomFolders(*ui, changed);
+        });
+    }
+
     // the ROM folders (rom_search_dirs, the app's key), each one changed with A or removed with X, then adding one and a rescan
     void DrawLibrary(App& app)
     {
@@ -437,42 +498,12 @@ private:
                 name = folders[i];
             std::string id = "##" + key;
             if (DetailRow(app, id.c_str(), Icon::Folder, name.c_str(), folders[i].c_str(), TakeFirst(key.c_str())))
-            {
-                if (host.Hidden || !host.PickFolder)
-                    app.Toast("The folder picker doesn't open in a hidden run");
-                else if (std::optional<std::string> picked = host.PickFolder(folders[i]))
-                {
-                    bool known = false;
-                    for (size_t j = 0; j < folders.size(); j++)
-                        known = known || (j != i && Frontend::Library::SameFolder(folders[j], *picked));
-                    if (known)
-                        app.Toast("That folder is in the library already");
-                    else
-                    {
-                        folders[i] = *picked;
-                        SetRomFolders(app, folders);
-                    }
-                }
-            }
+                PickRomFolder(app, folders, i);
             if (ImGui::IsItemFocused())
                 FocusedKey = key;
         }
         if (MenuRow(app, "##addfolder", Icon::CreateNewFolder, "Add a ROM folder", nullptr, TakeFirst("addfolder")))
-        {
-            if (host.Hidden || !host.PickFolder)
-                app.Toast("The folder picker doesn't open in a hidden run");
-            else if (std::optional<std::string> picked = host.PickFolder(folders.empty() ? "" : folders.back()))
-            {
-                bool known = std::any_of(folders.begin(), folders.end(), [&](const std::string& f) { return Frontend::Library::SameFolder(f, *picked); });
-                if (known)
-                    app.Toast("That folder is in the library already");
-                else
-                {
-                    folders.push_back(*picked);
-                    SetRomFolders(app, folders);
-                }
-            }
-        }
+            PickRomFolder(app, folders, folders.size());
         Track("addfolder");
         SectionLabel(app, "Library");
         std::string status;

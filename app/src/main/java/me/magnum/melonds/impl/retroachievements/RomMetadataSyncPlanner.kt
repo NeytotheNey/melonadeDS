@@ -1,6 +1,7 @@
 package me.magnum.melonds.impl.retroachievements
 
 import me.magnum.melonds.database.entities.retroachievements.RAGameMetadataEntity
+import me.magnum.melonds.impl.image.ArtFileStore.SaveResult
 import me.magnum.rcheevosapi.exception.RAWebApiException
 import me.magnum.rcheevosapi.model.RAGameDetails
 import kotlin.time.Duration.Companion.days
@@ -165,11 +166,11 @@ object RomMetadataSyncPlanner {
     }
 
     /** What a finished download attempt says: its [error] and the [saveResult] of the image. */
-    fun decideArtOutcome(error: Throwable?, saveResult: RetroAchievementsArtStore.SaveResult?): ArtOutcome {
+    fun decideArtOutcome(error: Throwable?, saveResult: SaveResult?): ArtOutcome {
         return when (error) {
             null -> when (saveResult) {
-                RetroAchievementsArtStore.SaveResult.SAVED -> ArtOutcome.SAVED
-                RetroAchievementsArtStore.SaveResult.NOT_AN_IMAGE -> ArtOutcome.NOT_AN_IMAGE
+                SaveResult.SAVED -> ArtOutcome.SAVED
+                SaveResult.NOT_AN_IMAGE -> ArtOutcome.NOT_AN_IMAGE
                 else -> ArtOutcome.INCONCLUSIVE
             }
             is RAWebApiException.ImageTooLarge, is RAWebApiException.InvalidImagePath -> ArtOutcome.IMAGE_UNAVAILABLE

@@ -1,6 +1,7 @@
 // Linux only: the XDG desktop portal (org.freedesktop.portal.Desktop on the session bus) through sd-bus, for the file dialog, the dark mode and the trash
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -25,8 +26,10 @@ struct OpenFileOptions
     std::string CurrentFolder;
 };
 
-// FileChooser.OpenFile: the picked path, or nothing when cancelled or without a portal; [keepWaiting] runs about every 16 ms, false gives up
-std::optional<std::string> OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting);
+// FileChooser.OpenFile: [path] stays empty when cancelled; [keepWaiting] runs about every 16 ms, false gives up. False when there's no portal or it failed.
+bool OpenFile(const OpenFileOptions& options, const std::function<bool()>& keepWaiting, std::optional<std::string>& path);
+// Whether a Response's [code], [sinceCall] after the call, says that no dialog opened: 2 is a backend's failure, but also some dialogs' window close.
+bool IsFailedResponse(uint32_t code, std::chrono::steady_clock::duration sinceCall);
 // org.freedesktop.appearance color-scheme: 0 no preference, 1 dark, 2 light; nothing without a portal
 std::optional<uint32_t> ColorScheme();
 // Trash.TrashFile: true when the portal put the file in the trash

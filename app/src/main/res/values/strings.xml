@@ -47,6 +47,8 @@
     <string name="title_emulator_running">Emulator running</string>
     <string name="message_stop_emulation">Stop emulation and load new ROM?</string>
     <string name="error_load_gba_rom">Could not load GBA ROM</string>
+    <string name="vulkan_failed">Vulkan failed, so this game uses OpenGL</string>
+    <string name="vulkan_and_opengl_failed">Vulkan and OpenGL failed, so this game uses Software</string>
     <string name="action_search_roms">Search ROMs</string>
     <string name="action_more_options">More options</string>
     <string name="rom_list_view_list">List</string>
@@ -90,6 +92,7 @@
     <string name="rom_sheet_fact_last_played">Last played</string>
     <string name="rom_sheet_fact_file">File</string>
     <string name="rom_sheet_fact_metadata">Metadata</string>
+    <string name="rom_sheet_fact_description">About</string>
     <string name="rom_sheet_achievements_in_set">%1$d in set</string>
     <string name="rom_sheet_achievements_earned">%1$s · %2$d earned</string>
     <string name="rom_sheet_has_achievements">Has achievements</string>
@@ -114,6 +117,7 @@
     <string name="rom_sheet_credit_title_only_not_downloaded">Title from RetroAchievements · metadata not downloaded yet</string>
     <string name="rom_sheet_credit_no_key">No RetroAchievements Web API key set</string>
     <string name="rom_sheet_credit_not_downloaded">RetroAchievements metadata not downloaded yet</string>
+    <string name="rom_sheet_credit_libretro">Covers and details: libretro, GameTDB</string>
     <string name="rom_sheet_fact_match">Match</string>
     <string name="rom_sheet_manual_match">%1$s, picked by hand. Achievements still follow this ROM\'s own hash.</string>
     <string name="rom_match_fix">Fix match</string>
@@ -371,7 +375,7 @@
     <string name="frame_pacing_lock_60hz_summary">Stops refresh rate switches that cause stutter</string>
     <string name="frame_pacing_buffer">Triple buffering</string>
     <string name="frame_pacing_buffer_summary">Smoother in heavy scenes, increases lag</string>
-    <string name="frame_pacing_smooth_30fps">Frame interpolation (Experimental)</string>
+    <string name="frame_pacing_smooth_30fps">Frame interpolation</string>
     <string name="frame_pacing_smooth_30fps_summary">Fills in frames in many 30 FPS games, with one frame of delay</string>
     <string name="sustained_performance_mode">Sustained performance mode</string>
     <string name="sustained_performance_mode_summary">Lower peak speed, but less throttling</string>
@@ -447,7 +451,7 @@
     <string name="settings_restore_error">Failed to restore settings</string>
     <string name="threaded_rendering">Threaded 3D rendering</string>
     <string name="show_status_bar">Show status bar</string>
-    <string name="show_status_bar_summary">Shows the clock and battery while playing</string>
+    <string name="show_status_bar_summary">Shows the clock and battery while playing, and in the library on a sideways phone</string>
     <string name="threaded_rendering_summary">Faster, but can cause glitches</string>
     <string name="threaded_2d_rendering">Threaded 2D rendering</string>
     <string name="threaded_2d_rendering_summary">Draws 2D on a separate CPU core</string>
@@ -474,6 +478,7 @@
     <string name="gba_screen_colors_summary">Softer colors for GBA games, like the GBA games on Switch Online</string>
     <string name="hires_capture_summary">Keeps copied screens, like the White 2 title, sharp when upscaled</string>
     <string name="renderer">Renderer</string>
+    <string name="renderer_vulkan_unavailable">Vulkan isn\'t available on this device, so games use OpenGL</string>
     <string name="dsi_camera_source">DSi camera source</string>
     <string name="dsi_camera_image">DSi camera image</string>
     <string name="category_audio">Audio</string>
@@ -606,7 +611,7 @@
     <string name="widescreen_aspect_ratio">Aspect ratio</string>
     <string name="widescreen_default">Widescreen by default</string>
     <string name="widescreen_default_summary">%s. For games without their own widescreen choice in the Mods tab. Applies the next time a game starts.</string>
-    <string name="widescreen_needs_hardware_renderer">Needs the OpenGL, Compute or SporkGL renderer. With the software renderer the game shows at its normal width.</string>
+    <string name="widescreen_needs_hardware_renderer">Needs the OpenGL, Compute, SporkGL or Vulkan renderer. With the software renderer the game shows at its normal width.</string>
     <string name="wide_layout">Wide layout</string>
     <string name="wide_layout_automatic">Automatic</string>
     <string name="wide_layout_none">To place the wide screen yourself, tap Wide layout and add one with +. Or copy a layout you use and pick a ratio with the top screen\'s Wide button in the copy, so your usual layout stays as it is.</string>
@@ -773,8 +778,10 @@
     <string name="retroachievements_login_expired_status">Your RetroAchievements login expired. Click to log in again</string>
     <string name="retroachievements_logout">Logout</string>
     <string name="settings_section_game_library">Game library</string>
+    <string name="libretro_metadata">Covers and details from libretro</string>
+    <string name="libretro_metadata_summary">Fills in what RetroAchievements doesn\'t have for DS games. Downloads from GitHub on Wi-Fi, no account needed</string>
     <string name="ra_web_api_key">Web API key</string>
-    <string name="ra_web_api_key_summary_unset">Optional. Adds box art, publisher, genre and release year to the game library</string>
+    <string name="ra_web_api_key_summary_unset">Optional. Adds box art, details and achievement counts from RetroAchievements to the game library</string>
     <string name="ra_web_api_key_summary_set">Key saved. Game details download while on an unmetered network</string>
     <string name="ra_web_api_key_dialog_message">Paste the Web API key from the settings page of your RetroAchievements account. The key stays on this device and is only sent to RetroAchievements. Test tries the saved key if the field is empty.</string>
     <string name="ra_web_api_key_remove">Remove Web API key</string>
@@ -786,10 +793,10 @@
     <string name="ra_web_api_key_test_rejected">RetroAchievements rejected this key</string>
     <string name="ra_web_api_key_test_failed">Could not reach RetroAchievements</string>
     <string name="ra_refresh_metadata">Refresh metadata</string>
-    <string name="ra_refresh_metadata_summary">Fetch again games whose art failed and games last fetched over two weeks ago, including those that weren\'t found</string>
+    <string name="ra_refresh_metadata_summary">Fetches again games last checked over two weeks ago, including those that weren\'t found, and art that\'s missing</string>
     <string name="ra_refresh_metadata_scheduled">Anything due for a refresh updates in the next sync, which runs on an unmetered network</string>
     <string name="ra_clear_art">Clear downloaded art</string>
-    <string name="ra_clear_art_summary">Frees the space box art takes up. The next sync downloads it again if a key is saved</string>
+    <string name="ra_clear_art_summary">Frees the space covers and other game art take up. The next sync downloads them again</string>
     <string name="ra_clear_art_done">Downloaded art cleared</string>
     <string name="retroachievements_logout_confirmation">Are you sure you want to logout from RetroAchievements? You won\'t be able to unlock achievements while playing.</string>
     <string name="retro_achievements_login_error">There was a problem when trying to login. Make sure that your username and password are correct, and that you are connected to the internet</string>
@@ -955,6 +962,7 @@
         <item>OpenGL</item>
         <item>Compute</item>
         <item>SporkGL (Experimental)</item>
+        <item>Vulkan (Experimental)</item>
     </string-array>
 
     <string-array name="video_internal_resolution_options">
@@ -1092,7 +1100,7 @@
     <string name="terminal_effects">Effects</string>
     <string name="terminal_effects_full">Full</string>
     <string name="terminal_effects_low">Low</string>
-    <string name="terminal_effects_full_summary">Splits, shears, prints and wipes</string>
+    <string name="terminal_effects_full_summary">Splits, shears, prints, wipes and moving names</string>
     <string name="terminal_effects_low_summary">Only short wipes</string>
     <string name="terminal_effects_off_summary">Screens change at once</string>
     <string name="terminal_crests">Crests</string>
@@ -1107,7 +1115,6 @@
     <string name="terminal_error">Error</string>
 
     <!-- Terminal look: library -->
-    <string name="terminal_library_find">Find</string>
     <string name="terminal_library_view">View</string>
     <string name="terminal_library_view_art">Art</string>
     <string name="terminal_library_details">Details</string>

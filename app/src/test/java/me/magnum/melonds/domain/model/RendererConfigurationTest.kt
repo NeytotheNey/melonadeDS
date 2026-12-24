@@ -31,6 +31,7 @@ class RendererConfigurationTest {
         assertEquals(true, configuration(VideoRenderer.SPORKGL, 4, deband = true).colorDithering)
         assertEquals(false, configuration(VideoRenderer.SPORKGL, 4, deband = false).colorDithering)
         assertEquals(false, configuration(VideoRenderer.OPENGL, 4, deband = true).colorDithering)
+        assertEquals(false, configuration(VideoRenderer.VULKAN, 4, deband = true).colorDithering)
         assertEquals(false, configuration(VideoRenderer.SOFTWARE, 1, deband = true).colorDithering)
     }
 
@@ -61,6 +62,7 @@ class RendererConfigurationTest {
     fun openGlKeepsEveryScale() {
         listOf(1, 8, 12, 16).forEach {
             assertEquals(it, configuration(VideoRenderer.OPENGL, it).resolutionScaling)
+            assertEquals(it, configuration(VideoRenderer.VULKAN, it).resolutionScaling)
         }
     }
 
@@ -77,6 +79,12 @@ class RendererConfigurationTest {
     @Test
     fun softwareIsAlways1x() {
         assertEquals(1, configuration(VideoRenderer.SOFTWARE, 16).resolutionScaling)
+    }
+
+    // Native code reads the renderer by this number (MelonDSAndroidConfiguration.cpp)
+    @Test
+    fun rendererNumbersStayTheSame() {
+        assertEquals(listOf(0, 1, 2, 3, 4), VideoRenderer.entries.map { it.renderer })
     }
 
     // Each renderer option value must be a VideoRenderer name, as the repository reads it with valueOf

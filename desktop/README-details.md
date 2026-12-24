@@ -4,8 +4,8 @@ Long notes for [README.md](README.md): how the code does it, exact rules, limits
 
 ## How it works
 
-The Windows app, growing out of the desktop test frontend (`notes/plans/plan-desktop-app.md`): it runs the
-same core and the same OpenGL and Compute renderers as the Android app (`melonDS-android-lib`), in an
+The Windows and Linux app, growing out of the desktop test frontend (`notes/plans/plan-desktop-app.md`): it runs the
+same core and the same OpenGL, Compute and Vulkan renderers as the Android app (`melonDS-android-lib`), in an
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
 
@@ -39,7 +39,7 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
 through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
 built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts), `libwebp` with `libwebpdemux` (WebP
-art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux)), `x11` (the
+art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux) and [the computer's sleep](#going-to-sleep-on-linux)), `x11` (the
 headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
 [The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
@@ -70,15 +70,37 @@ and the run goes on without one. With a `portable.txt` next to the binary all th
 build that isn't installed keeps them next to the binary in `build-desktop-linux/`, so a scripted run's log is still there after
 the run, and each build folder keeps its own Compute cache.
 
+### Building on SteamOS
+
+SteamOS's root is read-only, has no compiler or library headers, and an update drops what was installed there. So when something is
+missing on SteamOS, the script runs CMake in a rootless podman container (SteamOS comes with podman); it changes nothing in the
+system. The submodules are fetched, and `--test`'s tests and the finished binary run, outside it. The container writes only to the
+repo, and those files belong to you. `--install` copies the files to PREFIX outside it, through any folder symlinks there; PREFIX must
+be writable, so not `/usr`.
+
+The image, `localhost/melonade-desktop-build`, is Arch's base image moved to SteamOS's own package repos with the host's pacman
+settings and keys. It takes 1.5 GB of disk. Its tag is SteamOS's `BUILD_ID` and a checksum of the recipe, so the first build after a
+SteamOS update makes a new image, removes the old one and compiles everything again. Valve's repos can be ahead of your SteamOS, so
+the image can have a newer glibc or library than the system; the script then prints a warning that names it. If the app doesn't start,
+update SteamOS and build again.
+
+To free the space, run this; the next build makes the image again:
+
+    podman images --format '{{.Repository}}:{{.Tag}}' | grep '^localhost/melonade-desktop-build:' | xargs -r podman rmi
+
+An image build that was interrupted can leave a container: `podman ps -a --external` lists it as `archlinux-working-container`, and
+`podman rm -f` with its ID removes it.
+
 ### The desktop portal on Linux
 
 The Linux build talks to the XDG desktop portal (`org.freedesktop.portal.Desktop` on the session bus, KDE's or GNOME's) through
 sd-bus (`src/Portal.cpp`) for three things. The file and folder dialogs are its `FileChooser.OpenFile`, with the Windows dialogs'
 titles, filters and start folder; the dialog's parent is the X11 window, and on Wayland it has none (SDL2 gives no xdg-foreign
 handle). While it's open the window's events are still read, so the compositor doesn't mark it as not responding; presses, text and
-motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait as cancelled. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
-slot's state goes through `Trash.TrashFile`. Without a portal the dialogs act as cancelled, the theme is light and a slot is deleted
-for good; the log says which.
+motion are dropped, releases kept. A quit, or the portal leaving the bus, ends the wait; a quit is a cancel. Each call times out after 3 s. `desktop_theme` `system` reads `org.freedesktop.appearance` `color-scheme` (1 is dark) when the theme is applied. A deleted
+slot's state goes through `Trash.TrashFile`. Without a portal, or when its dialog fails, the app's own
+[file browser](#the-file-browser) opens instead. Response 2 counts as failed only within a second of the call: the portal sends it when
+its backend can't start, but GTK's dialog also sends it when its window is closed. The theme is light and a slot is deleted for good. The log says which.
 
 ## Tests
 
@@ -90,6 +112,12 @@ of the app (`src/lua/`: the header parser, options, folder content and sync, sav
 console's memory as `rc_client` reads it, the ping's rich presence shim, the events' copies, the badges' file names and the popups'
 titles), which need only `rc_client.h`'s types. It's built from those sources alone, with no SDL, GL or core, and lives in `tests/` (a tiny harness in
 `tests/Test.h`, no test library).
+
+The core's Vulkan renderer is tested there up to its draw list, which has no Vulkan in it. What needs a GPU is in `tests/gpu/`, a program
+of its own that only builds by name: `cmake --build build-desktop --target vktest` (`build-desktop-linux` on Linux). `MELONADE_VK_GPU` picks the GPU by its number; on
+Linux `DRI_PRIME` has to move OpenGL to the same one. The tests also check for messages of the Vulkan validation layer when it's
+installed; with `VK_ADD_LAYER_PATH` set to its folder they know it's there. The
+target `vkreplay` (`tools/vkreplay/`) draws a dumped 3D frame with Vulkan and compares it with OpenGL's images.
 
 ## Running
 
@@ -386,12 +414,22 @@ them in its own files; they don't travel with the states. The screenshot is read
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
 first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
+### The file browser
+
+`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM or a background image in
+[SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
+when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
+Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
+mounted under `/run/media`. By touch, a drag scrolls the list and the arrow leaves. Only files of the kind asked for are listed, and
+names that start with a dot are left out. Each folder is read on a thread of its own that nothing waits for, so a network drive whose
+server is gone shows "Reading…" while Back, Up one folder and the tabs keep working; what it still gives after that is dropped.
+
 ### Settings screen
 
 **Settings**: seven tabs (L / R): Video (renderer, internal resolution, the renderer settings, the screen filter in the app's list and
 order, smooth gradients, DS screen colors, screen shadow, the app's Frame pacing section: VSync, Force 60 Hz, Triple buffering, greyed
 out while VSync is off, and Frame interpolation, greyed out on Software; then JIT), Display (screens together or detached, the global layout's list, swap, each detached
-screen's fit, the bottom window's title bar and on-top, fullscreen mode, theme), Emulation (console, custom BIOS and its folders through the Windows folder picker, boot screen, fast-forward
+screen's fit, the bottom window's title bar and on-top, fullscreen on or off and its mode, theme), Emulation (console, custom BIOS and its folders through the folder picker, boot screen, fast-forward
 speed), Audio (on/off, volume, latency, mute while fast forwarding), Controls (the input setup, rumble) and Library (the ROM folders:
 A changes one through the folder picker, X removes it, then Add a ROM folder and Rescan the library) and Achievements (the
 [RetroAchievements](README.md#retroachievements) account, hardcore, rich presence and the indicators). A change is saved at
@@ -453,10 +491,12 @@ they're on the disk. A file that can't be read (a damaged archive, one too big f
 and read again at the next scan; an archive whose ROM claims more than 1 GB isn't decompressed at all. While `--rom-folder` sets the
 folders for a run, the saved folders' rows stay in the database, only hidden. A zip's names without the UTF-8 flag are read as code page
 437, and a file whose name UTF-8 can't hold (a lone surrogate) is skipped. The header shows the progress ("Scanning 12 of 40"). Quitting
-stops a scan or an unpack at the next block it reads, a 7z decode included. Japanese, Korean and Chinese titles draw with Windows' own
-fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK first, else the system's choice for each language, at
-Roboto's weight); without a CJK font installed (`noto-fonts-cjk`, `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show
-as boxes.
+stops a scan or an unpack at the next block it reads, a 7z decode included. One stuck on a network share that doesn't answer gets
+2 seconds, as does the metadata sync's hashing; then the app finishes the rest of the quit and ends without it. On a FUSE
+share (sshfs) that took a read and never answered it, Linux still lists the ended process until the share answers or is unmounted.
+Japanese, Korean and Chinese titles draw with Windows' own fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK
+first, else the system's choice for each language, at Roboto's weight); without a CJK font installed (`noto-fonts-cjk`,
+`fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show as boxes.
 
 ### library.db
 
@@ -471,6 +511,14 @@ refuses it), one row per field that differs from the default under the app's `Ro
 rows with other keys are left alone). The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
 `LibraryDb.cpp`'s migrations, run once when the file opens, so an older `library.db` gets the new tables the first time this build opens it.
+
+Schema version 4 adds `roms.read_checked`: a row's `scanned_at` when the build that stored it checks every read. Older builds could store
+a wrong RetroAchievements hash when a read failed or a quit cut it short. Their rows have 0 there, or the time of an earlier read when
+they read a changed file again, and the next scan that finds such a file reads it once more. Until then the row stays as it was, a
+missing folder's too, and a game started from it is read for its hash before it boots. When a file that didn't change gets another hash,
+its settings move to the new key; they're copied while another file still has the old key, and a new key's own settings are never replaced.
+A file that can't be read again keeps its row until a scan can. An older build opens a version 4 file as it opens its own and ignores the
+column.
 
 ### Playing
 
@@ -840,6 +888,23 @@ on the timer, see [Frame pacing](README.md#frame-pacing)), so the ratio's base i
 the speed for fast forward, and the drift control takes up the rest, such as a 59.94 Hz monitor's. `--audio-log` prints the fill, the
 filtered fill, the ratio, underruns and overflows once a second.
 
+### Going to sleep on Linux
+
+systemd freezes the user's processes some seconds before the machine is really off, and the sound card meanwhile plays its ring buffer
+(0.7 s with PipeWire's defaults) over and over. So the app (`src/SleepWatch.cpp`) holds a `delay` inhibitor lock from logind on the
+system bus and listens for its `PrepareForSleep`. When a sleep is announced it silences the game, pauses it, and lets go of the lock once
+it has played silence for the longest buffer of the cards that are open (`/proc/asound/card*/pcm*p/sub*/hw_params`) plus 0.1 s for the
+sound server. That's about 0.8 s with a game running, next to nothing with a paused one or none, and never more than 2 s. The log says
+`sleep: the computer may sleep after 785 ms`.
+
+A game that's saving runs on, muted, until its save is in the file, which the writer thread writes once the game has been done with it
+for up to 2 s. A save that takes longer than 1.9 s stays out of the file until after the wake, so a game that runs never leaves a half one there. A game paused in the middle of a save
+still gets that much written, as without a sleep.
+
+On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
+the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a
+system bus or logind nothing changes, and when logind refuses the lock the game still pauses, but the sleep doesn't wait for it.
+
 ## Frame pacing
 
 ### The vsyncs
@@ -860,7 +925,8 @@ running CRTC, the output is the only one whose kernel name (`DP-4`) is a word of
 `... DP-4-DP1080P60`, its X11 name `DP-4 22"`), else the only one at the display's mode. SDL2 on Xorg names a display by its monitor
 (`DELL U2720Q 27"`), so there the mode decides, and two monitors at the same mode find none. When the main window goes to another
 monitor (`SDL_WINDOWEVENT_DISPLAY_CHANGED`) the thread finds the output again within 16 vsyncs, and after a failed wait (the output off
-or gone) it opens the card again after a pause.
+or gone) it opens the card again after a pause of 16 ms. While no output matches it reads the cards again once a second, or at once
+when the window goes to another monitor.
 
 While no output can be used (no card this user can open, as in a sandbox; the display on a GPU without DRM, as NVIDIA without
 `nvidia-drm.modeset=1`, unless another card's output has its mode; no single match), or after 3 failed waits in a row (simpledrm has no
@@ -891,6 +957,10 @@ on an event the emulator thread sets after each frame and a high-resolution time
 NVIDIA driver a swap with interval 1 waits for the vblank, which makes the mean present a refresh, so nothing is waited for and each
 pass presents right after its vsync. The menus with no game running (or over a paused one) still draw about 60 times a second: the
 vsyncs closer than that to the last one drawn are left out.
+
+A step of the UI thread's loop that takes half a second or more, during which the picture stands still, is one line in the log:
+`ui: showing the picture (the window's swap) took 1.0 s`. On XWayland that's what a compositor that shows nothing looks like: each
+swap, or the drawing after it, waits a second or more. After a sleep of the computer the time the process was frozen counts too.
 
 ### Force 60 Hz
 
@@ -1080,8 +1150,8 @@ and vertically, swap places with the other screen, remove this screen (the menu 
 
 **The menu** (the app's): Properties (the name on the on-screen keyboard, and the orientation and buttons' opacity the phone uses),
 Background (the app's built-ins and the user's from `backgrounds.json`, None, the six modes, and Add an image file, which goes into
-`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard and isn't offered in a
-hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
+`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard except in
+[Game Mode](#steamos-game-mode), and isn't offered in a hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
 window (detached), Revert changes (to the layout as saved last), Reset to default (no variants of its own; detached, no detached pair),
 Save, Save and exit, Exit without saving (asked when there are unsaved changes). A layout without a name asks for one before it's saved,
 with the app's "My Layout". Back with nothing selected leaves, asking first (Save and exit, Exit without saving, Keep editing) when
@@ -1114,13 +1184,18 @@ keep the plain window scale. The main window remembers its size, position and mo
 (found again by name). A place is fitted to its monitor's usable area with its title bar and borders, and centered when its monitor is gone or its title bar would be off every monitor. F11 toggles
 fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
-[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor.
+[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor. Settings > Display has the main window's
+as a switch, which shows the window's real state (also after the desktop's own window menu changed it), and its mode, which a
+fullscreen window takes at once. A change by the window manager is remembered like F11's. Both rows are left out in SteamOS Game Mode,
+where the app is always fullscreen.
 
 ### Wayland and X11
 
 On Linux SDL picks Wayland or X11. sdl2-compat (SDL3), which new distros ship as their SDL2, uses Wayland when the session has
 it, and X11 (XWayland) with `SDL_VIDEODRIVER=x11`; SDL2 2.32 itself tries X11 first, so it runs on XWayland unless
-`SDL_VIDEODRIVER=wayland`. Wayland doesn't let an app set or
+`SDL_VIDEODRIVER=wayland`. Started from Steam in a desktop session (`SteamGameId` is set), the app asks for X11 first, because Steam
+Input seems to find the focused game through X11: with a Wayland window it keeps its desktop layout on, and the pad's buttons arrive as keys.
+A driver set in `SDL_VIDEODRIVER` wins. Wayland doesn't let an app set or
 read its windows' positions or switch a monitor's mode, and this is the protocol's rule, not a bug. So on Wayland each window remembers
 only its size: the compositor places it, and a position saved by an X11 or Windows session stays in `settings.json` for the next
 one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
@@ -1144,6 +1219,17 @@ where they are and swaps what they show; the fit goes with the screen. Touch com
 whichever window shows the bottom screen. Closing the second window goes back to together; closing
 the main one quits. The second window can have no title bar (`desktop_bottom_no_title`; drag it by
 the black bars or with Alt held, resize it at its edges) and stay on top (`desktop_bottom_on_top`).
+
+### SteamOS Game Mode
+
+Game Mode runs the app inside gamescope, which the app tells by `GAMESCOPE_WAYLAND_DISPLAY` (gamescope sets it for what it starts).
+gamescope shows one window and none of the desktop's dialogs, so there:
+
+- Files and folders are picked in the app's own [file browser](#the-file-browser).
+- The app always starts borderless fullscreen, unless `--window` is given. The stored window places are Desktop Mode's: they're
+  neither used nor written.
+- Detached screens are together for the run (`desktop_screens`, F9, `--detach`), and the settings and the pause menu leave their rows
+  out. The stored setting stays as it was.
 
 ### One context, two windows
 

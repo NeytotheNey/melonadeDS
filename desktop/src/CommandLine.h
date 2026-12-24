@@ -18,7 +18,7 @@
 #include "render/PresentFrame.h"
 #include "render/ScreenRenderer.h"
 
-enum class RendererType { Software, OpenGL, Compute };
+enum class RendererType { Software, OpenGL, Compute, Vulkan };
 
 struct Options
 {

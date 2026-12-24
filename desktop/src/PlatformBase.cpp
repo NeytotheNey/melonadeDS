@@ -139,11 +139,6 @@ void Thread_Wait(Thread* thread)
     if (thread->Handle.joinable()) thread->Handle.join();
 }
 
-// The desktop shows no shader build message.
-void ShaderCompileProgress(int current, int count)
-{
-}
-
 void Sleep(u64 usecs)
 {
     std::this_thread::sleep_for(std::chrono::microseconds(usecs));

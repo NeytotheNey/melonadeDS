@@ -213,6 +213,9 @@ class LibraryFocus(
         wantedGame = if (step is LibraryFocusStep.Game) WantedGame(step.key) else null
         if (step == LibraryFocusStep.ShowAll) {
             focusControl(showAllFocusRequester)
+        } else if (step == LibraryFocusStep.Missing && request.target == LibraryFocusTarget.FirstResult && !request.staysWithoutResults) {
+            // At once, and a result that still comes takes it from there
+            focusOpenTab()
         }
     }
 

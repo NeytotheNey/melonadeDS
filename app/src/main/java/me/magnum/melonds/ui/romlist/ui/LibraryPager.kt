@@ -62,6 +62,8 @@ internal class LibraryViewState(
     val isSearching: Boolean,
     val onShowAll: () -> Unit,
     val resultsKey: Any,
+    /** Takes the game at the end edge of the large picture, null while there is none. */
+    val onGameAtEnd: (ShownGame?) -> Unit,
 )
 
 /** The open tab's games as pictures, or the tabs' lists side by side; from the controls, keys come in at the game that is shown large, and stop at the edges. */
@@ -131,8 +133,8 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
             LibraryPageContainer(page, view, room, modifier) { roms ->
                 val shownKey = rememberShownKey(state, page)
                 Column(Modifier.fillMaxSize()) {
-                    ShownPicture(roms, page, shownKey, view, room, Modifier.weight(1f).fillMaxWidth())
-                    GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
+                    ShownPicture(roms, page, shownKey, view, room, isCovered = { state.isCovered }, Modifier.weight(1f).fillMaxWidth())
+                    GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier, startInset = room.barStart)
                 }
             }
         }
@@ -140,15 +142,19 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
 }
 
 @Composable
-private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> String?, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
+private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> String?, view: LibraryViewState, room: ContentRoom, isCovered: () -> Boolean, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val index = shownKey()?.let(page::indexOf) ?: -1
     val rom = roms.getOrNull(index) ?: return Box(modifier)
-    val title = view.metadata.metadataFor(rom).displayTitle(rom)
+    val metadata = view.metadata.metadataFor(rom)
+    val title = metadata.displayTitle(rom)
+    val cover = metadata.cover
     LibraryArt(
-        game = remember(rom, title) { ShownGame(rom, title) },
+        game = remember(rom, title, cover) { ShownGame(rom, title, cover) },
         room = room,
         art = view.art,
+        isCovered = isCovered,
+        onGameAtEnd = view.onGameAtEnd,
         onStep = { step -> roms.getOrNull(index + step)?.let { libraryFocus?.pick(it.focusKey) } },
         onPlay = { view.actions.onTap(rom) },
         onSettings = { view.actions.onSettings(rom) },
