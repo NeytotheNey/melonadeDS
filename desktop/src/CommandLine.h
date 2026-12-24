@@ -72,6 +72,7 @@ struct Options
         bool Smooth30Fps = false;  // frame_pacing_smooth_30fps, the app's "Frame interpolation" (--smooth30 for the run)
         bool LuaDrawingsInScreenshots = false; // LuaDrawingsInStatePictures
     } Toggles;
+    int TexUpscale = 0;        // GPU::TexUpscale from desktop_smooth_textures, set as a game boots
     int Filter2DMode = -1;     // --filter2d-mode: 2 or 3, the debug modes without a setting
     int Gpu2D = 0;             // the GPU 2D shadow renderer (GPU::SetShadow2D): 0 off, 1, 2 all, 3 all + log, 4 check
     int Gpu2DWide = 0;         // debug.melonade.gpu2dwide: 1 lets every layer draw past the edge
