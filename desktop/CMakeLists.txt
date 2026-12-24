@@ -54,7 +54,7 @@ target_include_directories(melonade-shared PRIVATE "${GL_DIR}/shim")
 
 find_package(SDL2 REQUIRED)
 
-# Dear ImGui (third_party/imgui, a tagged release) with its SDL2 and OpenGL3 backends, the latter on its GLES 3 path: the context is GLES 3.2,
+# Dear ImGui (third_party/imgui, a tagged release) with its SDL2 and OpenGL3 backends, the latter on its GLES 3 path: the shaders are GLSL ES,
 # whose functions it calls through pc_gl.h (gl/shim/GLES3/gl3.h), the same pointers as the core
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
 # (without them in imgui-core, which the tests run without a window)
@@ -771,6 +771,8 @@ target_sources(melonade-desktop-tests PRIVATE
     src/SaveBackupNames.h)
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
+# which GL context a start gets and the shaders' version line (src/GLProfile.h, inline)
+target_sources(melonade-desktop-tests PRIVATE tests/GLProfileTests.cpp src/GLProfile.h)
 # the cheats: their files, their codes and their database (src/cheats)
 target_sources(melonade-desktop-tests PRIVATE
     tests/CheatCodeTests.cpp

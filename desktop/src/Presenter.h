@@ -25,7 +25,7 @@ public:
     // the windows that draw (the main one, and the second one when detached)
     static constexpr int SURFACE_COUNT = 2;
 
-    bool Init();
+    bool Init(bool desktopGL);
     void Free();
 
     // Filter settings every window draws with, from the next Draw on.
@@ -98,6 +98,9 @@ private:
     bool CursorFailed = false;
     // the cursor's vertex array (no attributes: its quad comes from gl_VertexID)
     GLuint VertexArray = 0;
+    // null in an ES context, which has neither
+    PFNGLCLIPCONTROLEXTPROC ClipControl = nullptr;
+    PFNGLPOLYGONMODENVPROC PolygonMode = nullptr;
     GLuint ReadFB = 0;
 };
 

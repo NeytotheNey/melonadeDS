@@ -9,7 +9,7 @@ same core and the same OpenGL, Compute and Vulkan renderers as the Android app (
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
 
-Like the app it runs on two threads, each with its own GLES context (shared through SDL): the
+Like the app it runs on two threads, each with its own GL context (shared through SDL): the
 emulator thread (`src/EmulatorThread.cpp`, a port of the app's `emulate()`) runs the frames and
 hands them over through the app's `FrameQueue`, and the UI thread presents them, both on the main window's monitor's vsyncs
 with [frame pacing](README.md#frame-pacing) on (`src/VsyncSource.cpp` waits for them on a thread of its own). The desktop's
@@ -1153,7 +1153,7 @@ deband in). The build embeds the folder in the exe (`EmbedShaders.cmake` makes `
 and every unit test run without `-Pmelonade.exportShaders` fails when the files here differ from the Kotlin, or one is left over from a
 shader that's gone, so they can't drift. After changing a shader or the filter table in the app, export them and commit `shaders/`
 with the change. Their license notices (2xBR and HQx are GPL 2 or later, MMPX MIT) are in `licenses/shaders.txt`, which `build.sh`
-copies into the release's `licenses/`. The shaders compile on the desktop's GLES 3.2 context as they are (GLSL ES 1.00 and 3.00). The loader adds the app's
+copies into the release's `licenses/`. The shaders are GLSL ES 1.00 and 3.00. The loader gives those without a `#version` the `#version 100` they mean, adds the app's
 defines (`COLOR_CORRECTION`, `DEBAND`) on the line after `#version`, as `ShaderFactory` does, and makes one change of its own
 (`ForDesktop` in `src/render/Shader.cpp`): the app's precision block (`#ifdef GL_FRAGMENT_PRECISION_HIGH` highp, else mediump) becomes
 plain `precision highp float;`, the branch phones take. NVIDIA's ES driver doesn't define that macro, so without it those shaders ran
@@ -1352,10 +1352,9 @@ as the compositor sends back the size it had before.
 Steam's in-game overlay draws into the app's GLX swaps, but not over an ES context: nothing shows, while Steam still gives the overlay the
 pad, so the app seems to ignore every input. Started from Steam in a Linux desktop session, on X11, the app therefore asks for a desktop
 OpenGL 4.5 core context (`src/GLProfile.cpp`). `GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a
-hidden window first; without that extension the app keeps the ES context and says so in a `GL:` line. The app's shaders with no
-`#version` are GLSL ES 1.00, so the loader adds `#version 100`, which a desktop context needs. The Compute program cache is a file of its own
-(`compute_programs_desktop_gl.bin`), as program binaries don't carry over. Game Mode, starts outside Steam and Windows keep the ES context.
-`--desktop-gl` asks for the desktop one without Steam.
+hidden window and two small shaders first. When that fails, or the app's own contexts do, the app uses ES and says so in a `GL:` line.
+The Compute program cache holds both contexts' programs, as its keys have the GL version. Game Mode, starts outside Steam and Windows keep
+the ES context. `--desktop-gl` asks for the desktop one without Steam.
 
 ### Detached
 

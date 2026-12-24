@@ -300,8 +300,7 @@ int main(int argc, char** argv)
     // and name whatever the binary is called; SDL2 reads it from the environment (sdl2-compat makes it SDL3's SDL_APP_ID), one set outside wins
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", "melonade-desktop", 0);
     // Steam Input seems to find the focused game through X11: with a Wayland window the pad stays on Steam's desktop layout, which types keys
-    const char* steamGame = SDL_getenv("SteamGameId");
-    steamDesktop = steamGame && *steamGame && !Frontend::IsUnderGamescope();
+    steamDesktop = Frontend::IsSteamDesktopStart(SDL_getenv("SteamGameId"), Frontend::IsUnderGamescope());
     if (steamDesktop)
         SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland"); // a driver set in the environment wins
 #endif
@@ -430,9 +429,8 @@ int main(int argc, char** argv)
     if (!opts.VirtualPad.empty() && !input.AttachVirtualPad(opts.VirtualPad))
         return 1;
 
-    // Steam draws its overlay in the GLX swaps of a desktop context only, but takes the pad for it over an ES one too
-    const bool steamOverlay = steamDesktop && strcmp(SDL_GetCurrentVideoDriver(), "x11") == 0;
-    const bool desktopGL = (steamOverlay || opts.DesktopGL) && Frontend::CanUseDesktopGL();
+    // Steam draws its overlay over a desktop context only, but takes the pad for it over an ES one too
+    bool desktopGL = Frontend::WantsDesktopGL(steamDesktop, SDL_GetCurrentVideoDriver(), opts.DesktopGL) && Frontend::CanUseDesktopGL();
     Frontend::SetGLAttributes(desktopGL);
 
     // the main window, in its place for the mode the run starts in; with detached screens the second one opens once the context is made
@@ -457,43 +455,35 @@ int main(int argc, char** argv)
     windows.SetLayout(Frontend::GameSession::ResolveLayout(layoutPicks, layouts, settings, nullptr));
     windows.SetBackgroundOverride(runBackground, opts.BackgroundMode);
     SDL_Window* window = windows.CreateMain(settings, windowOptions);
-    if (!window)
+    Frontend::GLContexts contexts;
+    bool hasContexts = window && Frontend::MakeGLContexts(window, contexts);
+    if (!hasContexts && desktopGL)
     {
-        fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+        printf("GL: can't make the desktop OpenGL contexts (%s), back to OpenGL ES\n", SDL_GetError());
+        desktopGL = false;
+        Frontend::SetGLAttributes(false);
+        // the window's pixel format can be the desktop context's, so it's made again too
+        if (window)
+            SDL_DestroyWindow(window);
+        window = windows.CreateMain(settings, windowOptions);
+        hasContexts = window && Frontend::MakeGLContexts(window, contexts);
+    }
+    if (!hasContexts)
+    {
+        fprintf(stderr, window ? "can't make the GLES 3.2 contexts: %s\n" : "SDL_CreateWindow: %s\n", SDL_GetError());
         return 1;
     }
-    // the UI thread's context, which presents
-    SDL_GLContext uiContext = SDL_GL_CreateContext(window);
-    if (!uiContext)
-    {
-        fprintf(stderr, "can't make %s context: %s\n", desktopGL ? "a desktop GL 4.5" : "a GLES 3.2", SDL_GetError());
-        return 1;
-    }
-    SDL_GL_MakeCurrent(window, uiContext);
+    SDL_GLContext uiContext = contexts.Ui, emuContext = contexts.Emu;
+    SDL_Window* emuWindow = contexts.EmuWindow;
     int missing = PcGl_Load([](const char* name) { return SDL_GL_GetProcAddress(name); });
     printf("GL: %s | %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER), glGetString(GL_SHADING_LANGUAGE_VERSION));
     if (missing)
         printf("GL: %d GLES 3.2 functions missing\n", missing);
-
-    // Emulator thread context shares with the UI one but uses its own hidden window and device context.
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-    SDL_Window* emuWindow = SDL_CreateWindow("melonadeDS emulator", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 16, 16,
-        SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
-    SDL_GLContext emuContext = emuWindow ? SDL_GL_CreateContext(emuWindow) : nullptr;
-    if (!emuContext)
-    {
-        fprintf(stderr, "can't make the emulator's GL context: %s\n", SDL_GetError());
-        return 1;
-    }
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
-    // SDL made the new context current here; it's the emulator thread's
-    SDL_GL_MakeCurrent(emuWindow, nullptr);
-    SDL_GL_MakeCurrent(window, uiContext);
     // the swap interval, the main window's fullscreen and the second window
     windows.Start(uiContext);
 
     Frontend::Presenter presenter;
-    if (!presenter.Init())
+    if (!presenter.Init(desktopGL))
     {
         fprintf(stderr, "can't set up the screen shaders\n");
         return 1;
@@ -516,8 +506,7 @@ int main(int argc, char** argv)
     }
     if (cacheDir.empty())
         printf("compute cache: none on disk this run, the Compute programs are built at each start\n");
-    // a file per context type, as neither can use the other's program binaries and would replace them
-    OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + (desktopGL ? "/compute_programs_desktop_gl.bin" : "/compute_programs.bin"));
+    OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + "/compute_programs.bin");
 #ifdef VKRENDERER_ENABLED
     VulkanRenderer::SetPipelineCachePath(cacheDir.empty() ? std::string() : cacheDir + "/vulkan_pipelines.bin");
 #endif
