@@ -137,7 +137,7 @@ public:
     void Tick();
     // the hotkeys a key typed alone fires (--at key=), pressed and released
     void TypeKeyHotkeys(SDL_Keycode key, Uint16 mod);
-    // whether the keyboard binds [key] as pressed with [mod]; a binding without Ctrl isn't meant with Ctrl held
+    // whether a binding takes [key] as pressed with [mod] from its fixed job (KeyTaken.h)
     bool TakesKey(SDL_Keycode key, Uint16 mod);
 
     // an action started (down) or ended; a once-per-press one only comes down. [source] is the controller it came from, or kKeyboard

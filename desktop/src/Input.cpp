@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "InputInternal.h"
+#include "KeyTaken.h"
 
 namespace Frontend
 {
@@ -633,15 +634,8 @@ std::set<InputPart> HeldKeys(SDL_Keycode key, Uint16 mod)
 bool Input::TakesKey(SDL_Keycode key, Uint16 mod)
 {
     std::set<InputPart> held = HeldKeys(key, mod);
-    const InputPart pressed = Key(NormalizeKey(key)), ctrl = Key(SDLK_LCTRL);
-    auto takes = [&](const Binding& b)
-    {
-        auto has = [&](const InputPart& part) { return std::find(b.Parts.begin(), b.Parts.end(), part) != b.Parts.end(); };
-        return has(pressed) && has(ctrl) == (held.count(ctrl) != 0)
-            && std::all_of(b.Parts.begin(), b.Parts.end(), [&](const InputPart& p) { return held.count(p) != 0; });
-    };
-    const DeviceProfile& keyboard = *Profile("keyboard");
-    return std::any_of(keyboard.Map.begin(), keyboard.Map.end(), [&](const ActionBinding& b) { return takes(b.Primary) || takes(b.Alt); });
+    held.insert(KeyboardState.Held.begin(), KeyboardState.Held.end());
+    return IsKeyTaken(*Profile("keyboard"), held, Key(NormalizeKey(key)));
 }
 
 void Input::TypeKeyHotkeys(SDL_Keycode key, Uint16 mod)

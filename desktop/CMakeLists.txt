@@ -193,6 +193,8 @@ add_executable(melonade-desktop
     src/InputInternal.h
     src/InputLabels.cpp
     src/InputProfiles.cpp
+    src/KeyTaken.cpp
+    src/KeyTaken.h
     src/layout/LayoutEditing.cpp
     src/layout/LayoutEditing.h
     src/layout/LayoutEditSession.cpp
@@ -686,6 +688,11 @@ target_sources(melonade-desktop-tests PRIVATE
     src/MicInput.h
     src/MicRing.cpp
     src/MicRing.h)
+# which keys the player's bindings take from the fixed hotkeys (src/KeyTaken), with SDL's headers only
+target_sources(melonade-desktop-tests PRIVATE
+    tests/KeyTakenTests.cpp
+    src/KeyTaken.cpp
+    src/KeyTaken.h)
 # the Motion Pak's axes and the computer's own sensor (src/BuiltInMotion), with files in place of /sys
 target_sources(melonade-desktop-tests PRIVATE
     tests/MotionTests.cpp
