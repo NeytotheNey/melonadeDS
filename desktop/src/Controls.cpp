@@ -16,6 +16,8 @@ MenuAction MenuButtonAction(int button)
     case SDL_CONTROLLER_BUTTON_B: return MenuAction::Confirm; // east = A
     case SDL_CONTROLLER_BUTTON_A: return MenuAction::Back;    // south = B
     case SDL_CONTROLLER_BUTTON_Y: return MenuAction::Clear;   // north = X
+    case SDL_CONTROLLER_BUTTON_X: return MenuAction::Extra;   // west = Y
+    case SDL_CONTROLLER_BUTTON_BACK: return MenuAction::Details;
     case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return MenuAction::TabPrev;
     case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return MenuAction::TabNext;
     case SDL_CONTROLLER_BUTTON_START:
@@ -30,7 +32,11 @@ MenuAction MenuKeyAction(SDL_Keycode key)
     {
     case SDLK_ESCAPE: return MenuAction::Back;
     case SDLK_BACKSPACE: return MenuAction::Back;
+    case SDLK_x:
     case SDLK_DELETE: return MenuAction::Clear;
+    case SDLK_y: return MenuAction::Extra;
+    case SDLK_i: return MenuAction::Details;
+    case SDLK_m: return MenuAction::Menu;
     // the DS's L and R keys, and Page Up / Page Down
     case SDLK_q:
     case SDLK_PAGEUP: return MenuAction::TabPrev;

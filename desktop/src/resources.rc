@@ -15,6 +15,8 @@
 IDR_FONT_REGULAR RCDATA "fonts/roboto/Roboto-Regular.ttf"
 IDR_FONT_MEDIUM RCDATA "fonts/roboto/Roboto-Medium.ttf"
 IDR_FONT_ICONS RCDATA "fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf"
+IDR_FONT_JERSEY RCDATA "fonts/jersey10/Jersey10-Regular.ttf"
+IDR_FONT_MONO RCDATA "fonts/jetbrains-mono/JetBrainsMono-Regular.ttf"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION MELONADE_VERSION_COMMAS

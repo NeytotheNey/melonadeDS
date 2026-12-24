@@ -9,7 +9,8 @@ namespace Frontend
 {
 
 // what a key or a button does in the menus
-enum class MenuAction { None, Up, Down, Left, Right, Confirm, Back, TabPrev, TabNext, Menu, Clear };
+// (Clear is X, Extra Y and Details Select; a held confirm is HoldPress's, ui/Terminal.h)
+enum class MenuAction { None, Up, Down, Left, Right, Confirm, Back, TabPrev, TabNext, Menu, Clear, Extra, Details };
 
 // a controller button in the menus (Nintendo's face layout); Menu (Start, Guide) goes back to the game
 MenuAction MenuButtonAction(int button);

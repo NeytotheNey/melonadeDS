@@ -312,7 +312,7 @@ MenuAction Input::MenuButton(SDL_JoystickID which, int button) const
         if (button == SDL_CONTROLLER_BUTTON_X)
             return MenuAction::Clear;
         if (button == SDL_CONTROLLER_BUTTON_Y)
-            return MenuAction::None;
+            return MenuAction::Extra;
     }
     return action;
 }

@@ -9,7 +9,7 @@ namespace Frontend
 
 struct UiStep
 {
-    enum class Kind { Action, Text, Key, Pad, PadDown, PadUp, KeyDown, KeyUp, KeyRepeat, MouseDown, MouseUp, MouseMove, Wheel, Axis, Wait, Sleep, Frame, Shot, Screenshot, WaitScan, WaitSync, Quit } Type;
+    enum class Kind { Action, HoldConfirm, Text, Key, Pad, PadDown, PadUp, KeyDown, KeyUp, KeyRepeat, MouseDown, MouseUp, MouseMove, Wheel, Axis, Wait, Sleep, Frame, Shot, Screenshot, WaitScan, WaitSync, Quit } Type;
     std::string Arg;  // the action's name, the text, the key's or button's name, the file
     std::string Text; // the line as written
     unsigned Number = 0;

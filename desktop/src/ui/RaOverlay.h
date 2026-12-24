@@ -14,10 +14,11 @@ namespace Ui
 {
 
 class App;
+struct Palette;
 
-// Draws [url]'s image in a rounded square, or a trophy until it is downloaded.
+// Draws [url]'s image in a rounded square, or a trophy until it is downloaded; [colors] are the menus' unless given.
 void DrawBadge(App& app, ImDrawList* draw, ImVec2 min, float side, float rounding, const std::string& url, uint32_t gameId = 0,
-    float alpha = 1);
+    float alpha = 1, const Palette* colors = nullptr);
 
 class RaOverlay
 {

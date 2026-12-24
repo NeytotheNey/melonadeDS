@@ -73,7 +73,7 @@ void App::KeyboardBackspace()
 
 void App::DrawKeyboard()
 {
-    const Palette& p = *Colors_;
+    const Palette& p = Colors_;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImVec2 vmin = viewport->Pos, vsize = viewport->Size;
     // dims what's behind, then a sheet along the bottom

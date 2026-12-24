@@ -21,6 +21,7 @@
 #include "RaOverlay.h"
 #include "Screen.h"
 #include "Screens.h"
+#include "TerminalColors.h"
 #include "Theme.h"
 #include "PlatformOGL.h"
 
@@ -38,13 +39,15 @@ public:
     bool ProcessEvent(const SDL_Event& event);
     // the menus' own input, for --ui-script: as the keyboard or controller would send it
     void Inject(Frontend::MenuAction action);
+    // confirm pressed or let go, for a press that's held
+    void InjectConfirm(bool down);
     void InjectText(const std::string& text);
 
     // a screen is open: the game is paused behind it and gets no input
     bool IsOpen() const { return !Stack.empty(); }
     // there's something to draw (a screen, a toast, the keyboard or a RetroAchievements popup), so the window is drawn every frame
     bool Active() const;
-    // the open menus change on their own soon (a toast, a blink, held input, queued input, a focus or a save to come), so they draw each pass
+    // the open menus change on their own soon (a toast, a blink, held input, queued input, a focus or a save to come, a motion), so they draw each pass
     bool NeedsFrames() const;
     std::string TopId() const;
     // a screen called [id] is open, anywhere on the stack
@@ -77,17 +80,36 @@ public:
     // Opens [url] in the browser; a toast in exclusive fullscreen, printed only in hidden runs.
     void OpenUrl(const std::string& url);
 
-    // the theme from desktop_theme, again (after the setting changed)
+    // the look from desktop_theme and the terminal_* settings, again (after one changed)
     void ApplyTheme();
-    const Palette& Colors() const { return *Colors_; }
+    const TerminalColors& Terminal() const { return Terminal_; }
+    const TerminalStyle& Style() const { return Style_; }
+    // the Terminal colors in the Material roles, for what still draws with those
+    const Palette& Colors() const { return Colors_; }
+    // the app's old Material colors, which the RetroAchievements popups keep
+    const Palette& PopupColors() const { return Terminal_.Dark ? DarkPalette() : LightPalette(); }
+
+    // The time in seconds the frame is drawn for; a hidden run's goes on 1/60 a frame, so its shots stay equal.
+    double Now() const { return FrameTime; }
+    // something being drawn moves: the menus draw the next pass too (Motion and LoopSeconds in Terminal.h call it)
+    void KeepMoving() { IsMoving = true; }
 
     Host& GetHost() { return *HostPtr; }
     // [v] reference pixels (the layout is made for 1280 x 720) at the window's UI scale
     float Px(float v) const { return v * Scale; }
     float GetScale() const { return Scale; }
+    // the device's pixels in one of the window's points (1 except with fractional scaling)
+    float PixelsPerPoint() const { return FramebufferScale; }
+    // the Terminal fonts: Jersey 10 through BigAt (Terminal.h), and JetBrains Mono
+    ImFont* Jersey = nullptr;
+    ImFont* Mono = nullptr;
+    // Mono under the old names, for the screens that still use those
     ImFont* Regular = nullptr;
     ImFont* Medium = nullptr;
     ImFont* Icons = nullptr;
+    // Roboto, for the RetroAchievements popups
+    ImFont* PopupRegular = nullptr;
+    ImFont* PopupMedium = nullptr;
     // the last menu input came from a controller (the hints show its buttons instead of keys)
     bool UsingPad() const { return LastInputPad; }
 
@@ -98,6 +120,13 @@ public:
     void TrackFocus(bool isDefault);
     // the screen being drawn gives the focus to its default item again (from that item on, in this frame or the next), as when it opened
     void RefocusDefault();
+
+    // the item HoldPress (Terminal.h) sees pressed
+    struct ItemPress { ImGuiID Id = 0; double StartedAt = 0; bool HasFired = false, IsMouse = false, IsEnter = false; };
+    ItemPress Press;
+    // a value picked in a list over the screen, for the row [item] it opened from (SelectorRow); -1 when there's none
+    void OfferPick(ImGuiID item, int index) { PickItem = item; PickIndex = index; }
+    int TakePick(ImGuiID item);
 
     // The on-screen keyboard editing [target]; [masked] shows dots; Ctrl+V pastes.
     void OpenKeyboard(std::string* target, const std::string& title, size_t maxLength = 32, bool masked = false);
@@ -115,6 +144,9 @@ public:
 private:
     void ApplyScale(int w, int h, float framebufferScale);
     void DrawToasts();
+    // a screen in its full-window ImGui window; a covered one takes no input and no focus
+    void DrawScreen(Screen& screen, bool isCovered);
+    void SendAction(Frontend::MenuAction action);
     void DrawKeyboard();
     void KeyboardType(const char* utf8);
     void KeyboardBackspace();
@@ -136,8 +168,15 @@ private:
     SDL_Window* Window = nullptr;
     bool Hidden = false;
     bool Initialized = false;
-    const Palette* Colors_ = &DarkPalette();
+    TerminalStyle Style_;
+    TerminalColors Terminal_ = MakeTerminalColors(true, TerminalAccent::Melon);
+    Palette Colors_ = PaletteFrom(Terminal_);
+    double FrameTime = 0;
+    bool IsMoving = false;
+    ImGuiID PickItem = 0;
+    int PickIndex = -1;
     float Scale = 1;
+    float FramebufferScale = 1;
     float DpiScale = 1;
     bool StyleDirty = true;
     std::vector<std::unique_ptr<Screen>> Stack;
@@ -183,8 +222,8 @@ private:
     uint64_t FrameNumber = 0;
     bool KeyboardMasked = false;
 
-    std::vector<unsigned char> FontData[3];
-    // the system's CJK fonts merged into Regular and Medium (file mappings)
+    std::vector<unsigned char> FontData[5];
+    // the system's CJK fonts merged into the text fonts (file mappings)
     std::vector<std::pair<void*, const void*>> MappedFonts;
 #ifndef _WIN32
     // Linux: the same, as each mapping's start and size (munmap)

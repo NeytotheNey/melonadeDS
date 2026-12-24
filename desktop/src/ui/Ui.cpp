@@ -22,6 +22,7 @@
 #include "Resources.h"
 #include "Screens.h"
 #include "Settings.h"
+#include "Terminal.h"
 #include "Widgets.h"
 #include "achievements/Achievements.h"
 #include "layout/Layouts.h"
@@ -68,27 +69,38 @@ bool App::Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidde
     if (!ImGui_ImplOpenGL3_Init("#version 300 es"))
         return false;
 
-    if (!LoadResource(IDR_FONT_REGULAR, FontData[0]) || !LoadResource(IDR_FONT_MEDIUM, FontData[1]) || !LoadResource(IDR_FONT_ICONS, FontData[2]))
+    if (!LoadResource(IDR_FONT_REGULAR, FontData[0]) || !LoadResource(IDR_FONT_MEDIUM, FontData[1]) || !LoadResource(IDR_FONT_ICONS, FontData[2])
+        || !LoadResource(IDR_FONT_JERSEY, FontData[3]) || !LoadResource(IDR_FONT_MONO, FontData[4]))
     {
         fprintf(stderr, "ui: the fonts aren't in the exe\n");
         return false;
     }
-    Regular = AddFont(FontData[0], "Roboto Regular");
+    // the fallbacks merge into the font added last
 #ifdef _WIN32
-    AddFallbacks({L"YuGothR.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
+    auto fallbacks = [&](bool isMedium, const char*, float scale = 1)
+    {
+        AddFallbacks({isMedium ? L"YuGothM.ttc" : L"YuGothR.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, scale, MappedFonts);
+    };
 #else
-    AddFallbacks(FC_WEIGHT_REGULAR, "regular", MappedFiles);
+    auto fallbacks = [&](bool isMedium, const char* label, float scale = 1)
+    {
+        AddFallbacks(isMedium ? FC_WEIGHT_MEDIUM : FC_WEIGHT_REGULAR, label, scale, MappedFiles);
+    };
 #endif
-    Medium = AddFont(FontData[1], "Roboto Medium");
-#ifdef _WIN32
-    AddFallbacks({L"YuGothM.ttc", L"msgothic.ttc", L"malgun.ttf", L"msyh.ttc"}, MappedFonts);
-#else
-    AddFallbacks(FC_WEIGHT_MEDIUM, "medium", MappedFiles);
-#endif
+    PopupRegular = AddFont(FontData[0], "Roboto Regular");
+    fallbacks(false, "regular");
+    PopupMedium = AddFont(FontData[1], "Roboto Medium");
+    fallbacks(true, "medium");
     Icons = AddFont(FontData[2], "Material Symbols Outlined");
-    if (!Regular || !Medium || !Icons)
+    Jersey = AddFont(FontData[3], "Jersey 10");
+    // Jersey's capitals fill half its size, so a CJK font at the full size would tower over them
+    fallbacks(true, "big", 0.85f);
+    Mono = AddFont(FontData[4], "JetBrains Mono", true);
+    fallbacks(false, "mono");
+    Regular = Medium = Mono;
+    if (!PopupRegular || !PopupMedium || !Icons || !Jersey || !Mono)
         return false;
-    io.FontDefault = Regular;
+    io.FontDefault = Mono;
     ApplyTheme();
     Initialized = true;
     return true;
@@ -133,8 +145,17 @@ void App::Shutdown()
 
 void App::ApplyTheme()
 {
-    std::string theme = HostPtr->Settings ? HostPtr->Settings->GetString("desktop_theme", "system") : "system";
-    Colors_ = IsDarkTheme(theme) ? &DarkPalette() : &LightPalette();
+    const Frontend::Settings* settings = HostPtr->Settings;
+    std::string theme = settings ? settings->GetString("desktop_theme", "system") : "system";
+    Style_ = {};
+    if (settings)
+    {
+        Style_.Accent = AccentFromSetting(settings->GetString("terminal_accent", "melon"));
+        Style_.Effects = EffectsFromSetting(settings->GetString("terminal_effects", "full"));
+        Style_.Crests = settings->GetBool("terminal_crests", true);
+    }
+    Terminal_ = MakeTerminalColors(IsDarkTheme(theme), Style_.Accent);
+    Colors_ = PaletteFrom(Terminal_);
     StyleDirty = true;
 }
 
@@ -147,7 +168,7 @@ bool App::NeedsFrames() const
 {
     const int dead = Frontend::kStickDeadZone;
     const Screen* top = Top();
-    return !Toasts.empty() || KeyboardTarget != nullptr || Ra.Animating() || Busy || !HeldKeys.empty() || !HeldButtons.empty()
+    return !Toasts.empty() || KeyboardTarget != nullptr || Ra.Animating() || Busy || IsMoving || !HeldKeys.empty() || !HeldButtons.empty()
         || std::abs(StickX) > dead || std::abs(StickY) > dead || ImGui::IsKeyDown(ImGuiKey_GamepadL2) || ImGui::IsKeyDown(ImGuiKey_GamepadR2)
         || ImGui::IsAnyItemActive() || ImGui::IsAnyMouseDown() || !GImGui->InputEventsQueue.empty()
         || (top && (top->WantFocus || top->RefocusFrames > 0 || top->IsWaiting()));
@@ -184,11 +205,12 @@ void App::ApplyScale(int w, int h, float framebufferScale)
     // that's in pixels, and ImGui's sizes are in window points: a drawable bigger than its window (Wayland's own fractional
     // scaling, with SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0 or SDL2 itself) has more than one pixel a point, and ImGui draws them bigger
     s /= framebufferScale;
+    FramebufferScale = framebufferScale;
     s = std::round(s * 20.f) / 20.f;
     if (s != Scale || StyleDirty)
     {
         Scale = s;
-        ApplyStyle(*Colors_, s);
+        ApplyStyle(Colors_, s);
         StyleDirty = false;
     }
 }
@@ -207,6 +229,8 @@ void App::BuildFrame()
     ImGui::NewFrame();
 
     auto now = std::chrono::steady_clock::now();
+    FrameTime = Hidden ? FrameTime + 1 / 60. : std::chrono::duration<double>(now.time_since_epoch()).count();
+    IsMoving = false;
     Toasts.erase(std::remove_if(Toasts.begin(), Toasts.end(), [&](const ToastItem& t) { return t.Until <= now; }), Toasts.end());
     // RetroAchievements' popups and indicators with the game, under a screen and its dimming
     Ra.Draw(*this, ImGui::GetBackgroundDrawList());
@@ -215,26 +239,18 @@ void App::BuildFrame()
     {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImDrawList* background = ImGui::GetBackgroundDrawList();
-        // the game's last frame dimmed behind an overlay, the surface behind the others
         ImVec2 end(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
-        if (!top->Overlay() || top->Dims())
-            background->AddRectFilled(viewport->Pos, end, top->Overlay() ? WithAlpha(Colors_->Scrim, 0.6f) : Colors_->Surface);
-        ImGui::SetNextWindowPos(viewport->Pos);
-        ImGui::SetNextWindowSize(viewport->Size);
-        if (top->WantFocus && !KeyboardOpen())
-            ImGui::SetNextWindowFocus();
-        ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
-            | ImGuiWindowFlags_NoScrollWithMouse;
-        // the keyboard over the screen takes its input
-        if (KeyboardOpen())
-            flags |= ImGuiWindowFlags_NoInputs;
+        // a dialog's screen stays in sight under it; otherwise an overlay has the game's last frame, dimmed, and the rest the ground
+        Screen* covered = top->IsDialog() && Stack.size() > 1 ? Stack[Stack.size() - 2].get() : nullptr;
+        if (covered && !covered->ShowsCovered())
+            covered = nullptr;
+        Screen* lowest = covered ? covered : top;
+        if (!lowest->Overlay() || lowest->Dims())
+            background->AddRectFilled(viewport->Pos, end, lowest->Overlay() ? WithAlpha(Colors_.Scrim, 0.6f) : Terminal_.Ground);
+        if (covered)
+            DrawScreen(*covered, true);
         bool wantedFocus = top->WantFocus;
-        ImGui::Begin(top->Id(), nullptr, flags);
-        Drawing = top;
-        top->Draw(*this);
-        Drawing = nullptr;
-        ImGui::End();
+        DrawScreen(*top, false);
         // the item to focus is gone (or there's no default): the default next frame, then nothing
         if (wantedFocus && top->WantFocus && Top() == top)
         {
@@ -249,6 +265,39 @@ void App::BuildFrame()
     DrawToasts();
     ImGui::Render();
     Closed.clear();
+}
+
+void App::DrawScreen(Screen& screen, bool isCovered)
+{
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->Pos);
+    ImGui::SetNextWindowSize(viewport->Size);
+    if (screen.WantFocus && !isCovered && !KeyboardOpen())
+        ImGui::SetNextWindowFocus();
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
+        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
+        | ImGuiWindowFlags_NoScrollWithMouse;
+    // the keyboard or the dialog over the screen takes its input
+    if (KeyboardOpen() || isCovered)
+        flags |= ImGuiWindowFlags_NoInputs;
+    ImGui::Begin(screen.Id(), nullptr, flags);
+    if (isCovered)
+    {
+        // a new window goes behind the ones there, so the dialog would be under its screen
+        ImGui::BringWindowToDisplayBack(ImGui::GetCurrentWindow());
+        screen.Draw(*this);
+        ImGui::End();
+        return;
+    }
+    if (screen.IsDialog() && Stack.size() > 1 && Stack[Stack.size() - 2]->ShowsCovered())
+    {
+        ImVec2 end(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
+        ImGui::GetWindowDrawList()->AddRectFilled(viewport->Pos, end, WithAlpha(Terminal_.Ground, 0.6f));
+    }
+    Drawing = &screen;
+    screen.Draw(*this);
+    Drawing = nullptr;
+    ImGui::End();
 }
 
 void App::Render()
@@ -290,6 +339,15 @@ void App::TrackFocus(bool isDefault)
     // Skip default focus for disabled items and while a focus is wanted.
     if (!disabled && ImGui::IsItemFocused() && !s->WantFocus)
         s->FocusId = id;
+}
+
+int App::TakePick(ImGuiID item)
+{
+    if (PickIndex < 0 || PickItem != item)
+        return -1;
+    int index = PickIndex;
+    PickIndex = -1;
+    return index;
 }
 
 void App::RefocusDefault()
@@ -550,12 +608,14 @@ void App::DrawToasts()
     float y = viewport->Pos.y + viewport->Size.y - Px(88);
     for (auto it = Toasts.rbegin(); it != Toasts.rend(); ++it)
     {
-        float size = Px(16);
-        ImVec2 t = Regular->CalcTextSizeA(size, FLT_MAX, 0, it->Text.c_str());
-        float padX = Px(24), h = Px(48);
-        ImVec2 min(viewport->Pos.x + (viewport->Size.x - t.x) / 2 - padX, y - h), max(min.x + t.x + 2 * padX, y);
-        draw->AddRectFilled(min, max, Colors_->InverseSurface, Px(8));
-        draw->AddText(Regular, size, ImVec2(IM_ROUND(min.x + padX), IM_ROUND(min.y + (h - t.y) / 2)), Colors_->InverseOnSurface, it->Text.c_str());
+        float size = FontPx(*this, Mono, MONO_14), line = LineWidth(*this);
+        ImVec2 t = Mono->CalcTextSizeA(size, FLT_MAX, 0, it->Text.c_str());
+        float padX = Px(18), h = Px(44);
+        ImVec2 min = Snap(*this, ImVec2(viewport->Pos.x + (viewport->Size.x - t.x) / 2 - padX, y - h));
+        ImVec2 max = Snap(*this, ImVec2(min.x + t.x + 2 * padX, y));
+        FillAt(draw, min, max, Terminal_.SegmentLine);
+        FillAt(draw, ImVec2(min.x + line, min.y + line), ImVec2(max.x - line, max.y - line), Terminal_.Ground);
+        draw->AddText(Mono, size, ImVec2(IM_ROUND(min.x + padX), IM_ROUND(min.y + (h - t.y) / 2)), Terminal_.Ink, it->Text.c_str());
         y -= h + Px(8);
     }
 }
@@ -614,6 +674,25 @@ void App::SendPadKey(ImGuiKey key)
     io.AddKeyEvent(key, false);
 }
 
+void App::SendAction(MenuAction action)
+{
+    if (action == MenuAction::Back)
+        Back();
+    else if (action == MenuAction::Menu)
+        Menu();
+    if (!Top() || KeyboardOpen())
+        return;
+    switch (action)
+    {
+    case MenuAction::TabPrev: Top()->Tab(*this, -1); break;
+    case MenuAction::TabNext: Top()->Tab(*this, 1); break;
+    case MenuAction::Clear: Top()->Clear(*this); break;
+    case MenuAction::Extra: Top()->Extra(*this); break;
+    case MenuAction::Details: Top()->Details(*this); break;
+    default: break;
+    }
+}
+
 void App::Inject(MenuAction action)
 {
     LastInputPad = true;
@@ -632,13 +711,15 @@ void App::Inject(MenuAction action)
     case MenuAction::Left: SendPadKey(ImGuiKey_GamepadDpadLeft); break;
     case MenuAction::Right: SendPadKey(ImGuiKey_GamepadDpadRight); break;
     case MenuAction::Confirm: SendPadKey(ImGuiKey_GamepadFaceDown); break;
-    case MenuAction::Back: Back(); break;
-    case MenuAction::TabPrev: if (Top() && !KeyboardOpen()) Top()->Tab(*this, -1); break;
-    case MenuAction::TabNext: if (Top() && !KeyboardOpen()) Top()->Tab(*this, 1); break;
-    case MenuAction::Clear: if (Top() && !KeyboardOpen()) Top()->Clear(*this); break;
-    case MenuAction::Menu: Menu(); break;
-    default: break;
+    default: SendAction(action); break;
     }
+}
+
+void App::InjectConfirm(bool down)
+{
+    LastInputPad = true;
+    if (!down || ((IsOpen() || KeyboardOpen()) && !Busy))
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_GamepadFaceDown, down);
 }
 
 void App::InjectText(const std::string& text)
@@ -666,12 +747,10 @@ void App::FeedPadButton(const SDL_ControllerButtonEvent& event)
     case MenuAction::Right: io.AddKeyEvent(ImGuiKey_GamepadDpadRight, down); break;
     // ImGui's "activate" is its south button; the fixed layout's A is the east one
     case MenuAction::Confirm: io.AddKeyEvent(ImGuiKey_GamepadFaceDown, down); break;
-    case MenuAction::Back: if (down) Back(); break;
-    case MenuAction::TabPrev: if (down && Top() && !KeyboardOpen()) Top()->Tab(*this, -1); break;
-    case MenuAction::TabNext: if (down && Top() && !KeyboardOpen()) Top()->Tab(*this, 1); break;
-    case MenuAction::Clear: if (down && Top() && !KeyboardOpen()) Top()->Clear(*this); break;
-    case MenuAction::Menu: if (down) Menu(); break;
-    default: break;
+    default:
+        if (down)
+            SendAction(action);
+        break;
     }
 }
 
@@ -756,20 +835,13 @@ bool App::ProcessEvent(const SDL_Event& event)
         MenuAction action = Frontend::MenuKeyAction(key);
         if (action != MenuAction::None)
         {
-            // a held key repeats: Back, Clear and the tabs only take its first press, so holding Esc doesn't close one menu after another
+            // a held key repeats: only its first press counts, so holding Esc doesn't close one menu after another
             if (down && !event.key.repeat && !Busy)
             {
-                if (action == MenuAction::Back)
-                    Back();
-                else if (action == MenuAction::Clear)
-                {
-                    if (Top() && key == SDLK_DELETE)
-                        Top()->DeleteKey(*this);
-                    else if (Top())
-                        Top()->Clear(*this);
-                }
-                else if (Top() && (action == MenuAction::TabPrev || action == MenuAction::TabNext))
-                    Top()->Tab(*this, action == MenuAction::TabNext ? 1 : -1);
+                if (Top() && key == SDLK_DELETE)
+                    Top()->DeleteKey(*this);
+                else
+                    SendAction(action);
             }
             return true;
         }

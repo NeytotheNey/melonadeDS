@@ -165,11 +165,11 @@ void ApplyStyle(const Palette& p, float scale)
     style.WindowBorderSize = 0;
     style.ChildBorderSize = 0;
     style.FramePadding = ImVec2(12, 8);
-    style.FrameRounding = 12;
+    style.FrameRounding = 0;
     style.ItemSpacing = ImVec2(8, 8);
-    style.ScrollbarSize = 10;
-    style.ScrollbarRounding = 5;
-    style.GrabRounding = 5;
+    style.ScrollbarSize = 8;
+    style.ScrollbarRounding = 0;
+    style.GrabRounding = 0;
     style.FontSizeBase = 18;
     style.ScaleAllSizes(scale);
     style.FontScaleMain = scale;
@@ -185,7 +185,7 @@ void ApplyStyle(const Palette& p, float scale)
     c[ImGuiCol_FrameBgHovered] = Vec(Blend(p.SurfaceContainerHighest, p.OnSurface, 0.08f));
     c[ImGuiCol_FrameBgActive] = Vec(Blend(p.SurfaceContainerHighest, p.OnSurface, 0.12f));
     c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_ScrollbarGrab] = Vec(WithAlpha(p.Outline, 0.6f));
+    c[ImGuiCol_ScrollbarGrab] = Vec(p.OutlineVariant);
     c[ImGuiCol_ScrollbarGrabHovered] = Vec(p.Outline);
     c[ImGuiCol_ScrollbarGrabActive] = Vec(p.Primary);
     c[ImGuiCol_Button] = Vec(p.SecondaryContainer);
@@ -198,7 +198,7 @@ void ApplyStyle(const Palette& p, float scale)
     c[ImGuiCol_SliderGrab] = Vec(p.Primary);
     c[ImGuiCol_SliderGrabActive] = Vec(p.Primary);
     c[ImGuiCol_TextSelectedBg] = Vec(WithAlpha(p.Primary, 0.35f));
-    // the widgets draw their own focus ring (Widgets.cpp), thicker than ImGui's
+    // the widgets draw their own focus (Terminal.cpp)
     c[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0);
     c[ImGuiCol_ModalWindowDimBg] = Vec(WithAlpha(p.Scrim, 0.6f));
     ImGui::GetStyle() = style;

@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "Screens.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 
@@ -21,38 +22,29 @@ public:
 
     const char* Id() const override { return Name.c_str(); }
     bool Overlay() const override { return true; }
+    bool IsDialog() const override { return true; }
 
     void Draw(App& app) override
     {
-        const Palette& p = app.Colors();
-        ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        float pad = app.Px(24), ring = app.Px(12);
-        float w = std::min(size.x - app.Px(32), app.Px(560));
-        float textW = w - 2 * pad;
-        ImVec2 titleSize = TextSize(app, app.Medium, 22, Title.c_str(), textW);
-        ImVec2 bodySize = Body.empty() ? ImVec2(0, 0) : TextSize(app, app.Regular, 15, Body.c_str(), textW);
-        float head = pad + titleSize.y + (Body.empty() ? 0 : app.Px(10) + bodySize.y) + app.Px(16);
+        const TerminalColors& c = app.Terminal();
+        float padding = app.Px(DIALOG_PADDING), width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(560));
+        float textW = width - 2 * padding;
+        float bodyH = Body.empty() ? 0 : TextSize(app, app.Mono, MONO_14, Body.c_str(), textW).y + app.Px(12);
         // the rows' height from the last frame (a guess on the first), the card no taller than the window
-        float rowsH = std::min(RowsHeight > 0 ? RowsHeight : app.Px(240), size.y - app.Px(48) - head - pad);
-        float h = head + rowsH + pad;
-        ImVec2 pos(win.x + (size.x - w) / 2, win.y + std::max(app.Px(24), (size.y - h) / 2));
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), p.SurfaceContainerLow, app.Px(28));
-        draw->AddRect(pos, ImVec2(pos.x + w, pos.y + h), p.OutlineVariant, app.Px(28), std::max(1.f, app.Px(1)));
-        TextAt(app, app.Medium, 22, ImVec2(pos.x + pad, pos.y + pad), p.OnSurface, Title.c_str(), textW);
+        float rowsH = RowsHeight > 0 ? RowsHeight : app.Px(240);
+        Dialog dialog = DialogBox(app, Title, 560, bodyH + rowsH, false);
         if (!Body.empty())
-            TextAt(app, app.Regular, 15, ImVec2(pos.x + pad, pos.y + pad + titleSize.y + app.Px(10)), p.OnSurfaceVariant, Body.c_str(), textW);
+            TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), c.Text, Body.c_str(), textW);
 
-        ImGui::SetCursorScreenPos(ImVec2(pos.x + pad - ring, pos.y + head - ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(2)));
-        ImGui::BeginChild("##rows", ImVec2(textW + 2 * ring, rowsH + 2 * ring), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::SetCursorScreenPos(ImVec2(dialog.Content.x, dialog.Content.y + bodyH));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        ImGui::BeginChild("##rows", ImVec2(dialog.ContentWidth, std::max(dialog.Bottom - dialog.Content.y - bodyH, 1.f)), ImGuiChildFlags_NavFlattened);
         float top = ImGui::GetCursorPosY();
         if (Rows)
             Rows(app);
-        RowsHeight = ImGui::GetCursorPosY() - top - app.Px(2);
+        RowsHeight = ImGui::GetCursorPosY() - top;
         ImGui::EndChild();
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar();
     }
 
 private:

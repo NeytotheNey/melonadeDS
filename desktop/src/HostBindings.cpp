@@ -159,6 +159,31 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                 messenger->Post([&] { ui.AchievementsChanged(); });
             });
     };
+    host.CaptureGame = [&](std::function<void(Ui::GamePicture)> done)
+    {
+        // not at once: a pass that's drawing holds a frame, which taking another could give back to the emulator
+        messenger->Post([&, done = std::move(done)]
+        {
+            Frame* frame = session.Emu ? AcquireFrame(*session.Emu, std::nullopt) : nullptr;
+            if (!frame)
+                return;
+            PrepareFrame(frame);
+            Frontend::FrameView view = Frontend::FrameView::Of(*frame);
+            std::vector<u8> pixels;
+            int width = 0, height = 0;
+            bool isRead = presenter.ReadFrame(view, pixels, width, height, true);
+            ReleaseFrame(frame);
+            constexpr int MAX_SCALE = 4;
+            int scale = std::clamp(width / std::max(view.TopWidth, 1), 1, MAX_SCALE);
+            Ui::GamePicture picture {{}, 256 * scale, 384 * scale};
+            if (isRead)
+                picture.Rgba = SaveSlots::StackScreens(pixels, width, height, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop(), scale);
+            if (picture.Rgba.empty())
+                fprintf(stderr, "ui: no picture of the game\n");
+            else
+                done(std::move(picture));
+        });
+    };
     host.ListSlots = [&] { return session.Slots.List(); };
     host.SlotFileNames = [&] { return session.Slots.FileNames(); };
     host.SaveSlot = [&](int slot, std::function<void(bool)> done)
@@ -484,7 +509,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             windows.ApplyExclusiveMode();
             return true;
         }
-        if (key == "desktop_theme")
+        if (key == "desktop_theme" || key == "terminal_accent" || key == "terminal_effects" || key == "terminal_crests")
         {
             ui.ApplyTheme();
             return true;

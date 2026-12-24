@@ -17,7 +17,7 @@ bool LoadUiScript(const std::string& path, std::vector<UiStep>& steps)
         fprintf(stderr, "can't read the UI script %s\n", path.c_str());
         return false;
     }
-    static const char* const kActions[] = {"up", "down", "left", "right", "confirm", "back", "tab-next", "tab-prev", "menu", "clear"};
+    static const char* const kActions[] = {"up", "down", "left", "right", "confirm", "back", "tab-next", "tab-prev", "menu", "clear", "extra", "details"};
     std::string line;
     int number = 0;
     bool ok = true;
@@ -49,6 +49,7 @@ bool LoadUiScript(const std::string& path, std::vector<UiStep>& steps)
             step.Type = UiStep::Kind::Action;
             step.Arg = word;
         }
+        else if (word == "hold-confirm") step.Type = UiStep::Kind::HoldConfirm;
         else if (word == "text") { step.Type = UiStep::Kind::Text; step.Arg = rest; }
         else if (word == "key" && !rest.empty()) { step.Type = UiStep::Kind::Key; step.Arg = rest; }
         else if (word == "pad" && !rest.empty()) { step.Type = UiStep::Kind::Pad; step.Arg = rest; }

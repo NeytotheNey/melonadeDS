@@ -15,6 +15,13 @@ namespace Frontend { class Settings; class Input; class Library; class MetadataS
 namespace Ui
 {
 
+// the game's top screen over its bottom one, as rows of RGBA
+struct GamePicture
+{
+    std::vector<unsigned char> Rgba;
+    int Width = 0, Height = 0;
+};
+
 struct Host
 {
     Frontend::Settings* Settings = nullptr;
@@ -48,6 +55,9 @@ struct Host
     std::function<std::string()> RendererStatus;
     // whether this PC can run the Vulkan renderer, nothing until the check the first call starts is done
     std::function<std::optional<bool>()> IsVulkanSupported;
+
+    // The game's last frame, 256 x 384 times up to 4; [done] comes on the UI thread in a later pass, when the asking screen may be gone
+    std::function<void(std::function<void(GamePicture picture)> done)> CaptureGame;
 
     std::function<void()> Reset;
     // the savestate slots of the game; a save or load runs on the emulator thread and [done] comes back on the UI thread

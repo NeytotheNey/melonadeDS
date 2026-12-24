@@ -258,6 +258,7 @@ add_executable(melonade-desktop
     src/WindowPlaces.cpp
     src/WindowPlaces.h
     src/ui/AchievementsScreen.cpp
+    src/ui/ControlsInternal.h
     src/ui/FileBrowserScreen.cpp
     src/ui/Fonts.cpp
     src/ui/Fonts.h
@@ -291,6 +292,13 @@ add_executable(melonade-desktop
     src/ui/Screens.h
     src/ui/SettingsScreen.cpp
     src/ui/StatesScreen.cpp
+    src/ui/Terminal.cpp
+    src/ui/Terminal.h
+    src/ui/TerminalColors.cpp
+    src/ui/TerminalColors.h
+    src/ui/TerminalControls.cpp
+    src/ui/TerminalMath.cpp
+    src/ui/TerminalMath.h
     src/ui/Theme.cpp
     src/ui/Theme.h
     src/ui/Ui.cpp
@@ -343,7 +351,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/generated/background_files.inc"
 
 # the resource script embeds these, so it's compiled again when one changes
 set_source_files_properties(src/resources.rc PROPERTIES OBJECT_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest;${CMAKE_BINARY_DIR}/generated/version.h;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Medium.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest;${CMAKE_BINARY_DIR}/generated/version.h;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Medium.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jersey10/Jersey10-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
 
 if (WIN32)
     target_sources(melonade-desktop PRIVATE src/resources.rc)
@@ -359,6 +367,10 @@ else()
         DESTINATION share/melonadeDS/fonts/roboto COMPONENT melonade)
     install(FILES third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf third_party/fonts/material-symbols/LICENSE
         DESTINATION share/melonadeDS/fonts/material-symbols COMPONENT melonade)
+    install(FILES third_party/fonts/jersey10/Jersey10-Regular.ttf third_party/fonts/jersey10/OFL.txt
+        DESTINATION share/melonadeDS/fonts/jersey10 COMPONENT melonade)
+    install(FILES third_party/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf third_party/fonts/jetbrains-mono/OFL.txt
+        DESTINATION share/melonadeDS/fonts/jetbrains-mono COMPONENT melonade)
     install(FILES third_party/gamecontrollerdb/LICENSE DESTINATION share/melonadeDS RENAME gamecontrollerdb-LICENSE COMPONENT melonade)
     # src/app.png is app.ico's 256 x 256 image
     install(FILES src/app.png DESTINATION share/icons/hicolor/256x256/apps RENAME melonade-desktop.png COMPONENT melonade)
@@ -481,6 +493,15 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp
     src/achievements/AchievementsLogic.cpp
     src/achievements/AchievementsLogic.h)
+# the Terminal look's colors, sizes and motion (src/ui/TerminalColors, TerminalMath), which need only ImGui's types
+target_sources(melonade-desktop-tests PRIVATE
+    tests/TerminalLookTests.cpp
+    src/ui/TerminalColors.cpp
+    src/ui/TerminalColors.h
+    src/ui/TerminalMath.cpp
+    src/ui/TerminalMath.h
+    src/ui/Theme.h)
+target_include_directories(melonade-desktop-tests PRIVATE "${IMGUI_DIR}")
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp

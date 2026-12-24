@@ -74,6 +74,7 @@ public:
 
     const char* Id() const override { return "settings"; }
 
+    bool ShowsCovered() const override { return true; }
     void Tab(App& app, int direction) override
     {
         SetTab(app, (TabIndex + direction + kTabCount) % kTabCount);

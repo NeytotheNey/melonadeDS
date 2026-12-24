@@ -272,6 +272,9 @@ F10 = fit of the focused detached window.
 | `desktop_fullscreen_mode` | `borderless`, `exclusive` | how the main window goes fullscreen (F11, or Settings > Display > Fullscreen); changed while it is, it switches at once |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
 | `desktop_theme` | `system`, `light`, `dark` | the menus' theme; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
+| `terminal_accent` | `melon`, `orange`, `cyan`, `pink` | the color of the menus' controls (the app's key, default `melon`) |
+| `terminal_effects` | `full`, `low`, `off` | how much the menus move: everything, only short wipes, or nothing (the app's key, default `full`) |
+| `terminal_crests` | `true`, `false` | crests for games without art (the app's key, default `true`) |
 | (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
 | `rom_list_view_mode` | `list`, `grid` | the library's view (the app's key; desktop default `grid`, the app's `list`) |
@@ -285,7 +288,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 
 | Screen | What it has |
 |---|---|
-| Look | The app's Material 3 colors, light and dark (`desktop_theme`), Roboto and Material Symbols Outlined icons. Laid out for 1280x720 and scaled with the window. [more](README-details.md#look) |
+| Look | The app's Terminal look, light and dark (`desktop_theme`), in one of four accents: Jersey 10 and JetBrains Mono, square boxes. Laid out for 1280x720 and scaled with the window. [more](README-details.md#look) |
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
 | Game details | A game chosen in the library: its icon, title, file, codes, size, when it was last played and its game settings that aren't the default. Play is focused, Game settings is beside it. [more](README-details.md#game-details) |
@@ -304,7 +307,8 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 
 | Step | |
 |---|---|
-| `up`, `down`, `left`, `right`, `confirm`, `back`, `tab-next`, `tab-prev`, `menu`, `clear` | the menus' input, as a controller sends it (`menu` = Start, `clear` = X) |
+| `up`, `down`, `left`, `right`, `confirm`, `back`, `tab-next`, `tab-prev`, `menu`, `clear`, `extra`, `details` | the menus' input, as a controller sends it (`menu` = Start, `clear` = X, `extra` = Y, `details` = Select) |
+| `hold-confirm` | A held for 0.7 seconds, then let go: what holding it does |
 | `text STRING` | typed into the text field being edited |
 | `key NAME` | a key pressed and released, as typed (`key escape`, `key return`, `key f9`) |
 | `pad NAME` | a controller button pressed and released, as SDL names it (`pad start`, `pad guide`, `pad b`); with `--virtual-pad`, on that pad |

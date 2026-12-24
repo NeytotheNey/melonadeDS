@@ -340,16 +340,18 @@ no menu, toast or keyboard is up, so the window shows the game exactly as before
 
 ### Look
 
-**Look**: the app's Material 3 colors (`app/src/main/res/values*/colors.xml`), light and dark
-(`desktop_theme`), Roboto (the app has no font of its own, so Android's) and Material Symbols
-Outlined icons. Laid out for 1280x720 and scaled with the window (a 1080p TV is 1.5x), never smaller
-than the monitor's own scale; a narrow window gets fewer columns.
+**Look**: the app's Terminal look (`ui/common/terminal/` in the app, `src/ui/Terminal*` here): the colors of `TerminalColors.kt`, light
+and dark (`desktop_theme`), in the accent of `terminal_accent`. Titles are in Jersey 10, whose pixels are always whole pixels of the
+screen, so its sizes go in steps; the rest is JetBrains Mono. `terminal_effects` says how much moves; idle menus aren't drawn. The
+RetroAchievements popups keep the app's older look (Material 3 colors, Roboto), as in the app. Laid out for 1280x720 and scaled with the
+window (a 1080p TV is 1.5x), never smaller than the monitor's own scale; a narrow window gets fewer columns.
 
 ### Menu input
 
-**Input**: keyboard (arrows, Enter, Esc or Backspace = back, Delete = clear, Q/W or Page Up/Down = tabs), mouse, and
-controllers (D-pad or left stick, A = choose, B = back, X = clear, L/R = tabs, Start or Guide = back to the game, or with no game
-the library's menu), A and B where each pad's face layout puts them.
+**Input**: keyboard (arrows, Enter, Esc or Backspace = back, X or Delete = clear, Y and I = the controller's Y and
+Select, M = Start, Q/W or Page Up/Down = tabs), mouse, and
+controllers (D-pad or left stick, A = choose, B = back, X = clear, Y and Select = what a screen's hints say, L/R = tabs, Start or
+Guide = back to the game, or with no game the library's menu), A and B where each pad's face layout puts them.
 While a menu is open the game is paused and gets no input; keys and buttons held when it closes stay
 away from the game until they're released. The F-key hotkeys still work in the menus.
 
@@ -494,8 +496,8 @@ folders for a run, the saved folders' rows stay in the database, only hidden. A 
 stops a scan or an unpack at the next block it reads, a 7z decode included. One stuck on a network share that doesn't answer gets
 2 seconds, as does the metadata sync's hashing; then the app finishes the rest of the quit and ends without it. On a FUSE
 share (sshfs) that took a read and never answered it, Linux still lists the ended process until the share answers or is unmounted.
-Japanese, Korean and Chinese titles draw with Windows' own fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK
-first, else the system's choice for each language, at Roboto's weight); without a CJK font installed (`noto-fonts-cjk`,
+Japanese, Korean and Chinese titles draw with Windows' own fonts, merged into the menus'. On Linux fontconfig picks them (Noto Sans CJK
+first, else the system's choice for each language); without a CJK font installed (`noto-fonts-cjk`,
 `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show as boxes.
 
 ### library.db
