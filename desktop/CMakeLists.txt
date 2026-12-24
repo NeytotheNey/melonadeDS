@@ -823,6 +823,11 @@ target_sources(melonade-desktop-tests PRIVATE
     src/NetSetup.h
     "${APP_CPP}/PlatformCommon.cpp")
 target_link_libraries(melonade-desktop-tests PRIVATE net-utils)
+# a firmware.bin as a start reads it (src/RunOptions.h), with the platform's file calls and log, which the other tests use too
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FirmwareFileTests.cpp
+    src/PlatformBase.cpp
+    src/RunOptions.h)
 # the firmware's settings and the file for what games change in it, on the core's own firmware
 target_sources(melonade-desktop-tests PRIVATE
     tests/FirmwareProfileTests.cpp

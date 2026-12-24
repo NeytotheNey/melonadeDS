@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Args.h"
@@ -199,14 +200,37 @@ inline bool IsFirmwareUsable(const melonDS::Firmware& firmware)
     return userData >= 0xA00 && userData + 0x200 <= firmware.Length();
 }
 
+// Without a buffer when there's no such file or it's over 512 KB, which the core's constructor would write past its buffer.
+inline melonDS::Firmware ReadFirmwareFile(const std::string& path)
+{
+    constexpr melonDS::u64 MAX_LENGTH = 0x80000;
+    melonDS::Platform::FileHandle* f = melonDS::Platform::OpenFile(path, melonDS::Platform::FileMode::Read);
+    bool canRead = f && melonDS::Platform::FileLength(f) <= MAX_LENGTH;
+    melonDS::Firmware firmware(canRead ? f : nullptr);
+    if (f)
+        melonDS::Platform::CloseFile(f);
+    return firmware;
+}
+
 inline bool IsFirmwareFileUsable(const std::string& path)
 {
-    melonDS::Platform::FileHandle* f = melonDS::Platform::OpenFile(path, melonDS::Platform::FileMode::Read);
-    if (!f)
+    return IsFirmwareUsable(ReadFirmwareFile(path));
+}
+
+// A DS's firmware.bin into [firmware]; false, and [firmware] as it was, without one or with a damaged one, which is said.
+inline bool LoadFirmwareFile(const std::string& path, melonDS::Firmware& firmware)
+{
+    if (!melonDS::Platform::FileExists(path))
         return false;
-    bool isUsable = IsFirmwareUsable(melonDS::Firmware(f));
-    melonDS::Platform::CloseFile(f);
-    return isUsable;
+    melonDS::Firmware loaded = ReadFirmwareFile(path);
+    if (!IsFirmwareUsable(loaded))
+    {
+        fprintf(stderr, "%s is damaged, so a generated firmware is used\n", path.c_str());
+        return false;
+    }
+    firmware = std::move(loaded);
+    firmware.UpdateChecksums();
+    return true;
 }
 
 // --bios DIR loads bios9.bin, bios7.bin and firmware.bin if present; false if unreadable.
@@ -225,17 +249,7 @@ inline bool LoadBiosDir(const std::string& dir, melonDS::NDSArgs& args, bool& ha
     memcpy(args.ARM9BIOS->data(), bios9.data(), melonDS::ARM9BIOSSize);
     memcpy(args.ARM7BIOS->data(), bios7.data(), melonDS::ARM7BIOSSize);
 
-    std::string fwPath = dir + "/firmware.bin";
-    if (melonDS::Platform::FileHandle* f = melonDS::Platform::OpenFile(fwPath, melonDS::Platform::FileMode::Read))
-    {
-        args.Firmware = melonDS::Firmware(f);
-        melonDS::Platform::CloseFile(f);
-        haveFirmware = IsFirmwareUsable(args.Firmware);
-        if (!haveFirmware)
-            fprintf(stderr, "%s is damaged, so a generated firmware is used\n", fwPath.c_str());
-        if (haveFirmware)
-            args.Firmware.UpdateChecksums();
-    }
+    haveFirmware = LoadFirmwareFile(dir + "/firmware.bin", args.Firmware);
     return true;
 }
 
