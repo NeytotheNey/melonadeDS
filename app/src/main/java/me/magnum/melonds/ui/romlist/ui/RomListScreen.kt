@@ -13,8 +13,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -134,9 +136,11 @@ internal fun RomListScreen(
 
     val actions = rememberGameActions(state, pages, playRom, onRomConfigClick)
     val resultsKey = remember(state.searchQuery, state.filter, sortingMode, sortingOrder) { listOf(state.searchQuery, state.filter, sortingMode, sortingOrder) }
+    // The one that the details' backdrop goes on from
+    var gameAtEnd by remember { mutableStateOf<ShownGame?>(null) }
     val isSearching = state.searchQuery.isNotBlank()
     val view = remember(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, resultsKey) {
-        LibraryViewState(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) }, resultsKey = resultsKey)
+        LibraryViewState(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) }, resultsKey = resultsKey, onGameAtEnd = { gameAtEnd = it })
     }
     val status = LibraryStatus(
         order = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter) else null,
@@ -168,7 +172,10 @@ internal fun RomListScreen(
             controls = controls,
             status = status,
             onLowWindowChange = onLowWindowChange,
-            backdrop = { rememberLastBackdrop(shownRom.value?.let { metadataSnapshot.metadataFor(it).cover }) },
+            backdrop = {
+                val pictured = gameAtEnd
+                rememberLastBackdrop(if (pictured != null) pictured.cover else shownRom.value?.let { metadataSnapshot.metadataFor(it).cover })
+            },
             details = { sizes, bottomInset, modifier ->
                 val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
                 if (sizes.isWide) {

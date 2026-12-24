@@ -223,6 +223,21 @@ class LibraryLayoutTest {
     }
 
     @Test
+    fun aCutoutKnownOnlyByItsInsetPushesTheRowIn() {
+        val besideTheRow = listOf(DpRect(0.dp, 200.dp, 43.dp, 243.dp))
+        assertEquals(besideTheRow, trustedCutouts(besideTheRow, boundsInset = 43.dp, inset = 43.dp, height = 443.dp))
+        assertEquals(emptyList<DpRect>(), trustedCutouts(emptyList(), boundsInset = 0.dp, inset = 0.dp, height = 443.dp))
+
+        // Bounds of another display, or none
+        val others = trustedCutouts(besideTheRow, boundsInset = 30.dp, inset = 43.dp, height = 443.dp)
+        assertEquals(63.dp, rowStart(*others.toTypedArray()))
+        assertEquals(63.dp, rowStart(*trustedCutouts(emptyList(), boundsInset = 0.dp, inset = 43.dp, height = 443.dp).toTypedArray()))
+        // The display that the window moved to has no cutout
+        val none = trustedCutouts(listOf(DpRect(0.dp, 10.dp, 43.dp, 50.dp)), boundsInset = 43.dp, inset = 0.dp, height = 443.dp)
+        assertEquals(20.dp, rowStart(*none.toTypedArray()))
+    }
+
+    @Test
     fun aNavigationBarAlwaysPushesTheRowIn() {
         assertEquals(68.dp, rowStart(bar = 48.dp))
         assertEquals(68.dp, rowStart(DpRect(0.dp, 200.dp, 43.dp, 243.dp), bar = 48.dp))

@@ -62,6 +62,8 @@ internal class LibraryViewState(
     val isSearching: Boolean,
     val onShowAll: () -> Unit,
     val resultsKey: Any,
+    /** Takes the game at the end edge of the large picture, null while there is none. */
+    val onGameAtEnd: (ShownGame?) -> Unit,
 )
 
 /** The open tab's games as pictures, or the tabs' lists side by side; from the controls, keys come in at the game that is shown large, and stop at the edges. */
@@ -132,7 +134,7 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
                 val shownKey = rememberShownKey(state, page)
                 Column(Modifier.fillMaxSize()) {
                     ShownPicture(roms, page, shownKey, view, room, isCovered = { state.isCovered }, Modifier.weight(1f).fillMaxWidth())
-                    GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
+                    GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier, startInset = room.barStart)
                 }
             }
         }
@@ -152,6 +154,7 @@ private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> Str
         room = room,
         art = view.art,
         isCovered = isCovered,
+        onGameAtEnd = view.onGameAtEnd,
         onStep = { step -> roms.getOrNull(index + step)?.let { libraryFocus?.pick(it.focusKey) } },
         onPlay = { view.actions.onTap(rom) },
         onSettings = { view.actions.onSettings(rom) },

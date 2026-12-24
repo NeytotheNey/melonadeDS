@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -77,23 +79,27 @@ private val SWIPE_SPEED = 500.dp
 internal class ShownGame(val rom: Rom, val title: String, val cover: GameCover? = null)
 
 /** A game on show with the way its name has moved, which the picture keeps when another one wipes over it. */
-private class ArtLayer(val game: ShownGame, val scroll: NameScroll = NameScroll()) {
+internal class ArtLayer(val game: ShownGame, val scroll: NameScroll = NameScroll()) {
     val key get() = game.rom.focusKey
 }
 
 /** The game on show, the one that it wipes over, and how far the wipe is; a wipe that ended leaves nothing under. */
 @Stable
-private class ArtWipe(game: ShownGame) {
+internal class ArtWipe(game: ShownGame) {
     var top by mutableStateOf(ArtLayer(game))
         private set
     var under by mutableStateOf<ArtLayer?>(null)
         private set
     val progress = Animatable(1f)
 
+    /** The game at the right edge, which a wipe reaches last. */
+    val gameAtRight get() = (under ?: top).game
+
     /** Wipes to [game]; a change during a wipe takes the place of the game that is coming, so none wait in line and nothing flashes. */
     suspend fun show(game: ShownGame, wipes: Boolean) {
         // A title or cover that arrives leaves the name on its way, and a wipe going
-        val layer = if (game.rom.focusKey == top.key) ArtLayer(game, top.scroll) else ArtLayer(game)
+        val sameGame = listOfNotNull(top, under).firstOrNull { it.key == game.rom.focusKey }
+        val layer = ArtLayer(game, sameGame?.scroll ?: NameScroll())
         if (wipes && (layer.key != top.key || under != null)) {
             if (under == null) {
                 progress.snapTo(0f)
@@ -113,15 +119,20 @@ private class ArtWipe(game: ShownGame) {
 // The kit's own wipe always starts over, and doesn't tell when it ends
 private val WipeEasing = CubicBezierEasing(0.3f, 0.6f, 0.2f, 1f)
 
-/** The large picture of [game], which goes to the next game by a swipe through [onStep] and starts this one by a tap; a new game wipes over the last one; the names stand still while the library [isCovered]. */
+/** The large picture of [game], which goes to the next game by a swipe through [onStep] and starts this one by a tap; a new game wipes over the last one, and [onGameAtEnd] tells which one is at the end edge, or null as the picture goes; the names stand still while the library [isCovered]. */
 @Composable
-internal fun LibraryArt(game: ShownGame, room: ContentRoom, art: GameArtSource, isCovered: () -> Boolean, onStep: (Int) -> Unit, onPlay: () -> Unit, onSettings: () -> Unit, modifier: Modifier) {
+internal fun LibraryArt(game: ShownGame, room: ContentRoom, art: GameArtSource, isCovered: () -> Boolean, onGameAtEnd: (ShownGame?) -> Unit, onStep: (Int) -> Unit, onPlay: () -> Unit, onSettings: () -> Unit, modifier: Modifier) {
     val wipes = rememberTerminalMotion().wipes
     val wipe = remember { ArtWipe(game) }
     LaunchedEffect(game, wipes) { wipe.show(game, wipes) }
+    val gameAtEnd = if (!wipes) game else if (LocalLayoutDirection.current == LayoutDirection.Ltr) wipe.gameAtRight else wipe.top.game
+    SideEffect { onGameAtEnd(gameAtEnd) }
+    DisposableEffect(Unit) { onDispose { onGameAtEnd(null) } }
     Box(modifier.artGestures(game.title, onStep, onPlay, onSettings)) {
         wipe.under?.let { under ->
-            key(under.key) { ArtPicture(under, room, art, isCovered, Modifier.fillMaxSize()) }
+            // Back at the same game, both share its way, which only one may move
+            val isStill = { isCovered() || under.scroll === wipe.top.scroll }
+            key(under.key) { ArtPicture(under, room, art, isStill, Modifier.fillMaxSize()) }
         }
         val top = if (wipes || wipe.top.game == game) wipe.top else ArtLayer(game)
         Box(Modifier.fillMaxSize().wipedTo { wipe.progress.value }) {
@@ -190,7 +201,7 @@ private fun ArtPicture(layer: ArtLayer, room: ContentRoom, art: GameArtSource, i
                 isPaused = isCovered,
                 isOutline = colors.dark,
                 color = { if (colors.dark) tint.value else colors.ink },
-                modifier = Modifier.padding(start = room.nameStart).fillMaxHeight(),
+                modifier = Modifier.padding(start = room.barStart).fillMaxHeight(),
             )
         }
         val gap = if (room.sizes.isWide) PaddingValues(top = 12.dp, bottom = 13.dp) else PaddingValues(top = 26.dp, bottom = 26.dp)

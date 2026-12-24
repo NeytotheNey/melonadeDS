@@ -131,6 +131,11 @@ internal fun planOneRow(room: Dp, wantedName: Dp, labels: ControlLabels, isSearc
 
 private fun fittingName(wantedName: Dp, room: Dp): Dp = minOf(wantedName, room).let { if (it >= MIN_NAME_WIDTH) it else 0.dp }
 
+/** The [bounds] of the cutouts if they go with [boundsInset], what they take from the window's start, or all of [inset] down to [height] if that is another, as after a move the bounds can still be those of the last display. */
+internal fun trustedCutouts(bounds: List<DpRect>, boundsInset: Dp, inset: Dp, height: Dp): List<DpRect> {
+    return if (boundsInset == inset) bounds else listOf(DpRect(0.dp, 0.dp, inset, height))
+}
+
 /** Where the one row starts when it ends at [end] and is [top] down: [margin] after the system's bars, or after all of [insetStart] where one of the [cutouts], measured from the window's start, is in its way. */
 internal fun oneRowStart(barStart: Dp, insetStart: Dp, margin: Dp, end: Dp, top: Dp, cutouts: List<DpRect>): Dp {
     val start = barStart + margin

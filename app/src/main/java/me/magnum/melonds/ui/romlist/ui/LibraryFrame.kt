@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
@@ -82,8 +84,8 @@ internal fun libraryStatus(sortingMode: SortingMode, sortingOrder: SortingOrder,
     ).joinToString(" · ")
 }
 
-/** The room that the games have: [padding] keeps them clear of the controls and the system's bars; a picture has the moving name in a column [name] wide from [nameStart] on, 0 for none, and its cover from [coverStart] on, and in a wide window its backdrop fills all of that [window], in px, so that it goes on under the details. */
-internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val name: Dp = 0.dp, val nameStart: Dp = 0.dp, val coverStart: Dp = 0.dp, val window: Size? = null)
+/** The room that the games have: [padding] keeps them clear of the controls and the system's bars; a picture has the moving name in a column [name] wide after [barStart], what a bar at the start takes, 0 for none, and its cover from [coverStart] on, and in a wide window its backdrop fills all of that [window], in px, so that it goes on under the details. */
+internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val name: Dp = 0.dp, val barStart: Dp = 0.dp, val coverStart: Dp = 0.dp, val window: Size? = null)
 
 /** The place of the shown game in its tab, null while there is no game, and the library's order; only what draws the [position] recomposes with the selection. */
 internal class LibraryStatus(val order: String?, val position: @Composable () -> String?) {
@@ -129,7 +131,7 @@ internal fun LibraryFrame(
             val labels = rememberControlLabels(controls.tabCounts)
             val wantsSteps = terminalKeysInUse()
             val controlsEnd = gamesEnd - sizes.margin
-            val rowStart = oneRowStart(insets.barStart, insets.start, sizes.margin, controlsEnd, insets.top + ONE_ROW_TOP, cutouts(maxWidth))
+            val rowStart = oneRowStart(insets.barStart, insets.start, sizes.margin, controlsEnd, insets.top + ONE_ROW_TOP, cutouts(maxWidth, maxHeight))
             val oneRow = if (isLow) planOneRow(controlsEnd - rowStart, name, labels, state.isSearchActive, wantsSteps) else null
             // The name takes no notice of a cutout, so it can reach less far than what keeps clear of that
             val plan = oneRow ?: planControls(controlsEnd - insets.barStart, name, margin = insets.start - insets.barStart + sizes.margin, labels, fillsRoom = !sizes.isWide, wantsSteps)
@@ -142,7 +144,7 @@ internal fun LibraryFrame(
                 sizes = sizes,
                 padding = PaddingValues(start = insets.start, top = top + if (hasLibrary && !plan.isOneRow) CONTROLS_HEIGHT else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = if (hasFoot) 0.dp else maxOf(insets.keyboard, insets.bottom)),
                 name = plan.name,
-                nameStart = insets.barStart,
+                barStart = insets.barStart,
                 coverStart = besideName,
                 window = window,
             )
@@ -152,7 +154,7 @@ internal fun LibraryFrame(
             if (sizes.isWide) {
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f)) {
-                        GamesArea(Modifier.weight(1f), isArt, room, header, content)
+                        GamesArea(Modifier.weight(1f), isArt, room, insets.statusBar, header, content)
                         if (hasFoot) LibraryBar(hasLibrary, status, sizes, insets)
                     }
                     val line = TerminalTheme.colors.line
@@ -163,7 +165,7 @@ internal fun LibraryFrame(
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    GamesArea(Modifier.weight(1f), isArt, room, header, content)
+                    GamesArea(Modifier.weight(1f), isArt, room, insets.statusBar, header, content)
                     if (hasFoot) {
                         details(sizes, insets.bottom, Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end))
                     }
@@ -183,8 +185,8 @@ private fun SideBackdrop(backdrop: @Composable () -> Painter?, window: Size, mod
     Spacer(modifier.backdrop(picture, ground, window, isAtEnd = true).drawBehind { drawRect(ground, alpha = SIDE_GROUND_ALPHA) })
 }
 
-/** What the system's bars and cutouts take from each side, and [barStart] the bars alone; [keyboard] is the height of the on-screen keyboard, 0 without one. */
-private class LibraryInsets(val barStart: Dp, val start: Dp, val top: Dp, val end: Dp, val bottom: Dp, val keyboard: Dp) {
+/** What the system's bars and cutouts take from each side, and [barStart] and [statusBar] the bars alone; [keyboard] is the height of the on-screen keyboard, 0 without one. */
+private class LibraryInsets(val barStart: Dp, val statusBar: Dp, val start: Dp, val top: Dp, val end: Dp, val bottom: Dp, val keyboard: Dp) {
     // In a wide window the details are at the end
     fun endFor(sizes: LibrarySizes) = if (sizes.isWide) 0.dp else end
 }
@@ -197,6 +199,7 @@ private fun libraryInsets(): LibraryInsets {
     val keyboard = WindowInsets.ime.getBottom(density).takeIf { it > WindowInsets.navigationBars.getBottom(density) } ?: 0
     return LibraryInsets(
         barStart = WindowInsets.systemBars.asPaddingValues().calculateStartPadding(layoutDirection),
+        statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
         start = bars.calculateStartPadding(layoutDirection),
         top = bars.calculateTopPadding(),
         end = bars.calculateEndPadding(layoutDirection),
@@ -205,22 +208,27 @@ private fun libraryInsets(): LibraryInsets {
     )
 }
 
-/** The bounds of the display's cutouts, measured from the start of a window [width] wide; to be read where the insets are, as only a change of those tells of new ones. */
+/** The bounds of the display's cutouts, measured from the start of a window of [width] and [height]; to be read where the insets are, as only a change of those tells of new ones. */
 @Composable
-private fun cutouts(width: Dp): List<DpRect> {
-    val cutouts = LocalView.current.rootWindowInsets?.displayCutout?.boundingRects.orEmpty()
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+private fun cutouts(width: Dp, height: Dp): List<DpRect> {
+    val cutout = LocalView.current.rootWindowInsets?.displayCutout
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
     return with(LocalDensity.current) {
-        cutouts.map { DpRect(if (isRtl) width - it.right.toDp() else it.left.toDp(), it.top.toDp(), if (isRtl) width - it.left.toDp() else it.right.toDp(), it.bottom.toDp()) }
+        val bounds = cutout?.boundingRects.orEmpty().map { DpRect(if (isRtl) width - it.right.toDp() else it.left.toDp(), it.top.toDp(), if (isRtl) width - it.left.toDp() else it.right.toDp(), it.bottom.toDp()) }
+        val boundsInset = (if (isRtl) cutout?.safeInsetRight else cutout?.safeInsetLeft) ?: 0
+        val inset = if (isRtl) WindowInsets.displayCutout.getRight(this, layoutDirection) else WindowInsets.displayCutout.getLeft(this, layoutDirection)
+        trustedCutouts(bounds, boundsInset.toDp(), inset.toDp(), height)
     }
 }
 
 /** The games with the [header] over them: a picture goes on behind it, and a list starts below it. */
 @Composable
-private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, header: @Composable () -> Unit, content: @Composable (Modifier, ContentRoom) -> Unit) {
+private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, statusBar: Dp, header: @Composable () -> Unit, content: @Composable (Modifier, ContentRoom) -> Unit) {
     Box(modifier.fillMaxWidth()) {
         if (isArt) {
             content(Modifier.fillMaxSize(), room)
+            if (statusBar > 0.dp && !TerminalTheme.colors.dark) StatusBarScrim(statusBar)
         } else {
             Column(Modifier.fillMaxSize()) {
                 val start = room.padding.calculateStartPadding(LocalLayoutDirection.current) + room.sizes.margin
@@ -233,6 +241,18 @@ private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, hea
         }
         header()
     }
+}
+
+private val SCRIM_FADE = 16.dp
+
+/** Keeps the light theme's black clock and icons in the [statusBar] apart from the name's black letters, and fades out just under it. */
+@Composable
+private fun StatusBarScrim(statusBar: Dp) {
+    val ground = TerminalTheme.colors.ground
+    val height = statusBar + SCRIM_FADE
+    // Nearly as strong down to the end of the bar's text as at the top
+    val scrim = Brush.verticalGradient(0f to ground.copy(alpha = 0.85f), statusBar * 0.7f / height to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0f))
+    Spacer(Modifier.fillMaxWidth().height(height).background(scrim))
 }
 
 private fun headerTop(sizes: LibrarySizes, plan: ControlPlan): Dp = if (!sizes.isWide) TALL_TOP else if (plan.isOneRow) ONE_ROW_TOP else WIDE_TOP

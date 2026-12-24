@@ -81,7 +81,7 @@ internal fun movedOn(offset: Float, nanos: Long, speed: Float, period: Float): F
 /** How many copies of a name, each [period] after the last, leave no hole in a column [height] tall while they move down by up to one period. */
 internal fun copiesFor(height: Float, period: Float): Int = ceil(height / period).toInt() + 1
 
-/** [name] from the bottom edge up with letters about as tall as [letters] is wide, their tops at the start edge, moving down without an end; it stands at its start without full effects, and where it is while [isPaused] or out of use. */
+/** [name] from the bottom edge up with letters about as tall as [letters] is wide, at the start edge, moving down without an end; it stands at its start without full effects, and where it is while [isPaused] or out of use. */
 @Composable
 internal fun MovingName(name: String, letters: Dp, scroll: NameScroll, isPaused: () -> Boolean, isOutline: Boolean, color: () -> Color, modifier: Modifier) {
     val line = rememberNameLine(name, letters)
@@ -89,7 +89,7 @@ internal fun MovingName(name: String, letters: Dp, scroll: NameScroll, isPaused:
     val period = line.layout.size.width + with(density) { COPY_GAP.toPx() }
     val moves = rememberTerminalMotion().scrolls
     if (moves) ScrollEffect(scroll, with(density) { SPEED.toPx() }, period, isPaused)
-    Box(modifier.width(letters * (1 + TAIL_SHARE) + OUTLINE * 2).clipToBounds()) {
+    Box(modifier.width(with(density) { (line.rise + line.depth).toDp() } + OUTLINE * 2).clipToBounds()) {
         // The layer moves what it has drawn once, and nothing around it draws again
         Spacer(
             Modifier
@@ -117,9 +117,10 @@ private fun ScrollEffect(scroll: NameScroll, speed: Float, period: Float, isPaus
 private fun DrawScope.drawCopies(line: NameLine, period: Float, isOutline: Boolean, color: Color) {
     val stroke = linePx(OUTLINE)
     val edge = if (isOutline) stroke / 2 else 0f
+    // At a left edge the letters touch it with their tops, and at a right one with the lowest part of any, so that no tail is cut off
     val left = if (layoutDirection == LayoutDirection.Ltr) edge else size.width - line.depth - edge
     repeat(copiesFor(size.height, period)) { copy ->
-        // Turned to the left, the letters' tops point at the start of the column and their baseline is at its end
+        // Turned to the left, the letters' tops point left in either layout direction
         translate(left, top = size.height - copy * period) {
             rotate(-90f, pivot = Offset.Zero) {
                 drawText(line.layout, color, Offset(0f, line.baseline - line.layout.firstBaseline), drawStyle = if (isOutline) Stroke(stroke) else Fill)
@@ -128,8 +129,8 @@ private fun DrawScope.drawCopies(line: NameLine, period: Float, isOutline: Boole
     }
 }
 
-/** A name laid out on one line, how far its baseline is from its letters' tops, and how far their lowest part is. */
-private class NameLine(val layout: TextLayoutResult, val baseline: Float, val depth: Float)
+/** A name laid out on one line, how far below its letters' tops its baseline and its lowest part are, and how far above them its highest one, as a bracket's. */
+private class NameLine(val layout: TextLayoutResult, val baseline: Float, val depth: Float, val rise: Float)
 
 @Composable
 private fun rememberNameLine(name: String, letters: Dp): NameLine {
@@ -140,22 +141,32 @@ private fun rememberNameLine(name: String, letters: Dp): NameLine {
     return remember(name, letters, style, typeface) {
         with(density) {
             val room = letters.toPx()
-            val fit = nameInk(name, typeface as? Typeface).let { fitWord(room, -it.top.toFloat() / INK_TEXT_PX, it.bottom.toFloat() / INK_TEXT_PX) }
+            val plain = Normalizer.normalize(name, Normalizer.Form.NFD).replace(MARKS, "")
+            // Brackets and commas don't count here, or they would shrink the letters
+            val letterInk = inkOf(plain.replace(NOT_LETTERS, "").ifEmpty { plain }, typeface as? Typeface)
+            val fit = fitWord(room, letterInk.top, letterInk.bottom)
+            val ink = inkOf(plain, typeface as? Typeface)
             val nameStyle = style.copy(fontSize = fit.fontPx.toSp(), lineHeight = TextUnit.Unspecified)
             val layout = measurer.measure(name, nameStyle, softWrap = false, maxLines = 1, layoutDirection = LayoutDirection.Ltr, density = this)
-            NameLine(layout, fit.baseline, if (fit.isPixelFont) fit.baseline else room)
+            NameLine(layout, fit.baseline, fit.depth(ink.bottom), fit.rise(ink.top))
         }
     }
 }
 
 private const val CAPITAL_FONT_PIXELS = 10
-// Room past the baseline for a tail, as a Q has
+// How much more than capitals the pixel font's letters may reach above and below, as a Q's tail does
 private const val TAIL_SHARE = 0.12f
 private val MARKS = Regex("\\p{M}+")
 private val NOT_LETTERS = Regex("[^\\p{L}\\p{N}]+")
 
 /** The text size of a name, and how far its baseline is from where its letters' tops may reach. */
-internal data class WordFit(val fontPx: Float, val baseline: Float, val isPixelFont: Boolean)
+internal data class WordFit(val fontPx: Float, val baseline: Float, val isPixelFont: Boolean) {
+    /** How far below the letters' tops something ends that reaches [inkBottom] below the baseline at 1 px of text size. */
+    fun depth(inkBottom: Float): Float = baseline + inkBottom.coerceAtLeast(0f) * fontPx
+
+    /** How far above the letters' tops something starts that reaches [inkTop] above the baseline at 1 px of text size. */
+    fun rise(inkTop: Float): Float = (inkTop * fontPx - baseline).coerceAtLeast(0f)
+}
 
 /** Fits letters into a column [room] px wide, going by the ink above and below the baseline at 1 px of text size: capitals of the pixel font get whole font pixels, and another font's letters all of the room. */
 internal fun fitWord(room: Float, inkTop: Float, inkBottom: Float): WordFit {
@@ -170,13 +181,15 @@ internal fun fitWord(room: Float, inkTop: Float, inkBottom: Float): WordFit {
 
 private const val INK_TEXT_PX = 200f
 
-/** The bounds of what [name]'s letters draw at [INK_TEXT_PX], in the fonts Android takes for those that [typeface] lacks; marks and brackets don't count, or they would shrink the letters. */
-private fun nameInk(name: String, typeface: Typeface?): Rect {
-    val plain = Normalizer.normalize(name, Normalizer.Form.NFD).replace(MARKS, "")
-    val letters = plain.replace(NOT_LETTERS, "").ifEmpty { plain }
+/** How far the ink of a text goes above and below its baseline at 1 px of text size. */
+private class Ink(val top: Float, val bottom: Float)
+
+/** Measures [text] in the fonts Android takes for letters that [typeface] lacks. */
+private fun inkOf(text: String, typeface: Typeface?): Ink {
     val paint = Paint().apply {
         textSize = INK_TEXT_PX
         this.typeface = typeface
     }
-    return Rect().also { paint.getTextBounds(letters, 0, letters.length, it) }
+    val bounds = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
+    return Ink(-bounds.top / INK_TEXT_PX, bounds.bottom / INK_TEXT_PX)
 }

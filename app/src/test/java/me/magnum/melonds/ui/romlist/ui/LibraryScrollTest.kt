@@ -61,6 +61,20 @@ class LibraryScrollTest {
     }
 
     @Test
+    fun tailsAndBracketsReachPastThePixelFontsCapitals() {
+        val fontPixel = 75f / 1400f
+        val fit = fitWord(room = 158f, inkTop = 10 * fontPixel, inkBottom = 0f)
+
+        // A comma, two font pixels down, and a bracket, one up
+        assertEquals(180f, fit.depth(2 * fontPixel), 0.01f)
+        assertEquals(15f, fit.rise(11 * fontPixel), 0.01f)
+        // A name without either
+        assertEquals(150f, fit.depth(0f), 0.01f)
+        assertEquals(0f, fit.rise(10 * fontPixel), 0.01f)
+        assertEquals(150f, fit.depth(-fontPixel), 0.01f)
+    }
+
+    @Test
     fun theNamesCopiesLeaveNoHoleWhileTheyMove() {
         for (height in listOf(1f, 321f, 900f, 2000f)) for (period in listOf(70f, 150f, 321f, 5000f)) {
             val copies = copiesFor(height, period)
