@@ -267,7 +267,7 @@ The [layout](README.md#layouts-and-backgrounds) for the run, over the game's own
 
 Syntax: `--open SCREEN`
 
-Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `achievements`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
+Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
 
 ### `--state`
 
@@ -408,7 +408,7 @@ first and then resumes, and Start resumes.
 - **Game**: Resume, Save state and Load state (the States tab in that mode, on the quick slot or the newest state), Swap screens (which
   resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
 - **States** (`--open pause/save`, `pause/load`): see [Save state and Load state](#save-state-and-load-state).
-- **Tools**: Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), Detached screens (not in
+- **Tools**: [Cheats](#cheats) (not in hardcore), Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), Detached screens (not in
   SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
   the run's `--layout`, or the global one, and a line over the list says which), Edit layout (the [layout editor](README.md#layout-editor)
   on the layout in use; "New layout from this one" for a built-in one).
@@ -431,6 +431,34 @@ be switched on) and a switch that stops or starts one for this session only; Opt
 saves them to the game's settings and restarts it with them. `--open pause/mods` and `--open pause/mods/options/ID` (a script's id,
 from 0 in the list's order) open them over a running game.
 
+### Cheats
+
+**Cheats** (the app's cheat screens; `src/cheats/`, `src/ui/CheatsScreen.cpp`, `src/ui/CheatFormScreen.cpp`, `src/ui/CheatImportScreen.cpp`)
+are Action Replay codes for DS games. They belong to a game by the game code and the checksum of the ROM's header (the CRC32 of its first
+0x200 bytes, without the last inversion), so another region or revision has cheats of its own.
+
+- **Settings > Cheats** (`--open settings/cheats`): Enable cheats (`cheats_enabled`, off by default), Games with cheats (`--open cheats`),
+  Import cheats and Delete imported cheats. The app has the list of games too, but nothing in it opens it.
+- **A game's cheats** (the pause menu's Tools > Cheats, `--open pause/cheats`, or a game in that list): its folders, then a folder's cheats
+  with a switch each. Add cheat folder and New cheat make your own; a game that isn't in the database gets there with its first folder. Y or
+  the button at a row's end opens a cheat's options (its whole description, Edit, Delete), X deletes a cheat or a folder once asked, and
+  L / R go a page further. Enabled cheats lists what's on by folder; one switched off there stays in sight until you leave.
+- **Your own codes** are pairs of eight hex digits. What you type or paste is put in that shape, and Save refuses a code that isn't whole or
+  whose E command copies more data than the code has.
+- **Import** takes an `.xml` database (`codelist`, `game`, `folder`, `cheat`) or an R4 card's `usrcheat.dat` (UTF-8, GBK, Big5 or
+  Shift JIS, as its header says; not the encrypted ones). It runs on a thread of its own with a dialog that shows how far it is, which can go
+  to the background or cancel it. It's one transaction: the new cheats, all off, replace the imported ones at its end, and a damaged file, a
+  cancel or a crash leaves everything as it was. Your own cheats stay with their switches, also those in an imported folder. A file may have
+  256 MB, 65536 games and 2 million cheats at most. In a hidden run the app's file browser opens in the profile folder instead of the dialog.
+- **In the game**: the codes that are on are read before its first frame and again after every change, the setting's too, and the core swaps
+  them in between two frames. A code it can't run is left out, and `cheats: N on` says how many it got. Nothing undoes what a code
+  already wrote to the game's memory.
+
+`cheats.db` in the profile folder has the app's tables: `game` (name, code, checksum), `cheat_folder`, `cheat_database` (0 is your own
+cheats, any other an imported file) and `cheat` (name, description, code, enabled). `Cheats` reads and changes it on a worker thread, in the
+order asked; the import has a connection of its own, and write-ahead logging lets the worker read meanwhile. 5000 games with 200000 cheats
+import in about a second on the ROG Ally, and only the rows in sight are drawn.
+
 ### Save state and Load state
 
 **Save state / Load state** (the pause menu's States tab, `src/ui/StatesScreen.cpp`): the app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to
@@ -445,7 +473,7 @@ first, and Y, X, Delete or holding a used slot for half a second deletes it, onc
 
 ### The file browser
 
-`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM or a background image in
+`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM, a cheat database or a background image in
 [SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
 when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
 Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
@@ -469,6 +497,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 | `performance` | Performance | JIT, fast-forward speed |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
+| `cheats` | Cheats | on or off, the games with cheats, importing a database and deleting it, see [Cheats](#cheats) |
 | `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |
 | `appearance` | Appearance | theme, accent, effects and crests, with a preview beside or over them where there's room; a change shows at once |
 
@@ -720,6 +749,8 @@ logged out or with a failed login since):
 - **No Lua**: no script starts (the session gets an empty launch), `--lua-script` is skipped with `ra: --lua-script ignored in hardcore
   mode`, the pause menu has no Mods, and a game's settings show "Lua scripts are off while hardcore mode is on." over their script rows,
   disabled (options left out) whenever a game started now would be hardcore.
+- **No cheats**: none are loaded as the game boots, the pause menu has no Cheats, and `SessionCheats` looks once more right before it hands
+  codes to the core.
 - **Stopping with unlocks still unsent** (`HasPendingUnlocks`, between `rc_client`'s disconnected and reconnected events), in any
   session: Exit game, Quit melonadeDS and closing the window ask "Some unlocks haven't reached RetroAchievements yet." with Stop
   anyway and Keep playing (focused). A hidden run, which can't show the question, quits without asking on a window close.

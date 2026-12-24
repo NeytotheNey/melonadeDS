@@ -6,7 +6,7 @@
 namespace Ui
 {
 
-enum class SettingsPageId { Display, Screens, Controls, Audio, Performance, Library, RetroAchievements, Bios, Appearance };
+enum class SettingsPageId { Display, Screens, Controls, Audio, Performance, Library, RetroAchievements, Cheats, Bios, Appearance };
 
 struct SettingsPage
 {
@@ -17,7 +17,7 @@ struct SettingsPage
     const char* Summary;
 };
 
-constexpr int SETTINGS_PAGE_COUNT = 9;
+constexpr int SETTINGS_PAGE_COUNT = 10;
 // in the menu's order
 extern const SettingsPage SETTINGS_PAGES[SETTINGS_PAGE_COUNT];
 // the index of the page [openName] opens, or -1

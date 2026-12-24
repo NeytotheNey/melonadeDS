@@ -424,6 +424,17 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         std::string start = current.empty() ? "" : Frontend::PathToUtf8(Frontend::PathFromUtf8(current).parent_path());
         pickPath(Frontend::PickKind::GbaRom, start, std::move(picked));
     };
+    host.PickCheatFile = [&, pickPath](std::function<void(const std::string&)> picked)
+    {
+        // a hidden run takes the file from its profile, through the app's own browser
+        if (opts.Hidden)
+        {
+            const Frontend::PickText& text = Frontend::PickTextFor(Frontend::PickKind::Cheats);
+            ui.Push(Ui::MakeFileBrowserScreen(text.Title, text.Extensions, Frontend::PathToUtf8(profileDir), std::move(picked)));
+            return;
+        }
+        messenger->Post([pickPath, picked = std::move(picked)] { pickPath(Frontend::PickKind::Cheats, "", picked); });
+    };
     // the renderer settings again, on the emulator thread when a game runs (MakeConfiguration reads them there)
     auto applyToggles = [&]
     {

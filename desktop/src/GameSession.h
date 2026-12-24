@@ -157,6 +157,8 @@ public:
 
     // the game stopped (Stop): the menus drop its indicators and popups; set once the menus are there
     std::function<void()> OnAchievementSessionEnd = [] {};
+    // Emu is set, from the ROM in [romFile], and hasn't run a frame yet (the cheats)
+    std::function<void(const std::string& romFile)> OnGameReady = [](const std::string&) {};
     // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
     bool RaLoadSettled = false;
     // Why the last boot failed, in words for a toast.

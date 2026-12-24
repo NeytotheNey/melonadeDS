@@ -16,6 +16,7 @@ TEST(SettingsPages, everyNameOpensItsPage)
     CHECK(SETTINGS_PAGES[SettingsPageIndex("controls")].Id == SettingsPageId::Controls);
     CHECK(SETTINGS_PAGES[SettingsPageIndex("library")].Id == SettingsPageId::Library);
     CHECK(SETTINGS_PAGES[SettingsPageIndex("achievements")].Id == SettingsPageId::RetroAchievements);
+    CHECK(SETTINGS_PAGES[SettingsPageIndex("cheats")].Id == SettingsPageId::Cheats);
     CHECK(SETTINGS_PAGES[SettingsPageIndex("performance")].Id == SettingsPageId::Performance);
     CHECK(SETTINGS_PAGES[SettingsPageIndex("appearance")].Id == SettingsPageId::Appearance);
     CHECK(SettingsPageIndex("") == -1);

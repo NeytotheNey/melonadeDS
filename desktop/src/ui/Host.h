@@ -8,9 +8,10 @@
 
 #include "picojson/picojson.h"
 #include "SaveSlots.h"
+#include "cheats/CheatModel.h"
 #include "layout/LayoutEditing.h"
 
-namespace Frontend { class Settings; class Input; class Library; class MetadataSync; class Layouts; class Backgrounds; class LuaSession; class Achievements; class BadgeCache; }
+namespace Frontend { class Settings; class Input; class Library; class MetadataSync; class Layouts; class Backgrounds; class LuaSession; class Achievements; class BadgeCache; class Cheats; }
 
 namespace Ui
 {
@@ -106,6 +107,11 @@ struct Host
     std::function<void(const std::string& start, std::function<void(const std::string& path)> picked)> PickFolder;
     // a GBA ROM (a game's GBA slot), the same way, starting next to the [current] one
     std::function<void(const std::string& current, std::function<void(const std::string& path)> picked)> PickGbaRom;
+
+    // the cheat database, the running game as it knows it (none without one), and a database file to import, picked as a folder is
+    Frontend::Cheats* Cheats = nullptr;
+    std::function<std::optional<Frontend::CheatRom>()> CheatRom;
+    std::function<void(std::function<void(const std::string& path)> picked)> PickCheatFile;
 };
 
 }

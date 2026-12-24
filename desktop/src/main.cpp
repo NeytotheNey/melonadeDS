@@ -52,6 +52,9 @@
 #include "achievements/Achievements.h"
 #include "achievements/BadgeCache.h"
 #include "Audio.h"
+#include "cheats/CheatBindings.h"
+#include "cheats/Cheats.h"
+#include "cheats/SessionCheats.h"
 #include "CommandLine.h"
 #include "Controls.h"
 #include "DebugDumps.h"
@@ -530,6 +533,10 @@ int main(int argc, char** argv)
     Frontend::Library library;
     library.PostToUi = [&](std::function<void()> task) { messenger->Post(std::move(task)); };
     library.SetFolders(settings.GetStringList("rom_search_dirs"), settings.IsOverridden("rom_search_dirs"));
+    // the DS cheats (cheats.db in the profile)
+    Frontend::Cheats cheats;
+    cheats.PostToUi = library.PostToUi;
+    cheats.Open(profileDir);
     // Badge and game icon cache in the media folder; opened once RetroAchievements is.
     Frontend::BadgeCache badges;
     // the metadata and art sync, asked for after each scan (on the library's worker)
@@ -1147,6 +1154,8 @@ int main(int argc, char** argv)
     Frontend::BindHost(host, ui, session, opts, settings, library, metadata, luaSession, achievements, badges, layouts, backgrounds, windows,
         input, presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
         applyFramePacing, audioConfig, applyRendererConfig);
+    Frontend::SessionCheats sessionCheats(cheats, settings, session);
+    Frontend::BindCheats(host, ui, cheats, sessionCheats, session);
     // A hidden run quits without asking because it cannot show the question.
     auto quitFromSystem = [&]
     {
@@ -2103,6 +2112,7 @@ int main(int argc, char** argv)
     bool syncEnded = metadata.Close();
     badges.Close();
     bool scanEnded = library.Close();
+    bool cheatsEnded = cheats.Close();
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
@@ -2123,7 +2133,7 @@ int main(int argc, char** argv)
     timeEndPeriod(1);
 #endif
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
-    if (!syncEnded || !scanEnded)
+    if (!syncEnded || !scanEnded || !cheatsEnded)
         exitLeavingWorker(exitCode);
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);

@@ -685,6 +685,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
         printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
     else
         printf("game: %s\n", path.c_str());
+    OnGameReady(romFile);
     MelonDSAndroid::MelonInstance* started = instance.get();
     emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
     emuThread.Start(emuWindow, emuContext, std::move(instance), callbacks);

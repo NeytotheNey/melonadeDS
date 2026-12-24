@@ -134,6 +134,24 @@ add_executable(melonade-desktop
     src/camera/WideCameraController.h
     src/camera/WidescreenLaunch.cpp
     src/camera/WidescreenLaunch.h
+    src/cheats/CheatBindings.cpp
+    src/cheats/CheatBindings.h
+    src/cheats/CheatCode.cpp
+    src/cheats/CheatCode.h
+    src/cheats/CheatDb.cpp
+    src/cheats/CheatDb.h
+    src/cheats/CheatModel.h
+    src/cheats/CheatParsers.h
+    src/cheats/Cheats.cpp
+    src/cheats/Cheats.h
+    src/cheats/CheatText.cpp
+    src/cheats/CheatText.h
+    src/cheats/SessionCheats.cpp
+    src/cheats/SessionCheats.h
+    src/cheats/UsrCheatParser.cpp
+    src/cheats/XmlCheatParser.cpp
+    src/cheats/XmlReader.cpp
+    src/cheats/XmlReader.h
     src/CommandLine.cpp
     src/CommandLine.h
     src/Controls.cpp
@@ -297,6 +315,10 @@ add_executable(melonade-desktop
     src/ui/LayoutEditorMenus.cpp
     src/ui/LayoutEditorScreen.cpp
     src/ui/LayoutsScreen.cpp
+    src/ui/CheatFormScreen.cpp
+    src/ui/CheatImportScreen.cpp
+    src/ui/CheatScreens.h
+    src/ui/CheatsScreen.cpp
     src/ui/LibraryArt.cpp
     src/ui/LibraryCards.cpp
     src/ui/LibraryCards.h
@@ -687,6 +709,23 @@ target_sources(melonade-desktop-tests PRIVATE
     src/FileUtil.h)
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
+# the cheats: their files, their codes and their database (src/cheats)
+target_sources(melonade-desktop-tests PRIVATE
+    tests/CheatCodeTests.cpp
+    tests/CheatDbTests.cpp
+    tests/CheatParserTests.cpp
+    tests/CheatTestFiles.h
+    src/cheats/CheatCode.cpp
+    src/cheats/CheatDb.cpp
+    src/cheats/Cheats.cpp
+    src/cheats/CheatText.cpp
+    src/cheats/UsrCheatParser.cpp
+    src/cheats/XmlCheatParser.cpp
+    src/cheats/XmlReader.cpp)
+if (WIN32)
+    target_sources(melonade-desktop-tests PRIVATE src/Settings.cpp)
+    target_link_libraries(melonade-desktop-tests PRIVATE miniz sqlite3)
+endif()
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
 if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE

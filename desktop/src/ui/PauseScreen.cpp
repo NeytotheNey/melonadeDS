@@ -344,6 +344,8 @@ private:
     {
         Host& host = app.GetHost();
         std::vector<Row> rows;
+        if (!IsHardcore(app) && host.CheatRom && host.CheatRom())
+            rows.push_back({"##cheats", "Cheats", "Codes for this game", [](PauseScreen&, App& app) { app.Push(MakeGameCheatsScreen(*app.GetHost().CheatRom())); }});
         // while this session loaded a script, even once they're all switched off (the app's filterRomPauseMenuOption)
         if (!IsHardcore(app) && host.Lua && host.Lua->HasScripts())
             rows.push_back({"##mods", "Mods", "Scripts running with this game", [](PauseScreen&, App& app) { app.Push(MakeModsScreen()); }});

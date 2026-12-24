@@ -22,6 +22,7 @@ const SettingsPage SETTINGS_PAGES[SETTINGS_PAGE_COUNT] = {
     {SettingsPageId::Performance, "performance", "Play", "Performance", "JIT, fast-forward speed"},
     {SettingsPageId::Library, "library", "Games", "Game library", "Game folders"},
     {SettingsPageId::RetroAchievements, "achievements", "Extras", "RetroAchievements", "Account, hardcore mode, indicators, game art"},
+    {SettingsPageId::Cheats, "cheats", "Extras", "Cheats", "Turn cheats on, import a database"},
     {SettingsPageId::Bios, "emulation", "System", "BIOS and firmware", "Console, custom BIOS"},
     {SettingsPageId::Appearance, "appearance", "System", "Appearance", "Theme, accent, effects"},
 };

@@ -311,6 +311,7 @@ private:
         case SettingsPageId::Performance: DrawPerformance(app); break;
         case SettingsPageId::Library: DrawLibrary(app); break;
         case SettingsPageId::RetroAchievements: DrawAchievements(app); break;
+        case SettingsPageId::Cheats: DrawCheats(app); break;
         case SettingsPageId::Bios: DrawBios(app); break;
         case SettingsPageId::Appearance: DrawAppearance(app); break;
         }
@@ -573,6 +574,21 @@ private:
         Folder(app, "bios_dir", "DS BIOS folder", "bios9.bin, bios7.bin, firmware.bin");
         Folder(app, "dsi_bios_dir", "DSi BIOS folder", "bios9.bin, bios7.bin, firmware.bin, nand.bin");
         Toggle(app, "show_bios", "Show boot screen", custom ? kNextGame : "Needs the custom BIOS and firmware", false);
+    }
+
+    void DrawCheats(App& app)
+    {
+        SectionLabel(app, "Cheats");
+        Toggle(app, "cheats_enabled", "Enable cheats", "Off in hardcore mode", false);
+        if (DetailRow(app, "##cheatgames", 0, "Games with cheats", "Folders, cheats and which are on"))
+            app.Push(MakeCheatGamesScreen());
+        Track("cheatgames");
+        if (DetailRow(app, "##importcheats", 0, "Import cheats", "From an XML or a usrcheat.dat database. It replaces the last imported one"))
+            ImportCheats(app);
+        Track("importcheats");
+        if (DangerRow(app, "##deletecheats", "Delete imported cheats", "The ones you made stay", "Delete"))
+            AskDeleteImportedCheats(app);
+        Track("deletecheats");
     }
 
     void DrawAudio(App& app)

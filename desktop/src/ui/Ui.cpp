@@ -588,6 +588,21 @@ bool App::OpenPath(const std::string& path)
         if (script)
             Push(MakeLuaOptionsScreen(*script));
     }
+    else if (path == "pause/cheats")
+    {
+        if (!game || !HostPtr->CheatRom || !HostPtr->CheatRom() || (HostPtr->HardcoreSession && HostPtr->HardcoreSession()))
+            return false;
+        if (Stack.empty())
+            OpenPause();
+        Push(MakeGameCheatsScreen(*HostPtr->CheatRom()));
+    }
+    else if (path == "cheats")
+    {
+        if (game && Stack.empty())
+            OpenPause();
+        Push(MakeSettingsScreen("cheats"));
+        Push(MakeCheatGamesScreen());
+    }
     else if (path == "pause/achievements")
     {
         // the session's achievement list, while it has a game with achievements
