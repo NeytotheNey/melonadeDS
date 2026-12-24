@@ -1,5 +1,7 @@
 // ROM reads that fail or are cancelled partway, and the rows an older build stored from them
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -15,6 +17,7 @@
 
 #include "Library.h"
 #include "RomFile.h"
+#include "Settings.h"
 #include "Test.h"
 #include "miniz/miniz.h"
 #include "sqlite/sqlite3.h"
@@ -108,8 +111,8 @@ void Rewrite(const fs::path& file, const std::string& text)
     bool existed = fs::exists(file, error);
     fs::file_time_type time = existed ? fs::last_write_time(file, error) : fs::file_time_type();
     std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
-    if (existed)
-        fs::last_write_time(file, time, error);
+    // (a new file's too, as libstdc++ reads whole seconds on Windows)
+    fs::last_write_time(file, existed ? time : fs::last_write_time(file, error), error);
 }
 
 // a profile and a ROM folder of their own, removed at the end
@@ -132,7 +135,7 @@ public:
 
     void Open(Library& library) const
     {
-        library.SetFolders({(Root / "roms").native(), (Root / "share").native()}, false);
+        library.SetFolders({PathToUtf8(Root / "roms"), PathToUtf8(Root / "share")}, false);
         library.Open(Root / "profile", 1);
     }
     // the list after a scan, with [before] and [after] run around it
@@ -152,7 +155,7 @@ public:
     bool Sql(const std::string& sql) const
     {
         sqlite3* db = nullptr;
-        bool ok = sqlite3_open((Root / "profile" / "library.db").c_str(), &db) == SQLITE_OK
+        bool ok = sqlite3_open(PathToUtf8(Root / "profile" / "library.db").c_str(), &db) == SQLITE_OK
             && sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr) == SQLITE_OK;
         sqlite3_close(db);
         return ok;
@@ -249,6 +252,7 @@ TEST(LibraryRead, aCancelledReadOfAZipGivesNoRomInfo)
     }
 }
 
+#ifndef _WIN32
 TEST(LibraryRead, aFullDiskIsTheReasonAnUnpackingGives)
 {
     Folders folders("full-disk");
@@ -266,6 +270,7 @@ TEST(LibraryRead, aFullDiskIsTheReasonAnUnpackingGives)
     CHECK(ExtractArchiveRom(file, entry, dest, error) && error.empty());
     CHECK(fs::file_size(dest) == entry.Size);
 }
+#endif
 
 // a read error partway: listed without a hash, then read again though the file didn't change, with what was set for it meanwhile
 TEST(LibraryRead, aDamagedZipIsReadAgainWithItsSettings)
@@ -275,7 +280,7 @@ TEST(LibraryRead, aDamagedZipIsReadAgainWithItsSettings)
     Rewrite(file, MakeZip(MakeRom('a'), ARM9_AT));
     std::vector<LibraryEntry> failed = folders.Scan({}, [&](Library& library)
     {
-        library.SetConfig(Library::ConfigKey("", file.native()), Named("Mine"));
+        library.SetConfig(Library::ConfigKey("", PathToUtf8(file)), Named("Mine"));
     });
     CHECK(failed.size() == 1);
     CHECK(failed[0].State == LibraryEntry::kFailed);
@@ -316,6 +321,7 @@ TEST(LibraryRead, aQuitDuringAZipStoresNothingWrong)
     }
 }
 
+#ifndef _WIN32
 TEST(LibraryRead, anArchiveThatDoesntOpenIsReadAgain)
 {
     // (root opens it whatever its permissions)
@@ -333,6 +339,7 @@ TEST(LibraryRead, anArchiveThatDoesntOpenIsReadAgain)
     CHECK(read.size() == 1);
     CHECK(read[0].State == LibraryEntry::kRead);
 }
+#endif
 
 TEST(LibraryRead, anOlderBuildsWrongRowIsReadAgainOnce)
 {
@@ -343,7 +350,7 @@ TEST(LibraryRead, anOlderBuildsWrongRowIsReadAgainOnce)
     std::vector<LibraryEntry> first = folders.Scan({}, [&](Library& library)
     {
         library.SetConfig(WRONG_HASH, Named("Mine"));
-        library.MarkPlayed(file.native());
+        library.MarkPlayed(PathToUtf8(file));
     });
     CHECK(first.size() == 1);
     CHECK(folders.MakeOldRowsWrong());
@@ -437,7 +444,7 @@ TEST(LibraryRead, settingsMadeWithAnOldKeyAreTheGames)
     folders.Scan({}, [&](Library& library)
     {
         library.SetConfig(WRONG_HASH, Named("Mine"));
-        library.SetConfig(Library::ConfigKey("", zip.native()), Named("Mine"));
+        library.SetConfig(Library::ConfigKey("", PathToUtf8(zip)), Named("Mine"));
     });
     std::vector<LibraryEntry> next = folders.Scan();
     CHECK(next.size() == 2);
@@ -501,10 +508,10 @@ TEST(LibraryRead, aGameBootedFromAnOlderBuildsRowGetsItsRightHash)
     CHECK(folders.MakeOldRowsWrong());
     Library library;
     folders.Open(library);
-    Library::Identity unread = library.IdentityFor(file.native(), (folders.Root / "missing.nds").native());
+    Library::Identity unread = library.IdentityFor(PathToUtf8(file), PathToUtf8(folders.Root / "missing.nds"));
     CHECK(!unread.Read);
     CHECK(unread.RaHash == WRONG_HASH);
-    Library::Identity identity = library.IdentityFor(file.native(), file.native());
+    Library::Identity identity = library.IdentityFor(PathToUtf8(file), PathToUtf8(file));
     CHECK(identity.Read);
     CHECK(identity.RaHash == right);
     CHECK(library.GetConfig(right) == Named("Mine"));
@@ -523,11 +530,12 @@ TEST(LibraryRead, aGameBootedInAnotherOnesPlaceLeavesItsSettings)
     std::string right = HashOf(file);
     Library library;
     folders.Open(library);
-    CHECK(library.IdentityFor(file.native(), file.native()).RaHash == right);
+    CHECK(library.IdentityFor(PathToUtf8(file), PathToUtf8(file)).RaHash == right);
     CHECK(library.GetConfig(right) == RomConfig());
     CHECK(library.GetConfig(WRONG_HASH) == Named("Mine"));
 }
 
+#ifndef _WIN32
 // /proc/self/mem is a regular file that can't be measured or read at its start
 TEST(LibraryRead, anArchiveWhoseSeekOrReadFailsIsUnreadable)
 {
@@ -543,5 +551,6 @@ TEST(LibraryRead, anArchiveWhoseSeekOrReadFailsIsUnreadable)
         CHECK(unreadable);
     }
 }
+#endif
 
 }

@@ -764,6 +764,7 @@ target_link_libraries(melonade-desktop-tests PRIVATE lua)
 # the atomic file write (FileUtil), which the Lua scripts' saved data uses too
 target_sources(melonade-desktop-tests PRIVATE
     tests/FileUtilTests.cpp
+    tests/TestLinks.h
     src/FileUtil.cpp
     src/FileUtil.h)
 # the play time clock and the save backups' names and rules, plain logic
@@ -791,39 +792,40 @@ target_sources(melonade-desktop-tests PRIVATE
     src/cheats/UsrCheatParser.cpp
     src/cheats/XmlCheatParser.cpp
     src/cheats/XmlReader.cpp)
+# the library, the save slots, the save backups and the ROM file opener on real files, with what those files need to link
+target_sources(melonade-desktop-tests PRIVATE
+    tests/FileBrowserTests.cpp
+    tests/LibraryCloseTests.cpp
+    tests/LibraryReadTests.cpp
+    tests/PlayHistoryTests.cpp
+    tests/SaveBackupsTests.cpp
+    src/ArtImage.cpp
+    src/FileBrowser.cpp
+    src/Http.cpp
+    src/ImageFile.cpp
+    src/Library.cpp
+    src/LibraryDb.cpp
+    src/MetadataArtRules.cpp
+    src/MetadataLibretro.cpp
+    src/MetadataRa.cpp
+    src/MetadataSync.cpp
+    src/RomFile.cpp
+    src/RomHashes.cpp
+    src/SaveBackups.cpp
+    src/SaveSlots.cpp
+    src/Settings.cpp
+    "${APP_CPP}/RomIconBuilder.cpp")
+target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
 if (WIN32)
-    target_sources(melonade-desktop-tests PRIVATE src/Settings.cpp)
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz sqlite3)
-endif()
-# the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
-if (NOT WIN32)
+    target_sources(melonade-desktop-tests PRIVATE tests/WindowsPathTests.cpp)
+    target_link_libraries(melonade-desktop-tests PRIVATE ole32 uuid shell32 windowscodecs winhttp)
+else()
     target_sources(melonade-desktop-tests PRIVATE
-        tests/FileBrowserTests.cpp
-        tests/LibraryCloseTests.cpp
         tests/LinuxPathTests.cpp
-        tests/LibraryReadTests.cpp
-        tests/PlayHistoryTests.cpp
-        tests/SaveBackupsTests.cpp
         tests/SleepWatchTests.cpp
-        src/ArtImage.cpp
-        src/FileBrowser.cpp
-        src/Http.cpp
-        src/ImageFile.cpp
-        src/Library.cpp
-        src/LibraryDb.cpp
-        src/MetadataArtRules.cpp
-        src/MetadataLibretro.cpp
-        src/MetadataRa.cpp
-        src/MetadataSync.cpp
         src/Portal.cpp
-        src/RomFile.cpp
-        src/RomHashes.cpp
-        src/SaveBackups.cpp
-        src/SaveSlots.cpp
-        src/Settings.cpp
-        src/SleepWatch.cpp
-        "${APP_CPP}/RomIconBuilder.cpp")
-    target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
+        src/SleepWatch.cpp)
+    target_link_libraries(melonade-desktop-tests PRIVATE PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()
 # after rhash-rom, whose hash.c must win over the one in rcheevos; the progress check tests need rcheevos' runtime and md5
 target_link_libraries(melonade-desktop-tests PRIVATE rcheevos)

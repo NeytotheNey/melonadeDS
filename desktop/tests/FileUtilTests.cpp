@@ -5,6 +5,7 @@
 
 #include "FileUtil.h"
 #include "Test.h"
+#include "TestLinks.h"
 
 using namespace Frontend;
 namespace fs = std::filesystem;
@@ -43,6 +44,31 @@ TEST(FileUtil, aWriteReplacesTheFileAndLeavesNoTempFile)
     CHECK(wroteSecond);
     CHECK(second == text);
     CHECK(!tempLeft);
+}
+
+TEST(FileUtil, aWriteToALinkGoesToItsTarget)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-link";
+    RemoveTree(root);
+    fs::create_directories(root, error);
+    std::ofstream(root / "real") << "hello";
+    bool linked = MakeLink("real", root / "link") && MakeLink("gone", root / "dead");
+    std::error_code plainError, missingError, linkError, deadError, sizeError;
+    fs::path plain = WriteTarget(root / "real", plainError), missing = WriteTarget(root / "new", missingError);
+    fs::path target = linked ? WriteTarget(root / "link", linkError) : fs::path();
+    if (linked)
+        (void)WriteTarget(root / "dead", deadError);
+    bool isSame = linked && fs::equivalent(target, root / "real", error);
+    uint64_t size = linked ? FileSize(root / "link", sizeError) : 0;
+    RemoveTree(root);
+    CHECK(!plainError && plain == root / "real");
+    CHECK(!missingError && missing == root / "new");
+    if (!linked)
+        return;
+    CHECK(!linkError && target.filename() == "real" && isSame);
+    CHECK(deadError);
+    CHECK(!sizeError && size == 5);
 }
 
 #ifndef _WIN32

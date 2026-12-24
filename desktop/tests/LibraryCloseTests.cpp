@@ -1,7 +1,9 @@
 // The library and the metadata sync while a worker is stuck in the file system (a FIFO nobody writes to, as an offline share)
+#ifndef _WIN32
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -32,6 +34,7 @@ namespace
 
 constexpr std::chrono::milliseconds LIMIT(50);
 
+#ifndef _WIN32
 // the share answering again: whoever opens the FIFO from now on, or waits for it already, goes on
 class FifoWriter
 {
@@ -55,6 +58,7 @@ bool CloseReturns(Closing& closing, bool& ended, const std::function<void()>& wa
     ended = close.get();
     return returned;
 }
+#endif
 
 // a ROM of zeros on a share that stops answering at the second read, rc_hash's first, until Answer
 class StuckRom : public RomData
@@ -101,6 +105,7 @@ fs::path MakeRoot(const char* name)
 
 }
 
+#ifndef _WIN32
 TEST(LibraryClose, aStuckWorkerIsLeftBehindAndMayWakeAfterwards)
 {
     std::error_code error;
@@ -196,6 +201,7 @@ TEST(LibraryClose, aStuckHashingIsLeftBehindAndMayWakeAfterwards)
     CHECK(!syncEnded);
     CHECK(scanEnded);
 }
+#endif
 
 TEST(LibraryClose, anArtClearIsFinishedWhateverTheLimit)
 {
