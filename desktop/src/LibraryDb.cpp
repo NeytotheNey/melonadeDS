@@ -76,7 +76,7 @@ const Migration kMigrations[] = {
         "  value TEXT NOT NULL"
         ");"},
     {4,
-        // 1 when stored by a build that checks every read behind it; the rest may hold a short read's hash and are read again once
+        // scanned_at when stored by a build that checks every read behind it; the rest may hold a short read's hash and are read again once
         "ALTER TABLE roms ADD COLUMN read_checked INTEGER NOT NULL DEFAULT 0;"},
 };
 
@@ -410,7 +410,7 @@ bool LibraryDb::LoadRoms(std::vector<LibraryEntry>& out)
             e.Icon = std::make_shared<std::vector<uint8_t>>(blob, blob + 32 * 32 * 4);
         }
         e.ScannedAt = q.ColInt(16);
-        e.ReadChecked = q.ColInt(17) != 0;
+        e.ReadChecked = q.ColInt(17) == e.ScannedAt;
         out.push_back(std::move(e));
     }
     return true;
@@ -458,10 +458,10 @@ bool LibraryDb::StoreRom(LibraryEntry& e)
               " header_title = ?, title = ?, title_language = ?, developer = ?, dsiware = ?, ra_hash = ?, icon = ?, scanned_at = ?,"
               " crc32 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN crc32 END,"
               " md5 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN md5 END,"
-              " sha1 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN sha1 END, read_checked = 1 WHERE id = ?17"
+              " sha1 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN sha1 END, read_checked = ?16 WHERE id = ?17"
             : "INSERT INTO roms (path, entry, file_size, file_time, state, rom_size, game_code, region, header_title, title,"
               " title_language, developer, dsiware, ra_hash, icon, scanned_at, read_checked)"
-              " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
+              " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?16)");
         ins.Text(1, e.Path);
         ins.Text(2, e.Entry);
         ins.Int(3, (int64_t)e.FileSize);

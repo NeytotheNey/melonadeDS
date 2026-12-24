@@ -150,7 +150,7 @@ private:
     std::string PrepareFile(const std::string& path, std::string& error);
     // The settings of a file whose key changed when it was read again; [to]'s own win, and false leaves everything as it was.
     bool MoveConfig(const std::string& from, const std::string& to);
-    // [key] lowercased, or the key its settings moved to this run (under Lock)
+    // [key] lowercased, or the one that took its place this run (under Lock)
     std::string CurrentKey(const std::string& key) const;
 
     LibraryDb Db;
@@ -177,12 +177,10 @@ private:
     // the worker's own copy of every row (Publish reads it under Lock), and the last-played times (under Lock)
     std::vector<LibraryEntry> Rows;
     std::map<std::string, int64_t> Plays;
-    // keys whose settings moved this run, for a running game or an open menu that still has the old one (under Lock)
+    // the new keys of files whose key changed this run, for a running game or an open menu that still has the old one (under Lock)
     std::map<std::string, std::string> MovedKeys;
     // the games' own settings, by ConfigKey (under Lock)
     std::map<std::string, RomConfig> Configs;
-    // rc_hash reads through a global: one ROM at a time (the scan, and a game booted from outside the list)
-    std::mutex HashLock;
     // ids for rows the database couldn't store, unique for the run
     int64_t NextTempId = -1;
 };

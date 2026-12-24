@@ -396,12 +396,51 @@ TEST(LibraryRead, movedSettingsLeaveTheRightKeysOwn)
         library.SetConfig(right, Named("Own"));
     });
     CHECK(folders.MakeOldRowsWrong());
+    std::vector<LibraryEntry> healed = folders.Scan();
     RomConfig old;
-    std::vector<LibraryEntry> healed = folders.Scan({}, [&](Library& library) { old = library.GetConfig(WRONG_HASH); });
+    folders.Scan({}, [&](Library& library) { old = library.GetConfig(WRONG_HASH); });
     CHECK(healed.size() == 1);
     CHECK(healed[0].RaHash == right);
     CHECK(healed[0].Config == Named("Own"));
     CHECK(old == Named("Old"));
+}
+
+// a menu open on a row without settings while its key changes, from a wrong hash or a failed read's path
+TEST(LibraryRead, settingsMadeWithAnOldKeyAreTheGames)
+{
+    Folders folders("heal-menu");
+    fs::path rom = folders.Root / "roms" / "a.nds", zip = folders.Root / "roms" / "b.zip";
+    Rewrite(rom, MakeRom('a'));
+    Rewrite(zip, MakeZip(MakeRom('b'), ARM9_AT));
+    CHECK(folders.Scan().size() == 2);
+    CHECK(folders.MakeOldRowsWrong());
+    CHECK(folders.Sql("UPDATE roms SET ra_hash = NULL WHERE state = 3"));
+    Rewrite(zip, MakeZip(MakeRom('b')));
+    folders.Scan({}, [&](Library& library)
+    {
+        library.SetConfig(WRONG_HASH, Named("Mine"));
+        library.SetConfig(Library::ConfigKey("", zip.native()), Named("Mine"));
+    });
+    std::vector<LibraryEntry> next = folders.Scan();
+    CHECK(next.size() == 2);
+    for (const LibraryEntry& e : next)
+    {
+        CHECK(e.State == LibraryEntry::kRead);
+        CHECK(e.Config == Named("Mine"));
+    }
+}
+
+// an older build that reads a changed file again in a library this build has checked
+TEST(LibraryRead, aRowAnOlderBuildStoredOverACheckedOneIsReadAgain)
+{
+    Folders folders("heal-between");
+    fs::path file = folders.Root / "roms" / "a.nds";
+    Rewrite(file, MakeRom('a'));
+    CHECK(folders.Scan().size() == 1);
+    CHECK(folders.Sql(std::string("UPDATE roms SET scanned_at = scanned_at + 1, ra_hash = '") + WRONG_HASH + "'"));
+    std::vector<LibraryEntry> healed = folders.Scan();
+    CHECK(healed.size() == 1);
+    CHECK(healed[0].RaHash == HashOf(file));
 }
 
 // two games with one wrong hash, one of them in a folder that isn't there: each gets the settings when it's read again
@@ -451,6 +490,40 @@ TEST(LibraryRead, aGameBootedFromAnOlderBuildsRowGetsItsRightHash)
     CHECK(identity.Read);
     CHECK(identity.RaHash == right);
     CHECK(library.GetConfig(right) == Named("Mine"));
+}
+
+TEST(LibraryRead, aGameBootedInAnotherOnesPlaceLeavesItsSettings)
+{
+    Folders folders("heal-replaced");
+    fs::path file = folders.Root / "roms" / "a.nds";
+    Rewrite(file, MakeRom('a'));
+    folders.Scan({}, [](Library& library) { library.SetConfig(WRONG_HASH, Named("Mine")); });
+    CHECK(folders.MakeOldRowsWrong());
+    // the same size, written an hour later
+    Rewrite(file, MakeRom('b'));
+    fs::last_write_time(file, fs::last_write_time(file) + std::chrono::hours(1));
+    std::string right = HashOf(file);
+    Library library;
+    folders.Open(library);
+    CHECK(library.IdentityFor(file.native(), file.native()).RaHash == right);
+    CHECK(library.GetConfig(right) == RomConfig());
+    CHECK(library.GetConfig(WRONG_HASH) == Named("Mine"));
+}
+
+// /proc/self/mem is a regular file that can't be measured or read at its start
+TEST(LibraryRead, anArchiveWhoseSeekOrReadFailsIsUnreadable)
+{
+    Folders folders("seek-zip");
+    for (const char* name : {"a.zip", "a.7z"})
+    {
+        fs::path file = folders.Root / name;
+        fs::create_symlink("/proc/self/mem", file);
+        ArchiveEntry entry;
+        std::string error;
+        bool unreadable = false;
+        CHECK(!FindRomInArchive(file, entry, error, &unreadable));
+        CHECK(unreadable);
+    }
 }
 
 }

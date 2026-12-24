@@ -62,6 +62,16 @@ struct FoundFile
 };
 
 #ifndef _WIN32
+// whether [row]'s file still has the size and the last write time Walk gave it
+bool IsSameFile(const LibraryEntry& row)
+{
+    fs::path path = PathFromUtf8(row.Path);
+    std::error_code sizeError, timeError;
+    uint64_t size = fs::file_size(path, sizeError);
+    int64_t time = (int64_t)fs::last_write_time(path, timeError).time_since_epoch().count();
+    return !sizeError && !timeError && size == row.FileSize && time == row.FileTime;
+}
+
 // Finds ROMs under [dir]; links are not followed, and names go back to the database as bytes.
 void Walk(const std::string& dir, std::vector<FoundFile>& out, const std::atomic<bool>& stop, int depth)
 {
@@ -97,6 +107,15 @@ void Walk(const std::string& dir, std::vector<FoundFile>& out, const std::atomic
 #else
 // FILE_ATTRIBUTE_RECALL_ON_OPEN and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, which older MinGW headers lack: a cloud file not on the disk
 constexpr DWORD kRecallOnOpen = 0x00040000, kRecallOnDataAccess = 0x00400000;
+
+// whether [row]'s file still has the size and the last write time Walk gave it
+bool IsSameFile(const LibraryEntry& row)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    return GetFileAttributesExW(PathFromUtf8(row.Path).c_str(), GetFileExInfoStandard, &data)
+        && (((uint64_t)data.nFileSizeHigh << 32) | data.nFileSizeLow) == row.FileSize
+        && (int64_t)(((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime) == row.FileTime;
+}
 
 std::wstring Join(const std::wstring& dir, const std::wstring& name)
 {
@@ -404,20 +423,22 @@ std::string Library::CurrentKey(const std::string& key) const
 bool Library::MoveConfig(const std::string& from, const std::string& to)
 {
     std::lock_guard guard(Lock);
-    auto config = Configs.find(from);
-    if (config == Configs.end() || Configs.count(to))
+    if (from == to)
         return true;
-    // another file with the old key needs its settings there until it's read again too
-    bool shared = std::count_if(Rows.begin(), Rows.end(), [&](const LibraryEntry& e) { return ConfigKey(e) == from; }) > 1;
-    if (!Db.MoveConfig(from, to, shared))
-        return false;
-    Configs[to] = config->second;
-    if (!shared)
+    // another file with the old hash needs its settings there until it's read again too (a path is one file's key)
+    bool shared = std::count_if(Rows.begin(), Rows.end(), [&](const LibraryEntry& e) { return Lower(e.RaHash) == from; }) > 1;
+    auto config = Configs.find(from);
+    if (config != Configs.end() && !Configs.count(to))
     {
-        Configs.erase(config);
-        MovedKeys[from] = to;
+        if (!Db.MoveConfig(from, to, shared))
+            return false;
+        Configs[to] = config->second;
+        if (!shared)
+            Configs.erase(config);
+        printf("library: the settings of %s %s %s\n", from.c_str(), shared ? "copied to" : "moved to", to.c_str());
     }
-    printf("library: the settings of %s %s %s\n", from.c_str(), shared ? "copied to" : "moved to", to.c_str());
+    if (!shared)
+        MovedKeys[from] = to;
     return true;
 }
 
@@ -446,16 +467,18 @@ Library::Identity Library::IdentityFor(const std::string& path, const std::strin
             unchecked = e;
         }
     }
+    // (another file in its place has settings of its own)
+    if (unchecked && !IsSameFile(*unchecked))
+        unchecked.reset();
     Identity id;
     std::unique_ptr<RomData> data = OpenRomFile(PathFromUtf8(romFile));
     RomInfo info;
-    std::lock_guard guard(HashLock);
     if (data && ReadRomInfo(*data, Language, info))
         id = {info.RaHash, info.DsiWare, true};
     // an unchecked row's settings follow the hash read now (or at the next scan, if that fails); unread, its hash is the best guess
     if (unchecked && !id.Read)
         id = {unchecked->RaHash, unchecked->DsiWare, false};
-    else if (unchecked && data->Size() == unchecked->RomSize)
+    else if (unchecked)
         (void)MoveConfig(ConfigKey(*unchecked), ConfigKey(id.RaHash, norm));
     return id;
 }
@@ -747,10 +770,7 @@ void Library::Scan()
                     if (broken)
                         error = "can't open it";
                 }
-                {
-                    std::lock_guard hashGuard(HashLock);
-                    ok = data && ReadRomInfo(*data, Language, info);
-                }
+                ok = data && ReadRomInfo(*data, Language, info);
                 broken = broken || (!ok && data && data->Failed());
             }
             catch (const std::exception& x)
@@ -768,7 +788,7 @@ void Library::Scan()
             if (keepsRow)
             {
                 failed++;
-                printf("library: couldn't read %s again%s%s; it stays as it was until the next scan\n",
+                printf("library: couldn't %s %s%s%s; its row stays as it was until the next scan\n", broken ? "read" : "move the settings of",
                     PathToUtf8(path.filename()).c_str(), error.empty() ? "" : ": ", error.c_str());
                 seen[it->second] = true;
                 std::lock_guard guard(Lock);
@@ -819,6 +839,7 @@ void Library::Scan()
         fflush(stdout);
         {
             std::lock_guard guard(Lock);
+            MovedKeys.erase(ConfigKey(e));
             if (it != byPath.end())
             {
                 Rows[it->second] = std::move(e);

@@ -41,7 +41,7 @@ struct RomInfo
     std::vector<uint8_t> Icon; // 32 x 32 RGBA, empty when the banner has none (or one of a single color, as the app treats it)
 };
 
-// Reads header, banner and RA hash; false if not a DS ROM or unreadable (RomData::Failed says which).
+// Reads header, banner and RA hash; false if not a DS ROM or unreadable (RomData::Failed says which); any thread, several at once.
 bool ReadRomInfo(RomData& data, int language, RomInfo& out);
 
 // Banner language from the Windows display language (0-7, English default); env var overrides for tests.

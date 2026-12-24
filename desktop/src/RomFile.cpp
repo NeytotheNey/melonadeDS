@@ -171,24 +171,23 @@ public:
     {
         if (Open)
             mz_zip_reader_end(&Zip);
-        if (File)
-            fclose(File);
     }
     bool OpenFile(const fs::path& path)
     {
         memset(&Zip, 0, sizeof(Zip));
-        // opened here, not by miniz, which doesn't tell a failed read from a file that isn't a zip
-#ifdef _WIN32
-        File = _wfopen(path.c_str(), L"rb");
-#else
-        File = fopen(path.c_str(), "rbe");
-#endif
-        Open = File && mz_zip_reader_init_cfile(&Zip, File, 0, 0) != 0;
-        ReadFailed = !File || ferror(File) || (!Open && mz_zip_get_last_error(&Zip) == MZ_ZIP_ALLOC_FAILED);
-        return Open;
+        // read through RomData, since miniz doesn't tell a failed seek or read from a file that isn't a zip
+        File = OpenRomFile(path);
+        if (File)
+        {
+            Zip.m_pRead = [](void* file, mz_uint64 offset, void* out, size_t size) { return ((RomData*)file)->Read(offset, out, size); };
+            Zip.m_pIO_opaque = File.get();
+            Open = mz_zip_reader_init(&Zip, File->Size(), 0) != 0;
+        }
+        ReadFailed = !File || File->Failed() || (!Open && mz_zip_get_last_error(&Zip) == MZ_ZIP_ALLOC_FAILED);
+        return Open && !ReadFailed;
     }
     mz_zip_archive Zip;
-    FILE* File = nullptr;
+    std::unique_ptr<RomData> File;
     bool Open = false, ReadFailed = false;
 };
 
