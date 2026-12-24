@@ -685,6 +685,10 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
     void* save = nullptr;
     size_t saveLength = core->savedataClone(core, &save);
 
+    // mGBA leaves the fields it does not use unwritten and reads one of them back (hw.unlCartFlags)
+    if (size >= GbaStateFile::HEADER_SIZE + coreLength)
+        memset(buffer + GbaStateFile::HEADER_SIZE, 0, coreLength);
+
     size_t length = 0;
     if (saveLength <= MAX_SAVE_BYTES && GbaStateFile::writeHeader(buffer, size, (u32) coreLength, (u32) saveLength, 0)
         && core->saveState(core, buffer + GbaStateFile::HEADER_SIZE))
@@ -930,13 +934,14 @@ const char* GbaCore::writeLuaMemory(u32 address, int size, bool isArm7, u32 valu
 
 bool GbaCore::saveLuaState(std::vector<u8>& data)
 {
-    std::vector<u8> state(maxStateSize);
-    size_t length = serializeState(state.data(), state.size());
+    // Not zeroed, so only the pages the state writes are touched
+    std::unique_ptr<u8[]> state(new u8[maxStateSize]);
+    size_t length = serializeState(state.get(), maxStateSize);
     if (length == 0)
         return false;
 
     // A copy, so the slot holds only the state's bytes and not the largest state's capacity
-    data.assign(state.begin(), state.begin() + length);
+    data.assign(state.get(), state.get() + length);
     return true;
 }
 
