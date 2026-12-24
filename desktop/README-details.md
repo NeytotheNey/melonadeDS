@@ -514,7 +514,7 @@ Open ROM), nothing found in them (Add a ROM folder, Rescan, Open ROM), or nothin
 | Y | Y | Sort and filter: alphabetically or recently played (chosen again, the order turns around); all, played or not played (not saved, as in the app) |
 | L / R | Q / W | the other view |
 | Select | I | the game's details |
-| Start | M | More: Settings, ROM folders, Rescan the library, Open ROM, Quit |
+| Start | M | More, a small menu under the last button: Settings, ROM folders, Rescan the library, Open ROM, Quit |
 
 The D-pad moves between games; up from the strip or the first row goes to the four buttons for the search, sort, view and More, and down
 comes back. With the mouse or touch a press on another game shows it and one on the shown game, its picture or PLAY starts it; a held

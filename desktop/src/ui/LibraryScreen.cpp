@@ -114,8 +114,8 @@ bool TakeMove(bool isFocused, ImGuiDir dir)
 
 bool LibraryScreen::Back(App&)
 {
-    if (Opened != Panel::None)
-        ClosePanel();
+    if (IsSortOpen)
+        CloseSort();
     else if (IsSearching)
         CloseSearch();
     // the root: nothing to go back to
@@ -124,41 +124,39 @@ bool LibraryScreen::Back(App&)
 
 void LibraryScreen::Tab(App& app, int)
 {
-    if (Opened == Panel::None && HasLibrary(app))
+    if (!IsSortOpen && HasLibrary(app))
         SetView(app, !IsList(app));
 }
 
-void LibraryScreen::MenuButton(App&)
+void LibraryScreen::MenuButton(App& app)
 {
-    if (Opened == Panel::More)
-        ClosePanel();
-    else if (Opened == Panel::None)
-        OpenPanel(Panel::More);
+    if (!IsSortOpen)
+        OpenMenu(app);
 }
 
 void LibraryScreen::Extra(App& app)
 {
-    if (Opened == Panel::Sort)
-        ClosePanel();
-    else if (Opened == Panel::None && HasLibrary(app))
-        OpenPanel(Panel::Sort);
+    if (IsSortOpen)
+        CloseSort();
+    else if (HasLibrary(app))
+        OpenSort();
 }
 
 void LibraryScreen::Clear(App& app)
 {
     // opened by the next frame, as the keyboard's X would type itself into the field
-    WantsSearch = Opened == Panel::None && HasLibrary(app);
+    WantsSearch = !IsSortOpen && HasLibrary(app);
 }
 
 void LibraryScreen::DeleteKey(App&)
 {
-    if (Opened == Panel::None && IsSearching)
+    if (!IsSortOpen && IsSearching)
         CloseSearch();
 }
 
 void LibraryScreen::Details(App& app)
 {
-    const LibraryEntry* game = Opened == Panel::None ? Shown(app) : nullptr;
+    const LibraryEntry* game = IsSortOpen ? nullptr : Shown(app);
     if (game)
         app.Push(MakeGameDetailsScreen(*game));
 }
@@ -331,7 +329,7 @@ void LibraryScreen::SettleSavedFocus(App& app, const Progress& progress)
     if (SavedFocusSettled)
         return;
     bool isThere = std::any_of(Visible.begin(), Visible.end(), [&](const LibraryEntry* e) { return _stricmp(e->Path.c_str(), SavedFocus.c_str()) == 0; });
-    if (isThere && ShownId && Opened == Panel::None)
+    if (isThere && ShownId && !IsSortOpen)
     {
         ShownId = 0;
         if (host.Library)
@@ -355,7 +353,7 @@ void LibraryScreen::FollowContent(App& app, const Progress& progress)
     size_t total = Source ? Source->size() : 0;
     int shape = !Visible.empty() ? 0 : progress.Scanning ? 1 : total > 0 ? 2 : Folders(app).empty() ? 3 : 4;
     bool isOther = shape != Shape && Shape != -1 && shape != 1, isGone = IsGameFocused && !Visible.empty() && !Places.count(ShownId);
-    if ((isOther || isGone) && Opened == Panel::None && !IsTyping)
+    if ((isOther || isGone) && !IsSortOpen && !IsTyping)
         RefocusGame();
     Shape = shape;
 }
@@ -485,9 +483,9 @@ void LibraryScreen::Draw(App& app)
     SettleSavedFocus(app, progress);
     FollowContent(app, progress);
     OpenFirstGame(app, progress);
-    if (Opened != Panel::None)
+    if (IsSortOpen)
     {
-        DrawPanel(app);
+        DrawSortPage(app);
         return;
     }
 
@@ -592,6 +590,7 @@ void LibraryScreen::DrawControls(App& app, const Place& place)
 {
     if (!place.Sizes.IsWide)
         AppTitleAt(app, ImVec2(place.CoverLeft, place.Min.y + app.Px(TALL_TOP)), place.GamesRight - place.Margin, BIG_HEADING, false);
+    ButtonsEnd = ImVec2(place.GamesRight - place.Margin, Snap(app, place.ControlsTop + app.Px(LIBRARY_CONTROL)));
     if (IsSearching)
     {
         DrawSearch(app, place);
@@ -607,11 +606,11 @@ void LibraryScreen::DrawControls(App& app, const Place& place)
         if (!DrawControl(app, place, i, count, min, max))
             continue;
         if (count == 1 || i == 3)
-            OpenPanel(Panel::More);
+            OpenMenu(app);
         else if (i == 2)
             SetView(app, !place.IsList);
         else if (i == 1)
-            OpenPanel(Panel::Sort);
+            OpenSort();
         else
             WantsSearch = true;
     }
@@ -677,7 +676,10 @@ void LibraryScreen::DrawBar(App& app, const Place& place)
     float room = size.x / app.GetScale() - 2 * SCREEN_MARGIN - 110;
     bool hasAll = room >= ALL_HINTS, hasSome = room >= SOME_HINTS;
     const char* choose = IsGameFocused ? "Play" : "Select";
-    if (Visible.empty())
+    // the menu is open
+    if (app.Top() != this)
+        FooterHints(app, {{"A|Enter", "Select"}, {"B|Esc", "Back"}}, c.Ground);
+    else if (Visible.empty())
         FooterHints(app, {{"A|Enter", choose}, {"START|M", "More"}}, c.Ground);
     else if (hasAll)
         FooterHints(app, {{"A|Enter", choose}, {"Hold A|Hold Enter", "Settings", IsGameFocused}, {"X", "Search"}, {"Y", "Sort"}, {"L/R|Q/W", "View"},
