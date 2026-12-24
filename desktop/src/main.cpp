@@ -65,6 +65,7 @@
 #include "Frontend.h"
 #include "GameSession.h"
 #include "Gamescope.h"
+#include "GLProfile.h"
 #include "HostBindings.h"
 #include "ImageFile.h"
 #include "Input.h"
@@ -293,13 +294,15 @@ int main(int argc, char** argv)
     // a hidden window never has the focus, and its virtual pad (--virtual-pad) has to be heard anyway
     if (opts.Hidden)
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    bool steamDesktop = false; // started from Steam in a Linux desktop session
 #ifndef _WIN32
     // the Wayland app ID and the X11 window class are the menu entry's name (melonade-desktop.desktop), so the taskbar shows its icon
     // and name whatever the binary is called; SDL2 reads it from the environment (sdl2-compat makes it SDL3's SDL_APP_ID), one set outside wins
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", "melonade-desktop", 0);
     // Steam Input seems to find the focused game through X11: with a Wayland window the pad stays on Steam's desktop layout, which types keys
     const char* steamGame = SDL_getenv("SteamGameId");
-    if (steamGame && *steamGame && !Frontend::IsUnderGamescope())
+    steamDesktop = steamGame && *steamGame && !Frontend::IsUnderGamescope();
+    if (steamDesktop)
         SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland"); // a driver set in the environment wins
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0)
@@ -427,12 +430,10 @@ int main(int argc, char** argv)
     if (!opts.VirtualPad.empty() && !input.AttachVirtualPad(opts.VirtualPad))
         return 1;
 
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+    // Steam draws its overlay in the GLX swaps of a desktop context only, but takes the pad for it over an ES one too
+    const bool steamOverlay = steamDesktop && strcmp(SDL_GetCurrentVideoDriver(), "x11") == 0;
+    const bool desktopGL = (steamOverlay || opts.DesktopGL) && Frontend::CanUseDesktopGL();
+    Frontend::SetGLAttributes(desktopGL);
 
     // the main window, in its place for the mode the run starts in; with detached screens the second one opens once the context is made
     Frontend::ScreenWindows windows;
@@ -465,7 +466,7 @@ int main(int argc, char** argv)
     SDL_GLContext uiContext = SDL_GL_CreateContext(window);
     if (!uiContext)
     {
-        fprintf(stderr, "can't make a GLES 3.2 context: %s\n", SDL_GetError());
+        fprintf(stderr, "can't make %s context: %s\n", desktopGL ? "a desktop GL 4.5" : "a GLES 3.2", SDL_GetError());
         return 1;
     }
     SDL_GL_MakeCurrent(window, uiContext);
@@ -481,7 +482,7 @@ int main(int argc, char** argv)
     SDL_GLContext emuContext = emuWindow ? SDL_GL_CreateContext(emuWindow) : nullptr;
     if (!emuContext)
     {
-        fprintf(stderr, "can't make the emulator's GLES 3.2 context: %s\n", SDL_GetError());
+        fprintf(stderr, "can't make the emulator's GL context: %s\n", SDL_GetError());
         return 1;
     }
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
@@ -515,7 +516,8 @@ int main(int argc, char** argv)
     }
     if (cacheDir.empty())
         printf("compute cache: none on disk this run, the Compute programs are built at each start\n");
-    OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + "/compute_programs.bin");
+    // a file per context type, as neither can use the other's program binaries and would replace them
+    OpenGL::SetShaderCachePath(cacheDir.empty() ? std::string() : cacheDir + (desktopGL ? "/compute_programs_desktop_gl.bin" : "/compute_programs.bin"));
 #ifdef VKRENDERER_ENABLED
     VulkanRenderer::SetPipelineCachePath(cacheDir.empty() ? std::string() : cacheDir + "/vulkan_pipelines.bin");
 #endif

@@ -21,9 +21,9 @@ GLuint CompileShader(GLenum type, const std::string& code, const std::string& na
     GLuint shader = glCreateShader(type);
     if (!shader)
         return 0;
-    const char* text = code.c_str();
-    GLint length = (GLint)code.size();
-    glShaderSource(shader, 1, &text, &length);
+    // the app's shaders without a version are GLSL ES 1.00, which a desktop context (GLProfile.h) would take as desktop GLSL 1.10
+    const char* parts[] = {code.rfind("#version", 0) == 0 ? "" : "#version 100\n", code.c_str()};
+    glShaderSource(shader, 2, parts, nullptr);
     glCompileShader(shader);
     GLint compiled = GL_FALSE;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);

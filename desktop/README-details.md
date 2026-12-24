@@ -22,6 +22,7 @@ window gets a real **OpenGL ES 3.2 context** through the GPU driver's WGL ES pro
 and Intel all have one) instead of a desktop GL one. The core is compiled against the same Khronos
 GLES 3.2 headers as on Android (`gl/khronos`), with the functions loaded at run time by
 `gl/pc_gl_loader.cpp`, since Windows has no GLES library to link. Nothing in the renderers changes.
+The one exception is a start [from Steam](#the-context-under-steam) in a Linux desktop session.
 
 ## Building
 
@@ -1345,6 +1346,16 @@ the window sizes are held in SDL's points but saved in pixels (`windows: 1.50 pi
 the same size with either.
 A known limit: started detached on KWin, F9 twice in one run can leave the main window at its together size when detached again,
 as the compositor sends back the size it had before.
+
+### The context under Steam
+
+Steam's in-game overlay draws into the app's GLX swaps, but not over an ES context: nothing shows, while Steam still gives the overlay the
+pad, so the app seems to ignore every input. Started from Steam in a Linux desktop session, on X11, the app therefore asks for a desktop
+OpenGL 4.5 core context (`src/GLProfile.cpp`). `GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a
+hidden window first; without that extension the app keeps the ES context and says so in a `GL:` line. The app's shaders with no
+`#version` are GLSL ES 1.00, so the loader adds `#version 100`, which a desktop context needs. The Compute program cache is a file of its own
+(`compute_programs_desktop_gl.bin`), as program binaries don't carry over. Game Mode, starts outside Steam and Windows keep the ES context.
+`--desktop-gl` asks for the desktop one without Steam.
 
 ### Detached
 

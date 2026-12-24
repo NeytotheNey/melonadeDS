@@ -173,6 +173,8 @@ add_executable(melonade-desktop
     src/Gamescope.h
     src/GameSession.cpp
     src/GameSession.h
+    src/GLProfile.cpp
+    src/GLProfile.h
     src/HostBindings.cpp
     src/HostBindings.h
     src/Http.cpp

@@ -192,6 +192,7 @@ void Usage()
         "  --ui-textures HASH,...      the depth hands these textures' pixels over as 2D on top (flags 1 and 64)\n"
         "  --focus-textures HASH,...   --dof focuses on the biggest polygon of these textures (hex content hashes)\n"
         "  --hidden                   no visible window (with --frames); never fullscreen, saves no window places\n"
+        "  --desktop-gl                desktop OpenGL instead of ES, as when Steam starts the app in a Linux desktop session\n"
         "  --save-window-places        save the window places with --hidden too (tests)\n"
         "  --log FILE                  core log file (default melonade.log next to the exe; an installed Linux build's\n"
         "                              is in the profile folder)\n"
@@ -800,6 +801,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         }
         else if (arg == "--hidden") opts.Hidden = true;
         else if (arg == "--gpu-sync") opts.GpuSync = true;
+        else if (arg == "--desktop-gl") opts.DesktopGL = true;
         else if (arg == "--log") opts.LogPath = next();
         else if (arg == "--cache-dir") opts.CacheDir = next();
         else if (arg == "--verbose") Frontend::VerboseLog = true;
