@@ -1532,7 +1532,11 @@ int main(int argc, char** argv)
                 });
             break;
         case Action::ToggleMicrophone:
-            if (session.Emu && !ui.IsOpen())
+            if (!session.Emu || ui.IsOpen())
+                break;
+            if (mic.GetSource() == Frontend::MicInput::NONE)
+                ui.Toast("The microphone source is None");
+            else
             {
                 mic.SetEnabled(!mic.IsEnabled());
                 ui.Toast(mic.IsEnabled() ? "Microphone on" : "Microphone off");

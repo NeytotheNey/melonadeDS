@@ -1068,11 +1068,12 @@ Settings > Audio > Microphone source, or a game's own in its settings: None, Blo
 microphone (the system's default recording device). The setting applies to a running game at once, unless the game has its own. The app
 starts at Blow; here it's None, as some games (Phantom Hourglass, Nintendogs) listen from their start. Toggle microphone (unbound) switches it for the game that runs.
 
-`src/MicInput` opens the device only while a game listens to it, and closes it in a menu, a pause, the computer's sleep and at the end; a game that
-stops listening keeps it 1.5 s longer, as the core stops it after two frames without a read. A thread of its own opens and
-closes it, SDL's callback resamples to the core's rate into a ring without locks, and the emulator thread takes what's there, or silence. So a
-device that's missing, unplugged or stuck holds nothing up: a toast says it can't be opened, and it's tried again when one is plugged in or the
-game goes on. The log's `microphone:` lines say when it opened and closed.
+`src/MicInput` opens the device only while a game listens to it, and closes it in a menu, a pause, the computer's sleep and at the end. A game listens
+while the core reads its samples, about every 32 ms; 1.5 s without a read close the device, also when the DS sleeps with its lid closed, and
+the next read opens it again. A thread of its own opens and closes it, SDL's callback resamples to the core's rate into a ring without
+locks, and the emulator thread takes what's there, or silence. So the game runs on with a device that's missing, unplugged or slow to open; only the
+sound output, if it's opened at that very moment, can wait for it inside SDL. A toast says once a game that the device can't be opened, and it's
+tried again when one is plugged in or the game goes on. The log's `microphone:` lines say when it opened and closed.
 
 ## Frame pacing
 

@@ -28,7 +28,7 @@ struct MicInput::Shared
     // guards the flags below; never held during a call to the device
     std::mutex Lock;
     std::condition_variable Changed;
-    bool IsWanted = false, IsClosing = false, WasAdded = false, WasRemoved = false, HasEnded = false;
+    bool IsWanted = false, IsClosing = false, WasAdded = false, WasRemoved = false, WasTold = false, HasEnded = false;
     std::atomic_bool IsOpen = false, HasFailed = false;
     // the thread's
     std::unique_ptr<MicDevice> Device;
@@ -48,19 +48,21 @@ MicInput::~MicInput()
 void MicInput::Start()
 {
     // the core starts it again after each state load
-    if (!IsListening.exchange(true))
+    if (!IsStarted)
         State->Ring.Clear();
+    IsStarted = true;
 }
 
 void MicInput::Stop()
 {
-    IsListening = false;
+    IsStarted = false;
 }
 
 int MicInput::Read(int16_t* out, int count)
 {
     if (count <= 0)
         return 0;
+    ReadCount.store(ReadCount.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
     int source = IsOn ? ActiveSource.load() : (int)NONE;
     if (source == BLOW)
     {
@@ -92,19 +94,24 @@ void MicInput::ApplySource()
 
 void MicInput::EndGame()
 {
-    IsListening = false;
+    IsStarted = false;
+    SeenReads = ReadCount;
     IsOn = true;
     SetGameSource(-1);
     SetWanted(false);
+    std::lock_guard guard(State->Lock);
+    State->WasTold = false;
 }
 
 void MicInput::Update(bool isRunning, int64_t nowMs)
 {
-    bool isListening = IsListening;
-    if (isListening)
-        LastListenedMs = nowMs;
-    bool isLingering = IsWanted && nowMs - LastListenedMs < LINGER_MS;
-    SetWanted(isRunning && IsOn && ActiveSource == DEVICE && (isListening || isLingering));
+    uint32_t reads = ReadCount.load(std::memory_order_relaxed);
+    bool wasRead = reads != SeenReads;
+    SeenReads = reads;
+    if (wasRead)
+        LastReadMs = nowMs;
+    bool isLingering = IsWanted && nowMs - LastReadMs < LINGER_MS;
+    SetWanted(isRunning && IsOn && ActiveSource == DEVICE && (wasRead || isLingering));
 }
 
 void MicInput::SetWanted(bool isWanted)
@@ -125,6 +132,7 @@ void MicInput::OnDeviceAdded()
 {
     std::lock_guard guard(State->Lock);
     State->WasAdded = true;
+    State->WasTold = false;
     State->Changed.notify_all();
 }
 
@@ -182,7 +190,7 @@ void MicInput::Run(std::shared_ptr<Shared> shared)
             lock.lock();
             s.IsOpen = isOpen = isOpened;
             hasFailed = !isOpened;
-            if (!isOpened)
+            if (!isOpened && s.IsWanted && !std::exchange(s.WasTold, true))
                 s.HasFailed = true;
         }
         else if (!isOpen)

@@ -30,7 +30,7 @@ class MicInput
 public:
     // the app's MicSource
     enum Source { NONE, BLOW, DEVICE };
-    // a game that stops listening for a moment doesn't close and open the device each time
+    // The device stays open this long after the core's last read, so a slow frame or a short break doesn't close and open it.
     static constexpr int64_t LINGER_MS = 1500;
 
     // [device] null: none can be opened, and the source DEVICE is silent
@@ -49,6 +49,8 @@ public:
     // the running game's own source, or less than 0 for the setting's
     void SetGameSource(int source) { GameSource = source; ApplySource(); }
     int GetGameSource() const { return GameSource; }
+    // the one in use
+    int GetSource() const { return ActiveSource; }
     // the player's Toggle microphone
     void SetEnabled(bool isEnabled) { IsOn = isEnabled; }
     bool IsEnabled() const { return IsOn; }
@@ -59,7 +61,7 @@ public:
     // a recording device was plugged in or unplugged
     void OnDeviceAdded();
     void OnDeviceRemoved();
-    // true once after the device couldn't be opened
+    // true once after the device couldn't be opened: once a game, and again after one was plugged in
     bool TakeFailure();
     // Closes the device and ends the thread; false when that took longer than [patience], and the thread is left behind.
     bool Close(std::chrono::milliseconds patience);
@@ -75,14 +77,16 @@ private:
     // written by the UI thread, read by the emulator thread
     std::atomic<int> ActiveSource = NONE;
     std::atomic_bool IsOn = true;
-    // written by the emulator thread, read by the UI thread
-    std::atomic_bool IsListening = false;
+    // Written by the emulator thread, read by the UI thread: reads tell who listens, as a DS asleep never calls Mic_Stop.
+    std::atomic<uint32_t> ReadCount = 0;
 
     // the UI thread's
     int GlobalSource = NONE, GameSource = -1;
     bool IsWanted = false;
-    int64_t LastListenedMs = 0;
+    uint32_t SeenReads = 0;
+    int64_t LastReadMs = 0;
     // the emulator thread's
+    bool IsStarted = false;
     size_t BlowPosition = 0;
     int EmptyReads = 0;
 };

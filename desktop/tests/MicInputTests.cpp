@@ -19,7 +19,7 @@ namespace
 struct DeviceLog
 {
     std::atomic<int> Opened = 0, Closed = 0;
-    std::atomic_bool CanOpen = true, IsAlive = true, Hangs = false;
+    std::atomic_bool CanOpen = true, IsAlive = true, Hangs = false, IsOpening = false;
     std::atomic<MicRing*> Ring = nullptr;
 };
 
@@ -29,6 +29,7 @@ public:
     explicit FakeDevice(std::shared_ptr<DeviceLog> log) : Log(std::move(log)) {}
     bool Open(MicRing& ring) override
     {
+        Log->IsOpening = true;
         while (Log->Hangs)
             std::this_thread::sleep_for(milliseconds(1));
         if (!Log->CanOpen)
@@ -54,6 +55,14 @@ bool Soon(const std::function<bool()>& isTrue)
         std::this_thread::sleep_for(milliseconds(1));
     }
     return false;
+}
+
+// a pass of the main loop after the core read the microphone
+void ReadAndUpdate(MicInput& mic, bool isRunning, int64_t nowMs)
+{
+    int16_t sample = 0;
+    (void)mic.Read(&sample, 1);
+    mic.Update(isRunning, nowMs);
 }
 
 // long enough for the device's thread to do what it shouldn't
@@ -115,19 +124,18 @@ TEST(MicInput, theDeviceIsOnlyOpenWhileARunningGameListens)
 {
     auto log = std::make_shared<DeviceLog>();
     MicInput mic(std::make_unique<FakeDevice>(log));
-    // not for blow, not without a listening game, not for a paused one
+    // not for blow, not without a read, not for a paused game
     mic.SetSource(MicInput::BLOW);
     mic.Start();
-    mic.Update(true, 0);
-    mic.Stop();
+    ReadAndUpdate(mic, true, 0);
     mic.SetSource(MicInput::DEVICE);
     mic.Update(true, 10);
-    mic.Start();
-    mic.Update(false, 20);
+    ReadAndUpdate(mic, false, 20);
+    mic.Update(true, 25);
     Settle();
     CHECK_EQ(0, log->Opened.load());
 
-    mic.Update(true, 30);
+    ReadAndUpdate(mic, true, 30);
     CHECK(Soon([&] { return log->Opened == 1; }));
     // a short break keeps it, a longer one doesn't
     mic.Stop();
@@ -143,22 +151,51 @@ TEST(MicInput, theDeviceIsOnlyOpenWhileARunningGameListens)
     for (int way = 0; way < 3; way++)
     {
         mic.Start();
-        mic.Update(true, 5000);
+        ReadAndUpdate(mic, true, 5000);
         opened++;
         CHECK(Soon([&] { return log->Opened == opened; }));
         if (way == 1)
             mic.SetEnabled(false);
         if (way == 2)
             mic.SetSource(MicInput::NONE);
-        mic.Update(way != 0, 5001);
+        ReadAndUpdate(mic, way != 0, 5001);
         CHECK(Soon([&] { return log->Closed == opened; }));
         mic.SetEnabled(true);
     }
     mic.SetSource(MicInput::DEVICE);
-    mic.Update(true, 6000);
+    ReadAndUpdate(mic, true, 6000);
     CHECK(Soon([&] { return log->Opened == 5; }));
     CHECK(mic.Close(milliseconds(2000)));
     CHECK_EQ(5, log->Closed.load());
+}
+
+// a DS that sleeps with its lid closed neither reads the microphone nor stops it
+TEST(MicInput, aGameThatStoppedReadingWithoutAStopClosesTheDevice)
+{
+    auto log = std::make_shared<DeviceLog>();
+    MicInput mic(std::make_unique<FakeDevice>(log));
+    mic.SetSource(MicInput::DEVICE);
+    mic.Start();
+    mic.Update(true, 0);
+    Settle();
+    CHECK_EQ(0, log->Opened.load());
+    // slow frames, more than a second apart
+    int64_t now = 0;
+    for (int i = 0; i < 5; i++)
+        ReadAndUpdate(mic, true, now += 1200);
+    CHECK(Soon([&] { return log->Opened == 1; }));
+    Settle();
+    CHECK_EQ(0, log->Closed.load());
+    // the loop itself stood still for long while the game read on
+    ReadAndUpdate(mic, true, now += 60000);
+    Settle();
+    CHECK_EQ(0, log->Closed.load());
+    for (int pass = 0; pass < 100; pass++)
+        mic.Update(true, now + pass * 16);
+    CHECK(Soon([&] { return log->Closed == 1; }));
+    // the lid open again
+    ReadAndUpdate(mic, true, now + 9000);
+    CHECK(Soon([&] { return log->Opened == 2; }));
 }
 
 TEST(MicInput, aMissingDeviceIsSilentAndTriedAgainWhenOneComes)
@@ -168,18 +205,48 @@ TEST(MicInput, aMissingDeviceIsSilentAndTriedAgainWhenOneComes)
     MicInput mic(std::make_unique<FakeDevice>(log));
     mic.SetSource(MicInput::DEVICE);
     mic.Start();
-    mic.Update(true, 0);
+    ReadAndUpdate(mic, true, 0);
     CHECK(Soon([&] { return mic.TakeFailure(); }));
     CHECK(!mic.TakeFailure());
     std::vector<int16_t> samples(256, 5);
     CHECK_EQ(256, mic.Read(samples.data(), 256));
     CHECK(IsSilent(samples));
     log->CanOpen = true;
-    mic.Update(true, 10);
+    ReadAndUpdate(mic, true, 10);
     Settle();
     CHECK_EQ(0, log->Opened.load());
     mic.OnDeviceAdded();
     CHECK(Soon([&] { return log->Opened == 1; }));
+}
+
+TEST(MicInput, aFailureIsToldOnceAGameAndAgainForANewDevice)
+{
+    auto log = std::make_shared<DeviceLog>();
+    log->CanOpen = false;
+    MicInput mic(std::make_unique<FakeDevice>(log));
+    mic.SetSource(MicInput::DEVICE);
+    // a menu opened and closed between: tried again each time, told the first time
+    auto isTriedAgain = [&]
+    {
+        mic.Update(false, 0);
+        Settle();
+        log->IsOpening = false;
+        ReadAndUpdate(mic, true, 0);
+        bool isTried = Soon([&] { return log->IsOpening.load(); });
+        Settle();
+        return isTried;
+    };
+    CHECK(isTriedAgain());
+    CHECK(mic.TakeFailure());
+    CHECK(isTriedAgain() && isTriedAgain());
+    CHECK(!mic.TakeFailure());
+    mic.OnDeviceAdded();
+    CHECK(Soon([&] { return mic.TakeFailure(); }));
+    CHECK(isTriedAgain());
+    CHECK(!mic.TakeFailure());
+    mic.EndGame();
+    CHECK(isTriedAgain());
+    CHECK(mic.TakeFailure());
 }
 
 TEST(MicInput, anUnpluggedDeviceIsReplacedOrGivenUp)
@@ -188,7 +255,7 @@ TEST(MicInput, anUnpluggedDeviceIsReplacedOrGivenUp)
     MicInput mic(std::make_unique<FakeDevice>(log));
     mic.SetSource(MicInput::DEVICE);
     mic.Start();
-    mic.Update(true, 0);
+    ReadAndUpdate(mic, true, 0);
     CHECK(Soon([&] { return log->Opened == 1; }));
     mic.OnDeviceRemoved();
     CHECK(Soon([&] { return log->Opened == 2; }));
@@ -210,20 +277,21 @@ TEST(MicInput, aDeviceThatHangsHoldsNothingUp)
         MicInput mic(std::make_unique<FakeDevice>(log));
         mic.SetSource(MicInput::DEVICE);
         mic.Start();
-        auto start = std::chrono::steady_clock::now();
+        ReadAndUpdate(mic, true, 0);
+        CHECK(Soon([&] { return log->IsOpening.load(); }));
+        // these come back though Open doesn't
         std::vector<int16_t> samples(256, 5);
         for (int i = 0; i < 100; i++)
         {
-            mic.Update(i % 2 == 0, i);
             CHECK_EQ(256, mic.Read(samples.data(), 256));
             CHECK(IsSilent(samples));
+            mic.Update(i % 2 == 0, i);
         }
-        CHECK(std::chrono::steady_clock::now() - start < milliseconds(500));
         CHECK(!mic.Close(milliseconds(20)));
     }
     // the thread left behind ends without the MicInput
     log->Hangs = false;
-    CHECK(Soon([&] { return log->Opened == log->Closed; }));
+    CHECK(Soon([&] { return log->Opened == 1 && log->Closed == 1; }));
 }
 
 TEST(MicInput, aStateLoadKeepsTheSoundAndLostSoundTurnsSilent)
@@ -232,7 +300,7 @@ TEST(MicInput, aStateLoadKeepsTheSoundAndLostSoundTurnsSilent)
     MicInput mic(std::make_unique<FakeDevice>(log));
     mic.SetSource(MicInput::DEVICE);
     mic.Start();
-    mic.Update(true, 0);
+    ReadAndUpdate(mic, true, 0);
     CHECK(Soon([&] { return log->Ring != nullptr; }));
     std::vector<int16_t> sound(480, 1000), samples(1024);
     log->Ring.load()->Write(sound.data(), 480);
