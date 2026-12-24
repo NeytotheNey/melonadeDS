@@ -160,7 +160,7 @@ std::vector<SaveSlots::Slot> SaveSlots::List() const
 #endif
         {
             slot.Exists = true;
-            // the write time to the 100 ns, so a slot saved twice in a second still gets its new picture
+            // the write time, so a slot saved again gets its new picture (on Windows not within the same second, as it's in whole ones)
             std::error_code timeError;
             slot.Stamp = (long long)fs::last_write_time(slot.File, timeError).time_since_epoch().count();
             slot.When = FormatTime(st.st_mtime);

@@ -321,8 +321,8 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
         }
         std::string file = LibretroFileName(job.Name), folder = LibretroFolderName(job.Name);
         // (on disk only under media\libretro, whatever the DAT's name is)
-        fs::path dir = (MediaDir / "libretro" / PathFromUtf8(folder)).lexically_normal();
-        if (folder.empty() || dir.parent_path() != (MediaDir / "libretro").lexically_normal())
+        fs::path dir = NormalPath(MediaDir / "libretro" / PathFromUtf8(folder));
+        if (folder.empty() || dir.parent_path() != NormalPath(MediaDir / "libretro"))
         {
             fprintf(stderr, "metadata: no folder for the libretro name \"%s\"; skipped\n", job.Name.c_str());
             return;
