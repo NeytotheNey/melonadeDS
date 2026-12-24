@@ -16,20 +16,6 @@ namespace fs = std::filesystem;
 
 using Frontend::ReadFile;
 
-// an empty save file, as the app makes one for a new game, since MelonInstance only loads a ROM with one there
-bool EnsureSaveFile(const std::string& path)
-{
-    std::error_code ec;
-    if (fs::exists(path, ec))
-        return true;
-    // (appending, so a save that only seemed missing keeps what it has)
-    FILE* f = fopen(path.c_str(), "ab");
-    if (!f)
-        return false;
-    fclose(f);
-    return true;
-}
-
 bool LoadStateBytes(const Options& opts, MelonDSAndroid::MelonInstance& emu, const std::vector<u8>& data, const std::string& name)
 {
     // A failed load restores the backup; the .sav on disk stays until the game saves again.

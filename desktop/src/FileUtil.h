@@ -33,13 +33,17 @@ bool IsLink(const std::filesystem::path& path);
 uintmax_t RemoveTree(const std::filesystem::path& path, std::error_code& error);
 // create_directories, which finds no way past a network share's root
 void MakeFolders(const std::filesystem::path& folder, std::error_code& error);
-// Whether nothing is at [path]; false when that can't be told.
+// Whether nothing is at [path], not even a link that leads nowhere; false when that can't be told.
 bool IsMissing(const std::filesystem::path& path);
 // fs::is_directory, which sees a network share's root too
 bool IsFolder(const std::filesystem::path& path);
 // The size of [file], or of the file a link there leads to.
 uint64_t FileSize(const std::filesystem::path& file, std::error_code& error);
-// The file to replace for a write to [file], so a link there stays one; an error when the link can't be followed.
+// The file to replace for a write to [file], so a link there stays one; an error when it leads nowhere or something else than a file is there.
 std::filesystem::path WriteTarget(const std::filesystem::path& file, std::error_code& error);
+// Whether [file] is a link that leads to no file.
+bool IsDeadLink(const std::filesystem::path& file);
+// Makes [file], empty, when nothing is there; false when it can't, and for a dead link, whose own file may be on a drive that is away.
+bool EnsureFile(const std::filesystem::path& file);
 
 }

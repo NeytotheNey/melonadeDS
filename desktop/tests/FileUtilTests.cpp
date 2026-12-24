@@ -1,7 +1,12 @@
 // The atomic file write: a new file in place of the old one, or the old one kept
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "FileUtil.h"
 #include "Test.h"
@@ -69,6 +74,87 @@ TEST(FileUtil, aWriteToALinkGoesToItsTarget)
     CHECK(!linkError && target.filename() == "real" && isSame);
     CHECK(deadError);
     CHECK(!sizeError && size == 5);
+}
+
+TEST(FileUtil, aWriteOnlyReplacesAFile)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-target";
+    RemoveTree(root, error);
+    fs::create_directories(root / "folder", error);
+    std::vector<fs::path> refused {root / "folder"};
+    if (MakeLink(root / "folder", root / "link", true))
+        refused.push_back(root / "link");
+#ifndef _WIN32
+    if (mkfifo((root / "fifo").c_str(), 0600) == 0 && MakeLink("fifo", root / "fifo-link"))
+        refused.insert(refused.end(), {root / "fifo", root / "fifo-link"});
+    if (MakeLink("loop", root / "loop"))
+        refused.push_back(root / "loop");
+#endif
+    size_t errors = 0;
+    for (const fs::path& path : refused)
+    {
+        std::error_code targetError;
+        (void)WriteTarget(path, targetError);
+        errors += targetError ? 1 : 0;
+    }
+    bool isFolderDead = IsDeadLink(root / "folder"), isLinkDead = refused.size() < 2 || IsDeadLink(root / "link");
+    RemoveTree(root, error);
+    CHECK(errors == refused.size());
+    CHECK(!isFolderDead && isLinkDead);
+}
+
+// the empty save a new game gets, but not where a link leads to one on a drive that is away
+TEST(FileUtil, anEmptyFileIsMadeOnlyWhereNothingIs)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-ensure";
+    RemoveTree(root, error);
+    fs::create_directories(root / "drive", error);
+    std::ofstream(root / "old.sav") << "old";
+    bool made = EnsureFile(root / "new.sav") && fs::exists(root / "new.sav", error) && ReadText(root / "new.sav").empty();
+    bool kept = EnsureFile(root / "old.sav") && ReadText(root / "old.sav") == "old";
+    bool inNoFolder = EnsureFile(root / "none" / "new.sav");
+    bool linked = MakeLink("drive/real.sav", root / "link.sav") && MakeLink("old.sav", root / "good.sav");
+    bool isDead = linked && IsDeadLink(root / "link.sav"), isEnsured = linked && EnsureFile(root / "link.sav");
+    bool isTargetMade = !IsMissing(root / "drive" / "real.sav");
+    bool isGood = linked && !IsDeadLink(root / "good.sav") && EnsureFile(root / "good.sav") && ReadText(root / "old.sav") == "old";
+    RemoveTree(root, error);
+    CHECK(made && kept && !inNoFolder);
+    if (!linked)
+        return;
+    CHECK(isDead && !isEnsured && !isTargetMade);
+    CHECK(isGood);
+}
+
+TEST(FileUtil, aDeadLinkIsNotMissing)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-missing";
+    RemoveTree(root, error);
+    fs::create_directories(root, error);
+    bool linked = MakeLink("gone", root / "link");
+    bool isNoneMissing = IsMissing(root / "none") && IsMissing(root / "none" / "in-it"), isLinkMissing = IsMissing(root / "link");
+    RemoveTree(root, error);
+    CHECK(isNoneMissing);
+    CHECK(!linked || !isLinkMissing);
+}
+
+TEST(FileUtil, foldersAreMadeWithTheirParents)
+{
+    std::error_code error, deepError, slashError, againError, fileError;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-folders";
+    RemoveTree(root, error);
+    MakeFolders(root / "a" / "b" / "c", deepError);
+    MakeFolders(root / "d" / "e" / "", slashError);
+    MakeFolders(root / "a" / "b", againError);
+    std::ofstream(root / "file") << "x";
+    MakeFolders(root / "file" / "in-it", fileError);
+    bool made = IsFolder(root / "a" / "b" / "c") && IsFolder(root / "d" / "e");
+    RemoveTree(root, error);
+    CHECK(!deepError && !slashError && !againError);
+    CHECK(made);
+    CHECK(fileError);
 }
 
 TEST(FileUtil, aRemovedTreeLeavesWhatItsLinksLeadTo)

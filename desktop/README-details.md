@@ -155,7 +155,8 @@ A game's settings list its backups with their dates and sizes, read off the UI t
 save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). Each is put on
 the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
 while its save is being restored: a toast says so. A save that is a link stays one, as the file it leads to is replaced; nothing is restored
-through a link that leads nowhere or to something that can't be read. A save state's file is written through a link the same way.
+through a link that leads nowhere or to something that can't be read. A save state's file is written through a link the same way. A game
+doesn't start with such a save link either, since it would make a new, empty save where the real one belongs (a drive that is away).
 
 ## Command-line flags
 

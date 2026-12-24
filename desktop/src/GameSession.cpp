@@ -51,6 +51,7 @@ namespace
 // the recent games the settings keep
 constexpr size_t kMaxRecent = 10;
 constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
+constexpr const char* DEAD_LINK_TEXT = "Its save is a link that leads to no file";
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
@@ -683,18 +684,13 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
-    bool hasSave = EnsureSaveFile(savePath);
-    // again, as a link whose save was gone only now leads to a file
-    if (hasSave && !Backups.MarkRunning(PathFromUtf8(savePath)))
+    // an empty save for a new game, as in the app, since MelonInstance only loads a ROM with one there
+    if (!EnsureFile(PathFromUtf8(savePath)) || !instance.loadRom(romFile, savePath))
     {
-        BootError = RESTORING_TEXT;
-        Backups.MarkStopped();
-        return false;
-    }
-    if (!hasSave || !instance.loadRom(romFile, savePath))
-    {
-        fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
-            romFile.c_str(), savePath.c_str());
+        if (IsDeadLink(PathFromUtf8(savePath)))
+            BootError = DEAD_LINK_TEXT;
+        fprintf(stderr, "can't load ROM %s with the save %s (%s)\n", romFile.c_str(), savePath.c_str(),
+            BootError.empty() ? "not a DS ROM the core can parse, or a file it can't read or write" : BootError.c_str());
         Backups.MarkStopped();
         return false;
     }
@@ -718,7 +714,9 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         // its save next to it, as --gba has always done
         std::string gbaSave = Frontend::PathToUtf8(Frontend::PathFromUtf8(gbaRom).replace_extension(".sav"));
-        if (!EnsureSaveFile(gbaSave) || !instance.loadGbaRom(gbaRom, gbaSave))
+        if (!EnsureFile(PathFromUtf8(gbaSave)))
+            fprintf(stderr, "GBA slot: empty, as the save %s can't be made or is a link that leads to no file\n", gbaSave.c_str());
+        else if (!instance.loadGbaRom(gbaRom, gbaSave))
             fprintf(stderr, "%s isn't a GBA ROM the core can parse\n", gbaRom.c_str());
         else
             printf("GBA slot: %s\n", gbaRom.c_str());

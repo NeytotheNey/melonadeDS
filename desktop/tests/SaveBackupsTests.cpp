@@ -236,21 +236,15 @@ TEST(SaveBackups, aLinkedSaveStaysALink)
     CHECK(f.Restore("Game.sav.20261119-114701.bak") == RestoreResult::GameRunning);
 }
 
-// the save a link leads to made by the game's start, which marks it again then
-TEST(SaveBackups, aSaveMadeThroughALinkIsTheRunningGames)
+TEST(SaveBackups, backupsBehindALinkThatLeadsNowhereCantBeListed)
 {
-    Folder f("melonade-tests-backup-made-by-link");
+    Folder f("melonade-tests-backup-dead-folder");
     Folder::Write(f.Save, "one");
-    CHECK(f.BackUp() == BackupResult::Created);
-    fs::remove(f.Save);
-    fs::create_directories(f.Root / "sync");
-    if (!MakeLink("sync/real.sav", f.Save))
+    if (!MakeLink(f.Root / "away", f.Root / "save-backups", true))
         return;
-    CHECK(f.Backups.MarkRunning(f.Save));
-    Folder::Write(f.Root / "sync" / "real.sav", "two");
-    CHECK(f.Backups.MarkRunning(f.Save));
-    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::GameRunning);
-    CHECK(Folder::Read(f.Save) == "two");
+    CHECK(!f.Backups.List(f.Save));
+    CHECK(f.BackUp() == BackupResult::Failed);
+    CHECK(Folder::Read(f.Save) == "one");
 }
 
 // a target that is away (an unplugged drive), and one that can't be read (a folder)
@@ -266,8 +260,8 @@ TEST(SaveBackups, nothingIsRestoredThroughALinkThatLeadsToNoSave)
             fs::create_directories(f.Root / "away");
         if (!MakeLink(f.Root / "away", f.Save, isFolder))
             return;
-        RestoreResult result = f.Restore("Game.sav.20261119-114700.bak");
-        CHECK(result == RestoreResult::BackupFailed || result == RestoreResult::Failed);
+        CHECK(f.BackUp() == BackupResult::Failed);
+        CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::BackupFailed);
         CHECK(IsLink(f.Save));
         CHECK(isFolder ? fs::is_empty(f.Root / "away") : !fs::exists(f.Root / "away"));
         CHECK(f.BackupText("Game.sav.20261119-114700.bak") == "one");

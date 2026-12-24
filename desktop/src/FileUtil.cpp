@@ -179,7 +179,7 @@ bool IsMissing(const fs::path& path)
     return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && IsNothingThere(GetLastError());
 #else
     std::error_code error;
-    return fs::status(path, error).type() == fs::file_type::not_found;
+    return fs::symlink_status(path, error).type() == fs::file_type::not_found;
 #endif
 }
 
@@ -236,10 +236,37 @@ fs::path WriteTarget(const fs::path& file, std::error_code& error)
             error = {(int)reason, std::system_category()};
         return file;
     }
-    return IsLink(file) ? FinalPath(file, error) : file;
+    fs::path target = IsLink(file) ? FinalPath(file, error) : file;
+    bool isFile = error || !(GetFileAttributesW(target.c_str()) & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE));
 #else
-    return IsLink(file) ? fs::canonical(file, error) : file;
+    fs::file_status status = fs::symlink_status(file, error);
+    if (status.type() == fs::file_type::not_found)
+        error.clear();
+    if (error || status.type() == fs::file_type::not_found)
+        return file;
+    fs::path target = fs::is_symlink(status) ? fs::canonical(file, error) : file;
+    bool isFile = error || fs::is_regular_file(target, error);
 #endif
+    if (!error && !isFile)
+        error = std::make_error_code(std::errc::invalid_argument);
+    return target;
+}
+
+bool IsDeadLink(const fs::path& file)
+{
+    std::error_code error;
+    if (IsLink(file))
+        (void)WriteTarget(file, error);
+    return (bool)error;
+}
+
+bool EnsureFile(const fs::path& file)
+{
+    if (IsDeadLink(file))
+        return false;
+    std::error_code error;
+    // (appending, so a file that only seemed missing keeps what it has)
+    return fs::exists(file, error) || std::ofstream(file, std::ios::binary | std::ios::app).is_open();
 }
 
 FlushResult FlushToDisk(const fs::path& path)
