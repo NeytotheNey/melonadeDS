@@ -28,6 +28,8 @@ struct State
 
 extern State App;
 extern FILE* LogFile;
+// also while a thread left behind may still log
+void CloseLogFile();
 extern bool VerboseLog;
 
 // writes saves that haven't changed for a second, or all of them with force

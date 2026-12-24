@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include <SDL.h>
+
 #include "OpenGLSupport.h"
 #include "renderer/FrameQueue.h"
 #include "scripting/LuaDraw.h"
@@ -249,6 +251,9 @@ bool Presenter::Init(bool desktopGL)
         ClipControl = (PFNGLCLIPCONTROLEXTPROC)PcGl_GetProcAddress("glClipControl");
         PolygonMode = (PFNGLPOLYGONMODENVPROC)PcGl_GetProcAddress("glPolygonMode");
     }
+    // on by default in ES, where AMD's Windows driver then draws the main window too bright
+    if (SDL_GL_ExtensionSupported("GL_EXT_sRGB_write_control"))
+        glDisable(GL_FRAMEBUFFER_SRGB_EXT);
     // the app's shaders and filter table, embedded from desktop/shaders: without them nothing could be drawn
     if (!ShaderLibrary::Get())
         return false;

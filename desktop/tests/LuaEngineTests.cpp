@@ -12,12 +12,6 @@ using namespace MelonDSAndroid;
 using melonDS::u32;
 using melonDS::u8;
 
-// The core's log, which the engine's log lines reach through DesktopLog.cpp; the tests link no core
-namespace melonDS::Platform
-{
-void Log(LogLevel level, const char* format, ...) {}
-}
-
 namespace Tests
 {
 

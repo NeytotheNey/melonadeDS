@@ -170,7 +170,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--sav FILE` | the command line's game's save file (default: the ROM's path with `.sav`, or in a test run a copy of it in the profile). [more](README-details.md#save-file-and-bios) |
 | `--state F` | load a savestate after the reset (DS-mode states only; point `--sav` at a copy, the state replaces the save). [more](README-details.md#--state) |
 | `--state-dir DIR` | the command line's game's savestate slots (`.ml0`-`.ml8`) in DIR instead of next to the ROM, for tests (without it, a test run keeps them in its temporary profile) |
-| `--rom-config KEY=VALUE` | over the booted game's own settings for this run, never stored: `console`, `gba-slot`, `gba-rom`, `name`, `layout` and the widescreen fields. Repeat it for more. The `--wide` flags beat it. [more](README-details.md#--rom-config) |
+| `--rom-config KEY=VALUE` | over the booted game's own settings for this run, never stored: `console`, `mic`, `gba-slot`, `gba-rom`, `name`, `layout` and the widescreen fields. Repeat it for more. The `--wide` flags beat it. [more](README-details.md#--rom-config) |
 | `--fixed-time [YYYY-MM-DD[THH:MM[:SS]]]` | the RTC starts at that date and time (2000-2099) instead of now, so runs can be compared. The bare flag starts it at 2026-01-01 12:00. [more](README-details.md#--fixed-time) |
 
 #### Library and metadata sync
@@ -178,7 +178,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | Flag | What it does |
 |---|---|
 | `--rom-folder DIR` | a folder for the game library, repeated for more; for the run only, in place of the saved `rom_search_dirs`, never written |
-| `--no-sync` | no network at all for the run: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
+| `--no-sync` | no network at all for the run, the DS's [Wi-Fi](README-details.md#wi-fi) included: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
 | `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
 | `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the libretro thumbnails and the DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
@@ -205,8 +205,9 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--touch F[-L]:X,Y` | touch at X,Y in the drawable pixels of the window that shows the bottom screen over frames F..L, through the same mapping as the mouse |
 | `--at F:ACTION` | before frame F: `reset`, `state` (the `--state` loaded again), `save=FILE` (a savestate), `scale=N`, `renderer=soft\|gl\|compute\|vulkan`, `shot=FILE` (as `--screenshot`), `key=KEY` (a hotkey) or a `--set` switch `NAME=VALUE`. [more](README-details.md#--at) |
 | `--unthrottled`, `--hidden`, `--no-audio`, `--gpu-sync` | for benchmarks and scripted runs (both of the first two leave frame pacing off); with `--gpu-sync` the run's summary adds a `present` line, each game frame's present with its GPU work (the screen filters and the Lua passes) |
-| `--desktop-gl` | a desktop OpenGL context instead of the ES one, as a start from Steam in a Linux desktop session gets. [more](README-details.md#the-context-under-steam) |
+| `--desktop-gl` | a desktop OpenGL context instead of the ES one, as a start from Steam gets, except in SteamOS Game Mode. [more](README-details.md#the-context-under-steam) |
 | `--virtual-pad xbox\|switch\|ps\|generic` | an SDL virtual controller of that model (generic: a joystick SDL has no mapping for), the one controller a hidden run takes; `--ui-script`'s `pad` and `axis` steps drive it through SDL's own events, and its rumble is printed |
+| `--mic-wav F.wav` | what the device microphone hears, over and over, in place of the real one, which a hidden run never opens. For games whose microphone source is the device. [more](README-details.md#microphone) |
 | `--audio-log`, `--audio-wav F.wav`, `--audio-trace F.csv` | the sound: the ring's fill and ratio once a second, what the callback plays (before the volume), every callback's and frame's fill |
 | `--log FILE` | the core log file (default `melonade.log` next to the exe; an installed Linux build's is in the profile folder) |
 | `--cache-dir DIR` | the Compute program cache folder |
@@ -230,7 +231,7 @@ Keys and buttons are the input mapping's ([Input](#input)). Keys and controllers
 | F12 | screenshot |
 | The mouse on the bottom screen | touches |
 
-These stay fixed:
+These are fixed, unless the key is bound to something in the input setup:
 P = pause, Ctrl+R = reset, F5/F6/F7 = software/OpenGL/Compute, F3/F4 = scale down/up, F2 = the next layout, F8 = the linear filter on and off,
 F10 = fit of the focused detached window.
 
@@ -249,6 +250,7 @@ F10 = fit of the focused detached window.
 | `video_deband` | `true`, `false` | smooth gradients (default off, as in the app); on Compute it also turns on the color dithering, as in the app |
 | `video_ds_screen_colors` | `true`, `false` | the DS screen colors (default off; the app took its switch out and reads it as off whatever is stored) |
 | `video_screen_shadow` | `true`, `false` | a soft shadow around the screens (default off, as in the app) |
+| `widescreen_default` | `off`, `16:10`, `16:9`, `20:9`, `21:9` | widescreen for games without a choice of their own, from their next start (default `off`) |
 | `video_hires_capture`, `video_filter_2d`, `video_sharper_rotated_2d`, `video_edge_marking`, `video_precise_depth`, `video_gl_seams` | `true`, `false` | the renderer settings, applied to a running game at once (desktop defaults: edge marking on, the rest off) |
 | `desktop_smooth_textures` | `off`, `xbrz`, `xbrz_outlines` | Smooth textures: 3D textures at 4 times their size with xBRZ, or xBRZ with the original cut-out outlines, applied to a running game at once (default `off`). Compute only, above internal resolution 1x. Very large or constantly changing textures stay as they are. `--set TexUpscale=N` wins over it |
 | `video_lua_drawings_in_state_pictures` | `true`, `false` | the app's "Show script drawings in save state pictures": Lua scripts' `melon.draw` drawings in the slots' and rewind's pictures, and here in `--screenshot`, the `screenshot` step and F12 too (default off, as in the app; no menu entry yet, `--setting` for a run) |
@@ -260,8 +262,14 @@ F10 = fit of the focused detached window.
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
 | `enable_jit` | `true`, `false` | from the next game on (desktop default off) |
+| `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, OpenGL and Compute only (default off, as in the app) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
+| `firmware_settings_nickname`, `_message`, `_language`, `_colour`, `_birthday` | text; text; `"0"`-`"5"`; 0-15; `DD/MM` | the generated [firmware](README-details.md#firmware)'s player, from the next game on (defaults `melonDS`, none, `"1"` English, 0, `01/01`) |
+| `internal_mac_address`, `internal_randomize_mac_address` | `00:09:BF:XX:XX:XX`; `true`, `false` | the generated firmware's [MAC address](README-details.md#firmware), and a new one at every start (default off) |
+| `custom_randomize_mac_address` | `true`, `false` | a new MAC address at every start with your own firmware (default off) |
+| `sync_rtc_to_device` | `true`, `false` | the DS clock moves forward to the computer's when the game goes on after a pause or a sleep, by 5 s or more and never backward (default on, as in the app; never with `--fixed-time`) |
+| (`wfcsettings.bin`, `firmware-*.bin`) | | what games change in the [firmware](README-details.md#firmware), next to `settings.json` |
 | `cheats_enabled` | `true`, `false` | the [cheats](README-details.md#cheats) that are on reach the game (the app's key, default off) |
 | (`cheats.db`) | | the imported cheats and your own (SQLite), next to `settings.json` |
 | `fast_forward_speed_multiplier` | `"-1"` (unlimited), `"1.5"`, `"2"`, `"3"`, `"4"`, `"8"` | |
@@ -273,7 +281,10 @@ F10 = fit of the focused detached window.
 | `sound_enabled` | `true`, `false` | |
 | `volume` | 0-256 | |
 | `audio_latency` | `low`, `medium`, `high` | the callback's size and the buffered sound, see [Sound](#sound) |
+| `audio_interpolation` | `none`, `linear`, `cosine`, `cubic` | smooths the DS's samples (default `none`, as in the app) |
+| `audio_bitrate` | `auto`, `bit10`, `bit16` | `auto` is 10 bits for DS games and 16 for DSi games (default `bit16`, unlike the app's `auto`) |
 | `mute_fast_forward_audio` | `true`, `false` | (default on, as in the app) |
+| `mic_source` | `none`, `blow`, `device` | what games hear, applied to a running game at once (the default here is `none`, the app's is `blow`), see [Microphone](README-details.md#microphone) |
 | `desktop_rumble` | `true`, `false` | controllers rumble when the game does |
 | `input_layout_id` | a layout's id | the global [layout](#layouts-and-backgrounds) (the app's key; default the app's Default). F2 and the pause menu change it when the one in use is the global one. [more](README-details.md#input_layout_id) |
 | (`layouts.json`, `backgrounds.json`) | | the custom layouts and the user's backgrounds, the app's files, next to `settings.json`, see [Layouts and backgrounds](#layouts-and-backgrounds) |
@@ -306,7 +317,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
 | Game details | Select or a click on DETAILS in the library: the game's art and title, Play and Game settings, and its facts (codes, size, file, when it was last played and for how long, its game settings that aren't the default). [more](README-details.md#game-details) |
-| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, GBA slot, save backups) and Mods (widescreen and Lua scripts). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
+| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, microphone, GBA slot, save backups) and Mods (widescreen and Lua scripts). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
 | Launch card | A starting game's crest on its color, which splits into the two screens (Effects on Full). [more](README-details.md#launch-card) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
@@ -334,6 +345,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | `mouse-down X Y`, `mouse-up X Y` | the pointer moved to X,Y of the main window and the left button pressed there or let go (a `wait` between the two holds it: a long press) |
 | `mouse-move X Y` | the pointer moved to X,Y of the main window, the left button still held after a `mouse-down` (a drag: several of them, then `mouse-up`) |
 | `wheel N` | the mouse wheel turned N notches where the pointer is (positive: away from you) |
+| `motion AX AY AZ RX RY RZ` | a controller held like this from here on, for a Motion Pak: m/s² and rad/s on SDL's axes (`motion 0 9.81 0 0 0 0` lies flat) |
 | `axis NAME VALUE` | a stick or trigger of the `--virtual-pad` (`axis rightx 20000`, `axis righttrigger 32767`) |
 | `wait N` | N passes of the frame loop (UI frames while a menu is up) |
 | `sleep MS` | MS milliseconds of real time, the game running on unless it's held |
@@ -428,12 +440,14 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 | Swap screens | F1 | the left stick's click |
 | Detach screens, screenshot, fullscreen | F9, F12, F11 (or Alt+Enter) | none |
 | Rewind (`REWIND`) | none | none |
+| Toggle lid (`HINGE`), toggle microphone (`MICROPHONE`), reset (`RESET`) | none (Ctrl+R resets too) | none |
 | Wide camera zoom (`CAMERA_ZOOM`) | none | none (the right stick's click switches the stick, below) |
 
 - Controllers are SDL GameControllers, with the mappings in `gamecontrollerdb.txt`. Each pad's face layout says where the DS's A is. [more](README-details.md#controllers)
 - On Linux, DualSense and Switch Pro pads (rumble, gyro, their own layout) need read and write access to their `/dev/hidraw*` node, which a udev rules package gives: `steam-devices` on Arch (multilib; or `game-devices-udev` from the AUR), Debian, Ubuntu, Fedora and openSUSE. [more](README-details.md#controllers)
 - The right stick moves a touch cursor over the bottom screen. While the [WideMelon camera](#widemelon-camera) is on, it pans the camera, and R3 switches between the two. [more](README-details.md#right-stick-and-rumble)
 - Rumble goes to the pad that played last; `desktop_rumble` turns it off.
+- A Motion Pak in the GBA slot moves with that pad's motion sensors, or with a Linux handheld's own. [more](README-details.md#motion-pak)
 
 ### WideMelon camera
 
@@ -588,9 +602,9 @@ A scripted check, e.g. comparing renderers on the same frame:
 
 - No JIT by default: in this core the x86-64 JIT runs slower than the interpreter. [more](README-details.md#no-jit-by-default)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
-- DS mode only (no DSi NAND), no multiplayer, Wi-Fi, mic or camera.
+- No local multiplayer or camera. The microphone is off by default.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
-- The game settings have no microphone source yet, and they're kept by RetroAchievements hash. [more](README-details.md#game-settings-and-camera)
+- The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never
   opens the file or folder dialog.
 - The sound goes through a deeper buffer than the app's, with larger targets (see [Sound](#sound)).

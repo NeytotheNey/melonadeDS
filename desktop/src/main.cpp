@@ -62,6 +62,7 @@
 #include "EmulatorThread.h"
 #include "FileDialog.h"
 #include "FileUtil.h"
+#include "FirmwareProfile.h"
 #include "Frontend.h"
 #include "GameSession.h"
 #include "Gamescope.h"
@@ -69,8 +70,12 @@
 #include "HostBindings.h"
 #include "ImageFile.h"
 #include "Input.h"
+#include "InputBindings.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "MicDevices.h"
+#include "MicInput.h"
+#include "MotionInput.h"
 #include "Secret.h"
 #include "Presenter.h"
 #include "layout/Layouts.h"
@@ -78,6 +83,7 @@
 #include "RomFile.h"
 #include "RunConfig.h"
 #include "RunOptions.h"
+#include "SaveBindings.h"
 #include "SaveSlots.h"
 #include "PosixCompat.h"
 #include "ScreenWindows.h"
@@ -85,6 +91,7 @@
 #include "SleepHold.h"
 #include "SleepWatch.h"
 #include "StateFiles.h"
+#include "SystemBindings.h"
 #include "UiScript.h"
 #include "UiScriptRunner.h"
 #include "VsyncSource.h"
@@ -294,13 +301,12 @@ int main(int argc, char** argv)
     // a hidden window never has the focus, and its virtual pad (--virtual-pad) has to be heard anyway
     if (opts.Hidden)
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    bool steamDesktop = false; // started from Steam in a Linux desktop session
+    const bool steamDesktop = Frontend::IsSteamDesktopStart(SDL_getenv("SteamGameId"), Frontend::IsUnderGamescope());
 #ifndef _WIN32
     // the Wayland app ID and the X11 window class are the menu entry's name (melonade-desktop.desktop), so the taskbar shows its icon
     // and name whatever the binary is called; SDL2 reads it from the environment (sdl2-compat makes it SDL3's SDL_APP_ID), one set outside wins
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", "melonade-desktop", 0);
     // Steam Input seems to find the focused game through X11: with a Wayland window the pad stays on Steam's desktop layout, which types keys
-    steamDesktop = Frontend::IsSteamDesktopStart(SDL_getenv("SteamGameId"), Frontend::IsUnderGamescope());
     if (steamDesktop)
         SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland"); // a driver set in the environment wins
 #endif
@@ -347,7 +353,11 @@ int main(int argc, char** argv)
 #endif
     Frontend::LogFile = fopen(logPath.c_str(), "w");
     Frontend::Settings settings;
+    // a scripted run has to repeat, and leaves none for the next one either
+    bool isScripted = opts.Hidden || opts.Frames != 0 || opts.FixedTime;
+    bool isNewProfile = !temporaryProfile && !isScripted && Frontend::IsNewProfile(profileDir);
     settings.Load(profileDir);
+    Frontend::GiveNewProfileMacAddress(settings, isNewProfile);
 #ifndef _WIN32
     // Linux keeps a profile's saved secrets in the keyring, outside its folder: a temporary profile's go with it, as on Windows
     struct TemporarySecrets
@@ -498,7 +508,7 @@ int main(int argc, char** argv)
 
     std::error_code ec;
     if (!cacheDir.empty())
-        fs::create_directories(Frontend::PathFromUtf8(cacheDir), ec);
+        Frontend::MakeFolders(Frontend::PathFromUtf8(cacheDir), ec);
     if (ec)
     {
         fprintf(stderr, "compute cache: can't make %s (%s)\n", cacheDir.c_str(), ec.message().c_str());
@@ -513,7 +523,7 @@ int main(int argc, char** argv)
 
     // What the shared code needs from this frontend (FrontendContext.h), before an instance is made
     auto messenger = std::make_shared<Frontend::DesktopEventMessenger>();
-    MelonDSAndroid::frontendContext.internalFilesDir = exeDir;
+    MelonDSAndroid::frontendContext.internalFilesDir = Frontend::PathToUtf8(profileDir);
     MelonDSAndroid::frontendContext.eventMessenger = messenger;
     MelonDSAndroid::RetroAchievements::RetroAchievementsManager::EventMessenger = messenger;
     // OutputCapDeband is set before each frame from the presenter's report, or by --set.
@@ -581,6 +591,17 @@ int main(int argc, char** argv)
         audio.RecordTo(opts.AudioWav);
     audio.Apply(audioConfig());
 
+    // the microphone; a hidden run never opens a real one
+    std::unique_ptr<Frontend::MicDevice> micDevice;
+    if (!opts.MicWav.empty())
+        micDevice = Frontend::MakeWavMic(opts.MicWav);
+    else if (!opts.Hidden)
+        micDevice = Frontend::MakeSystemMic();
+    if (!opts.MicWav.empty() && !micDevice)
+        return 1;
+    Frontend::MicInput mic(std::move(micDevice));
+    messenger->Mic = &mic;
+
     // the controllers there now (a hidden run opens only its virtual one: Input::OpenController); the rest come as they're plugged in
     Frontend::Input::LogDriverHints();
     for (int i = 0; i < SDL_NumJoysticks(); i++)
@@ -589,6 +610,9 @@ int main(int argc, char** argv)
         input.DescribeJoystick(i, name);
         input.OpenController(i);
     }
+
+    // the Motion Pak's sensors; a hidden run has only --ui-script's
+    Frontend::MotionInput motion(input, opts.Hidden ? nullptr : std::make_unique<Frontend::BuiltInMotion>());
 
     // UI frames while no game frame runs (the start screen, a menu over the paused game), which --frames counts too
     std::atomic<u32> uiFrames = 0;
@@ -1164,8 +1188,15 @@ int main(int argc, char** argv)
         redraw = true;
     };
     Frontend::BindHost(host, ui, session, opts, settings, library, metadata, luaSession, achievements, badges, layouts, backgrounds, windows,
-        input, presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
+        presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
         applyFramePacing, audioConfig, applyRendererConfig);
+    // the BIOS, the console and what the core takes from the settings
+    Frontend::BindSystem(host, ui, session, emuThread, *messenger, opts, settings);
+    // the controllers and the microphone
+    Frontend::BindInput(host, input, mic, settings);
+    // the save backups
+    Frontend::BindSaves(host, session, *messenger);
+    // the cheats
     Frontend::SessionCheats sessionCheats(cheats, settings, session);
     Frontend::BindCheats(host, ui, cheats, sessionCheats, session);
     // A hidden run quits without asking because it cannot show the question.
@@ -1299,16 +1330,26 @@ int main(int argc, char** argv)
         session.RefreshTouchRect();
     };
 
+    // the game goes on after a pause of any length
+    auto resumeGame = [&]
+    {
+        emuThread.Post(SyncClock);
+        emuThread.Resume();
+    };
+
     u64 lastSequence = 0;
     hotkey = [&](SDL_Keycode key, Uint16 mod, Uint32 windowId)
     {
+        // the player's own binding takes a fixed key's place
+        if (input.TakesKey(key, mod))
+            return;
         switch (key)
         {
         case SDLK_p:
             if (!session.Emu || ui.IsOpen())
                 break;
             session.Paused = !session.Paused;
-            session.Paused ? emuThread.Pause() : emuThread.Resume();
+            session.Paused ? emuThread.Pause() : resumeGame();
             audio.SetRunning(!session.Paused);
             // the camera's sticks, keys and drag, whose releases may come while it's paused
             session.Camera.ReleaseHeldInput();
@@ -1397,6 +1438,11 @@ int main(int argc, char** argv)
         // the window with the focus, for fullscreen (0, the main one, when none has it, as in a hidden run)
         SDL_Window* focus = SDL_GetKeyboardFocus();
         Uint32 focusId = focus ? SDL_GetWindowID(focus) : 0;
+        if (session.IsFirmware && !ui.IsOpen() && (action == Action::QuickSave || action == Action::QuickLoad || action == Action::Rewind))
+        {
+            ui.Toast("Save states are not supported while running the firmware");
+            return;
+        }
         switch (action)
         {
         case Action::Pause:
@@ -1468,7 +1514,7 @@ int main(int argc, char** argv)
                 fprintf(stderr, "screenshot: no folder for it (no HOME)\n");
                 break;
             }
-            fs::create_directories(Frontend::PathFromUtf8(screenshotDir), ec);
+            Frontend::MakeFolders(Frontend::PathFromUtf8(screenshotDir), ec);
             char name[64];
             snprintf(name, sizeof(name), "/frame%06u.bmp", session.CurrentFrame.load());
             screenshot(screenshotDir + name);
@@ -1488,6 +1534,37 @@ int main(int argc, char** argv)
             // the next zoom step, applied by the camera's next frame (none while it's off)
             if (session.Emu && !ui.IsOpen())
                 session.Camera.OnZoomPress();
+            break;
+        case Action::ToggleLid:
+            if (session.Emu && !ui.IsOpen())
+                emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+                {
+                    // from the console's own state, which a reset or a state load changes
+                    constexpr u32 LID_KEY = 16 + 7;
+                    bool isClosed = !instance.getNds()->IsLidClosed();
+                    isClosed ? instance.pressKey(LID_KEY) : instance.releaseKey(LID_KEY);
+                    printf("lid: %s\n", isClosed ? "closed" : "open");
+                    messenger->Post([&ui, isClosed] { ui.Toast(isClosed ? "Lid closed" : "Lid open"); });
+                });
+            break;
+        case Action::ToggleMicrophone:
+            if (!session.Emu || ui.IsOpen())
+                break;
+            if (mic.GetSource() == Frontend::MicInput::NONE)
+                ui.Toast("The microphone source is None");
+            else
+            {
+                mic.SetEnabled(!mic.IsEnabled());
+                ui.Toast(mic.IsEnabled() ? "Microphone on" : "Microphone off");
+            }
+            break;
+        case Action::Reset:
+            // as the pause menu's Reset, which doesn't ask
+            if (session.Emu && !ui.IsOpen())
+            {
+                host.Reset();
+                ui.Toast("Reset");
+            }
             break;
         default:
             // the DS buttons go through GameMask(), the touch tap through the cursor below
@@ -1692,6 +1769,14 @@ int main(int argc, char** argv)
                 ui.Toast(name + " has no controller mapping");
             break;
         }
+        case SDL_AUDIODEVICEADDED:
+            if (ev.adevice.iscapture)
+                mic.OnDeviceAdded();
+            break;
+        case SDL_AUDIODEVICEREMOVED:
+            if (ev.adevice.iscapture)
+                mic.OnDeviceRemoved();
+            break;
         case SDL_CONTROLLERDEVICEADDED:
             input.OpenController(ev.cdevice.which);
             break;
@@ -1728,6 +1813,18 @@ int main(int argc, char** argv)
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;
+        if (session.Emu && !ui.IsOpen())
+        {
+            // for the Lua scripts
+            std::array<float, 4> sticks = input.RawSticks();
+            session.Emu->updateLuaSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
+        }
+        if (auto sample = motion.Update(session.Emu && session.HasMotionPak && !ui.IsOpen() && !emuThread.IsPaused()))
+        {
+            const auto& [ax, ay, az] = sample->Acceleration;
+            const auto& [rx, ry, rz] = sample->Rotation;
+            session.Emu->updateMotionData(ax, ay, az, rx, ry, rz);
+        }
         // Camera sticks and D-pad input, not while a menu is up.
         if (session.Emu && !ui.IsOpen() && session.Camera.IsEnabled())
         {
@@ -1941,7 +2038,7 @@ int main(int argc, char** argv)
             emuThread.Post([](MelonDSAndroid::MelonInstance& instance) { instance.setSavesHeld(false); });
             if (step == Step::Resume)
             {
-                emuThread.Resume();
+                resumeGame();
                 audio.SetRunning(true);
             }
         }
@@ -2045,17 +2142,21 @@ int main(int argc, char** argv)
             else
             {
                 session.Paused = false;
-                emuThread.Resume();
+                resumeGame();
                 audio.SetRunning(true);
             }
             session.UpdateFastForward();
         }
         session.StartRewindAfterHardcore();
-        takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
+        takeSleepStep(sleepHold.OnPass(session.AreSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
         session.UpdatePlayTime();
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
+        // a pause, a menu and the sleep have paused the emulator thread by here
+        mic.Update(session.Emu && !emuThread.IsParked(), nowMs());
+        if (mic.TakeFailure())
+            ui.Toast("Can't open the microphone");
         steps.End("the app's own tasks");
 
         presentPass(events, drained);
@@ -2068,6 +2169,7 @@ int main(int argc, char** argv)
     }
 
     sleepWatch.Stop();
+    mic.Update(false, nowMs());
     session.EndPlayTime();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
     if (session.Emu)
@@ -2126,6 +2228,7 @@ int main(int argc, char** argv)
     input.StopRumble();
     emuThread.Stop();
     session.Emu = nullptr;
+    session.CloseFirmware();
     achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox
     messenger->EndLuaSession();
@@ -2150,6 +2253,7 @@ int main(int argc, char** argv)
     badges.Close();
     bool scanEnded = library.Close(patience()), backupsEnded = session.Backups.Close(patience());
     bool cheatsEnded = cheats.Close(patience());
+    bool micEnded = mic.Close(patience());
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
@@ -2157,23 +2261,25 @@ int main(int argc, char** argv)
         printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
     MelonDSAndroid::frontendContext.eventMessenger = nullptr;
     presenter.Free();
-    audio.Close();
+    // SDL's sound may be locked by a microphone that hangs as it opens
+    if (micEnded)
+        audio.Close();
     SDL_GL_DeleteContext(emuContext);
     SDL_DestroyWindow(emuWindow);
     // the window places saved, and the second window closed
     windows.Close();
     SDL_GL_DeleteContext(uiContext);
     SDL_DestroyWindow(window);
-    SDL_Quit();
+    if (micEnded)
+        SDL_Quit();
 #ifdef _WIN32
     CoUninitialize();
     timeEndPeriod(1);
 #endif
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
-    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded)
+    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded || !micEnded)
         exitLeavingWorker(exitCode);
-    if (Frontend::LogFile)
-        fclose(Frontend::LogFile);
+    Frontend::CloseLogFile();
     fflush(stdout);
     return exitCode;
 }

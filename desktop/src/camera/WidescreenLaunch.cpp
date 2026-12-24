@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "camera/WideCamera.h"
+#include "layout/LayoutEditing.h"
+#include "layout/LayoutGeometry.h"
 
 namespace Frontend
 {
@@ -23,6 +25,23 @@ std::optional<int> ValidWideViewWidth(std::optional<int> wideViewWidth)
     if (wideViewWidth && IsWideViewWidth(*wideViewWidth))
         return wideViewWidth;
     return std::nullopt;
+}
+
+int WidescreenViewWidth(const std::string& aspectKey)
+{
+    std::optional<float> ratio = WidescreenAspectRatio(aspectKey);
+    return ratio ? RoundToInt(*ratio * DS_SCREEN_HEIGHT) : 0;
+}
+
+std::optional<int> EffectiveWideViewWidth(bool isOffForGame, std::optional<int> wideViewWidth, const std::string& defaultAspectKey)
+{
+    if (isOffForGame)
+        return std::nullopt;
+    // a stored width the core doesn't take is off, not the default
+    if (wideViewWidth)
+        return ValidWideViewWidth(wideViewWidth);
+    int width = WidescreenViewWidth(defaultAspectKey);
+    return width > 0 ? std::optional<int>(width) : std::nullopt;
 }
 
 int ValidWideCameraMaxWidth(std::optional<int> wideCameraMaxWidth)

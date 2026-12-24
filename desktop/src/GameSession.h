@@ -19,6 +19,7 @@
 #include "CommandLine.h"
 #include "DebugDumps.h"
 #include "EmulatorThread.h"
+#include "FirmwareStore.h"
 #include "Library.h"
 #include "PlayTime.h"
 #include "RomConfig.h"
@@ -29,7 +30,7 @@
 
 struct Frame;
 namespace MelonDSAndroid { class MelonInstance; }
-namespace melonDS { struct NDSArgs; }
+namespace melonDS { class Net; struct NDSArgs; }
 
 namespace Frontend
 {
@@ -92,6 +93,8 @@ public:
 
     // Boots [path] (UTF-8, it names the save and slots) from [romFile] if set, false on failure; the command line's game gets --state and --at
     bool Boot(const std::string& path, bool commandLine, std::string romFile = "");
+    // Boots the player's own DS or DSi firmware without a game; no save, slot, cheat, play time or recent entry goes with it. False on failure
+    bool BootFirmware(bool isDsi);
     void Stop();
     const LayoutChoice& ResolveLayout(LayoutFrom* from, bool withScript = true) const
     {
@@ -124,10 +127,17 @@ public:
     // Hardcore state on any thread: the session's once begun, else what the game booted with.
     bool HardcoreNow();
 
+    // Any thread: something the game saved, in its save or the firmware, is about to be written
+    bool AreSavesPending();
+    // UI thread, once the emulator thread ended without Stop: what the game changed in the firmware is written
+    void CloseFirmware() { FirmwareChanges.Close(); }
+
     // The game running now (none on the start screen); only the command line's ROM gets --state, --at and the like.
     MelonDSAndroid::MelonInstance* Emu = nullptr;
     std::string RomPath;
     bool CommandLineGame = false;
+    // set before the emulator thread starts: BootFirmware's runs now, so Emu has no game
+    bool IsFirmware = false;
     SaveSlots Slots;
     // Input the emulator thread applies before each frame, so scripted runs are frame exact.
     std::atomic<melonDS::u32> KeyMask = 0;
@@ -164,6 +174,8 @@ public:
     float WideStartZoom = 1.f;
     int WideRenderWidth = 256, WideRenderMargin = 0;
     std::optional<WideWindow> LastWideWindow;
+    // the booted game's GBA slot holds a Motion Pak, whose values main() keeps up to date
+    bool HasMotionPak = false;
     // the right stick pans the camera (true) or moves the touch cursor; R3 switches, and each boot starts on the camera
     bool RightStickCamera = true;
     // the mouse's left button dragging the top screen's camera window
@@ -185,6 +197,15 @@ public:
 
 private:
     WideCameraCallbacks CameraCallbacks();
+    // the settings as they are now (the menus may have changed them), with the command line's on top
+    void TakeSettings();
+    std::unique_ptr<MelonDSAndroid::MelonInstance> MakeInstance(std::unique_ptr<melonDS::NDSArgs> args);
+    // undoes what a boot set before it failed, as a stop does; returns false for it
+    bool FailBoot();
+    // the counters and the frame's shape for the next run
+    void ResetRun();
+    // [instance], which is Emu, on the emulator thread
+    void RunInstance(std::unique_ptr<MelonDSAndroid::MelonInstance> instance);
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
     void StartWidescreen(const RomConfig& game);
     // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
@@ -195,11 +216,14 @@ private:
     RomConfig ResolveConsole(const Library::Identity& identity, const RomConfig& stored);
     // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise; null on failure
     std::unique_ptr<melonDS::NDSArgs> BuildArgs();
+    // the firmware [args] has, or a generated one without [isDump], as the player set it up and the last game left it
+    void SetUpFirmware(melonDS::NDSArgs& args, bool isDump);
     // the command line's --gba for its game, else the game's own setting
     RomConfig::GbaSlot GbaSlotOf(const RomConfig& game, bool commandLine) const;
-    // the ROM with its save, and the GBA slot; false when the ROM doesn't load
-    bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
-        const RomConfig& game);
+    // the ROM with its save; false when the ROM doesn't load
+    bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine);
+    // what's in the GBA slot; a GBA ROM that doesn't load leaves it empty
+    void LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine);
     // [instance] becomes the game running now, on the emulator thread, with its slots, Lua scripts and achievements' session
     void StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
         bool commandLine, const std::string& raHash);
@@ -207,6 +231,9 @@ private:
     // the game booted in hardcore, which keeps rewind off
     bool IsRewindHeld = false;
     PlayTimeTracker PlayTime;
+    FirmwareStore FirmwareChanges;
+    // the last made instance's
+    std::shared_ptr<melonDS::Net> GameNet;
     // the running game's .sav, set before the emulator thread starts
     std::string RunningSave;
     std::atomic_bool BacksUpOnStateLoad = true;

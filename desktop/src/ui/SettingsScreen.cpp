@@ -45,8 +45,13 @@ const Option kFullscreen[] = {{"borderless", "Borderless"}, {"exclusive", "Exclu
 // The app's video_filtering list, which leaves out SCANLINES; --filter scanlines shows it.
 const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2xBR"}, {"hq2x", "HQ2X"}, {"hq4x", "HQ4X"},
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
+const Option kWidescreenDefaults[] = {{"off", "Off"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"20:9", "20:9"}, {"21:9", "21:9"}};
+const Option kMicSources[] = {{"none", "None"}, {"blow", "Blow"}, {"device", "Device microphone"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
+const Option kInterpolations[] = {{"none", "None"}, {"linear", "Linear"}, {"cosine", "Cosine"}, {"cubic", "Cubic"}};
+const Option kBitrates[] = {{"auto", "Auto"}, {"bit10", "10-bit"}, {"bit16", "16-bit"}};
+const Option kAdaptive3D[] = {{"0", "Off"}, {"1", "Auto"}, {"2", "Half rate"}, {"3", "Third rate"}};
 const Option kRewindPositions[] = {{"top", "Top"}, {"bottom", "Bottom"}};
 const Option kSpeeds[] = {{"-1", "Unlimited"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"8", "8x"}};
 const Option kKeptBackups[] = {{"3", "3"}, {"5", "5"}, {"10", "10"}, {"20", "20"}, {"50", "50"}};
@@ -220,6 +225,11 @@ private:
             bool isDefault = !IsOnPage && i == PageIndex;
             if (IsTwoSides ? MenuItem(app, page, i == PageIndex, isDefault) : DetailRow(app, page.OpenName, 0, page.Name, page.Summary, isDefault))
                 result.Chosen = i;
+            if (IsTwoSides && i == PageIndex && MenuShownPage != PageIndex)
+            {
+                ImGui::ScrollToItem();
+                MenuShownPage = PageIndex;
+            }
         }
         if (IsTwoSides && HasSideFocus())
         {
@@ -312,7 +322,7 @@ private:
         case SettingsPageId::Display: DrawDisplay(app); break;
         case SettingsPageId::Screens: DrawScreens(app); break;
         case SettingsPageId::Controls: DrawControls(app); break;
-        case SettingsPageId::Audio: DrawAudio(app); break;
+        case SettingsPageId::Audio: DrawAudio(app); DrawMicrophone(app); break;
         case SettingsPageId::Performance: DrawPerformance(app); break;
         case SettingsPageId::Library: DrawLibrary(app); break;
         case SettingsPageId::Saves: DrawSaves(app); break;
@@ -487,6 +497,9 @@ private:
         if (renderer == "compute")
             Selector(app, "desktop_smooth_textures", "Smooth textures", kSmoothTextures, "off",
                 "Smooths blocky 3D textures. Needs internal resolution 2x or higher");
+        if (!soft)
+            Selector(app, "widescreen_default", "Widescreen by default", kWidescreenDefaults, "off",
+                "For games without their own widescreen choice in the Mods tab. Applies the next time a game starts");
         SectionLabel(app, "Accuracy");
         Toggle(app, "video_edge_marking", "Edge marking",
             soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
@@ -506,7 +519,8 @@ private:
         Toggle(app, "frame_pacing_buffer", "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
         Toggle(app, "frame_pacing_smooth_30fps", "Frame interpolation",
             soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
-        NoteText(app, "Everything here applies to a running game at once.");
+        NoteText(app, soft ? "Everything here applies to a running game at once."
+            : "Everything here but Widescreen by default applies to a running game at once.");
     }
 
     void DrawPerformance(App& app)
@@ -515,6 +529,8 @@ private:
         Toggle(app, "enable_jit", "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
         SectionLabel(app, "Speed");
         Selector(app, "fast_forward_speed_multiplier", "Fast-forward max speed", kSpeeds, "-1");
+        Selector(app, "adaptive_3d", "Adaptive 3D (Experimental)", kAdaptive3D, "0",
+            "Draws the 3D scene less often (Auto: only when this PC can't hold full speed). OpenGL and Compute only");
         SectionLabel(app, "Diagnostics");
         if (DetailRow(app, "##overlay", 0, "Performance overlay", "Shows FPS, CPU, GPU and more over the game", TakeFirst()))
             app.Push(MakePerformanceOverlayScreen());
@@ -583,11 +599,19 @@ private:
         SectionLabel(app, "System");
         Selector(app, "console_type", "Console", kConsoles, "ds", "Applies when a game starts. DSi needs its BIOS, firmware and NAND");
         SectionLabel(app, "Firmware");
+        if (DetailRow(app, "##firmware", 0, "Internal firmware settings", "Nickname, birthday, language, MAC address", TakeFirst()))
+            app.Push(MakeFirmwareScreen());
+        Track("firmware");
         Toggle(app, "use_custom_bios", "Use custom BIOS and firmware",
             custom ? kNextGame : "Off: the built-in FreeBIOS. Applies when a game starts", false);
         Folder(app, "bios_dir", "DS BIOS folder", "bios9.bin, bios7.bin, firmware.bin");
         Folder(app, "dsi_bios_dir", "DSi BIOS folder", "bios9.bin, bios7.bin, firmware.bin, nand.bin");
         Toggle(app, "show_bios", "Show boot screen", custom ? kNextGame : "Needs the custom BIOS and firmware", false);
+        Toggle(app, "custom_randomize_mac_address", "Randomize MAC address", custom ? "A random MAC address at every start. Some games may think they "
+            "run on a different system, which can break time based events" : "For your own firmware. The internal one has its own switch", false, custom);
+        SectionLabel(app, "Clock");
+        Toggle(app, "sync_rtc_to_device", "Sync clock to device time",
+            "Moves the DS clock forward to the computer's time when the game resumes. Never moves it backward", true);
     }
 
     void DrawCheats(App& app)
@@ -613,6 +637,17 @@ private:
         Toggle(app, "mute_fast_forward_audio", "Mute audio while fast forwarding", nullptr, true);
         Selector(app, "audio_latency", "Audio latency", kLatency, "medium", nullptr, true);
         NoteText(app, "Unmuted, fast forward plays its sound sped up at the max speed, or none when that's unlimited.");
+        SectionLabel(app, "Quality");
+        Selector(app, "audio_interpolation", "Interpolation", kInterpolations, "none");
+        Selector(app, "audio_bitrate", "Bitrate", kBitrates, "bit16", "Auto: 10-bit for DS games, as a DS plays them, and 16-bit for DSi games");
+    }
+
+    void DrawMicrophone(App& app)
+    {
+        SectionLabel(app, "Microphone");
+        std::string own = app.GetHost().GameMicSource ? app.GetHost().GameMicSource() : "";
+        Selector(app, "mic_source", "Microphone source", kMicSources, "none", own.empty() ? nullptr : ("This game has its own: " + own).c_str());
+        NoteText(app, "Blow is a steady blowing sound. The device microphone is only open while a game listens to it.");
     }
 
     void DrawVolume(App& app)
@@ -986,6 +1021,8 @@ private:
     // the row with the focus takes Left and Right
     bool IsAdjustFocused = false;
     bool ResetScroll = true;
+    // the page the menu last scrolled to
+    int MenuShownPage = -1;
     Motion PageWipe {MotionKind::Wipe};
     SettingsPreview Preview;
     bool First = true;

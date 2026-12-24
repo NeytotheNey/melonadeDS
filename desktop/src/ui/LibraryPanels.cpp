@@ -58,13 +58,15 @@ public:
     void Draw(App& app) override
     {
         const TerminalColors& c = app.Terminal();
-        enum class Item { Settings, Folders, Rescan, OpenRom, Quit };
+        enum class Item { Settings, Folders, Rescan, OpenRom, BootDs, BootDsi, Quit };
         struct Row { Item Which; const char* Id; const char* Title; };
         const Row rows[] = {
             {Item::Settings, "##m_settings", "Settings"},
             {Item::Folders, "##m_folders", "ROM folders"},
             {Item::Rescan, "##m_rescan", "Rescan the library"},
             {Item::OpenRom, "##m_open", "Open ROM"},
+            {Item::BootDs, "##m_bootds", "Boot DS firmware"},
+            {Item::BootDsi, "##m_bootdsi", "Boot DSi firmware"},
             {Item::Quit, "##m_quit", "Quit"},
         };
         float label = 0, line = LineWidth(app), padding = app.Px(8);
@@ -112,6 +114,8 @@ public:
             app.Toast("Scanning the ROM folders again");
             break;
         case Item::OpenRom: host.OpenRom(); break;
+        case Item::BootDs: host.BootFirmware(false); break;
+        case Item::BootDsi: host.BootFirmware(true); break;
         case Item::Quit: host.Quit(); break;
         }
     }

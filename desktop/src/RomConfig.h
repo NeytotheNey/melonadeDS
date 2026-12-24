@@ -14,9 +14,12 @@ namespace Frontend
 struct RomConfig
 {
     enum class Console { Default, Ds, Dsi };
-    enum class GbaSlot { None, GbaRom, RumblePak, MemoryExpansion };
+    enum class GbaSlot { None, GbaRom, RumblePak, MemoryExpansion, MotionPakHomebrew, MotionPakRetail };
+    // Default: the mic_source setting's
+    enum class MicSource { Default, None, Blow, Device };
 
     Console ConsoleType = Console::Default;
+    MicSource Mic = MicSource::Default;
     // the name the library shows instead of the banner's title ("ROM display name" in the app); empty: the banner's
     std::string CustomName;
     GbaSlot Gba = GbaSlot::None;
@@ -26,6 +29,8 @@ struct RomConfig
     std::string LayoutId;
     // The app's RomModsConfig widescreen fields.
     std::optional<int> WideViewWidth;
+    // Widescreen switched off for this game, whatever the widescreen_default setting is.
+    bool WideOff = false;
     bool WideCamera = false;
     std::optional<int> WideCameraMaxWidth;
     bool WideCameraReturnToCenter = true;
@@ -41,10 +46,11 @@ struct RomConfig
     bool IsDefault() const { return *this == RomConfig(); }
     bool operator==(const RomConfig& o) const
     {
-        return ConsoleType == o.ConsoleType && CustomName == o.CustomName && Gba == o.Gba && GbaRomPath == o.GbaRomPath && LayoutId == o.LayoutId
-            && WideViewWidth == o.WideViewWidth && WideCamera == o.WideCamera && WideCameraMaxWidth == o.WideCameraMaxWidth
-            && WideCameraReturnToCenter == o.WideCameraReturnToCenter && WideCameraZoom == o.WideCameraZoom
-            && WideCameraZoomOnText == o.WideCameraZoomOnText && LuaScriptFolder == o.LuaScriptFolder && LuaScripts == o.LuaScripts;
+        return ConsoleType == o.ConsoleType && Mic == o.Mic && CustomName == o.CustomName && Gba == o.Gba && GbaRomPath == o.GbaRomPath
+            && LayoutId == o.LayoutId && WideViewWidth == o.WideViewWidth && WideOff == o.WideOff && WideCamera == o.WideCamera
+            && WideCameraMaxWidth == o.WideCameraMaxWidth && WideCameraReturnToCenter == o.WideCameraReturnToCenter
+            && WideCameraZoom == o.WideCameraZoom && WideCameraZoomOnText == o.WideCameraZoomOnText
+            && LuaScriptFolder == o.LuaScriptFolder && LuaScripts == o.LuaScripts;
     }
     bool operator!=(const RomConfig& o) const { return !(*this == o); }
 
@@ -61,6 +67,7 @@ struct RomConfig
     // for the menus and the log
     static const char* ConsoleName(Console c);
     static const char* GbaSlotName(GbaSlot s);
+    static const char* MicSourceName(MicSource s);
     // the fields that differ from the default, for the log: "console DSi, GBA slot Rumble Pak" ("defaults" when none)
     std::string Describe() const;
 };

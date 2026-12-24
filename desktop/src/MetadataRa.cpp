@@ -223,7 +223,7 @@ void MetadataSync::StoreGame(const RaGameRow& row)
 void MetadataSync::DeleteRaArt(int64_t gameId)
 {
     std::error_code ec;
-    fs::remove_all(MediaDir / "ra" / std::to_string(gameId), ec);
+    RemoveTree(MediaDir / "ra" / std::to_string(gameId), ec);
     std::lock_guard guard(Data);
     for (int kind = 0; kind < kArtKinds; kind++)
         RaFiles.erase({gameId, kind});

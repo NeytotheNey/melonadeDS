@@ -192,7 +192,7 @@ void Usage()
         "  --ui-textures HASH,...      the depth hands these textures' pixels over as 2D on top (flags 1 and 64)\n"
         "  --focus-textures HASH,...   --dof focuses on the biggest polygon of these textures (hex content hashes)\n"
         "  --hidden                   no visible window (with --frames); never fullscreen, saves no window places\n"
-        "  --desktop-gl                desktop OpenGL instead of ES, as when Steam starts the app in a Linux desktop session\n"
+        "  --desktop-gl                desktop OpenGL instead of ES, as when Steam starts the app in a desktop session\n"
         "  --save-window-places        save the window places with --hidden too (tests)\n"
         "  --log FILE                  core log file (default melonade.log next to the exe; an installed Linux build's\n"
         "                              is in the profile folder)\n"
@@ -213,9 +213,10 @@ void Usage()
         "                              in place of the saved ones (rom_search_dirs), never written\n"
         "  --rom-config KEY=VALUE      over the game's own settings (library.db's rom_config) for this run, for\n"
         "                              whichever game boots (repeat it for more): console=default|ds|dsi,\n"
-        "                              gba-slot=none|gba-rom|rumble-pak|memory-expansion, gba-rom=FILE.gba,\n"
+        "                              gba-slot=none|gba-rom|rumble-pak|memory-expansion|motion-pak-homebrew|\n"
+        "                              motion-pak-retail, gba-rom=FILE.gba, mic=default|none|blow|device,\n"
         "                              name=TEXT, layout=ID|global, and the app's widescreen fields:\n"
-        "                              wideViewWidth=W|off, wideCamera=on|off, wideCameraMaxWidth=W|default,\n"
+        "                              wideViewWidth=W|off|default, wideCamera=on|off, wideCameraMaxWidth=W|default,\n"
         "                              wideCameraReturnToCenter=on|off, wideCameraZoom=Z|default,\n"
         "                              wideCameraZoomOnText=on|off; never stored. --console, --gba and the --wide\n"
         "                              flags beat the stored ones too\n"
@@ -252,6 +253,7 @@ void Usage()
         "                              pad and axis steps\n"
         "  --audio-log                 the sound's buffer fill and ratio once a second\n"
         "  --audio-wav FILE.wav        what the audio callback plays, before the volume\n"
+        "  --mic-wav FILE.wav          the device microphone's sound, over and over, in place of the real device\n"
         "  --audio-trace FILE.csv      every callback's and frame's buffer fill, with the times\n"
         "  --console ds|dsi            the console (DSi needs --bios and --dsi-bios: bios9/7, firmware, nand.bin)\n"
         "  --dsi-bios DIR              the DSi BIOS folder\n"
@@ -750,6 +752,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--audio-wav") opts.AudioWav = next();
         else if (arg == "--audio-log") opts.AudioLog = true;
         else if (arg == "--audio-trace") opts.AudioTrace = next();
+        else if (arg == "--mic-wav") opts.MicWav = next();
         else if (arg == "--virtual-pad") opts.VirtualPad = next();
         else if (arg == "--frames") opts.Frames = strtoul(next().c_str(), nullptr, 0);
         else if (arg == "--game-state") opts.GameState = true;
