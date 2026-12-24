@@ -118,13 +118,19 @@ void Cheats::Open(const fs::path& profileDir)
     Worker = std::thread([this] { Work(); });
 }
 
-bool Cheats::Close(std::chrono::milliseconds limit)
+void Cheats::Stop()
 {
     IsImportCancelled = true;
+    std::lock_guard guard(Lock);
+    IsStopping = true;
+    Wake.notify_all();
+}
+
+bool Cheats::Close(std::chrono::milliseconds limit)
+{
+    Stop();
     {
         std::unique_lock guard(Lock);
-        IsStopping = true;
-        Wake.notify_all();
         if (!Wake.wait_for(guard, limit, [this] { return IsWorkerDone && IsImporterDone; }))
             return false;
     }

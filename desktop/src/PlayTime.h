@@ -58,7 +58,9 @@ public:
 
     // doesn't wait for the write
     void Add(const std::string& path, int64_t ms);
-    // Tries what is left until [limit] at most and ends the thread; false when some of it is lost.
+    // From now on nothing is added, and what is left is tried until [limit] at most; doesn't wait. A second one changes nothing.
+    void BeginClose(std::chrono::milliseconds limit);
+    // Waits for that, begun now if it wasn't, and ends the thread; false when some play time is lost.
     bool Close(std::chrono::milliseconds limit);
 
 private:

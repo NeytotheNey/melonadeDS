@@ -31,8 +31,15 @@ struct RewindMemory
     uint64_t ComputerBytes = 0;
     bool CountsWholeBuffers = false;
 };
+// what of the running game a state's size depends on
+struct RewindGame
+{
+    bool IsDsi = false;
+    // the GBA slot's Memory expansion, whose memory is in every state
+    bool HasMemoryExpansion = false;
+};
 // The states kept: as many as the settings ask for in a quarter of the memory, and at least one, also when the length is under the period.
-int RewindStateCount(const RewindSettings& settings, bool isDsi, const RewindMemory& memory);
+int RewindStateCount(const RewindSettings& settings, const RewindGame& game, const RewindMemory& memory);
 // what the settings say about the memory the states take, and how far back they go where that isn't the chosen length
 std::string RewindMemoryText(const RewindSettings& settings, const RewindMemory& memory);
 

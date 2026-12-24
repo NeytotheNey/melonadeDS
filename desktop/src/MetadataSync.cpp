@@ -222,12 +222,10 @@ MetadataSync::~MetadataSync()
         Worker.join();
 }
 
-bool MetadataSync::Close(std::chrono::milliseconds limit)
+void MetadataSync::Stop()
 {
     {
         std::lock_guard guard(Lock);
-        if (!Worker.joinable() && !Tester.joinable())
-            return true;
         Stopping = true;
     }
     Abort = true;
@@ -236,6 +234,13 @@ bool MetadataSync::Close(std::chrono::milliseconds limit)
     if (TestClient)
         TestClient->Cancel();
     Wake.notify_all();
+}
+
+bool MetadataSync::Close(std::chrono::milliseconds limit)
+{
+    if (!Worker.joinable() && !Tester.joinable())
+        return true;
+    Stop();
     bool ended = true;
     if (Worker.joinable())
     {

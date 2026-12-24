@@ -498,7 +498,7 @@ the emulator thread's, so the window gets copies of the pictures and asks for a 
 savestate load, but without a [save backup](#save-backups), as in the app: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
 saves. A reset drops the states.
 
-The states get at most a quarter of the computer's memory (`RewindStateCount`): about 9 MB each in DS games and 21 MB in DSi games, on Windows
+The states get at most a quarter of the computer's memory (`RewindStateCount`): about 9 MB each in DS games (17 MB with the GBA slot's Memory expansion) and 21 MB in DSi games, on Windows
 21 MB in both, as it sets a state's whole buffer aside. A longer choice stays stored, and the settings page says how far back it really
 goes. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
 has to leave 128 MB for the rest of the app), the window stays at the size it has. Nothing is kept or offered in [hardcore](#hardcore-rules).

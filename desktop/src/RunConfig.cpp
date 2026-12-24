@@ -197,8 +197,8 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     config->rewindEnabled = opts.Rewind.IsEnabled;
     config->rewindCaptureSpacingSeconds = opts.Rewind.PeriodSeconds;
     // the core divides it by the spacing again
-    config->rewindLengthSeconds = Frontend::RewindStateCount(opts.Rewind, opts.ConsoleType == 1, Frontend::ComputerRewindMemory())
-        * opts.Rewind.PeriodSeconds;
+    config->rewindLengthSeconds = Frontend::RewindStateCount(opts.Rewind, {opts.ConsoleType == 1, opts.HasMemoryExpansion},
+        Frontend::ComputerRewindMemory()) * opts.Rewind.PeriodSeconds;
     config->firmwareConfiguration = {};
     switch (renderer)
     {

@@ -15,12 +15,12 @@ constexpr uint64_t LOW_MEMORY_LIMIT_BYTES = 6'500'000'000ull;
 constexpr int LOW_MEMORY_STEPS = 7, DEFAULT_STEPS = 15;
 // what of a state is in memory: a DS game's about 7 MB with their room to grow, a DSi game's the whole buffer, both with the picture
 constexpr uint64_t MB = 1024 * 1024;
-constexpr uint64_t DS_STATE_BYTES = 9 * MB, WHOLE_STATE_BYTES = 21 * MB;
+constexpr uint64_t DS_STATE_BYTES = 9 * MB, EXPANSION_BYTES = 8 * MB, WHOLE_STATE_BYTES = 21 * MB;
 constexpr uint64_t UNKNOWN_MEMORY_BYTES = 4096 * MB;
 
-uint64_t StateBytes(bool isDsi, const RewindMemory& memory)
+uint64_t StateBytes(const RewindGame& game, const RewindMemory& memory)
 {
-    return isDsi || memory.CountsWholeBuffers ? WHOLE_STATE_BYTES : DS_STATE_BYTES;
+    return game.IsDsi || memory.CountsWholeBuffers ? WHOLE_STATE_BYTES : DS_STATE_BYTES + (game.HasMemoryExpansion ? EXPANSION_BYTES : 0);
 }
 
 std::string SizeText(uint64_t bytes)
@@ -58,26 +58,28 @@ int DefaultRewindSteps(uint64_t memoryBytes)
     return memoryBytes < LOW_MEMORY_LIMIT_BYTES ? LOW_MEMORY_STEPS : DEFAULT_STEPS;
 }
 
-int RewindStateCount(const RewindSettings& settings, bool isDsi, const RewindMemory& memory)
+int RewindStateCount(const RewindSettings& settings, const RewindGame& game, const RewindMemory& memory)
 {
     uint64_t computer = memory.ComputerBytes ? memory.ComputerBytes : UNKNOWN_MEMORY_BYTES;
-    uint64_t most = computer / 4 / StateBytes(isDsi, memory), wanted = (uint64_t)(settings.LengthSeconds / std::max(settings.PeriodSeconds, 1));
+    uint64_t most = computer / 4 / StateBytes(game, memory), wanted = (uint64_t)(settings.LengthSeconds / std::max(settings.PeriodSeconds, 1));
     return (int)std::max<uint64_t>(std::min(wanted, most), 1);
 }
 
 std::string RewindMemoryText(const RewindSettings& settings, const RewindMemory& memory)
 {
-    int ds = RewindStateCount(settings, false, memory), dsi = RewindStateCount(settings, true, memory);
-    uint64_t dsBytes = ds * StateBytes(false, memory);
-    std::string text = "Max. memory usage: " + SizeText(dsBytes) + " in DS games, " + SizeText(dsi * StateBytes(true, memory)) + " in DSi games";
+    // the settings know no game: the few DS games with the Memory expansion take more a state, and go back less where the memory limits it
+    constexpr RewindGame DS, DSI {true, false};
+    int ds = RewindStateCount(settings, DS, memory), dsi = RewindStateCount(settings, DSI, memory);
+    uint64_t dsBytes = ds * StateBytes(DS, memory);
+    std::string text = "Max. memory usage: " + SizeText(dsBytes) + " in most DS games, " + SizeText(dsi * StateBytes(DSI, memory)) + " in DSi games";
     if (memory.ComputerBytes > 0 && dsBytes > memory.ComputerBytes / 5)
         text += "\nMemory usage above recommended limit";
     int wanted = settings.LengthSeconds / std::max(settings.PeriodSeconds, 1);
     if (wanted < 1)
         text += "\nThe length is shorter than the save period, so the last state is kept, up to " + std::to_string(settings.PeriodSeconds) + "s back";
     else if (ds < wanted || dsi < wanted)
-        text += "\nStates get at most a quarter of this computer's memory: DS games go back " + std::to_string(ds * settings.PeriodSeconds)
-            + "s, DSi games " + std::to_string(dsi * settings.PeriodSeconds) + "s";
+        text += "\nStates get at most a quarter of this computer's memory: DS games go back up to " + std::to_string(ds * settings.PeriodSeconds)
+            + "s, DSi games up to " + std::to_string(dsi * settings.PeriodSeconds) + "s";
     return text;
 }
 

@@ -74,6 +74,8 @@ public:
 
     // the database in [profileDir], its rows loaded, and the worker started. [banner language]: BannerLanguage()
     void Open(const std::filesystem::path& profileDir, int bannerLanguage);
+    // Tells the worker to stop and gives the last play time [playTimeLimit] from now; doesn't wait. Close does it too.
+    void Stop(std::chrono::milliseconds playTimeLimit = std::chrono::seconds(1));
     // False when the worker is still stuck in a file system call after [limit]: it may still use this object and what it calls.
     bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 
@@ -158,6 +160,8 @@ private:
     std::string CurrentKey(const std::string& key) const;
 
     LibraryDb Db;
+    // UI thread: Close said what it had to
+    bool HasClosed = false;
     PlayTimeStore PlayTimes {[this](const std::string& path, int64_t ms) { return Db.AddPlayTime(path, ms); }};
     std::filesystem::path Profile, CacheDir;
     // (under Lock)

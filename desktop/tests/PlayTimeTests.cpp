@@ -167,6 +167,26 @@ TEST(PlayTimeStore, whatFailsIsKeptForItsGameAndStoredOnce)
     CHECK((total == std::map<std::string, int64_t> {{"a", 120}, {"b", 5}}));
 }
 
+TEST(PlayTimeStore, theLimitRunsFromTheFirstWordOfClosing)
+{
+    std::atomic<bool> isLocked = true;
+    std::atomic<int> stored = 0;
+    PlayTimeStore store([&](const std::string&, int64_t) { return !isLocked && ++stored > 0; }, std::chrono::hours(1));
+    store.Add("a", 1);
+    store.BeginClose(std::chrono::seconds(20));
+    // written while the UI thread still waits for something else, and a later limit doesn't cut it short
+    isLocked = false;
+    CHECK(store.Close(std::chrono::milliseconds(0)));
+    CHECK(stored == 1);
+
+    PlayTimeStore stuck([](const std::string&, int64_t) { return false; }, std::chrono::hours(1));
+    stuck.Add("a", 1);
+    stuck.BeginClose(std::chrono::milliseconds(0));
+    auto start = std::chrono::steady_clock::now();
+    CHECK(!stuck.Close(std::chrono::seconds(20)));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+}
+
 TEST(PlayTimeStore, aCloseTriesUntilItsLimit)
 {
     auto closeTime = [](int failures, int limitMs, bool& stored)

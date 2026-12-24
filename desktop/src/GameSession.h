@@ -21,6 +21,7 @@
 #include "EmulatorThread.h"
 #include "Library.h"
 #include "PlayTime.h"
+#include "RomConfig.h"
 #include "SaveBackups.h"
 #include "SaveSlots.h"
 #include "camera/WideCameraController.h"
@@ -45,7 +46,6 @@ class ScreenWindows;
 class Settings;
 struct LayoutChoice;
 struct LuaLaunch;
-struct RomConfig;
 
 // the recent games in the settings (desktop_recent_roms), newest first
 std::vector<std::string> RecentRoms(const Settings& settings);
@@ -195,6 +195,8 @@ private:
     RomConfig ResolveConsole(const Library::Identity& identity, const RomConfig& stored);
     // The console, as before the shared code: FreeBIOS and a generated firmware unless --bios says otherwise; null on failure
     std::unique_ptr<melonDS::NDSArgs> BuildArgs();
+    // the command line's --gba for its game, else the game's own setting
+    RomConfig::GbaSlot GbaSlotOf(const RomConfig& game, bool commandLine) const;
     // the ROM with its save, and the GBA slot; false when the ROM doesn't load
     bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
         const RomConfig& game);

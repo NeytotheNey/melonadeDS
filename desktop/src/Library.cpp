@@ -291,16 +291,23 @@ Library::~Library()
         Worker.join();
 }
 
-bool Library::Close(std::chrono::milliseconds limit)
+void Library::Stop(std::chrono::milliseconds playTimeLimit)
 {
-    bool ended = true, isFirst;
-    auto until = std::chrono::steady_clock::now() + limit;
     {
         std::lock_guard guard(Lock);
-        isFirst = !Stopping.exchange(true);
+        Stopping = true;
         StopPrepare = true;
         Wake.notify_all();
     }
+    PlayTimes.BeginClose(playTimeLimit);
+}
+
+bool Library::Close(std::chrono::milliseconds limit)
+{
+    bool ended = true, isFirst = !HasClosed;
+    HasClosed = true;
+    auto until = std::chrono::steady_clock::now() + limit;
+    Stop(limit / 2);
     // half the time at most, for the last play time while another process has the database locked
     if (!PlayTimes.Close(limit / 2) && isFirst)
         fprintf(stderr, "library: the last play time couldn't be stored in time\n");

@@ -85,7 +85,7 @@ void PlayTimeStore::Add(const std::string& path, int64_t ms)
         Worker = std::thread([this] { Run(); });
 }
 
-bool PlayTimeStore::Close(std::chrono::milliseconds limit)
+void PlayTimeStore::BeginClose(std::chrono::milliseconds limit)
 {
     {
         std::lock_guard guard(Lock);
@@ -94,6 +94,11 @@ bool PlayTimeStore::Close(std::chrono::milliseconds limit)
         IsClosing = true;
     }
     Wake.notify_all();
+}
+
+bool PlayTimeStore::Close(std::chrono::milliseconds limit)
+{
+    BeginClose(limit);
     if (Worker.joinable())
         Worker.join();
     std::lock_guard guard(Lock);

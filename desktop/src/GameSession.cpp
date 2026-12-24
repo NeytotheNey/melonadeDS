@@ -545,6 +545,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // hardcore is decided here, as BeginSession will decide it once the thread runs: no rewind, scripts or state loads then, as the app
     BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
     IsRewindHeld = BootHardcore;
+    opts.HasMemoryExpansion = GbaSlotOf(game, commandLine) == RomConfig::GbaSlot::MemoryExpansion;
     // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
     MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
     auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore), std::move(args),
@@ -646,6 +647,13 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
     return args;
 }
 
+RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLine) const
+{
+    if (!commandLine || opts.GbaRomPath.empty())
+        return game.Gba;
+    return opts.GbaRomPath == "rumble" ? RomConfig::GbaSlot::RumblePak : RomConfig::GbaSlot::GbaRom;
+}
+
 bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
     const RomConfig& game)
 {
@@ -684,13 +692,8 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     }
     // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
     using Slot = Frontend::RomConfig::GbaSlot;
-    Slot slot = game.Gba;
-    std::string gbaRom = game.GbaRomPath;
-    if (commandLine && !opts.GbaRomPath.empty())
-    {
-        slot = opts.GbaRomPath == "rumble" ? Slot::RumblePak : Slot::GbaRom;
-        gbaRom = opts.GbaRomPath;
-    }
+    Slot slot = GbaSlotOf(game, commandLine);
+    std::string gbaRom = commandLine && !opts.GbaRomPath.empty() ? opts.GbaRomPath : game.GbaRomPath;
     if (slot == Slot::RumblePak)
     {
         instance.loadRumblePak();

@@ -39,6 +39,8 @@ public:
 
     // cheats.db in [profileDir], opened on the worker
     void Open(const std::filesystem::path& profileDir);
+    // Tells the threads to stop and cancels an import; doesn't wait. Close does it too.
+    void Stop();
     // false when a thread is still stuck in a file system call after [limit] and may still use this object
     bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 

@@ -31,7 +31,7 @@ constexpr uint64_t GB = 1024ull * 1024 * 1024;
 
 int Count(int period, int steps, bool isDsi, const RewindMemory& memory)
 {
-    return RewindStateCount(MakeRewindSettings(true, period, steps), isDsi, memory);
+    return RewindStateCount(MakeRewindSettings(true, period, steps), {isDsi, false}, memory);
 }
 
 }
@@ -51,6 +51,15 @@ TEST(RewindSettings, theStatesTakeAQuarterOfTheMemoryAtMost)
     CHECK_EQ(1, Count(1, 90, true, {GB / 100, false}));
 }
 
+TEST(RewindSettings, theMemoryExpansionIsInEveryState)
+{
+    RewindSettings longest = MakeRewindSettings(true, 1, 90);
+    CHECK_EQ(240, RewindStateCount(longest, {false, true}, {16 * GB, false}));
+    // Windows counts the whole buffer, which it fits in
+    CHECK_EQ(195, RewindStateCount(longest, {false, true}, {16 * GB, true}));
+    CHECK_EQ(15, RewindStateCount(MakeRewindSettings(true, 10, 15), {false, true}, {16 * GB, false}));
+}
+
 TEST(RewindSettings, atLeastOneStateIsKept)
 {
     CHECK_EQ(1, Count(60, 1, false, {16 * GB, false}));
@@ -60,11 +69,11 @@ TEST(RewindSettings, atLeastOneStateIsKept)
 
 TEST(RewindSettings, theMemoryTextSaysHowFarBackItGoes)
 {
-    CHECK(RewindMemoryText(MakeRewindSettings(true, 10, 15), {16 * GB, false}) == "Max. memory usage: 135 MB in DS games, 315 MB in DSi games");
-    CHECK(RewindMemoryText(MakeRewindSettings(true, 1, 90), {16 * GB, false}) == "Max. memory usage: 4.00 GB in DS games, 4.00 GB in DSi games\n"
+    CHECK(RewindMemoryText(MakeRewindSettings(true, 10, 15), {16 * GB, false}) == "Max. memory usage: 135 MB in most DS games, 315 MB in DSi games");
+    CHECK(RewindMemoryText(MakeRewindSettings(true, 1, 90), {16 * GB, false}) == "Max. memory usage: 4.00 GB in most DS games, 4.00 GB in DSi games\n"
         "Memory usage above recommended limit\n"
-        "States get at most a quarter of this computer's memory: DS games go back 455s, DSi games 195s");
-    CHECK(RewindMemoryText(MakeRewindSettings(true, 60, 1), {16 * GB, false}) == "Max. memory usage: 9 MB in DS games, 21 MB in DSi games\n"
+        "States get at most a quarter of this computer's memory: DS games go back up to 455s, DSi games up to 195s");
+    CHECK(RewindMemoryText(MakeRewindSettings(true, 60, 1), {16 * GB, false}) == "Max. memory usage: 9 MB in most DS games, 21 MB in DSi games\n"
         "The length is shorter than the save period, so the last state is kept, up to 60s back");
 }
 

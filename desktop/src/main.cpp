@@ -2144,8 +2144,11 @@ int main(int argc, char** argv)
     // what waited to be written (the library's last focused game)
     settings.SaveIfChanged();
     ui.Shutdown();
-    // the sync stopped (its requests cancelled), then the library's worker (a scan stops between two files)
-    // each gets 2 s at most and they share 3, so several stuck ones don't add up; a moment is left for one that only has to wake
+    // all told to stop at once: the sync's requests cancelled, a scan stopped between two files, a cheat import rolled back
+    metadata.Stop();
+    library.Stop();
+    cheats.Stop();
+    // then each gets 2 s at most and they share 3, so several stuck ones don't add up; a moment is left for one that only has to end
     using std::chrono::milliseconds;
     auto workersUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     auto patience = [&]
