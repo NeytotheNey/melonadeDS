@@ -1,0 +1,14 @@
+{
+  "uniqueId": "native:xbrz",
+  "name": "xBRZ",
+  "description": "Pixel art scaler for 3D textures, part of melonDS. Copyright (C) Zenju.",
+  "website": "https://sourceforge.net/projects/xbrz/",
+  "developers": [
+    {
+      "name": "Zenju"
+    }
+  ],
+  "licenses": [
+    "GPL-3.0-only"
+  ]
+}
