@@ -213,15 +213,28 @@ void MetadataSync::Open(Library& library, const Config& config, const std::strin
         LibretroOn ? "on" : "off", Cfg.NoSync ? ", --no-sync: no requests this run" : "");
     fflush(stdout);
     Publish(true);
-    Worker = std::thread([this] { Run(); });
+    Worker = std::thread([this]
+    {
+        Run();
+        std::lock_guard guard(Lock);
+        WorkerDone = true;
+        Wake.notify_all();
+    });
 }
 
-void MetadataSync::Close()
+MetadataSync::~MetadataSync()
+{
+    (void)Close();
+    if (Worker.joinable())
+        Worker.join();
+}
+
+bool MetadataSync::Close(std::chrono::milliseconds limit)
 {
     {
         std::lock_guard guard(Lock);
         if (!Worker.joinable() && !Tester.joinable())
-            return;
+            return true;
         Stopping = true;
     }
     Abort = true;
@@ -230,12 +243,21 @@ void MetadataSync::Close()
     if (TestClient)
         TestClient->Cancel();
     Wake.notify_all();
+    bool ended = true;
     if (Worker.joinable())
+    {
+        std::unique_lock lock(Lock);
+        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
+    }
+    if (!ended)
+        fprintf(stderr, "metadata: the sync didn't stop in time (a ROM folder that doesn't answer?); it's left behind\n");
+    else if (Worker.joinable())
         Worker.join();
     if (Tester.joinable())
         Tester.join();
     printf("metadata: requests this run: %s\n", RequestCounts().c_str());
     fflush(stdout);
+    return ended;
 }
 
 void MetadataSync::SetApiKey(const std::string& key)

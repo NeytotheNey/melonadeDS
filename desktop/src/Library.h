@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -65,11 +66,13 @@ struct LibraryEntry
 class Library
 {
 public:
-    ~Library() { Close(); }
+    // waits for a stuck worker as long as it takes, since it uses this object
+    ~Library();
 
     // the database in [profileDir], its rows loaded, and the worker started. [banner language]: BannerLanguage()
     void Open(const std::filesystem::path& profileDir, int bannerLanguage);
-    void Close();
+    // False when the worker is still stuck in a file system call after [limit]: it may still use this object and what it calls.
+    bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 
     // Folders to scan from the next scan on; [forRun] hides, not deletes, rows of other folders.
     void SetFolders(const std::vector<std::string>& folders, bool forRun);
@@ -159,6 +162,8 @@ private:
     std::thread Worker;
     // set by Close(): the scan and an unpack stop at the next file, directory or block of data they read
     std::atomic<bool> Stopping = false;
+    // the worker is past its last use of this object but for Lock and Wake (under Lock)
+    bool WorkerDone = false;
     bool ScanQueued = false, ScanRunning = false, FirstScanAsked = false;
     struct PrepareJob { std::string Path; std::function<void(const std::string&, const std::string&)> Done; };
     std::deque<PrepareJob> Prepares;

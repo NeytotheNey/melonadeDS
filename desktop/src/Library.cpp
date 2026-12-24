@@ -254,19 +254,39 @@ void Library::Open(const fs::path& profileDir, int bannerLanguage)
         Db.SchemaVersion(), Configs.size(), Language);
     fflush(stdout);
     Publish();
-    Worker = std::thread([this] { Run(); });
+    Worker = std::thread([this]
+    {
+        Run();
+        std::lock_guard guard(Lock);
+        WorkerDone = true;
+        Wake.notify_all();
+    });
 }
 
-void Library::Close()
+Library::~Library()
 {
-    {
-        std::lock_guard guard(Lock);
-        Stopping = true;
-    }
-    Wake.notify_all();
+    (void)Close();
     if (Worker.joinable())
         Worker.join();
+}
+
+bool Library::Close(std::chrono::milliseconds limit)
+{
+    bool ended = true;
+    if (Worker.joinable())
+    {
+        std::unique_lock lock(Lock);
+        Stopping = true;
+        Wake.notify_all();
+        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
+    }
+    if (!ended)
+        fprintf(stderr, "library: the worker didn't stop in time (a ROM folder that doesn't answer?); it's left behind\n");
+    else if (Worker.joinable())
+        Worker.join();
+    // a worker left behind finds it closed (LibraryDb takes its own lock)
     Db.Close();
+    return ended;
 }
 
 void Library::SetFolders(const std::vector<std::string>& folders, bool forRun)

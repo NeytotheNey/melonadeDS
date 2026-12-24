@@ -457,10 +457,11 @@ they're on the disk. A file that can't be read (a damaged archive, one too big f
 and read again at the next scan; an archive whose ROM claims more than 1 GB isn't decompressed at all. While `--rom-folder` sets the
 folders for a run, the saved folders' rows stay in the database, only hidden. A zip's names without the UTF-8 flag are read as code page
 437, and a file whose name UTF-8 can't hold (a lone surrogate) is skipped. The header shows the progress ("Scanning 12 of 40"). Quitting
-stops a scan or an unpack at the next block it reads, a 7z decode included. Japanese, Korean and Chinese titles draw with Windows' own
-fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK first, else the system's choice for each language, at
-Roboto's weight); without a CJK font installed (`noto-fonts-cjk`, `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show
-as boxes.
+stops a scan or an unpack at the next block it reads, a 7z decode included. One stuck on a network share that doesn't answer gets
+2 seconds, as does the metadata sync's hashing; then the app finishes the rest of the quit and ends without it. Japanese, Korean and
+Chinese titles draw with Windows' own fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK first, else the system's
+choice for each language, at Roboto's weight); without a CJK font installed (`noto-fonts-cjk`, `fonts-noto-cjk`,
+`google-noto-sans-cjk-fonts`), those titles show as boxes.
 
 ### library.db
 
