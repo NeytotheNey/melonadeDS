@@ -1499,6 +1499,26 @@ int main(int argc, char** argv)
             if (session.Emu && !ui.IsOpen())
                 session.Camera.OnZoomPress();
             break;
+        case Action::ToggleLid:
+            if (session.Emu && !ui.IsOpen())
+                emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+                {
+                    // from the console's own state, which a reset or a state load changes
+                    constexpr u32 LID_KEY = 16 + 7;
+                    bool isClosed = !instance.getNds()->IsLidClosed();
+                    isClosed ? instance.pressKey(LID_KEY) : instance.releaseKey(LID_KEY);
+                    printf("lid: %s\n", isClosed ? "closed" : "open");
+                    messenger->Post([&ui, isClosed] { ui.Toast(isClosed ? "Lid closed" : "Lid open"); });
+                });
+            break;
+        case Action::Reset:
+            // as the pause menu's Reset, which doesn't ask
+            if (session.Emu && !ui.IsOpen())
+            {
+                host.Reset();
+                ui.Toast("Reset");
+            }
+            break;
         default:
             // the DS buttons go through GameMask(), the touch tap through the cursor below
             break;

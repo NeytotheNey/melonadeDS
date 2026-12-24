@@ -27,6 +27,8 @@ enum class Action
     Pause, FastForwardHold, FastForward, QuickSave, QuickLoad, SwapScreens, DetachScreens, Screenshot, Fullscreen, Rewind,
     // the WideMelon camera's next zoom step (the app's CAMERA_ZOOM)
     WideCameraZoom,
+    // the app's HINGE and RESET
+    ToggleLid, Reset,
     Count
 };
 constexpr int kActionCount = (int)Action::Count;
