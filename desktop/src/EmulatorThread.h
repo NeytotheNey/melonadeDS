@@ -12,6 +12,7 @@
 
 #include <SDL.h>
 
+#include "perf/FrameSampleRing.h"
 #include "renderer/FramePacing.h"
 #include "types.h"
 
@@ -78,6 +79,10 @@ public:
     };
     PacingStats GetPacingStats() const;
 
+    // The time from each frame's start to the next's (ns), but the first after a pause, kept while this is on; for one other thread, which drains them.
+    void KeepFrameIntervals(bool enabled);
+    size_t DrainFrameIntervals(int64_t* into, size_t room);
+
     // Parks before frame [frame] for --ui-script; the hold survives Pause() and Resume().
     void HoldAt(melonDS::u32 frame);
     melonDS::u32 HeldAt() const { return Held.load(); }
@@ -127,6 +132,9 @@ private:
     std::atomic<float> Fps = 0;
     std::atomic<melonDS::u32> HoldFrame = kNoFrame;
     std::atomic<melonDS::u32> Held = kNoFrame;
+
+    std::atomic_bool KeepsIntervals = false;
+    FrameSampleRing<2048, 1> Intervals;
 
     // set by the UI thread, read by this one
     std::atomic<const DisplayVsyncTracker*> Tracker = nullptr;

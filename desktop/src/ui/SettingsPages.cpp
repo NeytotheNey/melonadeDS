@@ -19,7 +19,7 @@ const SettingsPage SETTINGS_PAGES[SETTINGS_PAGE_COUNT] = {
     {SettingsPageId::Screens, "display", "Play", "Screens", "Layout, window, detached screens"},
     {SettingsPageId::Controls, "controls", "Play", "Controls", "Buttons and hotkeys, rumble"},
     {SettingsPageId::Audio, "audio", "Play", "Audio", "Volume, latency"},
-    {SettingsPageId::Performance, "performance", "Play", "Performance", "JIT, fast-forward speed"},
+    {SettingsPageId::Performance, "performance", "Play", "Performance", "JIT, fast-forward speed, overlay"},
     {SettingsPageId::Library, "library", "Games", "Game library", "Game folders"},
     {SettingsPageId::Saves, "saves", "Games", "Saves and rewind", "Rewind"},
     {SettingsPageId::RetroAchievements, "achievements", "Extras", "RetroAchievements", "Account, hardcore mode, indicators, game art"},

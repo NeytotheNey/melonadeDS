@@ -549,6 +549,11 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                 opts.Rewind = rewind;
             return true;
         }
+        if (key.starts_with("perf_overlay_"))
+        {
+            ui.Performance.ApplySettings(settings);
+            return true;
+        }
         if (key == "video_filtering" || key == "video_deband" || key == "video_ds_screen_colors" || key == "video_screen_shadow")
         {
             applyRendererConfig();

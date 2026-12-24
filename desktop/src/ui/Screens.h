@@ -45,6 +45,8 @@ std::unique_ptr<Screen> MakeStatesScreen(bool save);
 std::unique_ptr<Screen> MakeRewindScreen();
 // the settings, on the page [openName] opens (SettingsPages.cpp), or on their menu
 std::unique_ptr<Screen> MakeSettingsScreen(const std::string& openName = "");
+// Settings > Performance's Performance overlay (--open settings/performance/overlay)
+std::unique_ptr<Screen> MakePerformanceOverlayScreen();
 // Settings > RetroAchievements' login (--open settings/achievements/login): the user name and password, and Log in
 std::unique_ptr<Screen> MakeRaLoginScreen();
 // the bindings of each device (input setup)

@@ -196,6 +196,16 @@ add_executable(melonade-desktop
     src/MetadataSync.cpp
     src/MetadataSync.h
     src/MetadataSyncInternal.h
+    src/overlay/FrameIntervals.cpp
+    src/overlay/FrameIntervals.h
+    src/overlay/OverlayText.cpp
+    src/overlay/OverlayText.h
+    src/overlay/PerformanceSampler.cpp
+    src/overlay/PerformanceSampler.h
+    src/overlay/SysfsText.cpp
+    src/overlay/SysfsText.h
+    src/overlay/SystemSources.cpp
+    src/overlay/SystemSources.h
     src/PlatformBase.cpp
     src/Frontend.h
     src/Presenter.cpp
@@ -321,6 +331,9 @@ add_executable(melonade-desktop
     src/ui/PauseLayout.h
     src/ui/PauseMenu.h
     src/ui/PauseScreen.cpp
+    src/ui/PerformanceOverlay.cpp
+    src/ui/PerformanceOverlay.h
+    src/ui/PerformanceOverlayScreen.cpp
     src/ui/PointerDrag.cpp
     src/ui/PointerDrag.h
     src/ui/RaOverlay.cpp
@@ -605,6 +618,18 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/RewindSettingsTests.cpp
     src/RewindSettings.cpp
     src/RewindSettings.h)
+# the performance overlay's texts, places and readings (src/overlay), without its thread
+target_sources(melonade-desktop-tests PRIVATE
+    tests/PerformanceOverlayTests.cpp
+    tests/SystemSourcesTests.cpp
+    src/overlay/FrameIntervals.cpp
+    src/overlay/FrameIntervals.h
+    src/overlay/OverlayText.cpp
+    src/overlay/OverlayText.h
+    src/overlay/SysfsText.cpp
+    src/overlay/SysfsText.h
+    src/overlay/SystemSources.cpp
+    src/overlay/SystemSources.h)
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp

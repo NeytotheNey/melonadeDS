@@ -509,6 +509,10 @@ private:
         Toggle(app, "enable_jit", "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
         SectionLabel(app, "Speed");
         Selector(app, "fast_forward_speed_multiplier", "Fast-forward max speed", kSpeeds, "-1");
+        SectionLabel(app, "Diagnostics");
+        if (DetailRow(app, "##overlay", 0, "Performance overlay", "Shows FPS, CPU, GPU and more over the game", TakeFirst()))
+            app.Push(MakePerformanceOverlayScreen());
+        Track("overlay");
     }
 
     // the global layout (input_layout_id, the app's key); a game with its own shows that one instead

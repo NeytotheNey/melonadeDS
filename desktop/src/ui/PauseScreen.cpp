@@ -359,6 +359,11 @@ private:
         if (HasAchievementList(host))
             rows.push_back({"##achievements", "Achievements", "RetroAchievements progress",
                 [](PauseScreen&, App& app) { app.Push(MakeAchievementsScreen()); }});
+        rows.push_back({"##overlay", "Performance overlay", "FPS, CPU, GPU, RAM and temperature", [](PauseScreen&, App& app)
+        {
+            bool isOn = app.GetHost().Settings->GetBool("perf_overlay_enabled", false);
+            app.GetHost().ChangeSetting("perf_overlay_enabled", picojson::value(!isOn));
+        }, host.Settings->GetBool("perf_overlay_enabled", false)});
         // gamescope shows one window
         if (!Frontend::IsUnderGamescope() && host.IsDetached && host.SetDetached)
             rows.push_back({"##detach", "Detached screens", "Each screen in its own window",

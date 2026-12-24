@@ -260,6 +260,11 @@ F10 = fit of the focused detached window.
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
 | `fast_forward_speed_multiplier` | `"-1"` (unlimited), `"1.5"`, `"2"`, `"3"`, `"4"`, `"8"` | |
+| `perf_overlay_enabled` | `true`, `false` | the [performance overlay](README-details.md#performance-overlay) (default off, as in the app) |
+| `perf_overlay_screen`, `perf_overlay_position` | `top`, `bottom`; `top_left`, `top_right`, `bottom_left`, `bottom_right` | the DS screen it's on and its corner there (defaults `top`, `top_left`) |
+| `perf_overlay_look`, `perf_overlay_layout`, `perf_overlay_text_size` | `minimal`, `full`; `single_line`, `stacked`; `small`, `medium`, `large` | (defaults `minimal`, `single_line`, `medium`) |
+| `perf_overlay_opacity` | 0-100 | its background's opacity in percent (default 60) |
+| `perf_overlay_fps`, `_one_percent_low`, `_cpu`, `_gpu`, `_ram`, `_gpu_memory`, `_temperature`, `_frame_time_graph` | `true`, `false` | the values it shows (default all but `perf_overlay_gpu_memory`) |
 | `sound_enabled` | `true`, `false` | |
 | `volume` | 0-256 | |
 | `audio_latency` | `low`, `medium`, `high` | the callback's size and the buffered sound, see [Sound](#sound) |
@@ -300,6 +305,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
 | Rewind | The states the game kept every few seconds, in a row at the bottom or top edge: pick one to go back to it. Off until Settings > Saves and rewind has it on. [more](README-details.md#rewind) |
+| Performance overlay | FPS, 1% low, CPU, GPU, memory and temperature over one of the DS screens, with a frame time graph. Settings > Performance, or the switch on the pause menu's Tools tab. [more](README-details.md#performance-overlay) |
 | Settings | A menu of ten pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
 | Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
 | File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |

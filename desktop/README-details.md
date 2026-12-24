@@ -267,7 +267,7 @@ The [layout](README.md#layouts-and-backgrounds) for the run, over the game's own
 
 Syntax: `--open SCREEN`
 
-Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `achievements`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
+Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `saves`, `achievements`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
 
 ### `--state`
 
@@ -408,8 +408,8 @@ first and then resumes, and Start resumes.
 - **Game**: Resume, Save state and Load state (the States tab in that mode, on the quick slot or the newest state), Rewind (while it's on:
   the [rewind window](#rewind) in the menu's place), Swap screens (which resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
 - **States** (`--open pause/save`, `pause/load`): see [Save state and Load state](#save-state-and-load-state).
-- **Tools**: Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), Detached screens (not in
-  SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
+- **Tools**: Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), the
+  [performance overlay](#performance-overlay)'s switch, Detached screens (not in SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
   the run's `--layout`, or the global one, and a line over the list says which), Edit layout (the [layout editor](README.md#layout-editor)
   on the layout in use; "New layout from this one" for a built-in one).
 - **System**: Settings, Reset, Exit (to the library), Quit melonadeDS.
@@ -453,6 +453,22 @@ the emulator thread's, so the window gets copies of the pictures and asks for a 
 savestate load: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
 saves. A reset drops the states. Nothing is kept or offered in [hardcore](#hardcore-rules).
 
+### Performance overlay
+
+**The performance overlay** (`src/ui/PerformanceOverlay.cpp`, its values in `src/overlay/`): the app's, with its settings, texts and
+corners, over the chosen DS screen in whichever window shows it, or over the other screen where a layout leaves that one out. Settings >
+Performance > Performance overlay (`--open settings/performance/overlay`) sets it up under an example, and the pause menu's Tools tab turns
+it on and off. Menus and P hide it, and it starts over after them.
+
+- FPS is the emulator thread's count over its last 30 frames, the 1% low the mean of the slowest 1% of the last 10 seconds' frames, and the
+  graph the last 240 frames around a line at the DS's 16.7 ms. A frame's time runs from its start to the next one's, as in the app.
+- CPU is the process's share of all cores and RAM its resident memory. GPU load, GPU memory, clock and temperature are the graphics card's, for
+  every program on it (the app counts its own GPU memory): Linux only, from `/sys` where the driver has them (amdgpu has all), for the card
+  this process has used the most by `/proc/self/fdinfo`. The CPU's temperature comes from its hwmon chip, else a thermal zone, else the
+  battery's sensor stands in. A value that can't be read is left out, and its switch says so.
+- A thread of its own reads them once a second (0.3 to 1.3 ms here), and the letters are laid out once per reading, so a frame only draws
+  the finished list. Off, there's no thread and nothing is read or kept. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
+
 ### The file browser
 
 `src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM or a background image in
@@ -476,7 +492,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
-| `performance` | Performance | JIT, fast-forward speed |
+| `performance` | Performance | JIT, fast-forward speed, and the [performance overlay](#performance-overlay)'s own page |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
 | `saves` | Saves and rewind | [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |

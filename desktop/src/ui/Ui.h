@@ -21,6 +21,7 @@
 #include "FocusReturn.h"
 #include "Host.h"
 #include "LaunchCard.h"
+#include "PerformanceOverlay.h"
 #include "RaOverlay.h"
 #include "Screen.h"
 #include "Screens.h"
@@ -147,6 +148,8 @@ public:
     // a value picked in a list over the screen, for the row [item] it opened from (SelectorRow); -1 when there's none
     void OfferPick(ImGuiID item, int index) { PickItem = item; PickIndex = index; }
     int TakePick(ImGuiID item);
+
+    PerformanceOverlay Performance;
 
     // The on-screen keyboard editing [target]; [masked] shows dots; Ctrl+V pastes.
     void OpenKeyboard(std::string* target, const std::string& title, size_t maxLength = 32, bool masked = false);

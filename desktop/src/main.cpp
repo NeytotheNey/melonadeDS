@@ -1016,8 +1016,28 @@ int main(int argc, char** argv)
     Ui::App ui;
     Ui::Host host;
     bool uiBuilt = false;
-    windows.MainOverlay = [&] { if (uiBuilt) ui.Render(); };
-    windows.SecondOverlay = [&](int w, int h) { ui.RenderSecondLaunch(w, h); };
+    windows.MainOverlay = [&]
+    {
+        ui.Performance.Render(Ui::LaunchDisplay::Main);
+        if (uiBuilt)
+            ui.Render();
+    };
+    windows.SecondOverlay = [&](int w, int h)
+    {
+        ui.Performance.Render(Ui::LaunchDisplay::Second);
+        ui.RenderSecondLaunch(w, h);
+    };
+    ui.Performance.SetGame(&emuThread);
+    auto shownScreen = [&](const Frontend::Rect& rect, SDL_Window* shownIn) -> std::optional<Ui::ShownScreen>
+    {
+        if (rect.W <= 0 || rect.H <= 0 || !shownIn)
+            return std::nullopt;
+        Ui::ShownScreen shown;
+        shown.Display = shownIn == window ? Ui::LaunchDisplay::Main : Ui::LaunchDisplay::Second;
+        SDL_GL_GetDrawableSize(shownIn, &shown.Window.Right, &shown.Window.Bottom);
+        shown.Screen = {(int)std::lround(rect.X), (int)std::lround(rect.Y), (int)std::lround(rect.X + rect.W), (int)std::lround(rect.Y + rect.H)};
+        return shown;
+    };
     // where the game shows its screens, the top one's first: what the launch card opens toward; none before there's a game
     auto launchAreas = [&]
     {
@@ -1759,6 +1779,10 @@ int main(int argc, char** argv)
         // a starting game's card, whose last picture is drawn over once it's gone
         if (ui.HasLaunch() && !ui.UpdateLaunch(launchAreas(), false))
             redraw = true;
+        // menus and a pause hide the performance overlay, and it reads nothing meanwhile
+        bool isOverlayNew = ui.Performance.IsOn()
+            && ui.Performance.Update(session.Emu && session.PresentedThisGame > 0 && !ui.IsOpen() && !session.Paused,
+                shownScreen(windows.TopRect(), windows.TopWindow()), shownScreen(windows.BottomRect(), windows.BottomWindow()));
         // Unpaced draws the newest frame; paced makes one pass per vsync, presenting the due frame or the previous one.
         bool uiActive = ui.Active();
         bool gameIdle = !session.Emu || emuThread.IsParked();
@@ -1814,7 +1838,7 @@ int main(int argc, char** argv)
                     std::this_thread::sleep_until(due);
             }
             // RetroAchievements' indicators go with each present, without drawing every pass as the screens and popups do
-            uiBuilt = uiActive || ui.HasIndicators() || ui.HasLaunch();
+            uiBuilt = uiActive || ui.HasIndicators() || ui.HasLaunch() || isOverlayNew;
             if (uiBuilt)
                 ui.BuildFrame();
             present(frame);
