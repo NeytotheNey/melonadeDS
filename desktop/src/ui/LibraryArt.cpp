@@ -17,6 +17,7 @@ constexpr float WASH = 0.45f;        // the ground over a backdrop, so that what
 constexpr float SIDE_GROUND = 0.7f;  // the ground of the details over the same backdrop
 constexpr float NAME_SPEED = 40;
 constexpr float SWIPE_DISTANCE = 48;
+constexpr float PRESS_ROOM = 12;     // how far a press may move, as DragGesture's
 constexpr float MIN_CHIP = 56, MAX_CHIP = 96, TALL_CHIP = 66;
 constexpr float CHIP_ART = 48, CHIP_ART_GAP = 8;
 
@@ -173,12 +174,19 @@ void LibraryScreen::PressArt(App& app, const Place& place)
     ImGui::SetCursorScreenPos(min);
     ImGui::InvisibleButton("##picture", ImVec2(max.x - min.x, max.y - min.y), ImGuiButtonFlags_NoNavFocus);
     bool isLetGo = ImGui::IsItemDeactivated();
+    ImVec2 swiped(ImGui::GetIO().MousePos.x - ImGui::GetIO().MouseClickedPos[0].x, ImGui::GetIO().MousePos.y - ImGui::GetIO().MouseClickedPos[0].y);
+    if ((ImGui::IsItemActive() || isLetGo) && std::max(std::fabs(swiped.x), std::fabs(swiped.y)) >= app.Px(PRESS_ROOM))
+    {
+        IsSwiping = true;
+        app.Press.Drop();
+    }
     PressGame(app, *Visible[shown], HoldPress(app));
-    DragIn(app, min, max);
-    float swiped = ImGui::GetIO().MousePos.x - ImGui::GetIO().MouseClickedPos[0].x;
-    int next = shown + (swiped < 0 ? 1 : -1);
-    if (isLetGo && IsDragging && std::fabs(swiped) >= app.Px(SWIPE_DISTANCE) && next >= 0 && next < (int)Visible.size())
+    if (!isLetGo)
+        return;
+    int next = shown + (swiped.x < 0 ? 1 : -1);
+    if (IsSwiping && std::fabs(swiped.x) >= app.Px(SWIPE_DISTANCE) && next >= 0 && next < (int)Visible.size())
         ShowGame(*Visible[next]);
+    IsSwiping = false;
 }
 
 void LibraryScreen::DrawSideBackdrop(App& app, const Place& place)
@@ -214,12 +222,13 @@ void LibraryScreen::ScrollStrip(App& app, const StripPlaces& strip, ImVec2 min, 
 
     const ImGuiIO& io = ImGui::GetIO();
     float wheel = io.MouseWheelH != 0 ? io.MouseWheelH : io.MouseWheel;
-    if (wheel != 0 && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(min, max))
+    if (wheel != 0 && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max))
         StripTarget -= wheel * 2 * strip.Chip;
-    bool isDragged = DragIn(app, min, max);
-    if (isDragged)
-        StripTarget = StripScroll - io.MouseDelta.x;
     StripTarget = std::clamp(StripTarget, 0.f, most);
+    float dragged = app.Drag.Strip(ImGui::GetID("##scroll"), min, max, StripScroll, most);
+    bool isDragged = dragged != StripScroll;
+    if (isDragged)
+        StripTarget = dragged;
     float distance = StripTarget - StripScroll;
     bool isMoving = !isNew && !isDragged && IsMotionAllowed(MotionKind::Wipe, app.Style().Effects) && std::fabs(distance) < room
         && std::fabs(distance) > 0.5f;
@@ -238,10 +247,9 @@ void LibraryScreen::DrawChip(App& app, const Place& place, const StripPlaces& st
     // a click leaves the focus alone, since it may start a drag of the strip
     ImGui::InvisibleButton("##rom", ImVec2(max.x - min.x, max.y - min.y), (int)ImGuiButtonFlags_EnableNav | (int)ImGuiButtonFlags_NoNavFocus);
     ImGui::PopID();
-    int settling = RefocusFrames;
     // (another chip's click may have changed the shown game just now)
     app.TrackFocus(index == ShownIndex(app) && !WantsControl);
-    bool isFocused = ImGui::IsItemFocused() && !IsFocusSettling(settling), isHovered = ImGui::IsItemHovered();
+    bool isFocused = ImGui::IsItemFocused(), isHovered = ImGui::IsItemHovered();
     PressKind press = HoldPress(app);
     if (isFocused)
         Focused(app, e);
@@ -280,13 +288,13 @@ void LibraryScreen::DrawStrip(App& app, const Place& place)
     int count = (int)Visible.size(), shown = ShownIndex(app);
     StripPlaces strip = MakeStripPlaces(max.x - min.x, count, shown, place.Sizes.IsWide, app.Px(MIN_CHIP), app.Px(MAX_CHIP), app.Px(TALL_CHIP));
     FillAt(ImGui::GetWindowDrawList(), min, max, c.Ground);
-    ScrollStrip(app, strip, min, max);
 
     ImGui::SetCursorScreenPos(min);
     // the strip scrolls itself, so ImGui must not find anything to scroll to
     ImGui::SetNextWindowContentSize(ImVec2(max.x - min.x, max.y - min.y));
     ImGui::BeginChild("##strip", ImVec2(max.x - min.x, max.y - min.y), ImGuiChildFlags_NavFlattened,
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
+    ScrollStrip(app, strip, min, max);
     auto draw = [&](int i)
     {
         float left = min.x + strip.Left(i) - StripScroll;

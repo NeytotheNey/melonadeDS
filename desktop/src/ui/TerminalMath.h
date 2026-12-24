@@ -59,7 +59,7 @@ enum class PressKind { None, Short, Long };
 struct PressInput
 {
     unsigned Item = 0;
-    bool IsActivated = false, IsActive = false, IsHovered = false;
+    bool IsActivated = false, IsActive = false, IsHovered = false, IsFocused = false;
     // the mouse is what activated it, or else confirm (A, Space) or Enter, whichever went down in this frame
     bool IsByMouse = false, IsConfirmNew = false, IsEnterNew = false;
     bool IsEnterDown = false;

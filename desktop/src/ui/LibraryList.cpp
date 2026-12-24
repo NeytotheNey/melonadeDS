@@ -60,24 +60,24 @@ void LibraryScreen::DrawRow(App& app, int index, int shown)
     spec.LeadingWidth = ART;
     spec.Action = " ";
     spec.CanHold = true;
-    int settling = RefocusFrames;
-    RowResult row = FlatRow(app, "##rom", spec, !WantsControl && index == shown);
+    // (another row's click may have changed the shown game just now)
+    RowResult row = FlatRow(app, "##rom", spec, !WantsControl && index == ShownIndex(app));
     ImGui::PopID();
-    bool hasFocus = (row.Focused || row.ActionFocused) && !IsFocusSettling(settling);
+    bool hasFocus = row.Focused || row.ActionFocused;
 
     float art = app.Px(ART), top = (row.Min.y + row.Max.y - art) / 2;
     GameThumbnail(app, Crests, e, ImVec2(row.Leading.x, top), ImVec2(row.Leading.x + art, top + art), 2);
     bool isLit = row.Active || row.ActionFocused || index == shown;
     SlidersAt(app, ImVec2(row.Max.x - app.Px(ACTION_WIDTH), row.Min.y), row.Max, isLit ? c.Ink : c.Dim);
 
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && row.Focused)
-        IsClickOnShown = index == shown;
     if (hasFocus)
         Focused(app, e, row.ActionFocused ? Part::Settings : Part::Game);
-    // a click on another game's row only shows it
-    bool isPlay = row.Pressed && (IsClickOnShown || !ImGui::IsMouseReleased(ImGuiMouseButton_Left));
-    PressGame(app, e, row.LongPressed ? PressKind::Long : isPlay ? PressKind::Short : PressKind::None);
-    if (row.ActionPressed)
+    // a click on another game's row or button shows it
+    if ((row.Pressed || row.ActionPressed) && index != shown)
+        ShowGame(e);
+    else if (row.Pressed)
+        Play(app, e);
+    if (row.LongPressed || row.ActionPressed)
         OpenSettings(app, e);
 
     if (index == 0 && TakeMove(hasFocus, ImGuiDir_Up))
@@ -97,8 +97,6 @@ void LibraryScreen::DrawList(App& app, const Place& place)
     ImGui::SetCursorScreenPos(min);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::BeginChild("##list", ImVec2(max.x - min.x, max.y - min.y), ImGuiChildFlags_NavFlattened);
-    if (DragIn(app, min, max))
-        ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
     int shown = ShownIndex(app);
     ImGuiListClipper clipper;
     clipper.Begin((int)Visible.size(), app.Px(ROW_HEIGHT));

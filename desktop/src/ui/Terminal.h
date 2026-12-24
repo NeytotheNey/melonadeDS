@@ -122,7 +122,7 @@ struct FlatRowSpec
     float Height = 60;       // 76 in the library, 68 or 56 in a panel
     float LeadingWidth = 0;  // room for art at the start
     const char* Action = nullptr; // a second button at the end with its own focus (OPTIONS, CLEAR)
-    bool CanHold = false;    // the press comes when it's let go, or as LongPressed after half a second
+    bool CanHold = false;    // the press comes when it's let go, or as LongPressed after half a second, and a click leaves the focus
 };
 struct RowResult
 {

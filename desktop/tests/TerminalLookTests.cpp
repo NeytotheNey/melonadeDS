@@ -26,7 +26,7 @@ ItemPress Pressed(PressBy by)
     input.IsByMouse = by == PressBy::Mouse;
     input.IsEnterNew = by == PressBy::Enter;
     input.IsConfirmNew = by == PressBy::Button;
-    input.IsActivated = input.IsActive = input.IsHovered = input.IsEnterDown = true;
+    input.IsActivated = input.IsActive = input.IsHovered = input.IsFocused = input.IsEnterDown = true;
     input.Now = 10;
     input.Frame = 1;
     press.Update(input);
@@ -39,6 +39,7 @@ PressInput Later(int frame, double seconds, bool isDown, bool isHovered = true)
     input.Item = 7;
     input.IsActive = input.IsEnterDown = isDown;
     input.IsHovered = isHovered;
+    input.IsFocused = true;
     input.Now = 10 + seconds;
     input.Frame = frame;
     return input;
@@ -303,6 +304,23 @@ TEST(ItemPress, theMouseHasToBeOnTheItem)
     // a controller's press doesn't care where the pointer is
     ItemPress button = Pressed(PressBy::Button);
     CHECK(button.Update(Later(2, 0.6, true, false)) == PressKind::Long);
+}
+
+TEST(ItemPress, aHeldKeyDoesNotPressAnItemTheFocusLeft)
+{
+    for (PressBy by : {PressBy::Enter, PressBy::Button})
+    {
+        ItemPress press = Pressed(by);
+        PressInput moved = Later(2, 0.1, false);
+        moved.IsFocused = false;
+        CHECK(press.Update(moved) == PressKind::None);
+        CHECK(!press.IsHeld(7));
+    }
+    // a click leaves the focus where it was
+    ItemPress click = Pressed(PressBy::Mouse);
+    PressInput letGo = Later(2, 0.1, false);
+    letGo.IsFocused = false;
+    CHECK(click.Update(letGo) == PressKind::Short);
 }
 
 TEST(TerminalLook, aMotionRunsFromTheFirstFrameThatAsks)

@@ -10,8 +10,8 @@ class App;
 
 constexpr float SELECTOR_WIDTH = 288;
 
-// an invisible item the size of [size] at the cursor; true when chosen, and disabled items can't be focused or chosen
-bool RowItem(const char* id, ImVec2 size, bool enabled);
+// an invisible item at the cursor; true when chosen, and a disabled one can't be focused or chosen; a click may leave the focus alone
+bool RowItem(const char* id, ImVec2 size, bool enabled, bool focusesOnClick = true);
 bool PressedLeft();
 bool PressedRight();
 // the last item's fill: with the focus, or under the mouse

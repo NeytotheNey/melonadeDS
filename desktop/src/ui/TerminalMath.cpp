@@ -210,8 +210,8 @@ PressKind ItemPress::Update(const PressInput& input)
     }
     if (!IsHeld(input.Item))
         return PressKind::None;
-    // away for a frame, or the mouse went off it
-    if (input.Frame - LastFrame > 1 || (IsByMouse && !input.IsHovered))
+    // away for a frame, or the mouse or the focus went off it
+    if (input.Frame - LastFrame > 1 || !(IsByMouse ? input.IsHovered : input.IsFocused))
     {
         Drop();
         return PressKind::None;

@@ -96,11 +96,12 @@ void HatchAt(App& app, ImVec2 min, ImVec2 max, float cut, ImU32 color)
 
 // ---- shared with Widgets.cpp
 
-bool RowItem(const char* id, ImVec2 size, bool enabled)
+bool RowItem(const char* id, ImVec2 size, bool enabled, bool focusesOnClick)
 {
     if (!enabled)
         ImGui::BeginDisabled();
-    bool pressed = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
+    int flags = ImGuiButtonFlags_EnableNav | (focusesOnClick ? 0 : (int)ImGuiButtonFlags_NoNavFocus);
+    bool pressed = ImGui::InvisibleButton(id, size, flags);
     if (!enabled)
         ImGui::EndDisabled();
     return pressed && enabled;
@@ -136,6 +137,7 @@ PressKind HoldPress(App& app)
     input.Item = ImGui::GetItemID();
     input.IsActive = ImGui::IsItemActive();
     input.IsHovered = ImGui::IsItemHovered();
+    input.IsFocused = ImGui::IsItemFocused();
     input.IsEnterDown = isDown(ImGuiKey_Enter) || isDown(ImGuiKey_KeypadEnter);
     input.IsActivated = ImGui::IsItemActivated();
     input.IsByMouse = GImGui->ActiveIdSource == ImGuiInputSource_Mouse;
@@ -209,7 +211,7 @@ RowResult FlatRow(App& app, const char* id, const FlatRowSpec& spec, bool isDefa
     row.Min = pos;
     row.Max = ImVec2(pos.x + width, pos.y + height);
     ImGui::PushID(id);
-    row.Pressed = RowItem("##row", ImVec2(width - action, height), spec.Enabled);
+    row.Pressed = RowItem("##row", ImVec2(width - action, height), spec.Enabled, !spec.CanHold);
     app.TrackFocus(isDefault);
     row.Focused = ImGui::IsItemFocused();
     if (spec.CanHold && spec.Enabled)
@@ -245,7 +247,7 @@ RowResult FlatRow(App& app, const char* id, const FlatRowSpec& spec, bool isDefa
     if (spec.Action)
     {
         ImGui::SetCursorScreenPos(ImVec2(row.Max.x - action, pos.y));
-        row.ActionPressed = RowItem("##action", ImVec2(action, height), true);
+        row.ActionPressed = RowItem("##action", ImVec2(action, height), true, !spec.CanHold);
         app.TrackFocus(false);
         row.ActionFocused = ImGui::IsItemFocused();
         ImVec2 min(row.Max.x - action, middle - action / 2), max(row.Max.x, middle + action / 2);

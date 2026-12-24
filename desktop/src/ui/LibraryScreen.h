@@ -35,6 +35,8 @@ public:
     void Tab(App& app, int direction) override;
     void MenuButton(App& app) override;
     void Clear(App& app) override;
+    // for the search
+    bool TakesXKey() const override { return true; }
     void DeleteKey(App& app) override;
     void Extra(App& app) override;
     void Details(App& app) override;
@@ -89,12 +91,10 @@ private:
     void Focused(App& app, const LibraryEntry& e, Part part = Part::Game);
     void RefocusGame();
     void FocusControls();
-    bool IsFocusSettling(int before) const;
     void ShowGame(const LibraryEntry& e);
     void PressGame(App& app, const LibraryEntry& e, PressKind press);
     void Play(App& app, const LibraryEntry& e);
     void OpenSettings(App& app, const LibraryEntry& e);
-    bool DragIn(App& app, ImVec2 min, ImVec2 max);
 
     void StartSearch(App& app);
     void UpdateSearch(App& app);
@@ -158,15 +158,13 @@ private:
     int64_t LoggedRom = 0;
     Part LoggedPart = Part::Game;
     bool IsGameFocused = false;
-    // the row under the mouse was the shown game's already when the click began, which gives it the focus
-    bool IsClickOnShown = false;
     // the default focus is a control instead of the shown game, and which one had it last
     bool WantsControl = false;
     int LastControl = 0;
     bool WantsFirst = false;
     double StartedAt = -1e9;
-    // the pointer drags a list, the strip or the picture
-    bool IsDragging = false;
+    // the pointer went too far over the picture for a press
+    bool IsSwiping = false;
     // desktop_library_focus: the path of the game focused last
     std::string SavedFocus;
     bool SavedFocusRead = false, SavedFocusSettled = false;

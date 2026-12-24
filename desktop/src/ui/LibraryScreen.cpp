@@ -360,7 +360,7 @@ void LibraryScreen::FollowContent(App& app, const Progress& progress)
     Shape = shape;
 }
 
-// --open library/details, library/settings or library/settings/mods: the first game's, once the scan is done
+// --open library/details, library/settings or library/settings/mods: the first game's details, or its settings' Config or Mods tab, once the scan is done
 void LibraryScreen::OpenFirstGame(App& app, const Progress& progress)
 {
     Frontend::Library* lib = app.GetHost().Library;
@@ -404,12 +404,6 @@ void LibraryScreen::Focused(App& app, const LibraryEntry& e, Part part)
     }
 }
 
-// Whether an item got its focus from ImGui only until the one that wants it is drawn, as when the screen comes back; [before] is RefocusFrames before it.
-bool LibraryScreen::IsFocusSettling(int before) const
-{
-    return before > 0 && RefocusFrames > 0;
-}
-
 // what a click on a game does that isn't shown large
 void LibraryScreen::ShowGame(const LibraryEntry& e)
 {
@@ -443,23 +437,6 @@ void LibraryScreen::OpenSettings(App& app, const LibraryEntry& e)
     printf("ui: game settings of %s\n", e.Name().c_str());
     fflush(stdout);
     app.Push(MakeGameSettingsScreen(e));
-}
-
-// Whether the pointer drags what was pressed in [min, max], which then is no longer a press.
-bool LibraryScreen::DragIn(App& app, ImVec2 min, ImVec2 max)
-{
-    const ImGuiIO& io = ImGui::GetIO();
-    ImVec2 from = io.MouseClickedPos[0];
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || from.x < min.x || from.y < min.y || from.x >= max.x || from.y >= max.y)
-        return false;
-    if (IsDragging)
-        return true;
-    bool isPress = app.Press.Id && app.Press.IsMouse && !app.Press.HasFired;
-    if (!isPress || std::max(std::fabs(io.MousePos.x - from.x), std::fabs(io.MousePos.y - from.y)) < app.Px(12))
-        return false;
-    IsDragging = true;
-    app.Press.HasFired = true;
-    return true;
 }
 
 // ---- the search
@@ -502,8 +479,6 @@ void LibraryScreen::Draw(App& app)
     Frontend::Library* lib = host.Library;
     if (lib)
         lib->EnsureScanned();
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-        IsDragging = false;
     Progress progress = lib ? lib->GetProgress() : Progress();
     UpdateSearch(app);
     Rebuild(app);
