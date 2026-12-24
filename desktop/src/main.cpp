@@ -69,6 +69,7 @@
 #include "HostBindings.h"
 #include "ImageFile.h"
 #include "Input.h"
+#include "InputBindings.h"
 #include "Library.h"
 #include "MetadataSync.h"
 #include "Secret.h"
@@ -78,6 +79,7 @@
 #include "RomFile.h"
 #include "RunConfig.h"
 #include "RunOptions.h"
+#include "SaveBindings.h"
 #include "SaveSlots.h"
 #include "PosixCompat.h"
 #include "ScreenWindows.h"
@@ -85,6 +87,7 @@
 #include "SleepHold.h"
 #include "SleepWatch.h"
 #include "StateFiles.h"
+#include "SystemBindings.h"
 #include "UiScript.h"
 #include "UiScriptRunner.h"
 #include "VsyncSource.h"
@@ -513,7 +516,7 @@ int main(int argc, char** argv)
 
     // What the shared code needs from this frontend (FrontendContext.h), before an instance is made
     auto messenger = std::make_shared<Frontend::DesktopEventMessenger>();
-    MelonDSAndroid::frontendContext.internalFilesDir = exeDir;
+    MelonDSAndroid::frontendContext.internalFilesDir = Frontend::PathToUtf8(profileDir);
     MelonDSAndroid::frontendContext.eventMessenger = messenger;
     MelonDSAndroid::RetroAchievements::RetroAchievementsManager::EventMessenger = messenger;
     // OutputCapDeband is set before each frame from the presenter's report, or by --set.
@@ -1164,8 +1167,15 @@ int main(int argc, char** argv)
         redraw = true;
     };
     Frontend::BindHost(host, ui, session, opts, settings, library, metadata, luaSession, achievements, badges, layouts, backgrounds, windows,
-        input, presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
+        presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
         applyFramePacing, audioConfig, applyRendererConfig);
+    // the BIOS, the console and the JIT
+    Frontend::BindSystem(host);
+    // the controllers
+    Frontend::BindInput(host, input, settings);
+    // the save backups
+    Frontend::BindSaves(host, session, *messenger);
+    // the cheats
     Frontend::SessionCheats sessionCheats(cheats, settings, session);
     Frontend::BindCheats(host, ui, cheats, sessionCheats, session);
     // A hidden run quits without asking because it cannot show the question.

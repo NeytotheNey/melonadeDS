@@ -631,9 +631,10 @@ file's size and time, what was read, the icon as 32x32 RGBA, the whole ROM's `cr
 version 2, a `rom_config` table: each game's own settings by its `game` key, the ROM's RetroAchievements hash (or its path when rc_hash
 refuses it), one row per field that differs from the default under the app's `RomConfigDto` names and values (`runtimeConsoleType` =
 `DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
-`mods` widescreen fields: `mods.wideViewWidth`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
+`mods` widescreen fields: `mods.wideViewWidth`, `mods.wideOff`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
 `mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
-rows with other keys are left alone). The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
+rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, the slot types `MotionPakHomebrew` and
+`MotionPakRetail` and `mods.wideOff` are kept but have no effect yet: a Motion Pak's slot stays empty. The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
 `LibraryDb.cpp`'s migrations, run once when the file opens, so an older `library.db` gets the new tables the first time this build opens it.
 

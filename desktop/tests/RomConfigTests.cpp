@@ -46,6 +46,52 @@ TEST(RomConfig, unreadableScriptEntriesAreDropped)
     CHECK_SAME(std::string("[[[[[[[[[.lua"), bracketed[0].FileName);
 }
 
+// the app's enum names (RuntimeMicSource, RomGbaSlotConfigDto.Type) and wideOff
+TEST(RomConfig, micMotionPaksAndWideOffSurviveSavingAndLoading)
+{
+    using Mic = RomConfig::MicSource;
+    using Slot = RomConfig::GbaSlot;
+    for (const auto& [mic, micText] : {std::pair(Mic::None, "NONE"), std::pair(Mic::Blow, "BLOW"), std::pair(Mic::Device, "DEVICE")})
+    {
+        for (const auto& [slot, slotText] : {std::pair(Slot::MotionPakHomebrew, "MotionPakHomebrew"), std::pair(Slot::MotionPakRetail, "MotionPakRetail")})
+        {
+            RomConfig config;
+            config.Mic = mic;
+            config.Gba = slot;
+            config.WideOff = true;
+            CHECK(!config.IsDefault());
+            std::map<std::string, std::string> fields = config.ToFields();
+            CHECK(fields == (std::map<std::string, std::string>({{"runtimeMicSource", micText}, {"gbaSlotConfig.type", slotText}, {"mods.wideOff", "true"}})));
+            CHECK(RomConfig::FromFields(fields) == config);
+        }
+    }
+}
+
+TEST(RomConfig, everyStoredRowIsOneAStoreReplaces)
+{
+    RomConfig config;
+    config.ConsoleType = RomConfig::Console::Dsi;
+    config.Mic = RomConfig::MicSource::Device;
+    config.CustomName = config.GbaRomPath = config.LayoutId = config.LuaScriptFolder = "x";
+    config.Gba = RomConfig::GbaSlot::MotionPakRetail;
+    config.WideViewWidth = config.WideCameraMaxWidth = 342;
+    config.WideOff = config.WideCamera = true;
+    config.WideCameraReturnToCenter = config.WideCameraZoomOnText = false;
+    config.WideCameraZoom = 1.5f;
+    config.LuaScripts = {{"a.lua", true, {}}};
+    std::map<std::string, std::string> fields = config.ToFields();
+    CHECK(RomConfig::Keys().size() == fields.size());
+    for (const std::string& key : RomConfig::Keys())
+        CHECK(fields.count(key) == 1);
+    CHECK(RomConfig::FromFields(fields) == config);
+}
+
+TEST(RomConfig, unknownMicAndWideOffTextsCountAsTheDefault)
+{
+    CHECK(RomConfig::FromFields({{"runtimeMicSource", "DEFAULT"}}).IsDefault());
+    CHECK(RomConfig::FromFields({{"runtimeMicSource", "blow"}, {"gbaSlotConfig.type", "MotionPak"}, {"mods.wideOff", "false"}}).IsDefault());
+}
+
 TEST(RomConfig, noScriptsStoresNoRows)
 {
     CHECK(RomConfig().ToFields().empty());

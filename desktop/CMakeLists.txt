@@ -156,6 +156,8 @@ add_executable(melonade-desktop
     src/CommandLine.h
     src/Controls.cpp
     src/Controls.h
+    src/CoreSettings.cpp
+    src/CoreSettings.h
     src/DebugDumps.cpp
     src/DebugDumps.h
     src/DesktopEventMessenger.cpp
@@ -183,6 +185,8 @@ add_executable(melonade-desktop
     src/ImageFile.h
     src/Input.cpp
     src/Input.h
+    src/InputBindings.cpp
+    src/InputBindings.h
     src/InputCapture.cpp
     src/InputInternal.h
     src/InputLabels.cpp
@@ -280,6 +284,8 @@ add_executable(melonade-desktop
     src/SaveBackupNames.h
     src/SaveBackups.cpp
     src/SaveBackups.h
+    src/SaveBindings.cpp
+    src/SaveBindings.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -293,6 +299,8 @@ add_executable(melonade-desktop
     src/SleepWatch.h
     src/StateFiles.cpp
     src/StateFiles.h
+    src/SystemBindings.cpp
+    src/SystemBindings.h
     src/UiScript.cpp
     src/UiScript.h
     src/UiScriptRunner.cpp
@@ -651,6 +659,11 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/RewindManager.cpp"
     src/RewindSettings.cpp
     src/RewindSettings.h)
+# the app's settings for the core (src/CoreSettings), over Settings, which each platform's own part below links
+target_sources(melonade-desktop-tests PRIVATE
+    tests/CoreSettingsTests.cpp
+    src/CoreSettings.cpp
+    src/CoreSettings.h)
 # the performance overlay's texts, places and readings (src/overlay), without its thread
 target_sources(melonade-desktop-tests PRIVATE
     tests/PerformanceOverlayTests.cpp

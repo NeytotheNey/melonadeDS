@@ -106,6 +106,7 @@ void ApplySettings(Options& opts, const Frontend::Settings& settings)
     opts.Toggles = ReadToggles(opts, settings);
     opts.TexUpscale = TexUpscaleFromSetting(settings);
     opts.Rewind = ReadRewindSettings(settings);
+    opts.Core = Frontend::ReadCoreSettings(settings);
     // the interpreter by default here (the JIT is slower on x86-64, see the README), where the app's default is on
     opts.Jit = settings.GetBool("enable_jit", false);
     // FreeBIOS unless the custom BIOS is on and its folder set (--bios sets both)
@@ -185,23 +186,25 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     config->internalFilesDir = empty;
     float fastForward = opts.FastForwardSpeed.load();
     config->fastForwardSpeedMultiplier = fastForward > 0 ? fastForward : -1.0f;
+    config->adaptive3D = opts.Core.Adaptive3D;
     // only the app's JNI reads the pacing switches here; the desktop's emulator thread gets them itself (EmulatorThread::SetFramePacing)
     config->framePacingVsync = false;
     config->framePacingBuffer = false;
     config->framePacingSmooth30Fps = opts.Toggles.Smooth30Fps;
     config->showBootScreen = opts.BootScreen;
     config->useJit = opts.Jit;
-    config->syncRtcToDevice = false;
+    // not with --fixed-time, whose runs start the same every time
+    config->syncRtcToDevice = opts.Core.SyncsRtcToDevice && !opts.FixedTime;
     config->consoleType = opts.ConsoleType;
-    // no interpolation and the full 16 bits, the SPU's defaults (only applied when the settings change during a run)
+    // the full 16 bits whatever audio_bitrate says, as its default (auto) would turn a DS game to 10 at the first settings change
     config->audioSettings = AudioSettings {
         .soundEnabled = opts.Audio,
         .muteFastForwardAudio = false,
         .volume = 256,
-        .audioInterpolation = (int)AudioInterpolation::None,
+        .audioInterpolation = (int)opts.Core.Interpolation,
         .audioBitrate = (int)AudioBitDepth::_16Bit,
         .audioLatency = AudioLatency::Medium,
-        .micSource = 0,
+        .micSource = opts.Core.MicSource,
     };
     config->rewindEnabled = opts.Rewind.IsEnabled;
     config->rewindCaptureSpacingSeconds = opts.Rewind.PeriodSeconds;

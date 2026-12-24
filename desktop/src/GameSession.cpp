@@ -552,8 +552,9 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
 
-    if (!LoadCartAndSave(*instance, path, romFile, commandLine, game))
+    if (!LoadCartAndSave(*instance, path, romFile, commandLine))
         return bootFailed();
+    LoadGbaSlot(*instance, game, commandLine);
     StartSession(std::move(instance), path, romFile, commandLine, identity.RaHash);
     return true;
 }
@@ -654,8 +655,7 @@ RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLin
     return opts.GbaRomPath == "rumble" ? RomConfig::GbaSlot::RumblePak : RomConfig::GbaSlot::GbaRom;
 }
 
-bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
-    const RomConfig& game)
+bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine)
 {
     // Test runs copy the save into the temp profile so they never write a real save.
     std::string savePath = SavePathOf(path);
@@ -690,6 +690,11 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
         Backups.MarkStopped();
         return false;
     }
+    return true;
+}
+
+void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine)
+{
     // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
     using Slot = Frontend::RomConfig::GbaSlot;
     Slot slot = GbaSlotOf(game, commandLine);
@@ -715,7 +720,8 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
         else
             printf("GBA slot: %s\n", gbaRom.c_str());
     }
-    return true;
+    else if (slot == Slot::MotionPakHomebrew || slot == Slot::MotionPakRetail)
+        fprintf(stderr, "GBA slot: the Motion Pak isn't supported yet, so it's empty\n");
 }
 
 void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,

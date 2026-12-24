@@ -197,9 +197,10 @@ private:
     std::unique_ptr<melonDS::NDSArgs> BuildArgs();
     // the command line's --gba for its game, else the game's own setting
     RomConfig::GbaSlot GbaSlotOf(const RomConfig& game, bool commandLine) const;
-    // the ROM with its save, and the GBA slot; false when the ROM doesn't load
-    bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
-        const RomConfig& game);
+    // the ROM with its save; false when the ROM doesn't load
+    bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine);
+    // what's in the GBA slot; a GBA ROM that doesn't load leaves it empty
+    void LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine);
     // [instance] becomes the game running now, on the emulator thread, with its slots, Lua scripts and achievements' session
     void StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
         bool commandLine, const std::string& raHash);
