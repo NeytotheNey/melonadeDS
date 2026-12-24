@@ -108,7 +108,7 @@ It's a console program with the app's Kotlin tests ported for the desktop's pure
 camera (`src/camera/`: `WideCameraTest`, `WideCameraControllerTest`, `WidescreenLaunchCameraTest`,
 `LuaWideCameraRequestsTest`), the screens' placement (`src/layout/LayoutGeometry`: `ScreensDrawingTest`), the Lua scripts' side
 of the app (`src/lua/`: the header parser, options, folder content and sync, saved data, the arbiters) and the game settings' script list
-(`RomConfig`), with the same expected values, plus the RetroAchievements client's pure parts (`src/achievements/AchievementsLogic`: the
+(`RomConfig`), a game's crest, tint and blurred cover (`src/ui/`: `CrestPattern`, `GameTint`, `CoverBackdrop`), with the same expected values, plus the RetroAchievements client's pure parts (`src/achievements/AchievementsLogic`: the
 console's memory as `rc_client` reads it, the ping's rich presence shim, the events' copies, the badges' file names and the popups'
 titles), which need only `rc_client.h`'s types. It's built from those sources alone, with no SDL, GL or core, and lives in `tests/` (a tiny harness in
 `tests/Test.h`, no test library).

@@ -11,6 +11,7 @@
 #include "PosixCompat.h"
 #include "RomFile.h"
 #include "Settings.h"
+#include "ui/GameTint.h"
 
 namespace fs = std::filesystem;
 
@@ -188,6 +189,7 @@ void Derive(LibraryEntry& e)
 {
     e.FileName = PathToUtf8(PathFromUtf8(e.Path).filename());
     e.Tint = e.Icon ? IconTint(*e.Icon) : 0;
+    e.GameTint = Ui::ComputeGameTint(e);
 }
 
 // FNV-1a, for the unpacked files' names

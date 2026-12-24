@@ -4,11 +4,26 @@
 #include <cstdio>
 
 #include "ArtImage.h"
+#include "CoverBackdrop.h"
 #include "ImageFile.h"
 #include "Settings.h"
 
 namespace Ui
 {
+
+namespace
+{
+
+// takes [suffix] off the end of [key]; false when it isn't there
+bool TakeSuffix(std::string& key, std::string_view suffix)
+{
+    if (!key.ends_with(suffix))
+        return false;
+    key.resize(key.size() - suffix.size());
+    return true;
+}
+
+}
 
 GLuint App::IconTexture(long long key, const std::shared_ptr<const std::vector<unsigned char>>& icon)
 {
@@ -121,14 +136,17 @@ GLuint App::ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, 
                     // the newest first: what's on screen now, after a fast scroll
                     ArtJob job = ArtQueue.back();
                     ArtQueue.pop_back();
-                    const std::string& next = job.Key;
                     lock.unlock();
-                    bool top = next.size() > 4 && next.compare(next.size() - 4, 4, "#top") == 0;
+                    std::string file = job.Key;
+                    bool backdrop = TakeSuffix(file, BACKDROP_KEY);
+                    bool top = TakeSuffix(file, "#top");
                     Frontend::ArtPixels pixels;
-                    bool ok = Frontend::LoadArt(Frontend::PathFromUtf8(top ? next.substr(0, next.size() - 4) : next), 512, top, pixels);
+                    bool ok = Frontend::LoadArt(Frontend::PathFromUtf8(file), backdrop ? BACKDROP_SIZE : 512, top, pixels);
+                    if (ok && backdrop)
+                        BlurBackdrop(pixels);
                     lock.lock();
                     ArtDecoded decoded;
-                    decoded.Key = next;
+                    decoded.Key = job.Key;
                     decoded.Stamp = job.Stamp;
                     if (ok)
                     {
@@ -143,6 +161,11 @@ GLuint App::ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, 
     }
     ArtWake.notify_all();
     return 0;
+}
+
+GLuint BackdropTexture(App& app, const std::string& file, uint64_t stamp, int& width, int& height)
+{
+    return app.ArtTexture(file.empty() ? file : file + std::string(BACKDROP_KEY), stamp, false, width, height);
 }
 
 bool App::ArtPending()

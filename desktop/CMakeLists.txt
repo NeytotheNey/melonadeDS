@@ -259,11 +259,19 @@ add_executable(melonade-desktop
     src/WindowPlaces.h
     src/ui/AchievementsScreen.cpp
     src/ui/ControlsInternal.h
+    src/ui/CoverBackdrop.cpp
+    src/ui/CoverBackdrop.h
+    src/ui/Crest.cpp
+    src/ui/Crest.h
+    src/ui/CrestPattern.cpp
+    src/ui/CrestPattern.h
     src/ui/FileBrowserScreen.cpp
     src/ui/Fonts.cpp
     src/ui/Fonts.h
     src/ui/GameDetailsScreen.cpp
     src/ui/GameSettingsScreen.cpp
+    src/ui/GameTint.cpp
+    src/ui/GameTint.h
     src/ui/Host.h
     src/ui/Icons.h
     src/ui/InputScreen.cpp
@@ -488,6 +496,17 @@ target_sources(melonade-desktop-tests PRIVATE ${LUA_SCRIPT_SOURCES}
     tests/RomConfigTests.cpp
     src/RomConfig.cpp
     src/RomConfig.h)
+# a game's crest, tint and blurred cover (src/ui), without what draws them
+target_sources(melonade-desktop-tests PRIVATE
+    tests/CoverBackdropTests.cpp
+    tests/CrestPatternTests.cpp
+    tests/GameTintTests.cpp
+    src/ui/CoverBackdrop.cpp
+    src/ui/CoverBackdrop.h
+    src/ui/CrestPattern.cpp
+    src/ui/CrestPattern.h
+    src/ui/GameTint.cpp
+    src/ui/GameTint.h)
 # the RetroAchievements client's pure parts (src/achievements/AchievementsLogic), which only need rc_client.h's types
 target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp

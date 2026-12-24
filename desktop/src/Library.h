@@ -46,6 +46,7 @@ struct LibraryEntry
     std::string FileName;      // the file's name (the archive's for a ROM in one)
     int64_t LastPlayed = 0;    // ms since 1970, 0 when never played
     uint32_t Tint = 0;         // the icon's average color (RGBA), 0 without an icon
+    uint32_t GameTint = 0;     // the game's color in the menus (RGBA), as the app picks it (ui/GameTint.h)
     RomConfig Config;          // the game's own settings (rom_config)
     // True when the game has title art on disk, which gives its mosaic tile a wide size.
     bool HasTitleArt = false;
