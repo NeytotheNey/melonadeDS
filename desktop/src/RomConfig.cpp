@@ -301,6 +301,14 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
         else if (value == "dsi") ConsoleType = Console::Dsi;
         else { error = "console is default, ds or dsi"; return false; }
     }
+    else if (key == "mic")
+    {
+        if (value == "default") Mic = MicSource::Default;
+        else if (value == "none") Mic = MicSource::None;
+        else if (value == "blow") Mic = MicSource::Blow;
+        else if (value == "device") Mic = MicSource::Device;
+        else { error = "mic is default, none, blow or device"; return false; }
+    }
     else if (key == "gba-slot")
     {
         if (value == "none") Gba = GbaSlot::None;
@@ -353,7 +361,7 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
     }
     else
     {
-        error = "the keys are console, gba-slot, gba-rom, name, layout, wideViewWidth, wideCamera, wideCameraMaxWidth, "
+        error = "the keys are console, mic, gba-slot, gba-rom, name, layout, wideViewWidth, wideCamera, wideCameraMaxWidth, "
                 "wideCameraReturnToCenter, wideCameraZoom and wideCameraZoomOnText";
         return false;
     }
@@ -389,7 +397,7 @@ const char* RomConfig::MicSourceName(MicSource s)
     {
     case MicSource::None: return "None";
     case MicSource::Blow: return "Blow";
-    case MicSource::Device: return "Device";
+    case MicSource::Device: return "Device microphone";
     default: return "Default";
     }
 }

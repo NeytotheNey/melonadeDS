@@ -7,9 +7,10 @@ namespace Frontend
 {
 
 class Input;
+class MicInput;
 class Settings;
 
 // After BindHost, whose ChangeSetting it extends; all of them must outlive the last callback.
-void BindInput(Ui::Host& host, Input& input, Settings& settings);
+void BindInput(Ui::Host& host, Input& input, MicInput& mic, Settings& settings);
 
 }

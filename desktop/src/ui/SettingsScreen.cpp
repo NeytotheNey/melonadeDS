@@ -46,6 +46,7 @@ const Option kFullscreen[] = {{"borderless", "Borderless"}, {"exclusive", "Exclu
 const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2xBR"}, {"hq2x", "HQ2X"}, {"hq4x", "HQ4X"},
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
 const Option kWidescreenDefaults[] = {{"off", "Off"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"20:9", "20:9"}, {"21:9", "21:9"}};
+const Option kMicSources[] = {{"none", "None"}, {"blow", "Blow"}, {"device", "Device microphone"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
 const Option kRewindPositions[] = {{"top", "Top"}, {"bottom", "Bottom"}};
@@ -313,7 +314,7 @@ private:
         case SettingsPageId::Display: DrawDisplay(app); break;
         case SettingsPageId::Screens: DrawScreens(app); break;
         case SettingsPageId::Controls: DrawControls(app); break;
-        case SettingsPageId::Audio: DrawAudio(app); break;
+        case SettingsPageId::Audio: DrawAudio(app); DrawMicrophone(app); break;
         case SettingsPageId::Performance: DrawPerformance(app); break;
         case SettingsPageId::Library: DrawLibrary(app); break;
         case SettingsPageId::Saves: DrawSaves(app); break;
@@ -618,6 +619,14 @@ private:
         Toggle(app, "mute_fast_forward_audio", "Mute audio while fast forwarding", nullptr, true);
         Selector(app, "audio_latency", "Audio latency", kLatency, "medium", nullptr, true);
         NoteText(app, "Unmuted, fast forward plays its sound sped up at the max speed, or none when that's unlimited.");
+    }
+
+    void DrawMicrophone(App& app)
+    {
+        SectionLabel(app, "Microphone");
+        std::string own = app.GetHost().GameMicSource ? app.GetHost().GameMicSource() : "";
+        Selector(app, "mic_source", "Microphone source", kMicSources, "blow", own.empty() ? nullptr : ("This game has its own: " + own).c_str());
+        NoteText(app, "Blow is a steady blowing sound. The device microphone is only open while a game listens to it.");
     }
 
     void DrawVolume(App& app)

@@ -23,7 +23,7 @@ const Action kDsButtons[] = {Action::A, Action::B, Action::X, Action::Y, Action:
     Action::Down, Action::Left, Action::Right, Action::TouchTap};
 const Action kHotkeys[] = {Action::Pause, Action::FastForwardHold, Action::FastForward, Action::QuickSave, Action::QuickLoad,
     Action::SwapScreens, Action::DetachScreens, Action::Screenshot, Action::Fullscreen, Action::Rewind, Action::WideCameraZoom,
-    Action::ToggleLid, Action::Reset};
+    Action::ToggleLid, Action::ToggleMicrophone, Action::Reset};
 constexpr float PAGE_WIDTH = 860;
 constexpr float WIDE_MIN_WIDTH = 520;
 

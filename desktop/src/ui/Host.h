@@ -42,6 +42,8 @@ struct Host
     Frontend::Settings* Settings = nullptr;
     // the input mapping: the menus' controller buttons by each pad's face layout, and the bindings the setup screen changes
     Frontend::Input* Input = nullptr;
+    // the running game's own microphone source, "" without one
+    std::function<std::string()> GameMicSource;
     // the game library: its list, its scan and its folders (rom_search_dirs, changed through ChangeSetting)
     Frontend::Library* Library = nullptr;
     // the metadata and art sync (its status, the key test, Refresh metadata, Clear downloaded art)

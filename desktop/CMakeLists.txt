@@ -230,6 +230,12 @@ add_executable(melonade-desktop
     src/overlay/SysfsText.h
     src/overlay/SystemSources.cpp
     src/overlay/SystemSources.h
+    src/MicDevices.cpp
+    src/MicDevices.h
+    src/MicInput.cpp
+    src/MicInput.h
+    src/MicRing.cpp
+    src/MicRing.h
     src/PlatformBase.cpp
     src/Frontend.h
     src/PlayTime.cpp
@@ -668,6 +674,13 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/CoreSettingsTests.cpp
     src/CoreSettings.cpp
     src/CoreSettings.h)
+# the microphone (src/MicInput) with a made-up device
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MicInputTests.cpp
+    src/MicInput.cpp
+    src/MicInput.h
+    src/MicRing.cpp
+    src/MicRing.h)
 # the performance overlay's texts, places and readings (src/overlay), without its thread
 target_sources(melonade-desktop-tests PRIVATE
     tests/PerformanceOverlayTests.cpp

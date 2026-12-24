@@ -26,6 +26,7 @@
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "MicInput.h"
 #include "PosixCompat.h"
 #include "Presenter.h"
 #include "RomConfig.h"
@@ -455,6 +456,7 @@ void GameSession::Stop()
     }
     emuThread.Stop();
     Emu = nullptr;
+    messenger.Mic->EndGame();
     Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
@@ -555,6 +557,8 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     if (!LoadCartAndSave(*instance, path, romFile, commandLine))
         return bootFailed();
     LoadGbaSlot(*instance, game, commandLine);
+    // MicInput's sources are RomConfig's after its Default, which gives -1
+    messenger.Mic->SetGameSource((int)game.Mic - (int)RomConfig::MicSource::None);
     StartSession(std::move(instance), path, romFile, commandLine, identity.RaHash);
     return true;
 }

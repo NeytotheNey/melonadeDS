@@ -72,6 +72,8 @@
 #include "InputBindings.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "MicDevices.h"
+#include "MicInput.h"
 #include "Secret.h"
 #include "Presenter.h"
 #include "layout/Layouts.h"
@@ -583,6 +585,17 @@ int main(int argc, char** argv)
     if (!opts.AudioWav.empty())
         audio.RecordTo(opts.AudioWav);
     audio.Apply(audioConfig());
+
+    // the microphone; a hidden run never opens a real one
+    std::unique_ptr<Frontend::MicDevice> micDevice;
+    if (!opts.MicWav.empty())
+        micDevice = Frontend::MakeWavMic(opts.MicWav);
+    else if (!opts.Hidden)
+        micDevice = Frontend::MakeSystemMic();
+    if (!opts.MicWav.empty() && !micDevice)
+        return 1;
+    Frontend::MicInput mic(std::move(micDevice));
+    messenger->Mic = &mic;
 
     // the controllers there now (a hidden run opens only its virtual one: Input::OpenController); the rest come as they're plugged in
     Frontend::Input::LogDriverHints();
@@ -1171,8 +1184,8 @@ int main(int argc, char** argv)
         applyFramePacing, audioConfig, applyRendererConfig);
     // the BIOS, the console and the JIT
     Frontend::BindSystem(host);
-    // the controllers
-    Frontend::BindInput(host, input, settings);
+    // the controllers and the microphone
+    Frontend::BindInput(host, input, mic, settings);
     // the save backups
     Frontend::BindSaves(host, session, *messenger);
     // the cheats
@@ -1511,6 +1524,13 @@ int main(int argc, char** argv)
                     messenger->Post([&ui, isClosed] { ui.Toast(isClosed ? "Lid closed" : "Lid open"); });
                 });
             break;
+        case Action::ToggleMicrophone:
+            if (session.Emu && !ui.IsOpen())
+            {
+                mic.SetEnabled(!mic.IsEnabled());
+                ui.Toast(mic.IsEnabled() ? "Microphone on" : "Microphone off");
+            }
+            break;
         case Action::Reset:
             // as the pause menu's Reset, which doesn't ask
             if (session.Emu && !ui.IsOpen())
@@ -1722,6 +1742,14 @@ int main(int argc, char** argv)
                 ui.Toast(name + " has no controller mapping");
             break;
         }
+        case SDL_AUDIODEVICEADDED:
+            if (ev.adevice.iscapture)
+                mic.OnDeviceAdded();
+            break;
+        case SDL_AUDIODEVICEREMOVED:
+            if (ev.adevice.iscapture)
+                mic.OnDeviceRemoved();
+            break;
         case SDL_CONTROLLERDEVICEADDED:
             input.OpenController(ev.cdevice.which);
             break;
@@ -2092,6 +2120,10 @@ int main(int argc, char** argv)
         session.UpdatePlayTime();
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
+        // a pause, a menu and the sleep have paused the emulator thread by here
+        mic.Update(session.Emu && !emuThread.IsParked(), nowMs());
+        if (mic.TakeFailure())
+            ui.Toast("Can't open the microphone");
         steps.End("the app's own tasks");
 
         presentPass(events, drained);
@@ -2104,6 +2136,7 @@ int main(int argc, char** argv)
     }
 
     sleepWatch.Stop();
+    mic.Update(false, nowMs());
     session.EndPlayTime();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
     if (session.Emu)
@@ -2187,6 +2220,7 @@ int main(int argc, char** argv)
     bool scanEnded = library.Close(patience()), backupsEnded = session.Backups.Close(patience());
     bool cheatsEnded = cheats.Close(patience());
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
+    bool micEnded = mic.Close(patience());
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
     for (const Frontend::AchievementEvent& event : achievementEvents)
@@ -2200,13 +2234,15 @@ int main(int argc, char** argv)
     windows.Close();
     SDL_GL_DeleteContext(uiContext);
     SDL_DestroyWindow(window);
-    SDL_Quit();
+    // not under a sound server's call that hangs
+    if (micEnded)
+        SDL_Quit();
 #ifdef _WIN32
     CoUninitialize();
     timeEndPeriod(1);
 #endif
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
-    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded)
+    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded || !micEnded)
         exitLeavingWorker(exitCode);
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);

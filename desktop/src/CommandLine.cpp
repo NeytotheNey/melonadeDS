@@ -252,6 +252,7 @@ void Usage()
         "                              pad and axis steps\n"
         "  --audio-log                 the sound's buffer fill and ratio once a second\n"
         "  --audio-wav FILE.wav        what the audio callback plays, before the volume\n"
+        "  --mic-wav FILE.wav          the device microphone's sound, over and over, in place of the real device\n"
         "  --audio-trace FILE.csv      every callback's and frame's buffer fill, with the times\n"
         "  --console ds|dsi            the console (DSi needs --bios and --dsi-bios: bios9/7, firmware, nand.bin)\n"
         "  --dsi-bios DIR              the DSi BIOS folder\n"
@@ -750,6 +751,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--audio-wav") opts.AudioWav = next();
         else if (arg == "--audio-log") opts.AudioLog = true;
         else if (arg == "--audio-trace") opts.AudioTrace = next();
+        else if (arg == "--mic-wav") opts.MicWav = next();
         else if (arg == "--virtual-pad") opts.VirtualPad = next();
         else if (arg == "--frames") opts.Frames = strtoul(next().c_str(), nullptr, 0);
         else if (arg == "--game-state") opts.GameState = true;

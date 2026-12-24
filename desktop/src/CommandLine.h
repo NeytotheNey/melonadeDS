@@ -105,6 +105,7 @@ struct Options
     std::string AudioWav;      // --audio-wav: what the audio callback plays, as a WAV
     bool AudioLog = false;     // --audio-log: the ring's fill and the ratio once a second
     std::string AudioTrace;    // --audio-trace: every callback and frame's ring fill, as a CSV
+    std::string MicWav;        // --mic-wav: a WAV in place of the recording device
     std::string VirtualPad;    // --virtual-pad: an SDL virtual controller for tests
     // Screen look settings from ApplySettings; the presenter keeps its own copy.
     Frontend::RendererConfig Render;

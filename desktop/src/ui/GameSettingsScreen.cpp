@@ -36,6 +36,8 @@ using Frontend::LibraryEntry;
 using Frontend::RomConfig;
 
 const RomConfig::Console kConsoles[] = {RomConfig::Console::Default, RomConfig::Console::Ds, RomConfig::Console::Dsi};
+const RomConfig::MicSource kMicSources[] = {RomConfig::MicSource::Default, RomConfig::MicSource::None, RomConfig::MicSource::Blow,
+    RomConfig::MicSource::Device};
 const RomConfig::GbaSlot kSlots[] = {RomConfig::GbaSlot::None, RomConfig::GbaSlot::GbaRom, RomConfig::GbaSlot::RumblePak,
     RomConfig::GbaSlot::MemoryExpansion};
 // RomModsConfig.WIDE_CAMERA_MAX_WIDTHS: the camera's widest views to pick from
@@ -278,6 +280,7 @@ private:
         Track("name");
         DrawConsole(app, config);
         DrawLayout(app, config);
+        DrawMicSource(app, config);
         DrawGbaSlot(app, config);
         if (DetailRow(app, "##savebackups", 0, "Save backups", "Your save is copied when a game starts and when you load a save state, if those are "
                 "on in Settings > Saves and rewind. Unchanged saves aren't copied again."))
@@ -331,6 +334,26 @@ private:
         if (DetailRow(app, "##layout", 0, "Layout", detail.c_str()))
             app.Push(MakeLayoutsScreen(LayoutsFor::Game, &Entry));
         Track("layout");
+    }
+
+    void DrawMicSource(App& app, RomConfig& config)
+    {
+        // Default: the setting's, which it says
+        Host& host = app.GetHost();
+        std::string stored = host.Settings ? host.Settings->GetString("mic_source", "blow") : "blow";
+        RomConfig::MicSource global = stored == "none" ? RomConfig::MicSource::None : stored == "device" ? RomConfig::MicSource::Device
+            : RomConfig::MicSource::Blow;
+        std::vector<std::string> names;
+        for (RomConfig::MicSource source : kMicSources)
+            names.push_back(source == RomConfig::MicSource::Default ? std::string("Default (") + RomConfig::MicSourceName(global) + ")"
+                : RomConfig::MicSourceName(source));
+        int picked = SelectorRow(app, "##mic", "Microphone source", "Applies when the game starts", names, IndexOf(kMicSources, config.Mic));
+        Track("mic", true);
+        if (picked >= 0)
+        {
+            config.Mic = kMicSources[picked];
+            Store(app, config);
+        }
     }
 
     void DrawGbaSlot(App& app, RomConfig& config)

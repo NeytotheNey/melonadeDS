@@ -28,6 +28,7 @@ const ActionInfo kActions[kActionCount] = {
     {"REWIND", "Rewind", false},
     {"CAMERA_ZOOM", "Wide camera zoom", false},
     {"HINGE", "Toggle lid", false},
+    {"MICROPHONE", "Toggle microphone", false},
     {"RESET", "Reset", false},
 };
 
