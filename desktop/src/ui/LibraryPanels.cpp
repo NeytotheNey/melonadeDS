@@ -76,10 +76,10 @@ public:
         ImVec2 min = Snap(app, ImVec2(std::max(corner.x - width, win.x), corner.y)), max = Snap(app, ImVec2(min.x + width, min.y + height));
         BoxAt(app, min, max, {c.Ground, c.SegmentLine});
 
-        // the line around the box stays clear of the rows' focus fill
+        // the line around the box stays clear of the rows' focus fill; the pixel more is for ImGui, which cuts a fraction off the height, and the rows would scroll
         ImGui::SetCursorScreenPos(ImVec2(min.x + line, min.y + padding));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-        ImGui::BeginChild("##rows", ImVec2(max.x - min.x - 2 * line, std::max(max.y - min.y - 2 * padding, 1.f)), ImGuiChildFlags_NavFlattened);
+        ImGui::BeginChild("##rows", ImVec2(max.x - min.x - 2 * line, std::max(max.y - min.y - 2 * padding, 0.f) + 1), ImGuiChildFlags_NavFlattened);
         const Row* pressed = nullptr;
         for (const Row& row : rows)
         {

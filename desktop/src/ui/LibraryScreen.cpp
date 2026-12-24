@@ -676,7 +676,7 @@ void LibraryScreen::DrawBar(App& app, const Place& place)
     float room = size.x / app.GetScale() - 2 * SCREEN_MARGIN - 110;
     bool hasAll = room >= ALL_HINTS, hasSome = room >= SOME_HINTS;
     const char* choose = IsGameFocused ? "Play" : "Select";
-    // the menu is open
+    // the menu or a dialog is open
     if (app.Top() != this)
         FooterHints(app, {{"A|Enter", "Select"}, {"B|Esc", "Back"}}, c.Ground);
     else if (Visible.empty())

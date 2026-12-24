@@ -47,7 +47,6 @@ import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
 import me.magnum.melonds.ui.common.terminal.TerminalDashedLine
 import me.magnum.melonds.ui.common.terminal.TerminalFlatRow
-import me.magnum.melonds.ui.common.terminal.TerminalHint
 import me.magnum.melonds.ui.common.terminal.TerminalHints
 import me.magnum.melonds.ui.common.terminal.TerminalMenu
 import me.magnum.melonds.ui.common.terminal.TerminalMenuItem
@@ -103,10 +102,7 @@ internal fun LibraryPage(title: String, tag: String, onClose: () -> Unit, modifi
             TerminalBoxButton(stringResource(R.string.close), onClose, Modifier.testTag("library_close").focusProperties { canFocus = false }, compact = true)
         }
         content(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().weight(1f))
-        TerminalHints(
-            listOf(TerminalHint("A", stringResource(R.string.pixel_hint_select)), TerminalHint("B", stringResource(R.string.pixel_hint_back))),
-            visible = terminalKeysInUse() && isWideWindow(),
-        )
+        TerminalHints(menuHints(), visible = terminalKeysInUse() && isWideWindow())
     }
 }
 
