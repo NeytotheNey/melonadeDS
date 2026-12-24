@@ -175,6 +175,21 @@ struct RenderTimeMean
     }
 };
 
+// The UI thread's loop, step by step: one that takes long, with the picture standing still, is named in the log.
+struct StepLog
+{
+    static constexpr int64_t SLOW_STEP_NS = 500000000;
+    int64_t StartNs = monotonicNanos();
+
+    void End(const char* step)
+    {
+        int64_t nowNs = monotonicNanos();
+        if (nowNs - StartNs >= SLOW_STEP_NS)
+            fprintf(stderr, "ui: %s took %.1f s\n", step, (double)(nowNs - StartNs) / 1e9);
+        StartNs = nowNs;
+    }
+};
+
 // Whether a frame due at [dueNs] (0: unpaced) is presented on the vsync at [vsyncNs].
 bool IsDueOn(int64_t dueNs, int64_t vsyncNs, int64_t toleranceNs)
 {
@@ -1171,6 +1186,7 @@ int main(int argc, char** argv)
         presenter.SetRendererConfig(config);
     };
 
+    StepLog steps;
     // draws [frame] (null: no game, black) into the windows, with the menus over the main one, and shows them
     auto present = [&](Frame* frame)
     {
@@ -1199,7 +1215,7 @@ int main(int argc, char** argv)
                 cameraShownSequence = view.Sequence;
             }
             auto presentStart = std::chrono::steady_clock::now();
-            windows.Present(presenter, view, [&] { ReleaseFrame(frame); });
+            windows.Present(presenter, view, [&] { ReleaseFrame(frame); steps.End("drawing"); });
             if (opts.GpuSync)
             {
                 glFinish();
@@ -1210,7 +1226,8 @@ int main(int argc, char** argv)
                 firstPresentedAt1x = presented + 1;
         }
         else
-            windows.Present(presenter, Frontend::FrameView(), [] {});
+            windows.Present(presenter, Frontend::FrameView(), [&] { steps.End("drawing"); });
+        steps.End("showing the picture (the window's swap)");
         // the main window's swap has returned: the vsync when no DRM output was found (Linux)
         vsyncSource.OnSwap(monotonicNanos());
         sendPresentation();
@@ -1727,6 +1744,7 @@ int main(int argc, char** argv)
             frame = AcquireFrame(*session.Emu, std::chrono::steady_clock::now() + std::chrono::milliseconds(8));
         if (frame)
             acquiredSequence = frame->sequence;
+        steps.End("waiting for a vsync and the game's frame");
         auto renderStart = std::chrono::steady_clock::now();
         bool newFrame = frame && frame->sequence != lastSequence;
         bool again = vsync.On && frame && !gameIdle;
@@ -1768,6 +1786,7 @@ int main(int argc, char** argv)
         {
             // nothing to draw: wait for an event, or poll the rest again in 100 ms
             SDL_WaitEventTimeout(nullptr, 100);
+            steps.End("waiting for an SDL event");
             // the vsyncs passed meanwhile do not count as missed presents
             if (vsyncSource.IsRunning())
                 presentVsyncCount = vsyncSource.Count();
@@ -1857,15 +1876,19 @@ int main(int argc, char** argv)
         .IsReady = [&] { return isGameHeld && audio.SilentForMs() >= silenceMs; },
         .OnWake = [&] { messenger->Post(wakeFromSleep); },
     });
+    steps = {};
     while (running)
     {
         SDL_Event ev;
         int events = 0;
         while (SDL_PollEvent(&ev))
         {
+            steps.End("reading SDL's events");
             events++;
             handleEvent(ev);
+            steps.End("handling an SDL event");
         }
+        steps.End("reading SDL's events");
         updateInput();
 
         // Drain emulator events, emulator-thread waits and the menus' queued actions.
@@ -1944,6 +1967,7 @@ int main(int argc, char** argv)
         }
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
+        steps.End("the app's own tasks");
 
         presentPass(events, drained);
         // after each pass of the loop (a UI frame when the menus are up), also while the game is held with nothing drawn
@@ -1951,6 +1975,7 @@ int main(int argc, char** argv)
 
         showShaderBuild();
         updateTitle();
+        steps.End("the rest of the pass");
     }
 
     sleepWatch.Stop();

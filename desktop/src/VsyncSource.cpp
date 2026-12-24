@@ -428,6 +428,7 @@ void VsyncSource::Run(std::shared_ptr<State> state)
             state->ThreadFeeds = vblanks;
         }
         printf("vsync: %s\n", what.c_str());
+        fflush(stdout); // so a log that stamps the lines, as Steam's in the journal, has its time
     };
     while (!state->StopRequested.load())
     {

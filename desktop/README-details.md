@@ -919,6 +919,10 @@ NVIDIA driver a swap with interval 1 waits for the vblank, which makes the mean 
 pass presents right after its vsync. The menus with no game running (or over a paused one) still draw about 60 times a second: the
 vsyncs closer than that to the last one drawn are left out.
 
+A step of the UI thread's loop that takes half a second or more, during which the picture stands still, is one line in the log:
+`ui: showing the picture (the window's swap) took 1.0 s`. On XWayland that's what a compositor that shows nothing looks like: each
+swap, or the drawing after it, waits a second or more. After a sleep of the computer the time the process was frozen counts too.
+
 ### Force 60 Hz
 
 **Force 60 Hz** (`frame_pacing_lock_60hz`) only does something in exclusive fullscreen: the mode taken is the monitor's resolution at
