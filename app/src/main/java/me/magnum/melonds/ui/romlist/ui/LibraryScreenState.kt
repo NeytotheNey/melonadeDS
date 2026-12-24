@@ -97,10 +97,10 @@ class LibraryScreenState(
         selectedByTab.clear()
     }
 
-    /** Takes the focus from the search field to the results, also when the search was opened by touch. */
-    fun goToResults() {
+    /** Takes the focus from the search field to the results, also when the search was opened by touch; without any it goes to the open tab, or with [staysInField] nowhere. */
+    fun goToResults(staysInField: Boolean = false) {
         useKeys()
-        focus.requestFirstResult(staysWithoutResults = true)
+        focus.requestFirstResult(staysWithoutResults = staysInField)
     }
 
     fun closeSearch() {

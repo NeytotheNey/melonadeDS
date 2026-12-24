@@ -298,9 +298,9 @@ private fun ControlButton(description: String, tag: String, modifier: Modifier, 
     }
 }
 
-/** The search field with a button that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use. */
+/** The search field with a button that closes it; [onGoToResults] is for D-pad down, and the keyboard's search key while keys are in use, which leaves the focus in the field when there are none. */
 @Composable
-private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, focus: LibraryFocus, onGoToResults: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, focus: LibraryFocus, onGoToResults: (staysInField: Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     LaunchedEffect(Unit) {
         focus.onSearchFieldShown()
     }
@@ -313,7 +313,7 @@ private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, foc
             onQueryChange = onQueryChange,
             onSearch = {
                 keyboardController?.hide()
-                if (inputModeManager.inputMode == InputMode.Keyboard) onGoToResults()
+                if (inputModeManager.inputMode == InputMode.Keyboard) onGoToResults(true)
             },
             modifier = Modifier
                 .weight(1f)
@@ -321,7 +321,7 @@ private fun LibrarySearchBar(query: String, onQueryChange: (String) -> Unit, foc
                 .libraryControlFocus(focus.searchFocusRequester)
                 // The field would take it to move its cursor
                 .onPreviewKeyEvent {
-                    if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults()
+                    if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) onGoToResults(false)
                     it.key == Key.DirectionDown
                 },
         )
