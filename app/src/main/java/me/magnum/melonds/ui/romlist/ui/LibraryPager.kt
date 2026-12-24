@@ -131,7 +131,7 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
             LibraryPageContainer(page, view, room, modifier) { roms ->
                 val shownKey = rememberShownKey(state, page)
                 Column(Modifier.fillMaxSize()) {
-                    ShownPicture(roms, page, shownKey, view, room, Modifier.weight(1f).fillMaxWidth())
+                    ShownPicture(roms, page, shownKey, view, room, isCovered = { state.isCovered }, Modifier.weight(1f).fillMaxWidth())
                     GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier)
                 }
             }
@@ -140,7 +140,7 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
 }
 
 @Composable
-private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> String?, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
+private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> String?, view: LibraryViewState, room: ContentRoom, isCovered: () -> Boolean, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val index = shownKey()?.let(page::indexOf) ?: -1
     val rom = roms.getOrNull(index) ?: return Box(modifier)
@@ -151,6 +151,7 @@ private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> Str
         game = remember(rom, title, cover) { ShownGame(rom, title, cover) },
         room = room,
         art = view.art,
+        isCovered = isCovered,
         onStep = { step -> roms.getOrNull(index + step)?.let { libraryFocus?.pick(it.focusKey) } },
         onPlay = { view.actions.onTap(rom) },
         onSettings = { view.actions.onSettings(rom) },

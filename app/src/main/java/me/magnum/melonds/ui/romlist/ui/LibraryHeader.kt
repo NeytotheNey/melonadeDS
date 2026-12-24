@@ -28,8 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
@@ -74,6 +77,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalTabRow
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.controlBox
+import me.magnum.melonds.ui.common.terminal.linePx
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalBox
 import me.magnum.melonds.ui.common.terminal.terminalCaps
@@ -222,14 +226,27 @@ private fun LibraryTabs(openTab: LibraryTab, plan: ControlPlan, counts: Map<Libr
                     .testTag("library_tab_${tab.name.lowercase()}")
                     .libraryControlFocus(if (isOpen && openTabFocusRequester != null) openTabFocusRequester else ownFocusRequester)
                     .then(focus.modifier)
-                    // A segment that isn't picked is clear, and here a picture can be behind it
-                    .then(if (isOpen) Modifier else Modifier.terminalBox(if (focused) colors.rowFill else colors.ground))
+                    .then(
+                        when {
+                            // A segment that isn't picked is clear, and here a picture can be behind it
+                            !isOpen -> Modifier.terminalBox(if (focused) colors.rowFill else colors.ground)
+                            // Black like the letters of the name that moves under it
+                            plan.isOneRow && !colors.dark -> Modifier.frameAround(colors.ground)
+                            else -> Modifier
+                        },
+                    )
                     .weight(1f),
                 detail = counts[tab]?.toString().takeIf { plan.counts },
                 focused = focused,
             )
         }
     }
+}
+
+/** A frame just outside the bounds, which keep their size. */
+private fun Modifier.frameAround(color: Color): Modifier = drawBehind {
+    val width = linePx(2.dp)
+    drawRect(color, Offset(-width, -width), Size(size.width + width * 2, size.height + width * 2))
 }
 
 @Composable

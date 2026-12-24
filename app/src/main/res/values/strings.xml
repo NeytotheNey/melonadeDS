@@ -1100,7 +1100,7 @@
     <string name="terminal_effects">Effects</string>
     <string name="terminal_effects_full">Full</string>
     <string name="terminal_effects_low">Low</string>
-    <string name="terminal_effects_full_summary">Splits, shears, prints and wipes</string>
+    <string name="terminal_effects_full_summary">Splits, shears, prints, wipes and moving names</string>
     <string name="terminal_effects_low_summary">Only short wipes</string>
     <string name="terminal_effects_off_summary">Screens change at once</string>
     <string name="terminal_crests">Crests</string>

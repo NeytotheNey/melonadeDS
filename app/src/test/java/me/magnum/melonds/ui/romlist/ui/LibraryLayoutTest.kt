@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -17,8 +18,8 @@ class LibraryLayoutTest {
         return ControlLabels(tab = width("ALL"), countedTab = width("ALL") + 8.dp + width(count), close = (width("CLOSE") + 20.dp).coerceAtLeast(44.dp))
     }
 
-    private fun plan(width: Float, word: Float, margin: Float, fontScale: Float = 1f, count: String = "15", isWide: Boolean = false, steps: Boolean = false): ControlPlan {
-        return planControls(width.dp, word.dp, margin.dp, labels(fontScale, count), fillsRoom = !isWide, wantsSteps = steps)
+    private fun plan(width: Float, name: Float, margin: Float, fontScale: Float = 1f, count: String = "15", isWide: Boolean = false, steps: Boolean = false): ControlPlan {
+        return planControls(width.dp, name.dp, margin.dp, labels(fontScale, count), fillsRoom = !isWide, wantsSteps = steps)
     }
 
     @Test
@@ -40,31 +41,31 @@ class LibraryLayoutTest {
 
     @Test
     fun inTheWideDesignTheControlsAreAsWideAsTheTabsNeed() {
-        val plan = plan(width = 880f, word = 195f, margin = 20f, isWide = true)
+        val plan = plan(width = 880f, name = 195f, margin = 20f, isWide = true)
 
-        assertEquals(195.dp, plan.word)
+        assertEquals(195.dp, plan.name)
         assertTrue(plan.counts)
         assertEquals(249f, plan.row.value, 1f)
     }
 
     @Test
-    fun aLowWindowHasNoWord() {
-        listOf(40f, 0f, -20f).forEach { assertEquals(0.dp, plan(width = 880f, word = it, margin = 20f, isWide = true).word) }
+    fun aVeryLowWindowHasNoName() {
+        listOf(40f, 0f, -20f).forEach { assertEquals(0.dp, plan(width = 880f, name = it, margin = 20f, isWide = true).name) }
     }
 
     @Test
     fun theStepsOnlyShowWhereTheyFitAndWidenTheControls() {
-        val plan = plan(width = 880f, word = 195f, margin = 20f, isWide = true, steps = true)
+        val plan = plan(width = 880f, name = 195f, margin = 20f, isWide = true, steps = true)
         assertTrue(plan.steps)
         assertEquals(349f, plan.row.value, 1f)
-        assertFalse(plan(width = 400f, word = 140f, margin = 12f, steps = true).steps)
+        assertFalse(plan(width = 400f, name = 140f, margin = 12f, steps = true).steps)
     }
 
     @Test
     fun aNarrowWideWindowGivesTheControlsAllItsRoom() {
-        val plan = plan(width = 360f, word = 90f, margin = 20f, count = "500", isWide = true)
+        val plan = plan(width = 360f, name = 90f, margin = 20f, count = "500", isWide = true)
 
-        assertEquals(90.dp, plan.word)
+        assertEquals(90.dp, plan.name)
         assertEquals(270.dp, plan.row)
     }
 
@@ -78,7 +79,7 @@ class LibraryLayoutTest {
         val narrowest = labels(fontScale = 0.5f, count = "5").row(padding = 8.dp, counts = true, steps = true)
         assertTrue(narrowest < 194.dp + 100.dp)
 
-        val plan = plan(width = narrowest.value + 20f, word = 0f, margin = 20f, fontScale = 0.5f, count = "5", isWide = true, steps = true)
+        val plan = plan(width = narrowest.value + 20f, name = 0f, margin = 20f, fontScale = 0.5f, count = "5", isWide = true, steps = true)
         assertTrue(plan.steps)
         assertEquals(narrowest, plan.row)
         assertEquals(194.dp, ControlLabels(tab = 5.dp, countedTab = 5.dp, close = 44.dp).row(padding = 8.dp, counts = true, steps = true))
@@ -86,35 +87,35 @@ class LibraryLayoutTest {
 
     @Test
     fun aWindowSmallerThanItsMarginsLeavesNoRoomInsteadOfLessThanNone() {
-        listOf(true, false).forEach { assertEquals(0.dp, plan(width = -8f, word = 0f, margin = 20f, isWide = it, steps = true).row) }
+        listOf(true, false).forEach { assertEquals(0.dp, plan(width = -8f, name = 0f, margin = 20f, isWide = it, steps = true).row) }
     }
 
     @Test
-    fun theTallDesignKeepsItsWord() {
-        val plan = plan(width = 400f, word = 140f, margin = 12f)
+    fun theTallDesignKeepsItsName() {
+        val plan = plan(width = 400f, name = 140f, margin = 12f)
 
-        assertEquals(140.dp, plan.word)
+        assertEquals(140.dp, plan.name)
         assertEquals(260.dp, plan.row)
         assertTrue(plan.counts)
     }
 
     @Test
-    fun onANarrowPhoneWithLargeTextTheWordMakesRoomForTheControls() {
-        val plan = plan(width = 348f, word = 122f, margin = 12f, fontScale = 1.3f, count = "500")
+    fun onANarrowPhoneWithLargeTextTheNameMakesRoomForTheControls() {
+        val plan = plan(width = 348f, name = 122f, margin = 12f, fontScale = 1.3f, count = "500")
 
-        assertTrue(plan.word > 48.dp)
+        assertTrue(plan.name > 56.dp)
         assertTrue(plan.counts)
-        assertTrue(348.dp - plan.word >= labels(1.3f, "500").row(padding = 8.dp, counts = true, steps = false))
+        assertTrue(348.dp - plan.name >= labels(1.3f, "500").row(padding = 8.dp, counts = true, steps = false))
     }
 
     @Test
-    fun theWordGoesFirstAndThenTheCounts() {
-        val withoutWord = plan(width = 320f, word = 110f, margin = 12f, fontScale = 1.3f, count = "500")
-        assertEquals(0.dp, withoutWord.word)
-        assertTrue(withoutWord.counts)
+    fun theNameGoesFirstAndThenTheCounts() {
+        val withoutName = plan(width = 320f, name = 110f, margin = 12f, fontScale = 1.3f, count = "500")
+        assertEquals(0.dp, withoutName.name)
+        assertTrue(withoutName.counts)
 
-        val withoutCounts = plan(width = 270f, word = 90f, margin = 12f, fontScale = 1.3f, count = "500")
-        assertEquals(0.dp, withoutCounts.word)
+        val withoutCounts = plan(width = 270f, name = 90f, margin = 12f, fontScale = 1.3f, count = "500")
+        assertEquals(0.dp, withoutCounts.name)
         assertFalse(withoutCounts.counts)
     }
 
@@ -136,79 +137,94 @@ class LibraryLayoutTest {
         }
     }
 
-    private fun oneRow(width: Float, word: Float, fontScale: Float = 1f, count: String = "15", isSearching: Boolean = false, steps: Boolean = false): ControlPlan? {
-        return planOneRow(width.dp, word.dp, margin = 20.dp, labels(fontScale, count), isSearching, wantsSteps = steps)
+    @Test
+    fun theNamesLettersAreAsLargeAsInTheDesigns() {
+        // The cover screen held sideways
+        assertEquals(83.5f + 18f, nameWidth(isWide = true, width = 639.dp, height = 321.dp).value, 0.5f)
+        assertEquals(109f + 18f, nameWidth(isWide = false, width = 412.dp, height = 560.dp).value, 1f)
+    }
+
+    private fun oneRow(room: Float, fontScale: Float = 1f, count: String = "15", isSearching: Boolean = false, steps: Boolean = false, name: Float = 101f): ControlPlan? {
+        return planOneRow(room.dp, name.dp, labels(fontScale, count), isSearching, wantsSteps = steps)
     }
 
     /** What the tabs leave of the row for the search field. */
     private fun ControlPlan.field(fontScale: Float = 1f): Float = (row - tabs - 16.dp - 6.dp - labels(fontScale, "15").close).value
 
     @Test
-    fun onACoverScreenHeldSidewaysTheTabsAndButtonsShareARowBesideTheWord() {
-        val plan = oneRow(width = 619f, word = 107f)!!
-
+    fun onACoverScreenHeldSidewaysTheRowLiesOverTheNameAndHasRoomForTheSteps() {
+        val plan = oneRow(room = 641f)!!
         assertTrue(plan.isOneRow)
-        assertEquals(107.dp, plan.word)
-        assertEquals(512.dp, plan.row)
+        assertEquals(101.dp, plan.name)
+        assertEquals(641.dp, plan.row)
         assertEquals(249f, plan.tabs.value, 1f)
         assertTrue(plan.counts)
+
+        val withSteps = oneRow(room = 641f, steps = true)!!
+        assertTrue(withSteps.steps)
+        assertEquals(349f, withSteps.tabs.value, 1f)
     }
 
     @Test
-    fun inOneRowTheWordGoesFirstThenTheCountsAndThenTheRow() {
-        val narrowWord = oneRow(width = 510f, word = 107f)!!
-        assertTrue(narrowWord.word in 48.dp..106.dp)
-        assertTrue(narrowWord.counts)
-
-        val withoutWord = oneRow(width = 450f, word = 107f)!!
-        assertEquals(0.dp, withoutWord.word)
-        assertTrue(withoutWord.counts)
-
-        val withoutCounts = oneRow(width = 388f, word = 79f)!!
-        assertEquals(0.dp, withoutCounts.word)
+    fun inOneRowTheCountsGoFirstAndThenTheRow() {
+        assertTrue(oneRow(room = 430f)!!.counts)
+        val withoutCounts = oneRow(room = 368f)!!
         assertFalse(withoutCounts.counts)
-
-        assertNull(oneRow(width = 370f, word = 79f))
+        assertEquals(101.dp, withoutCounts.name)
+        assertNull(oneRow(room = 350f))
+        assertFalse(oneRow(room = 500f, steps = true)!!.steps)
+        assertEquals(0.dp, oneRow(room = 641f, name = 40f)!!.name)
     }
 
     @Test
     fun oneRowNeverTakesMoreThanItsRoom() {
-        for (width in 0..900 step 5) for (fontScale in listOf(0.85f, 1f, 1.3f, 2f)) for (count in listOf("5", "500")) for (isSearching in listOf(true, false)) for (steps in listOf(true, false)) {
-            val plan = oneRow(width.toFloat(), word = 107f, fontScale, count, isSearching, steps) ?: continue
+        for (room in 0..900 step 5) for (fontScale in listOf(0.85f, 1f, 1.3f, 2f)) for (count in listOf("5", "500")) for (isSearching in listOf(true, false)) for (steps in listOf(true, false)) {
+            val plan = oneRow(room.toFloat(), fontScale, count, isSearching, steps) ?: continue
             val labels = labels(fontScale, count)
             val end = if (isSearching) 120.dp + 6.dp + labels.close else BUTTONS_WIDTH
-            val case = "$width, $fontScale, $count, $isSearching, $steps"
+            val case = "$room, $fontScale, $count, $isSearching, $steps"
             assertTrue(case, (plan.tabs + ONE_ROW_GAP + end - plan.row).value <= 0.01f)
             assertTrue(case, plan.tabs >= labels.tabsOfOneRow(padding = 8.dp, plan.counts, plan.steps))
-            assertTrue(case, (maxOf(plan.word, 20.dp) + plan.row - width.dp).value <= 0.01f)
         }
     }
 
     @Test
-    fun theSearchKeepsTheNumberOfRowsAndTheWord() {
-        for (width in 300..900 step 5) for (fontScale in listOf(1f, 1.3f, 2f)) {
-            val plan = oneRow(width.toFloat(), word = 107f, fontScale)
-            assertEquals(plan?.word, oneRow(width.toFloat(), word = 107f, fontScale, isSearching = true)?.word)
+    fun theSearchKeepsTheNumberOfRows() {
+        for (room in 300..900 step 5) for (fontScale in listOf(1f, 1.3f, 2f)) {
+            assertEquals(oneRow(room.toFloat(), fontScale) == null, oneRow(room.toFloat(), fontScale, isSearching = true) == null)
         }
     }
 
     @Test
     fun theCountsMakeRoomForTheSearchField() {
-        val roomy = oneRow(width = 700f, word = 107f, isSearching = true)!!
+        val roomy = oneRow(room = 600f, isSearching = true)!!
         assertTrue(roomy.counts)
         assertTrue(roomy.field() >= 199.9f)
 
-        assertTrue(oneRow(width = 580f, word = 107f)!!.counts)
-        val tight = oneRow(width = 580f, word = 107f, isSearching = true)!!
+        assertTrue(oneRow(room = 480f)!!.counts)
+        val tight = oneRow(room = 480f, isSearching = true)!!
         assertFalse(tight.counts)
         assertTrue(tight.field() >= 199.9f)
     }
 
+    /** The row's start on a cover screen held sideways, with a camera in the 43 dp at the start and a navigation bar of [bar]. */
+    private fun rowStart(vararg cutouts: DpRect, bar: Dp = 0.dp): Dp {
+        return oneRowStart(barStart = bar, insetStart = maxOf(bar, 43.dp), margin = 20.dp, end = 661.dp, top = 12.dp, cutouts.toList())
+    }
+
     @Test
-    fun inOneRowTheStepsOnlyShowWhereTheyFit() {
-        assertFalse(oneRow(width = 619f, word = 107f, steps = true)!!.steps)
-        val roomy = oneRow(width = 800f, word = 107f, steps = true)!!
-        assertTrue(roomy.steps)
-        assertEquals(349f, roomy.tabs.value, 1f)
+    fun onlyACutoutBesideTheRowPushesItIn() {
+        assertEquals(20.dp, rowStart())
+        assertEquals(20.dp, rowStart(DpRect(0.dp, 200.dp, 43.dp, 243.dp)))
+        assertEquals(63.dp, rowStart(DpRect(0.dp, 10.dp, 43.dp, 50.dp)))
+        // One that ends where the row begins, and one at the other side of the window
+        assertEquals(20.dp, rowStart(DpRect(0.dp, 56.dp, 43.dp, 90.dp)))
+        assertEquals(20.dp, rowStart(DpRect(927.dp, 10.dp, 970.dp, 50.dp)))
+    }
+
+    @Test
+    fun aNavigationBarAlwaysPushesTheRowIn() {
+        assertEquals(68.dp, rowStart(bar = 48.dp))
+        assertEquals(68.dp, rowStart(DpRect(0.dp, 200.dp, 43.dp, 243.dp), bar = 48.dp))
     }
 }
