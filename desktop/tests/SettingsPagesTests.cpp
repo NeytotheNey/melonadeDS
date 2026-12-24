@@ -7,7 +7,7 @@
 
 using namespace Ui;
 
-TEST(SettingsPages, everyOldTabNameStillOpensAPage)
+TEST(SettingsPages, everyNameOpensItsPage)
 {
     CHECK(SETTINGS_PAGES[SettingsPageIndex("video")].Id == SettingsPageId::Display);
     CHECK(SETTINGS_PAGES[SettingsPageIndex("display")].Id == SettingsPageId::Screens);
@@ -16,6 +16,8 @@ TEST(SettingsPages, everyOldTabNameStillOpensAPage)
     CHECK(SETTINGS_PAGES[SettingsPageIndex("controls")].Id == SettingsPageId::Controls);
     CHECK(SETTINGS_PAGES[SettingsPageIndex("library")].Id == SettingsPageId::Library);
     CHECK(SETTINGS_PAGES[SettingsPageIndex("achievements")].Id == SettingsPageId::RetroAchievements);
+    CHECK(SETTINGS_PAGES[SettingsPageIndex("performance")].Id == SettingsPageId::Performance);
+    CHECK(SETTINGS_PAGES[SettingsPageIndex("appearance")].Id == SettingsPageId::Appearance);
     CHECK(SettingsPageIndex("") == -1);
     CHECK(SettingsPageIndex("Display") == -1);
 }

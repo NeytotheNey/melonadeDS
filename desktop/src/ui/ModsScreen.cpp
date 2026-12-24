@@ -73,6 +73,9 @@ std::unique_ptr<Screen> MakeLuaOptionsScreen(const LuaScriptStatus& script)
     std::vector<Frontend::LuaScriptOption> options = script.Options;
     return MakePanelScreen("pause/mods/options", name, "", [id, name, options, values](App& app)
     {
+        // opened, or back from a list
+        if (ImGui::IsWindowAppearing())
+            IgnoreHeldSideways();
         LuaOptionRows(app, options, *values,
             [values](App&, const std::string& key, const std::string& value) { (*values)[key] = value; });
         int pressed = PanelButtons(app, {{"Cancel"}, {"Save and restart"}});

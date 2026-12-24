@@ -30,6 +30,7 @@ class InputScreen : public Screen
 {
 public:
     const char* Id() const override { return "input"; }
+    bool ShowsCovered() const override { return true; }
 
     void Tab(App& app, int direction) override
     {
@@ -93,6 +94,18 @@ public:
         default: break;
         }
 
+        // a click on the overlay or its Cancel took the focus from the binding
+        bool capturing = input->Capturing();
+        if (WasCapturing && !capturing)
+        {
+            WantFocus = true;
+            FocusId = CaptureItem;
+        }
+        WasCapturing = capturing;
+        // opened, back on top or on another device: the focus is about to move
+        if (WantFocus)
+            IgnoreHeldSideways();
+
         float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(PAGE_WIDTH)), x = Snap(app, win.x + (size.x - width) / 2);
         float y = win.y + app.Px(HEADER_HEIGHT);
         DrawDevices(app, *input, ImVec2(x, y), width);
@@ -105,7 +118,6 @@ public:
             ImGui::SetNextWindowScroll(ImVec2(0, 0));
             ResetScroll = false;
         }
-        bool capturing = input->Capturing();
         if (capturing)
             ImGui::BeginDisabled();
         ImGui::BeginChild("##bindings", ImVec2(width, win.y + size.y - FooterHeight(app) - app.Px(10) - y), ImGuiChildFlags_NavFlattened);
@@ -226,6 +238,7 @@ private:
             {
                 CaptureAction = (int)action;
                 CaptureAlt = alt != 0;
+                CaptureItem = ImGui::GetItemID();
                 input.BeginCapture(Device, action, alt != 0);
             }
         }
@@ -297,11 +310,7 @@ private:
         ImGui::SetCursorScreenPos(ImVec2(middle - cancel.Width / 2, y));
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
         if (BoxButton(app, "##cancel", cancel))
-        {
             input.CancelCapture();
-            // back from this window, which goes, to the binding
-            WantFocus = true;
-        }
         ImGui::PopItemFlag();
         ImGui::EndChild();
     }
@@ -312,6 +321,9 @@ private:
     bool FocusedAlt = false;
     int CaptureAction = 0;
     bool CaptureAlt = false;
+    // the binding's box, for the focus once the capture is over
+    ImGuiID CaptureItem = 0;
+    bool WasCapturing = false;
     bool ConfirmReset = false;
     bool ResetScroll = true;
 };

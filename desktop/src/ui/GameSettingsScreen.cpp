@@ -112,6 +112,9 @@ public:
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
         RomConfig config = Current(app);
         StoreTypedName(app, config);
+        // opened, back on top or on another tab: the focus is about to move
+        if (WantFocus)
+            IgnoreHeldSideways();
         // the press that opened this from the library may still be held, and doesn't start the game
         IsArmed = IsArmed || !IsConfirmHeld();
 

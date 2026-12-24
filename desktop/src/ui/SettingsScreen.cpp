@@ -147,6 +147,9 @@ public:
         // a click beside the menu and the page gave this window the focus, where the keys would do nothing
         if (GImGui->NavWindow == ImGui::GetCurrentWindow() && !ImGui::IsAnyItemActive())
             WantFocus = true;
+        // opened, back on top or on another page: the focus is about to move
+        if (WantFocus)
+            IgnoreHeldSideways();
         float margin = app.Px(SCREEN_MARGIN), gap = app.Px(sizes.Gap);
         ImVec2 min(win.x + margin, win.y + app.Px(HEADER_HEIGHT));
         ImVec2 max(win.x + size.x - margin, win.y + size.y - FooterHeight(app) - app.Px(HINTS_GAP));

@@ -1432,9 +1432,8 @@ int main(int argc, char** argv)
             screenshot(screenshotDir + name);
             break;
         }
+        // a binding stored for when there is rewind
         case Action::Rewind:
-            if (session.Emu && !ui.IsOpen())
-                ui.Toast("Rewind comes in a later version");
             break;
         case Action::WideCameraZoom:
             // the next zoom step, applied by the camera's next frame (none while it's off)

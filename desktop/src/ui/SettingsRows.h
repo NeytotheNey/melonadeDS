@@ -18,5 +18,7 @@ bool DangerRow(App& app, const char* id, const char* title, const std::string& d
 int PanelButtons(App& app, std::initializer_list<DialogButton> buttons);
 // Left or Right pressed now, on the keyboard or a controller
 bool IsPressedSideways(ImGuiDir direction);
+// Left and Right do nothing until they're let go: for when the focus moves by itself, maybe onto a value that a held one would change
+void IgnoreHeldSideways();
 
 }

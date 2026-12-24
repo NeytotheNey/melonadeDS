@@ -1,10 +1,21 @@
 #include "SettingsRows.h"
 
+#include <array>
+
+#include "imgui_internal.h"
 #include "Ui.h"
 #include "Widgets.h"
 
 namespace Ui
 {
+
+namespace
+{
+
+constexpr std::array<ImGuiKey, 3> LEFT_KEYS = {ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft};
+constexpr std::array<ImGuiKey, 3> RIGHT_KEYS = {ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight};
+
+}
 
 void NoteText(App& app, const std::string& text)
 {
@@ -38,10 +49,24 @@ int PanelButtons(App& app, std::initializer_list<DialogButton> buttons)
 
 bool IsPressedSideways(ImGuiDir direction)
 {
-    bool isLeft = direction == ImGuiDir_Left;
-    return ImGui::IsKeyPressed(isLeft ? ImGuiKey_LeftArrow : ImGuiKey_RightArrow)
-        || ImGui::IsKeyPressed(isLeft ? ImGuiKey_GamepadDpadLeft : ImGuiKey_GamepadDpadRight)
-        || ImGui::IsKeyPressed(isLeft ? ImGuiKey_GamepadLStickLeft : ImGuiKey_GamepadLStickRight);
+    for (ImGuiKey key : direction == ImGuiDir_Left ? LEFT_KEYS : RIGHT_KEYS)
+    {
+        if (ImGui::IsKeyPressed(key))
+            return true;
+    }
+    return false;
+}
+
+void IgnoreHeldSideways()
+{
+    for (const auto& keys : {LEFT_KEYS, RIGHT_KEYS})
+    {
+        for (ImGuiKey key : keys)
+        {
+            if (ImGui::IsKeyDown(key))
+                ImGui::SetKeyOwner(key, ImGuiKeyOwner_Any, ImGuiInputFlags_LockUntilRelease);
+        }
+    }
 }
 
 }

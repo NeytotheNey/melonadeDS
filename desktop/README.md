@@ -409,7 +409,6 @@ a controller button, a stick or trigger pushed one way, or a combo of up to thre
 | Quick save / load (slot 0) | Ctrl+S / Ctrl+L | Select + RB held / Select + LB held |
 | Swap screens | F1 | the left stick's click |
 | Detach screens, screenshot, fullscreen | F9, F12, F11 (or Alt+Enter) | none |
-| Rewind | (comes later; it shows a toast) | |
 | Wide camera zoom (`CAMERA_ZOOM`) | none | none (the right stick's click switches the stick, below) |
 
 - Controllers are SDL GameControllers, with the mappings in `gamecontrollerdb.txt`. Each pad's face layout says where the DS's A is. [more](README-details.md#controllers)

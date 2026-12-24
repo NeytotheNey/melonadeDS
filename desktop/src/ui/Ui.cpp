@@ -22,6 +22,7 @@
 #include "Resources.h"
 #include "Screens.h"
 #include "Settings.h"
+#include "SettingsPages.h"
 #include "Terminal.h"
 #include "Widgets.h"
 #include "achievements/Achievements.h"
@@ -553,8 +554,7 @@ bool App::OpenPath(const std::string& path)
         bool login = tab == "achievements/login";
         if (login)
             tab = "achievements";
-        if (tab != "" && tab != "video" && tab != "display" && tab != "emulation" && tab != "audio" && tab != "controls" && tab != "library"
-            && tab != "achievements")
+        if (tab != "" && SettingsPageIndex(tab) < 0)
             return false;
         // the login only while there's a client to log in with
         if (login && !(HostPtr->Achievements && HostPtr->Achievements->IsEnabled()))
