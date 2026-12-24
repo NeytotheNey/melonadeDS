@@ -25,6 +25,22 @@ Any non-zero value also turns on the frontend's `FRONTTIME` line (tag `melonade-
 | `bad` | samples dropped because a range read over a second (as GLTIME's) |
 | `skipped/s` | repeats `skiprepeat` didn't draw. `draws/s` plus `skipped/s` is every frame presented to the surface. |
 
+## capread
+
+OpenGL and Compute (SporkGL too). A `CAPREAD` line once a second on the capture readback in `GetLine(0)`, for example `CAPREAD gl buf=0 copies=27 poll=0/0 map=12/40 copy=3800/4100 unmap=3/9`. Each part is the average per copy, then the longest, in µs.
+
+| Field | Meaning |
+|---|---|
+| `gl`, `compute` | the renderer |
+| `buf` | `1` with hardware buffers in use (`capbuf`), else `0` |
+| `copies` | readbacks since the last line, `0` when no display capture used the 3D image |
+| `poll` | the wait for the readback's fence. Hardware buffers always have one, and all of the wait is in here. The driver's have one only with Compute, and only for up to `capspin` µs. |
+| `map` | mapping or locking the buffer. With the driver's buffers it also has the wait for the GPU that `poll` doesn't cover. |
+| `copy` | the `memcpy` of 192 KB |
+| `unmap` | unmapping or unlocking it |
+
+`CAPWAIT` has the same times in ms per frame, only with Compute: `spin_ms_f` is `poll`, and `wait_ms_f` the other three together.
+
 ## widedrops
 
 A `WIDEDROPS` line once a second on polygons dropped because polygon or vertex RAM was full, split into `native` (the DS would drop them too), `wing` (only the wide view kept them) and `nativefit` (the native view had room, so the wide view cost them; should stay 0 with `widepolys`), plus peak polygon and vertex RAM use. See `notes/plans/plan-widemelon.md`.
@@ -86,6 +102,14 @@ The Vulkan renderer paces the same way. Its line is `VKPACE`, which also comes w
 `same` counts renders left out because nothing changed.
 
 Kept on by default after the 11-17 A/B on all three phones (free while the GPU keeps up; see `PERF-NOTES.md`, "OpenGL render pacing").
+
+## capbuf
+
+With `-1`, the first OpenGL or Compute renderer of the app's process reads test pictures back, 3 through the driver's buffer and 9 through a hardware buffer. It logs `Capture readback: GL buffer 2300 us, hardware buffer 250 us (right picture), using the hardware buffer`: the shortest map, copy and unmap of each. Hardware buffers are used if all 9 pictures were right and they save at least 150 µs. `(wrong picture)` and `(no lock)` say why one was refused.
+
+`1` skips that test, so on a device that fails it (the Shield TV) old parts of the picture can show in captures. Use it only for tests. The numbers and why are in [code-notes.md](code-notes.md#threaded-2d-gpu_threaded2dcpp).
+
+When a hardware buffer can't be made, the log says `Capture readback: no hardware buffer, <call> failed` and the driver's buffers stay. `CAPREAD`'s `buf` tells which ones are in use.
 
 ## glpriority
 
