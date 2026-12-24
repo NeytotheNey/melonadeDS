@@ -520,13 +520,13 @@ bool Presenter::ReadScreens(const FrameView& frame, int maxScale, std::vector<u8
         glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadFB);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, frame.Texture, 0);
         bool isMade = out != 0 && BlitScreens(frame, scale, ReadFB, targets, out, width, height);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadFB);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
         if (!isMade)
         {
             fprintf(stderr, "screens readback: no target of %dx%d\n", width, height);
             return false;
         }
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadFB);
-        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, out);
         pixels.resize((size_t)width * height * 4);
         // the core's capture readback leaves its pixel buffer bound
