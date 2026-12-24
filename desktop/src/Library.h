@@ -178,8 +178,6 @@ private:
     std::map<std::string, int64_t> Plays;
     // the games' own settings, by ConfigKey (under Lock)
     std::map<std::string, RomConfig> Configs;
-    // rc_hash reads through a global: one ROM at a time (the scan, and a game booted from outside the list)
-    std::mutex HashLock;
     // ids for rows the database couldn't store, unique for the run
     int64_t NextTempId = -1;
 };

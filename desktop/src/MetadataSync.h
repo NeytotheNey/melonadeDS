@@ -47,7 +47,7 @@ public:
 
     // loads what library.db and the media folder hold, publishes it to [library], and starts the worker (which waits to be asked)
     void Open(Library& library, const Config& config, const std::string& apiKey, bool libretro);
-    // Stops the worker, requests in flight cancelled; false when it's still stuck reading a ROM after [limit] (as Library::Close).
+    // Stops the worker, requests cancelled; false when it's still stuck after [limit] (as Library::Close). A running art clear isn't limited.
     bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 
     // The Web API key in use ("" for none); a new one starts the sync over (the app's REPLACE) and none stops it
@@ -145,7 +145,7 @@ private:
     mutable std::mutex Lock;
     std::condition_variable Wake;
     std::thread Worker, Tester;
-    bool Stopping = false, WorkerDone = false, Requested = false, Running = false, ClearQueued = false, ForceHashLibrary = false;
+    bool Stopping = false, WorkerDone = false, Requested = false, Running = false, ClearQueued = false, Clearing = false, ForceHashLibrary = false;
     int RunningGames = 0;
     int RetryAttempts = 0;
     std::chrono::steady_clock::time_point RetryAt {};

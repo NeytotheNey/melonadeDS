@@ -1118,10 +1118,29 @@ int main(int argc, char** argv)
             printf("ra: a hidden run quits with an unlock or a score not sent yet\n");
         running = false;
     };
+    // The way out with a worker stuck on an offline ROM folder: it may still use this function's objects, so none of them are destroyed.
+    auto exitLeavingWorker = [&](int exitCode)
+    {
+        for (auto* file : {&cameraDump, &textureList, &cameraShown})
+            file->reset();
+#ifndef _WIN32
+        temporarySecrets.Forget();
+#endif
+        profileCleanup.Remove();
+        fflush(stdout);
+        std::_Exit(exitCode);
+    };
+    auto failStart = [&]
+    {
+        bool syncEnded = metadata.Close();
+        if (!library.Close() || !syncEnded)
+            exitLeavingWorker(1);
+        return 1;
+    };
     if (!ui.Init(window, uiContext, host, opts.Hidden))
     {
         fprintf(stderr, "can't set up the menus (ImGui)\n");
-        return 1;
+        return failStart();
     }
 
     // the command line's ROM, unless --open asks for the library
@@ -1130,7 +1149,7 @@ int main(int argc, char** argv)
     if (!opts.RomPath.empty() && !openLibrary)
     {
         if (!session.Boot(opts.RomPath, true))
-            return 1;
+            return failStart();
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
@@ -1994,15 +2013,7 @@ int main(int argc, char** argv)
 #endif
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
     if (!syncEnded || !scanEnded)
-    {
-        // a worker stuck on an offline ROM folder may still use this function's objects, so the process ends with none of them destroyed
-#ifndef _WIN32
-        temporarySecrets.Forget();
-#endif
-        profileCleanup.Remove();
-        fflush(stdout);
-        std::_Exit(exitCode);
-    }
+        exitLeavingWorker(exitCode);
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);
     fflush(stdout);

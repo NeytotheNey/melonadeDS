@@ -247,11 +247,14 @@ bool MetadataSync::Close(std::chrono::milliseconds limit)
     if (Worker.joinable())
     {
         std::unique_lock lock(Lock);
-        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
+        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone || Clearing; });
+        // the clear is on the profile's own disk, and nothing but it is left to do
+        if (ended)
+            Wake.wait(lock, [&] { return WorkerDone; });
+        else
+            fprintf(stderr, "metadata: the sync didn't stop in time (%s); it's left behind\n", Activity.empty() ? "no activity" : Activity.c_str());
     }
-    if (!ended)
-        fprintf(stderr, "metadata: the sync didn't stop in time (a ROM folder that doesn't answer?); it's left behind\n");
-    else if (Worker.joinable())
+    if (ended && Worker.joinable())
         Worker.join();
     if (Tester.joinable())
         Tester.join();
@@ -530,11 +533,13 @@ void MetadataSync::Run()
             Wake.wait_until(lock, RetryAt, ready);
         else
             Wake.wait(lock, ready);
-        if (Stopping)
+        // (a clear asked for just before the quit is still done)
+        if (Stopping && !ClearQueued)
             return;
         if (ClearQueued)
         {
             ClearQueued = false;
+            Clearing = true;
             lock.unlock();
             std::error_code ec;
             uintmax_t removed = fs::remove_all(MediaDir, ec);
@@ -551,6 +556,7 @@ void MetadataSync::Run()
                 OnArtCleared();
             Publish(true);
             lock.lock();
+            Clearing = false;
             continue;
         }
         if (RunningGames > 0)

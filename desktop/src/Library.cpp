@@ -435,7 +435,6 @@ Library::Identity Library::IdentityFor(const std::string& path, const std::strin
     Identity id;
     std::unique_ptr<RomData> data = OpenRomFile(PathFromUtf8(romFile));
     RomInfo info;
-    std::lock_guard guard(HashLock);
     if (data && ReadRomInfo(*data, Language, info))
         id = {info.RaHash, info.DsiWare, true};
     return id;
@@ -725,10 +724,7 @@ void Library::Scan()
                     if (broken)
                         error = "can't open it";
                 }
-                {
-                    std::lock_guard hashGuard(HashLock);
-                    ok = data && ReadRomInfo(*data, Language, info);
-                }
+                ok = data && ReadRomInfo(*data, Language, info);
                 broken = broken || (!ok && data && data->Failed());
             }
             catch (const std::exception& x)
