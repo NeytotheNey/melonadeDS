@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "imgui_internal.h"
-#include "Crest.h"
 #include "Library.h"
 #include "LibraryCards.h"
 #include "LuaOptionControls.h"
@@ -77,7 +76,7 @@ class GameSettingsScreen : public Screen
 {
 public:
     GameSettingsScreen(const LibraryEntry& entry, bool atMods)
-        : Entry(entry), Crest(MakeCrest(CrestSeed(entry))), TabIndex(atMods ? MODS_TAB : CONFIG_TAB),
+        : Entry(entry), TabIndex(atMods ? MODS_TAB : CONFIG_TAB),
           Start(atMods ? FocusStart::ScriptFolder : FocusStart::Play)
     {
     }
@@ -233,7 +232,7 @@ private:
             app.Pop();
 
         ImVec2 art(x, middle - app.Px(HEADER_ROW_HEIGHT) / 2);
-        DrawArt(app, shown, art, ImVec2(art.x + app.Px(ART_WIDTH), art.y + app.Px(HEADER_ROW_HEIGHT)));
+        GameThumbnail(app, Crests, shown, art, ImVec2(art.x + app.Px(ART_WIDTH), art.y + app.Px(HEADER_ROW_HEIGHT)), 4);
         float y = middle - texts / 2;
         for (const BigLine& title : titles)
         {
@@ -260,34 +259,6 @@ private:
             Play(app);
         else
             printf("ui: play ignored (the press began on the library)\n");
-    }
-
-    // the downloaded art, else the crest, else the icon, on the game's tint in the light theme
-    void DrawArt(App& app, const LibraryEntry& shown, ImVec2 min, ImVec2 max)
-    {
-        const TerminalColors& c = app.Terminal();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        ImU32 tint = Entry.GameTint ? Entry.GameTint : c.Dim, ink = c.Dark ? tint : c.Ink;
-        min = Snap(app, min);
-        max = Snap(app, max);
-        if (!shown.ArtFile.empty() && ArtImage(app, draw, shown.ArtFile, false, min, max, 0, true))
-        {
-            BoxAt(app, min, max, {0, ink});
-            return;
-        }
-        if (!c.Dark)
-            FillAt(draw, min, max, tint);
-        float padding = app.Px(4);
-        ImVec2 inner(min.x + padding, min.y + padding), end(max.x - padding, max.y - padding);
-        if (app.Style().Crests)
-            DrawCrest(draw, Crest, inner, end, ink);
-        else if (Entry.Icon)
-        {
-            float side = std::min(end.x - inner.x, end.y - inner.y);
-            ImVec2 a = Snap(app, ImVec2((min.x + max.x - side) / 2, (min.y + max.y - side) / 2));
-            if (GLuint texture = app.IconTexture(Entry.Id, Entry.Icon))
-                draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)texture), a, ImVec2(a.x + side, a.y + side));
-        }
     }
 
     void DrawHints(App& app, bool isWide, bool canClear)
@@ -729,7 +700,7 @@ private:
     }
 
     LibraryEntry Entry;
-    CrestPattern Crest;
+    CrestCache Crests;
     int TabIndex;
     // what takes the focus next; the script folder with --open library/settings/mods
     FocusStart Start;

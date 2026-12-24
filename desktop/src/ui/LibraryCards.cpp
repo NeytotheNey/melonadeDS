@@ -7,7 +7,6 @@
 
 #include "imgui_internal.h"
 #include "Crest.h"
-#include "Icons.h"
 #include "LibraryText.h"
 #include "PosixCompat.h"
 #include "Ui.h"
@@ -35,6 +34,26 @@ void PixelPictureAt(App& app, GLuint texture, ImVec2 min, ImVec2 max)
     draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
     draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)texture), at, ImVec2(at.x + side, at.y + side));
     draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
+}
+
+// [file]'s picture over [min, max], cut to fill it; false if it's not loaded yet
+bool ArtImage(App& app, const Frontend::ArtRef& file, ImVec2 min, ImVec2 max)
+{
+    int width = 0, height = 0;
+    GLuint texture = app.ArtTexture(file.Path, file.Stamp, false, width, height);
+    if (!texture || width <= 0 || height <= 0)
+        return false;
+    if (max.x <= min.x || max.y <= min.y)
+        return true;
+    // the middle of the image, as much as has the box's shape
+    float shape = (float)width / height, box = (max.x - min.x) / (max.y - min.y);
+    ImVec2 cut(std::max(1 - box / shape, 0.f) / 2, std::max(1 - shape / box, 0.f) / 2);
+    // with the texture's own filter, which has smaller copies for a cover drawn small; ImGui's sampler would skip them
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerFromTex, nullptr);
+    draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)texture), min, max, cut, ImVec2(1 - cut.x, 1 - cut.y));
+    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
+    return true;
 }
 
 }
@@ -65,7 +84,7 @@ bool FramedCover(App& app, const Frontend::ArtRef& cover, ImVec2 min, ImVec2 max
 {
     min = Snap(app, min);
     max = Snap(app, max);
-    if (!ArtImage(app, ImGui::GetWindowDrawList(), cover, min, max, 0, true))
+    if (!ArtImage(app, cover, min, max))
         return false;
     BoxAt(app, min, max, {0, ink, border});
     return true;
@@ -114,77 +133,6 @@ std::vector<BigLine> FitTitle(App& app, const std::string& title, const std::vec
         break;
     }
     return lines;
-}
-
-bool GameArt(App& app, ImDrawList* draw, const Frontend::LibraryEntry& entry, ImVec2 min, ImVec2 max, float rounding, float fraction)
-{
-    const Palette& p = app.Colors();
-    // the card takes some of the icon's color, more in the dark theme, where the surface is darker
-    ImU32 card = entry.Tint ? Blend(p.SurfaceContainerHigh, entry.Tint | 0xFF000000u, p.Dark ? 0.30f : 0.38f) : p.SurfaceContainerHighest;
-    draw->AddRectFilled(min, max, card, rounding);
-    if (!entry.ArtFile.empty() && ArtImage(app, draw, entry.ArtFile, min, max, rounding, false))
-        return true;
-    float w = max.x - min.x, h = max.y - min.y;
-    ImVec2 c(min.x + w / 2, min.y + h / 2);
-    if (entry.Icon)
-    {
-        GLuint texture = app.IconTexture(entry.Id, entry.Icon);
-        float scale = std::max(1.f, std::floor(std::min(w, h) * fraction / 32.f));
-        // a window too small for one whole multiple still shows it, smaller
-        float side = std::min(32.f * scale, std::min(w, h) - 4);
-        ImVec2 i0(IM_ROUND(c.x - side / 2), IM_ROUND(c.y - side / 2));
-        if (texture)
-            draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)texture), i0, ImVec2(i0.x + side, i0.y + side));
-    }
-    else
-    {
-        ImWchar icon = entry.State == Frontend::LibraryEntry::kNotRead ? Icon::Cloud : entry.State == Frontend::LibraryEntry::kFailed
-            ? Icon::Info : Icon::SportsEsports;
-        float size = std::clamp(std::min(w, h) * 0.32f / app.GetScale(), 18.f, 72.f);
-        IconAt(app, icon, size, c, p.OnSurfaceVariant);
-    }
-    return false;
-}
-
-bool ArtImage(App& app, ImDrawList* draw, const Frontend::ArtRef& file, ImVec2 min, ImVec2 max, float rounding, bool cover)
-{
-    int tw = 0, th = 0;
-    GLuint texture = app.ArtTexture(file.Path, file.Stamp, false, tw, th);
-    if (!texture || tw <= 0 || th <= 0)
-        return false;
-    float bw = max.x - min.x, bh = max.y - min.y;
-    if (bw <= 0 || bh <= 0)
-        return true;
-    float ta = (float)tw / th, ba = bw / bh;
-    ImVec2 p0 = min, p1 = max, uv0(0, 0), uv1(1, 1);
-    if (cover)
-    {
-        // the middle of the image, as much as has the box's shape
-        if (ta > ba)
-        {
-            float f = ba / ta;
-            uv0.x = (1 - f) / 2;
-            uv1.x = 1 - uv0.x;
-        }
-        else
-        {
-            float f = ta / ba;
-            uv0.y = (1 - f) / 2;
-            uv1.y = 1 - uv0.y;
-        }
-    }
-    else
-    {
-        // all of it, centered, on whole pixels
-        float w = ta > ba ? bw : bh * ta, h = ta > ba ? bw / ta : bh;
-        p0 = ImVec2(IM_ROUND(min.x + (bw - w) / 2), IM_ROUND(min.y + (bh - h) / 2));
-        p1 = ImVec2(IM_ROUND(p0.x + w), IM_ROUND(p0.y + h));
-    }
-    // with the texture's own filter, which has smaller copies for a cover drawn small; ImGui's sampler would skip them
-    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerFromTex, nullptr);
-    draw->AddImageRounded(ImTextureRef((ImTextureID)(intptr_t)texture), p0, p1, uv0, uv1, IM_COL32_WHITE, rounding);
-    draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
-    return true;
 }
 
 std::string PlayedDate(int64_t lastPlayedMs)

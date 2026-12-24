@@ -42,11 +42,6 @@ void GameThumbnail(App& app, CrestCache& crests, const Frontend::LibraryEntry& e
 struct TitleSize { float Size; int Lines; };
 std::vector<BigLine> FitTitle(App& app, const std::string& title, const std::vector<TitleSize>& sizes, float width);
 
-// Draws the art on its tinted card, or the banner icon; true if it was downloaded art.
-bool GameArt(App& app, ImDrawList* draw, const Frontend::LibraryEntry& entry, ImVec2 min, ImVec2 max, float rounding, float fraction);
-// Draws [file]'s image over [min, max], whole or cover; false if not loaded yet.
-bool ArtImage(App& app, ImDrawList* draw, const Frontend::ArtRef& file, ImVec2 min, ImVec2 max, float rounding, bool cover);
-
 // the date and time it was played, "Nov 18, 2026, 9:41 PM" ("Never" when never)
 std::string PlayedDate(int64_t lastPlayedMs);
 // "128 MB", "512 KB"
