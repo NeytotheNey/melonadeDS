@@ -613,9 +613,11 @@ target_sources(melonade-desktop-tests PRIVATE
     src/ui/ScreenStack.h
     src/ui/PauseLayout.cpp
     src/ui/PauseLayout.h)
-# the rewind settings and the rewind window's row (src/RewindSettings), plain logic
+# the rewind settings and the rewind window's row (src/RewindSettings), plain logic, and the shared code's states
 target_sources(melonade-desktop-tests PRIVATE
+    tests/RewindManagerTests.cpp
     tests/RewindSettingsTests.cpp
+    "${APP_CPP}/RewindManager.cpp"
     src/RewindSettings.cpp
     src/RewindSettings.h)
 # the performance overlay's texts, places and readings (src/overlay), without its thread

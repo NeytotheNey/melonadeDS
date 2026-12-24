@@ -64,6 +64,7 @@ public:
     /** Emulator thread, before a frame: applies the latest settings from RequestSettings(), if any. */
     void ApplyPendingSettings();
     bool ShouldCaptureState(int currentFrame);
+    // Null when the window is empty and there's no memory for a first state
     RewindSaveState* GetNextRewindSaveState(int currentFrame);
     /** Emulator thread, per frame: allocates the next capture ahead and writes its buffer a slice per frame. */
     void PrepareNextRewindSaveState();
@@ -75,13 +76,17 @@ public:
 
 private:
     void UpdateRewindSettings(bool enabled, int rewindLengthSeconds, int rewindCapturingIntervalSeconds);
+    // With a null buffer when there's no memory for it; the window then stays at the size it has
     RewindSaveState CreateRewindSaveState(int frame);
+    bool IsWindowFull() { return IsOutOfMemory || (int) RewindWindow.size() >= RewindWindowSize(); }
     void TrimRewindWindowIfRequired();
     void DeleteRewindSaveState(RewindSaveState state);
     int RewindWindowSize() { return RewindLengthSeconds / RewindCapturingIntervalSeconds; };
 
 private:
     bool Enabled;
+    // A state could not be allocated since the settings changed or states were last freed
+    bool IsOutOfMemory = false;
     std::list<RewindSaveState> RewindWindow = std::list<RewindSaveState>();
     // The state that PrepareNextRewindSaveState() gets ready (its buffer is null when there's none), and how much of its buffer is written
     RewindSaveState SpareState = {};

@@ -3,12 +3,16 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 
 #include "MonotonicClock.h"
 
 #include "EmulatorThread.h"
+#include "FrameIntervals.h"
+#include "SystemSources.h"
 
 namespace Frontend
 {
@@ -17,6 +21,13 @@ namespace
 {
 
 constexpr auto INTERVAL = std::chrono::seconds(1);
+// how long quitting waits for a reading, which takes a millisecond or so
+constexpr auto QUIT_WAIT = std::chrono::milliseconds(250);
+
+bool NeedsIntervals(const OverlayConfig& config)
+{
+    return config.Monitors.Has(PerformanceMonitor::OnePercentLow) || config.IsGraphShown();
+}
 
 std::optional<int> Rounded(std::optional<double> value)
 {
@@ -25,40 +36,81 @@ std::optional<int> Rounded(std::optional<double> value)
 
 }
 
+struct PerformanceSampler::Worker
+{
+    explicit Worker(EmulatorThread& game) : Game(&game) {}
+
+    void Run();
+    void Begin();
+    Sample Read(const OverlayConfig& config);
+    std::optional<int> ReadCpuPercent();
+
+    std::mutex Lock;
+    std::condition_variable Wake, Ended;
+    // under Lock: the run asked for, its number, and what it read last
+    std::optional<OverlayConfig> Wanted;
+    unsigned WantedRun = 0;
+    std::optional<Sample> Latest;
+    bool IsQuitting = false, HasEnded = false;
+
+    // the game while the sampler is there, under GameLock, which is never held for a sensor
+    std::mutex GameLock;
+    EmulatorThread* Game;
+
+    // the thread's own
+    SystemSources Sources;
+    FrameIntervals Intervals {10, 1024};
+    std::optional<double> LastCpuSeconds;
+    int64_t LastCpuNs = 0;
+};
+
+PerformanceSampler::PerformanceSampler(EmulatorThread& game) : Work(std::make_shared<Worker>(game)) {}
+
 PerformanceSampler::~PerformanceSampler()
 {
+    {
+        std::lock_guard guard(Work->GameLock);
+        Work->Game->KeepFrameIntervals(false);
+        Work->Game = nullptr;
+    }
     if (!Thread.joinable())
         return;
+    std::unique_lock lock(Work->Lock);
+    Work->IsQuitting = true;
+    Work->Wake.notify_all();
+    bool hasEnded = Work->Ended.wait_for(lock, QUIT_WAIT, [this] { return Work->HasEnded; });
+    lock.unlock();
+    if (hasEnded)
     {
-        std::lock_guard guard(Lock);
-        IsQuitting = true;
+        Thread.join();
+        return;
     }
-    Wake.notify_all();
-    Thread.join();
+    fprintf(stderr, "overlay: a sensor doesn't answer, its thread is left behind\n");
+    Thread.detach();
 }
 
 void PerformanceSampler::Want(std::optional<OverlayConfig> config)
 {
     {
-        std::lock_guard guard(Lock);
-        Wanted = config;
-        WantedRun++;
-        Latest.reset();
+        std::lock_guard guard(Work->Lock);
+        Work->Wanted = config;
+        Work->WantedRun++;
+        Work->Latest.reset();
     }
-    Wake.notify_all();
+    Work->Wake.notify_all();
     if (config && !Thread.joinable())
-        Thread = std::thread([this] { Run(); });
+        Thread = std::thread([work = Work] { work->Run(); });
 }
 
 std::optional<PerformanceSampler::Sample> PerformanceSampler::Take()
 {
-    std::lock_guard guard(Lock);
-    std::optional<Sample> sample = std::move(Latest);
-    Latest.reset();
+    std::lock_guard guard(Work->Lock);
+    std::optional<Sample> sample = std::move(Work->Latest);
+    Work->Latest.reset();
     return sample;
 }
 
-void PerformanceSampler::Run()
+void PerformanceSampler::Worker::Run()
 {
     std::unique_lock lock(Lock);
     unsigned run = 0;
@@ -71,9 +123,13 @@ void PerformanceSampler::Run()
             run = WantedRun;
             config = Wanted;
             lock.unlock();
-            Game.KeepFrameIntervals(config && NeedsIntervals(*config));
+            {
+                std::lock_guard guard(GameLock);
+                if (Game)
+                    Game->KeepFrameIntervals(config && NeedsIntervals(*config));
+            }
             if (config)
-                Begin(*config);
+                Begin();
             next = std::chrono::steady_clock::now() + INTERVAL;
             lock.lock();
             continue;
@@ -93,16 +149,11 @@ void PerformanceSampler::Run()
         if (run == WantedRun)
             Latest = std::move(sample);
     }
-    lock.unlock();
-    Game.KeepFrameIntervals(false);
+    HasEnded = true;
+    Ended.notify_all();
 }
 
-bool PerformanceSampler::NeedsIntervals(const OverlayConfig& config)
-{
-    return config.Monitors.Has(PerformanceMonitor::OnePercentLow) || config.IsGraphShown();
-}
-
-void PerformanceSampler::Begin(const OverlayConfig& config)
+void PerformanceSampler::Worker::Begin()
 {
     Sources.Probe();
     Intervals.Clear();
@@ -110,16 +161,21 @@ void PerformanceSampler::Begin(const OverlayConfig& config)
     LastCpuNs = monotonicNanos();
 }
 
-PerformanceSampler::Sample PerformanceSampler::Read(const OverlayConfig& config)
+PerformanceSampler::Sample PerformanceSampler::Worker::Read(const OverlayConfig& config)
 {
     using M = PerformanceMonitor;
     auto has = [&](M monitor) { return config.Monitors.Has(monitor); };
     int64_t startNs = monotonicNanos();
-    if (NeedsIntervals(config))
-        Intervals.AddSecond([this](int64_t* into, size_t room) { return Game.DrainFrameIntervals(into, room); });
     OverlayValues values;
-    if (has(M::Fps))
-        values.Fps = (int)std::lround(Game.GetFps());
+    {
+        std::lock_guard guard(GameLock);
+        if (NeedsIntervals(config))
+            Intervals.AddSecond([this](int64_t* into, size_t room) { return Game ? Game->DrainFrameIntervals(into, room) : 0; });
+        // (0 until it's measured)
+        float fps = Game && has(M::Fps) ? Game->GetFps() : 0;
+        if (fps > 0)
+            values.Fps = (int)std::lround(fps);
+    }
     if (has(M::OnePercentLow))
         values.OnePercentLowFps = Rounded(Intervals.OnePercentLow());
     if (has(M::Cpu))
@@ -168,7 +224,7 @@ PerformanceSampler::Sample PerformanceSampler::Read(const OverlayConfig& config)
     return sample;
 }
 
-std::optional<int> PerformanceSampler::ReadCpuPercent()
+std::optional<int> PerformanceSampler::Worker::ReadCpuPercent()
 {
     std::optional<double> seconds = SystemSources::CpuSeconds();
     int64_t nowNs = monotonicNanos();

@@ -250,7 +250,7 @@ F10 = fit of the focused detached window.
 | `video_hires_capture`, `video_filter_2d`, `video_sharper_rotated_2d`, `video_edge_marking`, `video_precise_depth`, `video_gl_seams` | `true`, `false` | the renderer settings, applied to a running game at once (desktop defaults: edge marking on, the rest off) |
 | `video_lua_drawings_in_state_pictures` | `true`, `false` | the app's "Show script drawings in save state pictures": Lua scripts' `melon.draw` drawings in the slots' and rewind's pictures, and here in `--screenshot`, the `screenshot` step and F12 too (default off, as in the app; no menu entry yet, `--setting` for a run) |
 | `enable_rewind` | `true`, `false` | [rewind](README-details.md#rewind) (default off, as in the app) |
-| `rewind_period`, `rewind_window` | 1-60; 1-90 | the seconds between two states, and how far back they go in steps of ten seconds (defaults 10, and 15 or with under 6.5 GB of memory 7, as in the app) |
+| `rewind_period`, `rewind_window` | 1-60; 1-90 | the seconds between two states, and how far back they go in steps of ten seconds (defaults 10, and 15 or with under 6.5 GB of memory 7, as in the app). The states get at most [a quarter of the memory](README-details.md#rewind) |
 | `rewind_window_position` | `top`, `bottom` | the edge the rewind window is at (default `bottom`) |
 | `frame_pacing_vsync` | `true`, `false` | [frame pacing](#frame-pacing): the main window waits for vsync and the game's frames are paced to its monitor (default on, as in the app; `--vsync`). An older profile's `desktop_vsync` is carried over to it once and no longer written |
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |

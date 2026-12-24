@@ -684,8 +684,7 @@ private:
         using namespace Frontend;
         const Frontend::Settings& s = Store(app);
         bool isOn = s.GetBool("enable_rewind", false);
-        uint64_t memory = MemoryBytes();
-        int period = s.GetInt("rewind_period", REWIND_PERIOD_DEFAULT_SECONDS), steps = s.GetInt("rewind_window", DefaultRewindSteps(memory));
+        int period = s.GetInt("rewind_period", REWIND_PERIOD_DEFAULT_SECONDS), steps = s.GetInt("rewind_window", DefaultRewindSteps(MemoryBytes()));
         auto seconds = [](int value) { return std::to_string(value) + "s"; };
         SectionLabel(app, "Rewind");
         Toggle(app, "enable_rewind", "Rewind",
@@ -695,7 +694,7 @@ private:
             [&](int value) { return seconds(value * REWIND_STEP_SECONDS); }, isOn);
         Selector(app, "rewind_window_position", "Rewind window position", kRewindPositions, "bottom", nullptr, false, isOn);
         if (isOn)
-            NoteText(app, RewindMemoryText(std::clamp(period, 1, REWIND_PERIOD_MAX_SECONDS), std::clamp(steps, 1, REWIND_STEPS_MAX), memory));
+            NoteText(app, RewindMemoryText(MakeRewindSettings(isOn, period, steps), ComputerRewindMemory()));
     }
 
     // the ROM folders (rom_search_dirs, the app's key), each one changed with A or removed with X, then adding one and a rescan

@@ -90,10 +90,10 @@ std::optional<int64_t> ReadNumber(const std::string& path)
     return path.empty() ? std::nullopt : LeadingNumber(ReadText(path));
 }
 
-std::optional<int> ReadCelsius(const std::string& path)
+std::optional<int> ReadCelsius(const std::string& path, std::optional<double> (*convert)(int64_t) = SensorCelsius)
 {
     std::optional<int64_t> value = ReadNumber(path);
-    std::optional<double> celsius = value ? SensorCelsius(*value) : std::nullopt;
+    std::optional<double> celsius = value ? convert(*value) : std::nullopt;
     return celsius ? std::optional((int)std::lround(*celsius)) : std::nullopt;
 }
 
@@ -173,7 +173,7 @@ void SystemSources::Probe()
     for (const fs::path& supply : Entries(Root / "sys/class/power_supply", ""))
     {
         std::string sensor = (supply / "temp").string();
-        if (BatterySensor.empty() && ReadText((supply / "type").string()).starts_with("Battery") && ReadCelsius(sensor))
+        if (BatterySensor.empty() && ReadText((supply / "type").string()).starts_with("Battery") && ReadCelsius(sensor, Frontend::BatteryCelsius))
             BatterySensor = sensor;
     }
 
@@ -258,7 +258,7 @@ std::optional<int> SystemSources::GpuCelsius() const
 
 std::optional<int> SystemSources::BatteryCelsius() const
 {
-    return ReadCelsius(BatterySensor);
+    return ReadCelsius(BatterySensor, Frontend::BatteryCelsius);
 }
 
 #endif

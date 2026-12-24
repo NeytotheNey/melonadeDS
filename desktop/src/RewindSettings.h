@@ -24,8 +24,17 @@ RewindSettings MakeRewindSettings(bool isEnabled, int periodSeconds, int steps);
 
 // The length's default by the computer's memory, as the app's defaultRewindWindowSteps
 int DefaultRewindSteps(uint64_t memoryBytes);
-// what the settings say about the memory the states take, with a warning over a fifth of the computer's
-std::string RewindMemoryText(int periodSeconds, int steps, uint64_t memoryBytes);
+
+// what the states are counted against: the computer's memory (0 unknown), and whether a state's whole buffer counts or what's written of it
+struct RewindMemory
+{
+    uint64_t ComputerBytes = 0;
+    bool CountsWholeBuffers = false;
+};
+// The states kept: as many as the settings ask for in a quarter of the memory, and at least one, also when the length is under the period.
+int RewindStateCount(const RewindSettings& settings, bool isDsi, const RewindMemory& memory);
+// what the settings say about the memory the states take, and how far back they go where that isn't the chosen length
+std::string RewindMemoryText(const RewindSettings& settings, const RewindMemory& memory);
 
 // "43.56s" or "2m37.93s": how long before the game's frame [currentFrame] the frame [frame] was
 std::string RewindTimeText(int currentFrame, int frame);

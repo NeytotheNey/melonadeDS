@@ -45,6 +45,9 @@ TEST(SysfsText, sensorsAreToldApart)
     CHECK_NEAR(41.875f, (float)SOME(SensorCelsius(41875)), 0.001f);
     CHECK_NEAR(31.5f, (float)SOME(SensorCelsius(315)), 0.001f);
     CHECK_NEAR(45, (float)SOME(SensorCelsius(45)), 0.001f);
+    CHECK_NEAR(14, (float)SOME(BatteryCelsius(140)), 0.001f);
+    CHECK_NEAR(31.5f, (float)SOME(BatteryCelsius(315)), 0.001f);
+    CHECK_NONE(BatteryCelsius(0));
     CHECK_NONE(SensorCelsius(0));
     CHECK_NONE(SensorCelsius(-20000));
     CHECK_NONE(SensorCelsius(255000));
@@ -127,6 +130,8 @@ TEST(SystemSources, theBatteryStandsInForTheCpu)
     CHECK(sources.TemperatureSource() == SystemSources::TemperatureFrom::Battery);
     CHECK_NONE(sources.CpuCelsius());
     CHECK(sources.Celsius() == 32);
+    system.Write("sys/class/power_supply/BAT0/temp", "140\n");
+    CHECK(sources.Celsius() == 14);
 }
 
 TEST(SystemSources, nothingIsZeroWhereThereIsNothing)

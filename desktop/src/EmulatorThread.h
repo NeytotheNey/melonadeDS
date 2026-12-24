@@ -98,7 +98,7 @@ public:
     bool IsFinished() const { return Finished.load(); }
     // Ends the thread and waits for it; the instance is destroyed on it first
     void Stop();
-    // Frames per second over the last 30 frames, as the app measures it
+    // Frames per second over the last 30 frames, as the app measures it; 0 until that many ran since the start or a pause
     float GetFps() const { return Fps.load(); }
 
 private:

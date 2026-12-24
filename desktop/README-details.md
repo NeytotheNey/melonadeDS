@@ -451,7 +451,12 @@ ago it was. A goes back to one and the game goes on from there, without the stat
 the game as it was. The states are the app's (`RewindManager`: one every `rewind_period` seconds, the oldest making room), and they're
 the emulator thread's, so the window gets copies of the pictures and asks for a state by its frame (`src/RewindStates.cpp`). Going back is a
 savestate load: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
-saves. A reset drops the states. Nothing is kept or offered in [hardcore](#hardcore-rules).
+saves. A reset drops the states.
+
+The states get at most a quarter of the computer's memory (`RewindStateCount`): about 9 MB each in DS games and 21 MB in DSi games, on Windows
+21 MB in both, as it sets a state's whole buffer aside. A longer choice stays stored, and the settings page says how far back it really
+goes. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
+has to leave 128 MB for the rest of the app), the window stays at the size it has. Nothing is kept or offered in [hardcore](#hardcore-rules).
 
 ### Performance overlay
 
@@ -460,14 +465,15 @@ corners, over the chosen DS screen in whichever window shows it, or over the oth
 Performance > Performance overlay (`--open settings/performance/overlay`) sets it up under an example, and the pause menu's Tools tab turns
 it on and off. Menus and P hide it, and it starts over after them.
 
-- FPS is the emulator thread's count over its last 30 frames, the 1% low the mean of the slowest 1% of the last 10 seconds' frames, and the
+- FPS is the emulator thread's count over its last 30 frames (left out until it has them after a start or a pause), the 1% low the mean of the slowest 1% of the last 10 seconds' frames, and the
   graph the last 240 frames around a line at the DS's 16.7 ms. A frame's time runs from its start to the next one's, as in the app.
 - CPU is the process's share of all cores and RAM its resident memory. GPU load, GPU memory, clock and temperature are the graphics card's, for
   every program on it (the app counts its own GPU memory): Linux only, from `/sys` where the driver has them (amdgpu has all), for the card
   this process has used the most by `/proc/self/fdinfo`. The CPU's temperature comes from its hwmon chip, else a thermal zone, else the
   battery's sensor stands in. A value that can't be read is left out, and its switch says so.
 - A thread of its own reads them once a second (0.3 to 1.3 ms here), and the letters are laid out once per reading, so a frame only draws
-  the finished list. Off, there's no thread and nothing is read or kept. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
+  the finished list. Off, there's no thread and nothing is read or kept. Quitting
+  waits a quarter of a second for a reading and leaves a stuck one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
 
 ### The file browser
 

@@ -28,6 +28,11 @@ std::string_view TakeLine(std::string_view& text)
     return line;
 }
 
+std::optional<double> Plausible(double celsius)
+{
+    return celsius > 0 && celsius < MAX_PLAUSIBLE_CELSIUS ? std::optional(celsius) : std::nullopt;
+}
+
 bool Contains(std::string_view text, std::string_view part)
 {
     return text.find(part) != std::string_view::npos;
@@ -94,8 +99,12 @@ bool IsCpuZone(std::string_view type)
 
 std::optional<double> SensorCelsius(int64_t value)
 {
-    double celsius = value >= 1000 ? value / 1000. : value > MAX_PLAUSIBLE_CELSIUS ? value / 10. : (double)value;
-    return celsius > 0 && celsius < MAX_PLAUSIBLE_CELSIUS ? std::optional(celsius) : std::nullopt;
+    return Plausible(value >= 1000 ? value / 1000. : value > MAX_PLAUSIBLE_CELSIUS ? value / 10. : (double)value);
+}
+
+std::optional<double> BatteryCelsius(int64_t tenths)
+{
+    return Plausible(tenths / 10.);
 }
 
 }

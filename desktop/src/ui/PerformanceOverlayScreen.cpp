@@ -14,6 +14,7 @@
 #include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
+#include "overlay/SystemSources.h"
 
 namespace Ui
 {

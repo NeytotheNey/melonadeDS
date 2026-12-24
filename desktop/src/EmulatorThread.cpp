@@ -382,6 +382,10 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                     frameLimitError = 0;
                     lastTick = NowMs();
                     isFirstAfterPause = true;
+                    // the pause isn't part of the frame rate
+                    observedFrames = 0;
+                    lastMeasureFpsTick = lastTick;
+                    Fps = 0;
                     // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
                     pacing.framePacer.unlock();
                     ResetPacing(pacing, 0);
