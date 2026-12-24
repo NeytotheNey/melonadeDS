@@ -350,8 +350,8 @@ no menu, toast or keyboard is up, so the window shows the game exactly as before
 
 ### Look
 
-**Look**: the app's Terminal look (`ui/common/terminal/` in the app, `src/ui/Terminal*` here): the colors of `TerminalColors.kt`, light
-and dark (`desktop_theme`), in the accent of `terminal_accent`. Titles are in Jersey 10, whose pixels are always whole pixels of the
+**Look**: the app's Terminal look (`ui/common/terminal/` in the app, `src/ui/Terminal*` here): the colors of `TerminalColors.kt`, light,
+dark and manila (`desktop_theme`), in the accent of `terminal_accent`. Titles are in Jersey 10, whose pixels are always whole pixels of the
 screen, so its sizes go in steps; the rest is JetBrains Mono. `terminal_effects` says how much moves; idle menus aren't drawn. The
 RetroAchievements popups keep the app's older look (Material 3 colors, Roboto), as in the app. Laid out for 1280x720 and scaled with the
 window (a 1080p TV is 1.5x), never smaller than the monitor's own scale; a narrow window gets fewer columns.

@@ -96,6 +96,34 @@ class PauseMenuStateTest {
     }
 
     @Test
+    fun aResetOnlyHappensOnceConfirmed() {
+        val picked = mutableListOf<PauseMenuOption>()
+        val actions = PauseMenuActions({}, { picked += it }, {}, {}, {}, { null }, { emptyList() })
+        val state = state()
+        state.requestReset()
+        assertFalse(state.isResetPending)
+
+        state.openTab(PauseMenuTab.SYSTEM, PauseMenuState.TAG_RESET)
+        state.requestReset()
+        assertEquals(PauseMenuState.TAG_CONFIRM_CANCEL, state.focus.focused)
+        assertTrue(state.back())
+        state.confirmReset(actions)
+        assertEquals(PauseMenuTab.SYSTEM, state.tab)
+        assertEquals(PauseMenuState.TAG_RESET, state.focus.focused)
+        assertEquals(emptyList<PauseMenuOption>(), picked)
+
+        state.requestReset()
+        state.openTab(PauseMenuTab.GAME)
+        assertFalse(state.isResetPending)
+
+        state.openTab(PauseMenuTab.SYSTEM)
+        state.requestReset()
+        state.confirmReset(actions)
+        state.confirmReset(actions)
+        assertEquals(listOf<PauseMenuOption>(RomPauseMenuOption.RESET), picked)
+    }
+
+    @Test
     fun theMenuKeepsTheGamePausedUnderWhatItOpens() {
         var cleared = 0
         val overlays = EmulatorOverlayTracker(onOverlaysCleared = { cleared++ }, onOverlaysPresent = {})

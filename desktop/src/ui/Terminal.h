@@ -209,7 +209,7 @@ struct Dialog
 constexpr float DIALOG_PADDING = 16;
 constexpr float DIALOG_BUTTONS_HEIGHT = 68;
 // A dialog's box in the middle of the window with [title], for content [contentHeight] window points high, cut to the window's height.
-Dialog DialogBox(App& app, const std::string& title, float width, float contentHeight, bool hasButtons);
+Dialog DrawDialogBox(App& app, const std::string& title, float width, float contentHeight, bool hasButtons);
 struct DialogButton
 {
     const char* Text;

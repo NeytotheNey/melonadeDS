@@ -34,9 +34,10 @@ enum class TerminalEffects {
     }
 }
 
-/** What the player chose for the look of the menus; light or dark comes from [Theme]. */
+/** What the player chose for the look of the menus; light or dark comes from [Theme], and so does [manila], which only the light theme shows. */
 data class TerminalStyle(
     val accent: TerminalAccent = TerminalAccent.MELON,
     val effects: TerminalEffects = TerminalEffects.FULL,
     val crests: Boolean = true,
+    val manila: Boolean = false,
 )

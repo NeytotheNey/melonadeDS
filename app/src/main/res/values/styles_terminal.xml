@@ -29,6 +29,27 @@
         <item name="terminalAccentOverlay">@style/ThemeOverlay.MelonDS.Accent.Pink</item>
     </style>
 
+    <!-- One of these is put on the same themes, and the base theme sets none of the terminal colors either -->
+    <style name="ThemeOverlay.MelonDS.Ground" parent="">
+        <item name="terminalGround">@color/terminalGround</item>
+        <item name="terminalRaised">@color/terminalRaised</item>
+        <item name="terminalLine">@color/terminalLine</item>
+        <item name="terminalCellOff">@color/terminalCellOff</item>
+        <item name="terminalDanger">@color/terminalDanger</item>
+        <item name="terminalGroundOverlay">@style/ThemeOverlay.MelonDS.Ground</item>
+        <item name="android:windowBackground">@color/terminalGround</item>
+    </style>
+
+    <style name="ThemeOverlay.MelonDS.Ground.Manila">
+        <item name="terminalGround">@color/terminalManilaGround</item>
+        <item name="terminalRaised">@color/terminalManilaGround</item>
+        <item name="terminalLine">@color/terminalManilaLine</item>
+        <item name="terminalCellOff">@color/terminalManilaCellOff</item>
+        <item name="terminalDanger">@color/terminalManilaDanger</item>
+        <item name="terminalGroundOverlay">@style/ThemeOverlay.MelonDS.Ground.Manila</item>
+        <item name="android:windowBackground">@color/terminalManilaGround</item>
+    </style>
+
     <!-- The system font, for views laid out for its narrower letters -->
     <style name="ThemeOverlay.MelonDS.SystemFont" parent="">
         <item name="android:fontFamily">sans-serif</item>

@@ -44,7 +44,7 @@ data class TerminalColors(
     val gbaTag: Color,
 )
 
-/** The fill color of [accent], the same in both themes. */
+/** The fill color of [accent], the same in every theme. */
 fun terminalAccentColor(accent: TerminalAccent): Color = when (accent) {
     TerminalAccent.MELON -> Color(0xFFC8FF2E)
     TerminalAccent.ORANGE -> Color(0xFFFFA133)
@@ -52,10 +52,14 @@ fun terminalAccentColor(accent: TerminalAccent): Color = when (accent) {
     TerminalAccent.PINK -> Color(0xFFFF5C86)
 }
 
-/** The colors of the dark or light theme with [accent]; needs no composition. */
-fun terminalColors(dark: Boolean, accent: TerminalAccent): TerminalColors {
+/** The colors of the dark or light theme with [accent], the light one on manila paper when it is [manila]; needs no composition. */
+fun terminalColors(dark: Boolean, accent: TerminalAccent, manila: Boolean = false): TerminalColors {
     val accentColor = terminalAccentColor(accent)
-    return if (dark) darkColors(accentColor) else lightColors(accentColor)
+    return when {
+        dark -> darkColors(accentColor)
+        manila -> manilaColors(accentColor)
+        else -> lightColors(accentColor)
+    }
 }
 
 private val ShearCyan = Color(0xFF2EE6F0)
@@ -98,7 +102,7 @@ private fun darkColors(accent: Color): TerminalColors {
 }
 
 private fun lightColors(accent: Color): TerminalColors {
-    val ground = Color(0xFFF4F0E6)
+    val ground = Color(0xFFF6F6F1)
     val ink = Color(0xFF0A0A0A)
     return TerminalColors(
         dark = false,
@@ -129,5 +133,19 @@ private fun lightColors(accent: Color): TerminalColors {
         danger = Color(0xFFD3202F),
         dsTag = Color(0xFF00707A),
         gbaTag = Color(0xFFB3123F),
+    )
+}
+
+/** The light colors on manila paper: warm lines and empty cells, and darker red and teal, as the paper is darker than the light ground. */
+private fun manilaColors(accent: Color): TerminalColors {
+    val ground = Color(0xFFF1DFAE)
+    return lightColors(accent).copy(
+        ground = ground,
+        line = Color(0xFFB8A878),
+        cellOff = Color(0xFFD0BF8E),
+        onSelected = ground,
+        pictureEmpty = Color(0xFFE2D09C),
+        danger = Color(0xFFB81926),
+        dsTag = Color(0xFF00666F),
     )
 }

@@ -56,7 +56,7 @@ public:
         HadRows = hasRows;
         // the rows' height from the last frame (a guess on the first), the box no taller than the window
         float height = !hasRows ? TextSize(app, app.Mono, MONO_14, message.c_str(), width).y + app.Px(8) : RowsHeight > 0 ? RowsHeight : app.Px(240);
-        Dialog dialog = DialogBox(app, "Save backups", WIDTH, height, true);
+        Dialog dialog = DrawDialogBox(app, "Save backups", WIDTH, height, true);
         if (hasRows)
             DrawRows(app, dialog);
         else

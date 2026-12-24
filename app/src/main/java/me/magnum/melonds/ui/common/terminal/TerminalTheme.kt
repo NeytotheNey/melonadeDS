@@ -21,7 +21,7 @@ fun TerminalTheme(dark: Boolean, style: TerminalStyle = DefaultStyle, content: @
     val density = LocalDensity.current
     CompositionLocalProvider(
         LocalTerminalStyle provides style,
-        LocalTerminalColors provides remember(dark, style.accent) { terminalColors(dark, style.accent) },
+        LocalTerminalColors provides remember(dark, style.accent, style.manila) { terminalColors(dark, style.accent, style.manila) },
         LocalTerminalTypography provides remember(density) { TerminalTypography(density) },
         content = content,
     )

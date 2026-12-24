@@ -116,7 +116,7 @@ internal class PauseMenuHost(
 
     /** Sends [event] to the open menu and returns true if it used it. */
     fun handleKey(event: KeyEvent): Boolean {
-        return pauseMenuState.value?.handleKey(event, pauseMenuActions.onResume) == true
+        return pauseMenuState.value?.handleKey(event, pauseMenuActions) == true
     }
 
     /** Shows the menu that was open before the activity was made again; one that was covered stays so until onResume(), after the results of what covered it. */

@@ -123,6 +123,7 @@
     <string-array name="theme_values">
         <item>light</item>
         <item>dark</item>
+        <item>manila</item>
         <item>system</item>
     </string-array>
 

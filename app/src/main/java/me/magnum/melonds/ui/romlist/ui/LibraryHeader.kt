@@ -230,8 +230,8 @@ private fun LibraryTabs(openTab: LibraryTab, plan: ControlPlan, counts: Map<Libr
                         when {
                             // A segment that isn't picked is clear, and here a picture can be behind it
                             !isOpen -> Modifier.terminalBox(if (focused) colors.rowFill else colors.ground)
-                            // Black like the letters of the name that moves under it
-                            plan.isOneRow && !colors.dark -> Modifier.frameAround(colors.ground)
+                            // Can have the color of the letters of the name that moves under it
+                            plan.isOneRow -> Modifier.frameAround(colors.ground)
                             else -> Modifier
                         },
                     )

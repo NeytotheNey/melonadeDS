@@ -191,6 +191,9 @@ class RomListActivity : AppCompatActivity() {
             val terminalStyle by remember { settingsRepository.observeTerminalStyle() }.collectAsStateWithLifecycle(remember { settingsRepository.getTerminalStyle() })
             val art = remember { GameArtSource(viewModel::getCachedRomIcon, viewModel::getRomIcon, viewModel::getCachedGameTint, viewModel::getGameTint) }
 
+            // A change between the two light themes makes no new activity
+            LaunchedEffect(terminalStyle.manila) { applyWindowColors() }
+
             TerminalTheme(isSystemInDarkTheme(), terminalStyle) {
                 RomListScreen(
                     roms = roms,
@@ -347,13 +350,14 @@ class RomListActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ownDisplayInsets?.hidesStatusBar = hides
     }
 
-    /** Gives the system's bars icons that can be seen on the theme's ground; a change of the theme makes a new activity. */
+    /** Gives the system's bars icons that can be seen on the theme's ground; a change between dark and light makes a new activity. */
     private fun applyWindowColors() {
         val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(barStyle, barStyle)
         val isDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         // Behind the first frame and whatever a resize uncovers; the ground is the same with every accent
-        window.setBackgroundDrawable(terminalColors(isDark, TerminalAccent.MELON).ground.toArgb().toDrawable())
+        val manila = settingsRepository.getTerminalStyle().manila
+        window.setBackgroundDrawable(terminalColors(isDark, TerminalAccent.MELON, manila).ground.toArgb().toDrawable())
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -22,7 +22,7 @@ import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import me.magnum.melonds.ui.layouteditor.model.ScreenEditorState
-import me.magnum.melonds.ui.theme.copyTerminalAccent
+import me.magnum.melonds.ui.theme.copyTerminalStyle
 
 class ExternalLayoutEditorPresentation(
     context: Context,
@@ -40,7 +40,7 @@ class ExternalLayoutEditorPresentation(
         init {
             // The presentation's resources don't get the app's night mode, which AppCompat only applies to the activity
             applyOverrideConfiguration(Configuration().apply { uiMode = activityContext.resources.configuration.uiMode })
-            theme.copyTerminalAccent(activityContext.theme)
+            theme.copyTerminalStyle(activityContext.theme)
         }
     }
 

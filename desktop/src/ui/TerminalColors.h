@@ -13,12 +13,13 @@ enum class TerminalAccent { Melon, Orange, Cyan, Pink, Count };
 // how much the menus move: everything, only short wipes, or nothing
 enum class TerminalEffects { Full, Low, Off };
 
-// what the player chose for the look; light or dark is desktop_theme
+// what the player chose for the look; light or dark is desktop_theme, and so is Manila, which only the light theme shows
 struct TerminalStyle
 {
     TerminalAccent Accent = TerminalAccent::Melon;
     TerminalEffects Effects = TerminalEffects::Full;
     bool Crests = true;
+    bool Manila = false;
 };
 
 // terminal_accent's and terminal_effects' stored values, the app's; a missing or unknown one is Melon and Full
@@ -48,9 +49,10 @@ struct TerminalColors
     ImU32 Danger, DsTag, GbaTag;
 };
 
-// the accent's fill color, the same in both themes
+// the accent's fill color, the same in every theme
 ImU32 AccentColor(TerminalAccent accent);
-TerminalColors MakeTerminalColors(bool dark, TerminalAccent accent);
+// [manila]: the light theme on the cream yellow of a manila folder
+TerminalColors MakeTerminalColors(bool dark, TerminalAccent accent, bool manila = false);
 // the same colors in the Material roles, for the screens that still use those
 Palette PaletteFrom(const TerminalColors& colors);
 
