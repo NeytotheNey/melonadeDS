@@ -107,7 +107,7 @@ inline const IntSwitch kIntSwitches[] = {
     // 0 draws every render (2, the default, leaves renders out while the GPU is behind), for frame-by-frame compares
     {"ComputePace", &melonDS::GPU::ComputePace},
     {"GLPace", &melonDS::GPU::GLPace},
-    // the 3D scene divisor (1 draws every scene); forced, as the desktop has no auto mode
+    // the 3D scene divisor (1 draws every scene), until the adaptive_3d setting sets its own
     {"Adaptive3D", &melonDS::GPU::Adaptive3D},
     {"HiresCaptureDebug", &melonDS::GPU::HiresCaptureDebug},
     {"GLTransSkip", &melonDS::GPU::GLTransSkip},
