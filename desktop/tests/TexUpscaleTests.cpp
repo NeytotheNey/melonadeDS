@@ -161,6 +161,25 @@ TEST(TexUpscale, guardStopsAPictureThatIsNewEveryFrame)
     CHECK(guard.NoteDecode(3, picture++, 10, false));
 }
 
+TEST(TexUpscale, guardStopsAVideoInTwoTextures)
+{
+    // the second texture shows each picture one frame after the first
+    constexpr u32 kLimit = TexUpscaleGuard::MaxNewPictures;
+    constexpr u32 kPictures = 100;
+    TexUpscaleGuard guard;
+    std::vector<bool> upscaled(kPictures);
+    for (u32 picture = 0; picture < kPictures; picture++)
+    {
+        for (u32 texture : {0u, 1u})
+        {
+            const bool upscale = guard.NoteDecode(1 + texture, picture, picture * 2 + texture, upscaled[picture]);
+            upscaled[picture] = upscaled[picture] || upscale;
+            // the first texture uses up its limit, then the second one
+            CHECK_EQ(picture < kLimit || (texture == 1 && picture < kLimit * 2), upscale);
+        }
+    }
+}
+
 TEST(TexUpscale, guardLetsALoopFinish)
 {
     // a loop from the start, and one after pictures that use up the limit and never come back
