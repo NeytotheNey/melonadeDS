@@ -1,5 +1,6 @@
 #include <cstring>
 #include <utility>
+#include <unistd.h>
 #include <android/asset_manager.h>
 #include <oboe/Oboe.h>
 #include "EmulatorArgsBuilder.h"
@@ -25,6 +26,7 @@
 #include "debug/DebugProperties.h"
 #endif
 #include "RewindManager.h"
+#include "ThreadPlacement.h"
 #include "ROMManager.h"
 #include "MPInterface.h"
 #include "AndroidCameraHandler.h"
@@ -371,6 +373,8 @@ namespace MelonDSAndroid
         requestAudioRunning(true);
         setupOpenGlContext();
 
+        // After the audio and GL driver threads exist, so they don't inherit the cores
+        placeFrameThread(gettid());
         core->start();
     }
 

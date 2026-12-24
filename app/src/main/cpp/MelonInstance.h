@@ -95,6 +95,7 @@ public:
     int getAudioOutputBufferFill() override;
     int getTargetFps() const override { return EMULATOR_TARGET_FPS; }
     int getLinesPerFrame() const override { return LINES_PER_FRAME; }
+    int64_t getFrameStartLeadNs() const override { return FRAME_START_LEAD_NS; }
     double getNativeFrameRate() const override { return NATIVE_FRAME_RATE; }
     bool takeScreenshot(int& width, int& height) override;
     void loadCheats(std::list<Cheat> cheats);
@@ -252,6 +253,8 @@ private:
 private:
     // 263 scanlines a frame, of which 192 are visible
     static constexpr int LINES_PER_FRAME = 263;
+    // Starts frames before the compositor and audio threads, which run over any app thread, wake for the vsync (docs/code-notes.md, Frame pacing)
+    static constexpr int64_t FRAME_START_LEAD_NS = 4500000;
     // A float on purpose: the audio skew on Android is computed from exactly this value
     static constexpr float NATIVE_FRAME_RATE = 59.8260982880808f;
 

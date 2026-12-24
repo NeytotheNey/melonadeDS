@@ -23,7 +23,6 @@
 #include "GbaStateFile.h"
 #include "MelonLog.h"
 #include "Platform.h"
-#include "ThreadPlacement.h"
 #include "debug/DebugLog.h"
 #include "renderer/GpuFence.h"
 
@@ -249,8 +248,6 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
 void GbaCore::start()
 {
-    // A GBA frame is so light that Android runs it on a small core, behind the screen compositor that wakes at the same vsync
-    placeFrameThread();
     luaEngine.start(this, eventMessenger);
 }
 

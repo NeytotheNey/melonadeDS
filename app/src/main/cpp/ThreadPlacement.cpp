@@ -28,13 +28,13 @@ static int readCpuCapacity(int cpu)
     return capacity;
 }
 
-void placeFrameThread()
+void placeFrameThread(pid_t tid)
 {
-    if (setpriority(PRIO_PROCESS, 0, FRAME_THREAD_NICE) != 0)
+    if (setpriority(PRIO_PROCESS, tid, FRAME_THREAD_NICE) != 0)
         LOG_WARN(LOG_TAG_CORE, "couldn't raise the frame thread's priority: %s", strerror(errno));
 
     cpu_set_t cpus;
-    if (sched_getaffinity(0, sizeof(cpus), &cpus) != 0)
+    if (sched_getaffinity(tid, sizeof(cpus), &cpus) != 0)
         return;
     int cpuCount = (int) sysconf(_SC_NPROCESSORS_CONF);
     for (int cpu = 0; cpu < cpuCount && cpu < CPU_SETSIZE; cpu++)
@@ -44,6 +44,6 @@ void placeFrameThread()
             CPU_CLR(cpu, &cpus);
     }
     // Fails with no core left, which keeps the thread where it was
-    if (sched_setaffinity(0, sizeof(cpus), &cpus) != 0)
+    if (sched_setaffinity(tid, sizeof(cpus), &cpus) != 0)
         LOG_WARN(LOG_TAG_CORE, "couldn't keep the frame thread off the small cores: %s", strerror(errno));
 }

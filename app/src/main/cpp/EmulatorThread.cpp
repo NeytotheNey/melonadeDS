@@ -15,6 +15,7 @@
 #include <MelonDSAudio.h>
 #include "MelonDSAndroidInterface.h"
 #include "PerfJNI.h"
+#include "ThreadPlacement.h"
 #include "performancehint/ThreadSafePerformanceHintSession.h"
 #include "performancehint/PerformanceHintManagerFactory.h"
 #include "debug/AudioDiagnostics.h"
@@ -63,8 +64,6 @@ static const int64_t PRECISE_SLEEP_WAKE_NS = 1500000;
 static const int64_t PRECISE_SLEEP_SPIN_NS = 200000;
 // Without a performance hint session: how long before a paced frame the thread stops sleeping, which keeps the CPU's clock up
 static const int64_t CLOCK_HOLD_NS = 4000000;
-// The start lead (EmulatorCore::getFrameStartLeadNs) of a core without its own while the clock is held
-static const int64_t CLOCK_HOLD_START_LEAD_NS = 1000000;
 static ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
 
 // The perf frame sample's flags; must match MelonEmulator.PERF_FRAME_*
@@ -341,10 +340,7 @@ static bool schedulePacedFrame(FramePacingState& pacing, int64_t workNs, int64_t
     nextFrameStartNs -= startLeadNs;
     if (nextFrameStartNs > currentNs)
     {
-        if (startLeadNs > 0)
-            sleepUntilPrecisely(nextFrameStartNs, isClockHeld);
-        else
-            sleepUntil(nextFrameStartNs);
+        sleepUntilPrecisely(nextFrameStartNs, isClockHeld);
         double timeAfterSleep = getCurrentMillis();
         sleepDuration = timeAfterSleep - currentTick;
         currentTick = timeAfterSleep;
@@ -524,6 +520,9 @@ static void updatePerformanceHint(int64_t workNs, pid_t& sessionGpu2DThreadId, b
         pid_t gpu2DThreadId = MelonDSAndroid::getGpu2DThreadId();
         if (gpu2DThreadId != sessionGpu2DThreadId) [[unlikely]]
         {
+            // At a lower priority it would never run on a core where the emulator thread spins for it
+            if (gpu2DThreadId != 0)
+                placeFrameThread(gpu2DThreadId);
 #ifdef MELONADE_DEBUG_TOOLS
             // A new 2D thread is pinned again, or reset to every CPU without cpus2d, instead of keeping the cpusemu mask.
             if (gpu2DThreadId != 0 && !debugPinThreadToCpus("cpus2d", gpu2DThreadId, "GPU2DThread") && emulatorThreadPinned)
@@ -620,8 +619,6 @@ void* emulate(void*)
 #ifdef MELONADE_DEBUG_TOOLS
     isClockHeld = isClockHeld && DebugProperties::readBool("clockhold") != 0;
 #endif
-    if (isClockHeld && startLeadNs == 0)
-        startLeadNs = CLOCK_HOLD_START_LEAD_NS;
 #ifdef MELONADE_DEBUG_TOOLS
     // The compute renderer's capture readback stats, logged as a CAPWAIT line every 300 frames that had any
     MelonDSAndroid::CaptureStats captureStatsSum;
