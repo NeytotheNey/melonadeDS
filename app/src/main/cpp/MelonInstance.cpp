@@ -391,6 +391,8 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     if (isOneScreenTestPatternOn) [[unlikely]]
         return runOneScreenTestPatternFrame(presentDueTimeNs);
 #endif
+    if (hasLostGlContext) [[unlikely]]
+        return LINES_PER_FRAME;
 
     auto frameStart = std::chrono::steady_clock::now();
     u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
@@ -405,8 +407,17 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     {
         auto start = std::chrono::steady_clock::now();
         stopGlThread();
-        updateRenderer();
-        startGlThread();
+        if (!hasLostGlContext)
+        {
+            updateRenderer();
+            startGlThread();
+        }
+        if (hasLostGlContext) [[unlikely]]
+        {
+            // The app's stop for an internal error, as nothing can be drawn anymore
+            Platform::SignalStop(Platform::StopReason::BadExceptionRegion, nullptr);
+            return LINES_PER_FRAME;
+        }
         // A scale change from dynamic resolution, timed for the DYNRES line
         if (isDynResSwitchPending) [[unlikely]]
         {
@@ -495,7 +506,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         firmwareSave->CheckFlush();
 
     frame++;
-    // The last capture's screenshot, once the GPU has it. With the OpenGL thread the next capture or a pause gets it, as asking waits for the jobs
+    // The last capture's screenshot, once the GPU has it; with the OpenGL thread the next capture or a pause fetches it, as asking waits for the jobs
     if (!glThread && screenshotRenderer->isScreenshotReadbackPending()) [[unlikely]]
         finishRewindScreenshot(false);
     rewindManager.PrepareNextRewindSaveState();
@@ -720,9 +731,10 @@ void MelonInstance::pushFrame(Frame* renderFrame, bool isSleeping, int64_t prese
     }
 }
 
-static void takeGlContextBack()
+void MelonInstance::takeGlContextBack()
 {
-    if (!frontendContext.acquireGlContext())
+    hasLostGlContext = !frontendContext.acquireGlContext();
+    if (hasLostGlContext)
         LOG_ERROR(LOG_TAG_DEBUG, "The emulator thread couldn't take the OpenGL context back");
 }
 

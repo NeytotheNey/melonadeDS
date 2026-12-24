@@ -211,6 +211,8 @@ private:
     void startGlThread();
     // Before updateRenderer(): finishes the thread's jobs and takes the context back; emulator thread only.
     void stopGlThread();
+    // Makes the context the thread had current here again, or sets hasLostGlContext
+    void takeGlContextBack();
     // Whether this thread waits for each OpenGL job of the frame, as Lua and depth effects share more with them than the core does.
     bool needsGlThreadSync(bool isDepthWanted);
     // Runs [job] on the OpenGL thread and waits for it, or runs it here without the thread
@@ -401,6 +403,8 @@ private:
     Frame* renderFrame = nullptr;
     // Has the OpenGL context and runs its jobs while set; emulator thread only
     std::unique_ptr<melonDS::GLThread> glThread;
+    // Neither thread could get the context, so no frame runs until the app has stopped the game; emulator thread only
+    bool hasLostGlContext = false;
     u64 glFrameEndTicket = 0;
     // Set by the frame's last OpenGL job, read by the emulator thread (getFrameWorkNs)
     std::atomic<int64_t> glFrameWorkNs = 0;
