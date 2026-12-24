@@ -38,6 +38,10 @@ public:
 
     std::vector<Slot> List() const;
 
+    // Both native screens out of a read-back frame, top over bottom, as RGBA 256 x 384 times [outScale]; empty when the sizes don't fit
+    static std::vector<melonDS::u8> StackScreens(const std::vector<melonDS::u8>& frame, int width, int height, int topWidth, int topMargin,
+        int nativeLeft, int nativeTop, int outScale);
+
     // Builds the slot screenshot from a read-back frame, scaled to 256x384 without sides and margins.
     bool WriteScreenshot(int slot, const std::vector<melonDS::u8>& frame, int width, int height, int topWidth, int topMargin, int nativeLeft,
         int nativeTop) const;

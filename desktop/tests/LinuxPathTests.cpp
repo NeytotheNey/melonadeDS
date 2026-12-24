@@ -78,6 +78,31 @@ TEST(LinuxPaths, screenshotFolderOfANonAsciiNameHashesAsOnWindows)
     CHECK(std::string("-349644554") == slots.ScreenshotPath(0).parent_path().filename().native());
 }
 
+// a frame at 4x with sides and margins: its screens' own pixels, averaged down to 3x (blocks of 1 and 2) and 1x
+TEST(LinuxPaths, theScreensAreCutOutOfAWideFrame)
+{
+    constexpr int SCALE = 4, TOP_WIDTH = 300, MARGIN = 2, LEFT = 22, WIDTH = TOP_WIDTH * SCALE, HEIGHT = (386 + 2 * MARGIN) * SCALE;
+    std::vector<melonDS::u8> frame((size_t)WIDTH * HEIGHT * 4, 0);
+    auto fill = [&](int top, melonDS::u8 value)
+    {
+        for (int y = top * SCALE; y < (top + 192) * SCALE; y++)
+            for (int x = LEFT * SCALE; x < (LEFT + 256) * SCALE; x++)
+                frame[((size_t)y * WIDTH + x) * 4] = value;
+    };
+    fill(MARGIN, 100);
+    fill(194 + 2 * MARGIN, 200);
+    for (int outScale : {1, 3, 4})
+    {
+        std::vector<melonDS::u8> shot = SaveSlots::StackScreens(frame, WIDTH, HEIGHT, TOP_WIDTH, MARGIN, LEFT, MARGIN, outScale);
+        size_t row = (size_t)256 * outScale * 4;
+        CHECK(shot.size() == row * 384 * outScale);
+        CHECK(shot[0] == 100 && shot[row - 4] == 100 && shot[row * (192 * outScale - 1)] == 100);
+        CHECK(shot[row * 192 * outScale] == 200 && shot[shot.size() - 4] == 200 && shot.back() == 255);
+    }
+    CHECK(SaveSlots::StackScreens(frame, WIDTH, HEIGHT, TOP_WIDTH, MARGIN, LEFT, MARGIN, 5).empty());
+    CHECK(SaveSlots::StackScreens(frame, WIDTH, HEIGHT - 1, TOP_WIDTH, MARGIN, LEFT, MARGIN, 1).empty());
+}
+
 // a 7z whose ROM's name has a character outside the BMP ("Game \U0001F600.nds", a surrogate pair in the 7z's UTF-16), which threw
 // converting the name before; made by 7-Zip 26 from a 512-byte file of zeros
 TEST(LinuxPaths, a7zEntryNameOutsideTheBmpIsReadAsUtf8)

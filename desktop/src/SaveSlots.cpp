@@ -173,47 +173,58 @@ std::vector<SaveSlots::Slot> SaveSlots::List() const
     return slots;
 }
 
-bool SaveSlots::WriteScreenshot(int slot, const std::vector<u8>& frame, int width, int height, int topWidth, int topMargin, int nativeLeft,
-    int nativeTop) const
+std::vector<u8> SaveSlots::StackScreens(const std::vector<u8>& frame, int width, int height, int topWidth, int topMargin, int nativeLeft,
+    int nativeTop, int outScale)
 {
-    if (Rom.empty() || topWidth < 256 || width <= 0 || width % topWidth != 0)
-        return false;
+    if (topWidth < 256 || width <= 0 || width % topWidth != 0)
+        return {};
     if (nativeLeft < 0 || nativeLeft > topWidth - 256 || nativeTop < 0 || nativeTop > 2 * topMargin)
-        return false;
+        return {};
     int scale = width / topWidth;
     int rows = (386 + 2 * topMargin) * scale;
-    if (height < rows || frame.size() < (size_t)width * height * 4)
-        return false;
+    if (outScale < 1 || outScale > scale || height < rows || frame.size() < (size_t)width * height * 4)
+        return {};
     // where each screen's 256 x 192 starts in the frame, in its pixels
-    int topX = nativeLeft * scale, topY = nativeTop * scale;
-    int bottomX = nativeLeft * scale, bottomY = (194 + 2 * topMargin) * scale;
-    std::vector<u8> shot((size_t)kShotW * kShotH * 4);
-    for (int y = 0; y < kShotH; y++)
+    int left = nativeLeft * scale, topY = nativeTop * scale, bottomY = (194 + 2 * topMargin) * scale;
+    int outWidth = kShotW * outScale, outHeight = kShotH * outScale, half = outHeight / 2;
+    std::vector<u8> shot((size_t)outWidth * outHeight * 4);
+    for (int y = 0; y < outHeight; y++)
     {
-        bool top = y < 192;
-        int x0 = top ? topX : bottomX, y0 = (top ? topY : bottomY) + (y % 192) * scale;
-        for (int x = 0; x < kShotW; x++)
+        int row = y % half, base = y < half ? topY : bottomY;
+        int y0 = base + row * scale / outScale, y1 = base + (row + 1) * scale / outScale;
+        for (int x = 0; x < outWidth; x++)
         {
-            // the average of the scale x scale block the DS pixel covers
-            unsigned sum[4] = {};
-            for (int dy = 0; dy < scale; dy++)
+            // the average of the block of the frame's pixels this one covers
+            int x0 = left + x * scale / outScale, x1 = left + (x + 1) * scale / outScale;
+            unsigned sum[3] = {};
+            for (int sy = y0; sy < y1; sy++)
             {
-                const u8* p = &frame[((size_t)(y0 + dy) * width + x0 + x * scale) * 4];
-                for (int dx = 0; dx < scale; dx++, p += 4)
+                const u8* p = &frame[((size_t)sy * width + x0) * 4];
+                for (int sx = x0; sx < x1; sx++, p += 4)
                 {
                     sum[0] += p[0];
                     sum[1] += p[1];
                     sum[2] += p[2];
                 }
             }
-            u8* out = &shot[((size_t)y * kShotW + x) * 4];
-            unsigned n = (unsigned)(scale * scale);
-            out[0] = (u8)((sum[0] + n / 2) / n);
-            out[1] = (u8)((sum[1] + n / 2) / n);
-            out[2] = (u8)((sum[2] + n / 2) / n);
+            u8* out = &shot[((size_t)y * outWidth + x) * 4];
+            unsigned n = (unsigned)((y1 - y0) * (x1 - x0));
+            for (int channel = 0; channel < 3; channel++)
+                out[channel] = (u8)((sum[channel] + n / 2) / n);
             out[3] = 255;
         }
     }
+    return shot;
+}
+
+bool SaveSlots::WriteScreenshot(int slot, const std::vector<u8>& frame, int width, int height, int topWidth, int topMargin, int nativeLeft,
+    int nativeTop) const
+{
+    if (Rom.empty())
+        return false;
+    std::vector<u8> shot = StackScreens(frame, width, height, topWidth, topMargin, nativeLeft, nativeTop, 1);
+    if (shot.empty())
+        return false;
     std::error_code ec;
     fs::create_directories(ShotDir, ec);
     return WritePng(ScreenshotPath(slot), shot, kShotW, kShotH);
