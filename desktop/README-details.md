@@ -22,7 +22,7 @@ window gets a real **OpenGL ES 3.2 context** through the GPU driver's WGL ES pro
 and Intel all have one) instead of a desktop GL one. The core is compiled against the same Khronos
 GLES 3.2 headers as on Android (`gl/khronos`), with the functions loaded at run time by
 `gl/pc_gl_loader.cpp`, since Windows has no GLES library to link. Nothing in the renderers changes.
-The one exception is a start [from Steam](#the-context-under-steam) in a Linux desktop session.
+The one exception is a start [from Steam](#the-context-under-steam) in a desktop session.
 
 ## Building
 
@@ -1350,11 +1350,12 @@ as the compositor sends back the size it had before.
 ### The context under Steam
 
 Steam's in-game overlay draws into the app's GLX swaps, but not over an ES context: nothing shows, while Steam still gives the overlay the
-pad, so the app seems to ignore every input. Started from Steam in a Linux desktop session, on X11, the app therefore asks for a desktop
-OpenGL 4.5 core context (`src/GLProfile.cpp`). `GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a
-hidden window and two small shaders first. When that fails, or the app's own contexts do, the app uses ES and says so in a `GL:` line.
-The Compute program cache holds both contexts' programs, as its keys have the GL version. Game Mode, starts outside Steam and Windows keep
-the ES context. `--desktop-gl` asks for the desktop one without Steam.
+pad, so the app seems to ignore every input. That was seen on Linux, and Windows' WGL swaps are treated the same. Started from Steam on
+Windows, or on X11 in a Linux desktop session, the app therefore asks for a desktop OpenGL 4.5 core context (`src/GLProfile.cpp`).
+`GL_ARB_ES3_2_compatibility` lets it run the same `#version 320 es` shaders. It's tried with a hidden window and two small shaders
+first. When that fails, or the app's own contexts do, the app uses ES and says so in a `GL:` line. The Compute program cache holds both
+contexts' programs, as its keys have the GL version. Game Mode and starts outside Steam keep the ES context. `--desktop-gl` asks for
+the desktop one without Steam.
 
 ### Detached
 
