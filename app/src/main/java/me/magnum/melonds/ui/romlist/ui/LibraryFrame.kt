@@ -155,7 +155,7 @@ internal fun LibraryFrame(
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f)) {
                         GamesArea(Modifier.weight(1f), isArt, room, insets.statusBar, header, content)
-                        if (hasFoot) LibraryBar(hasLibrary, status, sizes, insets)
+                        if (hasFoot) LibraryBar(hasLibrary, isMenuOpen = state.panel == LibraryPanel.MORE, status, sizes, insets)
                     }
                     val line = TerminalTheme.colors.line
                     Box(Modifier.fillMaxHeight().width(sizes.side + insets.end)) {
@@ -280,7 +280,7 @@ private fun LibraryHeader(sizes: LibrarySizes, insets: LibraryInsets, plan: Cont
 
 /** The line under the games of a wide window: where the shown game is in its tab, then the hints while keys are in use, else the order. */
 @Composable
-private fun LibraryBar(hasLibrary: Boolean, status: LibraryStatus, sizes: LibrarySizes, insets: LibraryInsets) {
+private fun LibraryBar(hasLibrary: Boolean, isMenuOpen: Boolean, status: LibraryStatus, sizes: LibrarySizes, insets: LibraryInsets) {
     val colors = TerminalTheme.colors
     val keysInUse = terminalKeysInUse()
     Row(
@@ -297,9 +297,13 @@ private fun LibraryBar(hasLibrary: Boolean, status: LibraryStatus, sizes: Librar
         val text = if (keysInUse) position.orEmpty() else status.text()
         TerminalText(text, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
         val playsGame = position != null && LocalLibraryFocus.current?.playsGame == true
-        TerminalHints(libraryHints(hasLibrary, playsGame), Modifier.weight(1f), rule = false)
+        TerminalHints(if (isMenuOpen) menuHints() else libraryHints(hasLibrary, playsGame), Modifier.weight(1f), rule = false)
     }
 }
+
+/** The controller buttons of a page or a menu that is open over the games. */
+@Composable
+internal fun menuHints(): List<TerminalHint> = listOf(TerminalHint("A", stringResource(R.string.pixel_hint_select)), TerminalHint("B", stringResource(R.string.pixel_hint_back)))
 
 /** The library's controller buttons; only A and START do anything without [hasGames], and A selects a control unless it [playsGame]. */
 @Composable

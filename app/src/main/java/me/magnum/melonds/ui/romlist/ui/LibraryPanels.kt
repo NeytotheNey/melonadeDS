@@ -23,6 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -44,8 +47,9 @@ import me.magnum.melonds.ui.common.pixel.rememberPixelFocus
 import me.magnum.melonds.ui.common.terminal.TerminalBoxButton
 import me.magnum.melonds.ui.common.terminal.TerminalDashedLine
 import me.magnum.melonds.ui.common.terminal.TerminalFlatRow
-import me.magnum.melonds.ui.common.terminal.TerminalHint
 import me.magnum.melonds.ui.common.terminal.TerminalHints
+import me.magnum.melonds.ui.common.terminal.TerminalMenu
+import me.magnum.melonds.ui.common.terminal.TerminalMenuItem
 import me.magnum.melonds.ui.common.terminal.TerminalRowEnd
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
@@ -53,6 +57,7 @@ import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalBox
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.terminal.terminalKeysInUse
+import me.magnum.melonds.ui.romlist.LibraryKeys
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 
 private val TwoColumnsMinWidth = 480.dp
@@ -63,7 +68,7 @@ private val SECTION_GAP = 16.dp
 // Longer rows would leave a value far from its title
 private val PAGE_WIDTH = 860.dp
 
-/** A panel that covers the library until it's closed. */
+/** What is open over the library until it's closed: a page that covers it, or the menu of the last button. */
 enum class LibraryPanel {
     SORT_FILTER,
     MORE,
@@ -97,10 +102,7 @@ internal fun LibraryPage(title: String, tag: String, onClose: () -> Unit, modifi
             TerminalBoxButton(stringResource(R.string.close), onClose, Modifier.testTag("library_close").focusProperties { canFocus = false }, compact = true)
         }
         content(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().weight(1f))
-        TerminalHints(
-            listOf(TerminalHint("A", stringResource(R.string.pixel_hint_select)), TerminalHint("B", stringResource(R.string.pixel_hint_back))),
-            visible = terminalKeysInUse() && isWideWindow(),
-        )
+        TerminalHints(menuHints(), visible = terminalKeysInUse() && isWideWindow())
     }
 }
 
@@ -215,32 +217,35 @@ private fun FilterRow(option: RomLibraryFilter, isSelected: Boolean, divider: Bo
     )
 }
 
-/** Everything that isn't about one game: the app's settings, DSiWare, a refresh and the firmware. */
+/** Everything that isn't about one game, in a menu at the place it is called from: the app's settings, DSiWare, a refresh and the firmware. */
 @Composable
-internal fun MorePanel(
+internal fun MoreMenu(
+    state: LibraryScreenState,
+    keys: LibraryKeys,
     onNavigateToSettings: () -> Unit,
     onNavigateToDsiWareManager: () -> Unit,
     onRefresh: () -> Unit,
     onFirmwareBoot: (ConsoleType) -> Unit,
-    onClose: () -> Unit,
 ) {
-    val title = stringResource(R.string.rom_library_more)
-    val firstFocusRequester = rememberKeyFocusRequester()
-    val closeAnd = { action: () -> Unit ->
-        {
-            onClose()
+    val item = @Composable { text: Int, action: () -> Unit ->
+        TerminalMenuItem(stringResource(text)) {
+            state.closePanel()
             action()
         }
     }
-    LibraryPage(title, "library_more_panel", onClose, header = { PanelTitle(title, it) }) { modifier ->
-        Column(modifier.verticalScroll(rememberScrollState())) {
-            PanelRow("library_settings", stringResource(R.string.settings), closeAnd(onNavigateToSettings), Modifier.focusRequester(firstFocusRequester), stringResource(R.string.pause_menu_settings_summary))
-            PanelRow("library_dsiware_manager", stringResource(R.string.dsiware_manager), closeAnd(onNavigateToDsiWareManager), summary = stringResource(R.string.rom_library_dsiware_summary))
-            PanelRow("library_refresh", stringResource(R.string.action_refresh_rom_list), closeAnd(onRefresh), summary = stringResource(R.string.rom_library_refresh_summary))
-            PanelRow("library_boot_ds", stringResource(R.string.action_boot_ds_firmware), closeAnd { onFirmwareBoot(ConsoleType.DS) }, summary = stringResource(R.string.rom_library_boot_ds_summary))
-            PanelRow("library_boot_dsi", stringResource(R.string.action_boot_dsi_firmware), closeAnd { onFirmwareBoot(ConsoleType.DSi) }, summary = stringResource(R.string.rom_library_boot_dsi_summary), divider = false)
-        }
-    }
+    TerminalMenu(
+        expanded = state.panel == LibraryPanel.MORE,
+        onDismissRequest = state::closePanel,
+        items = listOf(
+            item(R.string.settings, onNavigateToSettings),
+            item(R.string.dsiware_manager, onNavigateToDsiWareManager),
+            item(R.string.action_refresh_rom_list, onRefresh),
+            item(R.string.action_boot_ds_firmware) { onFirmwareBoot(ConsoleType.DS) },
+            item(R.string.action_boot_dsi_firmware) { onFirmwareBoot(ConsoleType.DSi) },
+        ),
+        // The menu's window gets the keys in place of the activity, and Android would turn START into a press of A
+        modifier = Modifier.onPreviewKeyEvent { keys.handle(it.nativeKeyEvent.keyCode, it.type == KeyEventType.KeyDown, it.nativeKeyEvent.repeatCount) },
+    )
 }
 
 /** A flat menu row that takes the focus of D-pads, with a line under it if it has a [divider]. */

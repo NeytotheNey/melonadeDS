@@ -96,6 +96,8 @@ internal class LibraryControls(
     val isFiltered: Boolean,
     val onViewModeChange: (RomListViewMode) -> Unit,
     val onSearchQueryChange: (String?) -> Unit,
+    /** The menu of the last button, which START also opens over the search field; it opens at the box it is in. */
+    val moreMenu: @Composable () -> Unit,
 )
 
 /** The app's name with "DS" in the accent color where that can be read, and at the end the [version]; where they don't fit, first the version goes and then a build type's suffix. */
@@ -168,24 +170,27 @@ internal fun rememberControlLabels(tabCounts: Map<LibraryTab, Int>): ControlLabe
 @Composable
 internal fun LibraryControlRows(state: LibraryScreenState, plan: ControlPlan, hasLibrary: Boolean, controls: LibraryControls, onCloseSearch: () -> Unit, modifier: Modifier) {
     if (!hasLibrary) {
-        Row(modifier, horizontalArrangement = Arrangement.End) { MoreButton(state, Modifier) }
+        Row(modifier, horizontalArrangement = Arrangement.End) { MoreButton(state, controls, Modifier) }
         return
     }
     val tabs = @Composable { LibraryTabs(state.tab, plan, controls.tabCounts, state::chooseTab, Modifier.width(plan.tabs)) }
     val buttons = @Composable { buttonsModifier: Modifier, searchModifier: Modifier ->
         if (state.isSearchActive) {
-            LibrarySearchBar(
-                query = state.searchQuery,
-                onQueryChange = { query ->
-                    state.changeQuery(query)
-                    controls.onSearchQueryChange(query)
-                },
-                focus = state.focus,
-                isOverGames = plan.isOneRow,
-                onGoToResults = state::goToResults,
-                onClose = onCloseSearch,
-                modifier = searchModifier,
-            )
+            Box(searchModifier) {
+                LibrarySearchBar(
+                    query = state.searchQuery,
+                    onQueryChange = { query ->
+                        state.changeQuery(query)
+                        controls.onSearchQueryChange(query)
+                    },
+                    focus = state.focus,
+                    isOverGames = plan.isOneRow,
+                    onGoToResults = state::goToResults,
+                    onClose = onCloseSearch,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Box(Modifier.align(Alignment.BottomEnd)) { controls.moreMenu() }
+            }
         } else {
             LibraryButtons(state, controls, buttonsModifier)
         }
@@ -278,19 +283,22 @@ private fun LibraryButtons(state: LibraryScreenState, controls: LibraryControls,
             modifier = share.semantics { stateDescription = viewName },
             onClick = { controls.onViewModeChange(otherView) },
         )
-        MoreButton(state, share)
+        MoreButton(state, controls, share)
     }
 }
 
 @Composable
-private fun MoreButton(state: LibraryScreenState, modifier: Modifier) {
-    IconButton(
-        icon = R.drawable.ic_library_more,
-        description = stringResource(R.string.action_more_options),
-        tag = "library_more",
-        modifier = modifier,
-        onClick = { state.openPanel(LibraryPanel.MORE) },
-    )
+private fun MoreButton(state: LibraryScreenState, controls: LibraryControls, modifier: Modifier) {
+    Box(modifier, propagateMinConstraints = true) {
+        IconButton(
+            icon = R.drawable.ic_library_more,
+            description = stringResource(R.string.action_more_options),
+            tag = "library_more",
+            modifier = Modifier,
+            onClick = { state.openPanel(LibraryPanel.MORE) },
+        )
+        controls.moreMenu()
+    }
 }
 
 @Composable

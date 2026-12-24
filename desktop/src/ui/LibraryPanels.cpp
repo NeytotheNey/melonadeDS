@@ -1,4 +1,4 @@
-// The library's pages over the games (Sort and filter, More), and what stands in place of the games when there are none.
+// The library's page over the games (Sort and filter) and its menu (More), and what stands in place of the games when there are none.
 #include <algorithm>
 
 #include "LibraryScreen.h"
@@ -18,7 +18,7 @@ constexpr float WIDE_MARGIN_WIDTH = 480;
 // a sort's name and its order need this much in half the page
 constexpr float TWO_COLUMNS_WIDTH = 640;
 constexpr float SECTION_GAP = 16;
-constexpr float ROW_WITH_SUMMARY = 68, ROW = 56;
+constexpr float ROW = 56, MENU_ROW = 48;
 constexpr float MARK = 10;
 
 // a row whose end has [value] and a filled square while it's the one in use
@@ -43,20 +43,106 @@ bool PickRow(App& app, const char* id, const char* title, const char* value, boo
     return row.Pressed;
 }
 
+// everything that isn't about one game, in a box under the library's last button
+class LibraryMenuScreen : public Screen
+{
+public:
+    explicit LibraryMenuScreen(const LibraryScreen& library) : Library(library) {}
+
+    const char* Id() const override { return "library-menu"; }
+    bool Overlay() const override { return true; }
+    bool IsDialog() const override { return true; }
+    bool Dims() const override { return false; }
+    void MenuButton(App& app) override { app.Pop(); }
+
+    void Draw(App& app) override
+    {
+        const TerminalColors& c = app.Terminal();
+        enum class Item { Settings, Folders, Rescan, OpenRom, Quit };
+        struct Row { Item Which; const char* Id; const char* Title; };
+        const Row rows[] = {
+            {Item::Settings, "##m_settings", "Settings"},
+            {Item::Folders, "##m_folders", "ROM folders"},
+            {Item::Rescan, "##m_rescan", "Rescan the library"},
+            {Item::OpenRom, "##m_open", "Open ROM"},
+            {Item::Quit, "##m_quit", "Quit"},
+        };
+        float label = 0, line = LineWidth(app), padding = app.Px(8);
+        for (const Row& row : rows)
+            label = std::max(label, LabelSize(app, MONO_16, row.Title).x);
+        ImVec2 corner = Library.MenuCorner(), win = ImGui::GetWindowPos();
+        float width = label + app.Px(48), height = std::size(rows) * app.Px(MENU_ROW) + 2 * padding;
+        height = std::min(height, win.y + ImGui::GetWindowSize().y - corner.y);
+        ImVec2 min = Snap(app, ImVec2(std::max(corner.x - width, win.x), corner.y)), max = Snap(app, ImVec2(min.x + width, min.y + height));
+        BoxAt(app, min, max, {c.Ground, c.SegmentLine});
+
+        // the line around the box stays clear of the rows' focus fill; the pixel more is for ImGui, which cuts a fraction off the height, and the rows would scroll
+        ImGui::SetCursorScreenPos(ImVec2(min.x + line, min.y + padding));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        ImGui::BeginChild("##rows", ImVec2(max.x - min.x - 2 * line, std::max(max.y - min.y - 2 * padding, 0.f) + 1), ImGuiChildFlags_NavFlattened);
+        const Row* pressed = nullptr;
+        for (const Row& row : rows)
+        {
+            FlatRowSpec spec;
+            spec.Title = row.Title;
+            spec.Height = MENU_ROW;
+            spec.Divider = false;
+            spec.End = RowEnd::None;
+            if (FlatRow(app, row.Id, spec, row.Which == Item::Settings).Pressed)
+                pressed = &row;
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        if (!pressed)
+        {
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(min, max))
+                app.Pop();
+            return;
+        }
+        // (closed screens are kept until the frame ends)
+        app.Pop();
+        Host& host = app.GetHost();
+        switch (pressed->Which)
+        {
+        case Item::Settings: app.Push(MakeSettingsScreen()); break;
+        case Item::Folders: app.Push(MakeSettingsScreen("library")); break;
+        case Item::Rescan:
+            if (host.Library)
+                host.Library->Rescan();
+            app.Toast("Scanning the ROM folders again");
+            break;
+        case Item::OpenRom: host.OpenRom(); break;
+        case Item::Quit: host.Quit(); break;
+        }
+    }
+
+private:
+    const LibraryScreen& Library;
+};
+
 }
 
-void LibraryScreen::OpenPanel(Panel panel)
+void LibraryScreen::OpenMenu(App& app)
 {
-    Opened = panel;
-    WantFocus = true;
-    FocusId = 0;
-    printf("ui: library %s\n", panel == Panel::Sort ? "sort" : "menu");
+    // where the focus goes once the menu closes
+    RefocusGame();
+    app.Push(std::make_unique<LibraryMenuScreen>(*this));
+    printf("ui: library menu\n");
     fflush(stdout);
 }
 
-void LibraryScreen::ClosePanel()
+void LibraryScreen::OpenSort()
 {
-    Opened = Panel::None;
+    IsSortOpen = true;
+    WantFocus = true;
+    FocusId = 0;
+    printf("ui: library sort\n");
+    fflush(stdout);
+}
+
+void LibraryScreen::CloseSort()
+{
+    IsSortOpen = false;
     RefocusGame();
 }
 
@@ -73,7 +159,7 @@ void LibraryScreen::DrawSortRows(App& app)
         {
             SetSort(app, isPicked ? sort ^ 1 : mode * 2);
             WantsFirst = true;
-            ClosePanel();
+            CloseSort();
         }
     }
 }
@@ -88,48 +174,11 @@ void LibraryScreen::DrawFilterRows(App& app)
             continue;
         WantsFirst = Filter != i;
         Filter = i;
-        ClosePanel();
+        CloseSort();
     }
 }
 
-void LibraryScreen::DrawMoreRows(App& app)
-{
-    enum class Item { Settings, Folders, Rescan, OpenRom, Quit };
-    struct Row { Item Which; const char* Id; const char* Title; const char* Summary; };
-    const Row rows[] = {
-        {Item::Settings, "##m_settings", "Settings", "Video, audio and controls"},
-        {Item::Folders, "##m_folders", "ROM folders", "Where the library looks for games"},
-        {Item::Rescan, "##m_rescan", "Rescan the library", "Look for new games"},
-        {Item::OpenRom, "##m_open", "Open ROM", "A .nds, .dsi, .zip or .7z file from anywhere"},
-        {Item::Quit, "##m_quit", "Quit", "Close melonadeDS"},
-    };
-    Host& host = app.GetHost();
-    for (const Row& row : rows)
-    {
-        FlatRowSpec spec;
-        spec.Title = row.Title;
-        spec.Summary = row.Summary;
-        spec.Height = ROW_WITH_SUMMARY;
-        spec.Divider = row.Which != Item::Quit;
-        if (!FlatRow(app, row.Id, spec, row.Which == Item::Settings).Pressed)
-            continue;
-        ClosePanel();
-        switch (row.Which)
-        {
-        case Item::Settings: app.Push(MakeSettingsScreen()); break;
-        case Item::Folders: app.Push(MakeSettingsScreen("library")); break;
-        case Item::Rescan:
-            if (host.Library)
-                host.Library->Rescan();
-            app.Toast("Scanning the ROM folders again");
-            break;
-        case Item::OpenRom: host.OpenRom(); break;
-        case Item::Quit: host.Quit(); break;
-        }
-    }
-}
-
-void LibraryScreen::DrawPanel(App& app)
+void LibraryScreen::DrawSortPage(App& app)
 {
     const TerminalColors& c = app.Terminal();
     ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
@@ -141,7 +190,7 @@ void LibraryScreen::DrawPanel(App& app)
     close.Text = "Close";
     close.Compact = true;
     close.Width = LabelSize(app, MONO_13, close.Text).x + app.Px(28);
-    BigLine title = FitBig(app, Opened == Panel::Sort ? "Sort and filter" : "More", BIG_HEADING, width - close.Width - app.Px(12));
+    BigLine title = FitBig(app, "Sort and filter", BIG_HEADING, width - close.Width - app.Px(12));
     float head = std::max(BigLineHeight(title), app.Px(LIBRARY_CONTROL));
     BigAt(app, title, ImVec2(min.x, min.y + (head - BigLineHeight(title)) / 2 + BigLineTop(title)), c.Ink);
     ImGui::SetCursorScreenPos(ImVec2(min.x + width - close.Width, min.y));
@@ -154,27 +203,22 @@ void LibraryScreen::DrawPanel(App& app)
     ImGui::SetCursorScreenPos(ImVec2(min.x, top));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::BeginChild("##page", ImVec2(width, bottom - top), ImGuiChildFlags_NavFlattened);
-    if (Opened == Panel::More)
-        DrawMoreRows(app);
-    else
-    {
-        float gap = hasColumns ? app.Px(SECTION_GAP) : 0, column = hasColumns ? (width - gap) / 2 : width;
-        ImVec2 at = ImGui::GetCursorScreenPos();
-        ImGui::BeginChild("##sort", ImVec2(column, app.Px(30 + 2 * ROW + SECTION_GAP) + FontPx(app, app.Mono, MONO_12)), ImGuiChildFlags_NavFlattened);
-        DrawSortRows(app);
-        ImGui::EndChild();
-        if (hasColumns)
-            ImGui::SetCursorScreenPos(ImVec2(at.x + column + gap, at.y));
-        ImGui::BeginChild("##filter", ImVec2(column, app.Px(30 + 3 * ROW) + FontPx(app, app.Mono, MONO_12)), ImGuiChildFlags_NavFlattened);
-        DrawFilterRows(app);
-        ImGui::EndChild();
-    }
+    float gap = hasColumns ? app.Px(SECTION_GAP) : 0, column = hasColumns ? (width - gap) / 2 : width;
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::BeginChild("##sort", ImVec2(column, app.Px(30 + 2 * ROW + SECTION_GAP) + FontPx(app, app.Mono, MONO_12)), ImGuiChildFlags_NavFlattened);
+    DrawSortRows(app);
+    ImGui::EndChild();
+    if (hasColumns)
+        ImGui::SetCursorScreenPos(ImVec2(at.x + column + gap, at.y));
+    ImGui::BeginChild("##filter", ImVec2(column, app.Px(30 + 3 * ROW) + FontPx(app, app.Mono, MONO_12)), ImGuiChildFlags_NavFlattened);
+    DrawFilterRows(app);
+    ImGui::EndChild();
     ImGui::EndChild();
     ImGui::PopStyleVar();
     if (isWide)
         FooterHints(app, {{"A|Enter", "Select"}, {"B|Esc", "Back"}}, c.Ground);
     if (isClosed)
-        ClosePanel();
+        CloseSort();
 }
 
 void LibraryScreen::DrawEmpty(App& app, const Place& place, const Progress& progress)

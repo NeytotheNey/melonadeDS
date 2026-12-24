@@ -154,6 +154,7 @@ internal fun RomListScreen(
         isFiltered = state.filter != RomLibraryFilter.ALL,
         onViewModeChange = onViewModeChange,
         onSearchQueryChange = onSearchQueryChange,
+        moreMenu = { MoreMenu(state, keys, onNavigateToSettings, onNavigateToDsiWareManager, onRefresh, onFirmwareBoot) },
     )
 
     Box(
@@ -204,8 +205,8 @@ internal fun RomListScreen(
                 onFilterChange = state::chooseFilter,
                 onClose = state::closePanel,
             )
-            LibraryPanel.MORE -> MorePanel(onNavigateToSettings, onNavigateToDsiWareManager, onRefresh, onFirmwareBoot, state::closePanel)
-            null -> {}
+            // In the header, at its button
+            LibraryPanel.MORE, null -> {}
         }
 
         val detailsRom = state.detailsGame?.let { game -> roms?.firstOrNull { it.focusKey == game } }
