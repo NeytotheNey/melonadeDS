@@ -6,6 +6,7 @@
 
 #include "Configuration.h"
 #include "MelonInstance.h"
+#include "MonotonicClock.h"
 
 namespace Frontend
 {
@@ -82,7 +83,7 @@ void AudioOutput::Apply(const Config& config)
     printf("audio: %s, %d Hz, %d frames a callback, target fill %d (%.0f ms)\n", SDL_GetCurrentAudioDriver(), have.freq, have.samples, Target.load(),
         Target.load() * 1000.0 / have.freq);
     fflush(stdout);
-    FadedOut = false;
+    SilentSinceNs = 0;
     DevicePaused = false;
     SDL_PauseAudioDevice(Device, 0);
 }
@@ -140,17 +141,25 @@ void AudioOutput::SetRunning(bool running)
 
 void AudioOutput::PauseWhenSilent()
 {
-    if (!Device || DevicePaused || (Instance.load() && Running) || !FadedOut)
+    if (!Device || DevicePaused || (Instance.load() && Running) || SilentSinceNs == 0)
         return;
     SDL_PauseAudioDevice(Device, 1);
     DevicePaused = true;
+}
+
+int64_t AudioOutput::SilentForMs() const
+{
+    if (!Device)
+        return INT64_MAX;
+    int64_t sinceNs = SilentSinceNs;
+    return sinceNs == 0 ? 0 : (monotonicNanos() - sinceNs) / 1000000;
 }
 
 void AudioOutput::Unpause()
 {
     if (!Device || !DevicePaused)
         return;
-    FadedOut = false;
+    SilentSinceNs = 0;
     DevicePaused = false;
     SDL_PauseAudioDevice(Device, 0);
 }
@@ -287,11 +296,14 @@ void AudioOutput::Fill(Sint16* samples, int numFrames)
         DriftInstance = nullptr;
         PrimeInstance = nullptr;
         ApplyFades(samples, 0, numFrames);
-        FadedOut.store(FadeGain == 0, std::memory_order_relaxed);
+        if (FadeGain != 0)
+            SilentSinceNs.store(0, std::memory_order_relaxed);
+        else if (SilentSinceNs.load(std::memory_order_relaxed) == 0)
+            SilentSinceNs.store(monotonicNanos(), std::memory_order_relaxed);
     }
     else
     {
-        FadedOut.store(false, std::memory_order_relaxed);
+        SilentSinceNs.store(0, std::memory_order_relaxed);
         uint32_t startGeneration = StartGeneration.load(std::memory_order_relaxed);
         if (instance != PrimeInstance || startGeneration != PrimeStartGeneration)
         {

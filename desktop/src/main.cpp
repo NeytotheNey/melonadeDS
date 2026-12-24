@@ -78,6 +78,7 @@
 #include "PosixCompat.h"
 #include "ScreenWindows.h"
 #include "Settings.h"
+#include "SleepWatch.h"
 #include "StateFiles.h"
 #include "UiScript.h"
 #include "UiScriptRunner.h"
@@ -148,6 +149,8 @@ constexpr int64_t PRESENT_DUE_TOLERANCE_REFRESH_DENOMINATOR = 2;
 constexpr int PRESENT_VSYNC_TIMEOUT_MS = 50;
 // the menus' pace when nothing else paces them: about 60 per second
 constexpr int64_t UI_FRAME_NS = 16666667;
+// Silence on top of the sound card's buffer before the computer may sleep: what the sound server still holds between us and the card.
+constexpr int SOUND_SERVER_MS = 100;
 // Camera zoom per wheel notch, and the left stick threshold for player movement.
 constexpr float CAMERA_WHEEL_PINCH = 1.08f;
 constexpr float CAMERA_LEFT_STICK_MOVE_THRESHOLD = 0.3f;
@@ -1810,6 +1813,50 @@ int main(int argc, char** argv)
             secondStart = now;
         }
     };
+    // The computer going to sleep: its sound card plays its last buffer over and over until it's off, so that's filled with silence first.
+    std::atomic_bool isGameHeld = false; // for the sleep: paused, with its saves written
+    int silenceMs = 0;                   // the watch's thread
+    bool resumeOnWake = false;           // the UI thread
+    auto holdForSleep = [&]
+    {
+        if (!session.Emu)
+        {
+            isGameHeld = true;
+            return;
+        }
+        if (!emuThread.IsPaused())
+        {
+            resumeOnWake = true;
+            emuThread.Pause();
+            audio.SetRunning(false);
+        }
+        emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+        {
+            instance.flushSaves();
+            isGameHeld = true;
+        });
+    };
+    auto wakeFromSleep = [&]
+    {
+        // a pause or a menu from after the announcement stays
+        if (resumeOnWake && session.Emu && !session.Paused && !menuOverGame)
+        {
+            emuThread.Resume();
+            audio.SetRunning(true);
+        }
+        resumeOnWake = false;
+    };
+    Frontend::SleepWatch sleepWatch;
+    sleepWatch.Start({
+        .OnSleep = [&]
+        {
+            isGameHeld = false;
+            silenceMs = Frontend::LongestCardBufferMs() + SOUND_SERVER_MS;
+            messenger->Post(holdForSleep);
+        },
+        .IsReady = [&] { return isGameHeld && audio.SilentForMs() >= silenceMs; },
+        .OnWake = [&] { messenger->Post(wakeFromSleep); },
+    });
     while (running)
     {
         SDL_Event ev;
@@ -1906,6 +1953,7 @@ int main(int argc, char** argv)
         updateTitle();
     }
 
+    sleepWatch.Stop();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
     if (session.Emu)
     {

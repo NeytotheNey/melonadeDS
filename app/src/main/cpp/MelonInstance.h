@@ -163,6 +163,8 @@ public:
     void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options) { luaEngine.restartScript(scriptId, std::move(options)); }
     // Emulator thread, between frames
     void flushLuaStorage() { luaEngine.flushStorage(); }
+    // Emulator thread, between frames: writes what the game saved now, without the writers' pause
+    void flushSaves();
     void finishRewindScreenshot(bool wait) override;
     void savePipelineCache();
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }

@@ -42,6 +42,8 @@ public:
     void SetRunning(bool running);
     // UI thread, each pass of the frame loop: pauses the device once the callback faded out, so the sound server and hardware can sleep
     void PauseWhenSilent();
+    // any thread: how long the callback has played only silence, in ms; long since without a device
+    int64_t SilentForMs() const;
     // fast forward on or off at [speed] (0 or less: unlimited), as the app's setAudioFastForwardActive
     void SetFastForward(bool active, float speed);
 
@@ -95,8 +97,8 @@ private:
     std::atomic<uint32_t> StartGeneration = 0;
     std::atomic<uint64_t> TrimRequest = 0;
     std::atomic_bool TrimAfterFramePending = false;
-    // the callback's last call had no game or a paused one and had faded out to silence
-    std::atomic_bool FadedOut = false;
+    // since when (monotonicNanos) the callback had no game or a paused one and had faded out to silence; 0 while it hasn't
+    std::atomic<int64_t> SilentSinceNs = 0;
 
     // the callback's own
     AudioDriftController Drift;

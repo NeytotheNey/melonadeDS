@@ -244,6 +244,8 @@ add_executable(melonade-desktop
     src/Secret.h
     src/Settings.cpp
     src/Settings.h
+    src/SleepWatch.cpp
+    src/SleepWatch.h
     src/StateFiles.cpp
     src/StateFiles.h
     src/UiScript.cpp
@@ -390,7 +392,7 @@ else()
     pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
     pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
     pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
-    # sd-bus (libsystemd) for the desktop portal: the file dialog, the dark mode and the trash
+    # sd-bus (libsystemd) for the desktop portal (the file dialog, the dark mode and the trash) and logind's sleep signal
     pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
     pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
     target_sources(melonade-desktop PRIVATE src/Portal.cpp src/Portal.h)
@@ -575,6 +577,7 @@ if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE
         tests/FileBrowserTests.cpp
         tests/LinuxPathTests.cpp
+        tests/SleepWatchTests.cpp
         src/ArtImage.cpp
         src/FileBrowser.cpp
         src/Http.cpp
@@ -590,6 +593,7 @@ if (NOT WIN32)
         src/RomHashes.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
+        src/SleepWatch.cpp
         "${APP_CPP}/RomIconBuilder.cpp")
     target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3 PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()

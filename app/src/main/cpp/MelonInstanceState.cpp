@@ -58,6 +58,17 @@ void MelonInstance::requestFirmwareSaveWrite(const u8* saveData, u32 saveLength,
         firmwareSave->RequestFlush(saveData, saveLength, writeOffset, writeLength);
 }
 
+void MelonInstance::flushSaves()
+{
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (!save)
+            continue;
+        save->CheckFlush();
+        (void) save->FlushSecondaryBuffer(); // a failed write stays pending, and the writer thread retries and logs it
+    }
+}
+
 bool MelonInstance::saveState(Savestate* state)
 {
     if (!retroAchievementsManager->DoSavestate(state))

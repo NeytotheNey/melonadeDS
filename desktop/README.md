@@ -449,6 +449,8 @@ The game's sound plays through an SDL audio callback, ported from the app's Oboe
 Fast forward is the app's: silent while muted (the default), sped up and pitched up at its speed when it isn't, and silent
 when it's unlimited. `--audio-log` prints the fill, the ratio, underruns and overflows once a second.
 
+On Linux the game pauses while the computer goes to sleep and goes on when it wakes, unless you had paused it. [more](README-details.md#going-to-sleep-on-linux)
+
 ### Frame pacing
 
 The app's frame pacing (`docs/code-notes.md`), with the same code (`app/src/main/cpp/renderer/FramePacing.cpp`): each game frame starts on

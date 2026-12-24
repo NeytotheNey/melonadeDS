@@ -39,7 +39,7 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
 through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
 built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts), `libwebp` with `libwebpdemux` (WebP
-art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux)), `x11` (the
+art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux) and [the computer's sleep](#going-to-sleep-on-linux)), `x11` (the
 headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
 [The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
@@ -854,6 +854,17 @@ when it's unlimited. As in the app, the emulator runs 60 frames a second, a litt
 on the timer, see [Frame pacing](README.md#frame-pacing)), so the ratio's base is 60 / 59.83 (the app's `OboeCallback::updateOutputSkew`), times
 the speed for fast forward, and the drift control takes up the rest, such as a 59.94 Hz monitor's. `--audio-log` prints the fill, the
 filtered fill, the ratio, underruns and overflows once a second.
+
+### Going to sleep on Linux
+
+systemd freezes the user's processes some seconds before the machine is really off, and the sound card meanwhile plays its ring buffer
+(0.7 s with PipeWire's defaults) over and over. So the app (`src/SleepWatch.cpp`) holds a `delay` inhibitor lock from logind on the
+system bus and listens for its `PrepareForSleep`. When a sleep is announced it pauses the game, writes a save that was still waiting for
+its 2 s pause, and lets go of the lock once it has played silence for the longest buffer of the cards that are open
+(`/proc/asound/card*/pcm*p/sub*/hw_params`) plus 0.1 s for the sound server. That's about 0.8 s with a game running, next to nothing with
+a paused one or none, and never more than 2 s. On wake the game goes on, unless it was paused or has a menu over it. The log says
+`sleep: the computer may sleep after 785 ms`. Without a system bus or logind nothing changes, and when logind refuses the lock the game
+still pauses, but the sleep doesn't wait for it.
 
 ## Frame pacing
 
