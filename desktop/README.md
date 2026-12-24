@@ -67,6 +67,7 @@ tests: `cmake --build build-desktop --target melonade-desktop-tests`.
 - It's a GUI program. Started from bash or cmd, test runs write to that console. In PowerShell, pipe the output: `& .\melonade-desktop.exe ... 2>&1 | Out-File out.txt`. [more](README-details.md#console-output)
 - FreeBIOS and a generated firmware are used unless `--bios DIR` points at the official files.
 - The save goes next to the ROM as `.sav` unless `--sav` says otherwise. [more](README-details.md#save-file-and-bios)
+- The save is copied to the `save-backups` folder next to it when a game starts and when a savestate is loaded, as in the app. A game's settings restore a copy. [more](README-details.md#save-backups)
 - The Compute program cache, the log (`melonade.log`) and F12's screenshots (`screenshots/`) go next to the exe. An installed Linux build (not portable) puts the log in the profile folder, the cache in `~/.cache/melonadeDS` and the screenshots in `~/Pictures/melonadeDS`. [more](README-details.md#building-on-linux)
 
 ### Command-line flags
@@ -259,6 +260,8 @@ F10 = fit of the focused detached window.
 | `enable_jit` | `true`, `false` | from the next game on (desktop default off) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
+| `cheats_enabled` | `true`, `false` | the [cheats](README-details.md#cheats) that are on reach the game (the app's key, default off) |
+| (`cheats.db`) | | the imported cheats and your own (SQLite), next to `settings.json` |
 | `fast_forward_speed_multiplier` | `"-1"` (unlimited), `"1.5"`, `"2"`, `"3"`, `"4"`, `"8"` | |
 | `perf_overlay_enabled` | `true`, `false` | the [performance overlay](README-details.md#performance-overlay) (default off, as in the app) |
 | `perf_overlay_screen`, `perf_overlay_position` | `top`, `bottom`; `top_left`, `top_right`, `bottom_left`, `bottom_right` | the DS screen it's on and its corner there (defaults `top`, `top_left`) |
@@ -284,6 +287,8 @@ F10 = fit of the focused detached window.
 | `terminal_crests` | `true`, `false` | crests for games without art (the app's key, default `true`) |
 | (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
+| `save_backup_on_game_start`, `save_backup_on_state_load` | `true`, `false` | the [save backups](README-details.md#save-backups) (the app's keys, default on) |
+| `save_backups_to_keep` | `"3"`, `"5"`, `"10"`, `"20"`, `"50"` | the newest backups kept per game (the app's key, default `"10"`, never fewer than 3) |
 | `rom_list_view_mode` | `grid`, `list` | the library's view, as the app stores it: `grid` is the big picture (the default here; an old `mosaic` opens it too) |
 | `rom_sorting_mode`, `rom_sorting_order` | `alphabetically`, `recently_played`; `ascending`, `descending` | the library's sort, as the app stores it |
 | `desktop_recent_roms` | a list of paths | the games opened last, newest first (10): where the Open ROM dialog starts |
@@ -298,15 +303,16 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Look | The app's Terminal look, light and dark (`desktop_theme`), in one of four accents: Jersey 10 and JetBrains Mono, square boxes. Laid out for 1280x720 and scaled with the window. [more](README-details.md#look) |
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
-| Game details | Select or a click on DETAILS in the library: the game's art and title, Play and Game settings, and its facts (codes, size, file, when it was last played, its game settings that aren't the default). [more](README-details.md#game-details) |
-| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, GBA slot) and Mods (widescreen and Lua scripts). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
+| Game details | Select or a click on DETAILS in the library: the game's art and title, Play and Game settings, and its facts (codes, size, file, when it was last played and for how long, its game settings that aren't the default). [more](README-details.md#game-details) |
+| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, GBA slot, save backups) and Mods (widescreen and Lua scripts). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
 | Launch card | A starting game's crest on its color, which splits into the two screens (Effects on Full). [more](README-details.md#launch-card) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
+| Cheats | Action Replay codes for DS games: an XML or usrcheat.dat database, and your own cheats and folders. Settings > Cheats, and the pause menu's Tools tab for the running game. Off in hardcore. [more](README-details.md#cheats) |
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
 | Rewind | The states the game kept every few seconds, in a row at the bottom or top edge: pick one to go back to it. Off until Settings > Saves and rewind has it on. [more](README-details.md#rewind) |
 | Performance overlay | FPS, 1% low, CPU, GPU, memory and temperature over one of the DS screens, with a frame time graph. Settings > Performance, or the switch on the pause menu's Tools tab. [more](README-details.md#performance-overlay) |
-| Settings | A menu of ten pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
+| Settings | A menu of eleven pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
 | Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
 | File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |
 | On-screen keyboard | A grid for text fields with a controller alone (the physical keyboard types too); `--open keyboard` shows a test field. |
@@ -367,7 +373,7 @@ The home screen (`src/ui/LibraryScreen.cpp`, with its parts in the other `Librar
 | Buttons | A plays, held for half a second it opens the game's settings. X searches, Y sorts and filters, Select opens the details, Start opens More (settings, ROM folders, rescan, Open ROM, quit). [more](README-details.md#library-buttons) |
 | Scanning | Runs on a worker thread (`src/Library.cpp`) over the ROM folders for `.nds`, `.dsi`, `.zip` and `.7z` files. Unchanged files aren't opened again. [more](README-details.md#scanning) |
 | `library.db` | SQLite in the profile folder: the ROMs, the play history and each game's own settings (`rom_config`). [more](README-details.md#librarydb) |
-| Playing | Records when the game was played and applies its game settings. A zip or 7z is unpacked into the profile's `rom-cache` folder first. [more](README-details.md#playing) |
+| Playing | Records when the game was played and for how long, and applies its game settings. A zip or 7z is unpacked into the profile's `rom-cache` folder first. [more](README-details.md#playing) |
 
 ### Metadata and art
 

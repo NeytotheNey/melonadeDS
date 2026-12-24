@@ -9,7 +9,7 @@
 #include "Library.h"
 #include "Screen.h"
 
-namespace Frontend { struct LuaScriptStatus; }
+namespace Frontend { struct CheatRom; struct LuaScriptStatus; }
 
 namespace Ui
 {
@@ -25,6 +25,8 @@ std::unique_ptr<Screen> MakeLibraryScreen(LibraryOpen open = LibraryOpen::None);
 std::unique_ptr<Screen> MakeGameDetailsScreen(const Frontend::LibraryEntry& entry);
 // A game's own settings, stored by RA hash; [atMods] opens the Mods tab.
 std::unique_ptr<Screen> MakeGameSettingsScreen(const Frontend::LibraryEntry& entry, bool atMods = false);
+// the save backups of the game at [romPath], to restore one
+std::unique_ptr<Screen> MakeSaveBackupsScreen(const std::string& romPath);
 // the box over the menus while [name], a zip or 7z, is unpacked to be played; [cancel] has to close it, as does whoever opened it once it's done
 constexpr const char* UNPACKING_ID = "unpacking";
 std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name, std::function<void()> cancel);
@@ -39,6 +41,12 @@ std::unique_ptr<Screen> MakeAchievementsScreen();
 bool HasAchievementList(Host& host);
 // a script's options over the pause menu: saved to the game's settings and the script restarted with them, or cancelled
 std::unique_ptr<Screen> MakeLuaOptionsScreen(const Frontend::LuaScriptStatus& script);
+// The cheats (ui/CheatsScreen.cpp): the running game's folders from the pause menu, or every game that has some.
+std::unique_ptr<Screen> MakeGameCheatsScreen(const Frontend::CheatRom& rom);
+std::unique_ptr<Screen> MakeCheatGamesScreen();
+// Settings > Cheats: picks a database file and imports it, or shows the import that runs; and deletes what was imported, once asked
+void ImportCheats(App& app);
+void AskDeleteImportedCheats(App& app);
 // the pause menu on its States tab, to save or to load
 std::unique_ptr<Screen> MakeStatesScreen(bool save);
 // the running game's rewind states over it, at the edge rewind_window_position names; one goes back to it, and leaving goes on with the game

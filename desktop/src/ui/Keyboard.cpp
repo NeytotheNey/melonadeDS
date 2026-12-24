@@ -30,7 +30,10 @@ const char* const kShiftRows[4] = {"!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL_", "ZX
 // the end of [text], where it's typed, that fits [width]
 std::string FitEnd(App& app, const std::string& text, float width)
 {
-    std::string cut = text;
+    constexpr size_t MAX_SHOWN = 256; // bytes, as measuring a long cheat code over and over takes too long
+    std::string cut = text.size() > MAX_SHOWN ? text.substr(text.size() - MAX_SHOWN) : text;
+    while (!cut.empty() && ((unsigned char)cut[0] & 0xC0) == 0x80)
+        cut.erase(0, 1);
     while (!cut.empty() && TextSize(app, app.Mono, MONO_16, cut.c_str()).x > width)
     {
         cut.erase(0, 1);

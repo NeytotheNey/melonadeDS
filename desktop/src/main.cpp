@@ -52,6 +52,9 @@
 #include "achievements/Achievements.h"
 #include "achievements/BadgeCache.h"
 #include "Audio.h"
+#include "cheats/CheatBindings.h"
+#include "cheats/Cheats.h"
+#include "cheats/SessionCheats.h"
 #include "CommandLine.h"
 #include "Controls.h"
 #include "DebugDumps.h"
@@ -530,6 +533,10 @@ int main(int argc, char** argv)
     Frontend::Library library;
     library.PostToUi = [&](std::function<void()> task) { messenger->Post(std::move(task)); };
     library.SetFolders(settings.GetStringList("rom_search_dirs"), settings.IsOverridden("rom_search_dirs"));
+    // the DS cheats (cheats.db in the profile)
+    Frontend::Cheats cheats;
+    cheats.PostToUi = library.PostToUi;
+    cheats.Open(profileDir);
     // Badge and game icon cache in the media folder; opened once RetroAchievements is.
     Frontend::BadgeCache badges;
     // the metadata and art sync, asked for after each scan (on the library's worker)
@@ -730,6 +737,7 @@ int main(int argc, char** argv)
     Frontend::EmulatorThread::Callbacks callbacks;
     Frontend::GameSession session(opts, settings, layouts, library, windows, presenter, audio, input, emuThread, achievements, luaSession,
         metadata, *messenger, profileDir, temporaryProfile, emuWindow, emuContext, callbacks, std::move(layoutPicks));
+    messenger->OnLuaStateLoadedNow = [&] { session.BackUpAfterStateLoad(*session.Emu); };
     luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { session.Camera.SetScriptRequest(request); };
     // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
     Platform::StopReason stopReason = Platform::StopReason::Unknown;
@@ -781,7 +789,7 @@ int main(int argc, char** argv)
             instance.setAchievementsProgressHandler(&achievements);
         if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
-        else if (session.CommandLineGame && !opts.StatePath.empty() && !LoadStateFile(opts, instance, opts.StatePath))
+        else if (session.CommandLineGame && !opts.StatePath.empty() && !session.LoadState(instance, opts.StatePath))
         {
             session.StartFailed = true;
             return false;
@@ -849,7 +857,7 @@ int main(int argc, char** argv)
                     fprintf(stderr, "--at %u:state: no state to load\n", at.Frame);
                 else if (session.HardcoreNow())
                     fprintf(stderr, "ra: --at %u:state ignored in hardcore mode\n", at.Frame);
-                else if (!LoadStateFile(opts, instance, opts.StatePath))
+                else if (!session.LoadState(instance, opts.StatePath))
                 {
                     fprintf(stderr, "--at %u:state: the state didn't load, stopping\n", at.Frame);
                     session.StateFailed = true;
@@ -1167,6 +1175,8 @@ int main(int argc, char** argv)
     Frontend::BindHost(host, ui, session, opts, settings, library, metadata, luaSession, achievements, badges, layouts, backgrounds, windows,
         input, presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
         applyFramePacing, audioConfig, applyRendererConfig);
+    Frontend::SessionCheats sessionCheats(cheats, settings, session);
+    Frontend::BindCheats(host, ui, cheats, sessionCheats, session);
     // A hidden run quits without asking because it cannot show the question.
     auto quitFromSystem = [&]
     {
@@ -2003,6 +2013,7 @@ int main(int argc, char** argv)
         }
         if (!running || (session.Emu && emuThread.IsFinished()))
             break;
+        sessionCheats.Update();
 
         // --open and pause/achievements waits, for about ten seconds of frames at most.
         bool waitForRa = pendingOpen == "pause/achievements" && session.Emu && achievements.IsEnabled() && !session.RaLoadSettled
@@ -2051,6 +2062,7 @@ int main(int argc, char** argv)
         session.StartRewindAfterHardcore();
         takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
+        session.UpdatePlayTime();
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
         steps.End("the app's own tasks");
@@ -2065,6 +2077,7 @@ int main(int argc, char** argv)
     }
 
     sleepWatch.Stop();
+    session.EndPlayTime();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
     if (session.Emu)
     {
@@ -2132,9 +2145,17 @@ int main(int argc, char** argv)
     settings.SaveIfChanged();
     ui.Shutdown();
     // the sync stopped (its requests cancelled), then the library's worker (a scan stops between two files)
-    bool syncEnded = metadata.Close();
+    // each gets 2 s at most and they share 3, so several stuck ones don't add up; a moment is left for one that only has to wake
+    using std::chrono::milliseconds;
+    auto workersUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    auto patience = [&]
+    {
+        return std::clamp(std::chrono::duration_cast<milliseconds>(workersUntil - std::chrono::steady_clock::now()), milliseconds(250), milliseconds(2000));
+    };
+    bool syncEnded = metadata.Close(patience());
     badges.Close();
-    bool scanEnded = library.Close();
+    bool scanEnded = library.Close(patience()), backupsEnded = session.Backups.Close(patience());
+    bool cheatsEnded = cheats.Close(patience());
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
@@ -2155,7 +2176,7 @@ int main(int argc, char** argv)
     timeEndPeriod(1);
 #endif
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
-    if (!syncEnded || !scanEnded)
+    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded)
         exitLeavingWorker(exitCode);
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);

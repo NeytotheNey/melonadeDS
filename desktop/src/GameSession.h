@@ -20,6 +20,8 @@
 #include "DebugDumps.h"
 #include "EmulatorThread.h"
 #include "Library.h"
+#include "PlayTime.h"
+#include "SaveBackups.h"
 #include "SaveSlots.h"
 #include "camera/WideCameraController.h"
 #include "camera/WidescreenLaunch.h"
@@ -105,6 +107,20 @@ public:
     void UpdateConfiguration(MelonDSAndroid::MelonInstance& instance);
     // each pass: a game that booted in hardcore and fell back to softcore keeps rewind states from then on
     void StartRewindAfterHardcore();
+    // Emulator thread: a savestate file into the running game, and its save's backup if that's on
+    bool LoadState(MelonDSAndroid::MelonInstance& instance, const std::string& file);
+    // Emulator thread, right after a state load and before the game runs on, so the save's writer is idle; a failed backup is only logged
+    void BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance);
+    // the save backup settings as they are now, for the emulator thread's state loads: at each boot and change
+    void ApplySaveBackupSettings();
+    // UI thread: the "Backups to keep per game" setting
+    int SaveBackupsToKeep() const;
+    // the .sav of the game at [path] (UTF-8), without the command line's --sav
+    std::string SavePathOf(const std::string& path) const;
+    // each pass of the main loop: the play time, on while the game runs unpaused
+    void UpdatePlayTime() { PlayTime.Update(Emu && !emuThread.IsParked()); }
+    // the running game's last play time, stored without waiting
+    void EndPlayTime() { PlayTime.Stop(); }
     // Hardcore state on any thread: the session's once begun, else what the game booted with.
     bool HardcoreNow();
 
@@ -159,10 +175,13 @@ public:
 
     // the game stopped (Stop): the menus drop its indicators and popups; set once the menus are there
     std::function<void()> OnAchievementSessionEnd = [] {};
+    // Emu is set, from the ROM in [romFile], and hasn't run a frame yet (the cheats)
+    std::function<void(const std::string& romFile)> OnGameReady = [](const std::string&) {};
     // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
     bool RaLoadSettled = false;
     // Why the last boot failed, in words for a toast.
     std::string BootError;
+    SaveBackups Backups;
 
 private:
     WideCameraCallbacks CameraCallbacks();
@@ -185,6 +204,12 @@ private:
 
     // the game booted in hardcore, which keeps rewind off
     bool IsRewindHeld = false;
+    PlayTimeTracker PlayTime;
+    // the running game's .sav, set before the emulator thread starts
+    std::string RunningSave;
+    std::atomic_bool BacksUpOnStateLoad = true;
+    std::atomic<int> KeptOnStateLoad = SAVE_BACKUPS_KEPT;
+
     Options& opts;
     Settings& settings;
     Layouts& layouts;

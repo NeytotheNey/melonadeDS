@@ -160,8 +160,8 @@ public:
     // library.db as an older build left it, every row with a short read's hash and no title
     bool MakeOldRowsWrong() const
     {
-        // (fails on a build without the column, where there's nothing to undo)
-        (void)Sql("PRAGMA user_version = 3; ALTER TABLE roms DROP COLUMN read_checked");
+        // (fails on a build without the columns, where there's nothing to undo)
+        (void)Sql("PRAGMA user_version = 3; ALTER TABLE roms DROP COLUMN read_checked; ALTER TABLE play_history DROP COLUMN play_time");
         return Sql(std::string("UPDATE roms SET ra_hash = '") + WRONG_HASH + "', title = NULL, crc32 = '0000abcd'");
     }
 
