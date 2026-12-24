@@ -41,11 +41,11 @@ struct Host
     // the game session's Lua scripts (the pause menu's Mods), and the scripts' saved data (a game's settings show its size and clear it)
     Frontend::LuaSession* Lua = nullptr;
 
-    // RetroAchievements (Settings > Achievements: the login and its settings); IsEnabled() is false with --no-ra
+    // RetroAchievements (Settings > RetroAchievements: the login and its settings); IsEnabled() is false with --no-ra
     Frontend::Achievements* Achievements = nullptr;
     // its badges and game icons on disk (the popups, the indicators and the achievement list); null with --no-ra
     Frontend::BadgeCache* Badges = nullptr;
-    // the running game's session is hardcore (no state loads, no Lua), and a game started now would be (the game settings' Lua section)
+    // the running game's session is hardcore (no state loads, no Lua), and a game started now would be (the game settings' Mods tab)
     std::function<bool()> HardcoreSession;
     std::function<bool()> HardcoreAtNextStart;
 
