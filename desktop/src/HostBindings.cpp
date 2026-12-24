@@ -278,7 +278,18 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                                                 : "Couldn't open " + Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()));
         }
     };
-    host.BootRom = [&, bootFromMenus](const std::string& path) -> bool
+    // the start that counts: a cancelled one's file may still come
+    auto bootTurn = std::make_shared<unsigned>(0);
+    auto cancelBoot = [&, bootTurn]
+    {
+        ++*bootTurn;
+        menuBooting = false;
+        library.CancelPrepares();
+        if (ui.TopId() == Ui::UNPACKING_ID)
+            ui.Pop();
+    };
+    host.IsBooting = [&] { return menuBooting; };
+    host.BootRom = [&, bootFromMenus, bootTurn, cancelBoot](const std::string& path) -> bool
     {
         if (menuBooting)
         {
@@ -291,10 +302,11 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         {
             // over the menus until then, as the boot closes whatever is open
             if (ui.IsOpen())
-                ui.Push(Ui::MakeUnpackingScreen(Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename())));
-            library.Prepare(path, [&, path, bootFromMenus](const std::string& file, const std::string& error)
+                ui.Push(Ui::MakeUnpackingScreen(Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()), cancelBoot));
+            library.Prepare(path, [path, bootFromMenus, bootTurn, turn = ++*bootTurn](const std::string& file, const std::string& error)
             {
-                bootFromMenus(path, file, error);
+                if (turn == *bootTurn)
+                    bootFromMenus(path, file, error);
             });
         }
         else

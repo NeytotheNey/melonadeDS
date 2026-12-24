@@ -298,6 +298,7 @@ bool Library::Close(std::chrono::milliseconds limit)
     {
         std::unique_lock lock(Lock);
         Stopping = true;
+        StopPrepare = true;
         Wake.notify_all();
         ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
     }
@@ -577,6 +578,7 @@ void Library::RunPrepares()
                 return;
             job = std::move(Prepares.front());
             Prepares.pop_front();
+            StopPrepare = false;
             State.Preparing = true;
             State.PreparingName = PathToUtf8(PathFromUtf8(job.Path).filename());
         }
@@ -613,6 +615,13 @@ void Library::Prepare(const std::string& path, std::function<void(const std::str
         Prepares.push_back({path, std::move(done)});
     }
     Wake.notify_all();
+}
+
+void Library::CancelPrepares()
+{
+    std::lock_guard guard(Lock);
+    Prepares.clear();
+    StopPrepare = true;
 }
 
 std::string Library::PrepareNow(const std::string& path, std::string& error)
@@ -660,7 +669,7 @@ std::string Library::PrepareFile(const std::string& path, std::string& error)
         return PathToUtf8(dest);
     }
     auto start = std::chrono::steady_clock::now();
-    if (!ExtractArchiveRom(archive, entry, dest, error, &Stopping))
+    if (!ExtractArchiveRom(archive, entry, dest, error, &StopPrepare))
         return "";
     printf("library: unpacked %s from %s (%llu bytes, %.0f ms)\n", entry.Name.c_str(), PathToUtf8(archive.filename()).c_str(),
         (unsigned long long)entry.Size, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());

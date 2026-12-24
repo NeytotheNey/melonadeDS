@@ -351,7 +351,7 @@ away from the game until they're released. The F-key hotkeys still work in the m
 
 **Dragging** with a finger or the left mouse button scrolls every list and page (`src/ui/DragScroll.cpp`), and a row of tabs too wide for
 its place sideways. Past 12 reference pixels it's a drag, which presses nothing; a flick goes on for a moment, except with
-`terminal_effects` `off`, and a press stops it. Sliders and scroll bars are dragged themselves. A window with ImGui's
+`terminal_effects` `off`, and a press on that list only stops it. Sliders and scroll bars are dragged themselves. A window with ImGui's
 `NoScrollWithMouse` is left out, and a row with its own sideways scroll takes part through `DragScroll::Strip`.
 
 ### Game details
@@ -556,7 +556,7 @@ column.
 
 **Playing** a game from the library, the Open ROM dialog or the command line records when it was played, and applies its game
 settings (the console and the GBA slot; the log says `game settings: ... (by <hash>); boots as DS (<why>)`). A zip or 7z is unpacked into
-the profile's `rom-cache` folder first (on the worker, under a box over the menus that only waits; the command line's on the spot), named for the
+the profile's `rom-cache` folder first (on the worker, under a box over the menus whose Cancel, or B, drops it; the command line's on the spot), named for the
 archive, its entry, size and time so a changed archive is unpacked again; the cache keeps the last three. The save and the slots go
 next to the archive, as for a plain ROM.
 

@@ -123,7 +123,9 @@ public:
 
     // Returns the ROM file to boot for [path]; archives are unpacked to rom-cache and [done] runs on the UI thread.
     void Prepare(const std::string& path, std::function<void(const std::string& file, const std::string& error)> done);
-    // the same, on the calling thread (the command line's game)
+    // Drops the archives still waiting to be unpacked and stops the one being unpacked, whose [done] still runs.
+    void CancelPrepares();
+    // the same as Prepare, on the calling thread (the command line's game)
     std::string PrepareNow(const std::string& path, std::string& error);
 
     // runs a task on the UI thread (main.cpp sets it: the event messenger's Post)
@@ -163,6 +165,8 @@ private:
     std::thread Worker;
     // set by Close(): the scan and an unpack stop at the next file, directory or block of data they read
     std::atomic<bool> Stopping = false;
+    // stops the unpack that runs, set with Stopping or by CancelPrepares (cleared under Lock)
+    std::atomic<bool> StopPrepare = false;
     // the worker is past its last use of this object but for Lock and Wake (under Lock)
     bool WorkerDone = false;
     bool ScanQueued = false, ScanRunning = false, FirstScanAsked = false;

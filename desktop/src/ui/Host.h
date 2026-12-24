@@ -73,6 +73,8 @@ struct Host
     std::function<void()> Quit;
     std::function<void()> OpenRom;
     std::function<bool(const std::string& path)> BootRom;
+    // a game BootRom started isn't there yet; false again once it is, failed or was cancelled
+    std::function<bool()> IsBooting;
 
     // The layouts to pick from, the one in use, its source (run, game, global), and a pick while a game runs.
     Frontend::Layouts* Layouts = nullptr;

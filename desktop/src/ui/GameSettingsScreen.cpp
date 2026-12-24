@@ -111,6 +111,8 @@ public:
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
         RomConfig config = Current(app);
         StoreTypedName(app, config);
+        // cancelled in the box over it
+        IsStarting = IsStarting && app.GetHost().IsBooting();
         // opened, back on top or on another tab: the focus is about to move
         if (WantFocus)
             IgnoreHeldSideways();

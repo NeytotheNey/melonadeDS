@@ -57,14 +57,18 @@ private:
 class UnpackingScreen : public Screen
 {
 public:
-    explicit UnpackingScreen(std::string name) : Name(std::move(name)) {}
+    UnpackingScreen(std::string name, std::function<void()> cancel) : Name(std::move(name)), Cancel(std::move(cancel)) {}
 
     const char* Id() const override { return UNPACKING_ID; }
     bool Overlay() const override { return true; }
     bool IsDialog() const override { return true; }
-    // the game boots once it's done, and the unpacking has no way to stop
+    // the game boots once it's done
     bool IsWaiting() const override { return true; }
-    bool Back(App&) override { return true; }
+    bool Back(App&) override
+    {
+        Cancel();
+        return true;
+    }
     // also with a game running, whose place the new one takes
     bool OwnsMenuButton() const override { return true; }
 
@@ -74,7 +78,7 @@ public:
         float padding = app.Px(DIALOG_PADDING), line = FontPx(app, app.Mono, MONO_14);
         float width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(480)) - 2 * padding;
         std::vector<std::string> name = WrapLines(app, app.Mono, MONO_14, Name, width, 3);
-        Dialog dialog = DialogBox(app, "Unpacking", 480, name.size() * line + app.Px(12) + FontPx(app, app.Mono, MONO_12), false);
+        Dialog dialog = DialogBox(app, "Unpacking", 480, name.size() * line + app.Px(12) + FontPx(app, app.Mono, MONO_12), true);
         ImVec2 pos(dialog.Min.x + padding, dialog.Content.y);
         for (const std::string& text : name)
         {
@@ -82,10 +86,13 @@ public:
             pos.y += line;
         }
         TextAt(app, app.Mono, MONO_12, ImVec2(pos.x, pos.y + app.Px(6)), c.Dim, "The game starts when it's done");
+        if (DialogButtons(app, dialog, {{"Cancel", true}}) == 0)
+            Cancel();
     }
 
 private:
     std::string Name;
+    std::function<void()> Cancel;
 };
 
 class QuestionScreen : public Screen
@@ -118,9 +125,9 @@ private:
 
 }
 
-std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name)
+std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name, std::function<void()> cancel)
 {
-    return std::make_unique<UnpackingScreen>(name);
+    return std::make_unique<UnpackingScreen>(name, std::move(cancel));
 }
 
 std::unique_ptr<Screen> MakeQuestionScreen(QuestionSpec spec)

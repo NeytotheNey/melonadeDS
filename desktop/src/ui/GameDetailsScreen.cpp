@@ -210,6 +210,8 @@ private:
     float DrawActions(App& app, ImVec2 pos, float width, bool armedBefore)
     {
         Host& host = app.GetHost();
+        // cancelled in the box over it
+        Starting = Starting && host.IsBooting();
         bool unpacking = Starting && host.Library && host.Library->GetProgress().Preparing;
         ImGui::SetCursorScreenPos(pos);
         bool pressed = PlayButton(app, "##play", unpacking ? "Unpacking" : Starting ? "Starting" : "Play", width, PLAY_HEIGHT, PLAY_HEIGHT, true);
