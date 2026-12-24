@@ -2229,8 +2229,8 @@ int main(int argc, char** argv)
     badges.Close();
     bool scanEnded = library.Close(patience()), backupsEnded = session.Backups.Close(patience());
     bool cheatsEnded = cheats.Close(patience());
-    // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     bool micEnded = mic.Close(patience());
+    // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
     for (const Frontend::AchievementEvent& event : achievementEvents)

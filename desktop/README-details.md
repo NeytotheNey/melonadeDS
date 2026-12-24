@@ -296,7 +296,7 @@ Load a savestate after the reset (DS-mode states only; point `--sav` at a copy, 
 
 Syntax: `--rom-config KEY=VALUE`
 
-Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `gba-slot=default|none|gba-rom|rumble-pak|memory-expansion`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), and the widescreen fields by the app's names: `wideViewWidth=W|off`, `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`; repeat it for more. The `--wide` flags beat it.
+Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `mic=default|none|blow|device`, `gba-slot=none|gba-rom|rumble-pak|memory-expansion|motion-pak-homebrew|motion-pak-retail`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), and the widescreen fields by the app's names: `wideViewWidth=W|off|default` (`off` holds against `widescreen_default`), `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`; repeat it for more. The `--wide` flags beat it.
 
 ### `--fixed-time`
 
@@ -387,17 +387,17 @@ the mouse on a game for half a second, the app's long press): the app's ROM sett
 boots. The game's art or crest, its name and PLAY (which has the focus; Start presses it from anywhere) are over two tabs, switched with
 L / R. Configuration has Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows
 Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
-ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
+ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion, or a [Motion Pak](#motion-pak), Homebrew or Retail; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
-in Settings), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
+in Settings), Microphone source (Default, which follows Settings > Audio, or the game's own), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at `widescreen_default`'s ratio, else 16:9, and shows as on while
+that default applies; switched off, the game stays off whatever the default is; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
 and 768, with the app's note when the stored one isn't wider, Return to center when moving and Auto zoom in on text; with the
 software renderer in the settings, the app's note that it shows the normal width, the width kept for OpenGL and Compute; the app's
 wide layout pick is left out, as the desktop picks its layouts its own way), Lua scripts (see Mods below).
 They're kept by the ROM's
 RetroAchievements hash, so they survive the file being moved or renamed and every copy of the game shares them (by path for a ROM
-rc_hash refuses). The app's microphone source and Motion Paks are
-left out until the desktop has them. Changes are stored at once and apply the next time the game starts, from the
+rc_hash refuses). Changes are stored at once and apply the next time the game starts, from the
 library or the command line. The command line beats them: `--rom-config` for the run, then `--console`, `--gba` and the `--wide` flags.
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
@@ -540,10 +540,10 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 
 | NAME | Page | |
 |---|---|---|
-| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
+| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
-| `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
+| `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency, the microphone source |
 | `performance` | Performance | JIT, fast-forward speed, and the [performance overlay](#performance-overlay)'s own page |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
 | `saves` | Saves and rewind | the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept; and [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
@@ -630,11 +630,11 @@ file's size and time, what was read, the icon as 32x32 RGBA, the whole ROM's `cr
 `play_history` table (last played, by path, so it outlives rescans and covers games started from the command line) and, since schema
 version 2, a `rom_config` table: each game's own settings by its `game` key, the ROM's RetroAchievements hash (or its path when rc_hash
 refuses it), one row per field that differs from the default under the app's `RomConfigDto` names and values (`runtimeConsoleType` =
-`DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
+`DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
 `mods` widescreen fields: `mods.wideViewWidth`, `mods.wideOff`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
 `mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
-rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, the slot types `MotionPakHomebrew` and
-`MotionPakRetail` and `mods.wideOff` are kept but have no effect yet: a Motion Pak's slot stays empty. The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
+rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, and
+`mods.wideOff` = `true` for a game switched off whatever `widescreen_default` says. The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
 `LibraryDb.cpp`'s migrations, run once when the file opens, so an older `library.db` gets the new tables the first time this build opens it.
 
@@ -919,7 +919,7 @@ profile, each controller model (its SDL GUID) one of its own, made from the defa
 a controller button, a stick or trigger pushed one way, or a combo of up to three of them. Controller combos fire once all their parts
 were held for half a second, so a game's own combos (Select + Start, Pokemon's L + R + Start + Select reset) still reach it; keyboard
 combos fire at once. While a combo is on, its parts don't reach the game. They live in `input.json` in the profile folder, with the app's
-`Input` names (`A`, `START`, `PAUSE`, `FAST_FORWARD_HOLD`, `QUICK_SAVE`, ...) and the desktop's own (`TOUCH_TAP`, `DETACH_SCREENS`,
+`Input` names (`A`, `START`, `PAUSE`, `FAST_FORWARD_HOLD`, `QUICK_SAVE`, `HINGE`, `MICROPHONE`, `RESET`, ...) and the desktop's own (`TOUCH_TAP`, `DETACH_SCREENS`,
 `SCREENSHOT`, `FULLSCREEN`); `InputProfiles.cpp` has the default tables.
 
 ### Controllers
@@ -947,6 +947,22 @@ is; it stays a few seconds after it stops. A pad whose profile binds the right s
 and the touch cursor with a toast ("Right stick: camera", "Right stick: touch cursor"); each game starts on the camera. The click goes
 to nothing else then, so the Touch binding's alternate (R3) doesn't tap meanwhile; the right trigger still does. Rumble (a game
 with the Rumble Pak in the GBA slot) goes to the pad that played last, through `SDL_GameControllerRumble`; `desktop_rumble` turns it off.
+
+Lua's `melon.input.stick()` has the raw axes of the pad pushed furthest: -1 to 1, right and down positive, no dead zone.
+
+### Motion Pak
+
+While a running game has a Motion Pak (Homebrew or Retail) in its GBA slot, `src/MotionInput` hands the core an acceleration and a rotation each
+pass of the frame loop. They come from the first of these that's there:
+
+1. The motion sensors of the pad that played last, else of the first pad with some, through SDL. Only then are they on. Steam's virtual pad has
+   none. The axes are the app's: DS X = pad X, DS Y = -pad Z, DS Z = pad Y.
+2. The computer's own sensor on Linux (`src/BuiltInMotion`), as handhelds have: under `/sys/bus/iio/devices`, a device with an accelerometer and a
+   gyroscope, else the first of each, whatever their numbers and names. The kernel's mount matrix turns it to the screen's axes (right, up,
+   out of the screen), which are the DS's; a turned screen isn't followed. A thread of its own reads it (about 4 ms a reading on a ROG Ally), none in a menu or a pause.
+3. A DS lying flat.
+
+The log's `motion:` line says which. A hidden run has only `--ui-script`'s `motion` step.
 
 ## WideMelon camera
 
@@ -1045,6 +1061,18 @@ still gets that much written, as without a sleep.
 On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
 the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a
 system bus or logind nothing changes, and when logind refuses the lock the game still pauses, but the sleep doesn't wait for it.
+
+### Microphone
+
+Settings > Audio > Microphone source, or a game's own in its settings: None, Blow (the core's recording of blowing, over and over) or Device
+microphone (the system's default recording device). The setting applies to a running game at once, unless the game has its own. The app
+starts at Blow; here it's None, as some games (Phantom Hourglass, Nintendogs) listen from their start. Toggle microphone (unbound) switches it for the game that runs.
+
+`src/MicInput` opens the device only while a game listens to it, and closes it in a menu, a pause, the computer's sleep and at the end; a game that
+stops listening keeps it 1.5 s longer, as the core stops it after two frames without a read. A thread of its own opens and
+closes it, SDL's callback resamples to the core's rate into a ring without locks, and the emulator thread takes what's there, or silence. So a
+device that's missing, unplugged or stuck holds nothing up: a toast says it can't be opened, and it's tried again when one is plugged in or the
+game goes on. The log's `microphone:` lines say when it opened and closed.
 
 ## Frame pacing
 
@@ -1410,6 +1438,6 @@ so a translucent pixel of a background comes out darker on the phone; the deskto
 
 ### Game settings and camera
 
-The game settings have no microphone source yet, and widescreen has no wide layout pick; the app's long press is holding confirm or the
+The pause menu has no Game settings, so a game's own microphone source waits for its next start, where the app's applies at once. Widescreen has no wide layout pick; the app's long press is holding confirm or the
 mouse for half a second here. They're kept by RetroAchievements hash, where the app keeps them with each ROM file. The WideMelon camera's
 zoom has no default controller button (the app's is R3, which switches the right stick here), and the mouse stands in for drag and pinch.
