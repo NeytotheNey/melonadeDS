@@ -22,6 +22,9 @@ void BindInput(Ui::Host& host, Input& input, Settings& settings)
             if (!input.RumbleEnabled)
                 input.StopRumble();
         }
+        // a game's width is set as it boots
+        if (key == "widescreen_default")
+            return false;
         return isLive;
     };
 }

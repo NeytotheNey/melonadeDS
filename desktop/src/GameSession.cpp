@@ -205,7 +205,7 @@ WideCameraCallbacks GameSession::CameraCallbacks()
 
 void GameSession::StartWidescreen(const RomConfig& game)
 {
-    std::optional<int> viewWidth = game.WideViewWidth;
+    std::optional<int> viewWidth = Frontend::EffectiveWideViewWidth(game.WideOff, game.WideViewWidth, opts.Core.WidescreenDefault);
     if (opts.WideWidthArg)
         viewWidth = *opts.WideWidthArg == 256 ? std::nullopt : opts.WideWidthArg;
     bool cameraOn = opts.WideCameraArg.value_or(game.WideCamera);

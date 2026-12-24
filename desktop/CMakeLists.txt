@@ -551,8 +551,12 @@ add_executable(melonade-desktop-tests
     src/camera/WideCameraController.h
     src/camera/WidescreenLaunch.cpp
     src/camera/WidescreenLaunch.h
+    src/layout/LayoutEditing.cpp
+    src/layout/LayoutEditing.h
     src/layout/LayoutGeometry.cpp
-    src/layout/LayoutGeometry.h)
+    src/layout/LayoutGeometry.h
+    src/layout/LayoutModel.cpp
+    src/layout/LayoutModel.h)
 # the scripts' arbiters (src/lua/requests); the effects' values are render/PresentFrame.h's, whose core and GL headers are only declarations
 target_sources(melonade-desktop-tests PRIVATE
     src/lua/requests/LuaEffectRequests.h

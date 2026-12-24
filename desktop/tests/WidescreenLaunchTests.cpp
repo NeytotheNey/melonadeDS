@@ -116,3 +116,26 @@ TEST(WidescreenLaunchCamera, theCameraNeedsWidescreenAndAWideRenderer)
     CHECK(!Resolve(std::nullopt, true, std::nullopt).IsCameraOn());
     CHECK(!Resolve(342, true, std::nullopt, false).IsCameraOn());
 }
+
+TEST(WidescreenDefault, aRatiosWidthIsEvenAndOffHasNone)
+{
+    CHECK_EQ(308, WidescreenViewWidth("16:10"));
+    CHECK_EQ(342, WidescreenViewWidth("16:9"));
+    CHECK_EQ(426, WidescreenViewWidth("20:9"));
+    CHECK_EQ(448, WidescreenViewWidth("21:9"));
+    CHECK_EQ(0, WidescreenViewWidth("off"));
+    CHECK_EQ(0, WidescreenViewWidth(""));
+}
+
+TEST(WidescreenDefault, onlyAGameWithoutAChoiceFollowsIt)
+{
+    CHECK_NONE(EffectiveWideViewWidth(false, std::nullopt, "off"));
+    CHECK_EQ(342, SOME(EffectiveWideViewWidth(false, std::nullopt, "16:9")));
+    CHECK_EQ(426, SOME(EffectiveWideViewWidth(false, 426, "16:9")));
+    CHECK_EQ(426, SOME(EffectiveWideViewWidth(false, 426, "off")));
+    // switched off for the game, whatever width it had
+    CHECK_NONE(EffectiveWideViewWidth(true, std::nullopt, "16:9"));
+    CHECK_NONE(EffectiveWideViewWidth(true, 426, "16:9"));
+    // a width the core doesn't take is off, as in the app
+    CHECK_NONE(EffectiveWideViewWidth(false, 341, "16:9"));
+}

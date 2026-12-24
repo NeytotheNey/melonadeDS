@@ -1,4 +1,4 @@
-// The controllers in the menus: the input mapping and the rumble setting.
+// The controllers, the microphone and the widescreen default in the menus.
 #pragma once
 
 namespace Ui { struct Host; }

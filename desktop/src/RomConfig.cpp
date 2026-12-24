@@ -323,14 +323,14 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
     {
         bool isView = key == "wideViewWidth";
         std::optional<int> width = ParseWidth(value);
-        if (value == (isView ? "off" : "default"))
-            width.reset();
-        else if (!width)
+        if (!width && value != "default" && !(isView && value == "off"))
         {
-            error = key + (isView ? " is a width or off" : " is a width or default");
+            error = key + (isView ? " is a width, off or default" : " is a width or default");
             return false;
         }
         (isView ? WideViewWidth : WideCameraMaxWidth) = width;
+        if (isView)
+            WideOff = value == "off";
     }
     else if (key == "wideCameraZoom")
     {

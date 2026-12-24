@@ -52,13 +52,6 @@ constexpr float ART_WIDTH = 60;
 constexpr float HEADER_ROW_HEIGHT = 67;
 constexpr float PLAY_WIDTH = 160;
 
-// WidescreenAspect.viewWidth: the even 3D view width of a ratio's key, 0 for one it doesn't know
-int AspectViewWidth(const std::string& key)
-{
-    std::optional<float> ratio = Frontend::WidescreenAspectRatio(key);
-    return ratio ? Frontend::RoundToInt(*ratio * Frontend::DS_SCREEN_HEIGHT) : 0;
-}
-
 // WidescreenAspect.fromViewWidth: the ratio whose width is closest to [viewWidth], as an index into WidescreenAspectKeys
 int AspectIndexOf(int viewWidth)
 {
@@ -66,7 +59,7 @@ int AspectIndexOf(int viewWidth)
     int best = 0;
     for (int i = 1; i < (int)keys.size(); i++)
     {
-        if (std::abs(AspectViewWidth(keys[i]) - viewWidth) < std::abs(AspectViewWidth(keys[best]) - viewWidth))
+        if (std::abs(Frontend::WidescreenViewWidth(keys[i]) - viewWidth) < std::abs(Frontend::WidescreenViewWidth(keys[best]) - viewWidth))
             best = i;
     }
     return best;
@@ -379,11 +372,15 @@ private:
         SectionLabel(app, "Widescreen");
         if (host.Settings && host.Settings->GetString("video_renderer", "compute") == "software")
             NoteText(app, "Needs the OpenGL, Compute or Vulkan renderer. With the software renderer the game shows at its normal width.");
-        std::optional<int> wideViewWidth = Frontend::ValidWideViewWidth(config.WideViewWidth);
+        std::string defaultAspect = host.Settings ? host.Settings->GetString("widescreen_default", "off") : "off";
+        std::optional<int> wideViewWidth = Frontend::EffectiveWideViewWidth(config.WideOff, config.WideViewWidth, defaultAspect);
         if (ToggleRow(app, "##wide", 0, "Use widescreen", "Widens the 3D view; 2D, menus and touch stay the same. Applies "
                 "when the game starts", wideViewWidth.has_value(), Start == FocusStart::FirstRow))
         {
-            config.WideViewWidth = wideViewWidth ? std::nullopt : std::optional<int>(AspectViewWidth(kDefaultAspect));
+            // switched off is stored too, or the widescreen default would have it on again
+            config.WideOff = wideViewWidth.has_value();
+            int onWidth = Frontend::WidescreenViewWidth(defaultAspect);
+            config.WideViewWidth = wideViewWidth ? std::nullopt : std::optional<int>(onWidth > 0 ? onWidth : Frontend::WidescreenViewWidth(kDefaultAspect));
             Store(app, config);
         }
         Track("wide");
@@ -395,7 +392,8 @@ private:
         Track("wideaspect", true);
         if (picked >= 0)
         {
-            config.WideViewWidth = AspectViewWidth(aspects[picked]);
+            config.WideOff = false;
+            config.WideViewWidth = Frontend::WidescreenViewWidth(aspects[picked]);
             Store(app, config);
         }
 

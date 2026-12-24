@@ -45,6 +45,7 @@ const Option kFullscreen[] = {{"borderless", "Borderless"}, {"exclusive", "Exclu
 // The app's video_filtering list, which leaves out SCANLINES; --filter scanlines shows it.
 const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2xBR"}, {"hq2x", "HQ2X"}, {"hq4x", "HQ4X"},
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
+const Option kWidescreenDefaults[] = {{"off", "Off"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"20:9", "20:9"}, {"21:9", "21:9"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
 const Option kRewindPositions[] = {{"top", "Top"}, {"bottom", "Bottom"}};
@@ -487,6 +488,9 @@ private:
         if (renderer == "compute")
             Selector(app, "desktop_smooth_textures", "Smooth textures", kSmoothTextures, "off",
                 "Smooths blocky 3D textures. Needs internal resolution 2x or higher");
+        if (!soft)
+            Selector(app, "widescreen_default", "Widescreen by default", kWidescreenDefaults, "off",
+                "For games without their own widescreen choice in the Mods tab. Applies the next time a game starts");
         SectionLabel(app, "Accuracy");
         Toggle(app, "video_edge_marking", "Edge marking",
             soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
@@ -506,7 +510,8 @@ private:
         Toggle(app, "frame_pacing_buffer", "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
         Toggle(app, "frame_pacing_smooth_30fps", "Frame interpolation",
             soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
-        NoteText(app, "Everything here applies to a running game at once.");
+        NoteText(app, soft ? "Everything here applies to a running game at once."
+            : "Everything here but Widescreen by default applies to a running game at once.");
     }
 
     void DrawPerformance(App& app)

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 namespace Frontend
 {
@@ -15,6 +16,10 @@ constexpr int DEFAULT_WIDE_CAMERA_MAX_WIDTH = 512;
 
 // RomModsConfig.validWideViewWidth: [wideViewWidth] if the core takes it (even, 256 to 768), otherwise none
 std::optional<int> ValidWideViewWidth(std::optional<int> wideViewWidth);
+// WidescreenAspect.viewWidth: the even 3D view width of a ratio's key (WidescreenAspectKeys), 0 for "off" and keys it doesn't know
+int WidescreenViewWidth(const std::string& aspectKey);
+// RomModsConfig.getEffectiveWideViewWidth: none when off for the game, else its own width, else the widescreen_default setting's ratio
+std::optional<int> EffectiveWideViewWidth(bool isOffForGame, std::optional<int> wideViewWidth, const std::string& defaultAspectKey);
 // RomModsConfig.validWideCameraMaxWidth: [wideCameraMaxWidth] if the core takes it, otherwise DEFAULT_WIDE_CAMERA_MAX_WIDTH
 int ValidWideCameraMaxWidth(std::optional<int> wideCameraMaxWidth);
 
