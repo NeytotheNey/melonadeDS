@@ -6,10 +6,12 @@
 #include <cstdlib>
 #include <memory>
 
+#include "GPU3D_TexUpscale.h"
 #include "GPU_Shadow2D.h"
 #include "MemConstants.h"
 #include "NDS.h"
 
+#include "RewindStates.h"
 #include "RunOptions.h"
 
 using namespace melonDS;
@@ -52,6 +54,13 @@ Options::RenderToggles ReadToggles(const Options& opts, const Frontend::Settings
     return t;
 }
 
+Frontend::RewindSettings ReadRewindSettings(const Frontend::Settings& settings)
+{
+    return Frontend::MakeRewindSettings(settings.GetBool("enable_rewind", false),
+        settings.GetInt("rewind_period", Frontend::REWIND_PERIOD_DEFAULT_SECONDS),
+        settings.GetInt("rewind_window", Frontend::DefaultRewindSteps(Frontend::MemoryBytes())));
+}
+
 // Screen look from settings with the app's keys; the DS screen colors switch is still a setting here.
 Frontend::RendererConfig ReadRendererConfig(const Frontend::Settings& settings)
 {
@@ -62,6 +71,13 @@ Frontend::RendererConfig ReadRendererConfig(const Frontend::Settings& settings)
     config.DsScreenColors = settings.GetBool("video_ds_screen_colors", false);
     config.ScreenShadow = settings.GetBool("video_screen_shadow", false);
     return config;
+}
+
+// desktop_smooth_textures as GPU::TexUpscale's value; anything unknown is off
+int TexUpscaleFromSetting(const Frontend::Settings& settings)
+{
+    std::string value = settings.GetString("desktop_smooth_textures", "off");
+    return value == "xbrz" ? TexUpscale_xBRZ : value == "xbrz_outlines" ? TexUpscale_xBRZOutlines : TexUpscale_Off;
 }
 
 // fast_forward_speed_multiplier: the app's list values as text ("-1" unlimited, "1.5", "2", ...), 0 for unlimited
@@ -88,6 +104,8 @@ void ApplySettings(Options& opts, const Frontend::Settings& settings)
     opts.VSync = settings.GetBool("frame_pacing_vsync", true);
     opts.FrameBuffer = settings.GetBool("frame_pacing_buffer", true);
     opts.Toggles = ReadToggles(opts, settings);
+    opts.TexUpscale = TexUpscaleFromSetting(settings);
+    opts.Rewind = ReadRewindSettings(settings);
     // the interpreter by default here (the JIT is slower on x86-64, see the README), where the app's default is on
     opts.Jit = settings.GetBool("enable_jit", false);
     // FreeBIOS unless the custom BIOS is on and its folder set (--bios sets both)
@@ -185,9 +203,11 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
         .audioLatency = AudioLatency::Medium,
         .micSource = 0,
     };
-    config->rewindEnabled = 0;
-    config->rewindCaptureSpacingSeconds = 10;
-    config->rewindLengthSeconds = 60;
+    config->rewindEnabled = opts.Rewind.IsEnabled;
+    config->rewindCaptureSpacingSeconds = opts.Rewind.PeriodSeconds;
+    // the core divides it by the spacing again
+    config->rewindLengthSeconds = Frontend::RewindStateCount(opts.Rewind, {opts.ConsoleType == 1, opts.HasMemoryExpansion},
+        Frontend::ComputerRewindMemory()) * opts.Rewind.PeriodSeconds;
     config->firmwareConfiguration = {};
     switch (renderer)
     {
@@ -251,6 +271,8 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
 // Applies the debug.melonade.* switches from the command line to [nds]; the rest go to setDebugOverrides.
 DebugProperties::Overrides ApplySwitches(const Options& opts, NDS& nds)
 {
+    // before the switches, so --set TexUpscale wins
+    nds.GPU.TexUpscale = opts.TexUpscale;
     for (const std::string& set : opts.Sets)
     {
         if (!Frontend::ApplySet(nds.GPU, set))

@@ -10,6 +10,8 @@
 #include "imgui_internal.h"
 #include "Gamescope.h"
 #include "PosixCompat.h"
+#include "RewindSettings.h"
+#include "RewindStates.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
@@ -33,6 +35,7 @@ namespace
 struct Option { const char* Value; const char* Name; };
 
 const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}, {"vulkan", "Vulkan (Experimental)"}};
+const Option kSmoothTextures[] = {{"off", "Off"}, {"xbrz", "xBRZ"}, {"xbrz_outlines", "xBRZ with original outlines"}};
 const Option kThemes[] = {{"light", "Light"}, {"dark", "Dark"}, {"manila", "Manila"}, {"system", "System"}};
 const Option kAccents[] = {{"melon", "Melon"}, {"orange", "Orange"}, {"cyan", "Cyan"}, {"pink", "Pink"}};
 const Option kEffects[] = {{"full", "Full"}, {"low", "Low"}, {"off", "Off"}};
@@ -44,7 +47,9 @@ const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
+const Option kRewindPositions[] = {{"top", "Top"}, {"bottom", "Bottom"}};
 const Option kSpeeds[] = {{"-1", "Unlimited"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"8", "8x"}};
+const Option kKeptBackups[] = {{"3", "3"}, {"5", "5"}, {"10", "10"}, {"20", "20"}, {"50", "50"}};
 
 constexpr int MAX_RESOLUTION = 16;
 constexpr int VOLUME_STEPS = 10;
@@ -310,7 +315,9 @@ private:
         case SettingsPageId::Audio: DrawAudio(app); break;
         case SettingsPageId::Performance: DrawPerformance(app); break;
         case SettingsPageId::Library: DrawLibrary(app); break;
+        case SettingsPageId::Saves: DrawSaves(app); break;
         case SettingsPageId::RetroAchievements: DrawAchievements(app); break;
+        case SettingsPageId::Cheats: DrawCheats(app); break;
         case SettingsPageId::Bios: DrawBios(app); break;
         case SettingsPageId::Appearance: DrawAppearance(app); break;
         }
@@ -374,9 +381,10 @@ private:
 
     // a value between arrows, with the list of all of them on confirm
     template <size_t N> void Selector(App& app, const char* key, const char* label, const Option (&options)[N], const char* fallback,
-        const char* detail = nullptr, bool isScale = false)
+        const char* detail = nullptr, bool isScale = false, bool enabled = true)
     {
-        int picked = SelectorRow(app, key, label, detail, NamesOf(options), Current(app, key, options, fallback), TakeFirst(), isScale);
+        int picked = SelectorRow(app, key, label, detail, NamesOf(options), Current(app, key, options, fallback), enabled && TakeFirst(), isScale,
+            enabled);
         // the row is the last item until a change draws something else
         Track(key, true);
         if (picked >= 0)
@@ -476,6 +484,9 @@ private:
         Toggle(app, "video_hires_capture", "Upscaled display capture", "Keeps copied screens, like the White 2 title, sharp when upscaled", false);
         Toggle(app, "video_filter_2d", "Smooth 2D edges", "Smooths jagged 2D edges at 2x and above", false);
         Toggle(app, "video_sharper_rotated_2d", "Sharper rotated 2D", "Draws rotated and scaled 2D at full resolution", false);
+        if (renderer == "compute")
+            Selector(app, "desktop_smooth_textures", "Smooth textures", kSmoothTextures, "off",
+                "Smooths blocky 3D textures. Needs internal resolution 2x or higher");
         SectionLabel(app, "Accuracy");
         Toggle(app, "video_edge_marking", "Edge marking",
             soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
@@ -504,6 +515,10 @@ private:
         Toggle(app, "enable_jit", "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
         SectionLabel(app, "Speed");
         Selector(app, "fast_forward_speed_multiplier", "Fast-forward max speed", kSpeeds, "-1");
+        SectionLabel(app, "Diagnostics");
+        if (DetailRow(app, "##overlay", 0, "Performance overlay", "Shows FPS, CPU, GPU and more over the game", TakeFirst()))
+            app.Push(MakePerformanceOverlayScreen());
+        Track("overlay");
     }
 
     // the global layout (input_layout_id, the app's key); a game with its own shows that one instead
@@ -573,6 +588,21 @@ private:
         Folder(app, "bios_dir", "DS BIOS folder", "bios9.bin, bios7.bin, firmware.bin");
         Folder(app, "dsi_bios_dir", "DSi BIOS folder", "bios9.bin, bios7.bin, firmware.bin, nand.bin");
         Toggle(app, "show_bios", "Show boot screen", custom ? kNextGame : "Needs the custom BIOS and firmware", false);
+    }
+
+    void DrawCheats(App& app)
+    {
+        SectionLabel(app, "Cheats");
+        Toggle(app, "cheats_enabled", "Enable cheats", "Off in hardcore mode", false);
+        if (DetailRow(app, "##cheatgames", 0, "Games with cheats", "Folders, cheats and which are on"))
+            app.Push(MakeCheatGamesScreen());
+        Track("cheatgames");
+        if (DetailRow(app, "##importcheats", 0, "Import cheats", "From an XML or a usrcheat.dat database. It replaces the last imported one"))
+            ImportCheats(app);
+        Track("importcheats");
+        if (DangerRow(app, "##deletecheats", "Delete imported cheats", "The ones you made stay", "Delete"))
+            AskDeleteImportedCheats(app);
+        Track("deletecheats");
     }
 
     void DrawAudio(App& app)
@@ -654,6 +684,35 @@ private:
         });
     }
 
+    // a slider over whole numbers from [least] to [most]
+    void NumberSlider(App& app, const char* key, const char* label, int value, int least, int most, const std::function<std::string(int)>& format,
+        bool enabled)
+    {
+        int step = std::clamp(value, least, most) - least;
+        int picked = SliderRow(app, key, 0, label, [&](int shown) { return format(shown + least); }, step, most - least, enabled && TakeFirst(), enabled);
+        Track(key, true);
+        if (picked >= 0 && picked != step)
+            Change(app, key, picojson::value((double)(picked + least)));
+    }
+
+    void DrawRewind(App& app)
+    {
+        using namespace Frontend;
+        const Frontend::Settings& s = Store(app);
+        bool isOn = s.GetBool("enable_rewind", false);
+        int period = s.GetInt("rewind_period", REWIND_PERIOD_DEFAULT_SECONDS), steps = s.GetInt("rewind_window", DefaultRewindSteps(MemoryBytes()));
+        auto seconds = [](int value) { return std::to_string(value) + "s"; };
+        SectionLabel(app, "Rewind");
+        Toggle(app, "enable_rewind", "Rewind",
+            isOn ? nullptr : "Saves a state every few seconds so you can jump back a little. Uses extra memory", false);
+        NumberSlider(app, "rewind_period", "Save period", period, 1, REWIND_PERIOD_MAX_SECONDS, seconds, isOn);
+        NumberSlider(app, "rewind_window", "Rewind length", steps, 1, REWIND_STEPS_MAX,
+            [&](int value) { return seconds(value * REWIND_STEP_SECONDS); }, isOn);
+        Selector(app, "rewind_window_position", "Rewind window position", kRewindPositions, "bottom", nullptr, false, isOn);
+        if (isOn)
+            NoteText(app, RewindMemoryText(MakeRewindSettings(isOn, period, steps), ComputerRewindMemory()));
+    }
+
     // the ROM folders (rom_search_dirs, the app's key), each one changed with A or removed with X, then adding one and a rescan
     void DrawLibrary(App& app)
     {
@@ -698,6 +757,17 @@ private:
                   "being downloaded.");
         if (s.IsOverridden("rom_search_dirs"))
             NoteText(app, "--rom-folder set these folders for this run: changes here last until it ends.");
+    }
+
+    void DrawSaves(App& app)
+    {
+        SectionLabel(app, "Save backups");
+        Toggle(app, "save_backup_on_game_start", "Back up when a game starts", "Copy your save before the game loads it", true);
+        Toggle(app, "save_backup_on_state_load", "Back up when loading a save state", "Copy your save each time you load a save state", true);
+        std::string detail = "Keeps the newest " + std::string(kKeptBackups[Current(app, "save_backups_to_keep", kKeptBackups, "10")].Name)
+            + ". Lowering this deletes older ones the next time a backup is made.";
+        Selector(app, "save_backups_to_keep", "Backups to keep per game", kKeptBackups, "10", detail.c_str());
+        DrawRewind(app);
     }
 
     // The metadata sync rows: Web API key, test, libretro thumbnails, Refresh, Clear art, status.

@@ -622,7 +622,7 @@ ImVec2 Message(App& app, ImVec2 min, ImVec2 max, const char* word, const char* r
     return ImVec2(middle, lines.empty() ? y : y + gap);
 }
 
-Dialog DialogBox(App& app, const std::string& title, float width, float contentHeight, bool hasButtons)
+Dialog DrawDialogBox(App& app, const std::string& title, float width, float contentHeight, bool hasButtons)
 {
     const TerminalColors& c = app.Terminal();
     ImVec2 win = ImGui::GetMainViewport()->Pos, size = ImGui::GetMainViewport()->Size;

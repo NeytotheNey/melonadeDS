@@ -50,6 +50,7 @@ namespace
 
 // the recent games the settings keep
 constexpr size_t kMaxRecent = 10;
+constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
@@ -64,6 +65,16 @@ void AddRecentRom(Frontend::Settings& settings, const std::string& path)
             list.emplace_back(item);
     }
     settings.Set("desktop_recent_roms", picojson::value(list));
+}
+
+// MakeConfiguration for a game, which keeps no rewind states in hardcore
+std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeSessionConfiguration(const Options& opts, RendererType renderer, int scale,
+    bool isHardcore)
+{
+    auto config = MakeConfiguration(opts, renderer, scale);
+    if (isHardcore)
+        config->rewindEnabled = 0;
+    return config;
 }
 
 }
@@ -147,6 +158,7 @@ GameSession::GameSession(Options& opts, Settings& settings, Layouts& layouts, Li
     DesktopEventMessenger& messenger, const fs::path& profileDir, bool temporaryProfile, SDL_Window* emuWindow, SDL_GLContext emuContext,
     const EmulatorThread::Callbacks& callbacks, LayoutPicks picks)
     : StatsLabel(RendererName(opts.Renderer)), Renderer(opts.Renderer), Scale(opts.Scale), Camera(CameraCallbacks()), Picks(std::move(picks)),
+      PlayTime(AwakeNowMs, [this](const std::string& path, int64_t ms) { this->library.AddPlayTime(path, ms); }),
       opts(opts), settings(settings), layouts(layouts), library(library), windows(windows), presenter(presenter), audio(audio), input(input),
       emuThread(emuThread), achievements(achievements), luaSession(luaSession), metadata(metadata), messenger(messenger), profileDir(profileDir),
       temporaryProfile(temporaryProfile), emuWindow(emuWindow), emuContext(emuContext), callbacks(callbacks)
@@ -240,8 +252,52 @@ void GameSession::StartWidescreen(const RomConfig& game)
 
 void GameSession::UpdateConfiguration(MelonDSAndroid::MelonInstance& instance)
 {
-    instance.updateConfiguration(MakeConfiguration(opts, Renderer, Scale));
+    instance.updateConfiguration(MakeSessionConfiguration(opts, Renderer, Scale, HardcoreNow()));
     PrintRenderer = true;
+}
+
+void GameSession::StartRewindAfterHardcore()
+{
+    if (!Emu || !IsRewindHeld || achievements.IsHardcoreSession())
+        return;
+    IsRewindHeld = false;
+    emuThread.Post([this](MelonDSAndroid::MelonInstance& instance) { UpdateConfiguration(instance); });
+}
+
+bool GameSession::LoadState(MelonDSAndroid::MelonInstance& instance, const std::string& file)
+{
+    if (!LoadStateFile(opts, instance, file))
+        return false;
+    BackUpAfterStateLoad(instance);
+    return true;
+}
+
+void GameSession::BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance)
+{
+    if (!BacksUpOnStateLoad)
+        return;
+    // the load wrote what the game had saved; still pending, that write failed and is tried again while a backup would read it
+    if (instance.isNdsSavePending())
+        fprintf(stderr, "save backup: none after this state load, as the save is still to be written\n");
+    else
+        (void)Backups.BackUp(PathFromUtf8(RunningSave), KeptOnStateLoad);
+}
+
+void GameSession::ApplySaveBackupSettings()
+{
+    KeptOnStateLoad = SaveBackupsToKeep();
+    BacksUpOnStateLoad = settings.GetBool("save_backup_on_state_load", true);
+}
+
+int GameSession::SaveBackupsToKeep() const
+{
+    return settings.GetInt("save_backups_to_keep", SAVE_BACKUPS_KEPT);
+}
+
+std::string GameSession::SavePathOf(const std::string& path) const
+{
+    fs::path save = PathFromUtf8(path).replace_extension(".sav");
+    return PathToUtf8(temporaryProfile ? profileDir / "saves" / save.filename() : save);
 }
 
 bool GameSession::HardcoreNow()
@@ -386,6 +442,7 @@ void GameSession::Stop()
 {
     if (!Emu)
         return;
+    EndPlayTime();
     // the audio callback lets go of the instance first
     audio.SetInstance(nullptr);
     input.StopRumble();
@@ -398,6 +455,7 @@ void GameSession::Stop()
     }
     emuThread.Stop();
     Emu = nullptr;
+    Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
     OnAchievementSessionEnd();
@@ -430,6 +488,12 @@ void GameSession::Stop()
 
 bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile)
 {
+    // before the game that runs now is stopped for nothing
+    if (Backups.IsRestoring(PathFromUtf8(SavePathOf(path))))
+    {
+        BootError = RESTORING_TEXT;
+        return false;
+    }
     Stop();
     BootError.clear();
     if (romFile.empty())
@@ -469,6 +533,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // from here a failed boot undoes the game's layout and camera, as a stop does
     auto bootFailed = [&]
     {
+        BootHardcore = IsRewindHeld = false;
         ResetGameView();
         return false;
     };
@@ -477,9 +542,13 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     if (!args)
         return bootFailed();
 
+    // hardcore is decided here, as BeginSession will decide it once the thread runs: no rewind, scripts or state loads then, as the app
+    BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
+    IsRewindHeld = BootHardcore;
+    opts.HasMemoryExpansion = GbaSlotOf(game, commandLine) == RomConfig::GbaSlot::MemoryExpansion;
     // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
     MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
-    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeConfiguration(opts, Renderer, Scale), std::move(args),
+    auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore), std::move(args),
         std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
 
@@ -578,22 +647,39 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
     return args;
 }
 
+RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLine) const
+{
+    if (!commandLine || opts.GbaRomPath.empty())
+        return game.Gba;
+    return opts.GbaRomPath == "rumble" ? RomConfig::GbaSlot::RumblePak : RomConfig::GbaSlot::GbaRom;
+}
+
 bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine,
     const RomConfig& game)
 {
     // Test runs copy the save into the temp profile so they never write a real save.
-    std::string savePath = Frontend::PathToUtf8(Frontend::PathFromUtf8(path).replace_extension(".sav"));
+    std::string savePath = SavePathOf(path);
     if (commandLine && !opts.SavePath.empty())
         savePath = opts.SavePath;
     else if (temporaryProfile)
     {
-        fs::path copy = profileDir / "saves" / Frontend::PathFromUtf8(path).filename().replace_extension(".sav");
+        fs::path copy = Frontend::PathFromUtf8(savePath), real = Frontend::PathFromUtf8(path).replace_extension(".sav");
         std::error_code saveError;
         fs::create_directories(copy.parent_path(), saveError);
-        if (!fs::exists(copy, saveError) && fs::exists(Frontend::PathFromUtf8(savePath), saveError))
-            fs::copy_file(Frontend::PathFromUtf8(savePath), copy, saveError);
-        savePath = Frontend::PathToUtf8(copy);
+        if (!fs::exists(copy, saveError) && fs::exists(real, saveError))
+            fs::copy_file(real, copy, saveError);
     }
+    // from here a restore of this save is refused
+    if (!Backups.MarkRunning(PathFromUtf8(savePath)))
+    {
+        BootError = RESTORING_TEXT;
+        return false;
+    }
+    RunningSave = savePath;
+    ApplySaveBackupSettings();
+    // before the core has the .sav, so nothing writes it: the last game's writer ended with it
+    if (settings.GetBool("save_backup_on_game_start", true))
+        (void)Backups.BackUp(PathFromUtf8(savePath), SaveBackupsToKeep());
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
@@ -601,17 +687,13 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
             romFile.c_str(), savePath.c_str());
+        Backups.MarkStopped();
         return false;
     }
     // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
     using Slot = Frontend::RomConfig::GbaSlot;
-    Slot slot = game.Gba;
-    std::string gbaRom = game.GbaRomPath;
-    if (commandLine && !opts.GbaRomPath.empty())
-    {
-        slot = opts.GbaRomPath == "rumble" ? Slot::RumblePak : Slot::GbaRom;
-        gbaRom = opts.GbaRomPath;
-    }
+    Slot slot = GbaSlotOf(game, commandLine);
+    std::string gbaRom = commandLine && !opts.GbaRomPath.empty() ? opts.GbaRomPath : game.GbaRomPath;
     if (slot == Slot::RumblePak)
     {
         instance.loadRumblePak();
@@ -639,8 +721,6 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
 void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
     bool commandLine, const std::string& raHash)
 {
-    // hardcore is decided here, as BeginSession will decide it once the thread runs: no scripts and no state loads then, as the app
-    BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
     if (BootHardcore && commandLine && !opts.LuaScriptPaths.empty())
         fprintf(stderr, "ra: --lua-script ignored in hardcore mode\n");
     // the scripts, before the emulator thread starts, whose MelonInstance::start() loads them with the game
@@ -685,6 +765,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
         printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
     else
         printf("game: %s\n", path.c_str());
+    OnGameReady(romFile);
     MelonDSAndroid::MelonInstance* started = instance.get();
     emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
     emuThread.Start(emuWindow, emuContext, std::move(instance), callbacks);
@@ -694,6 +775,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
     achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
     audio.SetInstance(started);
     audio.SetRunning(true);
+    PlayTime.Start(path);
 }
 
 }

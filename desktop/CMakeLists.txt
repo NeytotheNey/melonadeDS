@@ -134,6 +134,24 @@ add_executable(melonade-desktop
     src/camera/WideCameraController.h
     src/camera/WidescreenLaunch.cpp
     src/camera/WidescreenLaunch.h
+    src/cheats/CheatBindings.cpp
+    src/cheats/CheatBindings.h
+    src/cheats/CheatCode.cpp
+    src/cheats/CheatCode.h
+    src/cheats/CheatDb.cpp
+    src/cheats/CheatDb.h
+    src/cheats/CheatModel.h
+    src/cheats/CheatParsers.h
+    src/cheats/Cheats.cpp
+    src/cheats/Cheats.h
+    src/cheats/CheatText.cpp
+    src/cheats/CheatText.h
+    src/cheats/SessionCheats.cpp
+    src/cheats/SessionCheats.h
+    src/cheats/UsrCheatParser.cpp
+    src/cheats/XmlCheatParser.cpp
+    src/cheats/XmlReader.cpp
+    src/cheats/XmlReader.h
     src/CommandLine.cpp
     src/CommandLine.h
     src/Controls.cpp
@@ -196,8 +214,20 @@ add_executable(melonade-desktop
     src/MetadataSync.cpp
     src/MetadataSync.h
     src/MetadataSyncInternal.h
+    src/overlay/FrameIntervals.cpp
+    src/overlay/FrameIntervals.h
+    src/overlay/OverlayText.cpp
+    src/overlay/OverlayText.h
+    src/overlay/PerformanceSampler.cpp
+    src/overlay/PerformanceSampler.h
+    src/overlay/SysfsText.cpp
+    src/overlay/SysfsText.h
+    src/overlay/SystemSources.cpp
+    src/overlay/SystemSources.h
     src/PlatformBase.cpp
     src/Frontend.h
+    src/PlayTime.cpp
+    src/PlayTime.h
     src/Presenter.cpp
     src/Presenter.h
     src/render/Backgrounds.cpp
@@ -232,6 +262,10 @@ add_executable(melonade-desktop
     src/render/TiltShiftEffect.h
     "${CMAKE_BINARY_DIR}/generated/shader_files.inc"
     src/Resources.h
+    src/RewindSettings.cpp
+    src/RewindSettings.h
+    src/RewindStates.cpp
+    src/RewindStates.h
     src/RomFile.cpp
     src/RomFile.h
     src/RomHashes.cpp
@@ -240,6 +274,10 @@ add_executable(melonade-desktop
     src/RunConfig.cpp
     src/RunConfig.h
     src/RunOptions.h
+    src/SaveBackupNames.cpp
+    src/SaveBackupNames.h
+    src/SaveBackups.cpp
+    src/SaveBackups.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -297,6 +335,10 @@ add_executable(melonade-desktop
     src/ui/LayoutEditorMenus.cpp
     src/ui/LayoutEditorScreen.cpp
     src/ui/LayoutsScreen.cpp
+    src/ui/CheatFormScreen.cpp
+    src/ui/CheatImportScreen.cpp
+    src/ui/CheatScreens.h
+    src/ui/CheatsScreen.cpp
     src/ui/LibraryArt.cpp
     src/ui/LibraryCards.cpp
     src/ui/LibraryCards.h
@@ -317,10 +359,15 @@ add_executable(melonade-desktop
     src/ui/PauseLayout.h
     src/ui/PauseMenu.h
     src/ui/PauseScreen.cpp
+    src/ui/PerformanceOverlay.cpp
+    src/ui/PerformanceOverlay.h
+    src/ui/PerformanceOverlayScreen.cpp
     src/ui/PointerDrag.cpp
     src/ui/PointerDrag.h
     src/ui/RaOverlay.cpp
     src/ui/RaOverlay.h
+    src/ui/RewindScreen.cpp
+    src/ui/SaveBackupsScreen.cpp
     src/ui/Screen.h
     src/ui/Screens.h
     src/ui/ScreenStack.cpp
@@ -595,6 +642,25 @@ target_sources(melonade-desktop-tests PRIVATE
     src/ui/ScreenStack.h
     src/ui/PauseLayout.cpp
     src/ui/PauseLayout.h)
+# the rewind settings and the rewind window's row (src/RewindSettings), plain logic, and the shared code's states
+target_sources(melonade-desktop-tests PRIVATE
+    tests/RewindManagerTests.cpp
+    tests/RewindSettingsTests.cpp
+    "${APP_CPP}/RewindManager.cpp"
+    src/RewindSettings.cpp
+    src/RewindSettings.h)
+# the performance overlay's texts, places and readings (src/overlay), without its thread
+target_sources(melonade-desktop-tests PRIVATE
+    tests/PerformanceOverlayTests.cpp
+    tests/SystemSourcesTests.cpp
+    src/overlay/FrameIntervals.cpp
+    src/overlay/FrameIntervals.h
+    src/overlay/OverlayText.cpp
+    src/overlay/OverlayText.h
+    src/overlay/SysfsText.cpp
+    src/overlay/SysfsText.h
+    src/overlay/SystemSources.cpp
+    src/overlay/SystemSources.h)
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp
@@ -640,6 +706,14 @@ target_sources(melonade-desktop-tests PRIVATE
     "${CORE_LIB}/src/GPU3D_Vulkan_Types.h"
     tools/vkreplay/SceneDumpFormat.h
     tools/vkreplay/SceneDumpInput.h)
+# the core's texture upscaling filters (GPU3D_TexUpscale), plain texels in and out with no GPU
+target_sources(melonade-desktop-tests PRIVATE
+    tests/TexUpscaleTests.cpp
+    "${CORE_LIB}/src/GPU3D_TexUpscale.cpp"
+    "${CORE_LIB}/src/GPU3D_TexUpscale.h"
+    "${CORE_LIB}/src/xbrz/xbrz.cpp")
+# as in the core's CMakeLists
+set_source_files_properties("${CORE_LIB}/src/xbrz/xbrz.cpp" PROPERTIES COMPILE_OPTIONS -fno-strict-aliasing)
 # scene dumps read back, for tests against what OpenGL made of a frame
 target_include_directories(melonade-desktop-tests PRIVATE tools/vkreplay)
 # the app's GBA save state file layout (GbaStateFile), plain byte handling with no mGBA
@@ -685,8 +759,33 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/FileUtilTests.cpp
     src/FileUtil.cpp
     src/FileUtil.h)
+# the play time clock and the save backups' names and rules, plain logic
+target_sources(melonade-desktop-tests PRIVATE
+    tests/PlayTimeTests.cpp
+    tests/SaveBackupNamesTests.cpp
+    src/PlayTime.cpp
+    src/PlayTime.h
+    src/SaveBackupNames.cpp
+    src/SaveBackupNames.h)
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
+# the cheats: their files, their codes and their database (src/cheats)
+target_sources(melonade-desktop-tests PRIVATE
+    tests/CheatCodeTests.cpp
+    tests/CheatDbTests.cpp
+    tests/CheatParserTests.cpp
+    tests/CheatTestFiles.h
+    src/cheats/CheatCode.cpp
+    src/cheats/CheatDb.cpp
+    src/cheats/Cheats.cpp
+    src/cheats/CheatText.cpp
+    src/cheats/UsrCheatParser.cpp
+    src/cheats/XmlCheatParser.cpp
+    src/cheats/XmlReader.cpp)
+if (WIN32)
+    target_sources(melonade-desktop-tests PRIVATE src/Settings.cpp)
+    target_link_libraries(melonade-desktop-tests PRIVATE miniz sqlite3)
+endif()
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
 if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE
@@ -694,6 +793,8 @@ if (NOT WIN32)
         tests/LibraryCloseTests.cpp
         tests/LinuxPathTests.cpp
         tests/LibraryReadTests.cpp
+        tests/PlayHistoryTests.cpp
+        tests/SaveBackupsTests.cpp
         tests/SleepWatchTests.cpp
         src/ArtImage.cpp
         src/FileBrowser.cpp
@@ -708,6 +809,7 @@ if (NOT WIN32)
         src/Portal.cpp
         src/RomFile.cpp
         src/RomHashes.cpp
+        src/SaveBackups.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         src/SleepWatch.cpp

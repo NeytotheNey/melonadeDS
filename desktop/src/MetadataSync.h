@@ -47,6 +47,8 @@ public:
 
     // loads what library.db and the media folder hold, publishes it to [library], and starts the worker (which waits to be asked)
     void Open(Library& library, const Config& config, const std::string& apiKey, bool libretro);
+    // Tells the worker to stop and cancels its requests; doesn't wait. Close does it too.
+    void Stop();
     // Stops the worker, requests cancelled; false when it's still stuck after [limit] (as Library::Close). A running art clear isn't limited.
     bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 

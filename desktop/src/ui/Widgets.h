@@ -37,7 +37,7 @@ int ChoiceRow(App& app, const char* id, ImWchar icon, const char* label, const c
     bool* confirmed = nullptr);
 // A settings row with a bar of cells for [stepCount] steps; returns the step on mouse release, else -1.
 int SliderRow(App& app, const char* id, ImWchar icon, const char* label, const std::function<std::string(int step)>& format, int step,
-    int stepCount, bool isDefault = false);
+    int stepCount, bool isDefault = false, bool enabled = true);
 // A settings row that opens something: a second line (a folder, a binding) and an arrow; true when chosen
 bool DetailRow(App& app, const char* id, ImWchar icon, const char* label, const char* detail, bool isDefault = false, bool enabled = true);
 // Tabs as wide as their text between L and R boxes, scrolling when they don't fit (TabRow has equal ones); returns the tab clicked or -1.

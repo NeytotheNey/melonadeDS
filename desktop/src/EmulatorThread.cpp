@@ -164,6 +164,23 @@ void EmulatorThread::Resume()
     Wake.notify_all();
 }
 
+void EmulatorThread::KeepFrameIntervals(bool enabled)
+{
+    // what an earlier run left is old, and this is the thread that drains them
+    if (enabled)
+        Intervals.discardAll();
+    KeepsIntervals = enabled;
+}
+
+size_t EmulatorThread::DrainFrameIntervals(int64_t* into, size_t room)
+{
+    size_t count = Intervals.drain(room, [into](const int64_t* source, size_t offset, size_t length) { std::copy_n(source, length, into + offset); });
+    // a full buffer may have left some behind, so the next drain starts from the newest
+    if (count == room)
+        Intervals.discardAll();
+    return count;
+}
+
 void EmulatorThread::HoldAt(u32 frame)
 {
     {
@@ -323,6 +340,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
     double lastMeasureFpsTick = lastTick;
     double frameLimitError = 0;
     int observedFrames = 0;
+    bool isFirstAfterPause = true;
     FramePacingState pacing;
     ResetPacing(pacing, 0);
 
@@ -363,6 +381,11 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                 {
                     frameLimitError = 0;
                     lastTick = NowMs();
+                    isFirstAfterPause = true;
+                    // the pause isn't part of the frame rate
+                    observedFrames = 0;
+                    lastMeasureFpsTick = lastTick;
+                    Fps = 0;
                     // The first frame after a pause starts right away, off the vsync grid, and pacing re-syncs after it
                     pacing.framePacer.unlock();
                     ResetPacing(pacing, 0);
@@ -407,7 +430,11 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
             Hooks.AfterFrame(*Emu, frame, lines, workMs);
         frame++;
 
+        double frameTick = lastTick;
         PaceNextFrame(pacing, lines, std::chrono::duration_cast<std::chrono::nanoseconds>(workTime).count(), frameLimitError, lastTick);
+        if (KeepsIntervals.load(std::memory_order_relaxed) && !isFirstAfterPause) [[unlikely]]
+            Intervals.push({(int64_t)((lastTick - frameTick) * 1e6)});
+        isFirstAfterPause = false;
 
         if (++observedFrames >= 30)
         {

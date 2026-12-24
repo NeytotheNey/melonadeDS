@@ -59,6 +59,17 @@ TEST(LibraryText, anAgeIsRoughlyWorded)
     CHECK(LastPlayedText(0) == "Not played");
 }
 
+TEST(LibraryText, playTimeIsInHoursAndMinutes)
+{
+    constexpr int64_t kMinute = 60 * 1000;
+    CHECK(PlayTimeText(1) == "Under 1 min");
+    CHECK(PlayTimeText(kMinute - 1) == "Under 1 min");
+    CHECK(PlayTimeText(kMinute) == "1 min");
+    CHECK(PlayTimeText(60 * kMinute - 1) == "59 min");
+    CHECK(PlayTimeText(60 * kMinute) == "1 h 0 min");
+    CHECK(PlayTimeText(1234 * 60 * kMinute + 5 * kMinute) == "1234 h 5 min");
+}
+
 TEST(LibraryText, aTitleBreaksAtSpaces)
 {
     WrappedTitle title = Wrap("Advance Wars Dual Strike", 3, 12);

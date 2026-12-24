@@ -286,6 +286,10 @@ private:
         DrawConsole(app, config);
         DrawLayout(app, config);
         DrawGbaSlot(app, config);
+        if (DetailRow(app, "##savebackups", 0, "Save backups", "Your save is copied when a game starts and when you load a save state, if those are "
+                "on in Settings > Saves and rewind. Unchanged saves aren't copied again."))
+            app.Push(MakeSaveBackupsScreen(Entry.Path));
+        Track("savebackups");
         if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : "This game's configuration and mods", "Reset",
                 false, !config.IsDefault()))
         {

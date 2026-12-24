@@ -804,6 +804,8 @@ bool GbaCore::loadRewindState(RewindSaveState rewindSaveState)
 void GbaCore::captureRewindState()
 {
     RewindSaveState* state = rewindManager->GetNextRewindSaveState(frame);
+    if (!state)
+        return;
     // 0 on failure, so the state cannot be loaded
     state->bufferContentSize = (u32) serializeState(state->buffer, state->bufferSize);
     // The frame just presented, as a slot screenshot has it

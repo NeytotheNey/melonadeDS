@@ -19,9 +19,11 @@ const SettingsPage SETTINGS_PAGES[SETTINGS_PAGE_COUNT] = {
     {SettingsPageId::Screens, "display", "Play", "Screens", "Layout, window, detached screens"},
     {SettingsPageId::Controls, "controls", "Play", "Controls", "Buttons and hotkeys, rumble"},
     {SettingsPageId::Audio, "audio", "Play", "Audio", "Volume, latency"},
-    {SettingsPageId::Performance, "performance", "Play", "Performance", "JIT, fast-forward speed"},
-    {SettingsPageId::Library, "library", "Games", "Game library", "Game folders"},
+    {SettingsPageId::Performance, "performance", "Play", "Performance", "JIT, fast-forward speed, overlay"},
+    {SettingsPageId::Library, "library", "Games and saves", "Game library", "Game folders"},
+    {SettingsPageId::Saves, "saves", "Games and saves", "Saves and rewind", "Save backups, rewind"},
     {SettingsPageId::RetroAchievements, "achievements", "Extras", "RetroAchievements", "Account, hardcore mode, indicators, game art"},
+    {SettingsPageId::Cheats, "cheats", "Extras", "Cheats", "Turn cheats on, import a database"},
     {SettingsPageId::Bios, "emulation", "System", "BIOS and firmware", "Console, custom BIOS"},
     {SettingsPageId::Appearance, "appearance", "System", "Appearance", "Theme, accent, effects"},
 };

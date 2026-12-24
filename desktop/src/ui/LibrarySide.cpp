@@ -31,6 +31,8 @@ std::vector<Fact> FactsOf(const Frontend::LibraryEntry& e, bool isFull)
     if (isFull)
         facts.push_back({"System", UpperCase(e.DsiWare ? "DSiWare" : "Nintendo DS")});
     facts.push_back({"Last played", UpperCase(LastPlayedText(e.LastPlayed))});
+    if (e.PlayTime > 0)
+        facts.push_back({"Play time", UpperCase(PlayTimeText(e.PlayTime))});
     if (isFull)
         facts.push_back({"File", e.FileName});
     return facts;

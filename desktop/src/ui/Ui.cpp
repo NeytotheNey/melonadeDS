@@ -2,7 +2,6 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#undef DialogBox // Terminal.h has a function of this name
 #else
 #include <sys/mman.h>
 
@@ -107,6 +106,8 @@ bool App::Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidde
         return false;
     io.FontDefault = Mono;
     ApplyTheme();
+    if (HostPtr->Settings)
+        Performance.ApplySettings(*HostPtr->Settings);
     Initialized = true;
     return true;
 }
@@ -119,6 +120,7 @@ void App::Shutdown()
         glDeleteTextures(1, &texture.Id);
     IconTextures.clear();
     StopArtWorker();
+    Performance.Close();
     for (auto& [key, texture] : ArtTextures)
     {
         if (texture.Id)
@@ -295,6 +297,8 @@ void App::BuildFrame()
     if (Launch)
         Launch->DrawMain(*this, ImGui::GetForegroundDrawList(), LaunchNow());
     DrawToasts();
+    // last, as the letters drawn before it can move the ones it uses
+    Performance.Build(*this);
     ImGui::Render();
     Closed.clear();
 }
@@ -590,6 +594,21 @@ bool App::OpenPath(const std::string& path)
         if (script)
             Push(MakeLuaOptionsScreen(*script));
     }
+    else if (path == "pause/cheats")
+    {
+        if (!game || !HostPtr->CheatRom || !HostPtr->CheatRom() || (HostPtr->HardcoreSession && HostPtr->HardcoreSession()))
+            return false;
+        if (Stack.empty())
+            OpenPause();
+        Push(MakeGameCheatsScreen(*HostPtr->CheatRom()));
+    }
+    else if (path == "cheats")
+    {
+        if (game && Stack.empty())
+            OpenPause();
+        Push(MakeSettingsScreen("cheats"));
+        Push(MakeCheatGamesScreen());
+    }
     else if (path == "pause/achievements")
     {
         // the session's achievement list, while it has a game with achievements
@@ -641,8 +660,11 @@ bool App::OpenPath(const std::string& path)
     {
         std::string tab = path.size() > 9 && path != "input" ? path.substr(9) : "";
         bool login = tab == "achievements/login";
+        bool overlay = tab == "performance/overlay";
         if (login)
             tab = "achievements";
+        else if (overlay)
+            tab = "performance";
         if (tab != "" && SettingsPageIndex(tab) < 0)
             return false;
         // the login only while there's a client to log in with
@@ -655,6 +677,8 @@ bool App::OpenPath(const std::string& path)
             Push(MakeInputScreen());
         if (login)
             Push(MakeRaLoginScreen());
+        if (overlay)
+            Push(MakePerformanceOverlayScreen());
     }
     else if (path == "keyboard")
         Push(MakeKeyboardTestScreen());

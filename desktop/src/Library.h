@@ -17,6 +17,7 @@
 
 #include "LibraryDb.h"
 #include "Metadata.h"
+#include "PlayTime.h"
 #include "RomConfig.h"
 
 namespace Frontend
@@ -45,6 +46,7 @@ struct LibraryEntry
     // for the menus
     std::string FileName;      // the file's name (the archive's for a ROM in one)
     int64_t LastPlayed = 0;    // ms since 1970, 0 when never played
+    int64_t PlayTime = 0;      // ms in all, without the time it was paused
     uint32_t Tint = 0;         // the icon's average color (RGBA), 0 without an icon
     uint32_t GameTint = 0;     // the game's color in the menus (RGBA), as the app picks it (ui/GameTint.h)
     RomConfig Config;          // the game's own settings (rom_config)
@@ -72,6 +74,8 @@ public:
 
     // the database in [profileDir], its rows loaded, and the worker started. [banner language]: BannerLanguage()
     void Open(const std::filesystem::path& profileDir, int bannerLanguage);
+    // Tells the worker to stop and gives the last play time [playTimeLimit] from now; doesn't wait. Close does it too.
+    void Stop(std::chrono::milliseconds playTimeLimit = std::chrono::seconds(1));
     // False when the worker is still stuck in a file system call after [limit]: it may still use this object and what it calls.
     bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 
@@ -101,6 +105,8 @@ public:
 
     // a game booted from [path] (the archive's path for one in an archive): its last-played time now, in play_history
     void MarkPlayed(const std::string& path);
+    // [ms] more play time for the game at [path], shown at once and stored without waiting; UI thread
+    void AddPlayTime(const std::string& path, int64_t ms);
     // Stores a game's own settings by ConfigKey; false if the database could not store them.
     static std::string ConfigKey(const std::string& raHash, const std::string& path);
     static std::string ConfigKey(const LibraryEntry& e) { return ConfigKey(e.RaHash, e.Path); }
@@ -154,6 +160,9 @@ private:
     std::string CurrentKey(const std::string& key) const;
 
     LibraryDb Db;
+    // UI thread: Close said what it had to
+    bool HasClosed = false;
+    PlayTimeStore PlayTimes {[this](const std::string& path, int64_t ms) { return Db.AddPlayTime(path, ms); }};
     std::filesystem::path Profile, CacheDir;
     // (under Lock)
     std::shared_ptr<const MetadataIndex> Meta;
@@ -178,9 +187,12 @@ private:
     std::shared_ptr<const std::vector<LibraryEntry>> Snapshot = std::make_shared<std::vector<LibraryEntry>>();
     std::atomic<uint64_t> Gen = 1;
 
-    // the worker's own copy of every row (Publish reads it under Lock), and the last-played times (under Lock)
+    // [change] on the play history of the file at [norm], in Plays and in the published list
+    void ChangePlays(const std::string& norm, const std::function<void(PlayRow&)>& change);
+
+    // the worker's own copy of every row (Publish reads it under Lock), and the play history (under Lock)
     std::vector<LibraryEntry> Rows;
-    std::map<std::string, int64_t> Plays;
+    std::map<std::string, PlayRow> Plays;
     // the new keys of files whose key changed this run, for a running game or an open menu that still has the old one (under Lock)
     std::map<std::string, std::string> MovedKeys;
     // the games' own settings, by ConfigKey (under Lock)
