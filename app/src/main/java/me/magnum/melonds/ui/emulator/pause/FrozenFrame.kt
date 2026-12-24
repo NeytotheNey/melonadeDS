@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -19,13 +20,22 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asAndroidColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.magnum.melonds.ui.common.component.romlist.BACKDROP_SIZE
+import me.magnum.melonds.ui.common.component.romlist.blurredCopy
 import me.magnum.melonds.ui.common.terminal.TerminalColors
 import me.magnum.melonds.ui.common.terminal.TerminalMotion
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
@@ -74,6 +84,22 @@ internal fun FrozenFrame(screens: List<ImageBitmap?>, stacked: Boolean, modifier
             }
         },
     )
+}
+
+/** The first of the game's [screens] that has a picture, small, blurred and in the two inks, for stretching to any size; null without one or while it is made. */
+@Composable
+internal fun rememberFrozenBackdrop(screens: List<ImageBitmap?>): Painter? {
+    val colors = TerminalTheme.colors
+    val picture = screens.firstNotNullOfOrNull { it }
+    val backdrop by produceState<Painter?>(null, picture, colors) {
+        value = picture?.let {
+            withContext(Dispatchers.Default) {
+                val height = (BACKDROP_SIZE * it.height / it.width).coerceAtLeast(1)
+                BitmapPainter(blurredCopy(it.asAndroidBitmap(), BACKDROP_SIZE, height, twoInks(colors).asAndroidColorFilter()).asImageBitmap())
+            }
+        }
+    }
+    return backdrop
 }
 
 /** Where up to [count] screens go in [area]: under each other when [stacked], else the first one alone or, in a wide area, two side by side. */

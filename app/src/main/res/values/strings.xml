@@ -287,6 +287,7 @@
     <string name="pause_menu_game_settings_summary">Layout and mods for this game</string>
     <string name="game_settings_during_game">Layout and microphone apply now, the rest at the next start</string>
     <string name="game_settings_during_gba_game">Layout applies now, the rest at the next start</string>
+    <string name="pause_menu_reset_confirm">Reset? Anything you haven\'t saved is lost.</string>
     <string name="pause_menu_reset_summary">Restart the game from the top</string>
     <string name="pause_menu_exit_summary">Back to the game list</string>
     <string name="pause_menu_exit_game">Exit game</string>
@@ -663,6 +664,7 @@
 
     <string name="theme_option_light">Light</string>
     <string name="theme_option_dark">Dark</string>
+    <string name="theme_option_manila">Manila</string>
     <string name="theme_option_system_default">System default</string>
 
     <string name="notification_channel_background_tasks">Background tasks</string>

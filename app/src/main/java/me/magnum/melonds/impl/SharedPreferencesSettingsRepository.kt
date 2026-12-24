@@ -303,6 +303,7 @@ class SharedPreferencesSettingsRepository(
             accent = TerminalAccent.fromPreferenceValue(preferences.getString(PreferenceKeys.TERMINAL_ACCENT, null)),
             effects = TerminalEffects.fromPreferenceValue(preferences.getString(PreferenceKeys.TERMINAL_EFFECTS, null)),
             crests = preferences.getBoolean(PreferenceKeys.TERMINAL_CRESTS, true),
+            manila = getTheme() == Theme.MANILA,
         )
     }
 
@@ -916,7 +917,7 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun observeTerminalStyle(): Flow<TerminalStyle> {
-        val changes = listOf(PreferenceKeys.TERMINAL_ACCENT, PreferenceKeys.TERMINAL_EFFECTS, PreferenceKeys.TERMINAL_CRESTS)
+        val changes = listOf(PreferenceKeys.TERMINAL_ACCENT, PreferenceKeys.TERMINAL_EFFECTS, PreferenceKeys.TERMINAL_CRESTS, "theme")
             .map { getOrCreatePreferenceSharedFlow(it) {} }
         return combine(changes) { getTerminalStyle() }
     }
