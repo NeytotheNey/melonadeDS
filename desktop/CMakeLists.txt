@@ -30,8 +30,8 @@ add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-DMELONDS_GL_HEADER=<pc_gl.h$<A
 set(BUILD_QT_SDL OFF CACHE BOOL "" FORCE)
 set(ENABLE_GDBSTUB OFF CACHE BOOL "" FORCE)
 set(ENABLE_OGLRENDERER ON CACHE BOOL "" FORCE)
-# the Vulkan 3D renderer, Windows only for now, with the headers in third_party as MSYS2 may not have them
-if (WIN32)
+# the Vulkan 3D renderer, with the headers in third_party as MSYS2 and distros may not have them
+if (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(ENABLE_VKRENDERER ON CACHE BOOL "" FORCE)
     set(VULKAN_HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan-headers")
 else()
@@ -640,9 +640,18 @@ if (ENABLE_VKRENDERER)
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party" "${CORE_LIB}/src" "${APP_CPP}")
         target_compile_options(${tool} PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
         target_link_libraries(${tool} PRIVATE core)
-        target_link_options(${tool} PRIVATE -static-libgcc -static-libstdc++)
-        target_link_libraries(${tool} PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+        if (MINGW)
+            target_link_options(${tool} PRIVATE -static-libgcc -static-libstdc++)
+            target_link_libraries(${tool} PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+        endif()
     endforeach()
-    # a hidden window for the tests that share images with OpenGL, and Windows' counters for the GPU memory they hold
-    target_link_libraries(vktest PRIVATE SDL2::SDL2 pdh)
+    # a hidden window for the tests that share images with OpenGL
+    target_link_libraries(vktest PRIVATE SDL2::SDL2)
+    if (WIN32)
+        # Windows' counters for the GPU memory the tests hold
+        target_link_libraries(vktest PRIVATE pdh)
+    else()
+        # DeviceTests gives the renderer this program as its Vulkan library
+        set_target_properties(vktest PROPERTIES ENABLE_EXPORTS ON)
+    endif()
 endif()

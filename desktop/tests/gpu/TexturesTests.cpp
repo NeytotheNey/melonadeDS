@@ -363,15 +363,15 @@ struct View
     [[nodiscard]] int Top() const { return Margin + ShiftY; }
 };
 
-// The pixels that aren't what OpenGL's nearest blit takes on both GPUs this was made on, texel scale / 2 of each DS pixel in x and y.
-int CountWrong(VulkanReadback& readback, const View& view, int scale, u32 seed)
+// The pixels that aren't the texel at offset texel of their DS pixel.
+int CountWrong(VulkanReadback& readback, const View& view, int scale, VkOffset2D texel, u32 seed)
 {
     int wrong = 0;
     for (int line = 0; line < 192; line++)
     {
         const u32* pixels = readback.GetLine(line);
         for (int x = 0; x < 256; x++)
-            wrong += pixels[x] != LinePixel(PatternAt((view.Left() + x) * scale + scale / 2, (view.Top() + line) * scale + scale / 2, seed));
+            wrong += pixels[x] != LinePixel(PatternAt((view.Left() + x) * scale + texel.x, (view.Top() + line) * scale + texel.y, seed));
     }
     return wrong;
 }
@@ -537,7 +537,8 @@ TEST(VulkanTextures, CreateFailsCleanly)
         CHECK(FailsCleanly<VulkanTextures>(nth));
 }
 
-TEST(VulkanReadback, TakesTheTexelsOfGL)
+// at even scales either of the two in the middle, as OpenGL drivers differ, and not the same on x and y
+TEST(VulkanReadback, TakesTheTexelAskedFor)
 {
     const auto device = MakeTestDevice();
     CHECK(device);
@@ -553,6 +554,7 @@ TEST(VulkanReadback, TakesTheTexelsOfGL)
         int wrongViews = 0;
         for (int scale = 1; scale <= 16; scale++)
         {
+            const VkOffset2D texel {scale / 2, (scale - 1) / 2};
             for (const View& view : views)
             {
                 Target targets[kVkFrames];
@@ -566,11 +568,11 @@ TEST(VulkanReadback, TakesTheTexelsOfGL)
                     const Target& target = targets[frame->Index];
                     seed = seed * 1664525 + 1013904223;
                     drawer.Draw(*frame, target, seed & 0x7FFFFF, 1);
-                    readback.Record(*frame, target.Image.Image, target.Image.View, view.Left(), view.Top(), scale);
+                    readback.Record(*frame, target.Image.Image, target.Image.View, view.Left(), view.Top(), scale, texel);
                     CHECK(drawer.Submit(*frame));
                     // no capture in the first two, so later ones overlap
                     if (n >= kVkFrames)
-                        wrong += CountWrong(readback, view, scale, seed & 0x7FFFFF);
+                        wrong += CountWrong(readback, view, scale, texel, seed & 0x7FFFFF);
                 }
                 if (wrong)
                     std::printf("scale %d, target %u x %u: %d wrong\n", scale, targets[0].Image.Width, targets[0].Image.Height, wrong);
@@ -616,15 +618,15 @@ TEST(VulkanReadback, KeepsThePictureAfterAFailure)
         VkFrame* frame = drawer.Frames.Begin();
         CHECK(frame);
         drawer.Draw(*frame, target, 1, 1);
-        readback.Record(*frame, target.Image.Image, target.Image.View, 0, 0, 2);
+        readback.Record(*frame, target.Image.Image, target.Image.View, 0, 0, 2, {1, 1});
         CHECK(drawer.Submit(*frame));
-        CHECK_EQ(0, CountWrong(readback, view, 2, 1));
+        CHECK_EQ(0, CountWrong(readback, view, 2, {1, 1}, 1));
         CHECK(drawer.Frames.WaitAll());
 
         frame = drawer.Frames.Begin();
         CHECK(frame);
         drawer.Draw(*frame, target, 2, 1);
-        readback.Record(*frame, target.Image.Image, target.Image.View, 0, 0, 2);
+        readback.Record(*frame, target.Image.Image, target.Image.View, 0, 0, 2, {1, 1});
         if (failure == WaitFails)
             device->Vk.vkWaitForFences = LostWait;
         if (failure == SubmitFails)
@@ -634,7 +636,7 @@ TEST(VulkanReadback, KeepsThePictureAfterAFailure)
         }
         const auto start = std::chrono::steady_clock::now();
         for (int captures = 0; captures < 5; captures++)
-            CHECK_EQ(0, CountWrong(readback, view, 2, 1));
+            CHECK_EQ(0, CountWrong(readback, view, 2, {1, 1}, 1));
         const float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
         // AMD's driver doesn't even wait for a fence without a submit
         CHECK(seconds < (failure == NoSubmit ? VulkanDevice::kWaitTries + 0.5f : 0.3f));

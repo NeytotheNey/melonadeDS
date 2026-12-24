@@ -145,7 +145,8 @@ public:
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         if (!RecordVkScene(*Device, Pipelines, Targets, *frame, scene, draws))
             return false;
-        Readback.Record(*frame, color, Colors[frame->Index].View, input.Input.TargetLeft(), input.Input.TargetTop(), scene.Scale);
+        Readback.Record(*frame, color, Colors[frame->Index].View, input.Input.TargetLeft(), input.Input.TargetTop(), scene.Scale,
+            {scene.Scale / 2, scene.Scale / 2});
         if (copy)
             RecordCopies(frame->Cmd, color);
         vk.vkCmdWriteTimestamp(frame->Cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, Times, query + 1);

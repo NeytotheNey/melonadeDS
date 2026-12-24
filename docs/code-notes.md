@@ -679,7 +679,7 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
 
 ## Vulkan renderer
 
-Vulkan draws the 3D, pass for pass like the OpenGL renderer, into a color image that is also a GL texture. The OpenGL compositor finishes the frame as for the other renderers. `ENABLE_VKRENDERER` turns it on (Android and the Windows desktop). It needs Vulkan 1.1 and the `independentBlend` feature, and opens the library at run time.
+Vulkan draws the 3D, pass for pass like the OpenGL renderer, into a color image that is also a GL texture. The OpenGL compositor finishes the frame as for the other renderers. `ENABLE_VKRENDERER` turns it on (Android and the desktop, Windows and Linux). It needs Vulkan 1.1 and the `independentBlend` feature, and opens the library at run time.
 
 The files, all in the core's `src/`:
 
@@ -689,7 +689,7 @@ The files, all in the core's `src/`:
 | `GPU3D_Vulkan_Scene`, `_Edges`, `_DrawList` | the DS's polygons to vertices and constants, outlines and skirts, and draws. No Vulkan, so the desktop's unit tests build them |
 | `GPU3D_Vulkan_TexScan`, `_TexelHeap` | what the textures let the draws leave out, kept from frame to frame. No Vulkan either |
 | `VulkanApi`, `VulkanDevice` | function table, GPU, queue, memory, and the failure record |
-| `VulkanShared`, `_Android`, `_Win32` | the shared color image and the waits between the two APIs |
+| `VulkanShared`, `_Android`, `_Desktop` | the shared color image and the waits between the two APIs. `_Desktop` is for Windows and Linux, whose own parts are at its top |
 | `GPU3D_Vulkan_Textures`, `_Readback`, `_Pipelines`, `_Frames`, `_Targets`, `_Record` | texture memory, display capture, pipelines, frames in flight, attribute and depth images, commands |
 | `GPU3D_Vulkan`, `_Present` | `VulkanRenderer`: sizes, the order of a frame, pacing, Blit |
 | `shaders_vk/` | GLSL and its generated headers, see `build_shaders.py` under [Tools](#tools). `Common.glsl` has the bindings |
@@ -712,7 +712,7 @@ A render that is left out does none of this, and the next Blit reads the same im
 
 **The pipeline cache** is written when the pipelines built ahead are done, when the emulator pauses (Android can kill the app then) and in `Destroy`, each time only if pipelines were made since.
 
-**The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On Windows it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. Windows' per-process "Dedicated Usage" counter of GPU memory keeps counting every image that was imported into OpenGL after it is freed, on NVIDIA and AMD; "Total Committed" and the whole GPU's number are right. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
+**The waits between the APIs.** The first `BindForGL` after a render makes GL wait on the GPU for it. The way back is a sync file on Android, which the next submit into the image waits for. On the desktop it is a GL fence that `BeforeSubmit` checks on the CPU, as `glSignalSemaphoreEXT` blocks on AMD's Windows driver. On Linux a GL import that worked owns the file descriptor. The exported Windows handles stay open until the image is destroyed, or AMD's GL driver crashes. Windows' per-process "Dedicated Usage" counter of GPU memory keeps counting every image that was imported into OpenGL after it is freed, on NVIDIA and AMD; "Total Committed" and the whole GPU's number are right. On Android the buffer's usage needs the bits from `VkAndroidHardwareBufferUsageANDROID`, or Adreno loses its compressed layout.
 
 **Faster draws with the same pixels.** Without these three, which OpenGL has too, Vulkan took 40 to 50% more GPU cycles than OpenGL in White 2 on a Pixel 8. `vkreplay` draws every scene with and without the first two and wants the same bits.
 
@@ -732,7 +732,10 @@ A render that is left out does none of this, and the next Blit reads the same im
     - `Control`: `VK_EXT_depth_clip_control` gives exactly OpenGL's.
     - `ClipOff`: the viewport's depth goes from 0.5 to 1 and nothing is clipped by depth, so z from -w to 0 falls below 0.5. Vulkan only allows depths outside the viewport's with `depthClampZeroOne`, so it needs `VK_EXT_depth_clamp_zero_one` besides `VK_EXT_depth_clip_enable`. What a depth bias moves past either end is drawn at that end, where OpenGL clips it; the vertex shader clamps it, as AMD keeps it in a float target.
     - `ZeroToOne`: without either, the vertex shader writes depth / 2^24, not depth / 2^23 - 1.
-- At even scales a nearest blit to the native size samples between two texels. GL takes texel scale / 2 of each pixel (NVIDIA and AMD), but NVIDIA's `vkCmdBlitImage` takes the one before for many, so the readback picks its texels itself.
+- At even scales a nearest blit to the native size samples between two texels, scale / 2 - 1 and scale / 2 of each pixel, and rounding decides:
+    - GL takes scale / 2 on Windows (NVIDIA and AMD), but NVIDIA's `vkCmdBlitImage` takes the one before for many. So the readback picks its texels itself.
+    - Mesa's radeonsi takes scale / 2 - 1 for a capture of the native 256x192, but scale / 2 for a blit of 8x8 or 256x64, as it depends on the blit's shape. So on the desktop `VulkanSharing::BlitTexel` does a whole capture's blit once per new scale and looks. Android always uses scale / 2.
+    - In a wide view radeonsi takes the one for some columns or rows and the other for the rest, which the readback doesn't follow.
 - There is no Y flip: both put DS line 0 in row 0.
 - `vkCmdClearAttachments` ignores the stencil write mask, so the shadow bit is cleared with a drawn triangle (`VkProgram_StencilClear`), scissored to the mask's rows.
 - Edge marking and fog don't run in a frame without polygons (`VkScene::HasPolygons`), as in GL.
