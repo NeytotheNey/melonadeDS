@@ -93,6 +93,27 @@ std::string FormatTime(time_t when)
     return text;
 }
 
+// The pictures' folder in the profile for the states [states] ("folder/Game"), keyed by the resolved lowercase path, as Windows compares paths.
+fs::path ScreenshotFolder(const fs::path& states, const fs::path& profileDir)
+{
+    std::error_code ec;
+    fs::path where = fs::absolute(states, ec);
+    fs::path resolved = fs::weakly_canonical(where, ec);
+#ifdef _WIN32
+    std::wstring key = (ec ? where : resolved).lexically_normal().make_preferred().wstring();
+    if (!key.empty())
+        CharLowerBuffW(key.data(), (DWORD)key.size());
+    return profileDir / "ss_screenshots" / FolderName(fs::path(key));
+#else
+    // the bytes as they are, ASCII lowercased as Windows does; other letters keep their case (no locale-free way to lowercase them)
+    std::string key = (ec ? where : resolved).lexically_normal().native();
+    for (char& c : key)
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c - 'A' + 'a');
+    return profileDir / "ss_screenshots" / FolderName(key);
+#endif
+}
+
 }
 
 std::string SlotName(int slot)
@@ -100,41 +121,47 @@ std::string SlotName(int slot)
     return slot == 0 ? "Quick slot" : "Slot " + std::to_string(slot);
 }
 
-void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs::path& profileDir)
+void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs::path& profileDir, const std::vector<fs::path>& others)
 {
     Rom = rom;
-    Dir = stateDir.empty() ? rom.parent_path() : stateDir;
-    if (Dir.empty())
-        Dir = ".";
-    // Per-ROM folder keyed by the resolved lowercase path, as Windows compares paths.
-    std::error_code ec;
-    fs::path where = fs::absolute(Dir / rom.stem(), ec);
-    fs::path resolved = fs::weakly_canonical(where, ec);
-#ifdef _WIN32
-    std::wstring key = (ec ? where : resolved).lexically_normal().make_preferred().wstring();
-    if (!key.empty())
-        CharLowerBuffW(key.data(), (DWORD)key.size());
-    ShotDir = profileDir / "ss_screenshots" / FolderName(fs::path(key));
-#else
-    // the bytes as they are, ASCII lowercased as Windows does; other letters keep their case (no locale-free way to lowercase them)
-    std::string key = (ec ? where : resolved).lexically_normal().native();
-    for (char& c : key)
-        if (c >= 'A' && c <= 'Z')
-            c = (char)(c - 'A' + 'a');
-    ShotDir = profileDir / "ss_screenshots" / FolderName(key);
-#endif
+    fs::path first = stateDir.empty() ? rom.parent_path() : stateDir;
+    if (first.empty())
+        first = ".";
+    Places = {{first, ScreenshotFolder(first / rom.stem(), profileDir)}};
+    for (const fs::path& other : others)
+        Places.push_back({other, ScreenshotFolder(other / rom.stem(), profileDir)});
+}
+
+fs::path SaveSlots::FileName(const fs::path& rom, int slot)
+{
+    fs::path name = rom.stem();
+    name += ".ml" + std::to_string(std::clamp(slot, 0, kCount - 1));
+    return name;
+}
+
+const SaveSlots::Place& SaveSlots::PlaceOf(int slot) const
+{
+    if (Places.size() > 1)
+    {
+        for (const Place& place : Places)
+        {
+            std::error_code error;
+            fs::path file = place.Dir / FileName(Rom, slot);
+            if (fs::is_regular_file(file, error) && fs::file_size(file, error) > 0 && !error)
+                return place;
+        }
+    }
+    return Places[0];
 }
 
 fs::path SaveSlots::StatePath(int slot) const
 {
-    fs::path name = Rom.stem();
-    name += ".ml" + std::to_string(std::clamp(slot, 0, kCount - 1));
-    return Dir / name;
+    return PlaceOf(slot).Dir / FileName(Rom, slot);
 }
 
 fs::path SaveSlots::ScreenshotPath(int slot) const
 {
-    return ShotDir / (std::to_string(slot) + ".png");
+    return PlaceOf(slot).ShotDir / (std::to_string(slot) + ".png");
 }
 
 std::string SaveSlots::FileNames() const
@@ -215,8 +242,9 @@ bool SaveSlots::WriteScreenshot(int slot, const std::vector<u8>& frame, int widt
         }
     }
     std::error_code ec;
-    fs::create_directories(ShotDir, ec);
-    return WritePng(ScreenshotPath(slot), shot, kShotW, kShotH);
+    fs::path picture = ScreenshotPath(slot);
+    fs::create_directories(picture.parent_path(), ec);
+    return WritePng(picture, shot, kShotW, kShotH);
 }
 
 void SaveSlots::DeleteScreenshot(int slot) const
@@ -227,7 +255,8 @@ void SaveSlots::DeleteScreenshot(int slot) const
 
 bool SaveSlots::Delete(int slot) const
 {
-    fs::path file = StatePath(slot);
+    // both now, as the slot moves to another folder's state or place once this one is gone
+    fs::path file = StatePath(slot), picture = ScreenshotPath(slot);
     std::error_code ec;
     if (file.empty() || !fs::exists(file, ec))
         return false;
@@ -236,7 +265,7 @@ bool SaveSlots::Delete(int slot) const
     // Linux: the portal's trash, as Windows' recycle bin; without a portal, or when it fails, deleted for good
     if (Portal::TrashFile(PathToUtf8(file)) && !fs::exists(file, ec))
     {
-        DeleteScreenshot(slot);
+        fs::remove(picture, ec);
         printf("slot %d deleted: %s (in the trash)\n", slot, PathToUtf8(file).c_str());
         return true;
     }
@@ -245,7 +274,7 @@ bool SaveSlots::Delete(int slot) const
         fprintf(stderr, "slot %d: can't delete %s\n", slot, PathToUtf8(file).c_str());
         return false;
     }
-    DeleteScreenshot(slot);
+    fs::remove(picture, ec);
     printf("slot %d deleted: %s (for good, no trash)\n", slot, PathToUtf8(file).c_str());
     return true;
 #else
@@ -263,7 +292,7 @@ bool SaveSlots::Delete(int slot) const
         fprintf(stderr, "slot %d: can't delete %s\n", slot, PathToUtf8(file).c_str());
         return false;
     }
-    DeleteScreenshot(slot);
+    fs::remove(picture, ec);
     printf("slot %d deleted: %s (in the recycle bin)\n", slot, PathToUtf8(file).c_str());
     return true;
 #endif

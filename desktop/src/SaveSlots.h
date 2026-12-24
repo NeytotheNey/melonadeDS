@@ -1,4 +1,4 @@
-// Nine savestate slots next to the ROM (.ml0 to .ml8), same as the app; screenshots stay per device.
+// A game's nine savestate slots (.ml0 to .ml8), same as the app, in the folders SaveLocations finds; screenshots stay per device.
 #pragma once
 
 #include <filesystem>
@@ -25,12 +25,16 @@ public:
         std::string When;                  // "Nov 20, 2026, 2:03 PM"
     };
 
-    // the game: its ROM, the folder for its slots (the ROM's when empty) and the profile for the screenshots
-    void SetGame(const std::filesystem::path& rom, const std::filesystem::path& stateDir, const std::filesystem::path& profileDir);
+    // The game: its ROM, the folder for its slots (the ROM's when empty), the profile for the screenshots, and [others] with states of it.
+    void SetGame(const std::filesystem::path& rom, const std::filesystem::path& stateDir, const std::filesystem::path& profileDir,
+        const std::vector<std::filesystem::path>& others = {});
     void Clear() { Rom.clear(); }
     bool HasGame() const { return !Rom.empty(); }
 
-    // any thread
+    // [rom]'s "Pokemon Platinum.ml3"
+    static std::filesystem::path FileName(const std::filesystem::path& rom, int slot);
+
+    // any thread: the slot's state in the first folder that has one, or where a new one goes
     std::filesystem::path StatePath(int slot) const;
     std::filesystem::path ScreenshotPath(int slot) const;
     // "Pokemon Platinum.ml0 – .ml8"
@@ -46,7 +50,13 @@ public:
     bool Delete(int slot) const;
 
 private:
-    std::filesystem::path Rom, Dir, ShotDir;
+    // a folder of states, and the one with the pictures of the states in it
+    struct Place { std::filesystem::path Dir, ShotDir; };
+    const Place& PlaceOf(int slot) const;
+
+    std::filesystem::path Rom;
+    // never empty, the one for new states first
+    std::vector<Place> Places = std::vector<Place>(1);
 };
 
 // "Slot 3", or "Quick slot" for 0, as the app names them

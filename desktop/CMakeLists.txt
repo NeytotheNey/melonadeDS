@@ -286,6 +286,8 @@ add_executable(melonade-desktop
     src/SaveBackups.h
     src/SaveBindings.cpp
     src/SaveBindings.h
+    src/SaveLocations.cpp
+    src/SaveLocations.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -812,6 +814,7 @@ if (NOT WIN32)
         tests/LibraryReadTests.cpp
         tests/PlayHistoryTests.cpp
         tests/SaveBackupsTests.cpp
+        tests/SaveLocationsTests.cpp
         tests/SleepWatchTests.cpp
         src/ArtImage.cpp
         src/FileBrowser.cpp
@@ -827,6 +830,7 @@ if (NOT WIN32)
         src/RomFile.cpp
         src/RomHashes.cpp
         src/SaveBackups.cpp
+        src/SaveLocations.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         src/SleepWatch.cpp
