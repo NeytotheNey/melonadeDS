@@ -7,22 +7,26 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include "WindowsGpu.h"
+#endif
+
 namespace Frontend
 {
 
 class SystemSources
 {
 public:
-    enum class TemperatureFrom { None, Cpu, Battery };
+    enum class TemperatureFrom { None, Cpu, Battery, Gpu };
     struct Memory { int64_t UsedKb = 0, TotalKb = 0; };
 
     // [root] is "/" but in tests
     explicit SystemSources(std::filesystem::path root = "/") : Root(std::move(root)) {}
 
-    // Finds the files to read, such as the ones of the graphics card this process draws with, so once it draws.
+    // Finds what to read, such as the files or counters of the graphics card this process draws with, so once it draws.
     void Probe();
-    bool HasGpuLoad() const { return !GpuLoad.empty(); }
-    bool HasGpuMemory() const { return !GpuMemory.empty(); }
+    bool HasGpuLoad() const;
+    bool HasGpuMemory() const;
     TemperatureFrom TemperatureSource() const;
 
     // this process's CPU time in seconds and its memory
@@ -39,13 +43,18 @@ public:
     std::optional<int> CpuCelsius() const;
     std::optional<int> GpuCelsius() const;
     std::optional<int> BatteryCelsius() const;
-    // the CPU's, or the battery's where the CPU has none
+    // the CPU's, or the battery's where the CPU has none, or else the graphics card's
     std::optional<int> Celsius() const;
 
 private:
     std::filesystem::path Root;
     std::vector<std::string> CpuClocks, CpuSensors;
-    std::string GpuLoad, GpuMemory, GpuClock, GpuSensor, BatterySensor;
+    std::string BatterySensor;
+#ifdef _WIN32
+    WindowsGpu Gpu;
+#else
+    std::string GpuLoad, GpuMemory, GpuClock, GpuSensor;
+#endif
 };
 
 }

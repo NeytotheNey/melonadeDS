@@ -514,12 +514,18 @@ it on and off. Menus and P hide it, and it starts over after them.
 - FPS is the emulator thread's count over its last 30 frames (left out until it has them after a start or a pause), the 1% low the mean of the slowest 1% of the last 10 seconds' frames, and the
   graph the last 240 frames around a line at the DS's 16.7 ms. A frame's time runs from its start to the next one's, as in the app.
 - CPU is the process's share of all cores and RAM its resident memory. GPU load, GPU memory, clock and temperature are the graphics card's, for
-  every program on it (the app counts its own GPU memory): Linux only, from `/sys` where the driver has them (amdgpu has all), for the card
-  this process has used the most by `/proc/self/fdinfo`. The CPU's temperature comes from its hwmon chip, else a thermal zone, else the
-  battery's sensor stands in. A value that can't be read is left out, and its switch says so.
-- A thread of its own reads them once a second (0.3 to 1.3 ms here), and the letters are laid out once per reading, so a frame only draws
-  the finished list. Menus and a pause park the thread, and switching the overlay off ends it; then nothing is read or kept. Quitting
-  waits a quarter of a second for a reading and leaves a stuck one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
+  every program on it (the app counts its own GPU memory), for the card this process has used the most. The CPU's temperature comes from
+  its hwmon chip, else a thermal zone, else the battery's sensor stands in, else the graphics card's. A value that can't be read is left
+  out, and its switch says so.
+- On Linux the card's values come from `/sys` where the driver has them (amdgpu has all), and `/proc/self/fdinfo` tells which card it is.
+- On Windows (`src/overlay/WindowsGpu.cpp`) the `GPU Engine` counters tell which card it is and its load, that of its busiest engine as in
+  the Task Manager, and `GPU Adapter Memory` its dedicated memory in use. The temperature and the clock, that of the engine the app uses
+  the most, come from the graphics kernel (`D3DKMTQueryAdapterInfo`), where the driver gives them. The CPU's clock and temperature need a
+  driver or admin rights there, so they're left out.
+- A thread of its own reads them once a second (0.3 to 1.3 ms on Linux, 1.1 to 1.9 ms on Windows, whose first start takes half a second
+  more), and the letters are laid out once per reading, so a frame only draws the finished list. Menus and a pause park the thread, and
+  switching the overlay off ends it; then nothing is read or kept. Quitting waits a quarter of a second for a reading and leaves a stuck
+  one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
 
 ### The file browser
 

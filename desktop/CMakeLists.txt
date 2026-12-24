@@ -218,6 +218,8 @@ add_executable(melonade-desktop
     src/MetadataSyncInternal.h
     src/overlay/FrameIntervals.cpp
     src/overlay/FrameIntervals.h
+    src/overlay/GpuEngines.cpp
+    src/overlay/GpuEngines.h
     src/overlay/OverlayText.cpp
     src/overlay/OverlayText.h
     src/overlay/PerformanceSampler.cpp
@@ -446,7 +448,7 @@ set_source_files_properties(src/resources.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app.ico;${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest;${CMAKE_BINARY_DIR}/generated/version.h;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/roboto/Roboto-Medium.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/material-symbols/MaterialSymbolsOutlined-subset.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jersey10/Jersey10-Regular.ttf;${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
 
 if (WIN32)
-    target_sources(melonade-desktop PRIVATE src/resources.rc)
+    target_sources(melonade-desktop PRIVATE src/overlay/WindowsGpu.cpp src/overlay/WindowsGpu.h src/resources.rc)
 else()
     # Linux has no resources in the executable: the menus' fonts and the controller mappings are files, found in the install's
     # share/melonadeDS/ (the rules below) and else in third_party/, the path compiled in here (FindDataFile, Settings.cpp)
@@ -482,11 +484,12 @@ endif()
 # our own code builds with these warnings, and changes add none (docs/coding-standards.md, rule 7)
 target_compile_options(melonade-desktop PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 # ole32/uuid: COM for the file dialog (shell32) and the slot screenshots (windowscodecs, WIC); winhttp for the metadata sync's requests,
-# bcrypt for the ROMs' MD5 and SHA1, crypt32 for the Web API key (DPAPI), dxgi for the monitor's vsyncs (frame pacing); all system DLLs
+# bcrypt for the ROMs' MD5 and SHA1, crypt32 for the Web API key (DPAPI), dxgi for the monitor's vsyncs (frame pacing), pdh for the graphics
+# card's load and memory (the performance overlay); all system DLLs
 # rhash-rom before melonade-shared, whose rcheevos it calls into
 target_link_libraries(melonade-desktop PRIVATE rhash-rom melonade-shared core imgui sqlite3 miniz lzma7z nanosvg)
 if (WIN32)
-    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi)
+    target_link_libraries(melonade-desktop PRIVATE SDL2::SDL2main SDL2::SDL2 winmm ole32 uuid shell32 windowscodecs winhttp bcrypt crypt32 dxgi pdh)
 else()
     # OpenSSL's libcrypto for the hashes bcrypt makes on Windows; through pkg-config, the system libraries for what Windows has built
     # in: libcurl for HTTP (WinHTTP), libsecret for the saved secrets (DPAPI), fontconfig for the CJK fonts (the Windows font folder),
@@ -657,6 +660,8 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/SystemSourcesTests.cpp
     src/overlay/FrameIntervals.cpp
     src/overlay/FrameIntervals.h
+    src/overlay/GpuEngines.cpp
+    src/overlay/GpuEngines.h
     src/overlay/OverlayText.cpp
     src/overlay/OverlayText.h
     src/overlay/SysfsText.cpp
@@ -830,7 +835,8 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/renderer/DynamicResController.h")
 target_include_directories(melonade-desktop-tests PRIVATE "${RCHEEVOS_DIR}/include")
 if (WIN32)
-    target_link_libraries(melonade-desktop-tests PRIVATE bcrypt)
+    target_sources(melonade-desktop-tests PRIVATE src/overlay/WindowsGpu.cpp src/overlay/WindowsGpu.h)
+    target_link_libraries(melonade-desktop-tests PRIVATE bcrypt pdh)
 else()
     target_link_libraries(melonade-desktop-tests PRIVATE OpenSSL::Crypto)
 endif()
