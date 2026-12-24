@@ -61,6 +61,7 @@
 #include "FileUtil.h"
 #include "Frontend.h"
 #include "GameSession.h"
+#include "Gamescope.h"
 #include "HostBindings.h"
 #include "ImageFile.h"
 #include "Input.h"
@@ -274,6 +275,10 @@ int main(int argc, char** argv)
     // the Wayland app ID and the X11 window class are the menu entry's name (melonade-desktop.desktop), so the taskbar shows its icon
     // and name whatever the binary is called; SDL2 reads it from the environment (sdl2-compat makes it SDL3's SDL_APP_ID), one set outside wins
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", "melonade-desktop", 0);
+    // Steam Input seems to find the focused game through X11: with a Wayland window the pad stays on Steam's desktop layout, which types keys
+    const char* steamGame = SDL_getenv("SteamGameId");
+    if (steamGame && *steamGame && !Frontend::IsUnderGamescope())
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland"); // a driver set in the environment wins
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0)
     {

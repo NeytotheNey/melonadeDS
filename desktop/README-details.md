@@ -1136,7 +1136,9 @@ fullscreen on the focused window: the main window goes borderless or exclusive
 
 On Linux SDL picks Wayland or X11. sdl2-compat (SDL3), which new distros ship as their SDL2, uses Wayland when the session has
 it, and X11 (XWayland) with `SDL_VIDEODRIVER=x11`; SDL2 2.32 itself tries X11 first, so it runs on XWayland unless
-`SDL_VIDEODRIVER=wayland`. Wayland doesn't let an app set or
+`SDL_VIDEODRIVER=wayland`. Started from Steam in a desktop session (`SteamGameId` is set), the app asks for X11 first, because Steam
+Input seems to find the focused game through X11: with a Wayland window it keeps its desktop layout on, and the pad's buttons arrive as keys.
+A driver set in `SDL_VIDEODRIVER` wins. Wayland doesn't let an app set or
 read its windows' positions or switch a monitor's mode, and this is the protocol's rule, not a bug. So on Wayland each window remembers
 only its size: the compositor places it, and a position saved by an X11 or Windows session stays in `settings.json` for the next
 one. Exclusive fullscreen leaves the monitor in its mode and acts as borderless, and Force 60 Hz changes nothing. The windows
