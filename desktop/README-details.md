@@ -468,10 +468,12 @@ they're on the disk. A file that can't be read (a damaged archive, one too big f
 and read again at the next scan; an archive whose ROM claims more than 1 GB isn't decompressed at all. While `--rom-folder` sets the
 folders for a run, the saved folders' rows stay in the database, only hidden. A zip's names without the UTF-8 flag are read as code page
 437, and a file whose name UTF-8 can't hold (a lone surrogate) is skipped. The header shows the progress ("Scanning 12 of 40"). Quitting
-stops a scan or an unpack at the next block it reads, a 7z decode included. Japanese, Korean and Chinese titles draw with Windows' own
-fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK first, else the system's choice for each language, at
-Roboto's weight); without a CJK font installed (`noto-fonts-cjk`, `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show
-as boxes.
+stops a scan or an unpack at the next block it reads, a 7z decode included. One stuck on a network share that doesn't answer gets
+2 seconds, as does the metadata sync's hashing; then the app finishes the rest of the quit and ends without it. On a FUSE
+share (sshfs) that took a read and never answered it, Linux still lists the ended process until the share answers or is unmounted.
+Japanese, Korean and Chinese titles draw with Windows' own fonts, merged into Roboto. On Linux fontconfig picks them (Noto Sans CJK
+first, else the system's choice for each language, at Roboto's weight); without a CJK font installed (`noto-fonts-cjk`,
+`fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show as boxes.
 
 ### library.db
 
@@ -486,6 +488,14 @@ refuses it), one row per field that differs from the default under the app's `Ro
 rows with other keys are left alone). The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
 `LibraryDb.cpp`'s migrations, run once when the file opens, so an older `library.db` gets the new tables the first time this build opens it.
+
+Schema version 4 adds `roms.read_checked`: a row's `scanned_at` when the build that stored it checks every read. Older builds could store
+a wrong RetroAchievements hash when a read failed or a quit cut it short. Their rows have 0 there, or the time of an earlier read when
+they read a changed file again, and the next scan that finds such a file reads it once more. Until then the row stays as it was, a
+missing folder's too, and a game started from it is read for its hash before it boots. When a file that didn't change gets another hash,
+its settings move to the new key; they're copied while another file still has the old key, and a new key's own settings are never replaced.
+A file that can't be read again keeps its row until a scan can. An older build opens a version 4 file as it opens its own and ignores the
+column.
 
 ### Playing
 
@@ -865,7 +875,8 @@ sound server. That's about 0.8 s with a game running, next to nothing with a pau
 `sleep: the computer may sleep after 785 ms`.
 
 A game that's saving runs on, muted, until its save is in the file, which the writer thread writes once the game has been done with it
-for up to 2 s. A save that takes longer than 1.9 s stays out of the file until after the wake, so a half one never replaces the old one.
+for up to 2 s. A save that takes longer than 1.9 s stays out of the file until after the wake, so a game that runs never leaves a half one there. A game paused in the middle of a save
+still gets that much written, as without a sleep.
 
 On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
 the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a

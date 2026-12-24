@@ -109,8 +109,8 @@ private fun GalleryButtons() {
     GalleryPair { modifier, focused -> TerminalBoxButton("Save state", onClick = {}, modifier, TERMINAL_ARROW, focused) }
     GalleryPair { modifier, focused -> TerminalBoxButton("Delete", onClick = {}, modifier, focused = focused, danger = true) }
     TerminalBoxButton("Disabled", onClick = {}, Modifier.fillMaxWidth(), TERMINAL_ARROW, enabled = false)
-    PlayButton("Play", GalleryTint, onClick = {}, Modifier.fillMaxWidth())
-    GalleryPair { modifier, focused -> PlayButton("Play", GalleryTint, onClick = {}, modifier, focused, enabled = focused, size = 74.dp) }
+    PlayButton("Play", onClick = {}, Modifier.fillMaxWidth())
+    GalleryPair { modifier, focused -> PlayButton("Play", onClick = {}, modifier, focused, enabled = focused, size = 74.dp) }
 }
 
 @Composable

@@ -91,14 +91,14 @@ private fun darkColors(accent: Color): TerminalColors {
         shearLeft = ShearCyan,
         shearRight = ShearPink,
         pictureEmpty = Color(0xFF0C0C0C),
-        danger = Color(0xFFFF5A5A),
+        danger = Color(0xFFFF3B3B),
         dsTag = Color(0xFF2EE6F0),
         gbaTag = Color(0xFFFF6B8A),
     )
 }
 
 private fun lightColors(accent: Color): TerminalColors {
-    val ground = Color(0xFFF6F6F1)
+    val ground = Color(0xFFF4F0E6)
     val ink = Color(0xFF0A0A0A)
     return TerminalColors(
         dark = false,
@@ -126,7 +126,7 @@ private fun lightColors(accent: Color): TerminalColors {
         shearLeft = ShearCyan,
         shearRight = ShearPink,
         pictureEmpty = Color(0xFFE4E4DC),
-        danger = Color(0xFFB3121F),
+        danger = Color(0xFFD3202F),
         dsTag = Color(0xFF00707A),
         gbaTag = Color(0xFFB3123F),
     )

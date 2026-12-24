@@ -577,7 +577,9 @@ target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE
         tests/FileBrowserTests.cpp
+        tests/LibraryCloseTests.cpp
         tests/LinuxPathTests.cpp
+        tests/LibraryReadTests.cpp
         tests/SleepWatchTests.cpp
         src/ArtImage.cpp
         src/FileBrowser.cpp

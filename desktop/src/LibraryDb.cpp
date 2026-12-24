@@ -75,6 +75,9 @@ const Migration kMigrations[] = {
         "  key TEXT NOT NULL PRIMARY KEY,"            // hash_library_18, hash_library_78, libretro_dat, last_sync
         "  value TEXT NOT NULL"
         ");"},
+    {4,
+        // scanned_at when stored by a build that checks every read behind it; the rest may hold a short read's hash and are read again once
+        "ALTER TABLE roms ADD COLUMN read_checked INTEGER NOT NULL DEFAULT 0;"},
 };
 
 struct Statement
@@ -380,7 +383,7 @@ bool LibraryDb::LoadRoms(std::vector<LibraryEntry>& out)
     if (!Db)
         return false;
     Statement q(Db, "SELECT id, path, entry, file_size, file_time, state, rom_size, game_code, region, header_title, title, title_language,"
-        " developer, dsiware, ra_hash, icon, scanned_at FROM roms");
+        " developer, dsiware, ra_hash, icon, scanned_at, read_checked FROM roms");
     if (!q)
         return false;
     while (sqlite3_step(q.S) == SQLITE_ROW)
@@ -407,6 +410,7 @@ bool LibraryDb::LoadRoms(std::vector<LibraryEntry>& out)
             e.Icon = std::make_shared<std::vector<uint8_t>>(blob, blob + 32 * 32 * 4);
         }
         e.ScannedAt = q.ColInt(16);
+        e.ReadChecked = q.ColInt(17) == e.ScannedAt;
         out.push_back(std::move(e));
     }
     return true;
@@ -448,13 +452,16 @@ bool LibraryDb::StoreRom(LibraryEntry& e)
     }
     bool ok;
     {
-        // an update keeps the row's id; the columns are the insert's, with the id last
+        // an update keeps the row's id, and the whole ROM's hashes while the file is the same; the columns are the insert's, with the id last
         Statement ins(Db, id
             ? "UPDATE roms SET path = ?, entry = ?, file_size = ?, file_time = ?, state = ?, rom_size = ?, game_code = ?, region = ?,"
               " header_title = ?, title = ?, title_language = ?, developer = ?, dsiware = ?, ra_hash = ?, icon = ?, scanned_at = ?,"
-              " crc32 = NULL, md5 = NULL, sha1 = NULL WHERE id = ?"
+              " crc32 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN crc32 END,"
+              " md5 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN md5 END,"
+              " sha1 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN sha1 END, read_checked = ?16 WHERE id = ?17"
             : "INSERT INTO roms (path, entry, file_size, file_time, state, rom_size, game_code, region, header_title, title,"
-              " title_language, developer, dsiware, ra_hash, icon, scanned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+              " title_language, developer, dsiware, ra_hash, icon, scanned_at, read_checked)"
+              " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?16)");
         ins.Text(1, e.Path);
         ins.Text(2, e.Entry);
         ins.Int(3, (int64_t)e.FileSize);
@@ -584,6 +591,30 @@ bool LibraryDb::StoreConfig(const std::string& game, const std::map<std::string,
     if (ok && Exec("COMMIT"))
         return true;
     fprintf(stderr, "library: can't store the settings of %s: %s\n", game.c_str(), sqlite3_errmsg(Db));
+    Exec("ROLLBACK");
+    return false;
+}
+
+bool LibraryDb::MoveConfig(const std::string& from, const std::string& to, bool keepFrom)
+{
+    std::lock_guard guard(Lock);
+    if (!Db)
+        return true;
+    if (!Exec("BEGIN IMMEDIATE"))
+        return false;
+    bool ok;
+    {
+        Statement copy(Db, "INSERT OR IGNORE INTO rom_config (game, key, value) SELECT ?, key, value FROM rom_config WHERE game = ?");
+        copy.Text(1, to);
+        copy.Text(2, from);
+        ok = copy && sqlite3_step(copy.S) == SQLITE_DONE;
+        Statement del(Db, "DELETE FROM rom_config WHERE game = ?");
+        del.Text(1, from);
+        ok = ok && (keepFrom || (del && sqlite3_step(del.S) == SQLITE_DONE));
+    }
+    if (ok && Exec("COMMIT"))
+        return true;
+    fprintf(stderr, "library: can't move the settings of %s to %s: %s\n", from.c_str(), to.c_str(), sqlite3_errmsg(Db));
     Exec("ROLLBACK");
     return false;
 }

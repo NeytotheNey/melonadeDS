@@ -24,6 +24,7 @@ class TerminalColorsTest {
             assertReadable("$name row title", rowTitle, rowFill)
             assertReadable("$name row detail", rowDetail, rowFill)
             assertReadable("$name resume", resumeInk, resumeFill)
+            assertReadable("$name play", accent, if (dark) ground else ink)
         }
     }
 

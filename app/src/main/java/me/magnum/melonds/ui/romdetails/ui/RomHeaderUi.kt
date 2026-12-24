@@ -22,7 +22,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -91,7 +90,7 @@ fun RomHeaderUi(
     val isWide = window.width >= WIDE_MIN_WIDTH
     val gap = if (window.height < LOW_MAX_HEIGHT) 8.dp else 12.dp
     val playButton = @Composable { playModifier: Modifier ->
-        HeaderPlayButton(rom, art, onLaunchRom, playModifier.height(PLAY_HEIGHT).focusRequester(initialFocusRequester))
+        HeaderPlayButton(onLaunchRom, playModifier.height(PLAY_HEIGHT).focusRequester(initialFocusRequester))
     }
 
     Column(
@@ -168,10 +167,9 @@ private fun HeaderTexts(rom: Rom, metadata: RomLibraryMetadata?, detailsMaxLines
 private fun titleOf(rom: Rom, metadata: RomLibraryMetadata?): String = metadata?.displayTitle(rom) ?: rom.config.customName ?: rom.name
 
 @Composable
-private fun HeaderPlayButton(rom: Rom, art: GameArtSource, onLaunchRom: () -> Unit, modifier: Modifier) {
+private fun HeaderPlayButton(onLaunchRom: () -> Unit, modifier: Modifier) {
     val focus = rememberPixelFocus()
-    val tint by rememberTint(rom, art, TerminalTheme.colors.dim)
-    PlayButton(stringResource(R.string.play), tint, onLaunchRom, modifier.then(focus.modifier), focused = focus.showsRing, size = PLAY_HEIGHT)
+    PlayButton(stringResource(R.string.play), onLaunchRom, modifier.then(focus.modifier), focused = focus.showsRing, size = PLAY_HEIGHT)
 }
 
 @Composable

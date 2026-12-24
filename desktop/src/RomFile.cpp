@@ -88,6 +88,7 @@ public:
         off_t end = lseek(fd, 0, SEEK_END);
         if (end > 0)
             Length = (uint64_t)end;
+        ReadError = end < 0;
     }
     ~FileData() override { close(Fd); }
 
@@ -127,6 +128,8 @@ public:
         LARGE_INTEGER size {};
         if (GetFileSizeEx(handle, &size))
             Length = (uint64_t)size.QuadPart;
+        else
+            ReadError = true;
     }
     ~FileData() override { CloseHandle(Handle); }
 
@@ -172,12 +175,20 @@ public:
     bool OpenFile(const fs::path& path)
     {
         memset(&Zip, 0, sizeof(Zip));
-        // miniz opens UTF-8 names with _wfopen on Windows
-        Open = mz_zip_reader_init_file(&Zip, PathToUtf8(path).c_str(), 0) != 0;
-        return Open;
+        // read through RomData, since miniz doesn't tell a failed seek or read from a file that isn't a zip
+        File = OpenRomFile(path);
+        if (File)
+        {
+            Zip.m_pRead = [](void* file, mz_uint64 offset, void* out, size_t size) { return ((RomData*)file)->Read(offset, out, size); };
+            Zip.m_pIO_opaque = File.get();
+            Open = mz_zip_reader_init(&Zip, File->Size(), 0) != 0;
+        }
+        ReadFailed = !File || File->Failed() || (!Open && mz_zip_get_last_error(&Zip) == MZ_ZIP_ALLOC_FAILED);
+        return Open && !ReadFailed;
     }
     mz_zip_archive Zip;
-    bool Open = false;
+    std::unique_ptr<RomData> File;
+    bool Open = false, ReadFailed = false;
 };
 
 // Zip entry name as UTF-8, or code page 437 when the UTF-8 flag is off.
@@ -270,12 +281,13 @@ private:
     std::vector<uint8_t> Bytes;
 };
 
-bool FindInZip(const fs::path& path, ArchiveEntry& entry, std::string& error)
+bool FindInZip(const fs::path& path, ArchiveEntry& entry, std::string& error, bool& unreadable)
 {
     ZipFile zip;
     if (!zip.OpenFile(path))
     {
-        error = "not a zip file miniz can read";
+        unreadable = zip.ReadFailed;
+        error = unreadable ? "can't read it" : "not a zip file miniz can read";
         return false;
     }
     mz_uint count = mz_zip_reader_get_num_files(&zip.Zip);
@@ -369,7 +381,10 @@ public:
 #else
         if (InFile_Open(&Stream.file, path.c_str()) != 0)
 #endif
+        {
+            ReadFailed = true;
             return false;
+        }
         FileOpen = true;
         FileInStream_CreateVTable(&Stream);
         Stream.wres = 0;
@@ -385,7 +400,9 @@ public:
         LookToRead2_INIT(&Look)
         SzArEx_Init(&Db);
         DbOpen = true;
-        return SzArEx_Open(&Db, &Look.vt, &kSzAlloc, &kSzAlloc) == SZ_OK;
+        SRes res = SzArEx_Open(&Db, &Look.vt, &kSzAlloc, &kSzAlloc);
+        ReadFailed = res == SZ_ERROR_READ || res == SZ_ERROR_MEM;
+        return res == SZ_OK;
     }
     std::string Name(uint32_t index)
     {
@@ -423,15 +440,16 @@ public:
     CancelStream Cancel {};
     CLookToRead2 Look {};
     CSzArEx Db {};
-    bool FileOpen = false, DbOpen = false;
+    bool FileOpen = false, DbOpen = false, ReadFailed = false;
 };
 
-bool FindIn7z(const fs::path& path, ArchiveEntry& entry, std::string& error)
+bool FindIn7z(const fs::path& path, ArchiveEntry& entry, std::string& error, bool& unreadable)
 {
     SevenZipFile file;
     if (!file.OpenFile(path))
     {
-        error = "not a 7z file the LZMA SDK can read";
+        unreadable = file.ReadFailed;
+        error = unreadable ? "can't read it" : "not a 7z file the LZMA SDK can read";
         return false;
     }
     for (UInt32 i = 0; i < file.Db.NumFiles; i++)
@@ -717,7 +735,8 @@ bool ReadRomInfo(RomData& data, int language, RomInfo& out)
     }
 
     out.RaHash = RaHash(data);
-    return true;
+    // rc_hash hashes what a short read left in its buffer, so its hash counts only if every read worked
+    return !data.Failed();
 }
 
 int BannerLanguage()
@@ -787,19 +806,23 @@ bool IsArchiveName(const fs::path& path)
     return ext == ".zip" || ext == ".7z";
 }
 
-bool FindRomInArchive(const fs::path& archive, ArchiveEntry& entry, std::string& error)
+bool FindRomInArchive(const fs::path& archive, ArchiveEntry& entry, std::string& error, bool* unreadable)
 {
+    bool readFailed = false;
+    bool& failed = unreadable ? *unreadable : readFailed;
+    failed = false;
     try
     {
         std::string ext = LowerExtension(archive);
         if (ext == ".zip")
-            return FindInZip(archive, entry, error);
+            return FindInZip(archive, entry, error, failed);
         if (ext == ".7z")
-            return FindIn7z(archive, entry, error);
+            return FindIn7z(archive, entry, error, failed);
         error = "not a zip or 7z file";
     }
     catch (const std::bad_alloc&)
     {
+        failed = true;
         error = "out of memory reading its list of files";
     }
     return false;

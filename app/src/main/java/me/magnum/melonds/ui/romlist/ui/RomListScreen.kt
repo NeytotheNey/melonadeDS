@@ -13,8 +13,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -42,6 +44,7 @@ import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
 import me.magnum.melonds.ui.common.component.romlist.ShownGames
 import me.magnum.melonds.ui.common.component.romlist.focusKey
+import me.magnum.melonds.ui.common.component.romlist.rememberLastBackdrop
 import me.magnum.melonds.ui.common.component.romlist.rememberTint
 import me.magnum.melonds.ui.common.component.romlist.step
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
@@ -88,6 +91,7 @@ internal fun RomListScreen(
     onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
     onRemoveMatch: (Rom) -> Unit,
     keys: LibraryKeys,
+    onLowWindowChange: (Boolean) -> Unit = { },
     endedGame: String? = null,
     onEndedGameTaken: () -> Unit = { },
 ) {
@@ -132,9 +136,11 @@ internal fun RomListScreen(
 
     val actions = rememberGameActions(state, pages, playRom, onRomConfigClick)
     val resultsKey = remember(state.searchQuery, state.filter, sortingMode, sortingOrder) { listOf(state.searchQuery, state.filter, sortingMode, sortingOrder) }
+    // The one that the details' backdrop goes on from
+    var gameAtEnd by remember { mutableStateOf<ShownGame?>(null) }
     val isSearching = state.searchQuery.isNotBlank()
     val view = remember(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, resultsKey) {
-        LibraryViewState(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) }, resultsKey = resultsKey)
+        LibraryViewState(metadataSnapshot, art, actions, isRefreshing, onRefresh, state.filter, isSearching, onShowAll = { state.chooseFilter(RomLibraryFilter.ALL) }, resultsKey = resultsKey, onGameAtEnd = { gameAtEnd = it })
     }
     val status = LibraryStatus(
         order = if (hasSearchDirectories) libraryStatus(sortingMode, sortingOrder, state.filter) else null,
@@ -165,6 +171,11 @@ internal fun RomListScreen(
             hasShownGame = hasShownGame,
             controls = controls,
             status = status,
+            onLowWindowChange = onLowWindowChange,
+            backdrop = {
+                val pictured = gameAtEnd
+                rememberLastBackdrop(if (pictured != null) pictured.cover else shownRom.value?.let { metadataSnapshot.metadataFor(it).cover })
+            },
             details = { sizes, bottomInset, modifier ->
                 val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
                 if (sizes.isWide) {

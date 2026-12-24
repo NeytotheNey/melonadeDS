@@ -40,6 +40,8 @@ public:
     bool LoadConfigs(std::map<std::string, std::map<std::string, std::string>>& out);
     // [game]'s rows for [keys] replaced by [fields] (the ones not in [keys] stay), in one transaction
     bool StoreConfig(const std::string& game, const std::map<std::string, std::string>& fields, const std::vector<std::string>& keys);
+    // [from]'s fields put under [to] too, where it has none of its own, and removed from [from] unless [keepFrom]; true too when closed
+    bool MoveConfig(const std::string& from, const std::string& to, bool keepFrom);
 
     // ra_hash_library: hash (lowercase) to game id; replaced for one console id at a time, all or nothing
     bool LoadHashLibrary(std::map<std::string, int64_t>& out);

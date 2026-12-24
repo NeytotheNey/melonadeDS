@@ -41,7 +41,7 @@ struct RomInfo
     std::vector<uint8_t> Icon; // 32 x 32 RGBA, empty when the banner has none (or one of a single color, as the app treats it)
 };
 
-// Reads header, banner and RA hash; false if not a DS ROM or unreadable (RomData::Failed says which).
+// Reads header, banner and RA hash; false if not a DS ROM or unreadable (RomData::Failed says which); any thread, several at once.
 bool ReadRomInfo(RomData& data, int language, RomInfo& out);
 
 // Banner language from the Windows display language (0-7, English default); env var overrides for tests.
@@ -61,8 +61,8 @@ struct ArchiveEntry
     uint64_t Size = 0;   // uncompressed
     uint32_t Index = 0;  // the archive's own index for it
 };
-// false when the archive doesn't open, has no ROM in it, or its ROM claims more than kMaxRomSize ([error] says which)
-bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error);
+// false when the archive has no ROM the app takes ([error] says why); [unreadable]: its list of files couldn't be read, worth trying again
+bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error, bool* unreadable = nullptr);
 // Reads the entry on demand; [cancel] stops a decompression partway.
 std::unique_ptr<RomData> OpenArchiveRom(const std::filesystem::path& archive, const ArchiveEntry& entry,
     const std::atomic<bool>* cancel = nullptr);

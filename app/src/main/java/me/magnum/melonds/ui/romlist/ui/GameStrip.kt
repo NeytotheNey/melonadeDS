@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -72,7 +75,7 @@ private val CHIP_ART_GAP = 8.dp
 /** What a tap and a long press on a game do. */
 internal class GameActions(val onTap: (Rom) -> Unit, val onSettings: (Rom) -> Unit)
 
-/** All games of [page] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is twice as wide in a wide window, stays in view. */
+/** All games of [page] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is twice as wide in a wide window, stays in view; the first one starts after [startInset], while others pass under it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GameStrip(
@@ -84,6 +87,7 @@ internal fun GameStrip(
     sizes: LibrarySizes,
     resultsKey: Any?,
     modifier: Modifier = Modifier,
+    startInset: Dp = 0.dp,
 ) {
     val roms = page.roms.orEmpty()
     val listState = rememberLazyListState()
@@ -92,12 +96,15 @@ internal fun GameStrip(
     val line = if (colors.dark) colors.line else colors.ink
     BoxWithConstraints(modifier.fillMaxWidth().height(sizes.strip).background(colors.ground)) {
         // A short library fills the strip, with the selected chip counted twice
-        val chip = if (sizes.isWide) (maxWidth / (roms.size + 1)).coerceIn(WIDE_CHIP, MAX_WIDE_CHIP) else TALL_CHIP
+        val chip = if (sizes.isWide) ((maxWidth - startInset) / (roms.size + 1)).coerceIn(WIDE_CHIP, MAX_WIDE_CHIP) else TALL_CHIP
         val chipPx = with(LocalDensity.current) { chip.toPx() }
         // The neighbors stay in sight, so there is always one to tap
         KeepSelectedInView(listState, page, selectedKey, margin = chipPx.toInt())
-        CompositionLocalProvider(LocalBringIntoViewSpec provides remember(chipPx) { PaddedListBringIntoViewSpec(chipPx, chipPx) }) {
-            LazyRow(Modifier.fillMaxSize().testTag("library_strip"), state = listState) {
+        val insetPx = with(LocalDensity.current) { startInset.toPx() }
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val bringIntoViewSpec = remember(chipPx, insetPx, isRtl) { PaddedListBringIntoViewSpec(chipPx + if (isRtl) 0f else insetPx, chipPx + if (isRtl) insetPx else 0f) }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
+            LazyRow(Modifier.fillMaxSize().testTag("library_strip"), state = listState, contentPadding = PaddingValues(start = startInset)) {
                 items(roms, key = { it.focusKey }) { rom ->
                     val key = rom.focusKey
                     val romMetadata = metadata.metadataFor(rom)

@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,7 +88,7 @@ private fun TabStep(key: String, description: String, tag: String, onClick: () -
         Modifier
             .testTag(tag)
             .focusProperties { canFocus = false }
-            .terminalBox(if (pressed) colors.pressed else Color.Transparent, colors.segmentLine)
+            .terminalBox(if (pressed) colors.pressed.compositeOver(colors.ground) else colors.ground, colors.segmentLine)
             .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .widthIn(min = CONTROL_HEIGHT)
             .heightIn(min = CONTROL_HEIGHT),
