@@ -1244,6 +1244,9 @@ int main(int argc, char** argv)
     std::function<void(const Frontend::SaveAnswer&)> bootAgain;
     auto isBootCancelled = std::make_shared<std::atomic<bool>>(false);
     bool isBootWaiting = false;
+    // (out here, as the files can come long after the start below)
+    std::shared_ptr<Frontend::StartFiles> firstFiles;
+    bool hasFirstFiles = false, isLibraryShown = false;
     auto bootCommandLine = [&](std::shared_ptr<Frontend::StartFiles> files)
     {
         isBootWaiting = false;
@@ -1291,30 +1294,29 @@ int main(int argc, char** argv)
     if (!opts.RomPath.empty() && !openLibrary)
     {
         const bool isScripted = opts.Hidden || opts.Frames != 0;
-        std::shared_ptr<Frontend::StartFiles> files;
         // most drives answer before the library would show for a moment
         constexpr auto MOMENT = std::chrono::milliseconds(1000);
-        bool hasFiles = isScripted, isShown = false;
+        hasFirstFiles = isScripted;
         if (!isScripted)
         {
             prepareCommandLine(std::nullopt, [&](std::shared_ptr<Frontend::StartFiles> found)
             {
-                hasFiles = true;
-                if (isShown)
+                hasFirstFiles = true;
+                if (isLibraryShown)
                     bootFromLibrary(std::move(found));
                 else
-                    files = std::move(found);
+                    firstFiles = std::move(found);
             });
-            for (auto until = std::chrono::steady_clock::now() + MOMENT; !hasFiles && std::chrono::steady_clock::now() < until; SDL_Delay(2))
+            for (auto until = std::chrono::steady_clock::now() + MOMENT; !hasFirstFiles && std::chrono::steady_clock::now() < until; SDL_Delay(2))
                 messenger->Drain();
         }
-        const bool isReady = hasFiles, hasBooted = isReady && bootCommandLine(files);
+        const bool isReady = hasFirstFiles, hasBooted = isReady && bootCommandLine(std::move(firstFiles));
         if (isReady && !hasBooted && (isScripted || session.BootError.empty()))
             return failStart();
         if (!hasBooted)
             ui.ShowStart();
         if (!isReady)
-            isShown = true;
+            isLibraryShown = true;
         else if (!hasBooted)
             Frontend::ShowRefusedStart(ui, session, opts.RomPath, bootAgain);
     }
