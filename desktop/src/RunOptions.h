@@ -212,6 +212,13 @@ inline bool LoadBiosDir(const std::string& dir, melonDS::NDSArgs& args, bool& ha
         args.Firmware = melonDS::Firmware(f);
         melonDS::Platform::CloseFile(f);
         haveFirmware = args.Firmware.Buffer() != nullptr;
+        // the core trusts the header's place of the user data, which the Wi-Fi settings come before
+        melonDS::u32 userData = haveFirmware ? args.Firmware.GetUserDataOffset() : 0;
+        if (haveFirmware && (userData < 0xA00 || userData + 0x200 > args.Firmware.Length()))
+        {
+            fprintf(stderr, "%s is damaged, so a generated firmware is used\n", fwPath.c_str());
+            haveFirmware = false;
+        }
         if (haveFirmware)
             args.Firmware.UpdateChecksums();
     }

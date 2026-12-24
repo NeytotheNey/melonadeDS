@@ -42,7 +42,7 @@ bool SessionCheats::AreAllowed() const
 
 std::optional<CheatRom> SessionCheats::Rom() const
 {
-    return session.Emu ? GameRom : std::nullopt;
+    return session.Emu && !session.IsFirmware ? GameRom : std::nullopt;
 }
 
 void SessionCheats::OnGameReady(const std::string& romFile)

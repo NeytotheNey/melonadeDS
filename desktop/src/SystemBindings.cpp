@@ -4,16 +4,65 @@
 #include <utility>
 
 #include "CommandLine.h"
+#include "DesktopEventMessenger.h"
 #include "EmulatorThread.h"
 #include "GameSession.h"
 #include "Settings.h"
 #include "ui/Host.h"
+#include "ui/Ui.h"
 
 namespace Frontend
 {
 
-void BindSystem(Ui::Host& host, GameSession& session, EmulatorThread& emuThread, Options& opts, Settings& settings)
+namespace
 {
+
+void BindFirmware(Ui::Host& host, Ui::App& ui, GameSession& session, DesktopEventMessenger& messenger)
+{
+    host.IsFirmware = [&] { return session.IsFirmware; };
+    host.GameTitle = [&, title = std::move(host.GameTitle)] { return session.IsFirmware ? "Firmware" : title(); };
+    host.BootFirmware = [&](bool isDsi)
+    {
+        if (host.IsBooting())
+        {
+            ui.Toast("Another game is starting");
+            return;
+        }
+        // after this pass, as the menus that asked are still drawing
+        messenger.Post([&, isDsi]
+        {
+            if (session.BootFirmware(isDsi))
+            {
+                ui.CloseAll();
+                return;
+            }
+            // a game that ran before is stopped
+            if (!session.Emu && ui.TopId() != "library")
+                ui.ShowStart();
+            ui.Toast(session.BootError);
+        });
+    };
+    // the menus and the hotkeys don't offer these; without a game there's no name for their files
+    host.SaveSlot = [&, save = std::move(host.SaveSlot)](int slot, std::function<void(bool)> done)
+    {
+        session.IsFirmware ? done(false) : save(slot, std::move(done));
+    };
+    host.LoadSlot = [&, load = std::move(host.LoadSlot)](int slot, std::function<void(bool)> done)
+    {
+        session.IsFirmware ? done(false) : load(slot, std::move(done));
+    };
+    host.LoadRewind = [&, load = std::move(host.LoadRewind)](int frame, std::function<void(bool)> done)
+    {
+        session.IsFirmware ? done(false) : load(frame, std::move(done));
+    };
+}
+
+}
+
+void BindSystem(Ui::Host& host, Ui::App& ui, GameSession& session, EmulatorThread& emuThread, DesktopEventMessenger& messenger, Options& opts,
+    Settings& settings)
+{
+    BindFirmware(host, ui, session, messenger);
     host.ChangeSetting = [&, change = std::move(host.ChangeSetting)](const std::string& key, const picojson::value& value)
     {
         bool isLive = change(key, value);

@@ -1173,7 +1173,7 @@ int main(int argc, char** argv)
         presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
         applyFramePacing, audioConfig, applyRendererConfig);
     // the BIOS, the console and what the core takes from the settings
-    Frontend::BindSystem(host, session, emuThread, opts, settings);
+    Frontend::BindSystem(host, ui, session, emuThread, *messenger, opts, settings);
     // the controllers
     Frontend::BindInput(host, input, settings);
     // the save backups
@@ -1417,6 +1417,11 @@ int main(int argc, char** argv)
         // the window with the focus, for fullscreen (0, the main one, when none has it, as in a hidden run)
         SDL_Window* focus = SDL_GetKeyboardFocus();
         Uint32 focusId = focus ? SDL_GetWindowID(focus) : 0;
+        if (session.IsFirmware && !ui.IsOpen() && (action == Action::QuickSave || action == Action::QuickLoad || action == Action::Rewind))
+        {
+            ui.Toast("Save states are not supported while running the firmware");
+            return;
+        }
         switch (action)
         {
         case Action::Pause:

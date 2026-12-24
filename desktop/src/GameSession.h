@@ -93,6 +93,8 @@ public:
 
     // Boots [path] (UTF-8, it names the save and slots) from [romFile] if set, false on failure; the command line's game gets --state and --at
     bool Boot(const std::string& path, bool commandLine, std::string romFile = "");
+    // Boots the player's own DS or DSi firmware without a game; no save, slot, cheat, play time or recent entry goes with it. False on failure
+    bool BootFirmware(bool isDsi);
     void Stop();
     const LayoutChoice& ResolveLayout(LayoutFrom* from, bool withScript = true) const
     {
@@ -132,6 +134,8 @@ public:
     MelonDSAndroid::MelonInstance* Emu = nullptr;
     std::string RomPath;
     bool CommandLineGame = false;
+    // set before the emulator thread starts: BootFirmware's runs now, so Emu has no game
+    bool IsFirmware = false;
     SaveSlots Slots;
     // Input the emulator thread applies before each frame, so scripted runs are frame exact.
     std::atomic<melonDS::u32> KeyMask = 0;
@@ -189,6 +193,15 @@ public:
 
 private:
     WideCameraCallbacks CameraCallbacks();
+    // the settings as they are now (the menus may have changed them), with the command line's on top
+    void TakeSettings();
+    std::unique_ptr<MelonDSAndroid::MelonInstance> MakeInstance(std::unique_ptr<melonDS::NDSArgs> args);
+    // undoes what a boot set before it failed, as a stop does; returns false for it
+    bool FailBoot();
+    // the counters and the frame's shape for the next run
+    void ResetRun();
+    // [instance], which is Emu, on the emulator thread
+    void RunInstance(std::unique_ptr<MelonDSAndroid::MelonInstance> instance);
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
     void StartWidescreen(const RomConfig& game);
     // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
