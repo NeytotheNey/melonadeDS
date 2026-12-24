@@ -67,7 +67,7 @@ bool App::Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidde
         return false;
     // the controllers' buttons come through Feed*() as the fixed layout (Controls.cpp) says, not the backend's Xbox layout
     ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, nullptr, 0);
-    // the context is GLES 3.2 (pc_gl_loader), so the GLES 3 shaders
+    // the backend is built for GLES 3, whose shaders a desktop context (GLProfile.h) runs too
     if (!ImGui_ImplOpenGL3_Init("#version 300 es"))
         return false;
 

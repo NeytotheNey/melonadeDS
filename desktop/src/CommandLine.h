@@ -125,6 +125,7 @@ struct Options
     // --output-cap: the windows' output scale need goes to the core (GPU::OutputCap) after each present, as the app's surfaces send theirs
     bool OutputCap = false;
     bool Hidden = false;
+    bool DesktopGL = false;    // --desktop-gl: the context a start from Steam gets (GLProfile.h), for tests
     bool GpuSync = false;      // glFinish after each frame, so the work time includes the GPU's
     bool GameState = false;    // print the app's game state scene (app/src/main/cpp/gamestate) when it changes
     bool WideBattles = true;   // the app's WideMelon Gen 4 battles (GameState::applyWideBattle), with --wide on gl/compute
