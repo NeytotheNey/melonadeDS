@@ -162,10 +162,10 @@ int ChoiceRow(App& app, const char* id, ImWchar icon, const char* label, const c
 }
 
 int SliderRow(App& app, const char* id, ImWchar icon, const char* label, const std::function<std::string(int step)>& format, int step,
-    int stepCount, bool isDefault)
+    int stepCount, bool isDefault, bool enabled)
 {
     constexpr float kBarTop = 27, kBarHeight = 12;
-    SettingRowResult row = SettingRow(app, id, label, "", SELECTOR_WIDTH, 44, ControlPlace::EndOrBelow, isDefault);
+    SettingRowResult row = SettingRow(app, id, label, "", SELECTOR_WIDTH, 44, ControlPlace::EndOrBelow, isDefault, enabled);
     float barX = row.Control.x, barY = row.Control.y + app.Px(kBarTop), reach = app.Px(8);
 
     // a drag starts with a press on the bar (with some room around it), and the step is taken when the mouse lets go

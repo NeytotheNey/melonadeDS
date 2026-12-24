@@ -11,6 +11,7 @@
 #include "MemConstants.h"
 #include "NDS.h"
 
+#include "RewindStates.h"
 #include "RunOptions.h"
 
 using namespace melonDS;
@@ -51,6 +52,13 @@ Options::RenderToggles ReadToggles(const Options& opts, const Frontend::Settings
     t.Smooth30Fps = settings.GetBool("frame_pacing_smooth_30fps", false);
     t.LuaDrawingsInScreenshots = LuaDrawingsInStatePictures(settings);
     return t;
+}
+
+Frontend::RewindSettings ReadRewindSettings(const Frontend::Settings& settings)
+{
+    return Frontend::MakeRewindSettings(settings.GetBool("enable_rewind", false),
+        settings.GetInt("rewind_period", Frontend::REWIND_PERIOD_DEFAULT_SECONDS),
+        settings.GetInt("rewind_window", Frontend::DefaultRewindSteps(Frontend::MemoryBytes())));
 }
 
 // Screen look from settings with the app's keys; the DS screen colors switch is still a setting here.
@@ -97,6 +105,7 @@ void ApplySettings(Options& opts, const Frontend::Settings& settings)
     opts.FrameBuffer = settings.GetBool("frame_pacing_buffer", true);
     opts.Toggles = ReadToggles(opts, settings);
     opts.TexUpscale = TexUpscaleFromSetting(settings);
+    opts.Rewind = ReadRewindSettings(settings);
     // the interpreter by default here (the JIT is slower on x86-64, see the README), where the app's default is on
     opts.Jit = settings.GetBool("enable_jit", false);
     // FreeBIOS unless the custom BIOS is on and its folder set (--bios sets both)
@@ -194,9 +203,11 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
         .audioLatency = AudioLatency::Medium,
         .micSource = 0,
     };
-    config->rewindEnabled = 0;
-    config->rewindCaptureSpacingSeconds = 10;
-    config->rewindLengthSeconds = 60;
+    config->rewindEnabled = opts.Rewind.IsEnabled;
+    config->rewindCaptureSpacingSeconds = opts.Rewind.PeriodSeconds;
+    // the core divides it by the spacing again
+    config->rewindLengthSeconds = Frontend::RewindStateCount(opts.Rewind, {opts.ConsoleType == 1, opts.HasMemoryExpansion},
+        Frontend::ComputerRewindMemory()) * opts.Rewind.PeriodSeconds;
     config->firmwareConfiguration = {};
     switch (renderer)
     {

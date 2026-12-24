@@ -7,10 +7,12 @@
 #include <vector>
 
 #include "picojson/picojson.h"
+#include "SaveBackups.h"
 #include "SaveSlots.h"
+#include "cheats/CheatModel.h"
 #include "layout/LayoutEditing.h"
 
-namespace Frontend { class Settings; class Input; class Library; class MetadataSync; class Layouts; class Backgrounds; class LuaSession; class Achievements; class BadgeCache; }
+namespace Frontend { class Settings; class Input; class Library; class MetadataSync; class Layouts; class Backgrounds; class LuaSession; class Achievements; class BadgeCache; class Cheats; }
 
 namespace Ui
 {
@@ -20,6 +22,19 @@ struct GamePicture
 {
     std::vector<unsigned char> Rgba;
     int Width = 0, Height = 0;
+};
+
+// The rewind window's states, oldest first, with the screens' picture of each as rows of BGRA.
+struct RewindList
+{
+    struct State
+    {
+        int Frame = 0;
+        std::vector<unsigned char> Bgra;
+    };
+    std::vector<State> States;
+    // the game's frame now, and the pictures' size
+    int CurrentFrame = 0, Width = 0, Height = 0;
 };
 
 struct Host
@@ -67,8 +82,15 @@ struct Host
     std::function<std::string()> SlotFileNames;
     std::function<void(int slot, std::function<void(bool ok)> done)> SaveSlot;
     std::function<void(int slot, std::function<void(bool ok)> done)> LoadSlot;
+    // the states to rewind to, and going back to the one of [frame]; [done] comes back on the UI thread, when the asker may be gone
+    std::function<void(std::function<void(RewindList list)> done)> ListRewind;
+    std::function<void(int frame, std::function<void(bool ok)> done)> LoadRewind;
     // the slot's state and screenshot deleted (to the recycle bin)
     std::function<bool(int slot)> DeleteSlot;
+
+    // The save backups of the game at [romPath] and a restore, off the UI thread; [done] comes in a later pass, when the asker may be gone.
+    std::function<void(const std::string& romPath, std::function<void(std::optional<std::vector<Frontend::SaveBackup>> backups)> done)> ListSaveBackups;
+    std::function<void(const std::string& romPath, const std::string& name, std::function<void(Frontend::RestoreResult result)> done)> RestoreSaveBackup;
 
     // Queued game actions (stop, quit, open dialog, boot); BootRom is false with a toast while another game starts.
     std::function<void()> QuitToStart;
@@ -106,6 +128,11 @@ struct Host
     std::function<void(const std::string& start, std::function<void(const std::string& path)> picked)> PickFolder;
     // a GBA ROM (a game's GBA slot), the same way, starting next to the [current] one
     std::function<void(const std::string& current, std::function<void(const std::string& path)> picked)> PickGbaRom;
+
+    // the cheat database, the running game as it knows it (none without one), and a database file to import, picked as a folder is
+    Frontend::Cheats* Cheats = nullptr;
+    std::function<std::optional<Frontend::CheatRom>()> CheatRom;
+    std::function<void(std::function<void(const std::string& path)> picked)> PickCheatFile;
 };
 
 }

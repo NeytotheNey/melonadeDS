@@ -166,6 +166,7 @@ void Achievements::LoginWithPassword(const std::string& userName, const std::str
 {
     if (!Client_)
         return;
+    DropHardcoreIfSignedOut();
     {
         std::lock_guard guard(UserLock);
         UserInfo = User();
@@ -259,6 +260,17 @@ void Achievements::DropSessionHardcore()
         SessionInfo.Hardcore = false;
     }
     SessionHardcore = false;
+}
+
+void Achievements::DropHardcoreIfSignedOut()
+{
+    LoginState login;
+    {
+        std::lock_guard guard(UserLock);
+        login = UserInfo.State;
+    }
+    if (login != LoginState::LoggedIn && login != LoginState::LoggingIn)
+        DropSessionHardcore();
 }
 
 void Achievements::BeginSession(const std::string& raHash, bool hardcoreSetting)
@@ -534,6 +546,7 @@ void Achievements::FinishLogin(int result, const char* error, bool withToken)
     bool clearToken = false;
     if (result == RC_OK)
     {
+        DropHardcoreIfSignedOut();
         const rc_client_user_t* user = rc_client_get_user_info(Client_);
         std::lock_guard guard(UserLock);
         UserInfo = User();

@@ -16,6 +16,13 @@ namespace Frontend
 struct LibraryEntry;
 struct RaGameRow;
 
+// a file's row in play_history
+struct PlayRow
+{
+    int64_t LastPlayed = 0; // ms since 1970, 0 when never
+    int64_t PlayTime = 0;   // ms in all
+};
+
 class LibraryDb
 {
 public:
@@ -30,12 +37,14 @@ public:
     // every row of roms (icons included)
     bool LoadRoms(std::vector<LibraryEntry>& out);
     // play_history, by lowercased path
-    bool LoadPlays(std::map<std::string, int64_t>& out);
+    bool LoadPlays(std::map<std::string, PlayRow>& out);
     // Stores [entry] by Id or path, else a new row; false if closed or the write failed.
     bool StoreRom(LibraryEntry& entry);
     // all of them or none
     bool DeleteRoms(const std::vector<int64_t>& ids);
     bool SetPlayed(const std::string& path, int64_t when);
+    // [ms] on top of the play time in the row; false at once, with nothing added, while another process has the file locked
+    bool AddPlayTime(const std::string& path, int64_t ms);
     // rom_config: each game's fields (key, value), by its lowercased game key (Library::ConfigKey)
     bool LoadConfigs(std::map<std::string, std::map<std::string, std::string>>& out);
     // [game]'s rows for [keys] replaced by [fields] (the ones not in [keys] stay), in one transaction

@@ -173,6 +173,14 @@ std::string LastPlayedText(int64_t lastPlayedMs)
     return RelativeAge(lastPlayedMs, std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
 }
 
+std::string PlayTimeText(int64_t ms)
+{
+    int64_t minutes = ms / (60 * 1000), hours = minutes / 60;
+    if (hours > 0)
+        return std::to_string(hours) + " h " + std::to_string(minutes % 60) + " min";
+    return minutes > 0 ? std::to_string(minutes) + " min" : "Under 1 min";
+}
+
 WrappedTitle WrapTitle(const std::string& text, int maxLines, const std::function<bool(const std::string& line)>& fits)
 {
     WrappedTitle out;

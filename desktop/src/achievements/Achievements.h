@@ -150,6 +150,8 @@ private:
     void FinishLogin(int result, const char* error, bool withToken);
     // the session isn't hardcore any more (a logout, a login that failed or expired)
     void DropSessionHardcore();
+    // before a login: one that nobody is signed in for can't bring a session's hardcore back
+    void DropHardcoreIfSignedOut();
     void Push(AchievementEvent event);
     // [memory] and this thread as the one rc_client may read through, around a call into it
     void BeginMemoryAccess(const NdsMemoryView& memory);

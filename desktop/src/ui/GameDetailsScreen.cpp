@@ -4,6 +4,7 @@
 
 #include "imgui_internal.h"
 #include "LibraryCards.h"
+#include "LibraryText.h"
 #include "MetadataSync.h"
 #include "Screens.h"
 #include "Settings.h"
@@ -78,6 +79,8 @@ std::vector<Fact> FactsOf(const LibraryEntry& e)
         }
     }
     facts.push_back({"Last played", PlayedDate(e.LastPlayed)});
+    if (e.PlayTime > 0)
+        facts.push_back({"Play time", PlayTimeText(e.PlayTime)});
     if (e.State == LibraryEntry::kRead)
     {
         facts.push_back({"Game code", e.GameCode.empty() ? "None" : e.GameCode + (e.DsiWare ? " (DSiWare)" : "")});

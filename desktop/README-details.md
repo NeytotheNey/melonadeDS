@@ -139,6 +139,22 @@ one is made if it's missing, as the app does, and the app's `SaveManager` writes
 only, and in a test run, with its temporary profile, a game without one gets a copy of its save there), and the
 Compute program cache and log (`melonade.log`) next to the exe.
 
+### Save backups
+
+**Save backups** (`src/SaveBackups.cpp`, its rules in `src/SaveBackupNames.cpp`): the app's (`SaveBackupManager.kt`), with its folder, names,
+rules and settings, so both apps can share one save folder. `Game.sav` is copied to `save-backups/Game.sav.20261119-114707.bak` next to
+it before the core opens it at a game's start, and after each savestate load (`--state`, `--at`, the slots, the hotkey and Lua's
+`melon.state.load`). A load first writes what the game had saved, and the backup is made before the game runs on, so nothing writes the
+`.sav` meanwhile. A save equal to the newest backup isn't copied again, an empty one never, and one that can't be read whole makes no backup.
+The oldest beyond "Backups to keep per game" go when the next one is made. A backup that fails is only logged (`save backup: ...`), and
+the game starts all the same. The save is the one in use: `--sav`'s, or a test run's copy in its temporary profile. The GBA slot's game
+has none, as in the app.
+
+A game's settings list its backups with their dates and sizes, read off the UI thread. A chosen one is restored once asked: the current
+save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). Each is put on
+the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
+while its save is being restored: a toast says so.
+
 ## Command-line flags
 
 The long notes of the flag rows in [README.md](README.md#command-line-flags).
@@ -267,7 +283,7 @@ The [layout](README.md#layouts-and-backgrounds) for the run, over the game's own
 
 Syntax: `--open SCREEN`
 
-Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `achievements`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
+Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `saves`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
 
 ### `--state`
 
@@ -358,7 +374,7 @@ its place sideways. Past 12 reference pixels it's a drag, which presses nothing;
 
 **Game details** (`src/ui/GameDetailsScreen.cpp`; Select, `I`, or a click on DETAILS in the library): the game's art or crest, title and
 developer, Play (a zip or 7z says it's unpacking meanwhile) over Game settings, and the facts: what RetroAchievements says, when it was
-last played, game code, region, size, file, folder, RetroAchievements hash and its game settings that aren't the default, then where the
+last played and for how long, game code, region, size, file, folder, RetroAchievements hash and its game settings that aren't the default, then where the
 details and the art came from. The facts are beside the buttons in a window wider than tall, else under them; Down from Game settings
 scrolls them. Back goes back to the game. Play and Game settings only take a press that began on this screen, so the press that opened
 it can't start the game (the app's `CarriedOverKeyFilter`).
@@ -372,7 +388,7 @@ L / R. Configuration has Display name (the on-screen keyboard; X goes back to th
 Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
 ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
-in Settings) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
+in Settings), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at 16:9; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
 and 768, with the app's note when the stored one isn't wider, Return to center when moving and Auto zoom in on text; with the
 software renderer in the settings, the app's note that it shows the normal width, the width kept for OpenGL and Compute; the app's
@@ -405,11 +421,11 @@ inks, cut into strips (`src/ui/FrozenFrame.cpp`), beside the menu, or over it in
 (`src/ui/PauseLayout.cpp`). The menu shows at once, and the frame comes in a pass or more later. L / R switch the tabs, B goes to the Game tab
 first and then resumes, and Start resumes.
 
-- **Game**: Resume, Save state and Load state (the States tab in that mode, on the quick slot or the newest state), Swap screens (which
-  resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
+- **Game**: Resume, Save state and Load state (the States tab in that mode, on the quick slot or the newest state), Rewind (while it's on:
+  the [rewind window](#rewind) in the menu's place), Swap screens (which resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
 - **States** (`--open pause/save`, `pause/load`): see [Save state and Load state](#save-state-and-load-state).
-- **Tools**: Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), Detached screens (not in
-  SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
+- **Tools**: [Cheats](#cheats) (not in hardcore), Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), the
+  [performance overlay](#performance-overlay)'s switch, Detached screens (not in SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
   the run's `--layout`, or the global one, and a line over the list says which), Edit layout (the [layout editor](README.md#layout-editor)
   on the layout in use; "New layout from this one" for a built-in one).
 - **System**: Settings, Reset, Exit (to the library), Quit melonadeDS.
@@ -431,6 +447,35 @@ be switched on) and a switch that stops or starts one for this session only; Opt
 saves them to the game's settings and restarts it with them. `--open pause/mods` and `--open pause/mods/options/ID` (a script's id,
 from 0 in the list's order) open them over a running game.
 
+### Cheats
+
+**Cheats** (the app's cheat screens; `src/cheats/`, `src/ui/CheatsScreen.cpp`, `src/ui/CheatFormScreen.cpp`, `src/ui/CheatImportScreen.cpp`)
+are Action Replay codes for DS games. They belong to a game by the game code and the checksum of the ROM's header (the CRC32 of its first
+0x200 bytes, without the last inversion), so another region or revision has cheats of its own.
+
+- **Settings > Cheats** (`--open settings/cheats`): Enable cheats (`cheats_enabled`, off by default), Games with cheats (`--open cheats`),
+  Import cheats and Delete imported cheats. The app has the list of games too, but nothing in it opens it.
+- **A game's cheats** (the pause menu's Tools > Cheats, `--open pause/cheats`, or a game in that list): its folders, then a folder's cheats
+  with a switch each. Add cheat folder and New cheat make your own; a game that isn't in the database gets there with its first folder. Y or
+  the button at a row's end opens a cheat's options (its whole description, Edit, Delete), X deletes a cheat or a folder once asked, and
+  L / R go a page further. Enabled cheats lists what's on by folder; one switched off there stays in sight until you leave.
+- **Your own codes** are pairs of eight hex digits. What you type or paste is put in that shape, and Save refuses a code that isn't whole or
+  whose E command copies more data than the code has.
+- **Import** takes an `.xml` database (`codelist`, `game`, `folder`, `cheat`) or an R4 card's `usrcheat.dat` (UTF-8, GBK, Big5 or
+  Shift JIS, as its header says; not the encrypted ones). It runs on a thread of its own with a dialog that shows how far it is, which can go
+  to the background or cancel it. It's one transaction: the new cheats, all off, replace the imported ones at its end, and a damaged file, a
+  cancel or a crash leaves everything as it was. Your own cheats stay with their switches, also those in an imported folder. A file may have
+  256 MB, 65536 games and 2 million cheats at most. In a hidden run the app's file browser opens in the profile folder instead of the dialog.
+- **In the game**: the codes that are on are read before its first frame, on a connection of their own that no import holds up, and again after
+  every change, the setting's too, and when a hardcore session becomes softcore (a login that fails after the start, a logout). The core swaps
+  them in between two frames. A code it can't run is left out, and `cheats: N on` says how many it got. Nothing undoes what a code
+  already wrote to the game's memory.
+
+`cheats.db` in the profile folder has the app's tables: `game` (name, code, checksum), `cheat_folder`, `cheat_database` (0 is your own
+cheats, any other an imported file) and `cheat` (name, description, code, enabled). `Cheats` reads and changes it on a worker thread, in the
+order asked; the import has a connection of its own, and write-ahead logging lets the worker read meanwhile. 5000 games with 200000 cheats
+import in about a second on the ROG Ally, and only the rows in sight are drawn.
+
 ### Save state and Load state
 
 **Save state / Load state** (the pause menu's States tab, `src/ui/StatesScreen.cpp`): the app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to
@@ -443,9 +488,41 @@ game is paused on, since the app's `ScreenshotRenderer` only takes one as the ne
 before each save, load and delete, in case a sync tool changed them while the menu was open. Saving over a used slot asks
 first, and Y, X, Delete or holding a used slot for half a second deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
+### Rewind
+
+**Rewind** (`src/ui/RewindScreen.cpp`, the app's `RewindWindowUi`; from the pause menu's Game tab or the Rewind hotkey, which has no
+default binding): the states the core kept while the game ran, oldest first with the newest in focus, each with both screens and how long
+ago it was. A goes back to one and the game goes on from there, without the states after it; B or a click beside the window goes back to
+the game as it was. The states are the app's (`RewindManager`: one every `rewind_period` seconds, the oldest making room), and they're
+the emulator thread's, so the window gets copies of the pictures and asks for a state by its frame (`src/RewindStates.cpp`). Going back is a
+savestate load, but without a [save backup](#save-backups), as in the app: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
+saves. A reset drops the states.
+
+The states get at most a quarter of the computer's memory (`RewindStateCount`): about 9 MB each in DS games (17 MB with the GBA slot's Memory expansion) and 21 MB in DSi games, on Windows
+21 MB in both, as it sets a state's whole buffer aside. A longer choice stays stored, and the settings page says how far back it really
+goes. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
+has to leave 128 MB for the rest of the app), the window stays at the size it has. Nothing is kept or offered in [hardcore](#hardcore-rules).
+
+### Performance overlay
+
+**The performance overlay** (`src/ui/PerformanceOverlay.cpp`, its values in `src/overlay/`): the app's, with its settings, texts and
+corners, over the chosen DS screen in whichever window shows it, or over the other screen where a layout leaves that one out. Settings >
+Performance > Performance overlay (`--open settings/performance/overlay`) sets it up under an example, and the pause menu's Tools tab turns
+it on and off. Menus and P hide it, and it starts over after them.
+
+- FPS is the emulator thread's count over its last 30 frames (left out until it has them after a start or a pause), the 1% low the mean of the slowest 1% of the last 10 seconds' frames, and the
+  graph the last 240 frames around a line at the DS's 16.7 ms. A frame's time runs from its start to the next one's, as in the app.
+- CPU is the process's share of all cores and RAM its resident memory. GPU load, GPU memory, clock and temperature are the graphics card's, for
+  every program on it (the app counts its own GPU memory): Linux only, from `/sys` where the driver has them (amdgpu has all), for the card
+  this process has used the most by `/proc/self/fdinfo`. The CPU's temperature comes from its hwmon chip, else a thermal zone, else the
+  battery's sensor stands in. A value that can't be read is left out, and its switch says so.
+- A thread of its own reads them once a second (0.3 to 1.3 ms here), and the letters are laid out once per reading, so a frame only draws
+  the finished list. Menus and a pause park the thread, and switching the overlay off ends it; then nothing is read or kept. Quitting
+  waits a quarter of a second for a reading and leaves a stuck one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
+
 ### The file browser
 
-`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM or a background image in
+`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM, a cheat database or a background image in
 [SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
 when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
 Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
@@ -466,9 +543,11 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
-| `performance` | Performance | JIT, fast-forward speed |
+| `performance` | Performance | JIT, fast-forward speed, and the [performance overlay](#performance-overlay)'s own page |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
+| `saves` | Saves and rewind | the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept; and [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
+| `cheats` | Cheats | on or off, the games with cheats, importing a database and deleting it, see [Cheats](#cheats) |
 | `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |
 | `appearance` | Appearance | theme, accent, effects and crests, with a preview beside or over them where there's room; a change shows at once |
 
@@ -565,6 +644,8 @@ its settings move to the new key; they're copied while another file still has th
 A file that can't be read again keeps its row until a scan can. An older build opens a version 4 file as it opens its own and ignores the
 column.
 
+Schema version 5 adds `play_history.play_time`, in milliseconds.
+
 ### Playing
 
 **Playing** a game from the library, the Open ROM dialog or the command line records when it was played, and applies its game
@@ -572,6 +653,11 @@ settings (the console and the GBA slot; the log says `game settings: ... (by <ha
 the profile's `rom-cache` folder first (on the worker, under a box over the menus whose Cancel, or B, drops it; the command line's on the spot), named for the
 archive, its entry, size and time so a changed archive is unpacked again; the cache keeps the last three. The save and the slots go
 next to the archive, as for a plain ROM.
+
+The play time (`src/PlayTime.cpp`, the app's `PlayTimeTracker.kt`) is the real time a game runs unpaused, so fast forward doesn't count
+more, and neither a menu, P nor the computer's sleep counts. It's added to `library.db` when the game stops, every 5 minutes, and at a pause
+once 30 seconds are unsaved, on a thread of its own. While another process has the file locked it's kept and tried again; only quitting
+waits for that, for a second at most. The library and the details show it from the first moment on ("Under 1 min").
 
 ## Metadata and art
 
@@ -717,9 +803,13 @@ logged out or with a failed login since):
   hotkey toasts "Loading states is off in hardcore mode", `Host::LoadSlot` refuses, `--open pause/load` opens the
   pause menu alone, and the command line's `--state` and `--at N:state` are skipped with `ra: --state ignored in hardcore mode` (and
   `ra: --at N:state ignored ...`) on stderr. Saving states, fast forward and the WideMelon camera stay.
+- **No rewind**: the core keeps no states (`GameSession`'s configuration), the pause menu has no Rewind, the hotkey toasts "Rewind is off
+  in hardcore mode", and `Host::LoadRewind` refuses. A session that falls back to softcore keeps states from then on.
 - **No Lua**: no script starts (the session gets an empty launch), `--lua-script` is skipped with `ra: --lua-script ignored in hardcore
   mode`, the pause menu has no Mods, and a game's settings show "Lua scripts are off while hardcore mode is on." over their script rows,
   disabled (options left out) whenever a game started now would be hardcore.
+- **No cheats**: none are loaded as the game boots, the pause menu has no Cheats, and `SessionCheats` looks once more right before it hands
+  codes to the core.
 - **Stopping with unlocks still unsent** (`HasPendingUnlocks`, between `rc_client`'s disconnected and reconnected events), in any
   session: Exit game, Quit melonadeDS and closing the window ask "Some unlocks haven't reached RetroAchievements yet." with Stop
   anyway and Keep playing (focused). A hidden run, which can't show the question, quits without asking on a window close.
@@ -1304,8 +1394,7 @@ backgrounds](README.md#layouts-and-backgrounds)) and paced to the display's vsyn
 the grid following the main window's monitor only), but not with its on-screen controls (a PC has none to touch). The layout editor edits the screens only, and differs from the app's in the ways [its section](README.md#layout-editor) lists. A window picks or scales a layout's variant by its own rule, SVG backgrounds draw no
 `<text>`, and WebP or HEIF background images aren't read. The app draws a background with whatever blending the previous frame left on,
 so a translucent pixel of a background comes out darker on the phone; the desktop draws it opaque. The built-in backgrounds are opaque
-(or fully transparent), so they look the same. Rewind and
-RetroAchievements are compiled in (shared code) but not set up yet. Force 60 Hz picks the mode exclusive fullscreen takes (60 Hz, else
+(or fully transparent), so they look the same. Force 60 Hz picks the mode exclusive fullscreen takes (60 Hz, else
 120, 180, ...), where the app asks for the phone's 60 Hz mode for its window; windowed and borderless it does nothing here.
 
 ### Game settings and camera

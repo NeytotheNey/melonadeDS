@@ -291,16 +291,30 @@ Library::~Library()
         Worker.join();
 }
 
-bool Library::Close(std::chrono::milliseconds limit)
+void Library::Stop(std::chrono::milliseconds playTimeLimit)
 {
-    bool ended = true;
-    if (Worker.joinable())
     {
-        std::unique_lock lock(Lock);
+        std::lock_guard guard(Lock);
         Stopping = true;
         StopPrepare = true;
         Wake.notify_all();
-        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
+    }
+    PlayTimes.BeginClose(playTimeLimit);
+}
+
+bool Library::Close(std::chrono::milliseconds limit)
+{
+    bool ended = true, isFirst = !HasClosed;
+    HasClosed = true;
+    auto until = std::chrono::steady_clock::now() + limit;
+    Stop(limit / 2);
+    // half the time at most, for the last play time while another process has the database locked
+    if (!PlayTimes.Close(limit / 2) && isFirst)
+        fprintf(stderr, "library: the last play time couldn't be stored in time\n");
+    if (Worker.joinable())
+    {
+        std::unique_lock lock(Lock);
+        ended = Wake.wait_until(lock, until, [&] { return WorkerDone; });
     }
     if (!ended)
         fprintf(stderr, "library: the worker didn't stop in time (a ROM folder that doesn't answer?); it's left behind\n");
@@ -375,24 +389,43 @@ bool Library::Busy() const
     return ScanQueued || ScanRunning || State.Preparing || !Prepares.empty();
 }
 
-void Library::MarkPlayed(const std::string& path)
+void Library::ChangePlays(const std::string& norm, const std::function<void(PlayRow&)>& change)
 {
-    std::string norm = NormalizePath(path);
-    int64_t now = NowMs();
     {
         std::lock_guard guard(Lock);
-        Plays[Lower(norm)] = now;
+        PlayRow& row = Plays[Lower(norm)];
+        change(row);
         auto copy = std::make_shared<std::vector<LibraryEntry>>(*Snapshot);
         for (LibraryEntry& e : *copy)
         {
-            if (_stricmp(e.Path.c_str(), norm.c_str()) == 0)
-                e.LastPlayed = now;
+            if (_stricmp(e.Path.c_str(), norm.c_str()) != 0)
+                continue;
+            e.LastPlayed = row.LastPlayed;
+            e.PlayTime = row.PlayTime;
         }
         Snapshot = copy;
     }
     Gen++;
+}
+
+void Library::MarkPlayed(const std::string& path)
+{
+    std::string norm = NormalizePath(path);
+    int64_t now = NowMs();
+    ChangePlays(norm, [&](PlayRow& row) { row.LastPlayed = now; });
     Db.SetPlayed(norm, now);
     printf("library: played %s\n", norm.c_str());
+    fflush(stdout);
+}
+
+void Library::AddPlayTime(const std::string& path, int64_t ms)
+{
+    std::string norm = NormalizePath(path);
+    ChangePlays(norm, [&](PlayRow& row) { row.PlayTime += ms; });
+    // (in memory only for a run without the database)
+    if (Db.IsOpen())
+        PlayTimes.Add(norm, ms);
+    printf("library: %.1f s more play time for %s\n", (double)ms / 1000, norm.c_str());
     fflush(stdout);
 }
 
@@ -524,7 +557,9 @@ void Library::Publish()
             continue;
         list->push_back(row);
         auto played = Plays.find(lower);
-        list->back().LastPlayed = played != Plays.end() ? played->second : 0;
+        PlayRow history = played != Plays.end() ? played->second : PlayRow();
+        list->back().LastPlayed = history.LastPlayed;
+        list->back().PlayTime = history.PlayTime;
         auto config = Configs.find(CurrentKey(ConfigKey(row)));
         list->back().Config = config != Configs.end() ? config->second : RomConfig();
         if (Meta)

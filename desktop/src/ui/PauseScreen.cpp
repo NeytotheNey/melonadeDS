@@ -9,6 +9,7 @@
 #include "PauseLayout.h"
 #include "PauseMenu.h"
 #include "Screens.h"
+#include "Settings.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "layout/Layouts.h"
@@ -259,6 +260,13 @@ private:
         buttons.push_back({"##save", "Save state", [](PauseScreen& menu, App&) { menu.OpenStates(true, 0); }});
         if (!IsHardcore(app))
             buttons.push_back({"##load", "Load state", [](PauseScreen& menu, App&) { menu.OpenStates(false, menu.Slots.Newest()); }});
+        if (!IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
+            buttons.push_back({"##rewind", "Rewind", [](PauseScreen&, App& app)
+            {
+                // in the menu's place, as leaving it goes back to the game
+                app.CloseAll();
+                app.Push(MakeRewindScreen());
+            }});
         buttons.push_back({"##swap", "Swap screens", [](PauseScreen&, App& app)
         {
             if (app.GetHost().ToggleSwap)
@@ -344,6 +352,8 @@ private:
     {
         Host& host = app.GetHost();
         std::vector<Row> rows;
+        if (!IsHardcore(app) && host.CheatRom && host.CheatRom())
+            rows.push_back({"##cheats", "Cheats", "Codes for this game", [](PauseScreen&, App& app) { app.Push(MakeGameCheatsScreen(*app.GetHost().CheatRom())); }});
         // while this session loaded a script, even once they're all switched off (the app's filterRomPauseMenuOption)
         if (!IsHardcore(app) && host.Lua && host.Lua->HasScripts())
             rows.push_back({"##mods", "Mods", "Scripts running with this game", [](PauseScreen&, App& app) { app.Push(MakeModsScreen()); }});
@@ -351,6 +361,11 @@ private:
         if (HasAchievementList(host))
             rows.push_back({"##achievements", "Achievements", "RetroAchievements progress",
                 [](PauseScreen&, App& app) { app.Push(MakeAchievementsScreen()); }});
+        rows.push_back({"##overlay", "Performance overlay", "FPS, CPU, GPU, RAM and temperature", [](PauseScreen&, App& app)
+        {
+            bool isOn = app.GetHost().Settings->GetBool("perf_overlay_enabled", false);
+            app.GetHost().ChangeSetting("perf_overlay_enabled", picojson::value(!isOn));
+        }, host.Settings->GetBool("perf_overlay_enabled", false)});
         // gamescope shows one window
         if (!Frontend::IsUnderGamescope() && host.IsDetached && host.SetDetached)
             rows.push_back({"##detach", "Detached screens", "Each screen in its own window",

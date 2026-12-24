@@ -166,6 +166,8 @@ public:
     void flushLuaStorage() { luaEngine.flushStorage(); }
     // Any thread: whether something the game saved isn't in its file yet
     bool areSavesPending() const;
+    // The same for the DS game's own save, without the GBA slot's and the firmware's
+    bool isNdsSavePending() const;
     // Any thread: no save goes to its file while held (SaveManager::SetHeld)
     void setSavesHeld(bool held);
     void finishRewindScreenshot(bool wait) override;

@@ -20,11 +20,15 @@
 #include <algorithm>
 #include <cstring>
 #include <list>
+#include <new>
+#include "MelonLog.h"
 
 namespace melonDS
 {
 
 const int FRAMES_PER_SECOND = 60;
+// A new state has to leave this much allocatable: GL drivers hang or end the process when nothing is left for them
+const size_t MEMORY_LEFT_FOR_OTHERS = 128 * 1024 * 1024;
 
 RewindManager::RewindManager(bool enabled, int rewindLengthSeconds, int rewindCapturingIntervalSeconds, size_t rewindBufferSize, size_t screenshotBufferSize) :
     Enabled(enabled),
@@ -48,6 +52,7 @@ void RewindManager::UpdateRewindSettings(bool enabled, int rewindLengthSeconds, 
 {
     RewindLengthSeconds = rewindLengthSeconds;
     RewindCapturingIntervalSeconds = rewindCapturingIntervalSeconds;
+    IsOutOfMemory = false;
 
     if (Enabled)
     {
@@ -92,13 +97,20 @@ bool RewindManager::ShouldCaptureState(int currentFrame)
 
 RewindSaveState* RewindManager::GetNextRewindSaveState(int currentFrame)
 {
-    if (RewindWindow.size() < RewindWindowSize())
-    {
+    RewindSaveState newRewindSaveState = {};
+    if (!IsWindowFull())
         // Window is not yet full: use the prepared savestate, or create a new one if there's none
-        RewindSaveState newRewindSaveState = SpareState.buffer ? SpareState : CreateRewindSaveState(currentFrame);
+        newRewindSaveState = SpareState.buffer ? SpareState : CreateRewindSaveState(currentFrame);
+
+    if (newRewindSaveState.buffer)
+    {
         newRewindSaveState.frame = currentFrame;
         SpareState = {};
         RewindWindow.push_front(newRewindSaveState);
+    }
+    else if (RewindWindow.empty())
+    {
+        return nullptr;
     }
     else
     {
@@ -114,8 +126,7 @@ RewindSaveState* RewindManager::GetNextRewindSaveState(int currentFrame)
 
 void RewindManager::PrepareNextRewindSaveState()
 {
-    bool isWindowFull = RewindWindow.size() >= RewindWindowSize();
-    if (!Enabled || isWindowFull)
+    if (!Enabled || IsWindowFull())
     {
         // Not needed until a rewind frees up room in the window, which gives a ready state back anyway
         if (SpareState.buffer) [[unlikely]]
@@ -134,6 +145,8 @@ void RewindManager::PrepareNextRewindSaveState()
     {
         SpareState = CreateRewindSaveState(0);
         SpareStatePreparedSize = 0;
+        if (!SpareState.buffer)
+            return;
         memset(SpareState.screenshot, 0, SpareState.screenshotSize);
     }
 
@@ -173,6 +186,7 @@ std::list<RewindSaveState> RewindManager::GetRewindWindow()
 
 void RewindManager::OnRewindFromState(RewindSaveState state)
 {
+    IsOutOfMemory = false;
     auto iterator = RewindWindow.begin();
     while ((*iterator).frame > state.frame && iterator != RewindWindow.end())
     {
@@ -197,20 +211,31 @@ void RewindManager::OnRewindFromState(RewindSaveState state)
 
 RewindSaveState RewindManager::CreateRewindSaveState(int frame)
 {
-    return RewindSaveState {
-        .buffer = new u8[SavestateBufferSize],
+    RewindSaveState state {
+        .buffer = new (std::nothrow) u8[SavestateBufferSize],
         .bufferSize = SavestateBufferSize,
         .bufferContentSize = 0,
-        .screenshot = new u8[ScreenshotBufferSize],
+        .screenshot = new (std::nothrow) u8[ScreenshotBufferSize],
         .screenshotSize = ScreenshotBufferSize,
         .frame = frame
     };
+    // The operators themselves, as compilers leave out a new expression whose memory isn't used
+    void* left = ::operator new(MEMORY_LEFT_FOR_OTHERS, std::nothrow);
+    ::operator delete(left);
+    if (!state.buffer || !state.screenshot || !left)
+    {
+        LOG_WARN("RewindManager", "No memory for another rewind state, the window stays at %d", (int) RewindWindow.size());
+        DeleteRewindSaveState(state);
+        IsOutOfMemory = true;
+        return {};
+    }
+    return state;
 }
 
 void RewindManager::TrimRewindWindowIfRequired()
 {
     int windowSize = RewindWindowSize();
-    while (RewindWindow.size() > windowSize)
+    while ((int) RewindWindow.size() > windowSize)
     {
         auto lastState = RewindWindow.back();
         DeleteRewindSaveState(lastState);
@@ -226,6 +251,7 @@ void RewindManager::Reset()
     }
 
     RewindWindow.clear();
+    IsOutOfMemory = false;
 }
 
 void RewindManager::DeleteRewindSaveState(RewindSaveState state)

@@ -1,7 +1,6 @@
 #include "StateFiles.h"
 
 #include <cstdio>
-#include <fstream>
 
 #include "MelonInstance.h"
 #include "Savestate.h"
@@ -95,18 +94,4 @@ bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
     }
     printf("saved state: %s (%u bytes)\n", Frontend::PathToUtf8(path).c_str(), state.Length());
     return true;
-}
-
-bool ReadPath(const fs::path& path, std::vector<u8>& out)
-{
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return false;
-    in.seekg(0, std::ios::end);
-    std::streamoff size = in.tellg();
-    in.seekg(0, std::ios::beg);
-    if (size <= 0)
-        return false;
-    out.resize((size_t)size);
-    return (bool)in.read((char*)out.data(), size);
 }

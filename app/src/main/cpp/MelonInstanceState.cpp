@@ -68,6 +68,11 @@ bool MelonInstance::areSavesPending() const
     return false;
 }
 
+bool MelonInstance::isNdsSavePending() const
+{
+    return ndsSave && ndsSave->IsPending();
+}
+
 void MelonInstance::setSavesHeld(bool held)
 {
     for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})

@@ -719,9 +719,9 @@ void MelonInstance::captureFrame(Frame* renderFrame, bool isSleeping, bool isRen
             screenshotRenderer->startScreenshotReadback(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
     }
 
-    if (needsRewindCapture)
+    auto nextRewindState = needsRewindCapture ? rewindManager.GetNextRewindSaveState(frame) : nullptr;
+    if (nextRewindState)
     {
-        auto nextRewindState = rewindManager.GetNextRewindSaveState(frame);
         saveRewindState(nextRewindState);
 #ifdef MELONADE_DEBUG_TOOLS
         // Mostly the core's savestate copy (~20 MB in DSi mode)

@@ -20,6 +20,8 @@ std::string TitleInitials(const std::string& title);
 std::string RelativeAge(int64_t timeMs, int64_t nowMs);
 // the same up to now, or "Not played" for 0
 std::string LastPlayedText(int64_t lastPlayedMs);
+// "12 h 5 min", "5 min" or "Under 1 min"
+std::string PlayTimeText(int64_t ms);
 
 // [text] on lines that [fits], broken at spaces and between Chinese, Japanese or Korean letters.
 struct WrappedTitle
