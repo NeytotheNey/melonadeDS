@@ -24,8 +24,12 @@ void MelonInstance::finishRewindScreenshot(bool wait)
 {
     // If the save failed no state waits for it and the screenshot is dropped; resets and rewinds cannot interleave.
     RewindSaveState* state = rewindManager.FindRewindSaveState(pendingRewindScreenshotFrame);
-    if (screenshotRenderer->finishScreenshotReadback(state ? state->screenshot : nullptr, wait))
-        pendingRewindScreenshotFrame = -1;
+    // With the OpenGL thread this also waits for its jobs, which a pause needs before other threads use the console
+    runGl(GLThread::Reason_Frontend, [&]()
+    {
+        if (screenshotRenderer->finishScreenshotReadback(state ? state->screenshot : nullptr, wait))
+            pendingRewindScreenshotFrame = -1;
+    });
 }
 
 void MelonInstance::requestNdsSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength)

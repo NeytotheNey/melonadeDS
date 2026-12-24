@@ -2,6 +2,7 @@
 #define FRONTENDCONTEXT_H
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include "MelonEventMessenger.h"
@@ -22,6 +23,9 @@ struct FrontendContext
     std::atomic_bool outputDeband = false;
     // Bit 0 top, bit 1 bottom, 0 when unknown/unreported; render thread writes, emulator thread reads
     std::atomic_int shownScreens = 0;
+    // Make the emulator's OpenGL context current on the calling thread, or on none; unset, the emulator thread always keeps it
+    std::function<bool()> acquireGlContext;
+    std::function<void()> releaseGlContext;
 };
 
 extern FrontendContext frontendContext;

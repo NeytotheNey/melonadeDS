@@ -28,6 +28,7 @@ Facts about the code that you can't easily see from reading it.
 | [2D line format and compositor](#2d-line-format-and-compositor) | Line buffer, control word bits, wings, Comp1x, output cap, hi-res capture, filtered 2D and the 2D shadow renderer. |
 | [Threaded 2D (`GPU_Threaded2D.cpp`)](#threaded-2d-gpu_threaded2dcpp) | The 2D job ring, held lines, barriers and capture read counts. |
 | [OpenGL renderer](#opengl-renderer) | Shader layout, edge marking, floor seams, translucent passes and the texture cache. |
+| [OpenGL thread (`GLThread`)](#opengl-thread-glthread) | Who has the OpenGL context, and the rule for each item that the emulator thread and the GL jobs share. |
 | [Compute renderer](#compute-renderer) | Buffer memory, driver bugs, dithering, tile buffer packing, the program cache and SporkGL additions. |
 | [Vulkan renderer](#vulkan-renderer) | Its parts, the order of a frame, the waits between Vulkan and OpenGL, and errors. |
 | [Frame interpolation (`GPU3D_HalfCamera`, Smooth 30 FPS)](#frame-interpolation-gpu3d_halfcamera-smooth-30-fps) | How Smooth 30 FPS builds the in-between scene and paces renders. |
@@ -576,8 +577,8 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
 - Held lines count as not drawn yet for every barrier: `Sync2D` draws them, `Is2DThreadBusy` is true (the flat copies), LCDC writes sync (`Queued2DReadsLCDC` is set) and LCDC reads draw them first (`ReadVRAM_LCDC`), since `DoCapture` writes an LCDC bank and capture source B reads one. A game that touches any of that mid-frame gets an early draw, which costs what drawing at HBlank did.
 - `HeldTo2DThread` moves held lines to the 2D thread, and then held lines read palette and OAM copies like queued ones. 2D is still drawn on one thread at a time (the renderer has state of its own), so every draw on the emulator thread waits for the ring first.
   - Bit 1: engine B's part of each held line is queued at its HBlank (a ring slot points at the held job), so the ring holds only those parts while lines are held, as it is drained at the first held line. Engine B reads no LCDC bank and only engine B's flat copies, palette and OAM, so its barriers wait for the ring and leave the held lines held. The held lines' palette and OAM copies stay until their engine A part is drawn (`Start2DJob`).
-  - Bit 2: in frames whose Blit waits for the 3D render, line 192 fetches the held lines' 3D lines into the jobs and queues them (`Queue2DDeferred`), so `DoCapture` runs on the 2D thread during lines 192-215. What it writes (the LCDC bank, its `VRAMDirty`, the hi-res capture record if there is none yet, `NativeCapturedSincePass`) is only read or written on the emulator thread after `Held2DDone`: `Sync2D` (savestates, mapping changes, LCDC writes, POWCNT, a Blit, `FinishFrame`), LCDC reads, and line 215 before the 3D render (or, after a VCount write, the next line drawn or the frame end).
-  - Bit 4 moves that last wait to the Blit after the render. Bit 8 leaves out POWCNT writes and LCDC reads of banks the capture doesn't write (`Held2DWrites`).
+  - Bit 2: in frames whose Blit waits for the 3D render, line 192 fetches the held lines' 3D lines into the jobs and queues them (`Queue2DDeferred`), so `DoCapture` runs on the 2D thread during lines 192-215. After the last of them the 2D thread copies the captured bank for the late Blit (`Job2DKeepsCapture`), so a finished ring means a finished copy. What it writes (the LCDC bank, its `VRAMDirty`, the hi-res capture record, `NativeCapturedSincePass`) is only read or written on the emulator thread after `Held2DDone`: `Sync2D` (savestates, mapping changes, LCDC writes, POWCNT, a Blit, `FinishFrame`), LCDC reads, and line 215 before the 3D render (or, after a VCount write, the next line drawn or the frame end).
+  - Bit 4 moves that last wait to the Blit after the render. With a `GLThread` the Blit's job waits instead, and the emulator thread runs `Held2DDone` at the frame end or an earlier barrier (`HeldBlitQueued`). Bit 8 leaves out POWCNT writes and LCDC reads of banks the capture doesn't write (`Held2DWrites`).
   - Bit 16: bit 1's engine B parts are put in the ring without telling the 2D thread (`Jobs2DEnd` runs ahead of `Jobs2DQueued`) and shown in batches. Every wait for the ring counts them (`Is2DRingBusy`, `Wait2DJobs`) and shows them, or draws them itself when the 2D thread has nothing else left. A wait for earlier jobs only (a slot or a palette copy) leaves them hidden, which is fine since nothing waits for them then.
   - Bit 32 backs off after early waits.
 - `Run2DThread` stores `Jobs2DDone` with `seq_cst` (also a release for the barrier: the line is drawn and its memory read) so it pairs with `SyncSleepers` and `SyncTarget`: a barrier going to sleep either sees this count or is woken. A sleeper stores its target before it adds itself to the count, and the loads here are in the opposite order, so a sleeper seen here has its target in place. It is only woken once its count is reached, not for every line before it.
@@ -639,6 +640,32 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
   - `GLTexHashes` gives a texture one content hash wherever it sits in VRAM: TexParam's size, format and color 0 bits (20 to 29), the texel bytes the DS reads for that size and format (4x4 also its slot 1 indices), and for paletted formats the palette words it can use (a 4x4 texture's, from the lowest to the highest its blocks point at).
     - Not its address, repeat and flip bits or texcoord transform. 0 means none (format 0), never a texture. `Renderer3D::SetHiddenTextures` and the texture listing pick textures by it.
     - Hashes are kept between frames and redone only after texture or palette VRAM under them changed, so a texture costs one hash the first frame it is used and a table lookup after that. Emulator thread only.
+
+## OpenGL thread (`GLThread`)
+
+- On the Shield TV the OpenGL renderer's context belongs to a thread of its own while a game runs, in release builds too. `startGlThread` looks for "Tegra" in `GL_RENDERER`, as `GLCompositor::IsTegra` does. The debug switch `glthread` overrides it. White 2's title at 4x went from 51 to 60 fps there. The Pixel 8 showed no clear gain and the Retroid Pocket Duo lost 0.3 ms a frame, so it's off on other devices.
+- With the thread the emulator thread makes no GL calls, it queues jobs. Compute, Vulkan, the software renderer, adaptive 3D and the desktop app run the same code with direct calls (`GPU::GLWorker` is null).
+- One thread has the context at any time. `MelonInstance::startGlThread` releases it before the thread starts, and `stopGlThread` takes it back after the thread has run its jobs and ended. `updateRenderer` and the end of the game run between the two, on the emulator thread. If the thread doesn't get the context, the emulator thread takes it back and draws as before. If that fails too, no frame runs anymore and the app stops the game with its message for an internal error.
+- Jobs run in the order they were queued. Only one thread queues at a time: the emulator thread, or another one while the emulator thread is parked (a savestate or a reset). A parked emulator thread has no job left (`finishRewindScreenshot`).
+- What isn't part of every frame goes through `Run`, which waits: resizes, resets, a new output size, screenshots, rewind pictures. A rewind picture is fetched at the next capture or a pause. Frames with Lua, depth, sun shadows or a texture list wait for each job (`needsGlThreadSync`), because those features share more with the jobs.
+- The rule for each item that both sides use:
+
+| Item | Rule |
+|---|---|
+| 3D scene (`GPU3D::Render*`) | The render reads it. Line 192 waits for `GLSceneTicket` before `GPU3D::VBlank`. With `GPU3D_HalfCamera`, or at another line than 215, the emulator thread waits for the render right away. `GPU3D::SetEnabled` waits when it turns rendering off. |
+| Flat texture VRAM, `GLRenderer::FrameChanges` | The emulator thread writes them in `RenderFrame`, after it waited for the render before. |
+| 2D buffers (`GPU::Framebuffer`) | The Blit reads the back buffer. `FinishFrame` waits for the last frame's jobs before it flips the buffers. A line drawn after its frame's Blit (a VCount write) waits for `GLBlitTicket`. |
+| Lines queued at line 192 | The Blit's job waits until the 2D thread has drawn them and copied the captured bank. `Held2DQueued` stays set until then, so VRAM writes, remaps and reads wait as for any held line. |
+| Hi-res capture record | There are two. `Held2DDone` or the Blit swaps them, so the 2D thread never writes the one a job reads. |
+| What a Blit reads from `GPU` and the frame changes later | By value in `GLBlitInputs`. |
+| Live 2D memory for the GPU 2D shadow | The emulator thread waits for a Blit that may draw a shadow line (`MayDrawShadow2D`). |
+| 3D readback (`GLRenderer::Framebuffer`) | A job copies and converts it at line 0 into a second image. `GetLine(0)` waits for that job and takes the image, so lines after a VCount write still come from the last one. |
+| Readback buffers (`CaptureReadback`: fences, log, the swap of the early buffer) | Only the thread that has the context uses them, in job order. |
+| View and target sizes, compositor scale | Written only in `Run`, so the emulator thread can read them. |
+| `RunsHiresCapture`, failed shader builds | The emulator thread uses copies from line 192 (`GLFrameDone`). Line 192 also waits for `GLBlitTicket`, as a VCount write can bring it back while a Blit still runs. |
+| The frontend's `Frame` | The jobs own it from `beginFrame` to the frame's last job, which pushes it. |
+
+- Frame pacing: the emulator thread ends a frame before its picture is in the present queue. `FrameQueue::announceFrame` gives the presenter that frame's due time, so it still waits for a late one. The performance hint and dynamic resolution get the longer of the emulator thread's time and the last finished frame's time from its start to its last job. The vsync pacer gets the emulator thread's time, because a longer one would mark a game at full speed as overloaded and start its frames without the vsync grid.
 
 ## Compute renderer
 
@@ -999,6 +1026,18 @@ Fields, per screen pixel (target width x height) and per counted frame:
     - `run`: slow calls by the region of their start address; `nofast` are calls from transfers compiled without a fast path; `patched` from fast paths the fault handler turned into a slow call (ARM64 only); `cross` are transfers whose last word is in another region than the first.
     - `jit`: block transfers compiled, by outcome: `fast` (the predicted region is fastmem compatible), `fastcond` (an ARM conditional one) and `fastthumb` (a Thumb one) both take the fast path whatever the region, `single` (one loaded register, compiled as a single LDR/STR), and `nofastmem`, `ldmfast`, `user`, `region` (the reason for no fast path).
     - `rgn`: the predicted regions of the `region` ones. `patch`: fast paths rewritten to the slow call.
+- `GLTHREAD` (`GLThread.cpp`, `debug.melonade.glthread`, once a second). `GLTHREAD active` or `inactive: <reason>` says at each renderer change whether the thread runs, in release builds too; `it's off` is the default of the GPU or the switch.
+
+| Field | Meaning |
+|---|---|
+| `frames` | frames in this line |
+| `sync` | of them, frames that waited for each job |
+| `jobs` | jobs per frame |
+| `wait_us` | µs per frame that other threads waited for jobs, then in brackets each reason as `<µs per frame>:<waits>` |
+| `maxwait_us` | the longest wait in one frame |
+| `busy_us` | µs per frame that jobs ran, then in brackets each kind of job. `blit` includes its wait for the 2D thread. |
+| `tail_us`, `maxtail_us` | µs from the end of the emulator thread's frame to the end of its last job, average and longest |
+
 - Wide stats line (`GPU3D.cpp`):
 
 | Field | Meaning |
@@ -1109,6 +1148,11 @@ Fields, per screen pixel (target width x height) and per counted frame:
   - With `--wide-polys 1` (`GPU::WidePolys` in both runs) the wide run keeps its scene in the wide list and the game sees the native view's counts, so `DISP3DCNT` bit 13 is compared like the rest. The wide run's native counts must equal the 256 run's real ones every frame, and the hash of the values the game read from the count registers (`GPU3D::WideCheckCountHash`) must match.
   - Run all games with `sh tools/swi-harness/wide_check.sh`, or one with `swi-harness.exe <rom.nds> --wide-check W --frames N --out <dir> [--state <file.mlN>] [--tap KEY@FRAME ...] [--box-test wide] [--timing native] [--wide-polys 1]`. It writes `summary.txt`, `frames.tsv` and `diffs.txt` to `<dir>`. Exit codes: 0 pass, 1 fail, 2 could not run, 3 inconclusive.
   - `SWI_HARNESS_SHADOW2D=on` (the wide run) or `both` (both runs) also turns the GPU 2D shadow recorder on (`GPU_Shadow2D.h`, mode all, with its self-check). It only records, so every result must stay as it is. `summary.txt` then has a line with its block errors and how many lines it found eligible.
+- `swi-harness` emulation log (`--emu-log N`): checks that two builds of the core emulate the same. After every frame it writes a line to `emu.tsv`: `GPU3D::HashRenderScene`, the ARM9, ARM7 and geometry engine timestamps, GXSTAT, the GX FIFO level, and every N frames and at the end the hash of a full savestate (`-` on other frames).
+  - Run both builds with the same options, then `diff a/emu.tsv b/emu.tsv`: `swi-harness <rom.nds> --bios free --no-swi-log --emu-log 1 --frames N --out <dir> [--state <file.mlN>] [--tap KEY@FRAME ...]`. A change to the savestate layout changes every hash.
+  - N is normally 1. Saving a state could itself change the emulation and hide a difference. Compare with a run with a large N to check that: the other columns and the last hash have to match.
+  - Drawn pixels are not in the log, except what the game captures. `--hash2d` and `--hash3d` log those.
+  - `--view-width W` runs it with WideMelon on (256 = off), with its own timing and box tests, no camera shift and no extra height. Display capture then gets the wide check's fixed pattern instead of the 3D layer, and the screenshots are unusable.
 - `swi-harness` BIOS runs (`--bios official|file|free`) use the same generated firmware, RTC date and direct boot, so only the BIOS differs between runs.
 - `swi-testrom` `runner.c` (TWL builds), flags-only record (source checks, calls that get address 0 as an input): bit 0 output region unchanged, bits 1-4 `r0`-`r3` unchanged, bit 5 `r0` = 0, bit 6 `r0` = 1 (`F_FLAGSONLY` only). It has no bytes, hash, registers or cycles.
 - Host tests (`app/src/test/cpp/`, not in the Gradle build). Run them from `app/` with any C++20 compiler. `LuaStorageTest`: see `MODS.md`, "Testing".
@@ -1116,6 +1160,7 @@ Fields, per screen pixel (target width x height) and per counted frame:
   - `LogRingTest`: `g++ -std=c++20 -O2 -pthread -Isrc/main/cpp src/test/cpp/LogRingTest.cpp -o log-ring-test && ./log-ring-test`. On Linux the consumer sleeps on the futex the app uses. Elsewhere it polls, so there the test only checks for lost wakeups.
   - `SunGuardTest`: `g++ -std=c++20 -O2 -Isrc/main/cpp -I../melonDS-android-lib/src src/test/cpp/SunGuardTest.cpp src/main/cpp/renderer/SunGuard.cpp -o sun-guard-test && ./sun-guard-test`
   - `GpuMemorySizesTest`: `g++ -std=c++20 -O2 -Wall -Wextra -Isrc/main/cpp -idirafter <ndk>/toolchains/llvm/prebuilt/<host>/sysroot/usr/include src/test/cpp/GpuMemorySizesTest.cpp src/main/cpp/perf/GpuMemorySizes.cpp -o gpu-memory-sizes-test && ./gpu-memory-sizes-test`. The NDK's include folder goes last, as it only has to supply the GLES headers.
+  - `PolygonSortTest`: `g++ -std=c++20 -O2 -Wall -Wextra -I../melonDS-android-lib/src src/test/cpp/PolygonSortTest.cpp -o polygon-sort-test && ./polygon-sort-test`. It compares the core's polygon sort (`GPU3D_PolygonSort.h`) with `std::stable_sort`, equal keys included.
 - `tools/divcheck/divcheck.cpp` checks SporkGL's `DivB` (`GPU3D_Compute_SporkShaders.h`) against `Div64_32_32` over the operand ranges of `CalcYFactorX`: W0 and W1 in [0, 0xFFFF], span width up to 4096 hi-res pixels, x in [0, width). It prints 0 mismatches when `DivB` is exact. Build and run (about 20 s): `c++ -O2 -std=c++17 -ffp-contract=off divcheck.cpp -o /tmp/divcheck && /tmp/divcheck`
 - `tools/rowbincheck/rowbincheck.cpp` checks SporkGL's row bin ranges (`GPU::SporkRowBin`) against `BinnedPixel`'s two `BinPolygon` tests, pixel by pixel, with GLSL's wrapping int math. It covers the tile sizes of `TileSizeFor` at scales 1 to 16 (and the forced 8, 16, 32), rows on and off the polygon, and X spans and extremes from tile edges to INT_MIN and INT_MAX. It prints 0 mismatches when the ranges are exact. Build and run (about 30 s): `c++ -O2 -std=c++17 rowbincheck.cpp -o /tmp/rowbincheck && /tmp/rowbincheck`
 - `build_shaders.py` (core `src/shaders_vk/`) turns each Vulkan shader (`.vert`, `.frag`, `.comp`) into a committed header with its SPIR-V, so no build needs `glslc`. `Render.vert` becomes `Render.vert.h` with `melonDS::kRenderVert`. Set `ANDROID_HOME` first.

@@ -107,6 +107,8 @@ public:
     /** Uploads this frame's Lua drawings, only rows that have or had any; emulator thread, before the render fence. */
     void updateOverlay(Frame* frame, const u32* pixels, int width, int height, const TextureRows rows[2]);
     void discardRenderedFrame(Frame* frame);
+    /** Says that the next frame to push is only waiting for its GL work, so getPresentFrame() waits for it too if it's due; emulator thread. */
+    void announceFrame(int64_t presentDueTimeNs);
     /** Wakes and stops a waiting presenter before the queue is destroyed, so it does not block the destroying thread. */
     void abortPresentWait();
     /** The sequence of the newest frame pushed, 0 for none; any thread. */
@@ -138,6 +140,8 @@ private:
     std::deque<Frame*> freeFrames{};
     // Ordered from newest (front) to oldest (back)
     std::deque<Frame*> presentQueue{};
+    // Due time of the frame announceFrame() told about, until it's pushed or discarded
+    std::optional<int64_t> announcedFrameDueNs;
     Frame* previousFrame = nullptr;
     u64 lastFrameSequence = 0;
     // Frames handed out for rendering so far

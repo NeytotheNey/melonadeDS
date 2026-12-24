@@ -383,6 +383,8 @@ namespace MelonDSAndroid
     {
         requestAudioRunning(true);
         setupOpenGlContext();
+        frontendContext.acquireGlContext = setupOpenGlContext;
+        frontendContext.releaseGlContext = cleanupOpenGlContext;
 
         // After the audio and GL driver threads exist, so they don't inherit the cores
         placeFrameThread(gettid());
@@ -428,6 +430,18 @@ namespace MelonDSAndroid
     {
         // Same as above: the emulator thread calls it right after loop()
         return instance ? instance->getGpu2DThreadId() : 0;
+    }
+
+    pid_t getGlThreadId()
+    {
+        // Same as above
+        return instance ? instance->getGlThreadId() : 0;
+    }
+
+    int64_t getFrameWorkNs(int64_t workNs)
+    {
+        // Same as above
+        return instance ? instance->getFrameWorkNs(workNs) : workNs;
     }
 
 #ifdef MELONADE_DEBUG_TOOLS
