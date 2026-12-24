@@ -334,6 +334,12 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         windows.SetDetached(detached);
         session.RefreshTouchRect();
     };
+    host.IsFullscreen = [&] { return windows.IsFullscreen(); };
+    host.ToggleFullscreen = [&]
+    {
+        windows.ToggleFullscreen(0);
+        session.RefreshTouchRect();
+    };
     host.IsSwapped = [&] { return windows.IsSwapped(); };
     host.ToggleSwap = [&]
     {
@@ -451,6 +457,12 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             applyFramePacing();
             return true;
         }
+        if (key == "desktop_fullscreen_mode")
+        {
+            windows.ApplyFullscreenMode();
+            session.RefreshTouchRect();
+            return true;
+        }
         if (key == "frame_pacing_lock_60hz")
         {
             windows.ApplyExclusiveMode();
@@ -488,7 +500,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         if (key == "enable_jit" || key == "console_type" || key == "use_custom_bios" || key == "bios_dir" || key == "dsi_bios_dir"
             || key == "show_bios")
             return false;
-        // the rest is read when it's used (desktop_fullscreen_mode at the next F11)
+        // the rest is read when it's used
         return true;
     };
 }

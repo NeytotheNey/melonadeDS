@@ -366,6 +366,15 @@ private:
             Track("input_layout_id");
         }
         Toggle(app, "desktop_swap_screens", Icon::SwapVert, "Swap screens", "The bottom screen where the top one is", false);
+        // in SteamOS Game Mode the app always fills the screen
+        if (!Frontend::IsUnderGamescope())
+        {
+            Host& host = app.GetHost();
+            SectionLabel(app, "Window");
+            if (ToggleRow(app, "##fullscreen", Icon::Fullscreen, "Fullscreen", "The main window fills the screen", host.IsFullscreen(), TakeFirst()))
+                host.ToggleFullscreen();
+            Choice(app, "desktop_fullscreen_mode", Icon::FitScreen, "Fullscreen mode", kFullscreen, "borderless", "How the main window goes fullscreen");
+        }
         if (canDetach)
         {
             SectionLabel(app, "Detached screens");
@@ -374,8 +383,6 @@ private:
             Toggle(app, "desktop_bottom_no_title", Icon::Title, "Bottom window without a title bar", "Drag it by the black bars or with Alt held", false);
             Toggle(app, "desktop_bottom_on_top", Icon::PushPin, "Bottom window always on top", nullptr, false);
         }
-        SectionLabel(app, "Window");
-        Choice(app, "desktop_fullscreen_mode", Icon::Fullscreen, "Fullscreen", kFullscreen, "borderless", "What F11 does to the main window");
         SectionLabel(app, "Look");
         int theme = std::max(IndexOf(kThemes, s.GetString("desktop_theme", "system")), 0);
         Choice(app, "desktop_theme", theme == 1 ? Icon::LightMode : theme == 2 ? Icon::DarkMode : Icon::BrightnessAuto, "Theme", kThemes, "system");

@@ -80,6 +80,9 @@ struct Host
 
     std::function<bool()> IsDetached;
     std::function<void(bool)> SetDetached;
+    // the main window's
+    std::function<bool()> IsFullscreen;
+    std::function<void()> ToggleFullscreen;
     std::function<bool()> IsSwapped;
     std::function<void()> ToggleSwap;
 

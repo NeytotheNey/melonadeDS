@@ -406,7 +406,7 @@ server is gone shows "Reading…" while Back, Up one folder and the tabs keep wo
 **Settings**: seven tabs (L / R): Video (renderer, internal resolution, the renderer settings, the screen filter in the app's list and
 order, smooth gradients, DS screen colors, screen shadow, the app's Frame pacing section: VSync, Force 60 Hz, Triple buffering, greyed
 out while VSync is off, and Frame interpolation, greyed out on Software; then JIT), Display (screens together or detached, the global layout's list, swap, each detached
-screen's fit, the bottom window's title bar and on-top, fullscreen mode, theme), Emulation (console, custom BIOS and its folders through the folder picker, boot screen, fast-forward
+screen's fit, the bottom window's title bar and on-top, fullscreen on or off and its mode, theme), Emulation (console, custom BIOS and its folders through the folder picker, boot screen, fast-forward
 speed), Audio (on/off, volume, latency, mute while fast forwarding), Controls (the input setup, rumble) and Library (the ROM folders:
 A changes one through the folder picker, X removes it, then Add a ROM folder and Rescan the library) and Achievements (the
 [RetroAchievements](README.md#retroachievements) account, hardcore, rich presence and the indicators). A change is saved at
@@ -1130,7 +1130,9 @@ keep the plain window scale. The main window remembers its size, position and mo
 (found again by name). A place is fitted to its monitor's usable area with its title bar and borders, and centered when its monitor is gone or its title bar would be off every monitor. F11 toggles
 fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
-[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor.
+[Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor. Settings > Display has the main window's
+as a switch, which shows the window's real state (also after the desktop's own window menu changed it), and its mode, which a
+fullscreen window takes at once. Both rows are left out in SteamOS Game Mode, where the app is always fullscreen.
 
 ### Wayland and X11
 

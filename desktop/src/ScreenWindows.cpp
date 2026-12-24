@@ -597,14 +597,32 @@ void ScreenWindows::ToggleFullscreen(Uint32 windowId)
         printf("fullscreen %s window: %s\n", Title(false).c_str() + 12, SecondFull ? "borderless" : "off");
         return;
     }
-    Fullscreen next = Fullscreen::Off;
-    if (MainFull == Fullscreen::Off)
-        next = Store->GetString("desktop_fullscreen_mode", "borderless") == "exclusive" ? Fullscreen::Exclusive : Fullscreen::Borderless;
-    MainFull = next;
+    SetMainFullscreen(IsFullscreen() ? Fullscreen::Off : WantedFullscreen());
+}
+
+bool ScreenWindows::IsFullscreen() const
+{
+    return Opts.Hidden ? MainFull != Fullscreen::Off : (SDL_GetWindowFlags(MainWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+void ScreenWindows::ApplyFullscreenMode()
+{
+    if (IsFullscreen() && MainFull != WantedFullscreen())
+        SetMainFullscreen(WantedFullscreen());
+}
+
+Fullscreen ScreenWindows::WantedFullscreen() const
+{
+    return Store->GetString("desktop_fullscreen_mode", "borderless") == "exclusive" ? Fullscreen::Exclusive : Fullscreen::Borderless;
+}
+
+void ScreenWindows::SetMainFullscreen(Fullscreen mode)
+{
+    MainFull = mode;
     // the main window's fullscreen is saved with the together place
     MainTogetherPlace.Keep = true;
-    SetFullscreen(MainWindow, next);
-    printf("fullscreen main window: %s\n", FullscreenName(next));
+    SetFullscreen(MainWindow, mode);
+    printf("fullscreen main window: %s\n", FullscreenName(mode));
 }
 
 void ScreenWindows::ApplyExclusiveMode()
