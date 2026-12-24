@@ -59,7 +59,7 @@ internal class ShownGameInfo(
     val game: ShownGame,
     val metadata: RomLibraryMetadata,
     val isHashUnmatched: Boolean,
-    /** What fills the game's bars and PLAY. */
+    /** What fills the game's bars. */
     val tint: Color,
     val savedSlots: SlotCount,
 )
@@ -114,7 +114,7 @@ internal fun GameSide(info: ShownGameInfo?, sizes: LibrarySizes, bottomInset: Dp
             DetailsLabel(Modifier.padding(top = 8.dp))
             GameFacts(info, isFull = !isLow, Modifier.weight(1f).fillMaxWidth())
         }
-        LibraryPlayButton(info.tint, sizes, onPlay, Modifier.padding(bottom = bottomInset))
+        LibraryPlayButton(sizes, onPlay, Modifier.padding(bottom = bottomInset))
     }
 }
 
@@ -135,7 +135,7 @@ internal fun GameFoot(info: ShownGameInfo, status: LibraryStatus, sizes: Library
             GameTitle(info.game.title, titleSizes.drop(if (isArt) 0 else 1), Modifier.padding(top = 6.dp))
             if (isArt) GameFacts(info, isFull = false, Modifier.weight(1f).fillMaxWidth())
         }
-        LibraryPlayButton(info.tint, sizes, onPlay, Modifier.padding(bottom = bottomInset), height = if (isArt) sizes.play else LIST_PLAY_HEIGHT)
+        LibraryPlayButton(sizes, onPlay, Modifier.padding(bottom = bottomInset), height = if (isArt) sizes.play else LIST_PLAY_HEIGHT)
     }
 }
 
@@ -165,10 +165,9 @@ private val LIST_PLAY_HEIGHT = 76.dp
 private const val PLAY_LETTERS = 1.08f
 
 @Composable
-private fun LibraryPlayButton(tint: Color, sizes: LibrarySizes, onPlay: () -> Unit, modifier: Modifier, height: Dp = sizes.play) {
+private fun LibraryPlayButton(sizes: LibrarySizes, onPlay: () -> Unit, modifier: Modifier, height: Dp = sizes.play) {
     PlayButton(
         text = stringResource(R.string.play),
-        tint = tint,
         onClick = onPlay,
         // For touch only, as a controller starts the game with A
         modifier = modifier.testTag("library_play_shown").focusProperties { canFocus = false }.fillMaxWidth().height(height),
