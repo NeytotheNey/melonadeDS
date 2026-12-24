@@ -177,7 +177,9 @@ private:
     TerminalStyle Style_;
     TerminalColors Terminal_ = MakeTerminalColors(true, TerminalAccent::Melon);
     Palette Colors_ = PaletteFrom(Terminal_);
-    bool IsScreenDark = false; // the top screen's IsAlwaysDark, which ApplyTheme follows
+    void ApplyColors();
+    bool IsThemeDark = true;   // desktop_theme's answer, kept as asking the system can take seconds
+    bool IsScreenDark = false; // the top screen's IsAlwaysDark
     double FrameTime = 0;
     bool IsMoving = false;
     ImGuiID PickItem = 0;

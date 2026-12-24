@@ -28,8 +28,8 @@ constexpr auto QUICK_READ = std::chrono::milliseconds(50);
 // [path] cut from its start to fit [width], since its end says where it is
 std::string FitPathEnd(App& app, const fs::path& path, float width)
 {
-    std::string text = Frontend::PathToUtf8(path);
-    for (fs::path rest = path.relative_path(); TextSize(app, app.Mono, MONO_13, text.c_str()).x > width; text = "\xe2\x80\xa6/" + Frontend::PathToUtf8(rest))
+    std::string text = Frontend::ShownName(Frontend::PathToUtf8(path));
+    for (fs::path rest = path.relative_path(); TextSize(app, app.Mono, MONO_13, text.c_str()).x > width; text = "\xe2\x80\xa6/" + Frontend::ShownName(Frontend::PathToUtf8(rest)))
     {
         fs::path shorter = rest.lexically_relative(*rest.begin());
         if (shorter.empty() || shorter == ".")
@@ -78,7 +78,7 @@ public:
 
         std::vector<std::string> names {"Home"};
         for (size_t i = 1; i < Places.size(); i++)
-            names.push_back(Frontend::PathToUtf8(Places[i].filename()));
+            names.push_back(Frontend::ShownName(Frontend::PathToUtf8(Places[i].filename())));
         std::vector<const char*> labels;
         for (const std::string& name : names)
             labels.push_back(name.c_str());
@@ -230,6 +230,8 @@ private:
             DrawMessage(app);
             return choice;
         }
+        if (!IsReadable)
+            DrawPartNote(app);
         spec.Enabled = true;
         spec.Capitals = false;
         ImGuiListClipper clipper;
@@ -241,7 +243,7 @@ private:
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
                 const Frontend::BrowserEntry& entry = Entries[i];
-                spec.Title = entry.Name;
+                spec.Title = Frontend::ShownName(entry.Name);
                 spec.End = entry.IsFolder ? RowEnd::Arrow : RowEnd::None;
                 ImGui::PushID(i);
                 RowResult row = FlatRow(app, "##entry", spec, i == DefaultEntry);
@@ -253,6 +255,16 @@ private:
             }
         }
         return choice;
+    }
+
+    // over the rows when reading the folder stopped before its end
+    void DrawPartNote(App& app) const
+    {
+        ImVec2 at = ImGui::GetCursorScreenPos();
+        float line = FontPx(app, app.Mono, MONO_13), width = ImGui::GetContentRegionAvail().x - 2 * app.Px(TEXT_INSET);
+        TextAt(app, app.Mono, MONO_13, ImVec2(at.x + app.Px(TEXT_INSET), at.y + app.Px(12)), app.Terminal().Danger,
+            Ellipsize(app, app.Mono, MONO_13, "Only a part of this folder could be read", width).c_str());
+        ImGui::Dummy(ImVec2(1, line + app.Px(24)));
     }
 
     // why there are no rows, in the rest of the list's room

@@ -463,7 +463,8 @@ private:
     {
         if (!ImGui::IsItemFocused())
             return;
-        if (FocusRow != row.Id && index == 0)
+        // not under a press, whose row would move away from it
+        if (FocusRow != row.Id && index == 0 && !ImGui::IsItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
             ImGui::SetScrollY(0);
         FocusRow = row.Id;
         FocusIndex = index;

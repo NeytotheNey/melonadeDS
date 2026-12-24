@@ -18,6 +18,8 @@ struct BrowserEntry
     bool IsFolder = false;
 };
 
+// [name] in one line: a file's name can have line breaks and other control characters, which show as "?"
+std::string ShownName(const std::string& name);
 // The folders and the files with one of [extensions] (lower case, no dot) in [folder], folders first, by name; false when it can't be read.
 bool ListBrowserFolder(const std::filesystem::path& folder, const std::vector<std::string>& extensions, std::vector<BrowserEntry>& entries);
 struct BrowserListing

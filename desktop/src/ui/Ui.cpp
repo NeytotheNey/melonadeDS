@@ -155,7 +155,13 @@ void App::ApplyTheme()
         Style_.Effects = EffectsFromSetting(settings->GetString("terminal_effects", "full"));
         Style_.Crests = settings->GetBool("terminal_crests", true);
     }
-    Terminal_ = MakeTerminalColors(IsScreenDark || IsDarkTheme(theme), Style_.Accent);
+    IsThemeDark = IsDarkTheme(theme);
+    ApplyColors();
+}
+
+void App::ApplyColors()
+{
+    Terminal_ = MakeTerminalColors(IsScreenDark || IsThemeDark, Style_.Accent);
     Colors_ = PaletteFrom(Terminal_);
     StyleDirty = true;
 }
@@ -228,7 +234,7 @@ void App::BuildFrame()
     if (isDark != IsScreenDark)
     {
         IsScreenDark = isDark;
-        ApplyTheme();
+        ApplyColors();
     }
     int w = (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x), h = (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y);
     ApplyScale(std::max(w, 1), std::max(h, 1), std::max(io.DisplayFramebufferScale.x, 0.01f));
