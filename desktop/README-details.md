@@ -425,7 +425,8 @@ emulator thread. Loading a state takes its save into memory only (`SaveManager::
 the `.sav` on disk isn't touched until the game saves again. Each slot has a screenshot (a 256x384
 PNG, top over bottom, as the app's; the card shows the top screen), kept in the profile's `ss_screenshots` folder like the app keeps
 them in its own files; they don't travel with the states. The screenshot is read from the frame the
-game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
+game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. The slots are listed again
+before each save, load and delete, in case a sync tool changed them while the menu was open. Saving over a used slot asks
 first, and Y, X, Delete or holding a used slot for half a second deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
 ### The file browser

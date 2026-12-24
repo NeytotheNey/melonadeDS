@@ -53,6 +53,8 @@ public:
     void Refresh() { IsStale = true; }
     bool IsListed() const { return Listed; }
     bool Exists(int number) const { return Entries[number].Slot.Exists; }
+    // "Pokemon Platinum.ml0 – .ml8"
+    const std::string& FileNames() const { return Files; }
     // the slot saved last, the quick slot when there's none
     int Newest() const;
 
@@ -62,7 +64,7 @@ public:
     // a card's height without its picture, in reference pixels
     static float LabelHeight(int lines);
 
-    // Each closes the menu once it's done; saving over a used slot asks first.
+    // Each looks at the slots again first, as a sync tool may have changed them; Save and Load close the menu, and saving over a used slot asks.
     void Save(App& app, int number);
     void Load(App& app, int number);
     void AskDelete(App& app, int number);
@@ -72,13 +74,20 @@ private:
     {
         Frontend::SaveSlots::Slot Slot;
         std::string Date, BriefDate, Picture;
+        // the picture file's write time, as a state is there before its new picture
+        uint64_t PictureStamp = 0;
     };
     void List(App& app);
     void SaveNow(App& app, int number);
+    // asks, and again when the slot has another state by the time the answer comes
+    void Ask(App& app, QuestionSpec question, int number, void (PauseSlots::*again)(App&, int), void (PauseSlots::*accept)(App&, int));
+    void DeleteNow(App& app, int number);
     void DrawPicture(App& app, const Entry& entry, ImVec2 min, ImVec2 max, ImU32 tint);
 
     std::vector<Entry> Entries;
-    bool Listed = false, IsStale = true, WasBusy = false;
+    std::string Files;
+    bool Listed = false, IsStale = true;
+    uint32_t SeenChanges = 0;
     int BusySlot = -1;
     // the picture of the newest save appears row by row, once
     Motion Print {MotionKind::Print};
@@ -97,7 +106,7 @@ public:
     int UsedSlot() const { return FocusedSlot; }
 
 private:
-    bool DrawModes(App& app, bool& isSaving, bool canLoad, bool isLoadDefault);
+    bool DrawModes(App& app, const PauseSlots& slots, bool& isSaving, bool canLoad, bool isLoadDefault);
     int FocusedSlot = -1;
 };
 

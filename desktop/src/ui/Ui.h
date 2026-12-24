@@ -141,6 +141,9 @@ public:
     GLuint ArtTexture(const std::string& file, uint64_t stamp, bool topScreen, int& width, int& height);
     // a screen's own texture, deleted once the frame being built is drawn
     void DropTexture(GLuint texture) { DroppedTextures.push_back(texture); }
+    // a slot was written, by a menu or the hotkey: the pause menu lists the slots again
+    void SlotsChanged() { SlotChangeCount++; }
+    uint32_t SlotChanges() const { return SlotChangeCount; }
     // images asked for and not ready yet (what --ui-script's wait-sync also waits for)
     bool ArtPending();
 
@@ -208,6 +211,7 @@ private:
     bool KeyboardShift = false;
     bool KeyboardFocus = false;
 
+    uint32_t SlotChangeCount = 0;
     std::vector<GLuint> DroppedTextures;
     void DeleteDroppedTextures();
     struct IconTex { GLuint Id = 0; std::shared_ptr<const std::vector<unsigned char>> Data; };

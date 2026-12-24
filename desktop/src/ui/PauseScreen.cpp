@@ -296,7 +296,7 @@ private:
 
         float shrunk = heights.Resume / layout.ResumeHeight;
         if (ResumeButton(app, "##resume", "Resume", app.Px(full), heights.Resume, layout.ResumeSize * shrunk,
-                layout.SideBySide ? (app.UsingPad() ? "START" : "ESC") : nullptr, true))
+                layout.SideBySide ? (app.UsingPad() ? "START" : "ESC") : nullptr, true) && !app.Busy)
             app.CloseAll();
 
         float y = pos.y + app.Px(heights.Resume + heights.Gap);

@@ -215,6 +215,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                             fprintf(stderr, "slot %d: no screenshot\n", slot);
                     }
                 }
+                ui.SlotsChanged();
                 done(ok);
             });
         });

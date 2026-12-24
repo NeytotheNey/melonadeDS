@@ -72,10 +72,8 @@ PauseSlots::PauseSlots()
 
 void PauseSlots::Update(App& app, bool mayWait)
 {
-    // a save that failed may have changed its slot
-    if (WasBusy && !app.Busy)
+    if (app.SlotChanges() != SeenChanges)
         IsStale = true;
-    WasBusy = app.Busy;
     if (!IsStale || app.Busy)
         return;
     if (mayWait)
@@ -88,6 +86,8 @@ void PauseSlots::List(App& app)
 {
     IsStale = false;
     Listed = true;
+    SeenChanges = app.SlotChanges();
+    Files = app.GetHost().SlotFileNames ? app.GetHost().SlotFileNames() : "";
     std::vector<SaveSlots::Slot> slots = app.GetHost().ListSlots ? app.GetHost().ListSlots() : std::vector<SaveSlots::Slot>();
     time_t now = time(nullptr);
     for (SaveSlots::Slot& slot : slots)
@@ -101,8 +101,11 @@ void PauseSlots::List(App& app)
             continue;
         entry.Date = SlotDate(TimeOf(entry.Slot), now, false);
         entry.BriefDate = SlotDate(TimeOf(entry.Slot), now, true);
-        if (!entry.Slot.Screenshot.empty())
-            entry.Picture = Frontend::PathToUtf8(entry.Slot.Screenshot);
+        if (entry.Slot.Screenshot.empty())
+            continue;
+        entry.Picture = Frontend::PathToUtf8(entry.Slot.Screenshot);
+        std::error_code error;
+        entry.PictureStamp = (uint64_t)std::filesystem::last_write_time(entry.Slot.Screenshot, error).time_since_epoch().count();
     }
 }
 
@@ -132,7 +135,7 @@ float PauseSlots::LabelHeight(int lines)
 void PauseSlots::DrawPicture(App& app, const Entry& entry, ImVec2 min, ImVec2 max, ImU32 tint)
 {
     int width = 0, height = 0;
-    GLuint texture = entry.Picture.empty() ? 0 : app.ArtTexture(entry.Picture, (uint64_t)entry.Slot.Stamp, true, width, height);
+    GLuint texture = entry.Picture.empty() ? 0 : app.ArtTexture(entry.Picture, entry.PictureStamp, true, width, height);
     if (!texture)
         return;
     float shown = 1;
@@ -207,6 +210,7 @@ SlotCardResult PauseSlots::Card(App& app, const SlotCardSpec& spec)
 
 void PauseSlots::Save(App& app, int number)
 {
+    List(app);
     if (!Exists(number))
     {
         SaveNow(app, number);
@@ -219,7 +223,17 @@ void PauseSlots::Save(App& app, int number)
     question.Yes = "Save over it";
     question.No = "Cancel";
     question.IsYesDefault = true;
-    question.Accept = [this, number](App& app) { SaveNow(app, number); };
+    Ask(app, std::move(question), number, &PauseSlots::Save, &PauseSlots::SaveNow);
+}
+
+void PauseSlots::Ask(App& app, QuestionSpec question, int number, void (PauseSlots::*again)(App&, int), void (PauseSlots::*accept)(App&, int))
+{
+    question.Accept = [this, number, again, accept, stamp = Entries[number].Slot.Stamp](App& app)
+    {
+        List(app);
+        bool isSame = Exists(number) && Entries[number].Slot.Stamp == stamp;
+        (this->*(isSame ? accept : again))(app, number);
+    };
     app.Push(MakeQuestionScreen(std::move(question)));
 }
 
@@ -243,6 +257,12 @@ void PauseSlots::Load(App& app, int number)
         app.Toast("Loading states is off in hardcore mode");
         return;
     }
+    List(app);
+    if (!Exists(number))
+    {
+        app.Toast(Frontend::SlotName(number) + " is empty now");
+        return;
+    }
     app.Busy = true;
     BusySlot = number;
     app.GetHost().LoadSlot(number, [ui = &app, number](bool ok)
@@ -256,8 +276,12 @@ void PauseSlots::Load(App& app, int number)
 
 void PauseSlots::AskDelete(App& app, int number)
 {
+    List(app);
     if (!Exists(number))
+    {
+        app.Toast(Frontend::SlotName(number) + " is empty now");
         return;
+    }
 #ifdef _WIN32
     const char* bin = " goes to the recycle bin, with its screenshot (Windows asks first where there's no bin).";
 #else
@@ -270,18 +294,19 @@ void PauseSlots::AskDelete(App& app, int number)
     question.Yes = "Delete";
     question.No = "Cancel";
     question.IsYesDanger = true;
-    question.Accept = [this, number](App& app)
-    {
-        bool isDeleted = app.GetHost().DeleteSlot && app.GetHost().DeleteSlot(number);
-        app.Toast((isDeleted ? "Deleted " : "Couldn't delete ") + Frontend::SlotName(number));
-        Refresh();
-    };
-    app.Push(MakeQuestionScreen(std::move(question)));
+    Ask(app, std::move(question), number, &PauseSlots::AskDelete, &PauseSlots::DeleteNow);
+}
+
+void PauseSlots::DeleteNow(App& app, int number)
+{
+    bool isDeleted = app.GetHost().DeleteSlot && app.GetHost().DeleteSlot(number);
+    app.Toast((isDeleted ? "Deleted " : "Couldn't delete ") + Frontend::SlotName(number));
+    Refresh();
 }
 
 // ---- the States tab
 
-bool StatesTab::DrawModes(App& app, bool& isSaving, bool canLoad, bool isLoadDefault)
+bool StatesTab::DrawModes(App& app, const PauseSlots& slots, bool& isSaving, bool canLoad, bool isLoadDefault)
 {
     ImVec2 pos = ImGui::GetCursorScreenPos();
     float x = pos.x, right = pos.x + ImGui::GetContentRegionAvail().x;
@@ -297,12 +322,22 @@ bool StatesTab::DrawModes(App& app, bool& isSaving, bool canLoad, bool isLoadDef
         x += app.Px(MODE_WIDTH + MODE_GAP);
     }
     x += app.Px(10);
+    float textLeft = x;
     std::vector<std::string> lines = WrapLines(app, app.Mono, MONO_13, wasSaving ? "Pick a slot to save to" : "Pick a slot to load", right - x, 2);
     float line = FontPx(app, app.Mono, MONO_13), y = pos.y + (app.Px(MODE_HEIGHT) - lines.size() * line) / 2;
     for (const std::string& text : lines)
     {
-        TextAt(app, app.Mono, MONO_13, ImVec2(x, y), app.Terminal().Dim, text.c_str());
+        TextAt(app, app.Mono, MONO_13, ImVec2(textLeft, y), app.Terminal().Dim, text.c_str());
+        x = std::max(x, textLeft + TextSize(app, app.Mono, MONO_13, text.c_str()).x);
         y += line;
+    }
+    // which files they are, at the end where there's room
+    float room = right - x - app.Px(24);
+    if (room > app.Px(120))
+    {
+        std::string files = Ellipsize(app, app.Mono, MONO_12, slots.FileNames(), room);
+        ImVec2 size = TextSize(app, app.Mono, MONO_12, files.c_str());
+        TextAt(app, app.Mono, MONO_12, ImVec2(right - size.x, pos.y + (app.Px(MODE_HEIGHT) - size.y) / 2), app.Terminal().Dim, files.c_str());
     }
     return isSaving != wasSaving;
 }
@@ -313,7 +348,7 @@ bool StatesTab::Draw(App& app, PauseSlots& slots, float height, bool& isSaving)
     float width = ImGui::GetContentRegionAvail().x / app.GetScale();
     bool isSaveMode = isSaving;
     int wanted = WantedSlot >= 0 ? WantedSlot : isSaveMode ? 0 : slots.Newest();
-    bool isSwitched = DrawModes(app, isSaving, !IsHardcore(app), !isSaveMode && !slots.Exists(wanted));
+    bool isSwitched = DrawModes(app, slots, isSaving, !IsHardcore(app), !isSaveMode && !slots.Exists(wanted));
 
     int columns = SlotColumns(width), rows = (SaveSlots::kCount + columns - 1) / columns;
     float gap = app.Px(SLOT_GAP), cardWidth = (width - SLOT_GAP * (columns - 1)) / columns;
