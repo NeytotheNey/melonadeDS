@@ -140,6 +140,25 @@ one is made if it's missing, as the app does, and the app's `SaveManager` writes
 only, and in a test run, with its temporary profile, a game without one gets a copy of its save there), and the
 Compute program cache and log (`melonade.log`) next to the exe.
 
+### Save folder
+
+**Where a game's save is** (`src/SaveLocations.cpp`, which every part of the app asks) follows the app's settings: beside the ROM, or with
+`use_rom_dir` off in the save folder (`sram_dir`). A save is never moved, copied, overwritten or deleted to get there:
+
+- The place the settings name is used when it has a save. An empty file is none.
+- Otherwise the other place's save is used where it is, also one in a save folder that's switched off but still set. A toast and a `saves:` log line say so,
+  and also when both places have a save.
+- With no save in either, a new one starts in the place the settings name, and a toast says so.
+- The game doesn't start, with a toast and the paths in the log, when the save folder isn't there, can't be read or lost its drive (an empty mount point that stayed),
+  when a save is there but can't be read, or when another game of the library or the recent ones has the same file name (in any case) and would share the
+  save. The folder is never made. While it's switched off, it only stops games with no save beside the ROM.
+- Picking another folder, or clearing it (X), leaves the old one's saves there, and games don't look for them in it anymore.
+
+**Save states** follow the same rules per slot, from `save_state_location`: a slot whose state is in another of the three places is listed, loaded and
+saved over there, with its picture, and a new one goes to the place the settings name.
+
+A running game keeps the files it started with when the settings change. `--sav` and `--state-dir` win over the settings, and a test run copies the save found by these rules.
+
 ### Save backups
 
 **Save backups** (`src/SaveBackups.cpp`, its rules in `src/SaveBackupNames.cpp`): the app's (`SaveBackupManager.kt`), with its folder, names,
@@ -154,7 +173,8 @@ has none, as in the app.
 A game's settings list its backups with their dates and sizes, read off the UI thread. A chosen one is restored once asked: the current
 save is backed up first, or nothing is changed, and the backup then replaces it in one step (a temporary file and a rename). Each is put on
 the disk itself before the next step, so a power cut can't take both. It's refused while a game uses that save, and a game doesn't start
-while its save is being restored: a toast says so.
+while its save is being restored: a toast says so. The list is of the save the [save folder's rules](#save-folder) find, or without one of the place that has
+backups; when that's another save by the time a backup is chosen, nothing is restored.
 
 ## Command-line flags
 
@@ -479,7 +499,7 @@ import in about a second on the ROG Ally, and only the rows in sight are drawn.
 
 ### Save state and Load state
 
-**Save state / Load state** (the pause menu's States tab, `src/ui/StatesScreen.cpp`): the app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to
+**Save state / Load state** (the pause menu's States tab, `src/ui/StatesScreen.cpp`): the app's nine slots next to the ROM or in the [folder set for them](#save-folder) (`<rom>.ml0`, the quick slot, to
 `.ml8`, so states move between phone and PC), saved and loaded through `MelonInstance` on the
 emulator thread. Loading a state takes its save into memory only (`SaveManager::SyncFromState`), so
 the `.sav` on disk isn't touched until the game saves again. Each slot has a screenshot (a 256x384
@@ -546,7 +566,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
 | `performance` | Performance | JIT, fast-forward speed, and the [performance overlay](#performance-overlay)'s own page |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
-| `saves` | Saves and rewind | the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept; and [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
+| `saves` | Saves and rewind | the [save folder](#save-folder) (X clears it) and the save states' location; the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept; and [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
 | `cheats` | Cheats | on or off, the games with cheats, importing a database and deleting it, see [Cheats](#cheats) |
 | `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |

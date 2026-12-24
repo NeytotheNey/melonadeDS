@@ -66,7 +66,7 @@ tests: `cmake --build build-desktop --target melonade-desktop-tests`.
 - A zip or 7z is unpacked into the profile's `rom-cache` folder first (its save and slots stay next to the archive).
 - It's a GUI program. Started from bash or cmd, test runs write to that console. In PowerShell, pipe the output: `& .\melonade-desktop.exe ... 2>&1 | Out-File out.txt`. [more](README-details.md#console-output)
 - FreeBIOS and a generated firmware are used unless `--bios DIR` points at the official files.
-- The save goes next to the ROM as `.sav` unless `--sav` says otherwise. [more](README-details.md#save-file-and-bios)
+- The save goes next to the ROM as `.sav` unless `--sav` or a [save folder](README-details.md#save-folder) says otherwise. [more](README-details.md#save-file-and-bios)
 - The save is copied to the `save-backups` folder next to it when a game starts and when a savestate is loaded, as in the app. A game's settings restore a copy. [more](README-details.md#save-backups)
 - The Compute program cache, the log (`melonade.log`) and F12's screenshots (`screenshots/`) go next to the exe. An installed Linux build (not portable) puts the log in the profile folder, the cache in `~/.cache/melonadeDS` and the screenshots in `~/Pictures/melonadeDS`. [more](README-details.md#building-on-linux)
 
@@ -289,6 +289,9 @@ F10 = fit of the focused detached window.
 | `terminal_crests` | `true`, `false` | crests for games without art (the app's key, default `true`) |
 | (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
+| `use_rom_dir` | `true`, `false` | new games save beside their ROMs (the app's key, default on), or in `sram_dir` |
+| `sram_dir` | a folder | the [save folder](README-details.md#save-folder) (the app's key; its value is a content URI, this is a path). `desktop_sram_dir_place` is the folder's place on its drive, stored with it |
+| `save_state_location` | `save_dir`, `rom_dir`, `internal_dir` | where new save states go (the app's key, default `save_dir`): with the saves, beside the ROM, or in the profile's `savestates` folder |
 | `save_backup_on_game_start`, `save_backup_on_state_load` | `true`, `false` | the [save backups](README-details.md#save-backups) (the app's keys, default on) |
 | `save_backups_to_keep` | `"3"`, `"5"`, `"10"`, `"20"`, `"50"` | the newest backups kept per game (the app's key, default `"10"`, never fewer than 3) |
 | `rom_list_view_mode` | `grid`, `list` | the library's view, as the app stores it: `grid` is the big picture (the default here; an old `mosaic` opens it too) |
