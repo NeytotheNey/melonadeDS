@@ -706,6 +706,14 @@ target_sources(melonade-desktop-tests PRIVATE
     "${CORE_LIB}/src/GPU3D_Vulkan_Types.h"
     tools/vkreplay/SceneDumpFormat.h
     tools/vkreplay/SceneDumpInput.h)
+# the core's texture upscaling filters (GPU3D_TexUpscale), plain texels in and out with no GPU
+target_sources(melonade-desktop-tests PRIVATE
+    tests/TexUpscaleTests.cpp
+    "${CORE_LIB}/src/GPU3D_TexUpscale.cpp"
+    "${CORE_LIB}/src/GPU3D_TexUpscale.h"
+    "${CORE_LIB}/src/xbrz/xbrz.cpp")
+# as in the core's CMakeLists
+set_source_files_properties("${CORE_LIB}/src/xbrz/xbrz.cpp" PROPERTIES COMPILE_OPTIONS -fno-strict-aliasing)
 # scene dumps read back, for tests against what OpenGL made of a frame
 target_include_directories(melonade-desktop-tests PRIVATE tools/vkreplay)
 # the app's GBA save state file layout (GbaStateFile), plain byte handling with no mGBA

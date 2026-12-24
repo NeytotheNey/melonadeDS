@@ -119,6 +119,7 @@ The app downloads these for the game library; they aren't part of it.
 | [FatFs](http://elm-chan.org/fsw/ff/) | ChaN | FatFs License | FAT file systems |
 | [blip_buf](http://www.slack.net/~ant/) | Shay Green | LGPL-2.1-or-later | Audio buffer |
 | [xxHash](https://github.com/Cyan4973/xxHash) | Yann Collet | BSD-2-Clause | Hashing |
+| [xBRZ](https://sourceforge.net/projects/xbrz/) | Zenju | GPL-3.0-only | Smooth 3D textures |
 | [Tiny AES in C](https://github.com/kokke/tiny-AES-c) | kokke | Unlicense | AES |
 | SHA-1 in C | Steve Reid | Public domain | SHA-1 |
 

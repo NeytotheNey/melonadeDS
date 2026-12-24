@@ -73,6 +73,7 @@ struct Options
         bool Smooth30Fps = false;  // frame_pacing_smooth_30fps, the app's "Frame interpolation" (--smooth30 for the run)
         bool LuaDrawingsInScreenshots = false; // LuaDrawingsInStatePictures
     } Toggles;
+    int TexUpscale = 0;        // GPU::TexUpscale from desktop_smooth_textures, set as a game boots
     // from the settings, which the emulator thread's copy follows as Toggles does
     Frontend::RewindSettings Rewind;
     // the booted game's GBA slot, for the size of its rewind states; set at each boot

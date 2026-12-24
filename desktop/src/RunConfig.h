@@ -20,6 +20,7 @@ bool LuaDrawingsInStatePictures(const Frontend::Settings& settings);
 Options::RenderToggles ReadToggles(const Options& opts, const Frontend::Settings& settings);
 Frontend::RewindSettings ReadRewindSettings(const Frontend::Settings& settings);
 Frontend::RendererConfig ReadRendererConfig(const Frontend::Settings& settings);
+int TexUpscaleFromSetting(const Frontend::Settings& settings);
 float FastForwardSpeed(const Frontend::Settings& settings);
 RendererType RendererFromSetting(const std::string& value);
 void ApplySettings(Options& opts, const Frontend::Settings& settings);

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <memory>
 
+#include "GPU3D_TexUpscale.h"
 #include "GPU_Shadow2D.h"
 #include "MemConstants.h"
 #include "NDS.h"
@@ -72,6 +73,13 @@ Frontend::RendererConfig ReadRendererConfig(const Frontend::Settings& settings)
     return config;
 }
 
+// desktop_smooth_textures as GPU::TexUpscale's value; anything unknown is off
+int TexUpscaleFromSetting(const Frontend::Settings& settings)
+{
+    std::string value = settings.GetString("desktop_smooth_textures", "off");
+    return value == "xbrz" ? TexUpscale_xBRZ : value == "xbrz_outlines" ? TexUpscale_xBRZOutlines : TexUpscale_Off;
+}
+
 // fast_forward_speed_multiplier: the app's list values as text ("-1" unlimited, "1.5", "2", ...), 0 for unlimited
 float FastForwardSpeed(const Frontend::Settings& settings)
 {
@@ -96,6 +104,7 @@ void ApplySettings(Options& opts, const Frontend::Settings& settings)
     opts.VSync = settings.GetBool("frame_pacing_vsync", true);
     opts.FrameBuffer = settings.GetBool("frame_pacing_buffer", true);
     opts.Toggles = ReadToggles(opts, settings);
+    opts.TexUpscale = TexUpscaleFromSetting(settings);
     opts.Rewind = ReadRewindSettings(settings);
     // the interpreter by default here (the JIT is slower on x86-64, see the README), where the app's default is on
     opts.Jit = settings.GetBool("enable_jit", false);
@@ -262,6 +271,8 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
 // Applies the debug.melonade.* switches from the command line to [nds]; the rest go to setDebugOverrides.
 DebugProperties::Overrides ApplySwitches(const Options& opts, NDS& nds)
 {
+    // before the switches, so --set TexUpscale wins
+    nds.GPU.TexUpscale = opts.TexUpscale;
     for (const std::string& set : opts.Sets)
     {
         if (!Frontend::ApplySet(nds.GPU, set))

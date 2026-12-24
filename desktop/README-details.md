@@ -539,7 +539,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 
 | NAME | Page | |
 |---|---|---|
-| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
+| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |

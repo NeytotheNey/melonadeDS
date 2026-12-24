@@ -35,6 +35,7 @@ namespace
 struct Option { const char* Value; const char* Name; };
 
 const Option kRenderers[] = {{"software", "Software"}, {"opengl", "OpenGL"}, {"compute", "Compute"}, {"vulkan", "Vulkan (Experimental)"}};
+const Option kSmoothTextures[] = {{"off", "Off"}, {"xbrz", "xBRZ"}, {"xbrz_outlines", "xBRZ with original outlines"}};
 const Option kThemes[] = {{"light", "Light"}, {"dark", "Dark"}, {"manila", "Manila"}, {"system", "System"}};
 const Option kAccents[] = {{"melon", "Melon"}, {"orange", "Orange"}, {"cyan", "Cyan"}, {"pink", "Pink"}};
 const Option kEffects[] = {{"full", "Full"}, {"low", "Low"}, {"off", "Off"}};
@@ -483,6 +484,9 @@ private:
         Toggle(app, "video_hires_capture", "Upscaled display capture", "Keeps copied screens, like the White 2 title, sharp when upscaled", false);
         Toggle(app, "video_filter_2d", "Smooth 2D edges", "Smooths jagged 2D edges at 2x and above", false);
         Toggle(app, "video_sharper_rotated_2d", "Sharper rotated 2D", "Draws rotated and scaled 2D at full resolution", false);
+        if (renderer == "compute")
+            Selector(app, "desktop_smooth_textures", "Smooth textures", kSmoothTextures, "off",
+                "Smooths blocky 3D textures. Needs internal resolution 2x or higher");
         SectionLabel(app, "Accuracy");
         Toggle(app, "video_edge_marking", "Edge marking",
             soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
