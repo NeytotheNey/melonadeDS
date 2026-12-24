@@ -140,7 +140,7 @@ inline const IntSwitch kIntSwitches[] = {
     {"ComputeFuse", &melonDS::GPU::ComputeFuse},
     {"ComputeOpt", &melonDS::GPU::ComputeOpt},
     {"HeldTo2DThread", &melonDS::GPU::HeldTo2DThread},
-    // Compute: 3D textures at 4 times their size, 0 off, 1 xBRZ, 2 painted
+    // Compute: 3D textures at 4 times their size, 0 off, 1 xBRZ, 2 xBRZ with the original cut-out edges
     {"TexUpscale", &melonDS::GPU::TexUpscale},
 };
 

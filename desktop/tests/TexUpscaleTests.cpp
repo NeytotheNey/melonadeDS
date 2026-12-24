@@ -13,9 +13,8 @@ namespace
 
 using namespace melonDS;
 
-constexpr int kFilters[] = {TexUpscale_xBRZ, TexUpscale_Painted};
+constexpr int kFilters[] = {TexUpscale_xBRZ, TexUpscale_xBRZOutlines};
 constexpr u32 kSize = 16;
-constexpr u32 kRepeatBoth = 3;
 
 // A picture with edges, not only noise: blocks of 2x2 texels in a few colors, with [alphas] to pick from.
 std::vector<u32> Blocks(const std::vector<u32>& alphas)
@@ -35,16 +34,17 @@ std::vector<u32> Blocks(const std::vector<u32>& alphas)
     return texels;
 }
 
-// [texels] of a [size] x [size] picture moved right by half its width, where what leaves comes back in on the left
-std::vector<u32> HalfTurn(const std::vector<u32>& texels, u32 size)
+// The texel a wrap mode shows at [coord], for one picture's width past each border
+u32 Shown(int coord, bool repeat, bool mirror)
 {
-    std::vector<u32> moved(texels.size());
-    for (u32 y = 0; y < size; y++)
-    {
-        for (u32 x = 0; x < size; x++)
-            moved[y * size + (x + size / 2) % size] = texels[y * size + x];
-    }
-    return moved;
+    const int last = kSize - 1;
+    if (coord >= 0 && coord <= last)
+        return coord;
+    if (!repeat)
+        return coord < 0 ? 0 : last;
+    if (mirror)
+        return coord < 0 ? -1 - coord : 2 * last + 1 - coord;
+    return coord < 0 ? coord + last + 1 : coord - last - 1;
 }
 
 }
@@ -72,14 +72,54 @@ TEST(TexUpscale, flatTextureStaysFlat)
         CHECK(UpscaleTexture(flat.data(), 8, 32, 0, false, filter) == std::vector<u32>(8 * 32 * 16, texel));
 }
 
-TEST(TexUpscale, repeatingTextureHasNoSeam)
+TEST(TexUpscale, readsPastTheBordersAsTheTextureWraps)
 {
+    constexpr u32 kWide = kSize * 3;
     const std::vector<u32> texels = Blocks({0, 12, 31});
-    for (int filter : kFilters)
+    // clamped, repeated across, repeated down, both, mirrored across, mirrored down
+    for (u32 wrap : {0, 1, 2, 3, 5, 10})
     {
-        const std::vector<u32> scaled = UpscaleTexture(texels.data(), kSize, kSize, kRepeatBoth, true, filter);
-        const std::vector<u32> scaledMoved = UpscaleTexture(HalfTurn(texels, kSize).data(), kSize, kSize, kRepeatBoth, true, filter);
-        CHECK(scaledMoved == HalfTurn(scaled, kSize * TexUpscaleFactor));
+        // the same picture with its surroundings drawn in, of which the middle has to come out the same
+        std::vector<u32> wide(kWide * kWide);
+        for (u32 y = 0; y < kWide; y++)
+        {
+            for (u32 x = 0; x < kWide; x++)
+                wide[y * kWide + x] = texels[Shown(y - kSize, wrap & 2, wrap & 8) * kSize + Shown(x - kSize, wrap & 1, wrap & 4)];
+        }
+        for (int filter : kFilters)
+        {
+            const std::vector<u32> scaled = UpscaleTexture(texels.data(), kSize, kSize, wrap, true, filter);
+            const std::vector<u32> scaledWide = UpscaleTexture(wide.data(), kWide, kWide, 0, true, filter);
+            int differ = 0;
+            for (u32 y = 0; y < kSize * 4; y++)
+            {
+                for (u32 x = 0; x < kSize * 4; x++)
+                    differ += scaled[y * kSize * 4 + x] != scaledWide[(y + kSize * 4) * kWide * 4 + x + kSize * 4];
+            }
+            CHECK_EQ(0, differ);
+        }
+    }
+}
+
+TEST(TexUpscale, outlinesStayTheTextures)
+{
+    constexpr u32 kOpaque = 0x1F10203F;
+    std::vector<u32> dot(kSize * kSize), dither(kSize * kSize), stairs(kSize * kSize), hole(kSize * kSize, kOpaque);
+    dot[5 * kSize + 5] = kOpaque;
+    hole[5 * kSize + 5] = 0;
+    for (u32 i = 0; i < kSize * kSize; i++)
+    {
+        dither[i] = i % 2 == 0 && i / kSize % 2 == 0 ? kOpaque : 0;
+        stairs[i] = i % kSize > i / kSize ? kOpaque : 0;
+    }
+    for (const std::vector<u32>& texels : {dot, dither, stairs, hole})
+    {
+        // one color, so that each texel is a plain 4x4 block again
+        const std::vector<u32> scaled = UpscaleTexture(texels.data(), kSize, kSize, 0, false, TexUpscale_xBRZOutlines);
+        int differ = 0;
+        for (u32 i = 0; i < scaled.size(); i++)
+            differ += scaled[i] != texels[i / (kSize * 4) / 4 * kSize + i % (kSize * 4) / 4];
+        CHECK_EQ(0, differ);
     }
 }
 
