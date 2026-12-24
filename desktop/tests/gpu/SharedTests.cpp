@@ -6,6 +6,7 @@
 #include <pdh.h>
 #else
 #include <fcntl.h>
+#include <unistd.h>
 #endif
 
 #define SDL_MAIN_HANDLED
@@ -232,6 +233,9 @@ struct FaultState
     std::map<std::string, int> Live;
     // every handle Vulkan exported
     std::vector<Handle> Handles;
+    // glWaitSemaphoreEXT's calls, and the texture of the last
+    int Waits = 0;
+    GLuint WaitedTexture = 0;
     VulkanApi Real;
     std::map<std::string, void*> RealGL;
 };
@@ -375,6 +379,14 @@ void GL_APIENTRY Fake_glDeleteSemaphoresEXT(GLsizei count, const GLuint* names)
 {
     Faults().Live["GL semaphore"] -= count;
     CallGL<PFNGLDELETESEMAPHORESEXTPROC>("glDeleteSemaphoresEXT", count, names);
+}
+
+void GL_APIENTRY Fake_glWaitSemaphoreEXT(GLuint semaphore, GLuint buffers, const GLuint* bufferNames, GLuint textures, const GLuint* textureNames,
+    const GLenum* layouts)
+{
+    Faults().Waits++;
+    Faults().WaitedTexture = textures == 1 ? textureNames[0] : 0;
+    CallGL<PFNGLWAITSEMAPHOREEXTPROC>("glWaitSemaphoreEXT", semaphore, buffers, bufferNames, textures, textureNames, layouts);
 }
 
 // the same for OpenGL's own functions, and the real ones back at the end
@@ -1074,7 +1086,7 @@ struct ComputeLoad
     int Descriptor = -1;
 };
 
-// Linux only, as MissingWaitsAreCaught shows it on Windows: OpenGL's work ends after Vulkan's with the semaphore, and long before without it.
+// Linux only, as MissingWaitsAreCaught shows it on Windows: OpenGL's work ends after Vulkan's with the semaphore, and can end long before without.
 TEST(VulkanShared, SemaphoreHoldsOpenGLBack)
 {
     auto device = MakeSharingDevice();
@@ -1100,23 +1112,33 @@ TEST(VulkanShared, SemaphoreHoldsOpenGLBack)
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     CHECK_EQ(0, (int)glGetError());
-    for (int round = 0; round < 10; round++)
-    {
-        const bool waits = round & 1;
+    // the part of Vulkan's time after which OpenGL is done, or -1
+    const auto measure = [&](bool waits) {
         glFinish();
         const Uint64 start = SDL_GetPerformanceCounter();
-        CHECK(load.Submit(waits));
+        if (!load.Submit(waits))
+            return -1.0;
         if (waits)
             wait(semaphore, 0, nullptr, 0, nullptr, nullptr);
         glClear(GL_COLOR_BUFFER_BIT);
         glFinish();
         const double gl = (double)(SDL_GetPerformanceCounter() - start);
-        CHECK(load.Wait());
-        const double part = gl / (double)(SDL_GetPerformanceCounter() - start);
-        if (waits ? part < 0.9 : part > 0.5)
-            std::printf("shared images: OpenGL took %.2f of Vulkan's time %s the semaphore\n", part, waits ? "with" : "without");
-        CHECK(waits ? part >= 0.9 : part <= 0.5);
+        return load.Wait() ? gl / (double)(SDL_GetPerformanceCounter() - start) : -1.0;
+    };
+    // until one is early, as a game's frame on the same GPU can come between
+    double without = 1;
+    int rounds = 0;
+    while (rounds < 40 && without > 0.5)
+    {
+        // what other programs queued during the last round has to run first
+        SDL_Delay(50);
+        without = measure(false);
+        rounds++;
     }
+    std::printf("shared images: without the semaphore OpenGL took %.2f of Vulkan's time in round %d\n", without, rounds);
+    CHECK(without >= 0 && without <= 0.5);
+    for (int round = 0; round < 5; round++)
+        CHECK(measure(true) >= 0.9);
     glDeleteFramebuffers(1, &framebuffer);
     glDeleteTextures(1, &texture);
     deleteSemaphores(1, &semaphore);
@@ -1306,6 +1328,63 @@ TEST(VulkanShared, FailureAtEachStepLeavesNothing)
     }
 }
 
+// through the core's own calls, as a missing one doesn't show in the pictures on a GPU that runs Vulkan's work first
+TEST(VulkanShared, OpenGLWaitsOnceForEachRender)
+{
+    Handoff handoff;
+    CHECK(handoff.Create() && handoff.Resize(256, 192));
+    const int before = Faults().Waits;
+    int renders = 0;
+    for (int frame = 0; frame < 6; frame++)
+    {
+        const int i = frame & 1;
+        CHECK(handoff.Render(i, frame));
+        CHECK_EQ(before + renders, Faults().Waits);
+        // the second Blit shows the same render
+        CHECK(handoff.Blit(i) && handoff.Blit(i));
+        CHECK_EQ(before + ++renders, Faults().Waits);
+        CHECK_EQ((int)handoff.Images[i]->Texture, (int)Faults().WaitedTexture);
+    }
+    // the next render uses up the signal of one that no Blit bound
+    CHECK(handoff.Render(0, 6) && handoff.Render(0, 7) && handoff.Blit(0) && handoff.Shows(7));
+    CHECK_EQ(before + ++renders, Faults().Waits);
+    CHECK(handoff.Render(1, 8) && handoff.WaitVulkan());
+    handoff.Device->Fail(VulkanError::DeviceLost, "a test's failure");
+    CHECK(!handoff.Images[1]->BindForGL());
+    CHECK_EQ(before + renders, Faults().Waits);
+}
+
+#ifndef _WIN32
+// The import closes the descriptors, so an image that did it too would close files that got their numbers since.
+TEST(VulkanShared, ImagesLeaveOthersDescriptorsOpen)
+{
+    auto device = MakeSharingDevice();
+    CHECK(device != nullptr);
+    Faults() = {};
+    SwapVulkan(device->Vk);
+    auto sharing = VulkanSharing::New(*device);
+    CHECK(sharing != nullptr);
+    // before the image, or it would take the number itself
+    const int file = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    auto image = sharing->CreateImage(256, 192);
+    CHECK(image != nullptr);
+    std::vector<int> taken;
+    for (const int handle : Faults().Handles)
+    {
+        // open again means the driver has it
+        if (!IsOpen(handle) && dup2(file, handle) == handle)
+            taken.push_back(handle);
+    }
+    CHECK(!taken.empty());
+    image.reset();
+    int closed = 0;
+    for (const int handle : taken)
+        closed += close(handle) != 0;
+    close(file);
+    CHECK_EQ(0, closed);
+}
+#endif
+
 TEST(VulkanShared, NothingWaitsAfterAFailure)
 {
     Handoff handoff;
@@ -1390,6 +1469,7 @@ void* PcGl_GetProcAddress(const char* name)
         return (void*)Fake_##function;
     X(glTexStorageMem2DEXT)
     X(glCreateMemoryObjectsEXT) X(glDeleteMemoryObjectsEXT) X(glGenSemaphoresEXT) X(glDeleteSemaphoresEXT)
+    X(glWaitSemaphoreEXT)
 #undef X
     return real;
 }
