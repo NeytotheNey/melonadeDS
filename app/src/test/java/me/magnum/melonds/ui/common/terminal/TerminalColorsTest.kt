@@ -29,8 +29,10 @@ class TerminalColorsTest {
     }
 
     private fun forEachTheme(check: (String, TerminalColors) -> Unit) {
-        for (dark in listOf(true, false)) {
-            TerminalAccent.entries.forEach { check("${if (dark) "dark" else "light"} $it", terminalColors(dark, it)) }
+        TerminalAccent.entries.forEach {
+            check("dark $it", terminalColors(dark = true, it))
+            check("light $it", terminalColors(dark = false, it))
+            check("manila $it", terminalColors(dark = false, it, manila = true))
         }
     }
 

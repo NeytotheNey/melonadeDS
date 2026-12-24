@@ -16,7 +16,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Edge rendering
 *  LUA scripts
 *  Frame interpolation for 30fps games
-*  Terminal-style menus in a dark (true black) and a light theme, with four accent colors, and an English-only UI
+*  Terminal-style menus in a dark (true black), a light and a manila theme, with four accent colors, and an English-only UI
 *  Controller button styles, in game and in the layout editor
 *  A layout editor with snapping, a grid and aspect-ratio locks
 *  WideMelon, a widened 3D view for wide layouts, and per-game Lua scripts (also EXPAND from PokeDaisy)

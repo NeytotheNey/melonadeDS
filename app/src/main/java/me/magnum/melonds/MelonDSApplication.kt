@@ -33,7 +33,7 @@ import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
 import me.magnum.melonds.impl.system.AppForegroundStateObserver
 import me.magnum.melonds.impl.system.AppIconSwitcher
 import me.magnum.melonds.ui.common.DualScreenLayoutController
-import me.magnum.melonds.ui.theme.applyTerminalAccent
+import me.magnum.melonds.ui.theme.applyTerminalStyle
 import me.magnum.melonds.migrations.Migrator
 import javax.inject.Inject
 
@@ -72,7 +72,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
         createNotificationChannels()
         applyTheme()
         trackActivities()
-        applyTerminalAccent()
+        applyTerminalStyle()
         dualScreenLayoutController.register(this)
         applyAppIcon()
         performMigrations()
@@ -106,7 +106,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun applySystemNightMode(theme: Theme) {
         val nightMode = when (theme) {
-            Theme.LIGHT -> UiModeManager.MODE_NIGHT_NO
+            Theme.LIGHT, Theme.MANILA -> UiModeManager.MODE_NIGHT_NO
             Theme.DARK -> UiModeManager.MODE_NIGHT_YES
             // Clears the app's own mode, unlike what the name says
             Theme.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
@@ -117,7 +117,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
     private fun trackActivities() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
-                activity.theme.applyTerminalAccent(settingsRepository.getTerminalStyle().accent)
+                activity.theme.applyTerminalStyle(settingsRepository.getTerminalStyle())
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -137,14 +137,14 @@ class MelonDSApplication : Application(), Configuration.Provider {
     }
 
     @OptIn(DelicateCoroutinesApi::class)
-    private fun applyTerminalAccent() {
+    private fun applyTerminalStyle() {
         // Views made with the application context read this theme
-        theme.applyTerminalAccent(settingsRepository.getTerminalStyle().accent)
-        // Changed in place, so that the settings screen keeps its place; dialogs opened later read the new color
+        theme.applyTerminalStyle(settingsRepository.getTerminalStyle())
+        // Changed in place, so that the settings screen keeps its place; dialogs opened later read the new colors
         GlobalScope.launch(Dispatchers.Main) {
-            settingsRepository.observeTerminalStyle().map { it.accent }.distinctUntilChanged().drop(1).collect { accent ->
-                theme.applyTerminalAccent(accent)
-                activeActivities.forEach { it.theme.applyTerminalAccent(accent) }
+            settingsRepository.observeTerminalStyle().distinctUntilChanged().drop(1).collect { style ->
+                theme.applyTerminalStyle(style)
+                activeActivities.forEach { it.theme.applyTerminalStyle(style) }
             }
         }
     }

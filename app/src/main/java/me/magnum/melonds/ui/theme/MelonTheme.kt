@@ -36,7 +36,7 @@ fun MelonTheme(
     content: @Composable () -> Unit
 ) {
     val style = currentTerminalStyle()
-    val colorScheme = remember(isDarkTheme, style.accent) { terminalColorScheme(terminalColors(isDarkTheme, style.accent)) }
+    val colorScheme = remember(isDarkTheme, style.accent, style.manila) { terminalColorScheme(terminalColors(isDarkTheme, style.accent, style.manila)) }
 
     MaterialTheme(
         colorScheme = colorScheme,

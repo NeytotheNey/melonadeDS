@@ -21,6 +21,14 @@ class TerminalMaterialThemeTest {
         val light = xmlColors("values")
         assertThemeColors(terminalColors(dark = false, TerminalAccent.MELON), light)
         assertThemeColors(terminalColors(dark = true, TerminalAccent.MELON), light + xmlColors("values-night"))
+        val manila = light + mapOf(
+            "terminalGround" to light.getValue("terminalManilaGround"),
+            "terminalRaised" to light.getValue("terminalManilaGround"),
+            "terminalLine" to light.getValue("terminalManilaLine"),
+            "terminalCellOff" to light.getValue("terminalManilaCellOff"),
+            "terminalDanger" to light.getValue("terminalManilaDanger"),
+        )
+        assertThemeColors(terminalColors(dark = false, TerminalAccent.MELON, manila = true), manila)
         TerminalAccent.entries.forEach {
             assertEquals(terminalAccentColor(it).hex(), light["terminal${it.name.lowercase().replaceFirstChar(Char::uppercase)}"])
         }
@@ -28,9 +36,9 @@ class TerminalMaterialThemeTest {
 
     @Test
     fun textIsReadableInEveryThemeAndAccent() {
-        for (dark in listOf(true, false)) {
+        for ((dark, manila) in listOf(true to false, false to false, false to true)) {
             TerminalAccent.entries.forEach { accent ->
-                with(terminalColorScheme(terminalColors(dark, accent))) {
+                with(terminalColorScheme(terminalColors(dark, accent, manila))) {
                     listOf(surface, surfaceContainerHigh).forEach { ground ->
                         listOf(primary, secondary, tertiary, error, onSurface, onSurfaceVariant).forEach { assertReadable(it, ground) }
                     }

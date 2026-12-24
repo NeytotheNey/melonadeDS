@@ -1,7 +1,9 @@
 <resources>
     <!-- Base for AppTheme and EmulatorTheme: the Terminal look -->
     <style name="Base.AppTheme" parent="Platform.AppTheme">
-        <item name="colorOnPrimary">@color/terminalGround</item>
+        <!-- For the window Android shows before the app runs, when no overlay has set the ground -->
+        <item name="android:windowBackground">@color/terminalGround</item>
+        <item name="colorOnPrimary">?attr/terminalGround</item>
         <item name="colorPrimaryContainer">?attr/terminalAccent</item>
         <item name="colorOnPrimaryContainer">@color/terminalOnAccent</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -12,27 +14,27 @@
         <item name="colorOnTertiary">?attr/colorOnPrimary</item>
         <item name="colorTertiaryContainer">?attr/terminalAccent</item>
         <item name="colorOnTertiaryContainer">@color/terminalOnAccent</item>
-        <item name="colorError">@color/terminalDanger</item>
-        <item name="colorOnError">@color/terminalGround</item>
-        <item name="colorErrorContainer">@color/terminalDanger</item>
-        <item name="colorOnErrorContainer">@color/terminalGround</item>
-        <item name="android:colorBackground">@color/terminalGround</item>
+        <item name="colorError">?attr/terminalDanger</item>
+        <item name="colorOnError">?attr/terminalGround</item>
+        <item name="colorErrorContainer">?attr/terminalDanger</item>
+        <item name="colorOnErrorContainer">?attr/terminalGround</item>
+        <item name="android:colorBackground">?attr/terminalGround</item>
         <item name="colorOnBackground">@color/terminalText</item>
-        <item name="colorSurface">@color/terminalGround</item>
+        <item name="colorSurface">?attr/terminalGround</item>
         <item name="colorOnSurface">@color/terminalText</item>
-        <item name="colorSurfaceVariant">@color/terminalCellOff</item>
+        <item name="colorSurfaceVariant">?attr/terminalCellOff</item>
         <item name="colorOnSurfaceVariant">@color/terminalDim</item>
         <item name="colorSurfaceInverse">@color/terminalInk</item>
-        <item name="colorOnSurfaceInverse">@color/terminalGround</item>
+        <item name="colorOnSurfaceInverse">?attr/terminalGround</item>
         <item name="colorOutline">@color/terminalDim</item>
-        <item name="colorOutlineVariant">@color/terminalLine</item>
-        <item name="colorSurfaceBright">@color/terminalRaised</item>
-        <item name="colorSurfaceDim">@color/terminalGround</item>
-        <item name="colorSurfaceContainerLowest">@color/terminalGround</item>
-        <item name="colorSurfaceContainerLow">@color/terminalGround</item>
-        <item name="colorSurfaceContainer">@color/terminalRaised</item>
-        <item name="colorSurfaceContainerHigh">@color/terminalRaised</item>
-        <item name="colorSurfaceContainerHighest">@color/terminalRaised</item>
+        <item name="colorOutlineVariant">?attr/terminalLine</item>
+        <item name="colorSurfaceBright">?attr/terminalRaised</item>
+        <item name="colorSurfaceDim">?attr/terminalGround</item>
+        <item name="colorSurfaceContainerLowest">?attr/terminalGround</item>
+        <item name="colorSurfaceContainerLow">?attr/terminalGround</item>
+        <item name="colorSurfaceContainer">?attr/terminalRaised</item>
+        <item name="colorSurfaceContainerHigh">?attr/terminalRaised</item>
+        <item name="colorSurfaceContainerHighest">?attr/terminalRaised</item>
         <item name="colorAccent">?attr/colorPrimary</item>
         <item name="android:colorAccent">?attr/colorPrimary</item>
         <item name="android:fontFamily">@font/jetbrains_mono_regular</item>

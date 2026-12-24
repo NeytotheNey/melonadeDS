@@ -664,6 +664,7 @@
 
     <string name="theme_option_light">Light</string>
     <string name="theme_option_dark">Dark</string>
+    <string name="theme_option_manila">Manila</string>
     <string name="theme_option_system_default">System default</string>
 
     <string name="notification_channel_background_tasks">Background tasks</string>
