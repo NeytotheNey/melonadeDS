@@ -42,6 +42,7 @@ import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.component.romlist.LibraryFocusStep
 import me.magnum.melonds.ui.common.component.romlist.ShownGames
 import me.magnum.melonds.ui.common.component.romlist.focusKey
+import me.magnum.melonds.ui.common.component.romlist.rememberLastBackdrop
 import me.magnum.melonds.ui.common.component.romlist.rememberTint
 import me.magnum.melonds.ui.common.component.romlist.step
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
@@ -167,6 +168,7 @@ internal fun RomListScreen(
             controls = controls,
             status = status,
             onLowWindowChange = onLowWindowChange,
+            backdrop = { rememberLastBackdrop(shownRom.value?.let { metadataSnapshot.metadataFor(it).cover }) },
             details = { sizes, bottomInset, modifier ->
                 val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
                 if (sizes.isWide) {

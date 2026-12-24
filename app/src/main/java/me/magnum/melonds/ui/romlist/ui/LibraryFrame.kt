@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -81,8 +82,8 @@ internal fun libraryStatus(sortingMode: SortingMode, sortingOrder: SortingOrder,
     ).joinToString(" · ")
 }
 
-/** The room that the games have: [padding] keeps them clear of the controls and the system's bars; a picture has the moving name in a column [name] wide from [nameStart] on, 0 for none, and its cover from [coverStart] on. */
-internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val name: Dp = 0.dp, val nameStart: Dp = 0.dp, val coverStart: Dp = 0.dp)
+/** The room that the games have: [padding] keeps them clear of the controls and the system's bars; a picture has the moving name in a column [name] wide from [nameStart] on, 0 for none, and its cover from [coverStart] on, and in a wide window its backdrop fills all of that [window], in px, so that it goes on under the details. */
+internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val name: Dp = 0.dp, val nameStart: Dp = 0.dp, val coverStart: Dp = 0.dp, val window: Size? = null)
 
 /** The place of the shown game in its tab, null while there is no game, and the library's order; only what draws the [position] recomposes with the selection. */
 internal class LibraryStatus(val order: String?, val position: @Composable () -> String?) {
@@ -90,7 +91,7 @@ internal class LibraryStatus(val order: String?, val position: @Composable () ->
     fun text(): String = listOfNotNull(position(), order?.terminalCaps()).joinToString(" · ")
 }
 
-/** The controls, the details of the shown game and the hints around [content]; [hasShownGame] says whether the [details] have a game, without which a tall window leaves them out; [onLowWindowChange] tells of [isLowWindow]. */
+/** The controls, the details of the shown game and the hints around [content]; [hasShownGame] says whether the [details] have a game, without which a tall window leaves them out; [onLowWindowChange] tells of [isLowWindow], and [backdrop] gives the shown game's blurred cover if there is one. */
 @Composable
 internal fun LibraryFrame(
     state: LibraryScreenState,
@@ -99,6 +100,7 @@ internal fun LibraryFrame(
     controls: LibraryControls,
     status: LibraryStatus,
     onLowWindowChange: (Boolean) -> Unit,
+    backdrop: @Composable () -> Painter?,
     details: @Composable (sizes: LibrarySizes, bottomInset: Dp, modifier: Modifier) -> Unit,
     content: @Composable (Modifier, ContentRoom) -> Unit,
 ) {
@@ -135,12 +137,14 @@ internal fun LibraryFrame(
             val top = insets.top + headerTop(sizes, plan) + if (sizes.isWide) 0.dp else TITLE_HEIGHT + TITLE_GAP
             // The keyboard would hide the parts under a list, which needs their room
             val hasFoot = if (sizes.isWide) isArt || insets.keyboard == 0.dp else hasLibrary && hasShownGame && (isArt || insets.keyboard == 0.dp)
+            val window = if (sizes.isWide && isArt) Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()) else null
             val room = ContentRoom(
                 sizes = sizes,
                 padding = PaddingValues(start = insets.start, top = top + if (hasLibrary && !plan.isOneRow) CONTROLS_HEIGHT else CONTROL_HEIGHT, end = insets.endFor(sizes), bottom = if (hasFoot) 0.dp else maxOf(insets.keyboard, insets.bottom)),
                 name = plan.name,
                 nameStart = insets.barStart,
                 coverStart = besideName,
+                window = window,
             )
             val header = @Composable {
                 LibraryHeader(sizes, insets, plan, start = if (plan.isOneRow) rowStart else besideName) { LibraryControlRows(state, plan, hasLibrary, controls, closeSearch, Modifier.fillMaxWidth()) }
@@ -152,7 +156,10 @@ internal fun LibraryFrame(
                         if (hasFoot) LibraryBar(hasLibrary, status, sizes, insets)
                     }
                     val line = TerminalTheme.colors.line
-                    details(sizes, insets.bottom, Modifier.fillMaxHeight().width(sizes.side + insets.end).startLine(line).padding(top = insets.top, end = insets.end))
+                    Box(Modifier.fillMaxHeight().width(sizes.side + insets.end)) {
+                        if (window != null) SideBackdrop(backdrop, window, Modifier.fillMaxSize())
+                        details(sizes, insets.bottom, Modifier.fillMaxSize().startLine(line).padding(top = insets.top, end = insets.end))
+                    }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -164,6 +171,16 @@ internal fun LibraryFrame(
             }
         }
     }
+}
+
+private const val SIDE_GROUND_ALPHA = 0.7f
+
+/** The part of the [backdrop] under the details of a wide window, whose ground lets a little of it through; only this recomposes with the selection. */
+@Composable
+private fun SideBackdrop(backdrop: @Composable () -> Painter?, window: Size, modifier: Modifier) {
+    val picture = backdrop() ?: return
+    val ground = TerminalTheme.colors.ground
+    Spacer(modifier.backdrop(picture, ground, window, isAtEnd = true).drawBehind { drawRect(ground, alpha = SIDE_GROUND_ALPHA) })
 }
 
 /** What the system's bars and cutouts take from each side, and [barStart] the bars alone; [keyboard] is the height of the on-screen keyboard, 0 without one. */

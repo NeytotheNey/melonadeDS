@@ -3,7 +3,6 @@ package me.magnum.melonds.ui.romlist.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -14,6 +13,7 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,11 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -108,7 +113,7 @@ private class ArtWipe(game: ShownGame) {
 // The kit's own wipe always starts over, and doesn't tell when it ends
 private val WipeEasing = CubicBezierEasing(0.3f, 0.6f, 0.2f, 1f)
 
-/** The large picture of [game], which goes to the next game by a swipe through [onStep] and starts this one by a tap; a new game wipes over the last one; the names stand still while something [isCovered] them. */
+/** The large picture of [game], which goes to the next game by a swipe through [onStep] and starts this one by a tap; a new game wipes over the last one; the names stand still while the library [isCovered]. */
 @Composable
 internal fun LibraryArt(game: ShownGame, room: ContentRoom, art: GameArtSource, isCovered: () -> Boolean, onStep: (Int) -> Unit, onPlay: () -> Unit, onSettings: () -> Unit, modifier: Modifier) {
     val wipes = rememberTerminalMotion().wipes
@@ -176,7 +181,7 @@ private fun ArtPicture(layer: ArtLayer, room: ContentRoom, art: GameArtSource, i
     val tint = rememberTint(game.rom, art, colors.dim)
     val backdrop = rememberCoverBackdrop(game.cover)
     Box(modifier.background(colors.ground)) {
-        backdrop?.picture?.let { Image(it, contentDescription = null, Modifier.fillMaxSize().washed(colors.ground), contentScale = ContentScale.Crop) }
+        backdrop?.picture?.let { Spacer(Modifier.fillMaxSize().backdrop(it, colors.ground, room.window)) }
         if (room.name > 0.dp) {
             MovingName(
                 name = remember(game.title) { sidewaysName(game.title).terminalCaps() },
@@ -208,8 +213,21 @@ private fun ArtPicture(layer: ArtLayer, room: ContentRoom, art: GameArtSource, i
 
 private const val WASH = 0.45f
 
-/** Tones the content down toward [ground], so that the name and the controls stand out from it. */
-private fun Modifier.washed(ground: Color): Modifier = drawWithContent {
-    drawContent()
-    drawRect(ground, alpha = WASH)
+/** Draws [picture] toned down toward [ground], so that what lies on it stands out: filling the bounds, or in a [window] that it fills, the part of it where the bounds are, at the window's start or [isAtEnd]. */
+internal fun Modifier.backdrop(picture: Painter, ground: Color, window: Size?, isAtEnd: Boolean = false): Modifier = drawBehind {
+    val area = window ?: size
+    val isAtRight = isAtEnd == (layoutDirection == LayoutDirection.Ltr)
+    clipRect {
+        translate(left = if (isAtRight) size.width - area.width else 0f) { drawCropped(picture, area) }
+        drawRect(ground, alpha = WASH)
+    }
+}
+
+/** Fills [area] with the middle of [picture], as large as it takes. */
+private fun DrawScope.drawCropped(picture: Painter, area: Size) {
+    val own = picture.intrinsicSize
+    val drawn = if (own.isSpecified && !own.isEmpty()) own * maxOf(area.width / own.width, area.height / own.height) else area
+    translate((area.width - drawn.width) / 2, (area.height - drawn.height) / 2) {
+        with(picture) { draw(drawn) }
+    }
 }

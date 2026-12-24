@@ -69,6 +69,15 @@ internal fun rememberCoverBackdrop(cover: GameCover?): CoverBackdrop? {
     return backdrop
 }
 
+/** The picture of [rememberCoverBackdrop], with the last cover's in its place while the next one's loads, so that nothing shows without one for a moment. */
+@Composable
+internal fun rememberLastBackdrop(cover: GameCover?): Painter? {
+    val backdrop = rememberCoverBackdrop(cover)
+    val last = remember { arrayOfNulls<CoverBackdrop>(1) }
+    if (backdrop != null || cover == null) last[0] = backdrop
+    return last[0]?.picture
+}
+
 private fun backdropOf(bitmap: Bitmap?) = CoverBackdrop(bitmap?.let { BitmapPainter(it.asImageBitmap()) })
 
 /** Runs on Coil's own threads, and has it decode to a bitmap that the CPU can read. */
