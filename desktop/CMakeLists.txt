@@ -569,6 +569,7 @@ target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the Linux paths of the library, the save slots and the ROM file opener, with what those files need to link
 if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE
+        tests/LibraryCloseTests.cpp
         tests/LinuxPathTests.cpp
         src/ArtImage.cpp
         src/Http.cpp

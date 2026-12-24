@@ -254,19 +254,39 @@ void Library::Open(const fs::path& profileDir, int bannerLanguage)
         Db.SchemaVersion(), Configs.size(), Language);
     fflush(stdout);
     Publish();
-    Worker = std::thread([this] { Run(); });
+    Worker = std::thread([this]
+    {
+        Run();
+        std::lock_guard guard(Lock);
+        WorkerDone = true;
+        Wake.notify_all();
+    });
 }
 
-void Library::Close()
+Library::~Library()
 {
-    {
-        std::lock_guard guard(Lock);
-        Stopping = true;
-    }
-    Wake.notify_all();
+    (void)Close();
     if (Worker.joinable())
         Worker.join();
+}
+
+bool Library::Close(std::chrono::milliseconds limit)
+{
+    bool ended = true;
+    if (Worker.joinable())
+    {
+        std::unique_lock lock(Lock);
+        Stopping = true;
+        Wake.notify_all();
+        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone; });
+    }
+    if (!ended)
+        fprintf(stderr, "library: the worker didn't stop in time (a ROM folder that doesn't answer?); it's left behind\n");
+    else if (Worker.joinable())
+        Worker.join();
+    // a worker left behind finds it closed (LibraryDb takes its own lock)
     Db.Close();
+    return ended;
 }
 
 void Library::SetFolders(const std::vector<std::string>& folders, bool forRun)
@@ -415,7 +435,6 @@ Library::Identity Library::IdentityFor(const std::string& path, const std::strin
     Identity id;
     std::unique_ptr<RomData> data = OpenRomFile(PathFromUtf8(romFile));
     RomInfo info;
-    std::lock_guard guard(HashLock);
     if (data && ReadRomInfo(*data, Language, info))
         id = {info.RaHash, info.DsiWare, true};
     return id;
@@ -705,10 +724,7 @@ void Library::Scan()
                     if (broken)
                         error = "can't open it";
                 }
-                {
-                    std::lock_guard hashGuard(HashLock);
-                    ok = data && ReadRomInfo(*data, Language, info);
-                }
+                ok = data && ReadRomInfo(*data, Language, info);
                 broken = broken || (!ok && data && data->Failed());
             }
             catch (const std::exception& x)

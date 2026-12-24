@@ -295,7 +295,8 @@ int main(int argc, char** argv)
     struct ProfileCleanup
     {
         fs::path Dir;
-        ~ProfileCleanup() { std::error_code ec; if (!Dir.empty()) fs::remove_all(Dir, ec); }
+        ~ProfileCleanup() { Remove(); }
+        void Remove() { std::error_code ec; if (!Dir.empty()) fs::remove_all(Dir, ec); }
     } profileCleanup {temporaryProfile ? profileDir : fs::path()};
     // the log, the Compute program cache and F12's screenshots next to the exe; an installed Linux build's folder isn't its own
     // (~/.local/bin, /usr/bin), so unless it's portable its log goes in the profile, its cache in the XDG cache folder and its
@@ -325,7 +326,8 @@ int main(int argc, char** argv)
         const fs::path& Dir;
         Frontend::Settings& Stored;
         bool Temporary;
-        ~TemporarySecrets()
+        ~TemporarySecrets() { Forget(); }
+        void Forget()
         {
             for (const char* key : {"desktop_ra_token", "desktop_ra_web_api_key"})
             {
@@ -1116,10 +1118,29 @@ int main(int argc, char** argv)
             printf("ra: a hidden run quits with an unlock or a score not sent yet\n");
         running = false;
     };
+    // The way out with a worker stuck on an offline ROM folder: it may still use this function's objects, so none of them are destroyed.
+    auto exitLeavingWorker = [&](int exitCode)
+    {
+        for (auto* file : {&cameraDump, &textureList, &cameraShown})
+            file->reset();
+#ifndef _WIN32
+        temporarySecrets.Forget();
+#endif
+        profileCleanup.Remove();
+        fflush(stdout);
+        std::_Exit(exitCode);
+    };
+    auto failStart = [&]
+    {
+        bool syncEnded = metadata.Close();
+        if (!library.Close() || !syncEnded)
+            exitLeavingWorker(1);
+        return 1;
+    };
     if (!ui.Init(window, uiContext, host, opts.Hidden))
     {
         fprintf(stderr, "can't set up the menus (ImGui)\n");
-        return 1;
+        return failStart();
     }
 
     // the command line's ROM, unless --open asks for the library
@@ -1128,7 +1149,7 @@ int main(int argc, char** argv)
     if (!opts.RomPath.empty() && !openLibrary)
     {
         if (!session.Boot(opts.RomPath, true))
-            return 1;
+            return failStart();
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
@@ -1968,9 +1989,9 @@ int main(int argc, char** argv)
     settings.SaveIfChanged();
     ui.Shutdown();
     // the sync stopped (its requests cancelled), then the library's worker (a scan stops between two files)
-    metadata.Close();
+    bool syncEnded = metadata.Close();
     badges.Close();
-    library.Close();
+    bool scanEnded = library.Close();
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
@@ -1990,8 +2011,11 @@ int main(int argc, char** argv)
     CoUninitialize();
     timeEndPeriod(1);
 #endif
+    int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
+    if (!syncEnded || !scanEnded)
+        exitLeavingWorker(exitCode);
     if (Frontend::LogFile)
         fclose(Frontend::LogFile);
     fflush(stdout);
-    return session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
+    return exitCode;
 }

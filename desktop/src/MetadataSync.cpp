@@ -213,15 +213,28 @@ void MetadataSync::Open(Library& library, const Config& config, const std::strin
         LibretroOn ? "on" : "off", Cfg.NoSync ? ", --no-sync: no requests this run" : "");
     fflush(stdout);
     Publish(true);
-    Worker = std::thread([this] { Run(); });
+    Worker = std::thread([this]
+    {
+        Run();
+        std::lock_guard guard(Lock);
+        WorkerDone = true;
+        Wake.notify_all();
+    });
 }
 
-void MetadataSync::Close()
+MetadataSync::~MetadataSync()
+{
+    (void)Close();
+    if (Worker.joinable())
+        Worker.join();
+}
+
+bool MetadataSync::Close(std::chrono::milliseconds limit)
 {
     {
         std::lock_guard guard(Lock);
         if (!Worker.joinable() && !Tester.joinable())
-            return;
+            return true;
         Stopping = true;
     }
     Abort = true;
@@ -230,12 +243,24 @@ void MetadataSync::Close()
     if (TestClient)
         TestClient->Cancel();
     Wake.notify_all();
+    bool ended = true;
     if (Worker.joinable())
+    {
+        std::unique_lock lock(Lock);
+        ended = Wake.wait_for(lock, limit, [&] { return WorkerDone || Clearing; });
+        // the clear is on the profile's own disk, and nothing but it is left to do
+        if (ended)
+            Wake.wait(lock, [&] { return WorkerDone; });
+        else
+            fprintf(stderr, "metadata: the sync didn't stop in time (%s); it's left behind\n", Activity.empty() ? "no activity" : Activity.c_str());
+    }
+    if (ended && Worker.joinable())
         Worker.join();
     if (Tester.joinable())
         Tester.join();
     printf("metadata: requests this run: %s\n", RequestCounts().c_str());
     fflush(stdout);
+    return ended;
 }
 
 void MetadataSync::SetApiKey(const std::string& key)
@@ -508,11 +533,13 @@ void MetadataSync::Run()
             Wake.wait_until(lock, RetryAt, ready);
         else
             Wake.wait(lock, ready);
-        if (Stopping)
+        // (a clear asked for just before the quit is still done)
+        if (Stopping && !ClearQueued)
             return;
         if (ClearQueued)
         {
             ClearQueued = false;
+            Clearing = true;
             lock.unlock();
             std::error_code ec;
             uintmax_t removed = fs::remove_all(MediaDir, ec);
@@ -529,6 +556,7 @@ void MetadataSync::Run()
                 OnArtCleared();
             Publish(true);
             lock.lock();
+            Clearing = false;
             continue;
         }
         if (RunningGames > 0)
