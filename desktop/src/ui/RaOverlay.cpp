@@ -233,20 +233,31 @@ void RaOverlay::OnEvent(App& app, const AchievementEvent& e)
 
 void RaOverlay::Hold()
 {
-    IsHeld = true;
     HeadShown = false;
     for (Indicator& started : Started)
         started.Until = {};
 }
 
+void RaOverlay::ToastEarned(App& app) const
+{
+    std::vector<const Popup*> missed;
+    for (size_t i = 0; i < Popups.size(); i++)
+    {
+        // the one showing now has been seen
+        if (Popups[i].IsEarned && !(i == 0 && HeadShown))
+            missed.push_back(&Popups[i]);
+    }
+    // no more toasts than fit at once
+    size_t shown = missed.size() > App::MAX_TOASTS ? App::MAX_TOASTS - 1 : missed.size();
+    for (size_t i = 0; i < shown; i++)
+        app.Toast(missed[i]->Label + ": " + missed[i]->Title);
+    if (shown < missed.size())
+        app.Toast("And " + std::to_string(missed.size() - shown) + " more from RetroAchievements");
+}
+
 void RaOverlay::EndSession(App& app)
 {
-    for (const Popup& popup : Popups)
-    {
-        if (IsHeld && popup.IsEarned)
-            app.Toast(popup.Label + ": " + popup.Title);
-    }
-    IsHeld = false;
+    ToastEarned(app);
     Popups.clear();
     HeadShown = false;
     Challenges.clear();
@@ -276,7 +287,7 @@ bool RaOverlay::DropWaitingDisconnect()
 {
     for (size_t i = 0; i < Popups.size(); i++)
     {
-        if (!Popups[i].Disconnect || (i == 0 && HeadShown))
+        if (!Popups[i].Disconnect || Popups[i].WasShown)
             continue;
         printf("ui: ra popup \"%s\" dropped: reconnected before it showed\n", Popups[i].Title.c_str());
         fflush(stdout);
@@ -318,7 +329,7 @@ RaOverlay::Popup* RaOverlay::ShownPopup(Clock::time_point now)
                 head.LeaderboardId = 0;
                 head.FittedScale = 0;
             }
-            HeadShown = true;
+            HeadShown = head.WasShown = true;
             HeadStart = now;
         }
         if (std::chrono::duration<float>(now - HeadStart).count() < POPUP_SECONDS)
@@ -432,7 +443,6 @@ float RaOverlay::DrawIndicator(App& app, ImDrawList* draw, Indicator& indicator,
 void RaOverlay::Draw(App& app, ImDrawList* draw)
 {
     Clock::time_point now = Clock::now();
-    IsHeld = false;
     for (Indicator& started : Started)
     {
         if (started.Until == Clock::time_point())

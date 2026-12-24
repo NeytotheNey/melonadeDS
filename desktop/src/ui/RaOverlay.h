@@ -25,7 +25,7 @@ class RaOverlay
 public:
     // an event from Achievements::DrainEvents
     void OnEvent(App& app, const Frontend::AchievementEvent& event);
-    // the game stopped: its indicators and the popups still to come go; an unlock that was held back becomes a toast
+    // the game stopped: its indicators and the popups still to come go; what was earned and not shown yet becomes a toast
     void EndSession(App& app);
     // a popup is up or waiting, or a timed indicator is shown: the window is drawn every pass meanwhile
     bool Animating() const { return !Popups.empty() || !Started.empty(); }
@@ -48,6 +48,7 @@ private:
         uint32_t LeaderboardId = 0;       // a submitted score waiting for its rank (its scoreboard event)
         bool Disconnect = false;          // "Can't reach RetroAchievements"
         bool IsEarned = false;            // an unlock, a completed set or a score
+        bool WasShown = false;            // even if a screen covered it before its time was up
         std::string Score;                // that score
         Clock::time_point WaitUntil {};
         // the text fitted to the card, made again when the scale changes
@@ -66,13 +67,14 @@ private:
     };
 
     void Queue(Popup popup);
+    void ToastEarned(App& app) const;
     void Scoreboard(const Frontend::AchievementEvent& event);
     void Fit(App& app, Popup& popup, float textWidth);
     // the head popup, or null while none is up (the head may still wait for its scoreboard)
     Popup* ShownPopup(Clock::time_point now);
     // returns the card's rectangle (min x, min y, max x, max y)
     ImVec4 DrawPopup(App& app, ImDrawList* draw, Popup& popup, float alpha);
-    // a "Can't reach" popup not shown yet dropped (its "is back" then isn't queued either); false when there's none
+    // a "Can't reach" popup never shown dropped (its "is back" then isn't queued either); false when there's none
     bool DropWaitingDisconnect();
     // an indicator card at [y] (window pixels): its image, or [icon] when it has none; returns the card's height
     float DrawIndicator(App& app, ImDrawList* draw, Indicator& indicator, float y, ImWchar icon);
@@ -82,7 +84,6 @@ private:
     std::deque<Popup> Popups;
     // when the head popup started showing; unset while it waits
     bool HeadShown = false;
-    bool IsHeld = false;
     Clock::time_point HeadStart {};
     std::vector<Indicator> Challenges, Trackers, Started;
     bool ProgressShown = false;
