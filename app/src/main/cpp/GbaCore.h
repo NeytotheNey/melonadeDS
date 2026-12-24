@@ -118,8 +118,8 @@ private:
     static constexpr size_t MAX_CHEATS = 1000;
     static constexpr size_t MAX_CHEAT_LINES = 256;
     static constexpr size_t MAX_CHEAT_LINE_CHARS = 32;
-    // A state's RetroAchievements progress over this is not written, and one in a file is not loaded
-    static constexpr size_t MAX_PROGRESS_BYTES = 64 * 1024;
+    // A state's RetroAchievements progress over this is not written, and one in a file is not loaded; the largest set seen takes 787,040 bytes
+    static constexpr size_t MAX_PROGRESS_BYTES = 4 * 1024 * 1024;
     // Rich presence is formatted once a second of game time, into a buffer of the size the DS uses
     static constexpr int RICH_PRESENCE_FRAMES = 60;
     static constexpr size_t RICH_PRESENCE_CHARS = 512;
