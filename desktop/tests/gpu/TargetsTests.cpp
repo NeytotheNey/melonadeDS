@@ -752,6 +752,29 @@ TEST(VulkanRecord, SetsOnlyWhatChanged)
     CHECK(rig.Clean());
 }
 
+// the Adreno 640's driver crashes in a dispatch after a viewport or scissor without a graphics pipeline
+TEST(VulkanRecord, NoViewportWithoutDraws)
+{
+    Rig rig;
+    CHECK(rig.Start(8, 8, 1, false));
+    VulkanApi& vk = rig.Device->Vk;
+    Hook<&VulkanApi::vkCmdBindPipeline> pipelines(vk);
+    Hook<&VulkanApi::vkCmdSetViewport> viewports(vk);
+    Hook<&VulkanApi::vkCmdSetScissor> scissors(vk);
+    CHECK(rig.Render());
+    CHECK_EQ(0, pipelines.Calls);
+    CHECK_EQ(0, viewports.Calls);
+    CHECK_EQ(0, scissors.Calls);
+
+    // edge marking alone draws too
+    rig.Scene->HasPolygons = rig.Scene->EdgePass = true;
+    CHECK(rig.Render());
+    CHECK_EQ(1, pipelines.Calls);
+    CHECK_EQ(1, viewports.Calls);
+    CHECK_EQ(1, scissors.Calls);
+    CHECK(rig.Clean());
+}
+
 TEST(VulkanRecord, TooManyDraws)
 {
     Rig rig;
