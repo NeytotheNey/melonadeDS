@@ -882,8 +882,9 @@ u32 MelonInstance::runOneScreenTestPatternFrame(int64_t presentDueTimeNs)
 
 void MelonInstance::stop()
 {
-    luaEngine.stop();
+    // First, as queued jobs read the scripts' requests and drawings
     stopGlThread();
+    luaEngine.stop();
 
     // Keep the manager until the instance is destroyed, because other threads use it under presentationMutex.
     screenshotRenderer->cleanup();
