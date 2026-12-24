@@ -1089,15 +1089,15 @@ void GameSession::BeginKeeping(const std::string& path, uint64_t saveSize)
 
 void GameSession::TellNotices()
 {
-    // as many toasts as there's room for; the one about the save comes last, so it stays
+    // as many toasts as there's room for; what happened to the save comes last, so it stays
     constexpr size_t MAX_NOTICES = 3;
     std::vector<std::string> notices;
     if (std::exchange(HasLostRecords, false) && Starting->Search.IsTouched)
         notices.push_back("Which save each game used last was lost, so the app asks again");
     if (!Starting->Plan.States.Notice.empty())
         notices.push_back(Starting->Plan.States.Notice);
-    notices.insert(notices.end(), Starting->Notices.begin(), Starting->Notices.end());
     notices.insert(notices.end(), Starting->Plan.Save.Notices.begin(), Starting->Plan.Save.Notices.end());
+    notices.insert(notices.end(), Starting->Notices.begin(), Starting->Notices.end());
     if (notices.size() > MAX_NOTICES)
         notices.erase(notices.begin(), notices.end() - MAX_NOTICES);
     for (const std::string& notice : notices)
