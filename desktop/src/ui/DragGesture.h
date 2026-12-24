@@ -15,7 +15,9 @@ struct DragInput
 {
     bool IsPressed = false; // went down in this frame
     bool IsDown = false;
+    bool HasPos = true;     // false without a pointer, as when the window lost its focus
     ImVec2 Pos;
+    bool IsOnFlick = false; // a new press is on the list that still moves
     bool CanX = false, CanY = false; // the ways in which something under a new press scrolls
     double Now = 0;                  // seconds
     float Scale = 1;                 // window points in a reference pixel

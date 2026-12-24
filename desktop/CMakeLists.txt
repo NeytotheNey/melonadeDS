@@ -57,16 +57,20 @@ find_package(SDL2 REQUIRED)
 # Dear ImGui (third_party/imgui, a tagged release) with its SDL2 and OpenGL3 backends, the latter on its GLES 3 path: the context is GLES 3.2,
 # whose functions it calls through pc_gl.h (gl/shim/GLES3/gl3.h), the same pointers as the core
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
-add_library(imgui STATIC
+# (without them in imgui-core, which the tests run without a window)
+add_library(imgui-core STATIC
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
-    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp)
+target_include_directories(imgui-core PUBLIC "${IMGUI_DIR}")
+target_compile_definitions(imgui-core PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+add_library(imgui STATIC
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
-target_include_directories(imgui PUBLIC "${IMGUI_DIR}" PRIVATE "${GL_DIR}/shim")
-target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS PRIVATE IMGUI_IMPL_OPENGL_ES3)
-target_link_libraries(imgui PRIVATE SDL2::SDL2)
+target_include_directories(imgui PRIVATE "${GL_DIR}/shim")
+target_compile_definitions(imgui PRIVATE IMGUI_IMPL_OPENGL_ES3)
+target_link_libraries(imgui PUBLIC imgui-core PRIVATE SDL2::SDL2)
 
 # the game library's vendored C libraries (third_party/README.md): SQLite for library.db, miniz for zip files, the LZMA SDK's 7z decoder
 # (stb_image, for the downloaded art, is a header that src/ArtImage.cpp builds)
@@ -270,6 +274,8 @@ add_executable(melonade-desktop
     src/ui/DragScroll.cpp
     src/ui/DragScroll.h
     src/ui/FileBrowserScreen.cpp
+    src/ui/FocusReturn.cpp
+    src/ui/FocusReturn.h
     src/ui/Fonts.cpp
     src/ui/Fonts.h
     src/ui/FrozenFrame.cpp
@@ -557,6 +563,14 @@ target_sources(melonade-desktop-tests PRIVATE
     src/Controls.cpp
     src/Controls.h)
 target_include_directories(melonade-desktop-tests PRIVATE "${IMGUI_DIR}" $<TARGET_PROPERTY:SDL2::SDL2,INTERFACE_INCLUDE_DIRECTORIES>)
+# the menus' dragging and focus on a real ImGui context, fed with events and without a window
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MenuInputTests.cpp
+    src/ui/DragScroll.cpp
+    src/ui/DragScroll.h
+    src/ui/FocusReturn.cpp
+    src/ui/FocusReturn.h)
+target_link_libraries(melonade-desktop-tests PRIVATE imgui-core)
 # the settings' pages and their places (src/ui/SettingsPages)
 target_sources(melonade-desktop-tests PRIVATE
     tests/SettingsPagesTests.cpp

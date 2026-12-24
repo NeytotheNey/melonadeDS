@@ -9,14 +9,25 @@
 namespace Ui
 {
 
-class App;
+// what the menus tell it each frame
+struct DragFrame
+{
+    double Now = 0;  // seconds
+    float Scale = 1; // window points in a reference pixel
+    bool HasFlick = true;
+};
+struct DragState
+{
+    bool IsDragging = false; // the press isn't one
+    bool IsFlicking = false; // the next frame moves too
+};
 
 // It finds the scrolling ImGui window under a press by itself, except ones with ImGuiWindowFlags_NoScrollWithMouse.
 class DragScroll
 {
 public:
     // once a frame, after ImGui::NewFrame and before anything is drawn
-    void Update(App& app);
+    DragState Update(const DragFrame& frame);
     // The press isn't a scroll until the next one: its item is dragged itself (a slider), or its screen is gone.
     void Cancel();
     // For a row that keeps its own sideways scroll: [scroll] of [most], or where a drag in [min, max] has it now. Call it each frame.
@@ -39,6 +50,7 @@ private:
 
     DragGesture Gesture;
     ImGuiID TargetX = 0, TargetY = 0; // a window's id, or a strip's
+    ImGuiID Moved = 0;                // the one that scrolls
     bool IsMoving = false;            // Position is set
     float Position = 0;               // the scroll with its fraction, which a window's own rounds off
     std::vector<StripPlace> Strips;   // the last frame's

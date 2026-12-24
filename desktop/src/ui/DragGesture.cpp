@@ -29,8 +29,8 @@ DragStep DragGesture::Update(const DragInput& input)
 {
     if (input.IsPressed)
     {
-        // a press on a list that still moves only stops it
-        bool isCaught = Phase == State::Flicking;
+        // a press on the list that still moves only stops it; one elsewhere ends the flick and counts
+        bool isCaught = Phase == State::Flicking && input.IsOnFlick;
         *this = {};
         if (isCaught || input.CanX || input.CanY)
             Phase = isCaught ? State::Dragging : State::Pressed;
@@ -40,6 +40,8 @@ DragStep DragGesture::Update(const DragInput& input)
     }
     if (Phase == State::Flicking)
         return Flick(input.Now, input.Scale);
+    if (!input.HasPos)
+        Cancel();
     return Phase == State::Idle ? DragStep() : Follow(input);
 }
 

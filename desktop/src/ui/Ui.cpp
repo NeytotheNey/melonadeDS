@@ -245,7 +245,13 @@ void App::BuildFrame()
     auto now = std::chrono::steady_clock::now();
     FrameTime = Hidden ? FrameTime + 1 / 60. : std::chrono::duration<double>(now.time_since_epoch()).count();
     IsMoving = false;
-    Drag.Update(*this);
+    DragState drag = Drag.Update({Now(), Scale, Style_.Effects != TerminalEffects::Off});
+    if (drag.IsDragging)
+        Press.Drop();
+    if (Return.Update())
+        TakeFocusBack();
+    if (drag.IsFlicking || Return.IsPending())
+        KeepMoving();
     Toasts.erase(std::remove_if(Toasts.begin(), Toasts.end(), [&](const ToastItem& t) { return t.Until <= now; }), Toasts.end());
     // RetroAchievements' popups and indicators with the game, under a screen's dimming; a screen that fills the window holds them back
     if (HidesGame(Stack))
@@ -285,6 +291,14 @@ void App::BuildFrame()
     DrawToasts();
     ImGui::Render();
     Closed.clear();
+}
+
+void App::TakeFocusBack()
+{
+    if (KeyboardOpen())
+        KeyboardFocus = true;
+    else if (Screen* top = Top())
+        top->WantFocus = true;
 }
 
 ImGuiWindow* App::DrawScreen(Screen& screen, bool isCovered)
@@ -585,7 +599,7 @@ bool App::OpenPath(const std::string& path)
 void App::Toast(const std::string& text)
 {
     Toasts.push_back({text, std::chrono::steady_clock::now() + std::chrono::milliseconds(2500)});
-    if (Toasts.size() > 3)
+    if (Toasts.size() > MAX_TOASTS)
         Toasts.erase(Toasts.begin());
     printf("ui: toast \"%s\"\n", text.c_str());
     fflush(stdout);

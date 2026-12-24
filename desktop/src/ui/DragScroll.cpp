@@ -4,7 +4,6 @@
 #include <cmath>
 
 #include "imgui_internal.h"
-#include "Ui.h"
 
 namespace Ui
 {
@@ -12,26 +11,28 @@ namespace Ui
 void DragScroll::Cancel()
 {
     Gesture.Cancel();
-    TargetX = TargetY = MovedStrip = 0;
+    TargetX = TargetY = Moved = MovedStrip = 0;
     IsMoving = false;
 }
 
-void DragScroll::Update(App& app)
+DragState DragScroll::Update(const DragFrame& frame)
 {
     ImGuiContext& g = *GImGui;
     MovedStrip = 0;
     DragInput input;
     input.IsPressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     input.IsDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    input.HasPos = ImGui::IsMousePosValid();
     input.Pos = g.IO.MousePos;
-    input.Now = app.Now();
-    input.Scale = app.GetScale();
-    input.HasFlick = app.Style().Effects != TerminalEffects::Off;
+    input.Now = frame.Now;
+    input.Scale = frame.Scale;
+    input.HasFlick = frame.HasFlick;
     if (input.IsPressed)
     {
         FindTargets();
         input.CanX = TargetX != 0;
         input.CanY = TargetY != 0;
+        input.IsOnFlick = Moved != 0 && (TargetX == Moved || TargetY == Moved);
         IsMoving = false;
     }
     DragStep step = Gesture.Update(input);
@@ -41,15 +42,14 @@ void DragScroll::Update(App& app)
         if (g.ActiveId != 0 && g.ActiveIdSource == ImGuiInputSource_Mouse)
             ImGui::ClearActiveID();
         g.HoveredWindow = nullptr;
-        // a click on nothing would take the focus from the list
-        g.IO.MouseClicked[ImGuiMouseButton_Left] = false;
-        app.Press.Drop();
+        // ImGui takes a click on nothing for one that leaves the menus, and drops the focus
+        if (input.IsPressed)
+            ImGui::SetKeyOwner(ImGuiKey_MouseLeft, ImGuiKeyOwner_Any, ImGuiInputFlags_LockThisFrame);
     }
     if (step.Axis != DragAxis::None)
         Apply(step);
-    if (Gesture.IsFlicking())
-        app.KeepMoving();
     Strips.clear();
+    return {step.IsDragging, Gesture.IsFlicking()};
 }
 
 void DragScroll::FindTargets()
@@ -125,6 +125,7 @@ void DragScroll::Apply(const DragStep& step)
     if (!IsMoving || isElsewhere)
         Position = scroll;
     IsMoving = true;
+    Moved = target;
     float wanted = Position - step.Move;
     Position = std::clamp(wanted, 0.f, std::max(most, 0.f));
     Write(target, step.Axis, Position);

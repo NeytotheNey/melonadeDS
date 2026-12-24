@@ -18,6 +18,7 @@
 #include "imgui.h"
 #include "Controls.h"
 #include "DragScroll.h"
+#include "FocusReturn.h"
 #include "Host.h"
 #include "RaOverlay.h"
 #include "Screen.h"
@@ -74,6 +75,8 @@ public:
     void OpenPause();
 
     void Toast(const std::string& text);
+    // the newest ones that show at once
+    static constexpr size_t MAX_TOASTS = 3;
 
     // RetroAchievements hooks: events from DrainEvents, session end, and list changes outside events.
     void OnAchievementEvent(const Frontend::AchievementEvent& event) { Ra.OnEvent(*this, event); }
@@ -155,6 +158,8 @@ private:
     void DrawToasts();
     // a screen in its full-window ImGui window; a covered one takes no input and no focus
     ImGuiWindow* DrawScreen(Screen& screen, bool isCovered);
+    // the top screen's item, or the keyboard's first key, gets the focus that nothing has
+    void TakeFocusBack();
     void SendAction(Frontend::MenuAction action);
     void DrawKeyboard();
     void KeyboardType(const char* utf8);
@@ -185,6 +190,7 @@ private:
     bool IsScreenDark = false; // the top screen's IsAlwaysDark
     double FrameTime = 0;
     bool IsMoving = false;
+    FocusReturn Return;
     ImGuiID PickItem = 0;
     int PickIndex = -1;
     float Scale = 1;

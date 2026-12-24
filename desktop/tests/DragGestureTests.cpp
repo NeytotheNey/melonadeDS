@@ -164,7 +164,7 @@ TEST(DragGesture, aHeldOrSlowReleaseAndEffectsOffHaveNoFlick)
     CHECK(!still.Gesture.IsFlicking());
 }
 
-TEST(DragGesture, aPressDuringAFlickOnlyStopsIt)
+TEST(DragGesture, aPressOnTheFlickedListOnlyStopsIt)
 {
     Finger finger;
     finger.Press();
@@ -172,10 +172,37 @@ TEST(DragGesture, aPressDuringAFlickOnlyStopsIt)
     finger.Move(0, -40);
     finger.Release();
     finger.Coast(2);
+    finger.Input.IsOnFlick = true;
     CHECK(finger.Press().IsDragging);
     CHECK(finger.Release().IsDragging);
     CHECK(!finger.Gesture.IsFlicking());
     CHECK(!finger.Press().IsDragging);
+}
+
+TEST(DragGesture, aPressElsewhereEndsTheFlickAndCounts)
+{
+    Finger finger;
+    finger.Press();
+    finger.Move(0, -40);
+    finger.Move(0, -40);
+    finger.Release();
+    finger.Input.CanY = false;
+    CHECK(!finger.Press().IsDragging);
+    CHECK(!finger.Release().IsDragging);
+    CHECK(!finger.Gesture.IsFlicking());
+}
+
+TEST(DragGesture, aLostPointerEndsTheDragWhereItIs)
+{
+    Finger finger;
+    finger.Press();
+    finger.Move(0, -40);
+    finger.Input.HasPos = false;
+    finger.Input.Pos = ImVec2(-3e38f, -3e38f);
+    DragStep step = finger.Release();
+    CHECK(step.Axis == DragAxis::None);
+    CHECK_NEAR(0, step.Move, 0);
+    CHECK(!finger.Gesture.IsFlicking());
 }
 
 }
