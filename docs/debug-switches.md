@@ -71,7 +71,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | Switch | Default | What it does |
 |---|---|---|
 | `threaded2d` | setting | `1` or `0` overrides the threaded 2D setting. |
-| `glthread` | by GPU | `1` runs the OpenGL renderer's GL work on a thread of its own and logs a `GLTHREAD` line once a second (`docs/code-notes.md`). `0` is direct calls. Unset is on for the Shield TV (a Tegra GPU) and off elsewhere; Android only, and never with adaptive 3D. |
+| `glthread` | by GPU | `1` runs the OpenGL renderer's GL work on a thread of its own and logs a `GLTHREAD` line once a second (`docs/code-notes.md`). `0` is direct calls. Unset is on for the Shield TV (a Tegra GPU) and off elsewhere; Android only, and never with adaptive 3D or an active Lua script. |
 | `cpusemu` | unset | Comma list of CPU ids to pin the emulator thread to. The thread then leaves out the small cores in the list, unless it has only those. |
 | `clockhold` | 1 | `0` turns off the 4 ms wait before a paced frame that keeps the CPU clock up on a device without performance hint sessions (`docs/code-notes.md`). |
 | `cpus2d` | unset | Comma list of CPU ids to pin the 2D thread to. |

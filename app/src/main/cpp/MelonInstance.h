@@ -207,9 +207,12 @@ private:
     // From updateRenderer(), once it is known what draws in Vulkan's place: logs why it failed and tells the player.
     void reportVulkanFailure();
     void updateRenderer();
-    // After updateRenderer(): gives the OpenGL context to its own thread on a Shield TV, or as the glthread switch says; emulator thread only.
+    // After updateRenderer(), or when the last script stopped: gives the OpenGL context to its own thread on a Shield TV, or as the glthread
+    // switch says, but never while a script runs; emulator thread only.
     void startGlThread();
-    // Before updateRenderer(): finishes the thread's jobs and takes the context back; emulator thread only.
+    // Whether a script started while the thread runs, or the last one stopped while it's off for that; emulator thread only.
+    bool hasLuaChangedGlThread() const;
+    // Before updateRenderer(), or when a script started: finishes the thread's jobs and takes the context back; emulator thread only.
     void stopGlThread();
     // Makes the context the thread had current here again, or sets hasLostGlContext
     void takeGlContextBack();
@@ -405,6 +408,8 @@ private:
     std::unique_ptr<melonDS::GLThread> glThread;
     // Neither thread could get the context, so no frame runs until the app has stopped the game; emulator thread only
     bool hasLostGlContext = false;
+    // startGlThread() left the thread off only because a script runs; emulator thread only
+    bool isGlThreadOffForLua = false;
     u64 glFrameEndTicket = 0;
     // Set by the frame's last OpenGL job, read by the emulator thread (getFrameWorkNs)
     std::atomic<int64_t> glFrameWorkNs = 0;
