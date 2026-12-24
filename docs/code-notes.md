@@ -661,7 +661,7 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
 | 3D readback (`GLRenderer::Framebuffer`) | A job copies and converts it at line 0 into a second image. `GetLine(0)` waits for that job and takes the image, so lines after a VCount write still come from the last one. |
 | Readback buffers (`CaptureReadback`: fences, log, the swap of the early buffer) | Only the thread that has the context uses them, in job order. |
 | View and target sizes, compositor scale | Written only in `Run`, so the emulator thread can read them. |
-| `RunsHiresCapture`, failed shader builds | The emulator thread uses copies from line 192 (`GLFrameDone`). |
+| `RunsHiresCapture`, failed shader builds | The emulator thread uses copies from line 192 (`GLFrameDone`). Line 192 also waits for `GLBlitTicket`, as a VCount write can bring it back while a Blit still runs. |
 | The frontend's `Frame` | The jobs own it from `beginFrame` to the frame's last job, which pushes it. |
 
 - Frame pacing: the emulator thread ends a frame before its picture is in the present queue. `FrameQueue::announceFrame` gives the presenter that frame's due time, so it still waits for a late one. The performance hint and dynamic resolution get the longer of the emulator thread's time and the last finished frame's time from its start to its last job. The vsync pacer gets the emulator thread's time, because a longer one would mark a game at full speed as overloaded and start its frames without the vsync grid.
