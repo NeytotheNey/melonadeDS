@@ -476,6 +476,13 @@ rows with other keys are left alone). The widescreen fields needed no new schema
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
 `LibraryDb.cpp`'s migrations, run once when the file opens, so an older `library.db` gets the new tables the first time this build opens it.
 
+Schema version 4 adds `roms.read_checked`. Older builds could store a wrong RetroAchievements hash when a read failed or a quit cut it
+short, so their rows have 0 there, and the next scan that finds such a file reads it once more. Until then the row stays as it was, a
+missing folder's too, and a game started from it is read for its hash before it boots. When a file that didn't change gets another hash,
+its settings move to the new key; they're copied while another file still has the old key, and a new key's own settings are never replaced.
+A file that can't be read again keeps its row until a scan can. An older build opens a version 4 file as it opens its own and ignores the
+column. The rows it adds have 0, so this build reads them again; a row it reads again itself, for a changed file, keeps the value it had.
+
 ### Playing
 
 **Playing** a game from the library, the Open ROM dialog or the command line records when it was played, and applies its game

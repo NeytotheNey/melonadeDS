@@ -570,6 +570,7 @@ target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 if (NOT WIN32)
     target_sources(melonade-desktop-tests PRIVATE
         tests/LinuxPathTests.cpp
+        tests/LibraryReadTests.cpp
         src/ArtImage.cpp
         src/Http.cpp
         src/ImageFile.cpp

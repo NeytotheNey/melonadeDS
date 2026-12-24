@@ -388,7 +388,7 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
 
 | Table | Since | Holds |
 |---|---|---|
-| `roms` | 1 | one row per ROM file found in the ROM folders (and files that turned out not to be ROMs, so a rescan doesn't read them again): path, the ROM's entry when it is in a zip or 7z, size and last write time (what a rescan compares), what was read from it, banner icon (32x32 RGBA). Version 3 fills `crc32`, `md5` and `sha1` (the whole ROM's, for the libretro DAT), computed once per file by the sync. |
+| `roms` | 1 | one row per ROM file found in the ROM folders (and files that turned out not to be ROMs, so a rescan doesn't read them again): path, the ROM's entry when it is in a zip or 7z, size and last write time (what a rescan compares), what was read from it, banner icon (32x32 RGBA). Version 3 fills `crc32`, `md5` and `sha1` (the whole ROM's, for the libretro DAT), computed once per file by the sync. Version 4 adds `read_checked`: 0 for a row from a build that could store a short read's hash, whose file is read again once. |
 | `play_history` | 1 | when each file was last played, by path, apart from `roms` so a rescan, a removed and re-added folder, or a game booted from the command line keeps it |
 | `rom_config` | 2 | each game's own settings (`RomConfig.h`), by the ROM's RetroAchievements hash (its path when it has none), so they survive a move or rename. One row per field that differs from the default, under the app's `RomConfigDto` names. |
 | `ra_hash_library` | 3 | RetroAchievements' hash library for DS (18) and DSi (78): every registered ROM hash to its game id, from the connect API's hashlibrary, replaced at most once a day (the app's `ra_game_hash_library`) |

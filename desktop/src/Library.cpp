@@ -363,15 +363,17 @@ std::string Library::ConfigKey(const std::string& raHash, const std::string& pat
 RomConfig Library::GetConfig(const std::string& key) const
 {
     std::lock_guard guard(Lock);
-    auto it = Configs.find(Lower(key));
+    auto it = Configs.find(CurrentKey(key));
     return it != Configs.end() ? it->second : RomConfig();
 }
 
 bool Library::SetConfig(const std::string& key, const RomConfig& config)
 {
-    std::string k = Lower(key);
+    std::string k;
+    bool ok;
     {
         std::lock_guard guard(Lock);
+        k = CurrentKey(key);
         if (config.IsDefault())
             Configs.erase(k);
         else
@@ -379,16 +381,44 @@ bool Library::SetConfig(const std::string& key, const RomConfig& config)
         auto copy = std::make_shared<std::vector<LibraryEntry>>(*Snapshot);
         for (LibraryEntry& e : *copy)
         {
-            if (ConfigKey(e) == k)
+            if (CurrentKey(ConfigKey(e)) == k)
                 e.Config = config;
         }
         Snapshot = copy;
+        // (under Lock: a scan that moves these settings comes before it or after it)
+        ok = Db.StoreConfig(k, config.ToFields(), RomConfig::Keys());
     }
     Gen++;
-    bool ok = Db.StoreConfig(k, config.ToFields(), RomConfig::Keys());
     printf("library: settings of %s: %s\n", k.c_str(), config.Describe().c_str());
     fflush(stdout);
     return ok;
+}
+
+std::string Library::CurrentKey(const std::string& key) const
+{
+    std::string k = Lower(key);
+    auto moved = MovedKeys.find(k);
+    return moved != MovedKeys.end() ? moved->second : k;
+}
+
+bool Library::MoveConfig(const std::string& from, const std::string& to)
+{
+    std::lock_guard guard(Lock);
+    auto config = Configs.find(from);
+    if (config == Configs.end() || Configs.count(to))
+        return true;
+    // another file with the old key needs its settings there until it's read again too
+    bool shared = std::count_if(Rows.begin(), Rows.end(), [&](const LibraryEntry& e) { return ConfigKey(e) == from; }) > 1;
+    if (!Db.MoveConfig(from, to, shared))
+        return false;
+    Configs[to] = config->second;
+    if (!shared)
+    {
+        Configs.erase(config);
+        MovedKeys[from] = to;
+    }
+    printf("library: the settings of %s %s %s\n", from.c_str(), shared ? "copied to" : "moved to", to.c_str());
+    return true;
 }
 
 void Library::SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libretro)
@@ -404,12 +434,16 @@ void Library::SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libre
 Library::Identity Library::IdentityFor(const std::string& path, const std::string& romFile)
 {
     std::string norm = NormalizePath(path);
+    std::optional<LibraryEntry> unchecked;
     {
         std::lock_guard guard(Lock);
         for (const LibraryEntry& e : *Snapshot)
         {
-            if (e.State == LibraryEntry::kRead && _stricmp(e.Path.c_str(), norm.c_str()) == 0)
+            if (e.State != LibraryEntry::kRead || _stricmp(e.Path.c_str(), norm.c_str()) != 0)
+                continue;
+            if (e.ReadChecked)
                 return {e.RaHash, e.DsiWare, true};
+            unchecked = e;
         }
     }
     Identity id;
@@ -418,6 +452,11 @@ Library::Identity Library::IdentityFor(const std::string& path, const std::strin
     std::lock_guard guard(HashLock);
     if (data && ReadRomInfo(*data, Language, info))
         id = {info.RaHash, info.DsiWare, true};
+    // an unchecked row's settings follow the hash read now (or at the next scan, if that fails); unread, its hash is the best guess
+    if (unchecked && !id.Read)
+        id = {unchecked->RaHash, unchecked->DsiWare, false};
+    else if (unchecked && data->Size() == unchecked->RomSize)
+        (void)MoveConfig(ConfigKey(*unchecked), ConfigKey(id.RaHash, norm));
     return id;
 }
 
@@ -440,7 +479,7 @@ void Library::Publish()
         list->push_back(row);
         auto played = Plays.find(lower);
         list->back().LastPlayed = played != Plays.end() ? played->second : 0;
-        auto config = Configs.find(ConfigKey(row));
+        auto config = Configs.find(CurrentKey(ConfigKey(row)));
         list->back().Config = config != Configs.end() ? config->second : RomConfig();
         if (Meta)
             ApplyMetadata(*Meta, MetaLibretro, list->back());
@@ -649,11 +688,14 @@ void Library::Scan()
         }
         RunPrepares();
         auto it = byPath.find(Lower(f.Path));
+        const LibraryEntry* sameFile = nullptr;
         if (it != byPath.end())
         {
             const LibraryEntry& row = Rows[it->second];
-            // Unchanged files are not reread; online-only and failed files are retried.
-            bool same = row.FileSize == f.Size && row.FileTime == f.Time && row.State != LibraryEntry::kFailed
+            if (row.FileSize == f.Size && row.FileTime == f.Time)
+                sameFile = &row;
+            // Unchanged files are not reread; online-only and failed files are retried, and an older build's rows are read again once.
+            bool same = sameFile && (row.ReadChecked || f.Online) && row.State != LibraryEntry::kFailed
                 && !(row.State == LibraryEntry::kNotRead && !f.Online) && (row.State != LibraryEntry::kRead || row.TitleLanguage == Language);
             if (same)
             {
@@ -690,7 +732,7 @@ void Library::Scan()
                 if (IsArchiveName(path))
                 {
                     ArchiveEntry entry;
-                    if (FindRomInArchive(path, entry, error))
+                    if (FindRomInArchive(path, entry, error, &broken))
                     {
                         e.Entry = entry.Name;
                         data = OpenArchiveRom(path, entry, &Stopping);
@@ -716,6 +758,22 @@ void Library::Scan()
                 ok = false;
                 broken = true;
                 error = x.what();
+            }
+            // (cut short by the quit: nothing is stored, and the next run reads it)
+            if (broken && Stopping)
+                break;
+            bool keepsRow = broken && sameFile && sameFile->State == LibraryEntry::kRead;
+            if (ok && sameFile)
+                keepsRow = !MoveConfig(ConfigKey(*sameFile), ConfigKey(info.RaHash, f.Path));
+            if (keepsRow)
+            {
+                failed++;
+                printf("library: couldn't read %s again%s%s; it stays as it was until the next scan\n",
+                    PathToUtf8(path.filename()).c_str(), error.empty() ? "" : ": ", error.c_str());
+                seen[it->second] = true;
+                std::lock_guard guard(Lock);
+                State.Done++;
+                continue;
             }
             if (ok)
             {

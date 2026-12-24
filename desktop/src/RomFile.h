@@ -61,8 +61,8 @@ struct ArchiveEntry
     uint64_t Size = 0;   // uncompressed
     uint32_t Index = 0;  // the archive's own index for it
 };
-// false when the archive doesn't open, has no ROM in it, or its ROM claims more than kMaxRomSize ([error] says which)
-bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error);
+// false when the archive has no ROM the app takes ([error] says why); [unreadable]: its list of files couldn't be read, worth trying again
+bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error, bool* unreadable = nullptr);
 // Reads the entry on demand; [cancel] stops a decompression partway.
 std::unique_ptr<RomData> OpenArchiveRom(const std::filesystem::path& archive, const ArchiveEntry& entry,
     const std::atomic<bool>* cancel = nullptr);
